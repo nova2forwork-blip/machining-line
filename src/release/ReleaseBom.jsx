@@ -212,11 +212,12 @@ export function BomView({ plan, need, ed }) {
       //   พาร์ทที่ตัดจากหลายความยาว = 1 แถวต่อ 1 ความยาว (เส้นเต็ม / เศษแต่ละขนาด) · MAT. LENGTH เป็นตัวเลขล้วน · ชิ้น = จำนวนชิ้นของแถวนั้น (รวมคอลัมน์ได้เท่ายอดทั้งเบอร์)
       // ★ 2026-11-12 ผู้ใช้: "เอาที่มาออก · เพิ่ม ITEM หน้าสุด แผงแรก = 1 แผงที่สอง = 2" → ITEM = ลำดับแบบแผงตามตาราง (sort กลับลำดับเดิมได้)
       const itemOf = new Map(); for (const r of flat) if (!itemOf.has(r.unit)) itemOf.set(r.unit, itemOf.size + 1);
+      const hasDev = flat.some((r) => Number(r.bw) > 0);   // ★ 2026-11-30 คอลัมน์ Develop (แผ่นคลี่) เหมือนบนจอ
       const full = flat.flatMap((r) => {
         const base = {
           ITEM: itemOf.get(r.unit), Panel: r.unit, "Panel Description": r.pdesc || "", "Panel Qty": r.n, "Panel U.M.": "SET", Rev: r.rev || "",
           "SUB-01": r.path[0] || (r.kind === "sub" ? r.code : ""), "SUB-02": r.path[1] || (r.kind === "sub" && r.depth === 1 ? r.code : ""),
-          Code: r.code, "ประเภท": r.kind === "sub" ? (r.depth ? "SUB 2nd" : "SUB 1st") : r.kind === "hw" ? "สกรู/ยาง" : "พาร์ท", Description: r.d || "", "L (mm.)": num(r.l), "H (mm.)": num(r.h), Finish: r.f || "",
+          Code: r.code, "ประเภท": r.kind === "sub" ? (r.depth ? "SUB 2nd" : "SUB 1st") : r.kind === "hw" ? "สกรู/ยาง" : "พาร์ท", Description: r.d || "", "L (mm.)": num(r.l), "H (mm.)": num(r.h), ...(hasDev ? { "Develop (mm.)": Number(r.bw) > 0 ? `${r.bw} × ${r.bh}` : "" } : {}), Finish: r.f || "",
           Material: r.kind === "sub" ? "SUB" : r.m || "" };
         const note = r.cx ? (r.to ? `แทนด้วย ${r.to} ${r.ver || ""}` : `ยกเลิก ${r.ver || ""}`).trim() : r.add ? `เพิ่ม ${r.ver || ""}`.trim() : r.q0 != null ? `เดิม ${r.q0} (${r.ver || "Modify"})` : "";
         const total = r.cx ? 0 : Math.round(r.sum * 1000) / 1000;
