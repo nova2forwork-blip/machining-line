@@ -142,11 +142,14 @@ const DICT = {
   "ขนาดแผ่นคลี่ (กว้าง × ยาว) จากแบบ — ใช้คำนวณแผ่นวัตถุดิบที่ Total Mat. › วัตถุดิบงานพับ (แผ่น)": "Flat-blank size (width × length) from the drawing — used for the sheet calculation in Total Mat. › Bending sheet material",
   "ขนาดแผ่นคลี่ (กว้าง × ยาว) จากแบบของพาร์ทงานแผ่น — ใช้คำนวณแผ่นวัตถุดิบที่ Total Mat. › วัตถุดิบงานพับ (แผ่น)": "Flat-blank size (width × length) from the sheet-part drawing — used for the sheet calculation in Total Mat. › Bending sheet material",
   "บันทึก Material": "Material page",
+  "แผ่นวัตถุดิบ": "sheets",
 };
 
 // แม่แบบที่มีค่าตอนรัน ({1} {2} = เบอร์ / จำนวน)
 const TPLS = [
   ["ใช้พื้นที่ {1}%", "Area used {1}%"],
+  ["คำนวณจาก DEVELOP SIZE (แผ่นคลี่) ของพาร์ทในแบบ · จัดชิ้นลงแผ่นจริง (ชิ้นใหญ่ก่อน · หมุนได้ · เว้นรอยตัด {1} มม.) · ขนาดแผ่น: หน้า บันทึก Material (ช่อง กว้าง/แผ่น + ความยาว) ถ้าไม่กรอก = อ่านจากรหัส INV เช่น DA122350 = 1220 × 3500 · พาร์ทที่ไม่มี DEVELOP SIZE ในแบบ (ค่ามาจากตาราง BOM ของแบบซับ / แผง) ไม่อยู่ในตารางนี้ — อัพแบบ PDF ของพาร์ทนั้นก่อน",
+   "Calculated from the parts' DEVELOP SIZE (flat blank) in the drawings · pieces nested on real sheets (largest first · may rotate · {1} mm kerf) · sheet size: Material page (sheet width + length), empty = read from the INV code, e.g. DA122350 = 1220 × 3500 · parts without a DEVELOP SIZE in their drawing (values from a sub / panel BOM table) are not in this table — upload that part's PDF first"],
   ["ใหญ่กว่าแผ่น {1} ชิ้น", "Larger than sheet: {1} pcs"],
   ["แผ่นคลี่ใหญ่กว่าแผ่นวัตถุดิบ: {1}", "Flat blank larger than the sheet: {1}"],
   ["จัดลงแผ่น {1} × {2} มม. ได้ {3} แผ่น · ใช้พื้นที่ {4}% · ขั้นต่ำตามพื้นที่ {5} แผ่น", "Nested on {1} × {2} mm sheets: {3} sheets · area used {4}% · minimum by area {5} sheets"],

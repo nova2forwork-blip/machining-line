@@ -441,8 +441,8 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
       { k: "area", h: "พื้นที่รวม (ตร.ม.)", tip: "พื้นที่แผ่นคลี่ของทุกชิ้นรวมกัน (ตารางเมตร)", th: { className: "r" }, sort: (m) => m.area, td: (m) => <td className="r rw-num">{nf(m.area, 2)}</td>, foot: () => <td className="r"><b>{nf(rows.reduce((a, m) => a + m.area, 0), 2)}</b></td> },
       { k: "min", h: "ขั้นต่ำตามพื้นที่", th: { className: "r", title: "พื้นที่รวม ÷ พื้นที่ 1 แผ่น (ปัดขึ้น) — จำนวนแผ่นน้อยที่สุดถ้าไม่มีเศษเลย ใช้เทียบกับช่อง SHEETS" }, sort: (m) => m.minByArea ?? -1, td: (m) => <td className="r rw-num">{m.minByArea != null ? nf(m.minByArea) : ""}</td> },
       { k: "sheets", h: "SHEETS", th: { className: "r", title: `จัดแผ่นคลี่ลงแผ่นจริง (ชิ้นใหญ่ก่อน · หมุนได้ · เว้นรอยตัด ${KERF} มม.) = จำนวนแผ่นที่ต้องเบิก · % = พื้นที่ที่ใช้ได้จริง` }, sort: (m) => m.sheets ?? -1,
-        td: (m) => <td className="r">{m.sheets != null ? <><b>{nf(m.sheets)}</b><div className="rw-muted small">ใช้พื้นที่ {nf(m.util, 1)}%</div></> : <span className="rw-muted">—</span>}</td>,
-        foot: () => <td className="r"><b>{nf(rows.reduce((a, m) => a + (m.sheets || 0), 0))}</b> <small className="rw-muted">แผ่น</small></td> },
+        td: (m) => <td className="r">{m.sheets != null ? <><b>{nf(m.sheets)}</b><div className="rw-muted small">{`ใช้พื้นที่ ${nf(m.util, 1)}%`}</div></> : <span className="rw-muted">—</span>}</td>,
+        foot: () => <td className="r"><b>{nf(rows.reduce((a, m) => a + (m.sheets || 0), 0))}</b> <small className="rw-muted">แผ่นวัตถุดิบ</small></td> },
     ];
     table = (
       <XTable id="rel-sheet" className="data-table rw-table rt-table" cols={sCols} rows={rows} limit={limit} rowKey={skey} trProps={(m) => ({ className: openSheet === skey(m) ? "rl-sel" : "" })}
@@ -602,7 +602,7 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
           {fq && grp !== "panel" ? <span className="rw-muted small">จำนวน = ที่ใช้ในชั้นนี้ / ทั้งใบ · ปล่อยแล้ว-เหลือ นับทั้งใบ</span> : null}
           {grp === "panel" && !hasFloors ? <span className="rw-muted small">ยังไม่มีชั้น — พิมพ์ในช่อง "ชั้น" ของแต่ละแถว หรือใช้ "ตั้งชั้น" ใต้ตาราง</span> : null}
         </div>) : null}
-      {grp === "mat" && cur === "SHEET" ? <div className="rt-note">คำนวณจาก DEVELOP SIZE (แผ่นคลี่) ของพาร์ทในแบบ · จัดชิ้นลงแผ่นจริง (ชิ้นใหญ่ก่อน · หมุนได้ · เว้นรอยตัด {KERF} มม.) · ขนาดแผ่น: หน้า <b>บันทึก Material</b> (ช่อง กว้าง/แผ่น + ความยาว) ถ้าไม่กรอก = อ่านจากรหัส INV เช่น DA122350 = 1220 × 3500 · พาร์ทที่ไม่มี DEVELOP SIZE ในแบบ (ค่ามาจากตาราง BOM ของแบบซับ / แผง) ไม่อยู่ในตารางนี้ — อัพแบบ PDF ของพาร์ทนั้นก่อน</div> : null}
+      {grp === "mat" && cur === "SHEET" ? <div className="rt-note">{`คำนวณจาก DEVELOP SIZE (แผ่นคลี่) ของพาร์ทในแบบ · จัดชิ้นลงแผ่นจริง (ชิ้นใหญ่ก่อน · หมุนได้ · เว้นรอยตัด ${KERF} มม.) · ขนาดแผ่น: หน้า บันทึก Material (ช่อง กว้าง/แผ่น + ความยาว) ถ้าไม่กรอก = อ่านจากรหัส INV เช่น DA122350 = 1220 × 3500 · พาร์ทที่ไม่มี DEVELOP SIZE ในแบบ (ค่ามาจากตาราง BOM ของแบบซับ / แผง) ไม่อยู่ในตารางนี้ — อัพแบบ PDF ของพาร์ทนั้นก่อน`}</div> : null}
       {grp === "mat" && cur !== "MAT" && cur !== "SHEET" ? <div className="rt-note"><b>✎ ที่เบอร์ = ใช้เบอร์อื่นแทน</b> (ของตามแบบไม่มี / หมด) · ใบเบิกของทุกล็อตใช้เบอร์ใหม่ + หมายเหตุ "ใช้แทน …" · ↺ = กลับไปตามแบบ</div> : null}
       {grp === "mat" && cur === "MAT" ? <div className="rt-note">คำนวณจากความยาวพาร์ท MACHINING PART ตามรหัส INV ในแบบ · รอยตัด {KERF} มม. · ช่อง ACTUAL ISSUE ใส่ยอดเบิกจริงได้ (เช่นใช้เส้นยาวอื่น / ใช้เศษ) — บันทึกไว้กับ Release นี้ · <b>กดที่ช่องรหัส = เปลี่ยนวัสดุ</b> (ของตามแบบไม่มี / หมด → ใช้ INV อื่น ทุกพาร์ทในแถว · เปลี่ยนทีละเบอร์ได้ที่ Total Part)</div> : null}
       <div className="table-wrap rw-tw rt-tw" onClickCapture={(e) => {
