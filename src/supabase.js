@@ -2246,11 +2246,23 @@ export async function getMaterials(projectId = null) {
 const matTxt = (v) => (v == null ? null : String(v).trim() === "" ? null : String(v).trim());
 // เพิ่ม (id=null · projectId=null = Center Stock) / แก้ (id) 1 รายการ → { ok, row } | { ok:false, reason }
 //   ★ รอบ 14: desc (Description) — undefined = ไม่แตะค่าเดิม · "" = ล้าง · DB ยังไม่รัน migration-round14.sql → บันทึกแบบเดิม (ไม่มี desc) + descMissing
-export async function saveMaterial({ id = null, projectId = null, inv, wpm, len, qty, note, desc }) {
+//   ★ 2026-11-30: wid (กว้าง/แผ่น · วัสดุแผ่นงานพับ) — undefined = ไม่แตะค่าเดิม · "" = ล้าง · DB ยังไม่รัน migration-sheet-width-2026-11-30.sql → บันทึกแบบเดิม + widMissing
+export async function saveMaterial({ id = null, projectId = null, inv, wpm, len, qty, note, desc, wid }) {
   const base = {
     p_token: authToken(), p_id: id || null, p_project_id: projectId || null, p_inv: String(inv || "").trim(),
     p_wpm: matTxt(wpm), p_len: matTxt(len), p_qty: matTxt(qty), p_note: matTxt(note),
   };
+  if (wid !== undefined && !_matWidMissing && !_matDescMissing) {
+    const { data, error } = await supabase.rpc("material_save", { ...base, p_desc: desc === undefined ? null : String(desc ?? "").trim(), p_width: String(wid ?? "").trim() });
+    if (!(error && isMissingFnErr(error))) return matRes(data, error, "material_save");
+    _matWidMissing = true;
+  }
+  const r = await saveMaterialBase(base, desc);
+  if (r && r.ok && wid !== undefined && String(wid ?? "").trim()) r.widMissing = true;
+  return r;
+}
+let _matWidMissing = false;
+async function saveMaterialBase(base, desc) {
   if (desc !== undefined && !_matDescMissing) {
     const { data, error } = await supabase.rpc("material_save", { ...base, p_desc: String(desc ?? "").trim() });
     if (!(error && isMissingFnErr(error))) return matRes(data, error, "material_save");
@@ -2266,7 +2278,7 @@ let _matDescMissing = false;
 export async function upsertMaterials(projectId, items, onDup = "skip") {
   const { data, error } = await supabase.rpc("materials_upsert_many", {
     p_token: authToken(), p_project_id: projectId || null, p_on_dup: onDup,
-    p_items: (items || []).map((it) => ({ inv: String(it.inv || "").trim(), desc: matTxt(it.desc), wpm: matTxt(it.wpm), len: matTxt(it.len), qty: matTxt(it.qty), note: matTxt(it.note) })),
+    p_items: (items || []).map((it) => ({ inv: String(it.inv || "").trim(), desc: matTxt(it.desc), wpm: matTxt(it.wpm), len: matTxt(it.len), width: matTxt(it.wid), qty: matTxt(it.qty), note: matTxt(it.note) })),
   });
   return matRes(data, error, "materials_upsert_many");
 }

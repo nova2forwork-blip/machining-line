@@ -43,7 +43,7 @@ export function rowsOfType(plan, unit, root = null) {
         const pd = plan.bom.parts[findKey(plan.bom.parts, c)] || {};
         const hw = pd.k === "hw";
         const mo = hw ? null : mOv(c);
-        out.push({ i: out.length, path, depth: path.length, code: c, kind: hw ? "hw" : "part", d: pd.d || "", l: lOv(c) ?? pd.l ?? null, h: pd.h ?? null, f: pd.f || "", m: hw ? "" : mo ? String(mo.to).trim().toUpperCase() : pd.m || "", ml: mo && Number(mo.ml) > 0 ? Number(mo.ml) : mo ? null : pd.ml ?? null, inv: pd.binv || "", rev: pd.rev || "", q: qq, per: mult * qq, uom: hw ? pd.u || "pcs." : "pcs.", own, ...ed });
+        out.push({ i: out.length, path, depth: path.length, code: c, kind: hw ? "hw" : "part", d: pd.d || "", l: lOv(c) ?? pd.l ?? null, h: pd.h ?? null, bw: pd.bw ?? null, bh: pd.bh ?? null, f: pd.f || "", m: hw ? "" : mo ? String(mo.to).trim().toUpperCase() : pd.m || "", ml: mo && Number(mo.ml) > 0 ? Number(mo.ml) : mo ? null : pd.ml ?? null, inv: pd.binv || "", rev: pd.rev || "", q: qq, per: mult * qq, uom: hw ? pd.u || "pcs." : "pcs.", own, ...ed });
       }
     });
   };
@@ -315,6 +315,7 @@ export function BomView({ plan, need, ed }) {
             { k: "d", h: "Description", tip: "ชื่อ / รายละเอียดของชิ้นจากแบบ", sort: (r) => r.d, td: (r) => <td className="desc">{eCell(r, "d", U(r), <span>{r.d}</span>)}</td> },
             { k: "l", h: "L (mm.)", tip: "ความยาวตัดของชิ้น (มม.)", th: { className: "r" }, sort: (r) => r.l ?? -1, td: (r) => <td className="r">{eCell(r, "l", U(r), nlen(r.l))}</td> },
             { k: "h", h: "H (mm.)", tip: "ความสูง / ความกว้างของชิ้น (มม.) — มีเฉพาะงานแผ่น", th: { className: "r" }, sort: (r) => r.h ?? -1, td: (r) => <td className="r">{eCell(r, "h", U(r), nlen(r.h))}</td> },
+            ...(rows.some((r) => Number(r.bw) > 0) ? [{ k: "dev", h: "Develop (mm.)", tip: "ขนาดแผ่นคลี่ (กว้าง × ยาว) จากแบบของพาร์ทงานแผ่น — ใช้คำนวณแผ่นวัตถุดิบที่ Total Mat. › วัตถุดิบงานพับ (แผ่น)", th: { className: "r" }, sort: (r) => (Number(r.bw) > 0 ? r.bw * r.bh : -1), td: (r) => <td className="r">{Number(r.bw) > 0 ? `${nlen(r.bw)} × ${nlen(r.bh)}` : ""}</td> }] : []),   // ★ 2026-11-30
             { k: "f", h: "Finish", tip: "ผิวงาน เช่น PC. = พ่นสี · CHROMATE", sort: (r) => r.f, td: (r) => <td>{eCell(r, "f", U(r), r.f)}</td> },
             { k: "m", h: "Material", tip: "รหัสวัตถุดิบ (INV) ที่ใช้ตัดชิ้นนี้ · ป้ายแดง OFF = ชิ้นนี้ตัดจากเศษ", sort: (r) => r.m, td: (r) => { const off = !!r.cut?.reuse; return <td className={`c ${r.kind === "sub" ? "subm" : ""}`}>{r.kind === "sub" ? "SUB" : <>{eCell(r, "m", U(r), r.m)}{off && !wasteOn ? <span className="xl-off" title={`ตัดจากเศษ ${nf(r.cut.reuse)} ชิ้น · ${r.cut.src}`}>OFF</span> : null}</>}</td>; } },
             ...(wasteOn ? [{ k: "off", h: "Wast", tip: "wast = ชิ้นนี้ตัดจากเศษของเส้นอื่น (ไม่ต้องเบิกเส้นใหม่)", sort: (r) => r.cut?.reuse || 0, td: (r) => <td className="c xl-wastec">{r.cut?.reuse ? "wast" : ""}</td> }] : []),

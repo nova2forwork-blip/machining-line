@@ -7,7 +7,8 @@ import "./i18n-release.js";
 //   + ASSEMBLY (แผง) แยกไว้ท้าย (ที่อยู่ / Unit / ปล่อยในล็อตไหน)
 // ══════════════════════════════════════════════════════════════════════════
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { dwgRev, readPdfFiles, revLetter, baseOf, otherOf, partGroupsOf, UNCAT, PART_CATS, QR_CATS, NC, ncmp, nf, nlen, findKey, isStar, SHEETS, TOTALS, MAT_SHEETS, PART_DESTS, PROCS, procList, cutMaterials, knownInvs, addrKey, KERF, destLabel, CAT_DEST, hwIssuedOf, floorKey, floorsOf, nextModNo, modVer } from "./releaseCore.js";
+import { useMatLens } from "./matLens.js";
+import { dwgRev, readPdfFiles, revLetter, baseOf, otherOf, partGroupsOf, UNCAT, PART_CATS, QR_CATS, NC, ncmp, nf, nlen, findKey, isStar, SHEETS, TOTALS, MAT_SHEETS, PART_DESTS, PROCS, procList, cutMaterials, sheetMaterials, knownInvs, addrKey, KERF, destLabel, CAT_DEST, hwIssuedOf, floorKey, floorsOf, nextModNo, modVer } from "./releaseCore.js";
 import { Pill, ModQty, Code, SUB_SHORT, PartGroupBar, MatEdit, LotTag } from "./releaseUi.jsx";
 import { getSession } from "../auth.js";
 import { askConfirm } from "../confirm.jsx";
@@ -156,6 +157,10 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
   const parts = useMemo(() => [...need.parts].sort((a, b) => ncmp(a.code, b.code)), [need]);
   const subs = useMemo(() => [...need.subs].sort((a, b) => ncmp(a.code, b.code)), [need]);
   const mats = useMemo(() => cutMaterials(need.parts), [need]);
+  // ★ 2026-11-30 วัตถุดิบงานพับ (แผ่น): พาร์ทที่มี DEVELOP SIZE → จัดแผ่นคลี่ลงแผ่นตาม INV · ขนาดแผ่นจากหน้า บันทึก Material (โหลดเสร็จ → คิดใหม่) หรือรหัส INV
+  const matVer = useMatLens(plan.projectId);
+  const sheetMats = useMemo(() => sheetMaterials(need.parts, plan.projectId), [need, plan.projectId, matVer]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const [openSheet, setOpenSheet] = useState(null);
   const glass = need.glass || [], hw = need.hw || [], other = need.other || [];
   // ★ 2026-11-09 อุปกรณ์ (ไม่มี QR) ที่เบิกไปแล้ว: ติดแผง/ซับที่ปล่อย + ที่เลือกเบิกเองในล็อต (plan.lotHw)
   const hwDone = useMemo(() => hwIssuedOf(plan, need, rel), [plan, need, rel]);
@@ -198,7 +203,7 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
   const E = ed.eCell;
   const head = {
     part: stat(parts), sub: stat(subs),
-    mat: { MAT: mats.length, GLASS: glass.length, FIXING: hw.length, OTHER: other.length },
+    mat: { MAT: mats.length, SHEET: sheetMats.length, GLASS: glass.length, FIXING: hw.length, OTHER: other.length },
     panel: { tot: liveUnits.length, done: panelDone },
   };
   // ย้ายพาร์ทไปหมวดอื่น (catOv ของแผน) — หมวดผลิตเอง (QR) ใบงานตามหมวด · ที่ปล่อยแล้วย้ายไม่ได้
@@ -328,7 +333,9 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
       inf.set(r, { hd, left: r.qr ? leftOf(r.code, r.qty) : Math.max(0, Math.round((r.qty - hdQ) * 100) / 100), done: r.qr ? doneOf(r.code) : hdQ, o: otherOf(rel, r.code) }); }
     const K = (r) => ({ ...r, kind: r.k === "hw" ? "hw" : "part" });
     // ★ 2026-11-12 (เล็กน้อย): "ปล่อยแล้ว" กับ "เหลือ" (ที่ office ดูบ่อยสุด) มาต่อจาก TOTAL QTY — เดิมอยู่ขวาสุด ต้องเลื่อนแนวนอน · ลากจัดเองได้เหมือนเดิม (↺ = กลับลำดับนี้)
-    const P_ORDER = ["chk", "no", "code", "rev", "d", "l", "qty", "left", "done", "inv", "used", "cat", "rem"];
+    // ★ 2026-11-30 HEIGHT / DEVELOP SIZE (แผ่นคลี่จากแบบ) — โชว์เมื่อมีเบอร์ที่มีค่า
+    const hasH = all.some((r) => Number(r.h) > 0), hasDev = all.some((r) => Number(r.bw) > 0);
+    const P_ORDER = ["chk", "no", "code", "rev", "d", "l", ...(hasH ? ["h"] : []), ...(hasDev ? ["dev"] : []), "qty", "left", "done", "inv", "used", "cat", "rem"];
     const pCols = [
       { k: "chk", h: <Chk keys={all.filter(pickable).map((r) => r.code)} set={pickP} tog={tP} label="เลือกทั้งหมดที่แสดง" />, th: { style: { width: 34 } }, td: (r) => <td>{r.qr ? <input type="checkbox" checked={pickP.has(r.code)} disabled={!pickable(r)} onChange={(e) => tP([r.code], e.target.checked)} aria-label={`เลือก ${r.code}`} /> : null}</td> },
       { k: "no", h: "NO.", tip: "ลำดับในตาราง", th: { className: "r" }, td: (r, i) => <td className="r rw-num">{i + 1}</td>, sort: (r) => idxP.get(r) },
@@ -337,6 +344,8 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
       { k: "rev", h: "REV.", tip: "Rev ของแบบที่เก็บอยู่ตอนนี้ (— = ยังไม่มี Rev) · กดเพื่อเปิดดูแบบ", th: { className: "c" }, sort: (r) => revOf(r, plan), td: (r) => <td className="c rt-rev">{r.qr !== false ? <RevBtn projectId={plan.projectId} code={r.code} rev={revOf(r, plan)} /> : (revOf(r, plan) || <span className="rw-muted">—</span>)}</td> },
       { k: "d", h: "DESCRIPTION", tip: "ชื่อ / รายละเอียดของชิ้นจากแบบ", sort: (r) => r.d, td: (r, i) => <td className="rl-desc">{E(K(r), "d", "p" + i, <span>{r.d}</span>)}</td> },
       { k: "l", h: "LENGTH (mm.)", tip: "ความยาวตัดต่อชิ้น (มม.)", th: { className: "r" }, sort: (r) => r.l ?? -1, td: (r, i) => <td className="r rw-num">{E({ ...r, kind: r.qr ? "part" : r.k === "hw" ? "hw" : "part" }, "l", "p" + i, <>{r.lOrig != null && r.lOrig !== r.l ? <><s className="rl-old" title={`ความยาวเดิม · เปลี่ยนใน ${r.lenVer || "Modify"}`}>{nlen(r.lOrig)}</s> </> : null}{nlen(r.l)}</>)}</td> },
+      { k: "h", h: "HEIGHT (mm.)", tip: "ความสูง / ความกว้างของชิ้น (มม.) จากแบบ", th: { className: "r" }, sort: (r) => r.h ?? -1, td: (r) => <td className="r rw-num">{nlen(r.h)}</td> },
+      { k: "dev", h: "DEVELOP SIZE (mm.)", tip: "ขนาดแผ่นคลี่ (กว้าง × ยาว) จากแบบ — ใช้คำนวณแผ่นวัตถุดิบที่ Total Mat. › วัตถุดิบงานพับ (แผ่น)", th: { className: "r" }, sort: (r) => (Number(r.bw) > 0 ? r.bw * r.bh : -1), td: (r) => <td className="r rw-num rt-dev">{Number(r.bw) > 0 ? `${nlen(r.bw)} × ${nlen(r.bh)}` : ""}</td> },
       { k: "qty", h: "TOTAL QTY", tip: "จำนวนที่ต้องใช้ทั้งใบ (รวมทุกแผง / ทุกซับ)", th: { className: "r" }, sort: (r) => r.qty, td: (r, i) => <td className="r">{fq && !r.cancelled && !(r.u === "m." && r.mm) ? fqCell(r) : r.qr ? E({ ...r, kind: "part" }, "tq", "p" + i, <ModQty orig={r.orig} cur={r.qty} ver={r.modVer} cancel={!!r.cancelled} />) : <><b>{nlen(Math.round(r.qty * 100) / 100)}</b> <small className="rw-muted">{r.uom}</small></>}</td>,
         foot: () => <td className="r"><b>{nf(live.filter((r) => r.qr).reduce((a, p) => a + qOf(p), 0))}</b></td> },
       { k: "inv", h: "MATERIAL", tip: "รหัสวัตถุดิบ (INV) ที่ใช้ตัด — กดที่ช่องเพื่อเปลี่ยนวัสดุ · ตัวม่วง = เปลี่ยนจากแบบแล้ว", sort: (r) => r.inv, td: (r) => <td className="rt-inv">{r.qr ? <MatEdit cur={r.inv} orig={r.invOrig != null ? r.invOrig || "—" : ""} note={r.matNote} list={invList} withLen len={r.invOrig != null ? r.ml : ""} label={r.code}
@@ -414,6 +423,32 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
         after={(m, i, n) => (openMat === mkey(m) ? <tr className="rt-uses-row"><td /><td colSpan={n - 1}>
           <div className="rt-uses-list">{m.parts.map((p) => <span key={p.code} className="rt-use"><b className="rw-mono">{p.code}</b> × {nf(p.qty)} <small>ยาว {nlen(p.l) || "?"}</small></span>)}</div>
           <div className="rw-muted small">จัดลงเส้น {nf(m.stock)} มม. ได้ {nf(m.bars)} เส้น · เศษรวม {nf(m.waste / 1000, 1)} ม. · เศษ ≥ 500 มม. {nf(m.off)} ชิ้น (เก็บใช้ต่อได้)</div>
+        </td></tr> : null)} />);
+  } else if (grp === "mat" && cur === "SHEET") {
+    // ★ 2026-11-30 วัตถุดิบงานพับ (แผ่น) — แผ่นคลี่ (DEVELOP SIZE) จัดลงแผ่นวัตถุดิบ (หมุนได้ · เว้นรอยตัด) · ขนาดแผ่น: หน้า บันทึก Material > รหัส INV
+    const rows = sheetMats.filter((m) => has(Q, m.inv, m.d, ...m.parts.map((p) => p.code)));
+    total = rows.length; const vis = rows.slice(0, limit); shown = vis.length;
+    const skey = (m) => m.inv || "—";
+    const sCols = [
+      { k: "no", h: "NO.", tip: "ลำดับในตาราง", th: { className: "r" }, sort: (m) => rows.indexOf(m), td: (m, i) => <td className="r rw-num">{i + 1}</td> },
+      { k: "inv", h: "MATERIAL CODE", tip: "รหัสวัตถุดิบแผ่น (INV) จากแบบ — เปลี่ยนวัสดุทีละเบอร์ได้ที่ Total Part", sort: (m) => m.inv, td: (m) => <td className="rw-mono"><b>{m.inv || "—"}</b>{m.origs.length ? <div className="rw-muted small">เดิม {m.origs.join(", ")}</div> : null}{!m.inv ? <div><span className="rl-cxq small">ไม่มี INV</span></div> : null}</td>,
+        foot: () => <td><b>รวม {nf(rows.length)} รายการ</b> <span className="rw-muted small">· พาร์ท {nf(rows.reduce((a, m) => a + m.parts.length, 0))} เบอร์</span></td> },
+      { k: "d", h: "MATERIAL DESCRIPTION", tip: "รายละเอียดของพาร์ทที่ใช้แผ่นนี้มากที่สุด", sort: (m) => m.d, td: (m) => <td className="rl-desc"><span>{m.d}</span></td> },
+      { k: "size", h: "SHEET SIZE (mm.)", tip: "ขนาดแผ่นวัตถุดิบ กว้าง × ยาว — แก้ได้ที่หน้า บันทึก Material (ช่อง กว้าง/แผ่น + ความยาว) · ไม่กรอก = อ่านจากรหัส INV (DA122350 = 1220 × 3500)", th: { className: "r" }, sort: (m) => (m.w ? m.w * m.l : -1),
+        td: (m) => <td className="r rw-num">{m.w ? <><span>{nf(m.w)} × {nf(m.l)}</span><div className="rw-muted small">{m.src === "material" ? "จากหน้า บันทึก Material" : "อ่านจากรหัส INV"}</div></> : <Pill tone="warn" title="รหัส INV ไม่บอกขนาดแผ่น — กรอก กว้าง/แผ่น + ความยาว ที่หน้า บันทึก Material">ไม่ทราบขนาดแผ่น</Pill>}</td> },
+      { k: "uses", h: "ใช้กับ", tip: "พาร์ทที่ตัดจากแผ่นนี้: กี่เบอร์ กี่ชิ้น — กดเพื่อดูรายการ", sort: (m) => m.pcs, td: (m) => { const open = openSheet === skey(m); return <td><button type="button" className="rt-uses" onClick={() => setOpenSheet(open ? null : skey(m))} aria-expanded={open}>{nf(m.parts.length)} เบอร์ · {nf(m.pcs)} ชิ้น {open ? "▴" : "▾"}</button>
+          {m.over ? <div><Pill tone="bad" title={`แผ่นคลี่ใหญ่กว่าแผ่นวัตถุดิบ: ${m.overCodes.join(", ")}`}>ใหญ่กว่าแผ่น {nf(m.over)} ชิ้น</Pill></div> : null}</td>; } },
+      { k: "area", h: "พื้นที่รวม (ตร.ม.)", tip: "พื้นที่แผ่นคลี่ของทุกชิ้นรวมกัน (ตารางเมตร)", th: { className: "r" }, sort: (m) => m.area, td: (m) => <td className="r rw-num">{nf(m.area, 2)}</td>, foot: () => <td className="r"><b>{nf(rows.reduce((a, m) => a + m.area, 0), 2)}</b></td> },
+      { k: "min", h: "ขั้นต่ำตามพื้นที่", th: { className: "r", title: "พื้นที่รวม ÷ พื้นที่ 1 แผ่น (ปัดขึ้น) — จำนวนแผ่นน้อยที่สุดถ้าไม่มีเศษเลย ใช้เทียบกับช่อง SHEETS" }, sort: (m) => m.minByArea ?? -1, td: (m) => <td className="r rw-num">{m.minByArea != null ? nf(m.minByArea) : ""}</td> },
+      { k: "sheets", h: "SHEETS", th: { className: "r", title: `จัดแผ่นคลี่ลงแผ่นจริง (ชิ้นใหญ่ก่อน · หมุนได้ · เว้นรอยตัด ${KERF} มม.) = จำนวนแผ่นที่ต้องเบิก · % = พื้นที่ที่ใช้ได้จริง` }, sort: (m) => m.sheets ?? -1,
+        td: (m) => <td className="r">{m.sheets != null ? <><b>{nf(m.sheets)}</b><div className="rw-muted small">ใช้พื้นที่ {nf(m.util, 1)}%</div></> : <span className="rw-muted">—</span>}</td>,
+        foot: () => <td className="r"><b>{nf(rows.reduce((a, m) => a + (m.sheets || 0), 0))}</b> <small className="rw-muted">แผ่น</small></td> },
+    ];
+    table = (
+      <XTable id="rel-sheet" className="data-table rw-table rt-table" cols={sCols} rows={rows} limit={limit} rowKey={skey} trProps={(m) => ({ className: openSheet === skey(m) ? "rl-sel" : "" })}
+        after={(m, i, n) => (openSheet === skey(m) ? <tr className="rt-uses-row"><td /><td colSpan={n - 1}>
+          <div className="rt-uses-list">{m.parts.map((p) => <span key={p.code} className="rt-use"><b className="rw-mono">{p.code}</b> × {nf(p.qty)} <small>{nlen(p.bw)} × {nlen(p.bh)}</small></span>)}</div>
+          <div className="rw-muted small">{m.w ? `จัดลงแผ่น ${nf(m.w)} × ${nf(m.l)} มม. ได้ ${nf(m.sheets)} แผ่น · ใช้พื้นที่ ${nf(m.util, 1)}% · ขั้นต่ำตามพื้นที่ ${nf(m.minByArea)} แผ่น` : "ไม่ทราบขนาดแผ่น — กรอก กว้าง/แผ่น + ความยาว ที่หน้า บันทึก Material"}{m.over ? ` · ใหญ่กว่าแผ่น (ไม่นับ): ${m.overCodes.join(", ")}` : ""}</div>
         </td></tr> : null)} />);
   } else if (grp === "mat" && cur === "GLASS") {
     const rows = glass.filter((g) => has(Q, g.code, g.d)); total = rows.length; const vis = rows.slice(0, limit); shown = vis.length;
@@ -539,10 +574,10 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
       {grp === "mat" ? (
         <div className="rt-mode" role="tablist" aria-label="หมวดย่อยวัสดุ">
           <span className="rt-mode-lab">หมวดย่อย:</span>
-          {MAT_SHEETS.filter((m) => m.k !== "OTHER" || head.mat.OTHER > 0).map((m) => (
+          {MAT_SHEETS.filter((m) => (m.k !== "OTHER" || head.mat.OTHER > 0) && (m.k !== "SHEET" || head.mat.SHEET > 0)).map((m) => (
             <button key={m.k} type="button" role="tab" aria-selected={cur === m.k} className={`rt-grp-chip tab ${cur === m.k ? "on" : ""}`} title={m.th}
               onClick={() => { setSub((x) => ({ ...x, mat: m.k })); setLimit(PAGE); setOpenMat(null); }}>
-              {m.k === "MAT" ? m.tab : m.label} <small>{nf(head.mat[m.k] || 0)}</small>
+              {m.k === "MAT" || m.k === "SHEET" ? m.tab : m.label} <small>{nf(head.mat[m.k] || 0)}</small>
             </button>))}
         </div>) : null}
       {grp === "bom" ? <BomView plan={plan} need={need} ed={ed} /> : (
@@ -567,7 +602,8 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
           {fq && grp !== "panel" ? <span className="rw-muted small">จำนวน = ที่ใช้ในชั้นนี้ / ทั้งใบ · ปล่อยแล้ว-เหลือ นับทั้งใบ</span> : null}
           {grp === "panel" && !hasFloors ? <span className="rw-muted small">ยังไม่มีชั้น — พิมพ์ในช่อง "ชั้น" ของแต่ละแถว หรือใช้ "ตั้งชั้น" ใต้ตาราง</span> : null}
         </div>) : null}
-      {grp === "mat" && cur !== "MAT" ? <div className="rt-note"><b>✎ ที่เบอร์ = ใช้เบอร์อื่นแทน</b> (ของตามแบบไม่มี / หมด) · ใบเบิกของทุกล็อตใช้เบอร์ใหม่ + หมายเหตุ "ใช้แทน …" · ↺ = กลับไปตามแบบ</div> : null}
+      {grp === "mat" && cur === "SHEET" ? <div className="rt-note">คำนวณจาก DEVELOP SIZE (แผ่นคลี่) ของพาร์ทในแบบ · จัดชิ้นลงแผ่นจริง (ชิ้นใหญ่ก่อน · หมุนได้ · เว้นรอยตัด {KERF} มม.) · ขนาดแผ่น: หน้า <b>บันทึก Material</b> (ช่อง กว้าง/แผ่น + ความยาว) ถ้าไม่กรอก = อ่านจากรหัส INV เช่น DA122350 = 1220 × 3500 · พาร์ทที่ไม่มี DEVELOP SIZE ในแบบ (ค่ามาจากตาราง BOM ของแบบซับ / แผง) ไม่อยู่ในตารางนี้ — อัพแบบ PDF ของพาร์ทนั้นก่อน</div> : null}
+      {grp === "mat" && cur !== "MAT" && cur !== "SHEET" ? <div className="rt-note"><b>✎ ที่เบอร์ = ใช้เบอร์อื่นแทน</b> (ของตามแบบไม่มี / หมด) · ใบเบิกของทุกล็อตใช้เบอร์ใหม่ + หมายเหตุ "ใช้แทน …" · ↺ = กลับไปตามแบบ</div> : null}
       {grp === "mat" && cur === "MAT" ? <div className="rt-note">คำนวณจากความยาวพาร์ท MACHINING PART ตามรหัส INV ในแบบ · รอยตัด {KERF} มม. · ช่อง ACTUAL ISSUE ใส่ยอดเบิกจริงได้ (เช่นใช้เส้นยาวอื่น / ใช้เศษ) — บันทึกไว้กับ Release นี้ · <b>กดที่ช่องรหัส = เปลี่ยนวัสดุ</b> (ของตามแบบไม่มี / หมด → ใช้ INV อื่น ทุกพาร์ทในแถว · เปลี่ยนทีละเบอร์ได้ที่ Total Part)</div> : null}
       <div className="table-wrap rw-tw rt-tw" onClickCapture={(e) => {
         // ★ 2026-11-12 คลิกที่ไหนในช่องที่แก้ได้ = เปิดแก้ช่องนั้น (ก่อนที่แถวจะเปิดความคืบหน้า)

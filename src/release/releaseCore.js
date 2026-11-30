@@ -991,7 +991,7 @@ export function planRelease(units, bom, catOf, picks = null) {
     const k = d.k === "hw" || p.kind === "hw" ? "hw" : d.k || p.kind || "part";   // บรรทัดจาก PDF ที่อ่านเป็นสกรู/ยาง (hw) → ใบเบิก ไม่ใช่พาร์ท QR
     const cat = catOf(p.code, k);
     const base = PART_CATS.includes(cat) ? cat : ruleCat(p.code, k);
-    const row = { code: p.code, qty: p.qty, cat, base, k, d: d.d || "", l: d.l ?? null, h: d.h ?? null, f: d.f || "", inv: d.binv || d.m || "", ml: d.ml ?? null, u: d.u || "", mm: !!d.mm, rev: d.rev || "" };
+    const row = { code: p.code, qty: p.qty, cat, base, k, d: d.d || "", l: d.l ?? null, h: d.h ?? null, f: d.f || "", inv: d.binv || d.m || "", ml: d.ml ?? null, u: d.u || "", mm: !!d.mm, rev: d.rev || "", bw: d.bw ?? null, bh: d.bh ?? null };   // bw × bh = DEVELOP SIZE (แผ่นคลี่)
     if (k === "hw" || base === "FASTENER & GASKET") hw.push(row);
     else if (base === "GLASS") glass.push(row);
     else if (QR_CATS.has(base)) parts.push(row);
@@ -1091,6 +1091,7 @@ export const ruleDest = (cat, code = "") => { const c = !PART_CATS.includes(cat)
 //   Part / Sub = ของที่ปล่อยเป็นล็อต (มี QR) · Mat. = ใบเบิกวัสดุ (ไม่มี QR — วัตถุดิบงานตัด / กระจก / สกรู-ยาง)
 export const MAT_SHEETS = [
   { k: "MAT", tab: "วัตถุดิบงานตัด", label: "MATERIAL LIST FOR CUTTING", th: "เส้นวัตถุดิบของพาร์ท CUTTING (คำนวณจากความยาว)" },
+  { k: "SHEET", tab: "วัตถุดิบงานพับ (แผ่น)", label: "SHEET MATERIAL", th: "แผ่นวัตถุดิบของพาร์ทที่มี DEVELOP SIZE (จัดแผ่นคลี่ลงแผ่น)" },   // ★ 2026-11-30
   { k: "GLASS", tab: "GLASS", label: "GLASS", th: "รายการวัสดุกระจก" },
   { k: "FIXING", tab: "FIXING", label: "ACCESSORIES", th: "FASTENER, GASKET & SILICONE" },
   { k: "OTHER", tab: "อื่นๆ", label: "OTHER", th: "VENT / ENCLOS / อื่นๆ ที่ไม่มี QR" },
@@ -1160,6 +1161,93 @@ export function cutMaterials(parts) {
     const req = g.stock ? g.parts.reduce((a, x) => a + (x.l > 0 ? (x.l + KERF) * x.qty : 0), 0) / g.stock : 0;
     const d = [...g.desc.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || "";
     out.push({ inv: g.inv, d, stock: g.stock, src: g.src, parts: g.parts.sort((a, b) => ncmp(a.code, b.code)), pcs: g.pcs, len: g.len, noLen: g.noLen, origs: [...g.origs], note: [...g.notes].join(" · "), req: Math.round(req * 100) / 100, bars: pk.bars, over: pk.over, waste: pk.waste, off: pk.off, offLens: pk.offLens });
+  }
+  return out.sort((a, b) => (a.inv ? 0 : 1) - (b.inv ? 0 : 1) || ncmp(a.inv, b.inv));
+}
+// ══ วัตถุดิบงานพับ (แผ่น) ══
+// ★ 2026-11-30 ผู้ใช้: "part ที่มีความกว้าง ความสูง แล้วค่า DEVELOP SIZE ได้เก็บค่าไหม" → "แสดง + คำนวณแผ่น"
+//   พาร์ทที่มี DEVELOP SIZE (แผ่นคลี่ bw × bh จากแบบ) → จัดลงแผ่นวัตถุดิบตามรหัส INV (หมุนชิ้นได้ · เว้นรอยตัด KERF ระหว่างชิ้น)
+//   ขนาดแผ่น: หน้า บันทึก Material (กว้าง/แผ่น + ความยาว) > อ่านจากรหัส INV 6 หลักท้าย (DA122350 = 1220 × 3500 · KA122480 = 1220 × 4800)
+const MATSHEET = new Map();   // projectId → Map(INV → { w, l })  (โหลดโดย matLens.js)
+export function setMatSheets(projectId, map) { MATSHEET.set(String(projectId || ""), map || new Map()); }
+export function sheetSizeOf(inv, projectId = null) {
+  const k = invKeyOf(inv); if (!k) return null;
+  const d = /[A-Z]{2}(\d{3})(\d{3})$/i.exec(k);
+  const fromCode = d && Number(d[1]) > 0 && Number(d[2]) > 0 ? [Number(d[1]) * 10, Number(d[2]) * 10] : null;
+  const m = projectId ? (MATSHEET.get(String(projectId)) || new Map()).get(k) : null;
+  if (m && Number(m.w) > 0) {
+    const l = Number(m.l) > 0 ? Number(m.l) : fromCode ? fromCode[1] : null;
+    if (l) return { w: Math.min(Number(m.w), l), l: Math.max(Number(m.w), l), src: "material" };
+  }
+  if (fromCode) return { w: Math.min(...fromCode), l: Math.max(...fromCode), src: "code" };
+  return null;
+}
+// จัดแผ่นคลี่ลงแผ่นวัตถุดิบ W × L — MaxRects (Best Short Side Fit) · ชิ้นใหญ่ก่อน · หมุน 90° ได้
+//   pieces: [{ w, h, qty, code }] · ชิ้น + kerf / แผ่น + kerf = เว้นรอยตัดระหว่างชิ้น (ขอบแผ่นไม่ต้องเว้น)
+//   คืน { sheets, over (ชิ้นที่ใหญ่กว่าแผ่น), overCodes, pcs, used (มม.²), util (สัดส่วนพื้นที่ที่ใช้), minByArea (จำนวนแผ่นขั้นต่ำถ้าไม่มีเศษเลย) }
+export function packSheets(pieces, W, L, kerf = KERF) {
+  const SW = W + kerf, SL = L + kerf;
+  const items = []; let over = 0, used = 0; const overCodes = [];
+  for (const p of pieces || []) {
+    const a = Number(p.w), b = Number(p.h), q = Math.ceil(Number(p.qty) || 0);
+    if (!(a > 0 && b > 0 && q > 0)) continue;
+    if (!((a <= W + 1e-6 && b <= L + 1e-6) || (b <= W + 1e-6 && a <= L + 1e-6))) { over += q; if (!overCodes.includes(p.code)) overCodes.push(p.code); continue; }
+    for (let i = 0; i < q; i++) items.push({ w: a + kerf, h: b + kerf });
+    used += a * b * q;
+  }
+  items.sort((x, y) => y.w * y.h - x.w * x.h || Math.max(y.w, y.h) - Math.max(x.w, x.h));
+  const sheets = [];   // { free: [{x,y,w,h}], left: พื้นที่ว่างรวมโดยประมาณ (ข้ามแผ่นที่เต็มแล้วเร็วขึ้น) }
+  const fit = (sh, it) => {
+    let best = null;
+    for (const f of sh.free) for (const [w, h] of [[it.w, it.h], [it.h, it.w]]) {
+      if (w > f.w + 1e-6 || h > f.h + 1e-6) continue;
+      const s1 = Math.min(f.w - w, f.h - h), s2 = Math.max(f.w - w, f.h - h);
+      if (!best || s1 < best.s1 - 1e-9 || (Math.abs(s1 - best.s1) < 1e-9 && s2 < best.s2)) best = { x: f.x, y: f.y, w, h, s1, s2 };
+    }
+    return best;
+  };
+  const put = (sh, r) => {
+    const nf = [];
+    for (const f of sh.free) {
+      if (r.x >= f.x + f.w || r.x + r.w <= f.x || r.y >= f.y + f.h || r.y + r.h <= f.y) { nf.push(f); continue; }
+      if (r.x > f.x) nf.push({ x: f.x, y: f.y, w: r.x - f.x, h: f.h });
+      if (r.x + r.w < f.x + f.w) nf.push({ x: r.x + r.w, y: f.y, w: f.x + f.w - r.x - r.w, h: f.h });
+      if (r.y > f.y) nf.push({ x: f.x, y: f.y, w: f.w, h: r.y - f.y });
+      if (r.y + r.h < f.y + f.h) nf.push({ x: f.x, y: r.y + r.h, w: f.w, h: f.y + f.h - r.y - r.h });
+    }
+    // ตัดช่องว่างที่อยู่ในช่องอื่นทั้งหมดออก
+    sh.free = nf.filter((a, i) => !nf.some((b, j) => j !== i && a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w && a.y + a.h <= b.y + b.h && (j < i || a.x !== b.x || a.y !== b.y || a.w !== b.w || a.h !== b.h)));
+    sh.left -= r.w * r.h;
+  };
+  for (const it of items) {
+    let done = false;
+    for (const sh of sheets) { if (sh.left + 1e-6 < it.w * it.h) continue; const r = fit(sh, it); if (r) { put(sh, r); done = true; break; } }
+    if (!done) { const sh = { free: [{ x: 0, y: 0, w: SW, h: SL }], left: SW * SL }; sheets.push(sh); const r = fit(sh, it); if (r) put(sh, r); }
+  }
+  const area = W * L;
+  return { sheets: sheets.length, over, overCodes, pcs: items.length, used, util: sheets.length ? used / (sheets.length * area) : 0, minByArea: area ? Math.ceil(used / area - 1e-9) : 0 };
+}
+// รายการวัตถุดิบงานพับ (Total Mat. › วัตถุดิบงานพับ (แผ่น)) — พาร์ทที่มี DEVELOP SIZE รวมตาม INV
+export function sheetMaterials(parts, projectId = null) {
+  const by = new Map();
+  for (const p of parts || []) {
+    if (p.cancelled || !(p.qty > 0) || !(Number(p.bw) > 0 && Number(p.bh) > 0)) continue;
+    const inv = String(p.inv || "").trim(); const key = invKeyOf(inv) || "—";
+    const g = by.get(key) || by.set(key, { inv, parts: [], pcs: 0, desc: new Map(), origs: new Set() }).get(key);
+    if (p.invOrig != null) g.origs.add(p.invOrig || "—");
+    g.parts.push({ code: p.code, bw: Number(p.bw), bh: Number(p.bh), qty: p.qty, dest: p.dest || "" });
+    g.pcs += p.qty;
+    if (p.d) g.desc.set(p.d, (g.desc.get(p.d) || 0) + p.qty);
+  }
+  const out = [];
+  for (const g of by.values()) {
+    const size = g.inv ? sheetSizeOf(g.inv, projectId) : null;
+    const pk = size ? packSheets(g.parts.map((x) => ({ w: x.bw, h: x.bh, qty: x.qty, code: x.code })), size.w, size.l) : null;
+    const area = g.parts.reduce((a, x) => a + x.bw * x.bh * Math.ceil(x.qty), 0);
+    const d = [...g.desc.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || "";
+    out.push({ inv: g.inv, d, w: size ? size.w : null, l: size ? size.l : null, src: size ? size.src : null, parts: g.parts.sort((a, b) => ncmp(a.code, b.code)), pcs: g.pcs,
+      area: Math.round(area / 1e4) / 100, sheets: pk ? pk.sheets : null, over: pk ? pk.over : 0, overCodes: pk ? pk.overCodes : [],
+      util: pk ? Math.round(pk.util * 1000) / 10 : null, minByArea: pk ? pk.minByArea : null, origs: [...g.origs] });
   }
   return out.sort((a, b) => (a.inv ? 0 : 1) - (b.inv ? 0 : 1) || ncmp(a.inv, b.inv));
 }
@@ -1364,7 +1452,7 @@ export function needOf(plan) {
       if (ex) { ex.qty += Number(x.qty) || 0; ex.added = ex.added || addTag(x); ex.extraQty = (ex.extraQty || 0) + (Number(x.qty) || 0); }
       else p.hw.push({ code: x.code, qty: Number(x.qty) || 0, cat: "FASTENER & GASKET", base: "FASTENER & GASKET", k: "hw", d: x.d || "", l: x.l ?? null, h: null, f: "", inv: x.inv || "", ml: null, u: x.u || "pcs.", mm: false, rev: "", added: addTag(x) });
     }
-    else if (!p.parts.some((s) => NC(s.code) === NC(x.code))) p.parts.push({ code: x.code, qty: x.qty, cat: x.cat || ruleCat(x.code, "part"), base: x.cat && PART_CATS.includes(x.cat) ? x.cat : ruleCat(x.code, "part"), k: "part", d: x.d || "", l: x.l ?? null, h: null, f: "", inv: x.inv || ((plan.bom.parts || {})[findKey(plan.bom.parts, x.code)] || {}).binv || ((plan.bom.parts || {})[findKey(plan.bom.parts, x.code)] || {}).m || "", u: "", mm: false, rev: "", added: addTag(x) });
+    else if (!p.parts.some((s) => NC(s.code) === NC(x.code))) p.parts.push({ code: x.code, qty: x.qty, cat: x.cat || ruleCat(x.code, "part"), base: x.cat && PART_CATS.includes(x.cat) ? x.cat : ruleCat(x.code, "part"), k: "part", d: x.d || "", l: x.l ?? null, h: null, f: "", inv: x.inv || ((plan.bom.parts || {})[findKey(plan.bom.parts, x.code)] || {}).binv || ((plan.bom.parts || {})[findKey(plan.bom.parts, x.code)] || {}).m || "", u: "", mm: false, rev: "", bw: ((plan.bom.parts || {})[findKey(plan.bom.parts, x.code)] || {}).bw ?? null, bh: ((plan.bom.parts || {})[findKey(plan.bom.parts, x.code)] || {}).bh ?? null, added: addTag(x) });
     else partMerge.push(x);   // ★ 2026-11-09 เบอร์มีอยู่แล้ว (เช่น อยู่ใน BOM แผง) → บวกจำนวนเพิ่ม (เช่น Site Item ส่งไซต์เพิ่มจากแบบ mock-up) — ใส่หลังปรับ adj/cancel
   }
   const adj = plan.adj || {}, cancel = plan.cancel || {};

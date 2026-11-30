@@ -1656,7 +1656,7 @@ function MaterialEditModal({ row, scopeLabel, descOk = true, onClose, onSaved })
   const [lang] = useLang();
   const L = (th, en) => (lang === "en" ? en : th);
   const [f, setF] = useState(() => ({
-    inv: row?.inv_code || "", desc: row?.description || "", wpm: row?.weight_per_m ?? "", len: row?.length_mm ?? "", qty: row?.qty ?? "", note: row?.note || "",
+    inv: row?.inv_code || "", desc: row?.description || "", wpm: row?.weight_per_m ?? "", len: row?.length_mm ?? "", wid: row?.width_mm ?? "", qty: row?.qty ?? "", note: row?.note || "",
   }));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -1670,10 +1670,11 @@ function MaterialEditModal({ row, scopeLabel, descOk = true, onClose, onSaved })
         tone: "warn", confirmText: L("บันทึกตามนี้", "Save anyway"), cancelText: L("กลับไปแก้", "Go back") }))) return;
     }
     setBusy(true); setErr("");
-    const r = await saveMaterial({ id: row.id, inv: f.inv, desc: f.desc, wpm: String(f.wpm ?? "").replace(/,/g, ""), len: String(f.len ?? "").replace(/,/g, ""), qty: String(f.qty ?? "").replace(/,/g, ""), note: f.note });
+    const r = await saveMaterial({ id: row.id, inv: f.inv, desc: f.desc, wpm: String(f.wpm ?? "").replace(/,/g, ""), len: String(f.len ?? "").replace(/,/g, ""), wid: String(f.wid ?? "").replace(/,/g, ""), qty: String(f.qty ?? "").replace(/,/g, ""), note: f.note });
     setBusy(false);
     if (!r || !r.ok) { setErr(matReasonText(r?.reason, L)); return; }
-    auditRecord("material_update", "material", row.id, { inv: f.inv.trim(), scope: scopeLabel, before: { inv: row.inv_code, desc: row.description || "", wpm: row.weight_per_m, len: row.length_mm, qty: row.qty }, after: { desc: f.desc, wpm: f.wpm, len: f.len, qty: f.qty } });
+    auditRecord("material_update", "material", row.id, { inv: f.inv.trim(), scope: scopeLabel, before: { inv: row.inv_code, desc: row.description || "", wpm: row.weight_per_m, len: row.length_mm, wid: row.width_mm, qty: row.qty }, after: { desc: f.desc, wpm: f.wpm, len: f.len, wid: f.wid, qty: f.qty } });
+    if (r.widMissing) mlsToast(L("กว้าง/แผ่น ยังไม่ถูกบันทึก — ต้องรัน migration-sheet-width-2026-11-30.sql ใน Supabase ก่อน", "Sheet width wasn't saved — run migration-sheet-width-2026-11-30.sql in Supabase first"), "warn");
     if (r.descMissing) mlsToast(L("Description ยังไม่ถูกบันทึก — ต้องรัน migration-round14.sql ใน Supabase ก่อน", "Description wasn't saved — run migration-round14.sql in Supabase first"), "warn");
     onSaved && onSaved(r.row);
   }
@@ -1692,6 +1693,8 @@ function MaterialEditModal({ row, scopeLabel, descOk = true, onClose, onSaved })
               : <NumField strict={false} value={f.wpm} onChange={set("wpm")} placeholder={L("เช่น 1.845", "e.g. 1.845")} />}
           </Field>
           <Field label={L("ความยาว/เส้น (มม.)", "Length/bar (mm)")}><NumField strict={false} value={f.len} onChange={set("len")} placeholder={L("เช่น 6,000", "e.g. 6,000")} /></Field>
+          {/* ★ 2026-11-30 วัสดุแผ่น (งานพับ): กว้าง × ยาว/เส้น = ขนาดแผ่น · ว่าง = อ่านจากรหัส INV (DA122350 = 1220 × 3500) */}
+          <Field label={L("กว้าง/แผ่น (มม.) · วัสดุแผ่น", "Sheet width (mm) · sheet stock")}><NumField strict={false} value={f.wid} onChange={set("wid")} placeholder={L("ว่าง = อ่านจากรหัส INV", "empty = read from INV code")} /></Field>
           <Field label={L("จำนวน (เส้น)", "Qty (bars)")}><NumField strict={false} value={f.qty} onChange={set("qty")} inputMode="numeric" /></Field>
         </div>
         <Field label={L("หมายเหตุ", "Note")}><Input value={f.note} onChange={set("note")} /></Field>
@@ -1716,13 +1719,13 @@ function MaterialEditModal({ row, scopeLabel, descOk = true, onClose, onSaved })
 //     แล้วขึ้นแถบให้เปลี่ยนได้ว่าแต่ละคอลัมน์ลงช่องไหน · คอลัมน์เดียว = ลงช่องที่คลิก ไล่ลงไป
 //   INV ที่มีในตารางอยู่ก่อนแล้ว = อัปเดตแถวนั้น (ช่องว่างที่วางมาไม่ลบค่าเดิม) · นอกนั้นลงแถวว่างถัดไป (ซ้ำกันเอง = แยกแถว ขึ้นป้าย "ซ้ำ")
 // ★ รอบ 14: + desc (Description — แสดงข้าง INV Code)
-const MAT_COLS = ["inv", "desc", "wpm", "len", "qty", "note"];
+const MAT_COLS = ["inv", "desc", "wpm", "len", "wid", "qty", "note"];   // ★ 2026-11-30 + wid (กว้าง/แผ่น · วัสดุแผ่น)
 const MAT_TEXT = new Set(["inv", "desc", "note"]);
 const matRid = () => Math.random().toString(36).slice(2);
-const MAT_BLANK = () => ({ key: matRid(), id: null, inv: "", desc: "", wpm: "", len: "", qty: "", note: "", orig: null });
+const MAT_BLANK = () => ({ key: matRid(), id: null, inv: "", desc: "", wpm: "", len: "", wid: "", qty: "", note: "", orig: null });
 const matStr = (v) => (v == null ? "" : String(v));
 const matRowFrom = (m) => {
-  const o = { inv: matStr(m.inv_code), desc: matStr(m.description), wpm: matStr(m.weight_per_m), len: matStr(m.length_mm), qty: matStr(m.qty), note: matStr(m.note) };
+  const o = { inv: matStr(m.inv_code), desc: matStr(m.description), wpm: matStr(m.weight_per_m), len: matStr(m.length_mm), wid: matStr(m.width_mm), qty: matStr(m.qty), note: matStr(m.note) };
   return { key: matRid(), id: m.id, ...o, orig: o };
 };
 const matBlank = (r) => MAT_COLS.every((k) => !String(r[k] ?? "").trim());
@@ -1757,6 +1760,7 @@ const MAT_HEADER = {
   inv: [/\binv/i, /inventory/i, /material/i, /\bcode\b/i, /item\s*no/i, /รหัส/i, /วัสดุ/i],
   wpm: [/weight\s*\/?\s*m\b/i, /\bw\s*\/\s*m\b/i, /kg\s*\/\s*m/i, /กก\.?\s*\/\s*ม/i, /น้ำหนัก.*(เมตร|ม\.)/i, /unit\s*weight/i],
   len: [/length/i, /\blen\b/i, /ยาว/i],
+  wid: [/width/i, /\bwid\b/i, /กว้าง/i],
   qty: [/q'?ty/i, /quantity/i, /จำนวน/i, /\bpcs\b/i, /^bars?$/i, /เส้น$/],
   note: [/remark/i, /note/i, /หมายเหตุ/i],
 };
@@ -1841,7 +1845,7 @@ function matApplyPaste(base, clip, startRow) {
   });
   return next;
 }
-const MAT_FIELD_LABEL = (k, L) => ({ inv: "INV Code", desc: "Description", wpm: "Weight/M", len: L("ความยาว/เส้น", "Length/bar"), qty: L("จำนวน", "Qty"), note: L("หมายเหตุ", "Note") }[k] || k);
+const MAT_FIELD_LABEL = (k, L) => ({ inv: "INV Code", desc: "Description", wpm: "Weight/M", len: L("ความยาว/เส้น", "Length/bar"), wid: L("กว้าง/แผ่น", "Sheet width"), qty: L("จำนวน", "Qty"), note: L("หมายเหตุ", "Note") }[k] || k);
 // ★ รอบ 14: INV ที่มีอยู่แล้ว — ค่าที่กรอกใหม่ต่างจากเดิมตรงไหน (ไว้โชว์ตอนถาม "ทับ / ข้าม")
 function matDupDiff(r, ex, L) {
   if (!ex) return "";
@@ -1947,13 +1951,13 @@ function MaterialGridModal({ mode = "add", projectId, scopeLabel, index, existin
   const newRows = filled.filter((r) => !r.id);
   const changedRows = rows.filter((r) => r.id && matRowChanged(r));
   const noInv = filled.filter((r) => !String(r.inv).trim());
-  const badRows = filled.filter((r) => matBadNum(r.wpm) || matBadNum(r.len) || matBadNum(r.qty, true));
+  const badRows = filled.filter((r) => matBadNum(r.wpm) || matBadNum(r.len) || matBadNum(r.wid) || matBadNum(r.qty, true));
   const keyCount = new Map();
   filled.forEach((r) => { const k = matKey(r.inv); if (k) keyCount.set(k, (keyCount.get(k) || 0) + 1); });
   const dupInGrid = (r) => (keyCount.get(matKey(r.inv)) || 0) > 1;
   const dupDb = edit ? [] : newRows.filter((r) => inScope(r.inv));
   const nWork = edit ? changedRows.length + newRows.length : newRows.length;
-  const clean = (x) => ({ inv: String(x.inv).trim(), desc: String(x.desc ?? "").trim(), wpm: isScrapInv(x.inv) ? "" : String(x.wpm ?? "").replace(/,/g, ""), len: String(x.len ?? "").replace(/,/g, ""), qty: String(x.qty ?? "").replace(/,/g, ""), note: x.note });
+  const clean = (x) => ({ inv: String(x.inv).trim(), desc: String(x.desc ?? "").trim(), wpm: isScrapInv(x.inv) ? "" : String(x.wpm ?? "").replace(/,/g, ""), len: String(x.len ?? "").replace(/,/g, ""), wid: String(x.wid ?? "").replace(/,/g, ""), qty: String(x.qty ?? "").replace(/,/g, ""), note: x.note });
   // ★ รอบ 14: จุดที่ต้องแก้ (ต่อช่อง) → ไฮไลต์แดง + แถบรายการ กดแล้วไปที่ช่องนั้น
   const goCell = (i, k) => () => flashFocus(wrapRef.current && wrapRef.current.querySelector(`[data-row="${i}"][data-col="${k}"]`));
   const problems = [];
@@ -1962,7 +1966,7 @@ function MaterialGridModal({ mode = "add", projectId, scopeLabel, index, existin
     const n = i + 1;
     if (!String(r.inv).trim()) problems.push({ key: `inv${i}`, label: L(`แถว ${n}: ไม่มี INV Code`, `Row ${n}: no INV Code`), go: goCell(i, "inv") });
     else if (dupInGrid(r)) problems.push({ key: `dup${i}`, label: L(`แถว ${n}: INV ซ้ำในตาราง`, `Row ${n}: INV repeated`), go: goCell(i, "inv") });
-    [["wpm", "Weight/M"], ["len", L("ความยาว", "Length")], ["qty", L("จำนวน", "Qty")]].forEach(([k, lab]) => {
+    [["wpm", "Weight/M"], ["len", L("ความยาว", "Length")], ["wid", L("กว้าง/แผ่น", "Sheet width")], ["qty", L("จำนวน", "Qty")]].forEach(([k, lab]) => {
       if (k === "wpm" && isScrapInv(r.inv)) return;
       if (matBadNum(r[k], k === "qty")) problems.push({ key: `${k}${i}`, label: L(`แถว ${n}: ${lab} ไม่ใช่ตัวเลข${k === "qty" ? "เต็ม" : ""}`, `Row ${n}: ${lab} is not a ${k === "qty" ? "whole " : ""}number`), go: goCell(i, k) });
     });
@@ -2037,7 +2041,7 @@ function MaterialGridModal({ mode = "add", projectId, scopeLabel, index, existin
       skippedExisting.length ? L(`ข้าม ${skippedExisting.length} ที่มีแล้ว (${skippedExisting.slice(0, 4).join(", ")}${skippedExisting.length > 4 ? " …" : ""})`, `skipped ${skippedExisting.length} existing (${skippedExisting.slice(0, 4).join(", ")}${skippedExisting.length > 4 ? " …" : ""})`) : ""].filter(Boolean).join(" · ");
     if (fails.length) {
       // เก็บแถวที่บันทึกไม่ผ่านไว้ให้แก้ต่อ · แถวที่ผ่านแล้วถือเป็นค่าเดิมใหม่ (กดบันทึกซ้ำไม่ส่งซ้ำ)
-      setRows((rs) => rs.map((r) => (doneKeys.has(r.key) ? (r.id ? { ...r, orig: { inv: r.inv, desc: r.desc, wpm: r.wpm, len: r.len, qty: r.qty, note: r.note } } : MAT_BLANK()) : r)));
+      setRows((rs) => rs.map((r) => (doneKeys.has(r.key) ? (r.id ? { ...r, orig: { inv: r.inv, desc: r.desc, wpm: r.wpm, len: r.len, wid: r.wid, qty: r.qty, note: r.note } } : MAT_BLANK()) : r)));
       setErr(L(`บันทึกไม่ผ่าน ${fails.length}: `, `${fails.length} not saved: `) + fails.slice(0, 5).join(" · ") + (fails.length > 5 ? " …" : ""));
       if (msg) mlsToast(msg, "success");
       if (doneKeys.size) onSaved && onSaved({ keepOpen: true });
@@ -2047,7 +2051,7 @@ function MaterialGridModal({ mode = "add", projectId, scopeLabel, index, existin
     onSaved && onSaved({});
   }
 
-  const cellCls = (r, k) => [r.id && matCellChanged(r, k) ? "mat-cell-changed" : "", k === "inv" && !matBlank(r) && !String(r.inv).trim() ? "mat-cell-bad" : "", (k === "wpm" || k === "len" || k === "qty") && matBadNum(r[k], k === "qty") ? "mat-cell-bad" : "", (k === "wpm" && !isScrapInv(r.inv) && oddWpm(r.wpm)) || (k === "len" && oddLen(r.len)) ? "mat-cell-odd" : "", k === "inv" && ((!edit && !r.id && r.inv.trim() && inScope(r.inv)) || (r.inv.trim() && dupInGrid(r))) ? "mat-cell-dup" : ""].filter(Boolean).join(" ") || undefined;
+  const cellCls = (r, k) => [r.id && matCellChanged(r, k) ? "mat-cell-changed" : "", k === "inv" && !matBlank(r) && !String(r.inv).trim() ? "mat-cell-bad" : "", (k === "wpm" || k === "len" || k === "wid" || k === "qty") && matBadNum(r[k], k === "qty") ? "mat-cell-bad" : "", (k === "wpm" && !isScrapInv(r.inv) && oddWpm(r.wpm)) || (k === "len" && oddLen(r.len)) ? "mat-cell-odd" : "", k === "inv" && ((!edit && !r.id && r.inv.trim() && inScope(r.inv)) || (r.inv.trim() && dupInGrid(r))) ? "mat-cell-dup" : ""].filter(Boolean).join(" ") || undefined;
   const title = edit ? L("แก้ไข Material (ทั้งตาราง)", "Edit materials (whole table)") : L("เพิ่ม Material", "Add materials");
   let firstAssigned = false;
   return (
@@ -2078,11 +2082,12 @@ function MaterialGridModal({ mode = "add", projectId, scopeLabel, index, existin
       )}
       {!descOk && <div className="mat-sub" style={{ margin: "0 0 8px", color: "var(--warning)" }}>{L("ช่อง Description ยังบันทึกไม่ได้ — รัน migration-round14.sql ใน Supabase ก่อน (ช่องอื่นบันทึกได้ตามปกติ)", "Description can't be saved yet — run migration-round14.sql in Supabase first (other columns save normally)")}</div>}
       <div className="pgrid-wrap" style={{ maxHeight: "52vh" }} ref={wrapRef}>
-        <table className="pgrid" style={{ minWidth: 860 }}>
+        <table className="pgrid" style={{ minWidth: 960 }}>
           <thead><tr>
             <th style={{ width: 34 }}>#</th><th style={{ minWidth: 160 }}>INV Code *</th>
             <th style={{ minWidth: 200 }}>Description</th>
             <th style={{ width: 110 }}>{L("Weight/M (กก./ม.)", "Weight/M (kg/m)")}</th><th style={{ width: 110 }}>{L("ความยาว/เส้น (มม.)", "Length/bar (mm)")}</th>
+            <th style={{ width: 100 }} title={L("วัสดุแผ่น (งานพับ) เท่านั้น · ว่าง = อ่านจากรหัส INV เช่น DA122350 = 1220 × 3500", "Sheet stock (bending) only · empty = read from INV code, e.g. DA122350 = 1220 × 3500")}>{L("กว้าง/แผ่น (มม.)", "Sheet width (mm)")}</th>
             <th style={{ width: 90 }}>{L("จำนวน (เส้น)", "Qty (bars)")}</th><th style={{ width: 96, textAlign: "right" }}>{L("น้ำหนักรวม", "Total kg")}</th>
             <th style={{ minWidth: 120 }}>{L("หมายเหตุ", "Note")}</th><th style={{ width: 30 }}></th>
           </tr></thead>
@@ -2201,7 +2206,7 @@ function MaterialsPage({ user }) {
     && (chip === "all" || (chip === "incomplete" ? incomplete(m) : fromRel(m))));
   const totalKg = list.reduce((s, m) => s + (matTotKg(m) || 0), 0);
   const sortAccessors = {
-    inv: (m) => String(m.inv_code || ""), desc: (m) => String(m.description || ""), wpm: (m) => matNum(m.weight_per_m), len: (m) => matNum(m.length_mm), qty: (m) => matNum(m.qty),
+    inv: (m) => String(m.inv_code || ""), desc: (m) => String(m.description || ""), wpm: (m) => matNum(m.weight_per_m), len: (m) => matNum(m.length_mm), wid: (m) => matNum(m.width_mm), qty: (m) => matNum(m.qty),
     bar: (m) => matBarKg(m), tot: (m) => matTotKg(m), used: (m) => Number(m.used_parts) || 0, upd: (m) => m.updated_at || "",
   };
   const miss = <span className="mat-miss">{L("ยังไม่กรอก", "not set")}</span>;
@@ -2238,7 +2243,7 @@ function MaterialsPage({ user }) {
     // ★ รอบ 14: เรียงตามที่เห็นบนจอ + คอลัมน์ Item (ลำดับ 1, 2, 3 …)
     const rows = sort.sortRows(shown, sortAccessors).map((m, i) => ({
       Item: i + 1, "INV Code": m.inv_code, Description: m.description || "", [L("Weight/M (กก./ม.)", "Weight/M (kg/m)")]: m.weight_per_m != null ? Number(m.weight_per_m) : "",
-      [L("ความยาว/เส้น (มม.)", "Length/bar (mm)")]: m.length_mm != null ? Number(m.length_mm) : "", [L("จำนวน (เส้น)", "Qty (bars)")]: m.qty != null ? Number(m.qty) : "",
+      [L("ความยาว/เส้น (มม.)", "Length/bar (mm)")]: m.length_mm != null ? Number(m.length_mm) : "", [L("กว้าง/แผ่น (มม.)", "Sheet width (mm)")]: m.width_mm != null ? Number(m.width_mm) : "", [L("จำนวน (เส้น)", "Qty (bars)")]: m.qty != null ? Number(m.qty) : "",
       [L("น้ำหนัก/เส้น (กก.)", "Weight/bar (kg)")]: matBarKg(m) != null ? Math.round(matBarKg(m) * 1000) / 1000 : "",
       [L("น้ำหนักรวม (กก.)", "Total weight (kg)")]: matTotKg(m) != null ? Math.round(matTotKg(m) * 100) / 100 : "",
       [L("ใช้ใน Part", "Used by parts")]: Number(m.used_parts) || 0, [L("หมายเหตุ", "Note")]: m.note || "",
@@ -2285,6 +2290,7 @@ function MaterialsPage({ user }) {
       cell: (m) => (isScrapInv(m.inv_code) ? <span className="mat-scrap" title={L("เศษ (OFF CUT) — ไม่บันทึกน้ำหนัก · กรอก Weight/M เองตอนสร้าง Release", "Scrap (OFF CUT) — weight isn't stored · type Weight/M when creating a release")}>{L("เศษ · กรอกเอง", "scrap · manual")}</span>
         : m.weight_per_m != null ? fmtDec(m.weight_per_m, 4) : miss) },
     { key: "len", header: L("ความยาว/เส้น (มม.)", "Length/bar (mm)"), sortKey: "len", align: "right", cell: (m) => (m.length_mm != null ? fmtDec(m.length_mm, 2) : miss) },
+    { key: "wid", header: L("กว้าง/แผ่น (มม.)", "Sheet width (mm)"), sortKey: "wid", align: "right", cell: (m) => (m.width_mm != null ? fmtDec(m.width_mm, 2) : <span className="mat-sub">-</span>) },
     { key: "qty", header: L("จำนวน (เส้น)", "Qty (bars)"), sortKey: "qty", align: "right", cell: (m) => (m.qty != null ? fmtDec(m.qty, 0) : miss) },
     { key: "bar", header: L("น้ำหนัก/เส้น (กก.)", "Weight/bar (kg)"), sortKey: "bar", align: "right", tdStyle: { color: "var(--muted)" }, cell: (m) => (matBarKg(m) != null ? fmtDec(matBarKg(m), 3) : "-") },
     { key: "tot", header: L("น้ำหนักรวม (กก.)", "Total weight (kg)"), sortKey: "tot", align: "right", tdStyle: { fontWeight: 600 }, cell: (m) => (matTotKg(m) != null ? fmtDec(matTotKg(m), 2) : "-") },
