@@ -1831,7 +1831,7 @@ export function glassQrRows(plan, need, rows) {
 //   sel = { addrs: Set, subs: Map(code→qty), parts: Map(code→qty) } (เหมือน lotRows) · pdfCodes = Set(NC เบอร์ที่มีไฟล์แบบในคลัง) — null = ไม่ตรวจเรื่องไฟล์
 export function lotReadiness(plan, need, sel, { pdfCodes = null, projectId = null } = {}) {
   const bom = plan.bom || {}; const out = [];
-  const list = (a, n = 6) => a.slice(0, n).join(", ") + (a.length > n ? ` … (อีก ${a.length - n})` : "");
+  const list = (a, n = 6) => a.slice(0, n).join(", ") + (a.length > n ? ` … (+${a.length - n})` : "");
   const selSubs = new Map([...(sel.subs || new Map())].filter(([, q]) => q > 0));
   const pq = new Map(); for (const u of plan.units || []) { const a = String(u.addr || "").trim().toUpperCase(); if (sel.addrs && sel.addrs.has(a)) pq.set(u.unit, (pq.get(u.unit) || 0) + 1); }
   const ex = explodeFrom(bom, pq, selSubs);

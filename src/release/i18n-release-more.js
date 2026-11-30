@@ -143,11 +143,20 @@ const DICT = {
   "ขนาดแผ่นคลี่ (กว้าง × ยาว) จากแบบของพาร์ทงานแผ่น — ใช้คำนวณแผ่นวัตถุดิบที่ Total Mat. › วัตถุดิบงานพับ (แผ่น)": "Flat-blank size (width × length) from the sheet-part drawing — used for the sheet calculation in Total Mat. › Bending sheet material",
   "บันทึก Material": "Material page",
   "แผ่นวัตถุดิบ": "sheets",
+  "เรื่องที่ทำให้นับของ / วัตถุดิบผิด — ติ๊กเมื่อตรวจแล้วและตั้งใจปล่อยทั้งที่ยังไม่ครบ (ระบบจะถามยืนยันอีกครั้งตอนกดปล่อย)": "Issues that make the counts / materials wrong — tick when checked and you intend to release anyway (you'll be asked again on release)",
 };
 
 // แม่แบบที่มีค่าตอนรัน ({1} {2} = เบอร์ / จำนวน)
 const TPLS = [
   ["ใช้พื้นที่ {1}%", "Area used {1}%"],
+  // ★ 2026-11-30 ตรวจความพร้อมก่อนปล่อยล็อต (lotReadiness)
+  ["ซับ {1} เบอร์ยังไม่มี BOM (ไม่รู้ว่ามีพาร์ทอะไรข้างใน) — พาร์ทลูกจะไม่ถูกนับและไม่ถูกปล่อย: {2} · อัพแบบซับที่ \"ซับ / พาร์ท ของโปรเจค\" แล้วกด \"อัปเดต BOM จากคลัง\"", "{1} sub(s) have no BOM (their parts are unknown) — their parts will not be counted or released: {2} · upload the sub drawings at \"Project subs / parts\", then click \"Update BOM from library\""],
+  ["พาร์ทงานตัด {1} เบอร์ไม่มีความยาว — ใบปล่อยไม่มีความยาวตัด และคิดเส้นวัตถุดิบไม่ได้: {2} · ใส่ความยาวที่ Total Part", "{1} cutting part(s) have no length — no cut length on the order and no bar calculation: {2} · enter the length in Total Part"],
+  ["พาร์ทงานตัด {1} เบอร์ไม่มีรหัสวัตถุดิบ (INV) — ใบเบิกวัตถุดิบของล็อตนี้จะขาด: {2} · กดช่อง MATERIAL ที่ Total Part เพื่อใส่ INV", "{1} cutting part(s) have no material code (INV) — this lot's material issue sheet will be incomplete: {2} · click the MATERIAL cell in Total Part to set the INV"],
+  ["งานแผ่น {1} เบอร์ไม่รู้ขนาดแผ่นวัตถุดิบ (รหัส INV ไม่บอกขนาด / ไม่มี INV): {2} · กรอก กว้าง/แผ่น + ความยาว ที่หน้า บันทึก Material", "{1} sheet part(s) have an unknown sheet size (INV code gives no size / no INV): {2} · enter sheet width + length on the Material page"],
+  ["งานแผ่น {1} เบอร์แผ่นคลี่ใหญ่กว่าแผ่นวัตถุดิบ — ตรวจรหัส INV / แบบ: {2}", "{1} sheet part(s) have a flat blank larger than the sheet stock — check the INV code / drawing: {2}"],
+  ["{1} เบอร์ในล็อตนี้ยังไม่มีไฟล์แบบ PDF ในคลัง (หน้าเครื่องเปิดดูแบบไม่ได้): {2}", "{1} code(s) in this lot have no drawing PDF in the library (the shop floor cannot open the drawing): {2}"],
+  ["ตรวจแล้ว — ปล่อยทั้งที่ยังไม่ครบ ({1} เรื่องข้างบน)", "Checked — release anyway ({1} issue(s) above)"],
   ["คำนวณจาก DEVELOP SIZE (แผ่นคลี่) ของพาร์ทในแบบ · จัดชิ้นลงแผ่นจริง (ชิ้นใหญ่ก่อน · หมุนได้ · เว้นรอยตัด {1} มม.) · ขนาดแผ่น: หน้า บันทึก Material (ช่อง กว้าง/แผ่น + ความยาว) ถ้าไม่กรอก = อ่านจากรหัส INV เช่น DA122350 = 1220 × 3500 · พาร์ทที่ไม่มี DEVELOP SIZE ในแบบ (ค่ามาจากตาราง BOM ของแบบซับ / แผง) ไม่อยู่ในตารางนี้ — อัพแบบ PDF ของพาร์ทนั้นก่อน",
    "Calculated from the parts' DEVELOP SIZE (flat blank) in the drawings · pieces nested on real sheets (largest first · may rotate · {1} mm kerf) · sheet size: Material page (sheet width + length), empty = read from the INV code, e.g. DA122350 = 1220 × 3500 · parts without a DEVELOP SIZE in their drawing (values from a sub / panel BOM table) are not in this table — upload that part's PDF first"],
   ["ใหญ่กว่าแผ่น {1} ชิ้น", "Larger than sheet: {1} pcs"],

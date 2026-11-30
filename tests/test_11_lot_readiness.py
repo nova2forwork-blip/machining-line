@@ -135,4 +135,4 @@ def test_ready_many_codes_message_is_short(js):
     plan = plan_of(subs=subs)
     plan["bom"]["panels"]["UA1"]["items"] = [["sub", c, 1] for c in subs]
     out = js("lotReadiness", plan, need_of([]), sel(["A1"]))
-    assert len(out) == 1 and len(out[0]["codes"]) == 45 and "อีก 39" in out[0]["msg"]
+    assert len(out) == 1 and len(out[0]["codes"]) == 45 and "(+39)" in out[0]["msg"]

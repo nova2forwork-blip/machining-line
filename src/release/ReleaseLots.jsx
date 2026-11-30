@@ -780,7 +780,7 @@ function LotBuilder({ plan, need, rel, doneOf, leftOf, api, user, onPlanChange, 
           {!rows.length ? <div className="rw-muted small" style={{ padding: 14 }}>ไม่มีรายการในใบนี้</div> : null}
         </div>
         {warns.length ? <div className="rl-warns">{warns.map((w, i) => <div key={i} className={`rw-msg ${w[0] === "block" ? "bad" : "warn"}`}>{w[0] === "block" ? "✗" : "⚠"} {w[1]}</div>)}
-          {stops.length ? <label className="rw-check rl-ack" title="เรื่องที่ทำให้นับของ / วัตถุดิบผิด — ติ๊กเมื่อตรวจแล้วและตั้งใจปล่อยทั้งที่ยังไม่ครบ (ระบบจะถามยืนยันอีกครั้งตอนกดปล่อย)"><input type="checkbox" checked={readyAck} onChange={(e) => setReadyAck(e.target.checked)} /> ตรวจแล้ว — ปล่อยทั้งที่ยังไม่ครบ ({stops.length} เรื่องข้างบน)</label> : null}</div> : null}
+          {stops.length ? <label className="rw-check rl-ack" title="เรื่องที่ทำให้นับของ / วัตถุดิบผิด — ติ๊กเมื่อตรวจแล้วและตั้งใจปล่อยทั้งที่ยังไม่ครบ (ระบบจะถามยืนยันอีกครั้งตอนกดปล่อย)"><input type="checkbox" checked={readyAck} onChange={(e) => setReadyAck(e.target.checked)} /> {`ตรวจแล้ว — ปล่อยทั้งที่ยังไม่ครบ (${stops.length} เรื่องข้างบน)`}</label> : null}</div> : null}
         {err.length ? <div className="rw-msg bad">✗ บันทึกไม่สำเร็จ — {err.join(" · ")}</div> : null}
         <div className="rl-dr-foot">
           <div className="rl-sum">
