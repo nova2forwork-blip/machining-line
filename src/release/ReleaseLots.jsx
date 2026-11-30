@@ -10,7 +10,7 @@ import Icon from "../icons.jsx";
 import { askConfirm } from "../confirm.jsx";
 import { getSession } from "../auth.js";
 import {
-  NC, normalizeRO, ncmp, nf, nlen, inchToMm, suspectLen, staleReleasedRows, findKey, isStar, SHEETS, PART_DESTS, isPartSheet, TOTALS, PROCS, procList, needOf, releasedOf, nextLotNo, lotOf, lotRows, explodeFrom, roKey,
+  NC, normalizeRO, ncmp, nf, nlen, inchToMm, suspectLen, staleReleasedRows, findKey, isStar, SHEETS, PART_DESTS, isPartSheet, TOTALS, PROCS, procList, needOf, releasedOf, nextLotNo, lotOf, lotRows, lotReadiness, explodeFrom, roKey,
   otherOf, bomGaps, pullBomFromPlans, modifyOps, applyModToPlan, bomEditEffects, ruleDest, modVer, nextModNo, lotModMap, addrKey, addrsFromNote, lotMaterials, refreshBomFromLib, sheetKeyOf, markingAsPanel, fillInvFromReleased, ruleCat, QR_CATS, destLabel, readPdfFiles, findLatest, baseOf, hwIssuedOf, CAT_DEST, replayMods } from "./releaseCore.js";
 import { Pill, ModQty, Code, SUB_SHORT } from "./releaseUi.jsx";
 import { TotalsSection } from "./ReleaseTotals.jsx";
@@ -616,6 +616,12 @@ function LotBuilder({ plan, need, rel, doneOf, leftOf, api, user, onPlanChange, 
 
   // ── สรุป + เตือน ──
   const lr = useMemo(() => lotRows(plan, need, sel, note), [plan, need, sel, note]);
+  // ★ 2026-11-30 ผู้ใช้: "ข้อ 1" ตรวจความพร้อมก่อนปล่อย (lotReadiness) · เบอร์ที่มีไฟล์แบบในคลัง (โหลดไม่ได้ = ไม่ตรวจเรื่องไฟล์)
+  const [pdfCodes, setPdfCodes] = useState(null);
+  useEffect(() => { let off = false; if (api?.libPdfsWithFallback && plan.projectId) api.libPdfsWithFallback(plan.projectId).then((ds) => { if (!off) setPdfCodes(new Set((ds || []).map((d) => NC(d.code)))); }).catch(() => {}); return () => { off = true; }; }, [plan.projectId]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const ready = useMemo(() => lotReadiness(plan, need, sel, { pdfCodes, projectId: plan.projectId }), [plan, need, sel, pdfCodes]);
+  const [readyAck, setReadyAck] = useState(false);   // ติ๊ก "ตรวจแล้ว ปล่อยทั้งที่ยังไม่ครบ" → เรื่องที่หยุดไว้กลายเป็นคำเตือน (ถามยืนยันตอนปล่อย)
+  const stops = ready.filter((r) => r.lvl === "stop");
   const nPanel = sel.addrs.size, nSub = sel.subs.size, nPart = sel.parts.size, nHw = selHw.size;
   const subSets = [...sel.subs.values()].reduce((a, b) => a + b, 0), partPcs = [...sel.parts.values()].reduce((a, b) => a + b, 0);
   const bySheetSel = SHEETS.map((s) => [s, s.kind === "panel" ? nPanel : s.kind === "part" ? need.parts.filter((p) => p.dest === s.k && sel.parts.get(p.code) > 0).length : need.subs.filter((x) => x.procs.includes(s.k) && sel.subs.get(x.code) > 0).length]).filter(([, n]) => n);
@@ -633,10 +639,11 @@ function LotBuilder({ plan, need, rel, doneOf, leftOf, api, user, onPlanChange, 
       if (short) w.push(["warn", `แผงที่เลือกใช้ซับ/พาร์ท ${short} เบอร์ที่ยังไม่ปล่อย (ทั้งในล็อตนี้และก่อนหน้า) — ประกอบได้เมื่อของมาครบ`]);
     }
     if (intoLot) w.push(["warn", `เพิ่มเข้าล็อตเดิม ${intoLot.no} (${fmtD(intoLot.date)} · ${[intoLot.panels && `แผง ${nf(intoLot.panels)}`, intoLot.subs && `ซับ ${nf(intoLot.subs)} เบอร์`, intoLot.parts && `พาร์ท ${nf(intoLot.parts)} เบอร์`, intoLot.hw?.length && `อุปกรณ์ ${nf(intoLot.hw.length)}`].filter(Boolean).join(" · ") || "ว่าง"}) — ของใหม่จะอยู่ในใบปล่อย/ใบเบิกเดียวกัน QR ใหม่ต่อท้าย · ถ้าต้องการแยกล็อต ใช้ ${nextLotNo(plan.ro, rel.lots)}`]);
+    for (const r of ready) w.push([r.lvl === "stop" && !readyAck ? "block" : "warn", r.msg]);
     if (!/^P-\d+(\.\d+)?$/i.test(lotNo.trim())) w.push(["block", `เลขล็อตต้องเป็น ${plan.ro}.ตัวเลข หรือ ${plan.ro}`]);
     else if (roKey(lotNo).split(".")[0] !== roKey(plan.ro).split(".")[0]) w.push(["block", `เลขล็อตต้องขึ้นต้นด้วย ${plan.ro}`]);
     return w;
-  }, [need, sel, nPanel, plan, doneOf, rel.lots, lotNo, intoLot]);
+  }, [need, sel, nPanel, plan, doneOf, rel.lots, lotNo, intoLot, ready, readyAck]);
   const blocked = warns.some((w) => w[0] === "block") || (!lr.length && !nHw);
 
   async function save() {
@@ -772,7 +779,8 @@ function LotBuilder({ plan, need, rel, doneOf, leftOf, api, user, onPlanChange, 
           {rows.length > 600 ? <div className="rw-muted small" style={{ padding: 10 }}>แสดง 600 จาก {nf(rows.length)} — ค้นหาเพื่อดูที่เหลือ (ปุ่มเลือกทั้งหมดเลือกครบ)</div> : null}
           {!rows.length ? <div className="rw-muted small" style={{ padding: 14 }}>ไม่มีรายการในใบนี้</div> : null}
         </div>
-        {warns.length ? <div className="rl-warns">{warns.map((w, i) => <div key={i} className={`rw-msg ${w[0] === "block" ? "bad" : "warn"}`}>{w[0] === "block" ? "✗" : "⚠"} {w[1]}</div>)}</div> : null}
+        {warns.length ? <div className="rl-warns">{warns.map((w, i) => <div key={i} className={`rw-msg ${w[0] === "block" ? "bad" : "warn"}`}>{w[0] === "block" ? "✗" : "⚠"} {w[1]}</div>)}
+          {stops.length ? <label className="rw-check rl-ack" title="เรื่องที่ทำให้นับของ / วัตถุดิบผิด — ติ๊กเมื่อตรวจแล้วและตั้งใจปล่อยทั้งที่ยังไม่ครบ (ระบบจะถามยืนยันอีกครั้งตอนกดปล่อย)"><input type="checkbox" checked={readyAck} onChange={(e) => setReadyAck(e.target.checked)} /> ตรวจแล้ว — ปล่อยทั้งที่ยังไม่ครบ ({stops.length} เรื่องข้างบน)</label> : null}</div> : null}
         {err.length ? <div className="rw-msg bad">✗ บันทึกไม่สำเร็จ — {err.join(" · ")}</div> : null}
         <div className="rl-dr-foot">
           <div className="rl-sum">

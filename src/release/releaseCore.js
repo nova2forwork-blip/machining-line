@@ -1824,6 +1824,42 @@ export function glassQrRows(plan, need, rows) {
 }
 // แถวที่จะส่งให้ create_release_batch ของ 1 ล็อต
 //   sel = { addrs:Set, subs:Map(code→qty), parts:Map(code→qty) } · หมายเหตุ "ใบ: …" = ใบงานที่ส่งไป (ดูย้อนหลังได้)
+// ══ ตรวจความพร้อมก่อนปล่อยล็อต ══
+// ★ 2026-11-30 ผู้ใช้: "ข้อ 1" — ก่อนกดปล่อย บอกสิ่งที่ยังไม่พร้อม · เรื่องที่ทำให้นับของ / วัตถุดิบผิด = หยุดไว้ก่อน
+//   stop = ปล่อยไม่ได้จนกว่าจะแก้ หรือผู้ใช้ติ๊ก "ตรวจแล้ว ปล่อยทั้งที่ยังไม่ครบ" · warn = ควรดู (ถามยืนยันตอนกดปล่อย)
+//   ขอบเขต = ของในล็อตนี้: ที่อยู่ (แผง) ที่เลือก + ซับ/พาร์ทที่เลือก + ซับทุกชั้นที่อยู่ในแผง/ซับเหล่านั้น
+//   sel = { addrs: Set, subs: Map(code→qty), parts: Map(code→qty) } (เหมือน lotRows) · pdfCodes = Set(NC เบอร์ที่มีไฟล์แบบในคลัง) — null = ไม่ตรวจเรื่องไฟล์
+export function lotReadiness(plan, need, sel, { pdfCodes = null, projectId = null } = {}) {
+  const bom = plan.bom || {}; const out = [];
+  const list = (a, n = 6) => a.slice(0, n).join(", ") + (a.length > n ? ` … (อีก ${a.length - n})` : "");
+  const selSubs = new Map([...(sel.subs || new Map())].filter(([, q]) => q > 0));
+  const pq = new Map(); for (const u of plan.units || []) { const a = String(u.addr || "").trim().toUpperCase(); if (sel.addrs && sel.addrs.has(a)) pq.set(u.unit, (pq.get(u.unit) || 0) + 1); }
+  const ex = explodeFrom(bom, pq, selSubs);
+  // 1) ซับที่ยังไม่มี BOM → ไม่รู้ว่ามีพาร์ทอะไรข้างใน: พาร์ทลูกไม่ถูกนับ / ไม่ถูกดึงมาปล่อย / ตรวจประกอบไม่ได้
+  const subCodes = [...new Set([...ex.subs.keys(), ...selSubs.keys()])];
+  const noBom = subCodes.filter((c) => { const sk = findKey(bom.subs || {}, c); return !sk || !subLines(bom.subs[sk]).length; }).sort(ncmp);
+  if (noBom.length) out.push({ lvl: "stop", key: "subNoBom", codes: noBom, msg: `ซับ ${noBom.length} เบอร์ยังไม่มี BOM (ไม่รู้ว่ามีพาร์ทอะไรข้างใน) — พาร์ทลูกจะไม่ถูกนับและไม่ถูกปล่อย: ${list(noBom)} · อัพแบบซับที่ "ซับ / พาร์ท ของโปรเจค" แล้วกด "อัปเดต BOM จากคลัง"` });
+  // 2) พาร์ทงานตัด (ใบ MACHINING) ในล็อต: ไม่มีความยาว / ไม่มี INV → ใบปล่อยไม่มีความยาวตัด · ใบเบิกวัตถุดิบคิดเส้นไม่ได้
+  const lotParts = (need.parts || []).filter((p) => !p.cancelled && (sel.parts?.get(p.code) || 0) > 0);
+  const cut = lotParts.filter((p) => p.dest === "CUTTING" && !sheetStockOf(p.inv, p.bw, projectId));
+  const noLen = cut.filter((p) => !(Number(p.l) > 0)).map((p) => p.code).sort(ncmp);
+  const noInv = cut.filter((p) => !String(p.inv || "").trim() || String(p.inv).trim() === "-").map((p) => p.code).sort(ncmp);
+  if (noLen.length) out.push({ lvl: "stop", key: "cutNoLen", codes: noLen, msg: `พาร์ทงานตัด ${noLen.length} เบอร์ไม่มีความยาว — ใบปล่อยไม่มีความยาวตัด และคิดเส้นวัตถุดิบไม่ได้: ${list(noLen)} · ใส่ความยาวที่ Total Part` });
+  if (noInv.length) out.push({ lvl: "stop", key: "cutNoInv", codes: noInv, msg: `พาร์ทงานตัด ${noInv.length} เบอร์ไม่มีรหัสวัตถุดิบ (INV) — ใบเบิกวัตถุดิบของล็อตนี้จะขาด: ${list(noInv)} · กดช่อง MATERIAL ที่ Total Part เพื่อใส่ INV` });
+  // 3) งานแผ่น (มี DEVELOP SIZE): ไม่รู้ขนาดแผ่น / แผ่นคลี่ใหญ่กว่าแผ่นวัตถุดิบ
+  const sheetParts = lotParts.filter((p) => Number(p.bw) > 0 && Number(p.bh) > 0);
+  const noSize = sheetParts.filter((p) => !(p.inv && sheetSizeOf(p.inv, projectId))).map((p) => p.code).sort(ncmp);
+  const tooBig = sheetParts.filter((p) => { const s = p.inv ? sheetSizeOf(p.inv, projectId) : null; if (!s) return false; const a = Number(p.bw), b = Number(p.bh); return !((a <= s.w && b <= s.l) || (b <= s.w && a <= s.l)); }).map((p) => p.code).sort(ncmp);
+  if (noSize.length) out.push({ lvl: "warn", key: "sheetNoSize", codes: noSize, msg: `งานแผ่น ${noSize.length} เบอร์ไม่รู้ขนาดแผ่นวัตถุดิบ (รหัส INV ไม่บอกขนาด / ไม่มี INV): ${list(noSize)} · กรอก กว้าง/แผ่น + ความยาว ที่หน้า บันทึก Material` });
+  if (tooBig.length) out.push({ lvl: "warn", key: "sheetTooBig", codes: tooBig, msg: `งานแผ่น ${tooBig.length} เบอร์แผ่นคลี่ใหญ่กว่าแผ่นวัตถุดิบ — ตรวจรหัส INV / แบบ: ${list(tooBig)}` });
+  // 4) เบอร์ที่จะได้ QR ในล็อตนี้แต่ยังไม่มีไฟล์แบบในคลัง (หน้าเครื่องเปิดดูแบบไม่ได้)
+  if (pdfCodes) {
+    const qr = [...lotParts.map((p) => p.code), ...[...selSubs.keys()]];
+    const noPdf = [...new Set(qr)].filter((c) => !pdfCodes.has(NC(c))).sort(ncmp);
+    if (noPdf.length) out.push({ lvl: "warn", key: "noPdf", codes: noPdf, msg: `${noPdf.length} เบอร์ในล็อตนี้ยังไม่มีไฟล์แบบ PDF ในคลัง (หน้าเครื่องเปิดดูแบบไม่ได้): ${list(noPdf)}` });
+  }
+  return out;
+}
 export function lotRows(plan, need, sel, note = "") {
   const rows = [];
   const subLabel = (k) => (SHEETS.find((s) => s.k === k) || {}).label || k;
