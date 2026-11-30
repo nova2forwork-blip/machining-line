@@ -143,6 +143,11 @@ const DICT = {
   "ขนาดแผ่นคลี่ (กว้าง × ยาว) จากแบบของพาร์ทงานแผ่น — ใช้คำนวณแผ่นวัตถุดิบที่ Total Mat. › วัตถุดิบงานพับ (แผ่น)": "Flat-blank size (width × length) from the sheet-part drawing — used for the sheet calculation in Total Mat. › Bending sheet material",
   "บันทึก Material": "Material page",
   "แผ่นวัตถุดิบ": "sheets",
+  "แบบฟอร์มเก่า (Enclos) ไม่มีความยาวในไฟล์ — ต้องกรอกความยาวเอง": "Old (Enclos) form: no length in the file — enter the length yourself",
+  "แบบฟอร์มเก่าไม่มี INV ในไฟล์ — ต้องใส่รหัสวัตถุดิบเอง": "Old form: no INV in the file — enter the material code yourself",
+  "ไม่มีความยาวในแบบ — ต้องกรอกเอง": "No length in the drawing — enter it yourself",
+  "ไม่มีรหัสวัตถุดิบ (INV.CODE) — ต้องใส่เอง": "No material code (INV.CODE) — enter it yourself",
+  "อ่านเบอร์ในแบบไม่ได้ (ไม่มีข้อความ PART NO. ในไฟล์ — หัวกระดาษอาจเป็นเส้นวาด) — กรอกเอง": "Can't read the part number (no PART NO. text in the file — the title block may be drawn as lines) — enter it yourself",
   // ── ★ 2026-11-30 หาแบบที่ขาดจากโฟลเดอร์โปรเจค (DwgFinder) ──
   "📂 หาแบบที่ขาดจากโฟลเดอร์โปรเจค": "📂 Find missing drawings in the project folder",
   "เลือกโฟลเดอร์ของโปรเจค (เช่น Z:\\Design\\Project\\A10035-US …) · ไม่เขียนอะไรลงไดร์ฟ · ข้ามโฟลเดอร์ OLD · ไฟล์ซ้ำเลือก Rev ล่าสุด": "Pick the project folder (e.g. Z:\\Design\\Project\\A10035-US …) · nothing is written to the drive · OLD folders are skipped · duplicates: latest Rev wins",
@@ -162,6 +167,11 @@ const DICT = {
 // แม่แบบที่มีค่าตอนรัน ({1} {2} = เบอร์ / จำนวน)
 const TPLS = [
   ["ใช้พื้นที่ {1}%", "Area used {1}%"],
+  ["⚠ ตรวจแบบที่อัพ: {1} ไฟล์ควรดูก่อนบันทึก", "⚠ Check uploaded drawings: {1} file(s) to review before saving"],
+  ["(จาก {1} ไฟล์ · ค่าที่ไม่มี / ไม่ตรง ต้องกรอกเองหลังบันทึก)", "(of {1} files · missing / mismatched values must be entered after saving)"],
+  ["แผ่นคลี่ {1} × {2} ใหญ่กว่าแผ่นวัตถุดิบ {3} ({4} × {5}) — ตรวจ INV / แบบ", "Flat blank {1} × {2} is larger than sheet stock {3} ({4} × {5}) — check the INV / drawing"],
+  ["เบอร์ในตาราง \"{1}\" ไม่ตรงกับเบอร์ในกรอบชื่อแบบ \"{2}\" — ตรวจว่าเบอร์ไหนถูก", "Part number in the table \"{1}\" differs from the title block \"{2}\" — check which is right"],
+  ["ความยาว {1} น่าสงสัย (เลขจำนวนเต็มน้อย ๆ อาจเป็นจำนวนฟุตที่อ่านผิด) — เทียบกับแบบ", "Length {1} looks wrong (a small whole number may be feet misread) — compare with the drawing"],
   ["เปิดแบบ Rev {1} ที่ใบนี้ใช้ — ในคลังมีแบบใหม่กว่า (Rev {2})", "Opened Rev {1}, the one this release uses — the library has a newer drawing (Rev {2})"],
   ["เปิดแบบ Rev {1} ที่ล็อตนี้ใช้ — ในคลังมีแบบใหม่กว่า (Rev {2})", "Opened Rev {1}, the one this lot used — the library has a newer drawing (Rev {2})"],
   [" ({1} เบอร์)", " ({1} codes)"],

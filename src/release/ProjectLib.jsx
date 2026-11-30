@@ -7,7 +7,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useUndoState } from "../undo.js";
 import Icon from "../icons.jsx";
 import { askConfirm } from "../confirm.jsx";
-import { dwgRev, NC, ncmp, nf, nlen, findKey, isStar, PART_CATS, QR_CATS, PART_DESTS, UNCAT, ruleCat, ruleDest, destLabel, readPdfFiles, buildBom, makeCatOf, findLatest, newerRevOf, suspectLen } from "./releaseCore.js";
+import { dwgRev, NC, ncmp, nf, nlen, findKey, isStar, PART_CATS, QR_CATS, PART_DESTS, UNCAT, ruleCat, ruleDest, destLabel, readPdfFiles, buildBom, makeCatOf, findLatest, newerRevOf, suspectLen, pdfDocWarnings, pdfBatchWarnings } from "./releaseCore.js";
 import { Pill, SubKids } from "./releaseUi.jsx";
 import FileBrowser from "./FileBrowser.jsx";
 import "./release-wizard.css";
@@ -65,6 +65,8 @@ export default function ProjectLib({ projectId, projectCode, api, user, onBack, 
       setReading({ warn: `อ่านซ้ำจากไฟล์ที่เก็บไว้ ${got.length} ไฟล์แล้ว — ตรวจแล้วกด "บันทึก" เพื่ออัปเดตข้อมูล` });
     } catch (err) { setReading({ err: "อ่านซ้ำไม่ได้: " + (err?.message || err) }); }
   }
+  // ★ 2026-11-30 ข้อ 3: ตรวจแบบที่อัพรอบนี้ทีละไฟล์ (เบอร์อ่านไม่ได้ · ไม่มีความยาว / INV · เบอร์ไม่ตรงกรอบชื่อ · แผ่นคลี่ใหญ่กว่าแผ่น · ไฟล์ซ้ำต่าง Rev) ก่อนกดบันทึก
+  const pdfWarn = useMemo(() => { const batch = pdfBatchWarnings(pdfs); return pdfs.map((d) => ({ d, ws: [...pdfDocWarnings(d, projectId), ...(batch.get(d.file) || [])] })).filter((x) => x.ws.length); }, [pdfs, projectId]);
   const srcOf = (code) => (pdfs.some((d) => NC(d.code) === NC(code)) ? "pdf" : "lib");
   const catOf = useMemo(() => makeCatOf(bom, catOv, { partMode, partGroups }), [bom, catOv, partMode, partGroups]);
   const subs = useMemo(() => Object.entries(bom.subs).map(([code, s]) => ({ code, ...s, items: (s.items || []).filter((it) => (it[4] || "") !== "ยกเลิก") })).sort((a, b) => ncmp(a.code, b.code)), [bom]);
@@ -147,6 +149,8 @@ export default function ProjectLib({ projectId, projectCode, api, user, onBack, 
           <div><b>ลาก PDF แบบซับ / แบบพาร์ท มาวาง หรือกดเพื่อเลือก</b><span>หลายไฟล์พร้อมกันได้ · ระบบอ่าน BILL OF MATERIALS + หัวกระดาษ · ไฟล์เบอร์เดิม = อัปเดตค่าเดิม</span></div>
           <input ref={fileRef} type="file" accept="application/pdf,.pdf" multiple hidden data-testid="lib-pdf-input" onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
         </div>
+        {pdfWarn.length ? <details className="rw-msg warn rw-pdfwarn" open={pdfWarn.length <= 8}><summary><b>{`⚠ ตรวจแบบที่อัพ: ${nf(pdfWarn.length)} ไฟล์ควรดูก่อนบันทึก`}</b> <span className="small">{`(จาก ${nf(pdfs.length)} ไฟล์ · ค่าที่ไม่มี / ไม่ตรง ต้องกรอกเองหลังบันทึก)`}</span></summary>
+          <ul>{pdfWarn.map(({ d, ws }) => <li key={d.file}><b className="rw-mono">{d.code || d.file}</b> <span className="rw-muted small">{d.file}</span>{ws.map((w, j) => <div key={j} className={w.lvl === "bad" ? "rl-cxq" : ""}>{w.lvl === "bad" ? "✗" : "⚠"} {w.msg}</div>)}</li>)}</ul></details> : null}
         {reading ? <div className={`rw-msg ${reading.err ? "bad" : reading.warn ? "warn" : "info"}`}>{reading.err || reading.warn || `กำลังอ่าน PDF ${reading.n}/${reading.of}…`}</div> : null}
         {state.s === "err" ? <div className="rw-msg bad">✗ โหลดคลังของโปรเจคไม่ได้: {state.err}</div> : null}
         {/* ★ 2026-11-11 ความยาวน่าสงสัยในคลัง (เลขฟุตที่ตัวอ่านรุ่นเก่าอ่านเป็นมม.) — วางแบบซ้ำที่หน้านี้แล้วบันทึก = แก้ที่ต้นทาง ใบใหม่จะได้ค่าถูก */}

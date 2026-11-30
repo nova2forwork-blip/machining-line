@@ -201,6 +201,9 @@ export async function readShopPdf(pdfjsLib, data, fileName) {
       if (firstR.x0 - lastL.x1 < 6 && L.length === 1 && /^\d+$/.test(lastL.text) && /^\d+\/\d+"?$/.test(firstR.text)) { R.push(lastL); pick[i] = []; }
     }
     cols.forEach(([lab], i) => { out.title[lab] = pick[i].sort((p, q) => p.x0 - q.x0).map((v) => v.text).join(" ") || null; });
+    // ★ 2026-11-30 ช่อง PART NO.: เลขรอบแก้ไขในสามเหลี่ยม ("1") / ป้าย PART NO. ที่ทับช่อง ไม่ใช่ส่วนของเบอร์ — "AN04-003 1 A" → "AN04-003 A" · "SAAN04-002 1" → "SAAN04-002"
+    //   (เจอจากเทียบกับเบอร์ในกรอบชื่อแบบ TB_PART ทั้ง 4,433 แบบ)
+    if (out.title["PART NO."]) { const tk = out.title["PART NO."].split(/\s+/); const kept = tk.filter((t, j) => !(j > 0 && /^\d$/.test(t)) && !/^(PART|NO\.?)$/i.test(t)); if (kept.length && kept.length < tk.length) out.title["PART NO."] = kept.join(" "); }
     if (out.title["INV. CODE"] != null && out.title["INV.CODE"] == null) out.title["INV.CODE"] = out.title["INV. CODE"];
     // ★ 2026-11-30 หัวกระดาษ "PART NUMBER | DIM.A | DIM.B | DIM.C | INV. CODE" (AN01-5001): หัวสองชั้น ป้าย DIM.A อยู่สูงกว่า แถวล่างแยก (mm) / (in)
     //   → ไม่มีช่อง LENGTH = ใช้ค่าใต้ "(mm)" ของ DIM.A ในแถวเดียวกับเบอร์
@@ -302,6 +305,16 @@ export async function readShopPdf(pdfjsLib, data, fileName) {
       const cx = (lb.x0 + lb.x1) / 2;
       const v = words.filter((w) => w !== lb && w.top > lb.top + 3 && w.top < lb.top + 40 && Math.abs((w.x0 + w.x1) / 2 - cx) < 22 && /^([A-Z0-9]{1,3}|-)$/i.test(w.text)).sort((a, b) => a.top - b.top)[0];
       if (v) out.title.SHEET_REV = v.text.toUpperCase();
+    }
+  }
+  // ★ 2026-11-30 เบอร์ในกรอบชื่อแบบ (มุมล่างขวา ใต้ป้าย "PART NO.") → title.TB_PART — ไว้เทียบกับเบอร์ในตารางด้านบน (AL04-1008-01 ในตาราง vs AL04-1008 ในกรอบ = ให้ตรวจ)
+  {
+    const lbs = words.filter((w) => w.text === "PART" && w.top > vp.height * 0.75 && w.x0 > vp.width * 0.6 && words.some((x) => /^NO\.?$/i.test(x.text) && Math.abs(x.top - w.top) < 2 && x.x0 > w.x0 && x.x0 - w.x1 < 8)).sort((a, b) => b.top - a.top || b.x0 - a.x0);
+    for (const lb of lbs) {
+      const no = words.find((x) => /^NO\.?$/i.test(x.text) && Math.abs(x.top - lb.top) < 2 && x.x0 > lb.x0 && x.x0 - lb.x1 < 8);
+      const cx = (lb.x0 + (no ? no.x1 : lb.x1)) / 2;
+      const v = words.filter((w) => w.top > lb.top + 1.5 && w.top < lb.top + 40 && Math.abs((w.x0 + w.x1) / 2 - cx) < 60 && /^[A-Z]{1,6}\d*[A-Z]?\d*-[A-Z0-9][A-Z0-9-]*$/i.test(w.text)).sort((a, b) => a.top - b.top || Math.abs((a.x0 + a.x1) / 2 - cx) - Math.abs((b.x0 + b.x1) / 2 - cx))[0];
+      if (v) { out.title.TB_PART = v.text.toUpperCase(); break; }
     }
   }
   out.title.FINISH = rightOf("FINISH:", ["STOCK"]);
@@ -679,7 +692,7 @@ export function checkPdf(d, { lib, ack }) {
     rows.push({ field: "MATERIAL", pv: t.MATERIAL || "", sv: null, ok: null });
     if (t.NOTE && t.NOTE !== "-") rows.push({ field: "NOTE", pv: t.NOTE, sv: null, ok: null });
     for (const k of ["LENGTH", "HEIGHT"]) if (t[k + "_IN"]) add("info", `${k} ในแบบเป็นนิ้ว ${t[k + "_IN"]}" → ใช้ ${t[k]} มม.${k === "LENGTH" && t.A && /^[\d.]+$/.test(t.A) ? ` (ช่อง A ในแบบ = ${t.A})` : ""}`, "inch:" + k);
-    if (md != null && Ln != null && md < Ln) add("bad", `ในแบบเอง: M.D. ${md} สั้นกว่า LENGTH ${Ln}`, "md");
+    if (md != null && Ln != null && md < Ln) add("info", `ในแบบ: M.D. ${md} สั้นกว่า LENGTH ${Ln} (ปกติของชิ้นตัดเฉียง — แบบจริง 313 ไฟล์เป็นแบบนี้)`, "md");   // ★ 2026-11-30 เดิม "bad" = ต้องตัดสินทุกไฟล์ทั้งที่ปกติ
     if (t.STOCK && !/^(N\/A|-)$/.test(t.STOCK) && inv && inv !== "-" && !inv.startsWith(t.STOCK)) add("warn", `ในแบบเอง: STOCK NO. ${t.STOCK} ไม่ตรงกับ INV.CODE ${inv}`, "stock");
     if (!lp) add("info", `${d.code} ใหม่ — ยังไม่มีใน BOM เดิม ใช้ค่าจาก PDF`, "new");
     if (!inv || inv === "-") add("warn", "ในแบบเอง: ไม่มี INV.CODE (ไม่รู้วัตถุดิบ)", "noinv");
@@ -1915,6 +1928,44 @@ export function mergeLibPdfs(old, out) {
   const seen = new Set(); const pdfHist = [];
   for (const d of hist) { if (!d || !d.path || curPaths.has(d.path) || seen.has(d.path + "|" + NC(d.code))) continue; seen.add(d.path + "|" + NC(d.code)); pdfHist.push(d); }
   return { pdfs: [...((old && old.pdfs) || []).filter((d) => !out.some((n) => same(n, d))), ...out], pdfHist };
+}
+// ══ ตรวจแบบที่อัพ (ก่อนเก็บเข้าคลัง) ══
+// ★ 2026-11-30 ผู้ใช้: ข้อ 3 "ลง pdf ถูกต้องแม่นยำ" — ไฮไลต์ค่าที่น่าสงสัยในแบบซับ / พาร์ทแต่ละไฟล์ ก่อนบันทึก (หน้า ซับ / พาร์ท ของโปรเจค · ตัวช่วยหาแบบ)
+//   คืน [{ lvl: "bad" | "warn", msg }] · bad = อ่านเบอร์ไม่ได้ (ใช้ไม่ได้) · warn = ตรวจก่อนใช้
+export function pdfDocWarnings(d, projectId = null) {
+  const out = []; if (!d) return out;
+  const t = d.title || {}; const num = (v) => { const n = parseFloat(String(v ?? "").replace(/,/g, "")); return Number.isFinite(n) ? n : null; };
+  if (d.kind === "unknown" || !String(t["PART NO."] || t.BOM_OF || "").trim() && d.kind !== "panel") { out.push({ lvl: "bad", msg: "อ่านเบอร์ในแบบไม่ได้ (ไม่มีข้อความ PART NO. ในไฟล์ — หัวกระดาษอาจเป็นเส้นวาด) — กรอกเอง" }); return out; }
+  // เบอร์ในตาราง ≠ เบอร์ในกรอบชื่อแบบ (ยกเว้นแบบที่ต่อท้าย -01 / -02 ซึ่งเป็นปกติของแบบชุดนี้ และแผ่นหลายเบอร์)
+  const tb = NC(t.TB_PART || ""), pn = NC(d.code || t["PART NO."] || "");
+  if (tb && pn && !d.famOf && !(d.family && d.family.length > 1)) {
+    const okTb = (c) => { const n = NC(c).replace(/\*$/, ""); return n === tb || baseOf(n) === tb || n.replace(/\s+/g, "") === tb.replace(/\s+/g, "") || (n.startsWith(tb) && /^-0\d( [A-Z])?$/.test(n.slice(tb.length))); };
+    if (!okTb(pn)) out.push({ lvl: "warn", msg: `เบอร์ในตาราง "${d.code}" ไม่ตรงกับเบอร์ในกรอบชื่อแบบ "${t.TB_PART}" — ตรวจว่าเบอร์ไหนถูก` });
+  }
+  if (d.kind === "part") {
+    const L = num(t.LENGTH), inv = String(t["INV.CODE"] || "").trim();
+    const dm = /([\d.]+)\s*x\s*([\d.]+)/i.exec(t.DEVELOP || "");
+    if (L == null && !dm) out.push({ lvl: "warn", msg: t.OLD_FORM ? "แบบฟอร์มเก่า (Enclos) ไม่มีความยาวในไฟล์ — ต้องกรอกความยาวเอง" : "ไม่มีความยาวในแบบ — ต้องกรอกเอง" });
+    else if (L != null && suspectLen(L)) out.push({ lvl: "warn", msg: `ความยาว ${L} น่าสงสัย (เลขจำนวนเต็มน้อย ๆ อาจเป็นจำนวนฟุตที่อ่านผิด) — เทียบกับแบบ` });
+    if (!inv || inv === "-") out.push({ lvl: "warn", msg: t.OLD_FORM ? "แบบฟอร์มเก่าไม่มี INV ในไฟล์ — ต้องใส่รหัสวัตถุดิบเอง" : "ไม่มีรหัสวัตถุดิบ (INV.CODE) — ต้องใส่เอง" });
+    if (dm && inv && inv !== "-") { const s = sheetSizeOf(inv, projectId); const a = +dm[1], b = +dm[2]; if (s && !((a <= s.w && b <= s.l) || (b <= s.w && a <= s.l))) out.push({ lvl: "warn", msg: `แผ่นคลี่ ${a} × ${b} ใหญ่กว่าแผ่นวัตถุดิบ ${inv} (${s.w} × ${s.l}) — ตรวจ INV / แบบ` }); }
+  }
+  for (const w of d.warn_read || []) out.push({ lvl: "warn", msg: "อ่านแบบ: " + w });
+  return out;
+}
+// ไฟล์ในชุดเดียวกันที่เป็นเบอร์เดียวกัน: Rev ต่างกัน → ไฟล์ Rev ต่ำกว่าควรเอาออก · Rev เดียวกันแต่ค่าไม่ตรงกัน → ให้เลือก
+//   คืน Map(file → [{ lvl, msg }])
+export function pdfBatchWarnings(docs) {
+  const out = new Map(); const add = (f, w) => { const l = out.get(f) || []; l.push(w); out.set(f, l); };
+  const by = new Map(); for (const d of docs || []) { if (!d || !d.code || d.kind === "unknown") continue; const k = d.kind + "|" + dwgKey(d.code); (by.get(k) || by.set(k, []).get(k)).push(d); }
+  for (const ds of by.values()) {
+    if (ds.length < 2) continue;
+    const top = Math.max(...ds.map((d) => revOrder(dwgRev(d))));
+    const best = ds.filter((d) => revOrder(dwgRev(d)) === top);
+    for (const d of ds) if (revOrder(dwgRev(d)) < top) add(d.file, { lvl: "warn", msg: `มีไฟล์ Rev ใหม่กว่าของ ${d.code} ในชุดนี้ (${best.map((x) => `${x.file} Rev ${dwgRev(x) || "—"}`).join(", ")}) — เอาไฟล์นี้ออก` });
+    if (best.length > 1 && new Set(best.map((d) => dwgSig(d))).size > 1) for (const d of best) add(d.file, { lvl: "warn", msg: `${d.code} มี ${best.length} ไฟล์ Rev เดียวกันแต่ค่าในแบบไม่ตรงกัน (${best.map((x) => x.file).join(", ")}) — เลือกไฟล์ที่ถูก` });
+  }
+  return out;
 }
 // ══ ตรวจความพร้อมก่อนปล่อยล็อต ══
 // ★ 2026-11-30 ผู้ใช้: "ข้อ 1" — ก่อนกดปล่อย บอกสิ่งที่ยังไม่พร้อม · เรื่องที่ทำให้นับของ / วัตถุดิบผิด = หยุดไว้ก่อน

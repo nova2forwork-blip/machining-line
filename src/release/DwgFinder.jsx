@@ -6,7 +6,7 @@
 //   5) โชว์รายการให้ตรวจ → ยืนยัน = เก็บเข้า "ซับ / พาร์ท ของโปรเจค" (เหมือนอัพที่หน้านั้น) แล้วโหลดคลังใหม่
 //   ใช้ File System Access API (Chrome / Edge) · ไม่มีการเขียนอะไรลงไดร์ฟ
 import { useRef, useState } from "react";
-import { NC, ncmp, nf, findKey, findLatest, buildBom, makeCatOf, readPdfFiles, dwgRev, isOldDwgPath, dwgFileBase, dwgNameMatches, dwgSig, pickDwg, dwgChildCodes } from "./releaseCore.js";
+import { NC, ncmp, nf, findKey, findLatest, buildBom, makeCatOf, readPdfFiles, dwgRev, isOldDwgPath, dwgFileBase, dwgNameMatches, dwgSig, pickDwg, dwgChildCodes, pdfDocWarnings } from "./releaseCore.js";
 import { Pill } from "./releaseUi.jsx";
 
 const FAB_DIR = /fab[a-z]*cation\s*drawing/i;   // "11.Fabication Drawing" (สะกดตามไดร์ฟจริง) / "Fabrication Drawing"
@@ -135,6 +135,7 @@ export default function DwgFinder({ missing, lib, api, projectId, projectCode, u
                     {!r.best ? <Pill tone="warn">{r.nameHits ? `ไม่เจอเบอร์นี้ในไฟล์ที่ชื่อคล้าย (${r.wrong.join(", ") || "อ่านไม่ได้"})` : "ไม่เจอไฟล์"}</Pill>
                       : r.conflict ? <><Pill tone="bad">ค่าในแบบไม่ตรงกัน — เลือกไฟล์</Pill>{r.top.map((c) => <label key={c.path} className="rw-check" style={{ display: "flex", gap: 6, alignItems: "flex-start" }}><input type="radio" name={`dwg-${r.code}`} checked={r.choice === c.path} onChange={() => setRow(r.code, { choice: c.path, use: true })} /> <PathCell path={c.path} /> <span className="rw-muted">({fmtD(c.mtime)})</span></label>)}</>
                       : <PathCell path={r.best.path} />}
+                    {(() => { const c = r.ok.find((x) => x.path === r.choice); const d = c ? r.docOf(c) : null; const ws = d ? pdfDocWarnings(d, projectId) : []; return ws.length ? <div className="rw-dwgwarn">{ws.map((w, j) => <div key={j} className={w.lvl === "bad" ? "rl-cxq" : "rw-warntext"}>{w.lvl === "bad" ? "✗" : "⚠"} {w.msg}</div>)}</div> : null; })()}
                   </td>
                   <td className="rw-mono">{r.best ? (r.best.rev || "—") : ""}</td>
                   <td className="small">{r.best ? fmtD((r.ok.find((c) => c.path === r.choice) || r.best).mtime) : ""}</td>
