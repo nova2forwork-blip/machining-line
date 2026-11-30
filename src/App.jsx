@@ -14171,7 +14171,11 @@ function ProjectEditModal({ project, impact, onClose, onSaved, onDeleted, admin,
     const hasWork = im.scannedCount > 0 || (im.stationRecords || 0) > 0;
     const strict = hasWork || (unknown && (hasData || !impact));
     const workTxt = [im.scannedCount > 0 ? `สแกนแล้ว ${nc(im.scannedCount)} ชิ้น` : "", (im.stationRecords || 0) > 0 ? `บันทึกงานหน้าเครื่อง ${fmtNum(im.stationRecords)} รายการ` : ""].filter(Boolean).join(" · ");
-    const msg = !impact
+    // ★ 2026-11-30 ผู้ใช้: "เพิ่ม" คำเตือนว่าไฟล์แบบ PDF ของโปรเจคจะถูกลบด้วย (เหมือนหน้าต่างลบใบ) → อ่านรายชื่อไฟล์ก่อนถาม · ใช้ชุดเดียวกันตอนลบ
+    let pdfPaths = null; try { pdfPaths = await realReleaseApi.projectPdfPaths(project.id, project.code); } catch { pdfPaths = null; }
+    const pdfNote = pdfPaths == null ? "ไฟล์แบบ PDF ของโปรเจคนี้ (ถ้ามี) จะถูกลบด้วย" : pdfPaths.length ? `ไฟล์แบบ PDF ของโปรเจคนี้ ${nc(pdfPaths.length)} ไฟล์ จะถูกลบด้วย` : "";
+    const withPdf = (m) => { if (!pdfNote) return m; const re = /\n\n(?=พิมพ์รหัสโปรเจค|การลบกู้คืนไม่ได้ — พิมพ์)/; return re.test(m) ? m.replace(re, `\n\n${pdfNote}\n\n`) : `${m}\n\n${pdfNote}`; };
+    const msg = withPdf(!impact
       ? `อ่านจำนวนข้อมูลของโปรเจคนี้ไม่ได้ (อาจมีประวัติการทำงาน)\n\nการลบโปรเจคจะลบข้อมูลทั้งหมดทิ้ง และกู้คืนไม่ได้\n\nพิมพ์รหัสโปรเจค "${project.code}" เพื่อยืนยันการลบ`
       : hasWork
       ? `โปรเจคนี้มี ${nc(im.partCount)} Part, ${nc(im.releaseCount)} Release, ${nc(im.unitCount)} ชิ้น (QR) และมีประวัติการทำงาน (${workTxt})\n\nการลบโปรเจคจะลบข้อมูลทั้งหมดนี้ทิ้งไปด้วย และกู้คืนไม่ได้\n\nพิมพ์รหัสโปรเจค "${project.code}" เพื่อยืนยันการลบ`
@@ -14179,7 +14183,7 @@ function ProjectEditModal({ project, impact, onClose, onSaved, onDeleted, admin,
       ? `โปรเจคนี้มี ${nc(im.partCount)} Part และ ${nc(im.unitCount)} ชิ้น (QR) · ตรวจงานหน้าเครื่องไม่ได้ (ยังไม่ได้อัปเดตฐานข้อมูล)\n\nการลบกู้คืนไม่ได้ — พิมพ์รหัสโปรเจค "${project.code}" เพื่อยืนยันการลบ`
       : hasData
       ? `โปรเจคนี้มี ${nc(im.partCount)} Part และ ${nc(im.unitCount)} ชิ้น (QR) แต่ยังไม่มีการสแกน\n\nต้องการลบโปรเจคนี้พร้อมข้อมูลทั้งหมดหรือไม่? การลบกู้คืนไม่ได้`
-      : `ต้องการลบโปรเจค "${project.code} — ${project.name}" หรือไม่?`;
+      : `ต้องการลบโปรเจค "${project.code} — ${project.name}" หรือไม่?`);
 
     if (strict) {
       const typed = prompt(msg);
@@ -14191,7 +14195,7 @@ function ProjectEditModal({ project, impact, onClose, onSaved, onDeleted, admin,
     setBusy(true); setErr("");
     try {
       // ★ 2026-11-24 เก็บรายชื่อไฟล์ PDF ของโปรเจคก่อนลบ (ลบแล้วอ่านคลังไม่ได้) → ลบโปรเจคสำเร็จแล้วจึงลบไฟล์
-      let pdfPaths = []; try { pdfPaths = await realReleaseApi.projectPdfPaths(project.id, project.code); } catch { pdfPaths = []; }
+      if (pdfPaths == null) { try { pdfPaths = await realReleaseApi.projectPdfPaths(project.id, project.code); } catch { pdfPaths = []; } }
       await deleteProjectCascade(project.id);
       let pdfGone = 0; if (pdfPaths.length) { try { pdfGone = (await realReleaseApi.removePdfFiles(pdfPaths)).removed; } catch { pdfGone = 0; } if (pdfGone < pdfPaths.length) mlsToast(`ลบโปรเจคแล้ว แต่ไฟล์ PDF ยังค้าง ${pdfPaths.length - pdfGone} ไฟล์ (ฐานข้อมูลยังไม่เปิดสิทธิ์ลบไฟล์)`, "warn"); }
       auditRecord("delete_project", "project", project.id, { code: project.code, name: project.name, pdfs_removed: pdfGone });
