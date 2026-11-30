@@ -157,10 +157,13 @@ export async function readShopPdf(pdfjsLib, data, fileName) {
   const usHdr = usHdr0 || shortHdr;
   const anchor = inv || usHdr;
   if (anchor) {
+    // ★ 2026-11-30 แบบที่พิมพ์ย่อสเกล (AL04-1008…1012: ตัวหนังสือหัวกระดาษ 3.2 pt แทน 6.68) แถวค่าห่างหัวแค่ ~6 pt → ระยะคงที่ (8–26 pt) ไม่เจอค่าเลย
+    //   → ระยะทั้งหมดของหัวกระดาษคูณ sc ตามขนาดตัวหนังสือ · แบบขนาดปกติหรือใหญ่กว่า sc = 1 (ค่าเดิมทุกอย่าง)
+    const sc = Math.min(1, anchor.size / 6.68);
     const labs = words.filter((w) => Math.abs(w.top - anchor.top) < 2 && (w.x0 <= anchor.x1 + 1 || (usHdr && /^M\.D\.$/i.test(w.text))) && !/BILL/i.test(w.text) && !/BILL OF MATERIALS/i.test(w.text)).sort((a, b) => a.x0 - b.x0);
     const cols = [];
-    for (const w of labs) { if (w.text === "NO." && cols.length && cols[cols.length - 1][0] === "PART") cols[cols.length - 1] = ["PART NO.", cols[cols.length - 1][1], w.x1]; else cols.push([w.text, w.x0, w.x1]); }
-    let vals = words.filter((w) => w.top - anchor.top > 8 && w.top - anchor.top < (shortHdr ? 18 : 26) && w.x0 <= (usHdr ? Math.max(...labs.map((l) => l.x1)) + 40 : anchor.x1 + 40));
+    for (const w of labs) { if (/^(NO\.|NUMBER)$/.test(w.text) && cols.length && cols[cols.length - 1][0] === "PART") cols[cols.length - 1] = ["PART NO.", cols[cols.length - 1][1], w.x1]; else cols.push([w.text, w.x0, w.x1]); }
+    let vals = words.filter((w) => w.top - anchor.top > 8 * sc && w.top - anchor.top < (shortHdr ? 18 : 26) * sc && w.x0 <= (usHdr ? Math.max(...labs.map((l) => l.x1)) + 40 * sc : anchor.x1 + 40 * sc));
     if (usHdr) {   // คำที่ติดกัน (ช่องว่าง < 6) = ค่าเดียวกัน เช่น "SHIP LOOSE" → รวมก่อนจัดคอลัมน์
       const m = []; for (const w of [...vals].sort((a, b) => a.top - b.top || a.x0 - b.x0)) { const L = m[m.length - 1]; if (L && Math.abs(L.top - w.top) < 3 && w.x0 - L.x1 < 6) { L.text += " " + w.text; L.x1 = w.x1; } else m.push({ ...w }); }
       vals = m;
@@ -174,7 +177,7 @@ export async function readShopPdf(pdfjsLib, data, fileName) {
       const cx = (v.x0 + v.x1) / 2; let bi = -1, bd = 1e9;
       if (bounds) { for (let i = 0; i < cols.length; i++) if (cx >= bounds[i] && (i + 1 >= cols.length || cx < bounds[i + 1])) { bi = i; bd = 0; } }
       else mids.forEach((m, i) => { const [, a, b] = cols[i]; const d = cx >= a - 3 && cx <= b + 3 ? 0 : Math.abs(cx - m); if (d < bd) { bd = d; bi = i; } });
-      if (bi >= 0 && bd < 30) pick[bi].push(v);
+      if (bi >= 0 && bd < 30 * sc) pick[bi].push(v);
     }
     // คำที่ต่อกันเป็นค่าเดียว (ช่องว่าง < 6) แต่ถูกแบ่งไปคนละคอลัมน์ → ย้ายไปอยู่คอลัมน์ของคำที่อยู่กลางกว่า
     for (let i = 0; i + 1 < cols.length; i++) {
@@ -184,6 +187,14 @@ export async function readShopPdf(pdfjsLib, data, fileName) {
     }
     cols.forEach(([lab], i) => { out.title[lab] = pick[i].sort((p, q) => p.x0 - q.x0).map((v) => v.text).join(" ") || null; });
     if (out.title["INV. CODE"] != null && out.title["INV.CODE"] == null) out.title["INV.CODE"] = out.title["INV. CODE"];
+    // ★ 2026-11-30 หัวกระดาษ "PART NUMBER | DIM.A | DIM.B | DIM.C | INV. CODE" (AN01-5001): หัวสองชั้น ป้าย DIM.A อยู่สูงกว่า แถวล่างแยก (mm) / (in)
+    //   → ไม่มีช่อง LENGTH = ใช้ค่าใต้ "(mm)" ของ DIM.A ในแถวเดียวกับเบอร์
+    let dimA = null;
+    { const pi = cols.findIndex((c) => c[0] === "PART NO."); const pv = pi >= 0 ? pick[pi][0] : null;
+      const da = pv && out.title.LENGTH == null ? words.find((w) => /^DIM\.?A$/i.test(w.text) && Math.abs(w.top - anchor.top) < 12 * sc && w.x0 < anchor.x0) : null;
+      const mm = da ? words.filter((w) => /^\(mm\)$/i.test(w.text) && w.top > da.top && w.top - da.top < 16 * sc && Math.abs((w.x0 + w.x1) / 2 - (da.x0 + da.x1) / 2) < 45 * sc).sort((a, b) => Math.abs((a.x0 + a.x1) / 2 - (da.x0 + da.x1) / 2) - Math.abs((b.x0 + b.x1) / 2 - (da.x0 + da.x1) / 2))[0] : null;
+      const v = mm ? words.find((w) => Math.abs(w.top - pv.top) < 3 && Math.abs((w.x0 + w.x1) / 2 - (mm.x0 + mm.x1) / 2) < 15 * sc && /^\d[\d.,]*$/.test(w.text)) : null;
+      if (v) { out.title.LENGTH = v.text; dimA = v.text; } }
     // ความยาว/สูงเป็นนิ้วแบบเศษส่วน (2 15/16 · 3/4" · 2-15/16") → แปลงเป็นมม. (เก็บค่าเดิมไว้ใน *_IN)
     const normTitle = (t) => {
       for (const k of ["LENGTH", "HEIGHT", "M.D."]) { const mm = inchToMm(t[k]); if (mm != null) { t[k + "_IN"] = t[k]; t[k] = String(mm); } }
@@ -197,6 +208,7 @@ export async function readShopPdf(pdfjsLib, data, fileName) {
       return t;
     };
     normTitle(out.title);
+    if (dimA != null && out.title.LENGTH === dimA) out.title.LENGTH_SRC = "DIM.A";
     // ★ 2026-11-10 ตารางเบอร์หลายตัวในแผ่นเดียว: ใต้หัว PART NO./REV./LENGTH/…/INV.CODE มีหลายแถว (และอาจมีหัวซ้ำ 2-3 ชุดเรียงข้างกัน)
     //   เช่น CA01-001_A.pdf = CA01-001 A, B, C … AP คนละความยาว → out.family = [title ของแต่ละเบอร์] (readPdfFiles แตกเป็นคนละรายการ)
     if (inv && !usHdr) {
@@ -205,21 +217,21 @@ export async function readShopPdf(pdfjsLib, data, fileName) {
       blocks.forEach((a, bi) => {
         const xmin = bi ? blocks[bi - 1].x1 + 1 : -1e9;
         const bl = words.filter((w) => Math.abs(w.top - a.top) < 2 && w.x0 > xmin && w.x0 <= a.x1 + 1 && !/BILL/i.test(w.text)).sort((p, q) => p.x0 - q.x0);
-        const bc = []; for (const w of bl) { if (w.text === "NO." && bc.length && bc[bc.length - 1][0] === "PART") bc[bc.length - 1] = ["PART NO.", bc[bc.length - 1][1], w.x1]; else bc.push([w.text, w.x0, w.x1]); }
+        const bc = []; for (const w of bl) { if (/^(NO\.|NUMBER)$/.test(w.text) && bc.length && bc[bc.length - 1][0] === "PART") bc[bc.length - 1] = ["PART NO.", bc[bc.length - 1][1], w.x1]; else bc.push([w.text, w.x0, w.x1]); }
         if (!bc.some((c) => c[0] === "PART NO.")) return;
-        const bx0 = bc[0][1] - 15, bx1 = a.x1 + 40;
-        const below = words.filter((w) => w.top - a.top > 8 && w.top - a.top < 400 && w.x0 >= bx0 && w.x0 <= bx1 && Math.abs(w.size - a.size) < 1.5);
+        const bx0 = bc[0][1] - 15 * sc, bx1 = a.x1 + 40 * sc;
+        const below = words.filter((w) => w.top - a.top > 8 * sc && w.top - a.top < 400 && w.x0 >= bx0 && w.x0 <= bx1 && Math.abs(w.size - a.size) < 1.5);
         const rows = []; for (const w of below.sort((p, q) => p.top - q.top || p.x0 - q.x0)) { const r = rows[rows.length - 1]; if (r && Math.abs(r.top - w.top) < 3) r.w.push(w); else rows.push({ top: w.top, w: [w] }); }
         let prevTop = a.top;
         const dvb = words.filter((w) => w.text === "DEVELOP" && Math.abs(w.top - a.top) < 3 && w.x0 > a.x1 && w.x0 - a.x1 < 120).sort((p, q) => p.x0 - q.x0)[0] || null;
         for (const r of rows) {
-          if (r.top - prevTop > 30) break;
+          if (r.top - prevTop > 30 * sc) break;
           const t = {}; const mids = bc.map(([, p, q]) => (p + q) / 2);
-          for (const v of r.w) { const cx = (v.x0 + v.x1) / 2; let bi2 = -1, bd = 1e9; mids.forEach((m, i) => { const [, p, q] = bc[i]; const d = cx >= p - 3 && cx <= q + 3 ? 0 : Math.abs(cx - m); if (d < bd) { bd = d; bi2 = i; } }); if (bi2 >= 0 && bd < 30) t[bc[bi2][0]] = (t[bc[bi2][0]] ? t[bc[bi2][0]] + " " : "") + v.text; }
+          for (const v of r.w) { const cx = (v.x0 + v.x1) / 2; let bi2 = -1, bd = 1e9; mids.forEach((m, i) => { const [, p, q] = bc[i]; const d = cx >= p - 3 && cx <= q + 3 ? 0 : Math.abs(cx - m); if (d < bd) { bd = d; bi2 = i; } }); if (bi2 >= 0 && bd < 30 * sc) t[bc[bi2][0]] = (t[bc[bi2][0]] ? t[bc[bi2][0]] + " " : "") + v.text; }
           if (!/[A-Z]{1,}\d+-?\d*/i.test(t["PART NO."] || "")) break;
           // ★ 2026-11-28 บรรทัดหมายเหตุใต้ตาราง ("ใช้เบอร์ HZ02-001 V มาแก้ไขเป็นเบอร์ HZ02-021 A" ในแบบ HZ02-021) เคยถูกอ่านเป็นเบอร์ที่ 2 (ไม่มีความยาว / INV)
           //   → แถวเบอร์จริง: ช่อง PART NO. ขึ้นต้นด้วยเบอร์ · บรรทัดเดียวกันไม่มีภาษาไทย (ตัวไทยพิมพ์ใหญ่กว่า ไม่อยู่ใน below — ดูจากทุกคำ) · ไม่มีเบอร์โผล่ในช่องอื่น
-          const lineW = words.filter((w) => Math.abs(w.top - r.top) < 6 && w.x0 >= bx0 && w.x0 <= bx1);
+          const lineW = words.filter((w) => Math.abs(w.top - r.top) < 6 * sc && w.x0 >= bx0 && w.x0 <= bx1);
           if (lineW.some((v) => /[฀-๿]/.test(v.text)) || !/^[A-Z]{1,}\d+-?\d*/i.test(t["PART NO."])
             || bc.some(([lab]) => lab !== "PART NO." && /(^|\s)[A-Z]{2,}\d+-\d+/i.test(t[lab] || ""))) break;
           bc.forEach(([lab]) => { if (t[lab] == null) t[lab] = null; });
