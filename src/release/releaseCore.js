@@ -1593,6 +1593,41 @@ export function modifyOps(need, rel, changes, limits = new Map()) {
   }
   return { items, lotOps, errors };
 }
+// ══ สรุปก่อนบันทึก Modify ══
+// ★ 2026-11-30 ผู้ใช้: ข้อ 5 — เห็นก่อน-หลังทุกเบอร์ในตารางเดียว + ผลต่อล็อตที่ปล่อยไปแล้ว ก่อนกดยืนยัน
+//   items = mod.items (ที่จะบันทึก) · opsItems = modifyOps().items (มี lots: [{lot, before, after, cancel}]) · rel = releasedOf()
+//   คืน [{ code, kind, what, before, after, released, impact, lvl ("bad" = ตัด / ยกเลิก QR ในล็อต · "warn" = ล็อตที่ปล่อยแล้วยังเป็นค่าเดิม · ""), derived }]
+export function modReviewRows(items, opsItems = [], rel = null) {
+  const KIND = { part: "พาร์ท", sub: "ซับ", panel: "แผง", hw: "อุปกรณ์" };
+  const relQty = (code) => { const e = rel && rel.byCode ? rel.byCode.get(NC(code)) : null; return e ? Number(e.qty) || 0 : 0; };
+  const fmt = (v) => (v == null || v === "" ? "—" : typeof v === "number" ? nf(v, Number.isInteger(v) ? 0 : 2) : String(v));
+  const out = [];
+  for (const it of items || []) {
+    const op = (opsItems || []).find((o) => NC(o.code) === NC(it.code) && o.type === it.type);
+    const released = it.kind === "panel" || it.kind === "hw" ? 0 : relQty(it.code);
+    let what = "", impact = "", lvl = "";
+    const lotTxt = (op && op.lots || []).map((l) => (l.cancel ? `${l.lot}: ยกเลิก ${fmt(l.before - l.after)} ชิ้น${l.after ? ` (คงไว้ที่ทำแล้ว ${fmt(l.after)})` : ""}` : `${l.lot}: ${fmt(l.before)} → ${fmt(l.after)}`));
+    if (it.type === "qty") {
+      what = "จำนวนทั้งใบ";
+      if (lotTxt.length) { impact = `ลด QR ในล็อต — ${lotTxt.join(" · ")}`; lvl = "bad"; }
+      else if (released > 0 && Number(it.after) > released) impact = `ปล่อยแล้ว ${fmt(released)} · ปล่อยเพิ่มได้อีก ${fmt(Number(it.after) - released)} ในล็อตถัดไป`;
+      else if (released > 0) impact = `ปล่อยแล้ว ${fmt(released)} — ไม่ต้องแก้ล็อต`;
+      else impact = "ยังไม่ได้ปล่อย";
+    } else if (it.type === "cancel") {
+      what = "ยกเลิกเบอร์";
+      if (lotTxt.length) { impact = `ยกเลิกในล็อต — ${lotTxt.join(" · ")}`; lvl = "bad"; } else impact = released ? `ปล่อยแล้ว ${fmt(released)}` : "ยังไม่ได้ปล่อย";
+    } else if (it.type === "add") { what = "เพิ่มเบอร์ใหม่"; impact = "ปล่อยในล็อตถัดไป"; }
+    else if (it.type === "addr") { what = "ยกเลิกที่อยู่แผง"; impact = "ที่อยู่นี้ยังไม่ได้ปล่อย"; }
+    else if (it.type === "mat" || it.type === "len") {
+      what = it.type === "mat" ? "วัสดุ (INV)" : "ความยาว";
+      if (released > 0) { impact = `ล็อตที่ปล่อยแล้ว (${fmt(released)} ชิ้น) ยังเป็นค่าเดิม — ล็อตถัดไปใช้ค่าใหม่`; lvl = "warn"; } else impact = "ล็อตถัดไปใช้ค่าใหม่";
+    } else what = it.type || "";
+    if (it.derived) what += " (ผลจากแก้ BOM ลูก)";
+    out.push({ code: it.code, kind: KIND[it.kind] || it.kind || "", what, before: it.type === "add" ? "—" : fmt(it.before), after: it.type === "cancel" || it.type === "addr" ? "ยกเลิก" : fmt(it.after), released, impact, lvl, derived: !!it.derived });
+  }
+  const rank = { bad: 0, warn: 1, "": 2 };
+  return out.sort((a, b) => rank[a.lvl] - rank[b.lvl] || (a.derived ? 1 : 0) - (b.derived ? 1 : 0) || ncmp(a.code, b.code));
+}
 // บันทึก Modify ลงแผน (ประวัติ M + ยอดใหม่ + เบอร์ยกเลิก/ที่อยู่ยกเลิก/เบอร์เพิ่ม)
 export function applyModToPlan(plan, mod) {
   const p = { ...plan, adj: { ...(plan.adj || {}) }, cancel: { ...(plan.cancel || {}) }, cancelAddr: { ...(plan.cancelAddr || {}) }, extra: [...(plan.extra || [])], mods: [...(plan.mods || []), mod] };

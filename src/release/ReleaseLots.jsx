@@ -11,7 +11,7 @@ import { askConfirm } from "../confirm.jsx";
 import { getSession } from "../auth.js";
 import {
   NC, normalizeRO, ncmp, nf, nlen, inchToMm, suspectLen, staleReleasedRows, findKey, isStar, SHEETS, PART_DESTS, isPartSheet, TOTALS, PROCS, procList, needOf, releasedOf, nextLotNo, lotOf, lotRows, lotReadiness, dwgKey, explodeFrom, roKey,
-  otherOf, bomGaps, pullBomFromPlans, modifyOps, applyModToPlan, bomEditEffects, ruleDest, modVer, nextModNo, lotModMap, addrKey, addrsFromNote, lotMaterials, refreshBomFromLib, sheetKeyOf, markingAsPanel, fillInvFromReleased, ruleCat, QR_CATS, destLabel, readPdfFiles, findLatest, baseOf, hwIssuedOf, CAT_DEST, replayMods } from "./releaseCore.js";
+  otherOf, bomGaps, pullBomFromPlans, modifyOps, modReviewRows, applyModToPlan, bomEditEffects, ruleDest, modVer, nextModNo, lotModMap, addrKey, addrsFromNote, lotMaterials, refreshBomFromLib, sheetKeyOf, markingAsPanel, fillInvFromReleased, ruleCat, QR_CATS, destLabel, readPdfFiles, findLatest, baseOf, hwIssuedOf, CAT_DEST, replayMods } from "./releaseCore.js";
 import { Pill, ModQty, Code, SUB_SHORT } from "./releaseUi.jsx";
 import { TotalsSection } from "./ReleaseTotals.jsx";
 import LotSheetPreview from "./LotSheetPreview.jsx";
@@ -845,6 +845,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
   const [lim, setLim] = useState({ s: "loading", limits: new Map(), next: 0 });
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
+  const [review, setReview] = useState(null);   // ★ 2026-11-30 ข้อ 5: ตารางก่อน-หลัง + ผลต่อล็อต ก่อนบันทึก Modify (แทนข้อความสั้นในกล่องยืนยัน)
   useEffect(() => {
     let alive = true;
     api.lotLimits(plan, rel.lots.map((l) => l.no))
@@ -981,7 +982,8 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
       ],
     };
     const qrOut = lotTouched.reduce((s, x) => s + x.qr, 0);
-    const ok = await askConfirm({
+    const rows = modReviewRows(mod.items, ops.items, rel);
+    const ok = rows.length ? await new Promise((res) => setReview({ rows, qrOut, reason: reasonOut, bomNote: edits.length ? `แก้ BOM ลูกใน${[...new Set(edits.map((e) => (e.scope === "panel" ? "แผง " : "ซับ ") + e.owner))].join(", ")} — ${edits.length} จุด` : "", res })) : await askConfirm({
       title: `บันทึก ${ver} ของ Release ${plan.ro}?`,
       message: [
         realChanges.filter((c) => c.type === "qty").length && `• แก้จำนวน ${realChanges.filter((c) => c.type === "qty").length} เบอร์`,
@@ -995,6 +997,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
       ].filter(Boolean).join("\n"),
       tone: qrOut ? "danger" : "warn", confirmText: `บันทึก ${ver}`, cancelText: "กลับไปแก้",
     });
+    setReview(null);
     if (!ok) return;
     setBusy("เริ่มบันทึก…"); setErr("");
     try {
@@ -1429,6 +1432,33 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
           </div>
         </div>
       </aside>
+      {review ? (
+        <div className="rl-review-back" role="dialog" aria-modal="true" aria-label={`สรุปก่อนบันทึก ${ver}`}>
+          <div className="rl-review">
+            <div className="rl-review-h"><b>{`บันทึก ${ver} ของ Release ${plan.ro}?`}</b><span className="rw-muted small">{`ตรวจก่อน-หลังทุกเบอร์ · ${review.rows.length} รายการ`}</span></div>
+            {review.qrOut ? <div className="rw-msg bad">{`✗ จะตัด / ยกเลิก QR ในล็อตที่ปล่อยแล้ว ${nf(review.qrOut)} ใบ (QR ที่ยกเลิกเก็บเป็นหลักฐาน · ชิ้นที่ทำแล้วไม่ถูกลบ)`}</div> : null}
+            {review.bomNote ? <div className="rw-muted small">{review.bomNote}</div> : null}
+            <div className="table-wrap rw-tw" style={{ maxHeight: "55vh" }}>
+              <table className="data-table rw-table">
+                <thead><tr><th>Code</th><th>เปลี่ยนอะไร</th><th className="r">เดิม</th><th className="r">ใหม่</th><th className="r">ปล่อยแล้ว</th><th>ผลต่อล็อตที่ปล่อยแล้ว</th></tr></thead>
+                <tbody>{review.rows.map((r, i) => (
+                  <tr key={r.code + "|" + i} className={r.lvl === "bad" ? "rl-review-bad" : r.lvl === "warn" ? "rl-review-warn" : ""}>
+                    <td className="rw-mono"><b>{r.code}</b> <span className="rw-muted small">{r.kind}</span></td>
+                    <td>{r.what}</td>
+                    <td className="r rw-num">{r.before}</td>
+                    <td className="r rw-num"><b>{r.after}</b></td>
+                    <td className="r rw-num">{r.released ? nf(r.released) : ""}</td>
+                    <td className="small">{r.lvl === "bad" ? "✗ " : r.lvl === "warn" ? "⚠ " : ""}{r.impact}</td>
+                  </tr>))}</tbody>
+              </table>
+            </div>
+            <div className="rw-muted small">{`เหตุผล: ${review.reason}`}</div>
+            <div className="rl-review-f">
+              <button type="button" className="btn btn-ghost" onClick={() => review.res(false)}>กลับไปแก้</button>
+              <button type="button" className={`btn ${review.qrOut ? "btn-danger" : "btn-accent"}`} onClick={() => review.res(true)} data-testid="mod-review-ok">{`บันทึก ${ver}`}</button>
+            </div>
+          </div>
+        </div>) : null}
     </>
   );
 }

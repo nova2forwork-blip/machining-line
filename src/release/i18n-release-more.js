@@ -143,6 +143,10 @@ const DICT = {
   "ขนาดแผ่นคลี่ (กว้าง × ยาว) จากแบบของพาร์ทงานแผ่น — ใช้คำนวณแผ่นวัตถุดิบที่ Total Mat. › วัตถุดิบงานพับ (แผ่น)": "Flat-blank size (width × length) from the sheet-part drawing — used for the sheet calculation in Total Mat. › Bending sheet material",
   "บันทึก Material": "Material page",
   "แผ่นวัตถุดิบ": "sheets",
+  // ── ★ 2026-11-30 สรุปก่อนบันทึก Modify ──
+  "ผลต่อล็อตที่ปล่อยแล้ว": "Effect on released lots",
+  "จำนวนทั้งใบ": "Total qty", "ยกเลิกที่อยู่แผง": "Cancel panel address",
+  "ปล่อยในล็อตถัดไป": "Released in the next lot", "ที่อยู่นี้ยังไม่ได้ปล่อย": "This address isn't released yet", "ล็อตถัดไปใช้ค่าใหม่": "Next lots use the new value",
   "แบบฟอร์มเก่า (Enclos) ไม่มีความยาวในไฟล์ — ต้องกรอกความยาวเอง": "Old (Enclos) form: no length in the file — enter the length yourself",
   "แบบฟอร์มเก่าไม่มี INV ในไฟล์ — ต้องใส่รหัสวัตถุดิบเอง": "Old form: no INV in the file — enter the material code yourself",
   "ไม่มีความยาวในแบบ — ต้องกรอกเอง": "No length in the drawing — enter it yourself",
@@ -167,6 +171,15 @@ const DICT = {
 // แม่แบบที่มีค่าตอนรัน ({1} {2} = เบอร์ / จำนวน)
 const TPLS = [
   ["ใช้พื้นที่ {1}%", "Area used {1}%"],
+  ["บันทึก {1} ของ Release {2}?", "Save {1} for Release {2}?"],
+  ["ตรวจก่อน-หลังทุกเบอร์ · {1} รายการ", "Check before / after for every code · {1} item(s)"],
+  ["✗ จะตัด / ยกเลิก QR ในล็อตที่ปล่อยแล้ว {1} ใบ (QR ที่ยกเลิกเก็บเป็นหลักฐาน · ชิ้นที่ทำแล้วไม่ถูกลบ)", "✗ {1} QR in released lots will be cut / cancelled (cancelled QR are kept as a record · finished pieces are not removed)"],
+  ["เหตุผล: {1}", "Reason: {1}"],
+  ["ลด QR ในล็อต — {1}", "QR reduced in lots — {1}"],
+  ["ยกเลิกในล็อต — {1}", "Cancelled in lots — {1}"],
+  ["ปล่อยแล้ว {1} · ปล่อยเพิ่มได้อีก {2} ในล็อตถัดไป", "Released {1} · {2} more can be released in the next lot"],
+  ["ปล่อยแล้ว {1} — ไม่ต้องแก้ล็อต", "Released {1} — no lot changes needed"],
+  ["ล็อตที่ปล่อยแล้ว ({1} ชิ้น) ยังเป็นค่าเดิม — ล็อตถัดไปใช้ค่าใหม่", "Released lots ({1} pcs) keep the old value — next lots use the new value"],
   ["⚠ ตรวจแบบที่อัพ: {1} ไฟล์ควรดูก่อนบันทึก", "⚠ Check uploaded drawings: {1} file(s) to review before saving"],
   ["(จาก {1} ไฟล์ · ค่าที่ไม่มี / ไม่ตรง ต้องกรอกเองหลังบันทึก)", "(of {1} files · missing / mismatched values must be entered after saving)"],
   ["แผ่นคลี่ {1} × {2} ใหญ่กว่าแผ่นวัตถุดิบ {3} ({4} × {5}) — ตรวจ INV / แบบ", "Flat blank {1} × {2} is larger than sheet stock {3} ({4} × {5}) — check the INV / drawing"],

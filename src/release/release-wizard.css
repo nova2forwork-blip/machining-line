@@ -1467,3 +1467,11 @@ tr.rl-flash > td { animation: rl-flash 1.5s ease-out; }
 .rw-pdfwarn summary { cursor: pointer; }
 .rw-dwgwarn { margin-top: 4px; font-size: 12px; display: grid; gap: 2px; }
 .rw-warntext { color: var(--warning, #b45309); }
+
+/* ★ 2026-11-30 สรุปก่อนบันทึก Modify (ตารางก่อน-หลัง + ผลต่อล็อต) */
+.rl-review-back { position: fixed; inset: 0; z-index: 1200; background: rgba(15, 23, 42, .45); display: grid; place-items: center; padding: 16px; }
+.rl-review { width: min(1100px, 100%); max-height: 92vh; overflow: auto; background: var(--surface, #fff); border-radius: 12px; padding: 16px; display: grid; gap: 10px; box-shadow: 0 20px 60px rgba(0,0,0,.25); }
+.rl-review-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px; font-size: 16px; }
+.rl-review-f { display: flex; justify-content: flex-end; gap: 8px; }
+.rl-review-bad td { background: rgba(220, 38, 38, .07); }
+.rl-review-warn td { background: rgba(217, 119, 6, .07); }
