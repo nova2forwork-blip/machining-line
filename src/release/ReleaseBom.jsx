@@ -172,7 +172,7 @@ export function BomView({ plan, need, ed }) {
     const m = new Map();
     for (const T of scope) for (const r of T.rows) {
       if (r.cx) continue;
-      const e = m.get(r.code) || m.set(r.code, { code: r.code, kind: r.kind, d: r.d, l: r.l, m: r.m, sheet: r.sheet || null, uom: r.uom || (r.kind === "sub" ? "SET" : "pcs."), total: 0, reuse: 0, fresh: 0, uses: new Map() }).get(r.code);
+      const e = m.get(r.code) || m.set(r.code, { code: r.code, kind: r.kind, d: r.d, l: r.l, m: r.m, sheet: r.sheet || null, bw: r.bw ?? null, bh: r.bh ?? null, uom: r.uom || (r.kind === "sub" ? "SET" : "pcs."), total: 0, reuse: 0, fresh: 0, uses: new Map() }).get(r.code);
       e.total += r.per * T.n; if (r.cut) { e.reuse += r.cut.reuse; e.fresh += r.cut.fresh; }
       const par = r.path.length ? r.path[r.path.length - 1] : T.pick ? "(ปล่อยตรง)" : "(ติดแผงตรง)";   // ★ 2026-11-18 ซับ / พาร์ทที่ปล่อยตรงไม่ได้ "ติดแผง"
       const u = e.uses.get(par) || { q: 0, panels: new Set() }; u.q += r.per * T.n; u.panels.add(T.unit); e.uses.set(par, u);
@@ -222,7 +222,7 @@ export function BomView({ plan, need, ed }) {
         const note = r.cx ? (r.to ? `แทนด้วย ${r.to} ${r.ver || ""}` : `ยกเลิก ${r.ver || ""}`).trim() : r.add ? `เพิ่ม ${r.ver || ""}`.trim() : r.q0 != null ? `เดิม ${r.q0} (${r.ver || "Modify"})` : "";
         const total = r.cx ? 0 : Math.round(r.sum * 1000) / 1000;
         const mk = (wast, ml, src, pcs) => ({ ...base, Wast: wast, "Stock L (mm.)": ml, "Qty / Set": r.cx ? 0 : num(r.q), Sum: pcs, "ทั้งเบอร์": total, "U.M.": r.uom || (r.kind === "sub" ? "SET" : "pcs."), "ส่งไปใบ": destOf(r).map(destLabel).join(", "), "หมายเหตุ": note });
-        if (r.sheet) return [mk("", sheetTxt(r.sheet) ? `${sheetTxt(r.sheet)} (แผ่น)` : "แผ่น", "แผ่น", total)];   // ★ 2026-11-30 งานแผ่น
+        if (r.sheet) return [mk("", "", "แผ่น", total)];   // ★ 2026-11-30 งานแผ่น: Stock L ว่าง (คอลัมน์เป็นตัวเลขล้วน เรียงได้) · ขนาดแผ่นอยู่ชีต "งานแผ่น"
         if (r.cx || !r.cut || !r.cut.reuse) return [mk("", r.cut ? num(r.cut.stock) : num(r.ml), r.cut ? "เส้นเต็ม" : "", total)];
         const out = [];
         if (r.cut.fresh) out.push(mk("", num(r.cut.stock), "เส้นเต็ม", r.cut.fresh));
@@ -235,8 +235,16 @@ export function BomView({ plan, need, ed }) {
         "ตัดจาก: เศษ": e.reuse || "", "ตัดจาก: เส้นใหม่": e.fresh || "", "ใช้ใน (ซับ ×จำนวน)": [...e.uses.entries()].map(([p, u]) => `${p} ×${nlen(u.q)}`).join(", "),
       }));
       const tree = scope.flatMap((T) => T.rows.map((r) => ({ "แบบแผง": T.unit, "จำนวนแผง": T.n, "ระดับ": r.depth + 1, "เบอร์": `${"    ".repeat(r.depth)}${r.kind === "sub" ? "▸ " : ""}${r.code}`, "รายละเอียด": r.d || "", "ส่งไปใบ": destOf(r).map(destLabel).join(", "), "ยาว (มม.)": num(r.l), MATERIAL: r.kind === "sub" ? "" : r.m || "", "ต่อชุด": r.cx ? 0 : num(r.q), "รวม": r.cx ? 0 : Math.round(r.per * T.n * 1000) / 1000, "หน่วย": r.uom || (r.kind === "sub" ? "SET" : "pcs."), "หมายเหตุ": r.cx ? "ยกเลิก" : r.add ? "เพิ่ม" : "" })));
+      // ★ 2026-11-30 ผู้ใช้: "แยก เป็นหน้าใหม่" → ชีต "งานแผ่น": พาร์ทงานแผ่น 1 แถวต่อเบอร์ · แผ่นคลี่ / ขนาดแผ่นเป็นตัวเลขแยกช่อง (เรียง / รวมได้)
+      const sheetRows = [...merged].filter((e) => e.sheet).sort((a, b) => ncmp(a.m || "", b.m || "") || ncmp(a.code, b.code)).map((e) => {
+        const q = Math.round((e.adj != null ? e.adj : e.total) * 1000) / 1000; const dev = Number(e.bw) > 0 && Number(e.bh) > 0; const a1 = dev ? (e.bw * e.bh) / 1e6 : null;
+        return { "เบอร์": e.code, "รายละเอียด": e.d || "", MATERIAL: e.m || "", "แผ่นคลี่ กว้าง (มม.)": dev ? Number(e.bw) : "", "แผ่นคลี่ ยาว (มม.)": dev ? Number(e.bh) : "",
+          "พื้นที่/ชิ้น (ตร.ม.)": dev ? Math.round(a1 * 10000) / 10000 : "", "จำนวน (ชิ้น)": q, "พื้นที่รวม (ตร.ม.)": dev ? Math.round(a1 * q * 100) / 100 : "",
+          "แผ่นวัตถุดิบ กว้าง (มม.)": e.sheet.w || "", "แผ่นวัตถุดิบ ยาว (มม.)": e.sheet.l || "", "ขนาดแผ่นจาก": e.sheet.src === "material" ? "หน้า บันทึก Material" : e.sheet.src === "code" ? "รหัส INV" : "ไม่ทราบ",
+          "หมายเหตุ": dev ? "" : "ไม่มี DEVELOP SIZE ในแบบ", "ใช้ใน (ซับ ×จำนวน)": [...e.uses.entries()].map(([pp, u]) => `${pp} ×${nlen(u.q)}`).join(", ") };
+      });
       const tag = ALL ? "ALL" : cur?.unit || "BOM";
-      await downloadSheets(`BOM_${plan.ro}_${tag}.xlsx`.replace(/[\\/:*?"<>|\s]+/g, "_"), [{ name: "ตารางเต็ม", rows: full }, { name: "รวมเบอร์", rows: sum }, { name: "โครงสร้าง", rows: tree }]);
+      await downloadSheets(`BOM_${plan.ro}_${tag}.xlsx`.replace(/[\\/:*?"<>|\s]+/g, "_"), [{ name: "ตารางเต็ม", rows: full }, { name: "รวมเบอร์", rows: sum }, { name: "โครงสร้าง", rows: tree }, ...(sheetRows.length ? [{ name: "งานแผ่น", rows: sheetRows }] : [])]);
     } catch (e) { alert("สร้างไฟล์ Excel ไม่สำเร็จ: " + (e?.message || e)); }
     setXlsBusy(false);
   }
