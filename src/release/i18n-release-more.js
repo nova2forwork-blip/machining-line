@@ -143,12 +143,30 @@ const DICT = {
   "ขนาดแผ่นคลี่ (กว้าง × ยาว) จากแบบของพาร์ทงานแผ่น — ใช้คำนวณแผ่นวัตถุดิบที่ Total Mat. › วัตถุดิบงานพับ (แผ่น)": "Flat-blank size (width × length) from the sheet-part drawing — used for the sheet calculation in Total Mat. › Bending sheet material",
   "บันทึก Material": "Material page",
   "แผ่นวัตถุดิบ": "sheets",
+  // ── ★ 2026-11-30 หาแบบที่ขาดจากโฟลเดอร์โปรเจค (DwgFinder) ──
+  "📂 หาแบบที่ขาดจากโฟลเดอร์โปรเจค": "📂 Find missing drawings in the project folder",
+  "เลือกโฟลเดอร์ของโปรเจค (เช่น Z:\\Design\\Project\\A10035-US …) · ไม่เขียนอะไรลงไดร์ฟ · ข้ามโฟลเดอร์ OLD · ไฟล์ซ้ำเลือก Rev ล่าสุด": "Pick the project folder (e.g. Z:\\Design\\Project\\A10035-US …) · nothing is written to the drive · OLD folders are skipped · duplicates: latest Rev wins",
+  "เบราว์เซอร์นี้เลือกโฟลเดอร์ไม่ได้ — ใช้ Chrome หรือ Edge": "This browser can't pick folders — use Chrome or Edge",
+  "หยุด": "Stop",
+  "ใช้": "Use",
+  "ไฟล์ที่ใช้ (ในโฟลเดอร์ที่เลือก)": "File used (in the picked folder)",
+  "แก้ไขล่าสุด": "Last modified",
+  "ไฟล์ซ้ำ": "Other copies",
+  "ไม่เจอไฟล์": "No file found",
+  "ค่าในแบบไม่ตรงกัน — เลือกไฟล์": "Copies disagree — pick a file",
+  "เหมือนอัพที่หน้า \"ซับ / พาร์ท ของโปรเจค\": สร้าง / อัปเดตเบอร์ + BOM ซับ + เก็บไฟล์ PDF": "Same as uploading on \"Project subs / parts\": creates / updates codes + sub BOMs + stores the PDFs",
+  "ไม่มีเบอร์ที่ต้องหา": "Nothing to look for",
   "เรื่องที่ทำให้นับของ / วัตถุดิบผิด — ติ๊กเมื่อตรวจแล้วและตั้งใจปล่อยทั้งที่ยังไม่ครบ (ระบบจะถามยืนยันอีกครั้งตอนกดปล่อย)": "Issues that make the counts / materials wrong — tick when checked and you intend to release anyway (you'll be asked again on release)",
 };
 
 // แม่แบบที่มีค่าตอนรัน ({1} {2} = เบอร์ / จำนวน)
 const TPLS = [
   ["ใช้พื้นที่ {1}%", "Area used {1}%"],
+  [" ({1} เบอร์)", " ({1} codes)"],
+  ["ใช้ {1} ไฟล์ → เก็บเข้า \"ซับ / พาร์ท ของโปรเจค\"", "Use {1} file(s) → save to \"Project subs / parts\""],
+  ["✓ เก็บแบบ {1} ไฟล์เข้า \"ซับ / พาร์ท ของโปรเจค\" แล้ว — เช็กลิสต์ด้านล่างอัปเดตแล้ว", "✓ Saved {1} drawing(s) to \"Project subs / parts\" — the checklist below is updated"],
+  ["ลูกของ {1}", "child of {1}"],
+  ["{1} ไฟล์ ⓘ", "{1} file(s) ⓘ"],
   // ★ 2026-11-30 ตรวจความพร้อมก่อนปล่อยล็อต (lotReadiness)
   ["ซับ {1} เบอร์ยังไม่มี BOM (ไม่รู้ว่ามีพาร์ทอะไรข้างใน) — พาร์ทลูกจะไม่ถูกนับและไม่ถูกปล่อย: {2} · อัพแบบซับที่ \"ซับ / พาร์ท ของโปรเจค\" แล้วกด \"อัปเดต BOM จากคลัง\"", "{1} sub(s) have no BOM (their parts are unknown) — their parts will not be counted or released: {2} · upload the sub drawings at \"Project subs / parts\", then click \"Update BOM from library\""],
   ["พาร์ทงานตัด {1} เบอร์ไม่มีความยาว — ใบปล่อยไม่มีความยาวตัด และคิดเส้นวัตถุดิบไม่ได้: {2} · ใส่ความยาวที่ Total Part", "{1} cutting part(s) have no length — no cut length on the order and no bar calculation: {2} · enter the length in Total Part"],

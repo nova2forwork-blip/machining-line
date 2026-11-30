@@ -1824,6 +1824,44 @@ export function glassQrRows(plan, need, rows) {
 }
 // แถวที่จะส่งให้ create_release_batch ของ 1 ล็อต
 //   sel = { addrs:Set, subs:Map(code→qty), parts:Map(code→qty) } · หมายเหตุ "ใบ: …" = ใบงานที่ส่งไป (ดูย้อนหลังได้)
+// ══ หาแบบที่ขาดจากโฟลเดอร์โปรเจค (แชร์ไดร์ฟ Z:\Design\Project\<รหัส ชื่อ>) ══
+// ★ 2026-11-30 ผู้ใช้: "ตัวช่วยหาแบบที่ขาด pdf ที่ใช้จริงอยู่ในแชร์ไดร์ฟ แยกเป็นโปรเจค" · เลือกโฟลเดอร์เองตอนสร้าง Release ใหม่
+//   ไฟล์เบอร์เดียวกันมีหลายที่ (For K.Tanin… / Assembly Drawing\7. For Plangrid / 0. OLD …) → ข้ามโฟลเดอร์ OLD · อ่านเบอร์ + Rev ในไฟล์
+//   เอา Rev สูงสุด → Rev เท่ากัน = ไฟล์ที่แก้ล่าสุด · ค่าในไฟล์ (ยาว / INV / แผ่นคลี่ / BOM) ไม่ตรงกัน = ให้ผู้ใช้เลือกเอง
+// โฟลเดอร์ / ไฟล์ที่ชื่อมีคำว่า OLD เป็นคำ ("0. OLD", "01_Old", "SAHZ03-002_OLD.1-Fab.pdf") = รุ่นเก่า ไม่ใช้
+export const isOldDwgPath = (p) => String(p || "").split(/[\/]/).some((seg) => /(^|[^a-z])old([^a-z]|$)/i.test(seg));
+// ชื่อไฟล์ → เบอร์ (ไว้หาไฟล์ที่น่าจะใช่ก่อนเปิดอ่าน): "SAHZ03-075_A-Fab.pdf" → SAHZ03-075 (tag A = รุ่นของแบบ) · "AN01-5001--Fab.pdf" → AN01-5001 · "AP2-464_A.pdf" → AP2-464
+export function dwgFileBase(name) {
+  let n = String(name || "").replace(/\.pdf$/i, "").trim();
+  n = n.replace(/[-_\s]*fab$/i, "").replace(/[-_\s]+$/, "");
+  const m = /^(.*?)_([A-Z]{1,2}|\d{1,2})$/i.exec(n);
+  return { base: NC(m ? m[1] : n), tag: m ? m[2].toUpperCase() : "" };
+}
+// ลำดับ Rev: ว่าง / "-" = 0 · A=1 … Z=26 · AA=27 … · ตัวเลข = ตามค่า
+export const revOrder = (r) => { const x = String(r ?? "").trim().toUpperCase(); if (!x || x === "-" || x === "—") return 0; if (/^\d+$/.test(x)) return Number(x); if (!/^[A-Z]{1,3}$/.test(x)) return 0; let v = 0; for (const ch of x) v = v * 26 + (ch.charCodeAt(0) - 64); return v; };
+// ไฟล์นี้น่าจะเป็นแบบของเบอร์ want ไหม (จากชื่อไฟล์) · want ไม่มีตัวอักษรท้าย = เทียบฐาน
+export const dwgNameMatches = (fileName, want) => { const b = dwgFileBase(fileName).base; return !!b && (b === NC(want).replace(/\*$/, "") || b === baseOf(want)); };
+// เบอร์ในแบบตรงกับเบอร์ที่ต้องการไหม: ตรงตัว · หรือ want ไม่มีตัวอักษรท้าย แล้วในแบบเป็น "<want> A"
+export const dwgCodeMatches = (code, want) => { const c = NC(code).replace(/\*$/, ""), w = NC(want).replace(/\*$/, ""); return !!c && (c === w || (!REV_RE.test(w) && baseOf(c) === w)); };
+// ลายเซ็นค่าที่ไหลเข้าแอป — ไฟล์ Rev เดียวกันแต่ลายเซ็นต่างกัน = ค่าในแบบไม่ตรงกัน (ให้ผู้ใช้เลือก)
+export function dwgSig(d) {
+  const t = (d && d.title) || {};
+  return JSON.stringify([NC(d && d.code), t.LENGTH ?? null, t.HEIGHT ?? null, t["INV.CODE"] ?? null, t.DEVELOP ?? null,
+    (d && d.bom || []).map((r) => [NC(r.code), r.qty ?? null, r.len ?? null]).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))]);
+}
+// เลือกไฟล์ของเบอร์ want จากไฟล์ที่อ่านแล้ว: cands = [{ path, mtime, code, rev, tag, sig }]
+//   คืน { best, ok (ไฟล์ที่เบอร์ตรง เรียงแล้ว), wrong (ชื่อไฟล์คล้ายแต่ในแบบเป็นเบอร์อื่น), conflict (Rev สูงสุดมีหลายไฟล์ค่าไม่ตรงกัน), top (ไฟล์ Rev สูงสุดทั้งหมด) }
+export function pickDwg(want, cands) {
+  const ok = (cands || []).filter((c) => dwgCodeMatches(c.code, want));
+  const wrong = (cands || []).filter((c) => !ok.includes(c));
+  ok.sort((a, b) => revOrder(b.rev) - revOrder(a.rev) || revOrder(b.tag) - revOrder(a.tag) || (Number(b.mtime) || 0) - (Number(a.mtime) || 0) || (a.path < b.path ? -1 : 1));
+  const best = ok[0] || null;
+  const top = best ? ok.filter((c) => revOrder(c.rev) === revOrder(best.rev)) : [];
+  const conflict = new Set(top.map((c) => c.sig)).size > 1;
+  return { best, ok, wrong, conflict, top };
+}
+// เบอร์ลูกในแบบซับที่ยังไม่มีในคลัง (ไว้หาต่อเป็นรอบถัดไป) — เฉพาะเบอร์รูปแบบพาร์ท/ซับ (มี "-ตัวเลข") ไม่เอาสกรู / ยาง (HS104 · 401EF)
+export const dwgChildCodes = (d) => [...new Set((d && d.bom || []).map((r) => String(r.code || "").trim()).filter((c) => /^[A-Z]{1,6}\d*[A-Z]?\d*-\d/i.test(c)))];
 // ══ ตรวจความพร้อมก่อนปล่อยล็อต ══
 // ★ 2026-11-30 ผู้ใช้: "ข้อ 1" — ก่อนกดปล่อย บอกสิ่งที่ยังไม่พร้อม · เรื่องที่ทำให้นับของ / วัตถุดิบผิด = หยุดไว้ก่อน
 //   stop = ปล่อยไม่ได้จนกว่าจะแก้ หรือผู้ใช้ติ๊ก "ตรวจแล้ว ปล่อยทั้งที่ยังไม่ครบ" · warn = ควรดู (ถามยืนยันตอนกดปล่อย)

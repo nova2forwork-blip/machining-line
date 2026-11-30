@@ -12,6 +12,7 @@ import { markingAsPanel, dwgRev,
   readPdfFiles, buildBom, runChecks, countUnits, coverage, unitIssues, parseUnitsPaste, normMockUnits, mockType, bomForSave,
   RELEASE_ORDER_RE, normalizeRO, roKey, inPlan, needOf, trimBom, lotRows, SHEETS, PART_DESTS, ruleDest, isPartSheet, TOTALS, cutMaterials, destLabel, CAT_DEST, loadPdfJs, readUnitsPdf, releasedOf, otherOf, makeCatOf, findLatest, newerRevOf, revLetter, expandUnits, mockQty } from "./releaseCore.js";
 import { SubKids, trailTo } from "./releaseUi.jsx";
+import DwgFinder from "./DwgFinder.jsx";   // ★ 2026-11-30 หาแบบที่ขาดจากโฟลเดอร์โปรเจค (แชร์ไดร์ฟ)
 import { readOrderFile, compareOrder, orderItemKind, orderKinds } from "./orderSheet.js";
 import "./release-wizard.css";
 import "./i18n-release.js";   // คำแปลอังกฤษของหน้า Release
@@ -674,7 +675,8 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
 
       {step === 2 && !itemsMode && (
         <PdfStep onReloadLib={() => setLibTick((t) => t + 1)} pdfs={pdfs} setPdfs={setPdfs} checks={checks} cv={cv} units={units} useLib={useLib} setUseLib={setUseLib}
-          libState={libState} lib={lib} ack={ack} ackMeta={ackMeta} decide={decide} openN={openN} demoTools={demoTools} order={order} orderCmp={orderCmp} orderHw={orderHw} setOrderHw={setOrderHw} />
+          libState={libState} lib={lib} ack={ack} ackMeta={ackMeta} decide={decide} openN={openN} demoTools={demoTools} order={order} orderCmp={orderCmp} orderHw={orderHw} setOrderHw={setOrderHw}
+          api={api} project={project} userName={userName} />
       )}
 
       {step === 3 && (
@@ -876,7 +878,7 @@ function UnitsStep({ units, total, setUnits: setUnitsRaw, usedAddr, ui, cnt, pdf
 }
 
 // ══ ③ อัพ PDF ══
-function PdfStep({ onReloadLib, pdfs, setPdfs, checks, cv, units, useLib, setUseLib, libState, lib, ack, ackMeta, decide, openN, demoTools, order = null, orderCmp = [], orderHw = [], setOrderHw = () => {} }) {
+function PdfStep({ onReloadLib, pdfs, setPdfs, checks, cv, units, useLib, setUseLib, libState, lib, ack, ackMeta, decide, openN, demoTools, order = null, orderCmp = [], orderHw = [], setOrderHw = () => {}, api = null, project = null, userName = "" }) {
   const [sel, setSel] = useState(null);
   const [focus, setFocus] = useState("");     // เบอร์ที่ขาด ที่กดจากเช็กลิสต์ → เปิดแผงที่ใช้ + กางซับ + ไฮไลต์แถว
   const [focusMsg, setFocusMsg] = useState("");
@@ -954,6 +956,8 @@ function PdfStep({ onReloadLib, pdfs, setPdfs, checks, cv, units, useLib, setUse
           {covRow("แบบแผง", cv.panels, "(ยังไม่รู้ว่าแผงประกอบด้วยอะไร)")}
           {covRow("ซับที่แผงใช้", cv.subs, "— ยังไม่มีในโปรเจค ลงที่หน้า ซับ/พาร์ท ของโปรเจค")}
           {covRow("พาร์ทที่แผงใช้", cv.parts, "— ยังไม่มีในโปรเจค ลงที่หน้า ซับ/พาร์ท ของโปรเจค")}
+          {api?.saveLibrary && project?.id ? <DwgFinder api={api} projectId={project.id} projectCode={project.code} userName={userName} lib={lib} onSaved={onReloadLib}
+            missing={[...cv.subs.filter((x) => x.src === "none").map((x) => ({ kind: "ซับ", code: x.code, from: x.from })), ...cv.parts.filter((x) => x.src === "none").map((x) => ({ kind: "พาร์ท", code: x.code, from: x.from }))]} /> : null}
           <div className="rw-muted small">ซับ/พาร์ทโผล่หลังอัพแบบแผงที่ใช้มัน · “เดิม” = มีในคลังของโปรเจคแล้ว · ที่ขาด = ปล่อยได้ก่อน พอลงในโปรเจค (หรือ Release อื่นมี) ระบบดึงมาให้เอง</div>
           {focusMsg ? <div className="rw-msg warn">{focusMsg}</div> : null}
           {cv.orphan.length ? <div className="rw-msg warn">⚠ PDF {cv.orphan.length} ไฟล์ไม่ได้ใช้ในแผงของใบนี้: {cv.orphan.map((d) => d.code).join(", ")} — อัพผิดไฟล์ หรือยังไม่ได้อัพแบบแผง/ซับที่ใช้เบอร์นี้</div> : null}
