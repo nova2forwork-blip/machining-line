@@ -12,7 +12,22 @@ export const near = (a, b, t = 0.01) => a != null && b != null && Math.abs(a - b
 export const fnum = (v) => { const n = parseFloat(v); return isNaN(n) ? null : n; };
 export const isStar = (code) => /\*$/.test(String(code || "").trim());
 const clone = (o) => JSON.parse(JSON.stringify(o || {}));
-export const findKey = (obj, c) => { if (!obj || !c) return null; if (obj[c]) return c; const n = NC(c); return Object.keys(obj).find((k) => NC(k) === n) || null; };
+// ★ 2026-11-30 ไม่เจอตรงตัว → ลองตัวอักษรท้ายเบอร์ที่เขียนติด / เว้นวรรค: "AP2-416A" (BOM ของซับ SAAP2-098) = "AP2-416 A" (แบบพาร์ท) · ไม่แตะเบอร์ที่มีดาว (Site Item)
+const gluedAlt = (n) => { let m = /^(.*\d)([A-Z])$/.exec(n); if (m) return `${m[1]} ${m[2]}`; m = /^(.*\d) ([A-Z])$/.exec(n); return m ? m[1] + m[2] : null; };
+// ★ 2026-11-30 คลังมีเบอร์คู่ "AP2-416A" (สร้างจาก BOM ซับ · ยังไม่มีวัสดุ) กับ "AP2-416 A" (จากแบบพาร์ท · มี INV / แผ่นคลี่) → เติมช่องที่ว่างของแต่ละตัวจากอีกตัว
+//   (ไม่ทับค่าที่มีอยู่แล้ว) · แก้ parts ในที่ · คืน { pairs: คู่ที่เจอ, parts }
+export function mergeGluedTwins(parts) {
+  const out = []; if (!parts) return { pairs: out, parts };
+  const byNC = new Map(Object.keys(parts).map((k) => [NC(k), k]));
+  for (const k of Object.keys(parts)) {
+    const alt = gluedAlt(NC(k)); const k2 = alt ? byNC.get(alt) : null; if (!k2 || k2 === k) continue;
+    const a = parts[k], b = parts[k2];
+    for (const f of ["d", "l", "h", "m", "binv", "bm", "bw", "bh", "f", "rev"]) if ((a[f] == null || a[f] === "") && b[f] != null && b[f] !== "") a[f] = b[f];
+    if (!out.some((x) => x.includes(k))) out.push([k, k2]);
+  }
+  return { pairs: out, parts };
+}
+export const findKey = (obj, c) => { if (!obj || !c) return null; if (obj[c]) return c; const n = NC(c); const keys = Object.keys(obj); const k = keys.find((x) => NC(x) === n); if (k) return k; const alt = gluedAlt(n); return alt ? keys.find((x) => NC(x) === alt) || null : null; };
 // ★ 2026-11-03 รุ่น (revision) ของเบอร์: "HZ02-025 A" = เบอร์ HZ02-025 รุ่น A · ผู้ใช้: "ถ้ามีตัวชื่อเหมือนกันอยู่ ให้เลือกตัวที่ revise ล่าสุด"
 //   baseOf = เบอร์ไม่รวมตัวรุ่น/ดาว · revRank = A=1 … Z=26 (ไม่มี = 0) · findLatest = คีย์ของเบอร์เดียวกันที่รุ่นสูงสุด (รุ่นเท่ากัน = ตัวที่ตรงตัวสะกด)
 const REV_RE = /^(.*?)\s+([A-Z])(\*?)$/;

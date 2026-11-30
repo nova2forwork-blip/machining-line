@@ -14,7 +14,7 @@ import {
   deleteReleaseCascade, countReleaseStationRecords,
 } from "../supabase.js";
 import { getSession } from "../auth.js";
-import { dwgRev, NC, findKey, QR_CATS, ruleCat, addrNote, projectContext, applyModToPlan, baseOf, findLatest, needOf, roKey, glassQrRows, readPdfFiles, buildBom } from "./releaseCore.js";
+import { dwgRev, NC, findKey, mergeGluedTwins, QR_CATS, ruleCat, addrNote, projectContext, applyModToPlan, baseOf, findLatest, needOf, roKey, glassQrRows, readPdfFiles, buildBom } from "./releaseCore.js";
 
 // ทำทีละ n งานพร้อมกัน (กันยิง RPC ถล่มทีเดียวหลายร้อยตัว)
 async function pool(items, n, fn, onTick) {
@@ -100,6 +100,7 @@ async function loadBomLibraryOne(projectId, onlyCodes = null, onTick, skipPanels
   try { const r = await listPlans(projectId); if (r.lib) { lib.ov = { catOv: r.lib.catOv || {}, procOv: r.lib.procOv || {}, destOv: r.lib.destOv || {}, partMode: r.lib.partMode || "auto", partGroups: r.lib.partGroups || [] }; lib.libId = r.lib.id; lib.pdfs = r.lib.pdfs || []; lib._pid = projectId; await healPartsFromLibPdfs(lib, pms); delete lib._pid; await healSubsFromLibPdfs(lib, pms, projectId, r.lib); for (const [c, its] of Object.entries(r.lib.subItems || {})) { const sk = Object.keys(lib.subs).find((x) => NC(x) === NC(c)); if (sk) lib.subs[sk].full = its; } for (const [c, k] of Object.entries(r.lib.kinds || {})) { const pk = Object.keys(lib.parts).find((x) => NC(x) === NC(c)); if (pk && k === "hw") lib.parts[pk].k = "hw"; } for (const [c, un] of Object.entries(r.lib.units || {})) { const pk = Object.keys(lib.parts).find((x) => NC(x) === NC(c)); if (pk && un) { if (un.u) lib.parts[pk].u = un.u; if (un.mm) lib.parts[pk].mm = 1; } }
       // ★ 2026-11-30 DEVELOP SIZE (แผ่นคลี่) จากแบบพาร์ท — part_master ไม่มีช่องนี้ → เก็บในแถว LIB (dev) · เดิมไม่ไหลเข้า Release ที่ดึงจากคลัง (คำนวณแผ่นไม่ได้)
       for (const [c, dv] of Object.entries(r.lib.dev || {})) { const pk = Object.keys(lib.parts).find((x) => NC(x) === NC(c)); if (!pk || !Array.isArray(dv)) continue; const [w, h, inv] = dv; if (Number(w) > 0 && Number(h) > 0) { lib.parts[pk].bw = Number(w); lib.parts[pk].bh = Number(h); } if (inv && !lib.parts[pk].binv) lib.parts[pk].binv = inv; } } } catch (_) { /* ยังไม่รัน migration-release-plans.sql */ }
+  mergeGluedTwins(lib.parts);   // ★ 2026-11-30 เบอร์คู่เขียนติด / เว้นวรรค (AP2-416A · AP2-416 A) ได้ข้อมูลเดียวกัน
   return lib;
 }
 

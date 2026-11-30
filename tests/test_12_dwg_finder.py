@@ -126,3 +126,29 @@ def test_glued_letter_code(js):
     assert js("dwgCodeMatches", "AP2-416 B", "AP2-416A") is False
     assert js("dwgCodeMatches", "AL03-1001", "AL03-1001W") is False
     assert js("dwgNameMatches", "AL03-1001W-.pdf", "AL03-1001W") is True
+
+
+@R
+@pytest.mark.parametrize("tid,keys,code,exp", [
+    ("TC-DWG-036", ["AP2-416 A"], "AP2-416A", "AP2-416 A"),          # BOM ซับเขียนติด → เจอพาร์ทในคลัง
+    ("TC-DWG-037", ["AP2-416A"], "AP2-416 A", "AP2-416A"),
+    ("TC-DWG-038", ["AP2-416 A", "AP2-416A"], "AP2-416A", "AP2-416A"),  # มีตรงตัว = ใช้ตรงตัวก่อน
+    ("TC-DWG-039", ["AL03-1001"], "AL03-1001W", None),                # ต้องเป็นตัวอักษรเดียวกัน ไม่ตัดทิ้ง
+    ("TC-DWG-040", ["CA06-001 A"], "CA06-001 A*", None),              # Site Item (ดาว) ไม่เปลี่ยนพฤติกรรม
+])
+def test_find_key_glued_letter(js, tid, keys, code, exp):
+    obj = {k: {"d": k} for k in keys}
+    assert js("findKey", obj, code) == exp, tid
+
+
+
+@R
+def test_merge_glued_twins(js):
+    """TC-DWG-041 คลังมี "AP2-416A" (สร้างจาก BOM ซับ · ว่าง) กับ "AP2-416 A" (จากแบบ · INV / แผ่นคลี่ — P-173 จริง)
+    → ตัวว่างได้ INV / ชื่อ / แผ่นคลี่จากคู่ · ความยาวเดิม (1593.85) ไม่ถูกทับ · เบอร์อื่นไม่แตะ"""
+    parts = {"AP2-416A": {"d": "", "l": 1593.85, "m": ""}, "AP2-416 A": {"d": "PANEL", "l": 1600, "m": "DA150350", "bw": 1593.85, "bh": 698.5}, "X-1": {"m": "Q"}}
+    r = js("mergeGluedTwins", parts)
+    assert len(r["pairs"]) == 1 and sorted(r["pairs"][0]) == ["AP2-416 A", "AP2-416A"]
+    a = r["parts"]["AP2-416A"]
+    assert a["m"] == "DA150350" and a["d"] == "PANEL" and a["bw"] == 1593.85 and a["bh"] == 698.5 and a["l"] == 1593.85
+    assert r["parts"]["AP2-416 A"]["l"] == 1600 and r["parts"]["X-1"] == {"m": "Q"}
