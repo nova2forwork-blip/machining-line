@@ -1182,6 +1182,13 @@ export function sheetSizeOf(inv, projectId = null) {
   if (fromCode) return { w: Math.min(...fromCode), l: Math.max(...fromCode), src: "code" };
   return null;
 }
+// ★ 2026-11-30 วัตถุดิบแผ่น (ไม่ใช่เส้น): พาร์ทมี DEVELOP SIZE หรือรหัส INV บอกขนาดแผ่นได้ (DA122350 · KA122480 · A10041-DA122366)
+//   → ไม่ต้องจัดลงเส้น / ไม่มี Stock L (เดิมหน้า BOM อ่าน "2350" ท้ายรหัสเป็นความยาวเส้น แล้วคิดเศษ / เส้นใหม่ให้งานแผ่น)
+export function sheetStockOf(inv, bw = null, projectId = null) {
+  const s = inv ? sheetSizeOf(inv, projectId) : null;
+  if (s) return s;
+  return Number(bw) > 0 ? { w: null, l: null, src: null } : null;
+}
 // จัดแผ่นคลี่ลงแผ่นวัตถุดิบ W × L — MaxRects (Best Short Side Fit) · ชิ้นใหญ่ก่อน · หมุน 90° ได้
 //   pieces: [{ w, h, qty, code }] · ชิ้น + kerf / แผ่น + kerf = เว้นรอยตัดระหว่างชิ้น (ขอบแผ่นไม่ต้องเว้น)
 //   คืน { sheets, over (ชิ้นที่ใหญ่กว่าแผ่น), overCodes, pcs, used (มม.²), util (สัดส่วนพื้นที่ที่ใช้), minByArea (จำนวนแผ่นขั้นต่ำถ้าไม่มีเศษเลย) }

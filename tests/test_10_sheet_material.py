@@ -180,3 +180,22 @@ def test_material_upsert_many_width(db, actors, project):
     row = one(db, "select jsonb_build_object('w', width_mm, 'l', length_mm) from public.materials where project_id = %s and inv_code = 'PYT-KA122480'", (project,))
     assert float(row["w"]) == 1220 and float(row["l"]) == 4000
     assert has_fn(db, "material_save")
+
+
+# ───────────────────────── แยกวัตถุดิบแผ่น / เส้น (หน้า BOM) ─────────────────────────
+@R
+@pytest.mark.parametrize("tid,inv,bw,exp", [
+    ("TC-SHEET-028", "DA122350", None, {"w": 1220, "l": 3500, "src": "code"}),          # รหัสแผ่น — เดิมหน้า BOM อ่านเป็นเส้น 2,350
+    ("TC-SHEET-029", "A10041-DA122366", None, {"w": 1220, "l": 3660, "src": "code"}),
+    ("TC-SHEET-030", "", 927.1, {"w": None, "l": None, "src": None}),                   # มี DEVELOP SIZE แต่ไม่มี INV = ยังเป็นงานแผ่น
+    ("TC-SHEET-031", "A10036-KD15240", 300, {"w": None, "l": None, "src": None}),
+])
+def test_sheet_stock_of_sheet(js, tid, inv, bw, exp):
+    assert js("sheetStockOf", inv, bw) == exp, tid
+
+
+@N
+@pytest.mark.parametrize("tid,inv", [("TC-SHEET-032", "23HZ02600C"), ("TC-SHEET-033", "A10011-E02600D"), ("TC-SHEET-034", "ST01600C"), ("TC-SHEET-035", "23BL01327B+C")])
+def test_sheet_stock_of_bar(js, tid, inv):
+    """รหัสเส้น (ลงท้ายตัวอักษร) ไม่มี DEVELOP SIZE = ยังคิดเป็นเส้นตามเดิม"""
+    assert js("sheetStockOf", inv, None) is None, tid

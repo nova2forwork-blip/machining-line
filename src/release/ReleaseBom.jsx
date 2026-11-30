@@ -6,7 +6,7 @@
 //   เศษ: ไล่ตัดตามลำดับแผงในใบนี้ — เบอร์ MATERIAL (INV) ตรงกัน ใช้เศษที่เหลือ ≥ ความยาวที่ต้องตัด (+รอยตัด) ก่อนเปิดเส้นใหม่ · เศษ ≥ 500 มม. เก็บไว้ใช้ต่อ
 // ══════════════════════════════════════════════════════════════════════════
 import { Fragment, useMemo, useState } from "react";
-import { NC, ncmp, nf, nlen, findKey, stockLen, KERF, addrKey, destLabel, explodeLines } from "./releaseCore.js";
+import { NC, ncmp, nf, nlen, findKey, stockLen, sheetStockOf, KERF, addrKey, destLabel, explodeLines } from "./releaseCore.js";
 import { Pill, ModQty, SUB_SHORT, ModTag } from "./releaseUi.jsx";
 import { XTable } from "./xtable.jsx";
 
@@ -126,6 +126,8 @@ export function BomView({ plan, need, ed }) {
     for (const u of [...units, ...vunits]) {
       const T = types.get(String(u.unit).trim());
       for (const r of T.rows) {
+        // ★ 2026-11-30 งานแผ่น (DEVELOP SIZE / รหัสแผ่น) ไม่ได้ตัดจากเส้น → ไม่คิดเศษ / เส้นใหม่ · โชว์ขนาดแผ่นแทน Stock L
+        if (r.kind === "part") { const sh = sheetStockOf(r.m, r.bw, plan.projectId); if (sh) { r.sheet = sh; continue; } }
         if (r.kind !== "part" || !r.m || !(r.l > 0)) continue;
         const stock = stockLen(r.m, r.ml, plan.projectId).len; const need1 = r.l + KERF;
         const n = Math.round(r.per); if (!(n > 0)) continue;
@@ -170,7 +172,7 @@ export function BomView({ plan, need, ed }) {
     const m = new Map();
     for (const T of scope) for (const r of T.rows) {
       if (r.cx) continue;
-      const e = m.get(r.code) || m.set(r.code, { code: r.code, kind: r.kind, d: r.d, l: r.l, m: r.m, uom: r.uom || (r.kind === "sub" ? "SET" : "pcs."), total: 0, reuse: 0, fresh: 0, uses: new Map() }).get(r.code);
+      const e = m.get(r.code) || m.set(r.code, { code: r.code, kind: r.kind, d: r.d, l: r.l, m: r.m, sheet: r.sheet || null, uom: r.uom || (r.kind === "sub" ? "SET" : "pcs."), total: 0, reuse: 0, fresh: 0, uses: new Map() }).get(r.code);
       e.total += r.per * T.n; if (r.cut) { e.reuse += r.cut.reuse; e.fresh += r.cut.fresh; }
       const par = r.path.length ? r.path[r.path.length - 1] : T.pick ? "(ปล่อยตรง)" : "(ติดแผงตรง)";   // ★ 2026-11-18 ซับ / พาร์ทที่ปล่อยตรงไม่ได้ "ติดแผง"
       const u = e.uses.get(par) || { q: 0, panels: new Set() }; u.q += r.per * T.n; u.panels.add(T.unit); e.uses.set(par, u);
@@ -193,7 +195,9 @@ export function BomView({ plan, need, ed }) {
     return [...rows].sort((a, b) => { const x = f(a), y = f(b); const c = typeof x === "number" && typeof y === "number" ? x - y : ncmp(String(x ?? ""), String(y ?? "")); return c * sort.d || 0; });
   };
   const Th = ({ k, children, r }) => <th className={r ? "r" : ""} aria-sort={sort.k === k ? (sort.d > 0 ? "ascending" : "descending") : "none"}><button type="button" className={`bm-th ${sort.k === k ? "on" : ""}`} onClick={() => setSort((s) => (s.k === k ? { k, d: -s.d } : { k, d: 1 }))}>{children}<i>{sort.k === k ? (sort.d > 0 ? "▲" : "▼") : "↕"}</i></button></th>;
-  const cutChip = (r) => (r.cut && (r.cut.reuse || r.cut.over) ? (
+  const sheetTxt = (s) => (s && s.w ? `${nf(s.w)} × ${nf(s.l)}` : "");
+  const sheetChip = (s) => <Pill tone="muted" title={`งานแผ่น — ไม่ได้ตัดจากเส้น${s.w ? ` · แผ่น ${sheetTxt(s)} มม.` : ""} · จำนวนแผ่นดูที่ Total Mat. › วัตถุดิบงานพับ (แผ่น)`}>แผ่น{s.w ? ` ${sheetTxt(s)}` : ""}</Pill>;
+  const cutChip = (r) => (r.sheet ? sheetChip(r.sheet) : r.cut && (r.cut.reuse || r.cut.over) ? (
     <>{r.cut.reuse ? <Pill tone="bad" title={`ตัดจากเศษ ${r.cut.reuse} ชิ้น — ตัวอย่างต้นทาง: ${r.cut.src}`}>เศษ ×{nf(r.cut.reuse)}</Pill> : null}{r.cut.fresh ? <Pill tone="muted" title={`เปิดเส้นใหม่ ${nf(r.cut.stock)} มม.`}>เส้นใหม่ ×{nf(r.cut.fresh)}</Pill> : null}{r.cut.over ? <Pill tone="warn">ยาวกว่าเส้น</Pill> : null}</>
   ) : r.cut ? <Pill tone="muted" title={`เปิดเส้นใหม่ ${nf(r.cut.stock)} มม.`}>เส้นใหม่ ×{nf(r.cut.fresh)}</Pill> : null);
 
@@ -217,6 +221,7 @@ export function BomView({ plan, need, ed }) {
         const note = r.cx ? (r.to ? `แทนด้วย ${r.to} ${r.ver || ""}` : `ยกเลิก ${r.ver || ""}`).trim() : r.add ? `เพิ่ม ${r.ver || ""}`.trim() : r.q0 != null ? `เดิม ${r.q0} (${r.ver || "Modify"})` : "";
         const total = r.cx ? 0 : Math.round(r.sum * 1000) / 1000;
         const mk = (wast, ml, src, pcs) => ({ ...base, Wast: wast, "Stock L (mm.)": ml, "Qty / Set": r.cx ? 0 : num(r.q), Sum: pcs, "ทั้งเบอร์": total, "U.M.": r.uom || (r.kind === "sub" ? "SET" : "pcs."), "ส่งไปใบ": destOf(r).map(destLabel).join(", "), "หมายเหตุ": note });
+        if (r.sheet) return [mk("", sheetTxt(r.sheet) ? `${sheetTxt(r.sheet)} (แผ่น)` : "แผ่น", "แผ่น", total)];   // ★ 2026-11-30 งานแผ่น
         if (r.cx || !r.cut || !r.cut.reuse) return [mk("", r.cut ? num(r.cut.stock) : num(r.ml), r.cut ? "เส้นเต็ม" : "", total)];
         const out = [];
         if (r.cut.fresh) out.push(mk("", num(r.cut.stock), "เส้นเต็ม", r.cut.fresh));
@@ -282,7 +287,7 @@ export function BomView({ plan, need, ed }) {
             { k: "m", h: "MATERIAL", tip: "รหัสวัตถุดิบ (INV) ที่ใช้ตัดชิ้นนี้", sort: (e) => e.m, td: (e) => <td className="rw-mono rt-inv">{e.m}</td> },
             { k: "total", h: "รวมในแผง", tip: "จำนวนรวมจาก BOM ของแผงทั้งหมดในใบ — ไม่รวมรายการที่เพิ่มทีหลัง / Site Item · ยอดต้องใช้ทั้งใบดูที่แท็บ Total Part", th: { className: "r" }, sort: (e) => e.adj ?? e.total, td: (e) => <td className="r">{e.adj != null ? <ModQty orig={Math.round(e.total * 1000) / 1000} cur={e.adj} ver={e.adjVer} cancel={e.adjCancel} /> : <b>{nlen(Math.round(e.total * 1000) / 1000)}</b>}</td> },
             { k: "uom", h: "หน่วย", tip: "หน่วยนับ (pcs. / m.)", sort: (e) => e.uom, td: (e) => <td className="rw-muted small">{e.uom}</td> },
-            { k: "cut", h: "ตัดจาก", tip: "ชิ้นเหล่านี้ตัดจากอะไร — ป้ายแดง \"เศษ ×n\" = n ชิ้นตัดจากเศษของเส้นอื่น · ป้ายเทา \"เส้นใหม่ ×n\" = ต้องเบิกเส้นเต็ม n เส้น · นับไล่ตามลำดับแผง (ประมาณการ) — จำนวนเส้นที่ต้องเบิกจริงดูที่ Total Mat. ช่อง ACTUAL ISSUE ซึ่งจัดชิ้นลงเส้นใหม่ทั้งใบ อาจได้น้อยกว่า", sort: (e) => e.reuse, td: (e) => <td>{e.reuse ? <Pill tone="bad" title={`ตัดจากเศษ ${e.reuse} จาก ${e.reuse + e.fresh} ชิ้น`}>เศษ ×{nf(e.reuse)}</Pill> : null}{e.fresh ? <> <Pill tone="muted" title={`เปิดเส้นเต็มใหม่ ${e.fresh} เส้น`}>เส้นใหม่ ×{nf(e.fresh)}</Pill></> : null}</td> },
+            { k: "cut", h: "ตัดจาก", tip: "ชิ้นเหล่านี้ตัดจากอะไร — ป้ายแดง \"เศษ ×n\" = n ชิ้นตัดจากเศษของเส้นอื่น · ป้ายเทา \"เส้นใหม่ ×n\" = ต้องเบิกเส้นเต็ม n เส้น · นับไล่ตามลำดับแผง (ประมาณการ) — จำนวนเส้นที่ต้องเบิกจริงดูที่ Total Mat. ช่อง ACTUAL ISSUE ซึ่งจัดชิ้นลงเส้นใหม่ทั้งใบ อาจได้น้อยกว่า", sort: (e) => e.reuse, td: (e) => <td>{e.sheet ? sheetChip(e.sheet) : null}{e.reuse ? <Pill tone="bad" title={`ตัดจากเศษ ${e.reuse} จาก ${e.reuse + e.fresh} ชิ้น`}>เศษ ×{nf(e.reuse)}</Pill> : null}{e.fresh ? <> <Pill tone="muted" title={`เปิดเส้นเต็มใหม่ ${e.fresh} เส้น`}>เส้นใหม่ ×{nf(e.fresh)}</Pill></> : null}</td> },
             { k: "uses", h: "ใช้ใน (ซับ ×จำนวน)", tip: "เบอร์นี้ถูกใช้ที่ไหน กี่ชิ้น — \"(ติดแผงตรง) × 4\" = ติดกับแผงโดยตรง ไม่ผ่านซับ รวม 4 ชิ้น", sort: (e) => e.uses.size, td: (e) => <td><div className="bm-uses">{[...e.uses.entries()].slice(0, 6).map(([p, u]) => <span key={p} className="rt-use" title={`${[...u.panels].slice(0, 6).join(", ")}${u.panels.size > 6 ? " …" : ""}`}><b className="rw-mono">{p}</b> × {nlen(u.q)}</span>)}{e.uses.size > 6 ? <small className="rw-muted">+{e.uses.size - 6}</small> : null}</div></td> },
           ]} />
       </div>);
@@ -319,7 +324,7 @@ export function BomView({ plan, need, ed }) {
             { k: "f", h: "Finish", tip: "ผิวงาน เช่น PC. = พ่นสี · CHROMATE", sort: (r) => r.f, td: (r) => <td>{eCell(r, "f", U(r), r.f)}</td> },
             { k: "m", h: "Material", tip: "รหัสวัตถุดิบ (INV) ที่ใช้ตัดชิ้นนี้ · ป้ายแดง OFF = ชิ้นนี้ตัดจากเศษ", sort: (r) => r.m, td: (r) => { const off = !!r.cut?.reuse; return <td className={`c ${r.kind === "sub" ? "subm" : ""}`}>{r.kind === "sub" ? "SUB" : <>{eCell(r, "m", U(r), r.m)}{off && !wasteOn ? <span className="xl-off" title={`ตัดจากเศษ ${nf(r.cut.reuse)} ชิ้น · ${r.cut.src}`}>OFF</span> : null}</>}</td>; } },
             ...(wasteOn ? [{ k: "off", h: "Wast", tip: "wast = ชิ้นนี้ตัดจากเศษของเส้นอื่น (ไม่ต้องเบิกเส้นใหม่)", sort: (r) => r.cut?.reuse || 0, td: (r) => <td className="c xl-wastec">{r.cut?.reuse ? "wast" : ""}</td> }] : []),
-            { k: "ml", h: wasteOn ? "Material Length" : "Stock L (mm.)", tip: "ความยาวของเส้นวัตถุดิบเต็มเส้น (มม.) — คนละค่ากับความยาวชิ้น", th: { className: "r" }, sort: (r) => r.cut?.stock ?? r.ml ?? -1, td: (r) => { const off = !!r.cut?.reuse; return <td className="r" title={wasteOn && off ? r.cut.src : ""}>{r.kind === "sub" ? "" : wasteOn && off ? matLenCell(r.cut) : eCell(r, "ml", U(r), r.cut ? nlen(r.cut.stock) : nlen(r.ml))}</td>; } },
+            { k: "ml", h: wasteOn ? "Material Length" : "Stock L (mm.)", tip: "ความยาวของเส้นวัตถุดิบเต็มเส้น (มม.) — คนละค่ากับความยาวชิ้น", th: { className: "r" }, sort: (r) => r.cut?.stock ?? r.ml ?? -1, td: (r) => { const off = !!r.cut?.reuse; return <td className="r" title={wasteOn && off ? r.cut.src : ""}>{r.kind === "sub" ? "" : r.sheet ? <span className="rw-muted" title="งานแผ่น — ขนาดแผ่นวัตถุดิบ (กว้าง × ยาว) · แก้ได้ที่หน้า บันทึก Material">{sheetTxt(r.sheet) || "แผ่น"}</span> : wasteOn && off ? matLenCell(r.cut) : eCell(r, "ml", U(r), r.cut ? nlen(r.cut.stock) : nlen(r.ml))}</td>; } },
             { k: "q", h: "Qty / Set", tip: "จำนวนชิ้นนี้ต่อแผง 1 ชุด", th: { className: "r" }, sort: (r) => r.q, td: (r) => <td className="r">{qCell(r, U(r))}</td> },
             { k: "sum", h: "Sum", tip: "จำนวนรวมของบรรทัดนี้ = จำนวนต่อชุด × จำนวนแผง", th: { className: "r" }, sort: (r) => r.sum, td: (r) => <td className="r"><b>{r.cx ? "0" : nlen(Math.round(r.sum * 1000) / 1000)}</b></td> },
             { k: "um", h: "U.M.", tip: "หน่วยของชิ้น (pcs. / m.)", sort: (r) => um(r), td: (r) => <td>{eCell(r, "um", U(r), um(r))}</td> },
