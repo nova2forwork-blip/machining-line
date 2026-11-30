@@ -14,7 +14,7 @@ import {
   deleteReleaseCascade, countReleaseStationRecords,
 } from "../supabase.js";
 import { getSession } from "../auth.js";
-import { dwgRev, NC, findKey, mergeGluedTwins, QR_CATS, ruleCat, addrNote, projectContext, applyModToPlan, baseOf, findLatest, needOf, roKey, glassQrRows, readPdfFiles, buildBom } from "./releaseCore.js";
+import { dwgRev, libPdfName, mergeLibPdfs, NC, findKey, mergeGluedTwins, QR_CATS, ruleCat, addrNote, projectContext, applyModToPlan, baseOf, findLatest, needOf, roKey, glassQrRows, readPdfFiles, buildBom } from "./releaseCore.js";
 
 // ทำทีละ n งานพร้อมกัน (กันยิง RPC ถล่มทีเดียวหลายร้อยตัว)
 async function pool(items, n, fn, onTick) {
@@ -61,12 +61,13 @@ export async function loadBomLibrary(projectId, onlyCodes = null, onTick, opts =
   return own;
 }
 // แบบ PDF ในคลังของโปรเจค + ของตึกอื่นที่รหัสเดียวกัน (ของตึกนี้มาก่อน · ของตึกอื่นติด from) — ใช้กับปุ่ม "ดูแบบ"
-export async function libPdfsWithFallback(projectId) {
-  const r = await listPlans(projectId); const own = ((r && r.lib && r.lib.pdfs) || []).filter((x) => x && x.path);
+//   opts.hist = รวมไฟล์ Rev เก่า (pdfHist) ด้วย — ใช้ตอนเปิดแบบตามเวลา (dwgAsOf)
+export async function libPdfsWithFallback(projectId, opts = {}) {
+  const r = await listPlans(projectId); const own = [...((r && r.lib && r.lib.pdfs) || []), ...(opts.hist ? ((r && r.lib && r.lib.pdfHist) || []).map((d) => ({ ...d, hist: true })) : [])].filter((x) => x && x.path);
   let sibs = []; try { sibs = await siblingProjects(projectId); } catch (_) { sibs = []; }
   const out = [...own];
   for (const sp of sibs) {
-    try { const q = await listPlans(sp.id); for (const d of ((q && q.lib && q.lib.pdfs) || []).filter((x) => x && x.path)) out.push({ ...d, from: `${sp.code}${sp.name ? " " + sp.name : ""}` }); } catch (_) { /* ignore */ }
+    try { const q = await listPlans(sp.id); for (const d of [...((q && q.lib && q.lib.pdfs) || []), ...(opts.hist ? ((q && q.lib && q.lib.pdfHist) || []).map((x) => ({ ...x, hist: true })) : [])].filter((x) => x && x.path)) out.push({ ...d, from: `${sp.code}${sp.name ? " " + sp.name : ""}` }); } catch (_) { /* ignore */ }
   }
   return out;
 }
@@ -174,7 +175,10 @@ async function healPartsFromLibPdfs(lib, pms) {
 //   path = <projectId>/<sub|part>/<เบอร์>.pdf · อัพซ้ำเบอร์เดิม = ทับไฟล์เดิม
 const PDF_BUCKET = "release-pdfs";
 const safeSeg = (x) => String(x || "").trim().replace(/[^A-Za-z0-9._-]+/g, "_").slice(0, 120) || "x";
-const libPdfPath = (projectKey, d) => `${safeSeg(projectKey)}/${d.kind === "part" ? "part" : "sub"}/${safeSeg(d.famOf || d.code)}.pdf`;   // แผ่นหลายเบอร์ (famOf) เก็บไฟล์เดียวในชื่อเบอร์ของแผ่น
+// ★ 2026-11-30 ชื่อไฟล์มี Rev (<เบอร์>_rev<Rev>.pdf) — Rev ใหม่ไม่ทับไฟล์ Rev เก่า (ใบ / ล็อตเก่ายังเปิดแบบที่ใช้ผลิตได้) · ไม่มี Rev = <เบอร์>.pdf เหมือนเดิม
+const pdfRevOf = (d) => (d && d.rev != null ? d.rev : d && d.title ? dwgRev(d) : "");
+const libPdfPath = (projectKey, d) => `${safeSeg(projectKey)}/${d.kind === "part" ? "part" : "sub"}/${libPdfName(d.famOf || d.code, pdfRevOf(d))}`;
+   // แผ่นหลายเบอร์ (famOf) เก็บไฟล์เดียวในชื่อเบอร์ของแผ่น
 // ★ 2026-11-12 R5: โปรเจครหัสเดียวกันหลายตึก → เดิมใช้โฟลเดอร์ <รหัส> ร่วมกัน แบบตึกหนึ่งทับอีกตึก
 //   ตอนนี้: รหัสนี้มีโปรเจคเดียว = <รหัส> (เหมือนเดิม) · มีหลายโปรเจค = <รหัส>_<id 8 ตัวแรก> แยกตึก
 //   ไฟล์เก่าเปิดจาก path ที่เก็บไว้ในคลัง (pdfs[].path) จึงยังเปิดได้ตามเดิม
@@ -207,8 +211,8 @@ export async function removePdfFiles(paths) {
 //   โฟลเดอร์ = ของโปรเจคนี้โปรเจคเดียว (pdfFolderOf) · ไฟล์เก่าในโฟลเดอร์ที่ใช้ร่วมกับโปรเจครหัสเดียวกันไม่แตะ
 export async function projectPdfPaths(projectId, projectCode) {
   const folder = safeSeg(await pdfFolderOf(projectId, projectCode)); const out = new Set();
-  try { const r = await listPlans(projectId); for (const d of ((r && r.lib && r.lib.pdfs) || [])) if (d && d.path && String(d.path).startsWith(folder + "/")) out.add(d.path); } catch (_) { /* ไม่มีคลัง */ }
-  for (const sub of ["part", "sub"]) { try { const { data } = await supabase.storage.from(PDF_BUCKET).list(`${folder}/${sub}`, { limit: 1000 }); for (const x of data || []) if (x && x.id && x.name) out.add(`${folder}/${sub}/${x.name}`); } catch (_) { /* ignore */ } }
+  try { const r = await listPlans(projectId); for (const d of [...((r && r.lib && r.lib.pdfs) || []), ...((r && r.lib && r.lib.pdfHist) || [])]) if (d && d.path && String(d.path).startsWith(folder + "/")) out.add(d.path); } catch (_) { /* ไม่มีคลัง */ }
+  for (const sub of ["part", "sub"]) { for (let off = 0; off < 50000; off += 1000) { let n = 0; try { const { data } = await supabase.storage.from(PDF_BUCKET).list(`${folder}/${sub}`, { limit: 1000, offset: off }); n = (data || []).length; for (const x of data || []) if (x && x.id && x.name) out.add(`${folder}/${sub}/${x.name}`); } catch (_) { /* ignore */ } if (n < 1000) break; } }
   return [...out];
 }
 // ลบใบ Release (ไม่มีล็อตเหลือ) → ไฟล์แบบในคลังของเบอร์ที่ "ใบนี้ใช้ใบเดียว" ลบด้วย · เบอร์ที่ใบอื่นของโปรเจคยังใช้ = เก็บไว้
@@ -218,10 +222,12 @@ async function planOnlyPdfs(plan) {
   const codesOf = (p) => { const s = new Set(); for (const d of p.pdfs || []) if (d && d.code) s.add(NC(d.code)); const b = p.bom || {}; for (const k of ["panels", "subs", "parts"]) for (const c of Object.keys(b[k] || {})) s.add(NC(c)); for (const u of p.units || []) if (u && u.unit) s.add(NC(u.unit)); for (const x of p.picks || []) if (x && x.code) s.add(NC(x.code)); for (const x of p.extra || []) if (x && x.code) s.add(NC(x.code)); return s; };
   const mine = codesOf(plan); const used = new Set();
   for (const p of r.plans || []) { if (p.id === plan.id) continue; for (const c of codesOf(p)) used.add(c); }
-  const drop = (lib.pdfs || []).filter((d) => d && d.code && mine.has(NC(d.code)) && !used.has(NC(d.code)));
-  if (!drop.length) return null;
-  const keepPdfs = (lib.pdfs || []).filter((d) => !drop.includes(d)); const stillUsed = new Set(keepPdfs.map((d) => d.path).filter(Boolean));
-  return { lib, keepPdfs, paths: [...new Set(drop.map((d) => d.path).filter((x) => x && !stillUsed.has(x)))], n: drop.length };
+  const only = (d) => d && d.code && mine.has(NC(d.code)) && !used.has(NC(d.code));
+  const drop = (lib.pdfs || []).filter(only), dropHist = (lib.pdfHist || []).filter(only);   // ★ 2026-11-30 ไฟล์ Rev เก่าของเบอร์เหล่านั้นด้วย
+  if (!drop.length && !dropHist.length) return null;
+  const keepPdfs = (lib.pdfs || []).filter((d) => !drop.includes(d)); const keepHist = (lib.pdfHist || []).filter((d) => !dropHist.includes(d));
+  const stillUsed = new Set([...keepPdfs, ...keepHist].map((d) => d.path).filter(Boolean));
+  return { lib, keepPdfs, keepHist, paths: [...new Set([...drop, ...dropHist].map((d) => d.path).filter((x) => x && !stillUsed.has(x)))], n: drop.length };
 }
 export async function listStorage(bucket, prefix = "") {
   if (!BROWSE_OK.has(bucket)) throw new Error("bucket not allowed");
@@ -413,7 +419,7 @@ export async function deletePlan(plan, { keepLots = false } = {}) {
   if (pdfDrop) {
     try {
       const rm = await removePdfFiles(pdfDrop.paths);
-      if (rm.removed >= rm.asked) { const { id: _i, projectId: _p, ro: _r, status: _s, _at: _a, by: _b, ...keep } = pdfDrop.lib; await planRpc(plan.projectId, "LIB", { ...keep, pdfs: pdfDrop.keepPdfs, updatedAt: new Date().toISOString() }, pdfDrop.lib.id); return { pdfs: pdfDrop.n }; }
+      if (rm.removed >= rm.asked) { const { id: _i, projectId: _p, ro: _r, status: _s, _at: _a, by: _b, ...keep } = pdfDrop.lib; await planRpc(plan.projectId, "LIB", { ...keep, pdfs: pdfDrop.keepPdfs, pdfHist: pdfDrop.keepHist, updatedAt: new Date().toISOString() }, pdfDrop.lib.id); return { pdfs: pdfDrop.n }; }
       return { pdfs: 0, pdfErr: "no_rights" };
     } catch (e) { return { pdfs: 0, pdfErr: String(e?.message || e) }; }
   }
@@ -549,28 +555,29 @@ export async function saveLibrary({ projectId, projectCode, bom, newCodes, catOv
   const folder = await pdfFolderOf(projectId, projectCode);
   const upOnce = new Map(); for (const d of (pdfs || []).filter((x) => x._file)) { const k = libPdfPath(folder, d); if (!upOnce.has(k)) upOnce.set(k, []); upOnce.get(k).push(d); }
   await pool([...upOnce.values()], 4, async (ds) => { const path = await uploadLibPdf(folder, ds[0]); for (const d of ds) d.path = path; }, (n, m) => onProgress(`เก็บไฟล์ PDF ${n}/${m}`)).then((errs) => errs.forEach((x) => upErrs.push(x)));
-  for (const d of pdfs || []) pdfsOut.push({ file: d.file, kind: d.kind, code: d.code, ...(d.path ? { path: d.path } : {}), ...(d.rev != null ? { rev: d.rev } : {}) });   // ★ 2026-11-17 rev = Rev ของแบบที่เก็บ ("" = ยังไม่มี Rev)
+  const at = new Date().toISOString();   // ★ 2026-11-30 เวลาเก็บ (เปิดแบบตามเวลาของใบ / ล็อต)
+  for (const d of pdfs || []) pdfsOut.push({ file: d.file, kind: d.kind, code: d.code, ...(d.path ? { path: d.path } : {}), ...(d.rev != null ? { rev: d.rev } : {}), at });   // ★ 2026-11-17 rev = Rev ของแบบที่เก็บ ("" = ยังไม่มี Rev)
   if (upErrs.length) { const m = String(upErrs[0].e?.message || upErrs[0].e || ""); st.errors.push(/bucket|not found|404/i.test(m) ? "ยังไม่ได้รัน migration-release-pdfs.sql — ไม่ได้เก็บตัวไฟล์ PDF (ข้อมูลที่อ่านได้บันทึกแล้ว)" : `เก็บไฟล์ PDF ไม่สำเร็จ ${upErrs.length} ไฟล์ (${m.slice(0, 80)})`); }
   const subItems = { ...(old?.subItems || {}) };
   for (const c of subCodes) { if (newCodes && !newCodes.has(NC(c))) continue; subItems[c] = (bom.subs[c].items || []).filter((it) => (it[4] || "") !== "ยกเลิก").map((it) => [it[0], it[1], it[2]]); }
-  const body = { v: 1, kind: "lib", subItems, projectCode, catOv, procOv, destOv, partMode: partMode || "auto", partGroups: partGroups || [], kinds: { ...(old?.kinds || {}), ...hwKinds }, units: { ...(old?.units || {}), ...hwUnits }, dev: { ...(old?.dev || {}), ...devs }, pdfs: [...(old?.pdfs || []).filter((d) => !pdfsOut.some((n) => NC(n.code) === NC(d.code) && n.kind === d.kind)), ...pdfsOut], by, updatedAt: new Date().toISOString() };
+  const body = { v: 1, kind: "lib", subItems, projectCode, catOv, procOv, destOv, partMode: partMode || "auto", partGroups: partGroups || [], kinds: { ...(old?.kinds || {}), ...hwKinds }, units: { ...(old?.units || {}), ...hwUnits }, dev: { ...(old?.dev || {}), ...devs }, ...mergeLibPdfs(old, pdfsOut), by, updatedAt: new Date().toISOString() };
   await planRpc(projectId, "LIB", body, old ? old.id : null);
   return st;
 }
 
 // ★ 2026-11-12 ผู้ใช้: "ดูแบบ ถ้ามีการอัพใหม่หรือ Modify จะเปิดตัวใหม่ไหม" → ตอนบันทึก Modify / เพิ่มรายการ เก็บไฟล์ PDF ที่วางไว้ลงคลังโปรเจคด้วย
 //   (ไม่แตะ BOM / part_master — แค่อัพไฟล์ทับของเดิมเบอร์เดียวกัน + อัปเดตรายการไฟล์ในแถว LIB)
-export async function storeLibPdfs({ projectId, projectCode, pdfs }, onProgress = () => {}) {
+export async function storeLibPdfs({ projectId, projectCode, pdfs, ro = "" }, onProgress = () => {}) {
   const ds = (pdfs || []).filter((d) => d && d._file && d.code && ["part", "sub", "panel"].includes(d.kind));
   if (!ds.length || !projectId) return { n: 0 };
   const folder = await pdfFolderOf(projectId, projectCode);
   const upOnce = new Map(); for (const d of ds) { const k = libPdfPath(folder, d); if (!upOnce.has(k)) upOnce.set(k, []); upOnce.get(k).push(d); }
   const out = [];
-  const errs = await pool([...upOnce.values()], 4, async (g) => { const path = await uploadLibPdf(folder, g[0]); for (const d of g) out.push({ file: d.file, kind: d.kind, code: d.code, path, rev: d.rev != null ? d.rev : dwgRev(d) }); }, (n, m) => onProgress(`เก็บไฟล์แบบลงคลัง ${n}/${m}`));
+  const errs = await pool([...upOnce.values()], 4, async (g) => { const path = await uploadLibPdf(folder, g[0]); const at = new Date().toISOString(); for (const d of g) out.push({ file: d.file, kind: d.kind, code: d.code, path, rev: d.rev != null ? d.rev : dwgRev(d), at, ...(ro ? { ro } : {}) }); }, (n, m) => onProgress(`เก็บไฟล์แบบลงคลัง ${n}/${m}`));
   if (!out.length) { const m = errs.length ? String(errs[0].e?.message || errs[0].e || "") : ""; throw new Error(m || "เก็บไฟล์แบบไม่สำเร็จ"); }
   const old = (await listPlans(projectId)).lib;
   const { id: _i, projectId: _p, ro: _r, status: _s, ...keep } = old || {};
-  const body = { ...(old ? keep : { v: 1, kind: "lib", projectCode }), pdfs: [...((old && old.pdfs) || []).filter((d) => !out.some((n) => NC(n.code) === NC(d.code) && n.kind === d.kind)), ...out], updatedAt: new Date().toISOString() };
+  const body = { ...(old ? keep : { v: 1, kind: "lib", projectCode }), ...mergeLibPdfs(old, out), updatedAt: new Date().toISOString() };
   await planRpc(projectId, "LIB", body, old ? old.id : null);
   return { n: out.length, failed: errs.length };
 }

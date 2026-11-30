@@ -1881,6 +1881,41 @@ export function pickDwg(want, cands) {
 // ★ เทียบเบอร์กับรายการไฟล์แบบในคลัง: ไม่สนช่องว่าง / ดาว (Site Item) — "AP2-416A" = "AP2-416 A" · "CA06-001 A*" = "CA06-001 A"
 export const dwgKey = (c) => NC(c).replace(/\*$/, "").replace(/\s+/g, "");
 export const dwgChildCodes = (d) => [...new Set((d && d.bom || []).map((r) => String(r.code || "").trim()).filter((c) => /^[A-Z]{1,6}\d*[A-Z]?\d*-\d/i.test(c)))];
+// ══ ไฟล์แบบตาม Rev / ตามเวลา ══
+// ★ 2026-11-30 ผู้ใช้: "แก้เลย" (อัพแบบ Rev ใหม่ทับไฟล์ Rev เก่า → ใบ / ล็อตเก่าเปิดเจอ Rev ใหม่)
+//   คลังเก็บไฟล์แยกตาม Rev + ประวัติ (pdfHist) · แต่ละรายการมี at (เวลาเก็บ) และ ro (ใบที่ Modify แล้วเก็บไฟล์นี้)
+//   เปิดแบบจากล็อต = ไฟล์ล่าสุด ณ วันที่ปล่อยล็อต · จากหน้า Release = ณ เวลาที่สร้างใบ / Modify ล่าสุด + ไฟล์ที่ใบนี้เก็บเอง
+//   entries = [{ code, path, rev, at?, ro? }] (ทั้งตัวปัจจุบันและประวัติ) · ไม่มี at (เก็บก่อนมีระบบนี้) = ถือว่าเก่าสุด
+const tAt = (e) => (e && e.at ? Date.parse(e.at) || 0 : 0);
+export function dwgAsOf(entries, code, asOf = null, ro = null) {
+  const k = dwgKey(code);
+  const list = (entries || []).filter((e) => e && e.path && dwgKey(e.code) === k);
+  if (!list.length) return null;
+  if (asOf == null) return list.slice().sort((a, b) => tAt(b) - tAt(a))[0];
+  const lim = typeof asOf === "number" ? asOf : Date.parse(asOf);
+  const ok = list.filter((e) => tAt(e) <= lim || (ro && e.ro && roKey(e.ro) === roKey(ro)));
+  if (ok.length) return ok.slice().sort((a, b) => tAt(b) - tAt(a))[0];
+  return list.slice().sort((a, b) => tAt(a) - tAt(b))[0];   // ทุกไฟล์ใหม่กว่าเวลานั้น (เพิ่งเก็บทีหลัง) → ตัวเก่าสุดที่มี
+}
+// เวลาที่ใบ Release "ใช้แบบชุดนั้น": สร้างใบ / Modify ครั้งล่าสุด
+export function planDwgAsOf(plan) {
+  const ts = [plan && plan.createdAt, ...((plan && plan.mods) || []).map((m) => m && m.at)].map((x) => (x ? Date.parse(x) : NaN)).filter(Number.isFinite);
+  return ts.length ? Math.max(...ts) : null;
+}
+// เวลาปล่อยล็อต (releases.release_date เป็นวันที่) → สิ้นวันนั้น
+export const lotDwgAsOf = (releaseDate) => { const t = Date.parse(String(releaseDate || "").slice(0, 10) + "T23:59:59"); return Number.isFinite(t) ? t : null; };
+// ชื่อไฟล์ในคลัง: <เบอร์>.pdf · มี Rev = <เบอร์>_rev<Rev>.pdf (Rev ใหม่ไม่ทับไฟล์ Rev เก่า)
+export const libPdfName = (code, rev) => { const s = (x) => String(x || "").trim().replace(/[^A-Za-z0-9._-]+/g, "_").slice(0, 120) || "x"; const r = String(rev || "").trim().toUpperCase(); return `${s(code)}${r && r !== "-" ? "_rev" + s(r) : ""}.pdf`; };
+// รวมรายการไฟล์ของคลัง: ตัวใหม่แทนตัวเดิมของเบอร์เดียวกัน · ตัวเดิมที่เป็นไฟล์อื่น (Rev อื่น) ย้ายไปประวัติ (pdfHist) ไม่ทิ้ง
+export function mergeLibPdfs(old, out) {
+  const same = (a, b) => NC(a.code) === NC(b.code) && a.kind === b.kind;
+  const replaced = ((old && old.pdfs) || []).filter((d) => out.some((n) => same(n, d)));
+  const curPaths = new Set(out.map((n) => n.path).filter(Boolean));
+  const hist = [...((old && old.pdfHist) || []), ...replaced.filter((d) => d.path && !curPaths.has(d.path))];
+  const seen = new Set(); const pdfHist = [];
+  for (const d of hist) { if (!d || !d.path || curPaths.has(d.path) || seen.has(d.path + "|" + NC(d.code))) continue; seen.add(d.path + "|" + NC(d.code)); pdfHist.push(d); }
+  return { pdfs: [...((old && old.pdfs) || []).filter((d) => !out.some((n) => same(n, d))), ...out], pdfHist };
+}
 // ══ ตรวจความพร้อมก่อนปล่อยล็อต ══
 // ★ 2026-11-30 ผู้ใช้: "ข้อ 1" — ก่อนกดปล่อย บอกสิ่งที่ยังไม่พร้อม · เรื่องที่ทำให้นับของ / วัตถุดิบผิด = หยุดไว้ก่อน
 //   stop = ปล่อยไม่ได้จนกว่าจะแก้ หรือผู้ใช้ติ๊ก "ตรวจแล้ว ปล่อยทั้งที่ยังไม่ครบ" · warn = ควรดู (ถามยืนยันตอนกดปล่อย)

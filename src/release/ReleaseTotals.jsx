@@ -8,7 +8,7 @@ import "./i18n-release.js";
 // ══════════════════════════════════════════════════════════════════════════
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useMatLens } from "./matLens.js";
-import { dwgRev, readPdfFiles, revLetter, baseOf, otherOf, partGroupsOf, UNCAT, PART_CATS, QR_CATS, NC, ncmp, nf, nlen, findKey, isStar, SHEETS, TOTALS, MAT_SHEETS, PART_DESTS, PROCS, procList, cutMaterials, sheetMaterials, knownInvs, addrKey, KERF, destLabel, CAT_DEST, hwIssuedOf, floorKey, floorsOf, nextModNo, modVer } from "./releaseCore.js";
+import { dwgRev, dwgAsOf, planDwgAsOf, readPdfFiles, revLetter, baseOf, otherOf, partGroupsOf, UNCAT, PART_CATS, QR_CATS, NC, ncmp, nf, nlen, findKey, isStar, SHEETS, TOTALS, MAT_SHEETS, PART_DESTS, PROCS, procList, cutMaterials, sheetMaterials, knownInvs, addrKey, KERF, destLabel, CAT_DEST, hwIssuedOf, floorKey, floorsOf, nextModNo, modVer } from "./releaseCore.js";
 import { Pill, ModQty, Code, SUB_SHORT, PartGroupBar, MatEdit, LotTag } from "./releaseUi.jsx";
 import { getSession } from "../auth.js";
 import { askConfirm } from "../confirm.jsx";
@@ -23,23 +23,29 @@ const planRev = (r, plan) => { if (cleanRev(r.rev)) return cleanRev(r.rev); cons
 // ★ 2026-11-17 ผู้ใช้: "กดดูแบบได้" — กดช่อง REV. = เปิดไฟล์แบบ (PDF) ของเบอร์นั้นจากคลัง "ซับ / พาร์ท ของโปรเจค" ในแท็บใหม่
 //   เปิดไฟล์ของเบอร์ + Rev ตรงตัวก่อน · ไม่มี → Rev ล่าสุดของเบอร์เดียวกัน (บอกว่าเปิด Rev ไหน) · ตึกนี้ไม่มี → ของตึกอื่นที่รหัสโปรเจคเดียวกัน
 const dwgToast = (text, tone = "info") => { try { window.dispatchEvent(new CustomEvent("mls-toast", { detail: { text, tone } })); } catch { /* ignore */ } };
-async function openDrawingOf(projectId, code) {
+// ★ 2026-11-30 เปิดไฟล์ Rev ที่ "ใบนี้" ใช้ (ณ เวลาสร้างใบ / Modify ล่าสุด + ไฟล์ที่ใบนี้เก็บเอง) — คลังมี Rev ใหม่กว่า = บอกในแจ้งเตือน
+async function openDrawingOf(projectId, code, plan = null) {
   if (!projectId) { dwgToast("ไม่รู้โปรเจคของใบนี้ — เปิดแบบไม่ได้", "error"); return; }
   const w = window.open("", "mls-dwg-" + NC(code).replace(/[^A-Z0-9]+/g, "_"));   // เปิดแท็บก่อน (กันป๊อปอัพถูกบล็อก) · ตั้งชื่อหน้าต่างตามเบอร์ → กดซ้ำ = แท็บเดิม
   try { if (w) w.focus(); } catch { /* ignore */ }
   try {
-    const pdfs = await libPdfsWithFallback(projectId);
+    const all = await libPdfsWithFallback(projectId, { hist: true }); const pdfs = all.filter((x) => !x.hist);
+    const asOf = plan ? planDwgAsOf(plan) : null, ro = plan ? plan.ro : null;
     const pick = (pool) => pool.find((x) => NC(x.code) === NC(code)) || pool.filter((x) => baseOf(x.code) === baseOf(code)).sort((a, b) => revLetter(b.code).localeCompare(revLetter(a.code)))[0];
-    const hit = pick(pdfs.filter((x) => !x.from)) || pick(pdfs);
+    const mine = all.filter((x) => !x.from), theirs = all.filter((x) => x.from);
+    const byTime = dwgAsOf(mine, code, asOf, ro) || dwgAsOf(theirs, code, asOf, ro);
+    const hit = byTime || pick(pdfs.filter((x) => !x.from)) || pick(pdfs);
+    const newest = byTime ? dwgAsOf(all.filter((x) => x.from === byTime.from), code) : null;
     if (!hit) { if (w) w.close(); dwgToast(`ยังไม่มีไฟล์แบบของ ${code} ในคลังโปรเจค — วางแบบ PDF ที่หน้า “ซับ / พาร์ท ของโปรเจค” หรือตอน Modify`, "error"); return; }
     const url = await getLibPdfUrl(hit.path);
     showPdfTab(w, url, hit.code);   // ชื่อแท็บ = เบอร์ (เดิมเป็นชื่อในไฟล์ PDF เช่น "Fab" ทุกแท็บ)
-    const notes = [NC(hit.code) !== NC(code) ? `เปิดแบบ ${hit.code} — ไม่มีไฟล์ของ ${code} ตรงตัว` : "", hit.from ? `แบบจากตึกอื่นที่รหัสเดียวกัน (${hit.from})` : ""].filter(Boolean);
+    const notes = [NC(hit.code) !== NC(code) ? `เปิดแบบ ${hit.code} — ไม่มีไฟล์ของ ${code} ตรงตัว` : "", hit.from ? `แบบจากตึกอื่นที่รหัสเดียวกัน (${hit.from})` : "",
+      newest && newest.path !== hit.path ? `เปิดแบบ Rev ${hit.rev || "—"} ที่ใบนี้ใช้ — ในคลังมีแบบใหม่กว่า (Rev ${newest.rev || "—"})` : ""].filter(Boolean);
     if (notes.length) dwgToast(notes.join(" · "));
   } catch (e) { if (w) w.close(); dwgToast("เปิดแบบไม่ได้: " + (e?.message || e), "error"); }
 }
-const RevBtn = ({ projectId, code, rev }) => (
-  <button type="button" className="rt-revbtn" title={`ดูแบบ ${code} · ${rev ? `Rev ${rev}` : "ยังไม่มี Rev (ช่อง REV. ในแบบเป็น -)"} — กดเพื่อเปิด PDF ในแท็บใหม่`} aria-label={`ดูแบบ ${code}`} onClick={(e) => { e.stopPropagation(); openDrawingOf(projectId, code); }}>{rev || "—"}</button>);
+const RevBtn = ({ projectId, code, rev, plan = null }) => (
+  <button type="button" className="rt-revbtn" title={`ดูแบบ ${code} · ${rev ? `Rev ${rev}` : "ยังไม่มี Rev (ช่อง REV. ในแบบเป็น -)"} — กดเพื่อเปิด PDF ในแท็บใหม่`} aria-label={`ดูแบบ ${code}`} onClick={(e) => { e.stopPropagation(); openDrawingOf(projectId, code, plan); }}>{rev || "—"}</button>);
 
 const PAGE = 300;
 const sheetOf = (k) => SHEETS.find((s) => s.k === k) || MAT_SHEETS.find((s) => s.k === k) || { k, tab: k, label: k, th: PART_CATS.includes(k) ? (QR_CATS.has(k) ? "ผลิตเอง · มี QR · ส่งไปใบ MACHINING PART / BENDING / STEEL ได้" : k === "SUB-ASSEMBLY PART" ? "ซับทั้งหมด (รายละเอียดดูที่ Total Sub-Assembly)" : k === "SITE ITEM" ? "รายการเบอร์ * ที่ส่งไปประกอบที่ไซต์" : "ใบเบิก · ไม่มี QR") : "" };
@@ -68,8 +74,9 @@ export function TotalsSection({ plan, need, rel, doneOf, leftOf, onPlanChange, o
     let off = false;
     (async () => {
       try {
-        const pdfs = await libPdfsWithFallback(plan.projectId);
-        const m = new Map(); for (const x of [...pdfs.filter((x) => x.from), ...pdfs.filter((x) => !x.from)]) m.set(NC(x.code), { path: x.path, file: x.file, code: x.code, rev: x.rev });
+        const all = await libPdfsWithFallback(plan.projectId, { hist: true });
+        const asOf = planDwgAsOf(plan); const mine = all.filter((x) => !x.from), theirs = all.filter((x) => x.from);
+        const m = new Map(); for (const c of new Set(all.map((x) => NC(x.code)))) { const x = dwgAsOf(mine, c, asOf, plan.ro) || dwgAsOf(theirs, c, asOf, plan.ro); if (x) m.set(c, { path: x.path, file: x.file, code: x.code, rev: x.rev }); }
         const ck = (x) => "mls.dwgrev|" + x.path;
         for (const x of m.values()) if (x.rev == null) { try { const v = localStorage.getItem(ck(x)); if (v != null) x.rev = v; } catch { /* ignore */ } }
         if (off) return; setDwgLib(new Map(m));
@@ -341,7 +348,7 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
       { k: "no", h: "NO.", tip: "ลำดับในตาราง", th: { className: "r" }, td: (r, i) => <td className="r rw-num">{i + 1}</td>, sort: (r) => idxP.get(r) },
       { k: "code", h: "CODE", tip: "เบอร์พาร์ท — กดที่ช่องเพื่อเปลี่ยนเบอร์ (บันทึกเป็น M)", sort: (r) => r.code, td: (r, i) => <td className="rw-mono">{E(K(r), "rc", "p" + i, <Code code={r.code} cancel={!!r.cancelled} added={/^จากแบบ /.test(String(r.added || "")) ? null : r.added} />)}{isStar(r.code) ? <> <Pill tone="warn">*</Pill></> : r.siteQty ? <> <Pill tone="warn" title={`${nf(r.siteQty)} ชิ้นในจำนวนนี้เป็น Site Item ส่งไซต์ · เพิ่ม${r.added ? " " + r.added : "จากแบบ"}`}>Site +{nf(r.siteQty)}</Pill></> : /^จากแบบ /.test(String(r.added || "")) ? <> <Pill tone="info" title={`เพิ่ม ${r.added}`}>+ เพิ่ม</Pill></> : null}</td>,
         foot: () => <td><b>รวม {nf(live.length)} เบอร์</b> <span className="small">· QR {nf(live.filter((r) => r.qr).length)} · ใบเบิก {nf(live.filter((r) => !r.qr).length)}{all.length - live.length ? <span className="rl-cxq"> · ยกเลิก {all.length - live.length}</span> : null}</span></td> },
-      { k: "rev", h: "REV.", tip: "Rev ของแบบที่เก็บอยู่ตอนนี้ (— = ยังไม่มี Rev) · กดเพื่อเปิดดูแบบ", th: { className: "c" }, sort: (r) => revOf(r, plan), td: (r) => <td className="c rt-rev">{r.qr !== false ? <RevBtn projectId={plan.projectId} code={r.code} rev={revOf(r, plan)} /> : (revOf(r, plan) || <span className="rw-muted">—</span>)}</td> },
+      { k: "rev", h: "REV.", tip: "Rev ของแบบที่เก็บอยู่ตอนนี้ (— = ยังไม่มี Rev) · กดเพื่อเปิดดูแบบ", th: { className: "c" }, sort: (r) => revOf(r, plan), td: (r) => <td className="c rt-rev">{r.qr !== false ? <RevBtn plan={plan} projectId={plan.projectId} code={r.code} rev={revOf(r, plan)} /> : (revOf(r, plan) || <span className="rw-muted">—</span>)}</td> },
       { k: "d", h: "DESCRIPTION", tip: "ชื่อ / รายละเอียดของชิ้นจากแบบ", sort: (r) => r.d, td: (r, i) => <td className="rl-desc">{E(K(r), "d", "p" + i, <span>{r.d}</span>)}</td> },
       { k: "l", h: "LENGTH (mm.)", tip: "ความยาวตัดต่อชิ้น (มม.)", th: { className: "r" }, sort: (r) => r.l ?? -1, td: (r, i) => <td className="r rw-num">{E({ ...r, kind: r.qr ? "part" : r.k === "hw" ? "hw" : "part" }, "l", "p" + i, <>{r.lOrig != null && r.lOrig !== r.l ? <><s className="rl-old" title={`ความยาวเดิม · เปลี่ยนใน ${r.lenVer || "Modify"}`}>{nlen(r.lOrig)}</s> </> : null}{nlen(r.l)}</>)}</td> },
       { k: "h", h: "HEIGHT (mm.)", tip: "ความสูง / ความกว้างของชิ้น (มม.) จากแบบ", th: { className: "r" }, sort: (r) => r.h ?? -1, td: (r) => <td className="r rw-num">{nlen(r.h)}</td> },
@@ -376,7 +383,7 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
       { k: "code", h: "CODE", tip: "เบอร์ซับ · แถวย่อยที่มี └ = ลูกที่อยู่ในซับนั้น", sort: (s) => s.code, td: (s, i) => <td className="rw-mono">{E(S(s), "rc", "s" + i, <Code code={s.code} cancel={!!s.cancelled} added={s.added} />)}</td>,
         kid: (k, s, j) => <td className="rw-mono"><span className="rt-kid-ic">└</span>{E(k, "code", s.code + "k" + j, k.c)}{k.t === "sub" ? <> <Pill tone="sub">ซับ</Pill></> : null}</td>,
         foot: () => <td><b>รวม {nf(live.length)} เบอร์</b>{rows.length - live.length ? <span className="rl-cxq small"> · ยกเลิก {rows.length - live.length}</span> : null}</td> },
-      { k: "rev", h: "REV.", tip: "Rev ของแบบที่เก็บอยู่ตอนนี้ (— = ยังไม่มี Rev) · กดเพื่อเปิดดูแบบ", th: { className: "c" }, sort: (s) => revOf(s, plan), td: (s) => <td className="c rt-rev"><RevBtn projectId={plan.projectId} code={s.code} rev={revOf(s, plan)} /></td>, kid: (k) => <td className="c rt-rev">{k.t === "sub" || findKey(plan.bom.parts || {}, k.c) ? <RevBtn projectId={plan.projectId} code={k.c} rev={revOf({ code: k.c }, plan)} /> : ""}</td> },
+      { k: "rev", h: "REV.", tip: "Rev ของแบบที่เก็บอยู่ตอนนี้ (— = ยังไม่มี Rev) · กดเพื่อเปิดดูแบบ", th: { className: "c" }, sort: (s) => revOf(s, plan), td: (s) => <td className="c rt-rev"><RevBtn plan={plan} projectId={plan.projectId} code={s.code} rev={revOf(s, plan)} /></td>, kid: (k) => <td className="c rt-rev">{k.t === "sub" || findKey(plan.bom.parts || {}, k.c) ? <RevBtn plan={plan} projectId={plan.projectId} code={k.c} rev={revOf({ code: k.c }, plan)} /> : ""}</td> },
       { k: "d", h: "DESCRIPTION", tip: "ชื่อ / รายละเอียดจากแบบ", sort: (s) => s.d, td: (s, i) => <td className="rl-desc">{E(S(s), "d", "s" + i, <span>{s.d}</span>)}</td>, kid: (k, s, j) => <td className="rl-desc">{E(k, "d", s.code + "k" + j, <span>{k.d}</span>)}</td> },
       { k: "l", h: "LENGTH (mm.)", tip: "ความยาว (มม.)", th: { className: "r" }, sort: (s) => s.l ?? -1, td: (s, i) => <td className="r rw-num">{E(S(s), "l", "s" + i, nlen(s.l))}</td>, kid: (k, s, j) => <td className="r rw-num">{E(k, "l", s.code + "k" + j, nlen(k.l))}</td> },
       { k: "qty", h: "SUB QTY.", tip: "จำนวนซับที่ต้องใช้ทั้งใบ (SET)", th: { className: "r" }, sort: (s) => s.qty, td: (s, i) => <td className="r">{fq && !s.cancelled ? fqCell(s) : E(S(s), "tq", "s" + i, <ModQty orig={s.orig} cur={s.qty} ver={s.modVer} cancel={!!s.cancelled} />)}</td>, kid: (k, s) => <td className="r rw-num">{nlen(qOf(s))}</td>,

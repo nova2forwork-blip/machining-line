@@ -947,7 +947,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
     };
     const toStore = dropPdfs.current.filter((d) => !keepOnly(d));
     if (!toStore.length) { dropPdfs.current = []; return; }
-    try { await api.storeLibPdfs({ projectId: plan.projectId, projectCode: plan.projectCode, pdfs: toStore }, (m) => setBusy(m)); dropPdfs.current = []; }
+    try { await api.storeLibPdfs({ projectId: plan.projectId, projectCode: plan.projectCode, pdfs: toStore, ro: plan.ro }, (m) => setBusy(m)); dropPdfs.current = []; }   // ro = ใบนี้เก็บแบบนี้เอง (เปิดแบบของใบนี้ = ไฟล์นี้)
     catch (e) { console.warn("store drawings", e); try { window.alert("บันทึกแล้ว แต่เก็บไฟล์แบบลงคลังไม่สำเร็จ — ปุ่ม \"ดูแบบ\" ยังเปิดไฟล์เดิม\n" + (e?.message || e)); } catch { /* ignore */ } }
   }
   // ★ 2026-11-12 ผู้ใช้: "ไม่ใส่เหตุผล save ไม่ได้" → เหตุผลไม่บังคับ · เว้นว่าง = ระบบสรุปให้จากสิ่งที่แก้

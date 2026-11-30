@@ -31,7 +31,7 @@ import { useLang, getLang } from "./i18n-dom.js";
 import "./i18n-app.js";   // ★ คำแปลอังกฤษเพิ่มของแอปสำนักงาน
 import { realReleaseApi } from "./release/releaseApi.js";
 import { modUndoStep } from "./release/modUndo.js";
-import { NC as relNC, baseOf as relBaseOf, revLetter as relRev, glassOfNote, addrsFromNote, unitAddrOf } from "./release/releaseCore.js";
+import { NC as relNC, baseOf as relBaseOf, revLetter as relRev, glassOfNote, addrsFromNote, unitAddrOf, dwgAsOf as relDwgAsOf, lotDwgAsOf as relLotAsOf } from "./release/releaseCore.js";
 import { useUndoState, useUndoHistory, pushUndoGate, planChangeLabel } from "./undo.js";
 // ★ 2026-10-13: ปล่อยงานแบบใหม่ 4 ขั้น (สร้าง Release → Address & Unit → อัพ PDF → บันทึก) — โหลดเฉพาะตอนเปิด
 const LotSheetPreviewLazy = lazy(() => import("./release/LotSheetPreview.jsx"));
@@ -6125,18 +6125,23 @@ function PartProgressModal({ release, user, goTo, onClose, siblings = [], onPick
     setDwg({ s: "loading", msg: "" });
     try {
       // ★ 2026-11-12 ตึกนี้ยังไม่มีแบบ → ใช้แบบของตึกอื่นที่รหัสโปรเจคเดียวกัน (ของตึกนี้มาก่อนเสมอ)
-      const pdfs = await realReleaseApi.libPdfsWithFallback(pid);
+      // ★ 2026-11-30 เปิดไฟล์ Rev ที่ล็อตนี้ใช้ผลิต (ไฟล์ล่าสุด ณ วันที่ปล่อยล็อต) — คลังเก็บ Rev เก่าไว้ (pdfHist) ไม่ถูกทับแล้ว
+      const allPdfs = await realReleaseApi.libPdfsWithFallback(pid, { hist: true }); const pdfs = allPdfs.filter((x) => !x.hist);
+      const lotAsOf = relLotAsOf(release.release_date);
+      const byTime = relDwgAsOf(allPdfs.filter((x) => !x.from), partNo, lotAsOf) || relDwgAsOf(allPdfs.filter((x) => x.from), partNo, lotAsOf);
       // ★ เบอร์เดียวกันหลาย Rev → เปิด Rev ล่าสุด (B ใหม่กว่า A) · ไม่มี Rev อื่น = ไฟล์ของเบอร์ตรงตัว
       const mine = pdfs.filter((x) => !x.from); const pool = mine.some((x) => relBaseOf(x.code) === relBaseOf(partNo) || relNC(x.code) === relNC(partNo)) ? mine : pdfs;
       // ★ 2026-11-17 ตัวอักษรท้ายเบอร์เป็นส่วนของเบอร์ → เปิดไฟล์ของเบอร์ตรงตัวก่อนเสมอ · ไม่มี = ไฟล์ของเบอร์ฐานเดียวกัน (แบบตระกูลเดียวกัน)
       const fam = pool.filter((x) => relBaseOf(x.code) === relBaseOf(partNo)).sort((a, b) => relRev(a.code).localeCompare(relRev(b.code)));
-      const hit = pool.find((x) => relNC(x.code) === relNC(partNo)) || fam[0];
+      const hit = byTime || pool.find((x) => relNC(x.code) === relNC(partNo)) || fam[0];
+      const newestDwg = byTime ? relDwgAsOf(allPdfs.filter((x) => x.from === byTime.from), partNo) : null;
       if (!hit) { if (w) w.close(); setDwg({ s: "none", msg: `ยังไม่มีไฟล์แบบของ ${partNo} ในคลังโปรเจค` }); return; }
       const url = await realReleaseApi.getLibPdfUrl(hit.path);
       realReleaseApi.showPdfTab(w, url, hit.code);
       const newer = relRev(hit.code) > relRev(partNo);
       const fromTxt = hit.from ? ` · แบบจากตึกอื่นที่รหัสเดียวกัน (${hit.from}) — ตึกนี้ยังไม่มีแบบนี้ในคลัง` : "";
-      setDwg({ s: "idle", msg: (relNC(hit.code) === relNC(partNo) ? "" : `เปิดแบบ ${hit.code} — ไม่มีไฟล์ของ ${partNo} ตรงตัว (แบบตระกูลเดียวกัน)`) + fromTxt });
+      const revTxt = newestDwg && newestDwg.path !== hit.path ? ` · เปิดแบบ Rev ${hit.rev || "—"} ที่ล็อตนี้ใช้ — ในคลังมีแบบใหม่กว่า (Rev ${newestDwg.rev || "—"})` : "";
+      setDwg({ s: "idle", msg: ((relNC(hit.code) === relNC(partNo) ? "" : `เปิดแบบ ${hit.code} — ไม่มีไฟล์ของ ${partNo} ตรงตัว (แบบตระกูลเดียวกัน)`) + fromTxt + revTxt).replace(/^ · /, "") });
     } catch (e) { if (w) w.close(); setDwg({ s: "err", msg: "เปิดแบบไม่ได้: " + (e?.message || e) }); }
   }
   const partName = release.part_master?.part_name || "";

@@ -162,6 +162,8 @@ const DICT = {
 // แม่แบบที่มีค่าตอนรัน ({1} {2} = เบอร์ / จำนวน)
 const TPLS = [
   ["ใช้พื้นที่ {1}%", "Area used {1}%"],
+  ["เปิดแบบ Rev {1} ที่ใบนี้ใช้ — ในคลังมีแบบใหม่กว่า (Rev {2})", "Opened Rev {1}, the one this release uses — the library has a newer drawing (Rev {2})"],
+  ["เปิดแบบ Rev {1} ที่ล็อตนี้ใช้ — ในคลังมีแบบใหม่กว่า (Rev {2})", "Opened Rev {1}, the one this lot used — the library has a newer drawing (Rev {2})"],
   [" ({1} เบอร์)", " ({1} codes)"],
   ["ใช้ {1} ไฟล์ → เก็บเข้า \"ซับ / พาร์ท ของโปรเจค\"", "Use {1} file(s) → save to \"Project subs / parts\""],
   ["✓ เก็บแบบ {1} ไฟล์เข้า \"ซับ / พาร์ท ของโปรเจค\" แล้ว — เช็กลิสต์ด้านล่างอัปเดตแล้ว", "✓ Saved {1} drawing(s) to \"Project subs / parts\" — the checklist below is updated"],
