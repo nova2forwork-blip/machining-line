@@ -6,7 +6,8 @@
     "dev": "vite",
     "dev:https": "vite --host --mode https",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "reader-check": "node scripts/reader-check.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.45.0",
