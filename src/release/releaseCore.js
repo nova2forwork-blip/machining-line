@@ -1840,9 +1840,11 @@ export function dwgFileBase(name) {
 // ลำดับ Rev: ว่าง / "-" = 0 · A=1 … Z=26 · AA=27 … · ตัวเลข = ตามค่า
 export const revOrder = (r) => { const x = String(r ?? "").trim().toUpperCase(); if (!x || x === "-" || x === "—") return 0; if (/^\d+$/.test(x)) return Number(x); if (!/^[A-Z]{1,3}$/.test(x)) return 0; let v = 0; for (const ch of x) v = v * 26 + (ch.charCodeAt(0) - 64); return v; };
 // ไฟล์นี้น่าจะเป็นแบบของเบอร์ want ไหม (จากชื่อไฟล์) · want ไม่มีตัวอักษรท้าย = เทียบฐาน
-export const dwgNameMatches = (fileName, want) => { const b = dwgFileBase(fileName).base; return !!b && (b === NC(want).replace(/\*$/, "") || b === baseOf(want)); };
+// ★ เบอร์ที่เขียนติดกัน "AP2-416A" (ใน BOM ของซับ) = "AP2-416 A" ในแบบ → ลองฐานที่ตัดตัวอักษรท้ายด้วย (ไฟล์ชื่อ AP2-416.pdf)
+const glued = (w) => { const m = /^(.*\d)([A-Z])$/.exec(NC(w).replace(/\*$/, "")); return m ? m[1] : null; };
+export const dwgNameMatches = (fileName, want) => { const b = dwgFileBase(fileName).base; return !!b && (b === NC(want).replace(/\*$/, "") || b === baseOf(want) || b === glued(want)); };
 // เบอร์ในแบบตรงกับเบอร์ที่ต้องการไหม: ตรงตัว · หรือ want ไม่มีตัวอักษรท้าย แล้วในแบบเป็น "<want> A"
-export const dwgCodeMatches = (code, want) => { const c = NC(code).replace(/\*$/, ""), w = NC(want).replace(/\*$/, ""); return !!c && (c === w || (!REV_RE.test(w) && baseOf(c) === w)); };
+export const dwgCodeMatches = (code, want) => { const c = NC(code).replace(/\*$/, ""), w = NC(want).replace(/\*$/, ""); return !!c && (c === w || c.replace(/\s+/g, "") === w.replace(/\s+/g, "") || (!REV_RE.test(w) && baseOf(c) === w)); };
 // ลายเซ็นค่าที่ไหลเข้าแอป — ไฟล์ Rev เดียวกันแต่ลายเซ็นต่างกัน = ค่าในแบบไม่ตรงกัน (ให้ผู้ใช้เลือก)
 export function dwgSig(d) {
   const t = (d && d.title) || {};
@@ -1861,6 +1863,8 @@ export function pickDwg(want, cands) {
   return { best, ok, wrong, conflict, top };
 }
 // เบอร์ลูกในแบบซับที่ยังไม่มีในคลัง (ไว้หาต่อเป็นรอบถัดไป) — เฉพาะเบอร์รูปแบบพาร์ท/ซับ (มี "-ตัวเลข") ไม่เอาสกรู / ยาง (HS104 · 401EF)
+// ★ เทียบเบอร์กับรายการไฟล์แบบในคลัง: ไม่สนช่องว่าง / ดาว (Site Item) — "AP2-416A" = "AP2-416 A" · "CA06-001 A*" = "CA06-001 A"
+export const dwgKey = (c) => NC(c).replace(/\*$/, "").replace(/\s+/g, "");
 export const dwgChildCodes = (d) => [...new Set((d && d.bom || []).map((r) => String(r.code || "").trim()).filter((c) => /^[A-Z]{1,6}\d*[A-Z]?\d*-\d/i.test(c)))];
 // ══ ตรวจความพร้อมก่อนปล่อยล็อต ══
 // ★ 2026-11-30 ผู้ใช้: "ข้อ 1" — ก่อนกดปล่อย บอกสิ่งที่ยังไม่พร้อม · เรื่องที่ทำให้นับของ / วัตถุดิบผิด = หยุดไว้ก่อน
@@ -1893,7 +1897,7 @@ export function lotReadiness(plan, need, sel, { pdfCodes = null, projectId = nul
   // 4) เบอร์ที่จะได้ QR ในล็อตนี้แต่ยังไม่มีไฟล์แบบในคลัง (หน้าเครื่องเปิดดูแบบไม่ได้)
   if (pdfCodes) {
     const qr = [...lotParts.map((p) => p.code), ...[...selSubs.keys()]];
-    const noPdf = [...new Set(qr)].filter((c) => !pdfCodes.has(NC(c))).sort(ncmp);
+    const noPdf = [...new Set(qr)].filter((c) => !pdfCodes.has(dwgKey(c))).sort(ncmp);
     if (noPdf.length) out.push({ lvl: "warn", key: "noPdf", codes: noPdf, msg: `${noPdf.length} เบอร์ในล็อตนี้ยังไม่มีไฟล์แบบ PDF ในคลัง (หน้าเครื่องเปิดดูแบบไม่ได้): ${list(noPdf)}` });
   }
   return out;

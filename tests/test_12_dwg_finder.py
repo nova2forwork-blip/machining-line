@@ -115,3 +115,14 @@ def test_sig_changes_with_values(js):
     d = {**a, "title": {"LENGTH": "101"}}
     sa, sb, sd = js.steps([{"fn": "dwgSig", "args": [a]}, {"fn": "dwgSig", "args": [b]}, {"fn": "dwgSig", "args": [d]}])
     assert sa == sb and sa != sd and json.loads(sa)[0] == "SA1"
+
+
+@R
+def test_glued_letter_code(js):
+    """TC-DWG-035 BOM ของซับเขียน "AP2-416A" (ติดกัน) แต่ในแบบเป็น "AP2-416 A" ไฟล์ชื่อ AP2-416.pdf (เจอจริงใน SAAP2-098) = ตรงกัน
+    · เบอร์ที่ตัวอักษรท้ายเป็นส่วนของเบอร์ (AL03-1001W) ยังต้องตรงตัว"""
+    assert js("dwgNameMatches", "AP2-416.pdf", "AP2-416A") is True
+    assert js("dwgCodeMatches", "AP2-416 A", "AP2-416A") is True
+    assert js("dwgCodeMatches", "AP2-416 B", "AP2-416A") is False
+    assert js("dwgCodeMatches", "AL03-1001", "AL03-1001W") is False
+    assert js("dwgNameMatches", "AL03-1001W-.pdf", "AL03-1001W") is True

@@ -136,3 +136,13 @@ def test_ready_many_codes_message_is_short(js):
     plan["bom"]["panels"]["UA1"]["items"] = [["sub", c, 1] for c in subs]
     out = js("lotReadiness", plan, need_of([]), sel(["A1"]))
     assert len(out) == 1 and len(out[0]["codes"]) == 45 and "(+39)" in out[0]["msg"]
+
+
+@R
+def test_ready_pdf_codes_ignore_space_and_star(js):
+    """TC-READY-016 รายการไฟล์แบบในคลังเก็บ "AP2-416 A" / "CA06-001 A" แต่ในใบเป็น "AP2-416A" / "CA06-001 A*" (Site Item) = มีไฟล์แล้ว (เจอจริงใน P-173)"""
+    parts = [{"code": "AP2-416A", "qty": 1, "dest": "BENDING"}, {"code": "CA06-001 A*", "qty": 1, "dest": "BENDING"}]
+    keys_ = js.steps([{"fn": "dwgKey", "args": ["AP2-416 A"]}, {"fn": "dwgKey", "args": ["CA06-001 A"]}])
+    out = js("lotReadiness", plan_of(), need_of(parts), sel(parts={"AP2-416A": 1, "CA06-001 A*": 1}), {"pdfCodes": {"$set": keys_}})
+    assert out == []
+

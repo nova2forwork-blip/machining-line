@@ -22,10 +22,12 @@ export default function DwgFinder({ missing, lib, api, projectId, projectCode, u
   const abort = useRef(false);
   const supported = typeof window !== "undefined" && typeof window.showDirectoryPicker === "function";
 
-  const inLib = (code) => !!(lib && (findKey(lib.subs || {}, code) || findLatest(lib.parts || {}, code)));
+  const libRef = useRef(null);   // คลังที่ใช้เช็กว่าเบอร์ลูกมีแล้วหรือยัง: ได้มาจาก prop (หน้าปล่อยงานใหม่) หรือโหลดเองตอนกดหา (หน้า Release เดิม)
+  const inLib = (code) => { const L = libRef.current; return !!(L && (findKey(L.subs || {}, code) || findLatest(L.parts || {}, code))); };
 
   async function run() {
     abort.current = false; setRows([]);
+    libRef.current = lib || null;
     let dir;
     try { dir = await window.showDirectoryPicker({ id: pickerId(projectCode), mode: "read" }); }
     catch (e) { if (e && e.name === "AbortError") return; setSt({ s: "err", msg: "เปิดโฟลเดอร์ไม่ได้: " + (e?.message || e) }); return; }
@@ -33,6 +35,7 @@ export default function DwgFinder({ missing, lib, api, projectId, projectCode, u
     let root = dir, rootLabel = dir.name;
     try { for await (const [name, h] of dir.entries()) if (h.kind === "directory" && FAB_DIR.test(name)) { root = h; rootLabel = `${dir.name} / ${name}`; break; } } catch { /* อ่านรายการไม่ได้ = ใช้ที่เลือก */ }
     setRootName(rootLabel);
+    if (!libRef.current && api?.loadBomLibrary) { try { libRef.current = await api.loadBomLibrary(projectId); } catch { libRef.current = null; } }
     // 2) ไล่ชื่อไฟล์
     const files = []; let dirs = 0, old = 0;
     setSt({ s: "scan", dirs: 0, files: 0 });

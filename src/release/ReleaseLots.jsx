@@ -10,12 +10,13 @@ import Icon from "../icons.jsx";
 import { askConfirm } from "../confirm.jsx";
 import { getSession } from "../auth.js";
 import {
-  NC, normalizeRO, ncmp, nf, nlen, inchToMm, suspectLen, staleReleasedRows, findKey, isStar, SHEETS, PART_DESTS, isPartSheet, TOTALS, PROCS, procList, needOf, releasedOf, nextLotNo, lotOf, lotRows, lotReadiness, explodeFrom, roKey,
+  NC, normalizeRO, ncmp, nf, nlen, inchToMm, suspectLen, staleReleasedRows, findKey, isStar, SHEETS, PART_DESTS, isPartSheet, TOTALS, PROCS, procList, needOf, releasedOf, nextLotNo, lotOf, lotRows, lotReadiness, dwgKey, explodeFrom, roKey,
   otherOf, bomGaps, pullBomFromPlans, modifyOps, applyModToPlan, bomEditEffects, ruleDest, modVer, nextModNo, lotModMap, addrKey, addrsFromNote, lotMaterials, refreshBomFromLib, sheetKeyOf, markingAsPanel, fillInvFromReleased, ruleCat, QR_CATS, destLabel, readPdfFiles, findLatest, baseOf, hwIssuedOf, CAT_DEST, replayMods } from "./releaseCore.js";
 import { Pill, ModQty, Code, SUB_SHORT } from "./releaseUi.jsx";
 import { TotalsSection } from "./ReleaseTotals.jsx";
 import LotSheetPreview from "./LotSheetPreview.jsx";
 import { compareOrder, readOrderFile, readOrderPdf } from "./orderSheet.js";
+import DwgFinder from "./DwgFinder.jsx";   // ★ 2026-11-30 หาแบบที่ขาดจากโฟลเดอร์โปรเจค (แชร์ไดร์ฟ)
 import { useMatLens } from "./matLens.js";
 import "./release-wizard.css";
 import "./i18n-release.js";   // คำแปลอังกฤษของหน้า Release
@@ -187,6 +188,14 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
   }, [rel.lots.length]);   // eslint-disable-line react-hooks/exhaustive-deps
   // BOM ที่ยังไม่มีในแผนนี้ → ดึงจาก Release อื่นของโปรเจคเดียวกันให้เอง (เฉพาะที่ว่าง)
   const gaps = useMemo(() => bomGaps(plan), [plan]);
+  // ★ 2026-11-30 ผู้ใช้: "ใส่เลย" — ตัวช่วยหาแบบที่ขาด (เหมือนหน้าปล่อยงานใหม่) ในหน้า Release เดิม: ซับที่ยังไม่มี BOM + พาร์ทที่ยังไม่มีไฟล์แบบในคลัง
+  const [libPdfCodes, setLibPdfCodes] = useState(null); const [libPdfTick, setLibPdfTick] = useState(0);
+  useEffect(() => { let off = false; if (api?.libPdfsWithFallback && plan.projectId) api.libPdfsWithFallback(plan.projectId).then((ds) => { if (!off) setLibPdfCodes(new Set((ds || []).map((d) => dwgKey(d.code)))); }).catch(() => {}); return () => { off = true; }; }, [plan.projectId, libPdfTick]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const dwgMissing = useMemo(() => {
+    const subs = gaps.subs.map((c) => ({ kind: "ซับ", code: c, from: "ยังไม่มี BOM" }));
+    const parts = libPdfCodes ? need.parts.filter((p) => !p.cancelled && !libPdfCodes.has(dwgKey(p.code))).map((p) => ({ kind: "พาร์ท", code: p.code, from: "ยังไม่มีไฟล์แบบ" })) : [];
+    return [...subs, ...parts];
+  }, [gaps, need, libPdfCodes]);
   const [pulled, setPulled] = useState([]);
   // ★ อัปเดต BOM จากคลังโปรเจค (เติมบรรทัดจาก PDF / รายละเอียดสกรู-ยาง · ไม่แตะจำนวน/Modify)
   const [libSync, setLibSync] = useState(null);   // null | { busy } | { ok, text } | { err }
@@ -279,6 +288,8 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
       {libSync && !libSync.busy ? <div className={`rw-msg ${libSync.err ? "bad" : "ok"}`} role="status">{libSync.err ? "✗ " + libSync.err : "✓ " + libSync.text} <button type="button" className="rw-link" onClick={() => setLibSync(null)}>ปิด</button></div> : null}
       {pulled.length ? <div className="rw-msg ok">✓ ดึง BOM จาก Release อื่นให้อัตโนมัติ {pulled.length} เบอร์: {pulled.slice(0, 6).map((f) => `${f.code} (จาก ${f.from})`).join(", ")}{pulled.length > 6 ? " …" : ""}</div> : null}
       {gaps.panels.length || gaps.subs.length ? <div className="rw-msg warn">⚠ ยังไม่มี BOM: {[gaps.panels.length && `แผง ${gaps.panels.length} แบบ`, gaps.subs.length && `ซับ ${gaps.subs.length} เบอร์`].filter(Boolean).join(" · ")} — ปล่อยได้ก่อน พอ Release อื่นมี BOM ของเบอร์เหล่านี้ ระบบดึงมาให้เอง{plans.length > 1 ? <> <button type="button" className="btn btn-ghost btn-sm" onClick={() => { if (!pullNow()) setPulled([]); }}>ดึงตอนนี้</button></> : null}</div> : null}
+      {api?.saveLibrary && onPlanChange && dwgMissing.length ? <DwgFinder api={api} projectId={plan.projectId} projectCode={plan.projectCode} userName={user?.name || ""} lib={null} missing={dwgMissing}
+        onSaved={() => { setLibPdfTick((t) => t + 1); syncFromLib(); }} /> : null}
 
 
       <div className={`rl-split ${sideHidden ? "side-off" : ""}`}>
@@ -618,7 +629,7 @@ function LotBuilder({ plan, need, rel, doneOf, leftOf, api, user, onPlanChange, 
   const lr = useMemo(() => lotRows(plan, need, sel, note), [plan, need, sel, note]);
   // ★ 2026-11-30 ผู้ใช้: "ข้อ 1" ตรวจความพร้อมก่อนปล่อย (lotReadiness) · เบอร์ที่มีไฟล์แบบในคลัง (โหลดไม่ได้ = ไม่ตรวจเรื่องไฟล์)
   const [pdfCodes, setPdfCodes] = useState(null);
-  useEffect(() => { let off = false; if (api?.libPdfsWithFallback && plan.projectId) api.libPdfsWithFallback(plan.projectId).then((ds) => { if (!off) setPdfCodes(new Set((ds || []).map((d) => NC(d.code)))); }).catch(() => {}); return () => { off = true; }; }, [plan.projectId]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { let off = false; if (api?.libPdfsWithFallback && plan.projectId) api.libPdfsWithFallback(plan.projectId).then((ds) => { if (!off) setPdfCodes(new Set((ds || []).map((d) => dwgKey(d.code)))); }).catch(() => {}); return () => { off = true; }; }, [plan.projectId]);   // eslint-disable-line react-hooks/exhaustive-deps
   const ready = useMemo(() => lotReadiness(plan, need, sel, { pdfCodes, projectId: plan.projectId }), [plan, need, sel, pdfCodes]);
   const [readyAck, setReadyAck] = useState(false);   // ติ๊ก "ตรวจแล้ว ปล่อยทั้งที่ยังไม่ครบ" → เรื่องที่หยุดไว้กลายเป็นคำเตือน (ถามยืนยันตอนปล่อย)
   const stops = ready.filter((r) => r.lvl === "stop");
