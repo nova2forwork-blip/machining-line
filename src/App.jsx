@@ -1786,6 +1786,9 @@ function PostPaintModal({ args, onClose }) {
   const L = (th, en) => (lang === "en" ? en : th);
   const [mats, setMats] = useState(null);
   const [legend, setLegend] = useState(null);
+  const [fin, setFin] = useState(null);             // ★ FINISH: ของแบบพาร์ท (แถว LIB) — สีสุดท้าย
+  const [finMiss, setFinMiss] = useState([]);       // เบอร์ที่ยังไม่ได้อ่าน FINISH ของแบบพาร์ท
+  const [finBusy, setFinBusy] = useState("");
   const [warn, setWarn] = useState("");
   const [groups, setGroups] = useState(null);
   const [openG, setOpenG] = useState(() => new Set());
@@ -1795,8 +1798,10 @@ function PostPaintModal({ args, onClose }) {
   useEffect(() => {
     let off = false;
     (async () => {
-      const [m, f] = await Promise.all([getMaterials(projectId), getFinishes(projectId)]);
+      const codes = [...new Set((lot.rows || []).filter((r) => r.kind === "part" && !r.mod_cancelled_at).map((r) => r.code))];
+      const [m, f, lf] = await Promise.all([getMaterials(projectId), getFinishes(projectId), realReleaseApi.libFinishes(projectId, codes).catch(() => ({ fin: {}, missing: [] }))]);
       if (off) return;
+      setFin(lf.fin || {}); setFinMiss(lf.missing || []);
       const map = new Map(); const k = (s) => String(s || "").toUpperCase().replace(/\s+/g, "");
       if (m && m.ok) for (const x of [...(m.center || []), ...(m.project || [])]) map.set(k(x.inv_code), { wpm: x.weight_per_m, wpm2: x.weight_per_m2, paint: x.paint_m2m, finish: x.finish });
       const items = f && f.ok ? f.items : [];
@@ -1807,10 +1812,20 @@ function PostPaintModal({ args, onClose }) {
     return () => { off = true; };
   }, [projectId]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!mats || !legend) return;
-    const g = buildPostPaint({ rows: lot.rows, parts: need.parts, mats, legend }).groups;
+    if (!mats || !legend || !fin) return;
+    const g = buildPostPaint({ rows: lot.rows, parts: need.parts, mats, legend, fin }).groups;
     setGroups(g); setOpenG(new Set(g.filter((x) => x.on).map((x) => x.key)));
-  }, [mats, legend]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [mats, legend, fin]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // เปิดไฟล์แบบพาร์ทที่เก็บในคลัง อ่าน "FINISH:" ของเบอร์ที่ยังไม่รู้ (จำไว้ในคลัง ครั้งหน้าไม่ต้องอ่านซ้ำ) · ติ๊กที่แก้ไว้จะคำนวณใหม่
+  async function readFinishes() {
+    setFinBusy(L("กำลังอ่านแบบ…", "Reading drawings…"));
+    try {
+      const r = await realReleaseApi.libFinishes(projectId, finMiss, { read: true, onTick: (i, n) => setFinBusy(L(`อ่านแบบ ${i}/${n}…`, `Reading ${i}/${n}…`)) });
+      setFinMiss(r.missing || []); setFin(r.fin || {});
+      mlsToast(L(`อ่าน FINISH จากแบบพาร์ทได้ ${nc(r.read)} เบอร์${(r.noPdf || []).length ? ` · ไม่มีไฟล์แบบ / อ่านไม่ได้ ${nc(r.noPdf.length)} เบอร์` : ""}`, `Read FINISH for ${r.read} part(s)${(r.noPdf || []).length ? ` · ${r.noPdf.length} without a drawing` : ""}`), r.read ? "success" : "warn");
+    } catch (e) { mlsToast(L("อ่านแบบไม่สำเร็จ: ", "Couldn't read drawings: ") + (e?.message || e), "error"); }
+    finally { setFinBusy(""); }
+  }
   const upd = (key, fn) => setGroups((gs) => gs.map((g) => (g.key === key ? fn(g) : g)));
   const remember = (g, patch) => { if (g.code) saveFinishes(projectId, [{ code: g.code, ...patch }]).catch(() => {}); };
   const sheets = (groups || []).filter((g) => !g.skip && g.rows.some((x) => x.on));
@@ -1838,6 +1853,9 @@ function PostPaintModal({ args, onClose }) {
         <Field label={L("หัวข้อ (เช่น TOWER B L13-15)", "Subtitle (e.g. TOWER B L13-15)")}><Input value={meta.sub} onChange={(e) => setMeta((m) => ({ ...m, sub: e.target.value }))} /></Field>
       </div>
       {warn ? <div className="mat-sub" style={{ color: "var(--warning)", margin: "4px 0 8px" }}>{warn}</div> : null}
+      {finMiss.length ? <div className="mat-sub" style={{ margin: "4px 0 8px", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }} data-testid="pp-finmiss">
+        <span style={{ color: "var(--warning)" }} title={finMiss.join(", ")}>{L(`ยังไม่ได้อ่านสี (FINISH:) จากแบบพาร์ท ${nc(finMiss.length)} เบอร์ — ตอนนี้ใช้ช่อง FINISH ในตารางของแผง / ซับไปก่อน`, `${finMiss.length} part(s) without FINISH from the part drawing — using the panel / sub table for now`)}</span>
+        <Btn size="sm" variant="ghost" onClick={readFinishes} disabled={!!finBusy} data-testid="pp-readfin">{finBusy || L("อ่าน FINISH จากแบบพาร์ท", "Read FINISH from part drawings")}</Btn></div> : null}
       {!groups ? <div className="mat-sub">{L("กำลังโหลด…", "Loading…")}</div> : !groups.length ? <div className="mat-sub">{L("ล็อตนี้ไม่มีพาร์ท", "No parts in this lot")}</div> : (
         <div style={{ maxHeight: "58vh", overflow: "auto" }} data-testid="pp-groups">
           {groups.map((g) => {

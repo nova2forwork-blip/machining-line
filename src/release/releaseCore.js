@@ -752,7 +752,7 @@ export function buildBom({ lib, pdfs, ack, useLib }) {
           if (!p.d) p.d = b.desc;
           if (b.len != null && !kept(d, "l:" + c) && !(pk && p.lp && p.l != null && ack[d.file + "|l:" + c] !== "pdf")) p.l = b.len;   // ★ 2026-11-24 พาร์ทมีแบบของตัวเองในคลัง = ไม่ให้ตารางในแบบแผง / ซับทับความยาว (เว้นแต่เลือกตาม PDF)
           if (b.ht != null && !kept(d, "h:" + c)) p.h = b.ht;
-          if (b.fin && !kept(d, "f:" + c)) p.f = b.fin;
+          if (b.fin && !kept(d, "f:" + c) && !p.ff) p.f = b.fin;   // ★ 2026-12-01 ผู้ใช้: สีอ่านจาก "FINISH:" ในหัวกระดาษแบบพาร์ท (p.ff) ไม่ใช่ช่อง FINISH ในตารางของแผง / ซับ
           if (k === "hw") { p.k = "hw"; p.u = b.qty_unit === "pcs" ? "pcs." : "m."; if (b.qty_unit === "mm") p.mm = 1; }
         }
         let q = b.qty || 0;
@@ -769,7 +769,7 @@ export function buildBom({ lib, pdfs, ack, useLib }) {
       const t = d.title; const pk = findKey(PARTS, d.code) || d.code; const p = PARTS[pk] = PARTS[pk] || { d: "", k: "part" };
       const set = (lab, fn) => { if (!kept(d, lab)) fn(); };
       const Ln = fnum(t.LENGTH), H = fnum(t.HEIGHT), inv = (t["INV.CODE"] || "").trim();
-      set("LENGTH", () => { if (Ln != null) p.l = Ln; }); set("HEIGHT", () => { if (H != null) p.h = H; }); set("FINISH", () => { if (t.FINISH) p.f = t.FINISH; });
+      set("LENGTH", () => { if (Ln != null) p.l = Ln; }); set("HEIGHT", () => { if (H != null) p.h = H; }); set("FINISH", () => { if (t.FINISH) { p.f = t.FINISH; p.ff = 1; } });
       const dm = /([\d.]+)\s*x\s*([\d.]+)/.exec(t.DEVELOP || "");
       if (dm) { set("DEVELOP W", () => (p.bw = +dm[1])); set("DEVELOP H", () => (p.bh = +dm[2])); set("INV.CODE", () => { if (inv && inv !== "-") { p.binv = inv; p.bm = p.bm || inv; } }); }
       else set("INV.CODE", () => { if (inv && inv !== "-") p.m = inv; });
@@ -1169,7 +1169,7 @@ export function planRelease(units, bom, catOf, picks = null) {
     const k = d.k === "hw" || p.kind === "hw" ? "hw" : d.k || p.kind || "part";   // บรรทัดจาก PDF ที่อ่านเป็นสกรู/ยาง (hw) → ใบเบิก ไม่ใช่พาร์ท QR
     const cat = catOf(p.code, k);
     const base = PART_CATS.includes(cat) ? cat : ruleCat(p.code, k);
-    const row = { code: p.code, qty: p.qty, cat, base, k, d: d.d || "", l: d.l ?? null, h: d.h ?? null, f: d.f || "", inv: d.binv || d.m || "", ml: d.ml ?? null, u: d.u || "", mm: !!d.mm, rev: d.rev || "", bw: d.bw ?? null, bh: d.bh ?? null };   // bw × bh = DEVELOP SIZE (แผ่นคลี่)
+    const row = { code: p.code, qty: p.qty, cat, base, k, d: d.d || "", l: d.l ?? null, h: d.h ?? null, f: d.f || "", ...(d.ff ? { ff: 1 } : {}), inv: d.binv || d.m || "", ml: d.ml ?? null, u: d.u || "", mm: !!d.mm, rev: d.rev || "", bw: d.bw ?? null, bh: d.bh ?? null };   // bw × bh = DEVELOP SIZE (แผ่นคลี่)
     if (k === "hw" || base === "FASTENER & GASKET") hw.push(row);
     else if (base === "GLASS") glass.push(row);
     else if (QR_CATS.has(base)) parts.push(row);

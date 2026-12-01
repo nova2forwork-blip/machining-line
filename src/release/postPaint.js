@@ -7,6 +7,8 @@
 //   แยกชีตตาม Finish ของพาร์ท (ในแบบ: F1 / F2 / F5 …) → หาคำอธิบายจาก legend: ตรงรหัส หรือรหัสอยู่ในวงเล็บ ("A = (F2) 2-COAT VALSPAR WHITE")
 //     CHROMATE = คิดกก. · MILL FINISH / ANODISED = ไม่ส่ง · สีอื่น = คิดพื้นที่ · ตั้งเองได้ต่อโปรเจค (project_finishes.mode)
 //   ★ ผู้ใช้: "แต่สีสุดท้ายจะดูที่แบบ ต้องให้สั่งมาเป็น D ก็ตาม" → สี / ชีต = Finish ในแบบเท่านั้น (ไม่ยืมรหัสสีของ INV)
+//   ★ ผู้ใช้: สีอ่านจาก "FINISH:" ในหัวกระดาษแบบพาร์ท (fin = { เบอร์: "F5" } จากแถว LIB · p.ff = อ่านจากแบบพาร์ทแล้ว)
+//     ยังไม่ได้อ่านแบบพาร์ท → ใช้ช่อง FINISH ในตารางของแผง / ซับไปก่อน (บอกในเหตุผล)
 //   เลือกพาร์ทให้ก่อน (แก้ได้ในหน้าต่าง): ส่งทุกตัวที่แบบมีสี / Chromate — ยกเว้น INV ที่ยืนยันได้ว่ามาเป็นผิวเดียวกับแบบแล้ว
 //     (เส้นที่สั่งมาเป็นสีนั้น PRE PAINT / มาชุบ Chromate แล้ว · X… = POST PAINT ต้องส่ง) · INV มาสีอื่น / MILL / ไม่รู้สี = ส่งพ่นตามแบบ
 //   ขนาด: งานแผ่น Dim A × Dim B = แผ่นคลี่ (DEVELOP SIZE) · เส้น Dim A = ความยาว · Dim B (พ่นสี) = ขอบพ่นสี มม. (พื้นที่พ่นสีต่อเมตร × 1000)
@@ -57,7 +59,8 @@ function sameFinish(a, b) {
 // rows = แถวที่ปล่อยในล็อต (releasedOf: { code, kind, qty, material, length_mm, unit_weight, mod_cancelled_at })
 // parts = need.parts ({ code, d, l, inv, bw, bh, f }) · mats = Map(INV → { wpm, wpm2, paint, finish }) · legend = [{ code, desc, mode }]
 // → { groups: [{ key, code, desc, kind, mode, on, rows: [{ code, d, a, b, kg, qty, on, why, sheet }] }], noFinish }
-export function buildPostPaint({ rows, parts, mats, legend }) {
+export function buildPostPaint({ rows, parts, mats, legend, fin }) {
+  const finBy = new Map(Object.entries(fin || {}).map(([k, v]) => [NC(k), T(v)]));
   const pBy = new Map((parts || []).map((p) => [NC(p.code), p]));
   const mOf = (inv) => (inv && mats ? mats.get(NC(inv)) || mats.get(NC(inv).replace(/^[A-Z]\d{5}-/, "")) || null : null);   // INV ในแบบมีรหัสโปรเจคนำหน้า (A10035-DA150350)
   const groups = new Map();
@@ -66,7 +69,9 @@ export function buildPostPaint({ rows, parts, mats, legend }) {
     const p = pBy.get(NC(r.code)) || {};
     const inv = T(r.material || p.inv); const m = mOf(inv) || {};
     const sheet = !!(pos(p.bw) && pos(p.bh));
-    const fRaw = T(p.f); const fc = finishCodeOf(fRaw);   // สีสุดท้าย = ตามแบบ
+    const fTitle = finBy.get(NC(r.code)) || (p.ff ? T(p.f) : "");   // FINISH: ในหัวกระดาษแบบพาร์ท
+    const fRaw = fTitle || T(p.f); const fc = finishCodeOf(fRaw);    // สีสุดท้าย = ตามแบบ
+    const fromTable = !fTitle && !!fc;
     const fi = finishInfo(fc, legend);
     // สีที่สั่ง INV มา: ช่อง Finish (Color) ใน take-off → ไม่มีค่อยอ่านจากรหัส INV (ตัวอักษรท้าย) · 2 สี = ตรงสีไหนของแบบก็ได้
     const invCodes = m.finish ? [U(m.finish)] : invColours(inv, legend);
@@ -89,11 +94,12 @@ export function buildPostPaint({ rows, parts, mats, legend }) {
     else if (sheet) { on = true; why = "งานแผ่น (ตัดจากแผ่นเปล่า) → พ่นตามแบบ"; }
     else if (invTxt) { on = true; why = `${invTxt} → พ่นตามแบบ ${fc}`; }
     else { on = true; why = inv ? `ไม่รู้สีที่สั่ง INV ${inv} → ถือว่าต้องพ่นตามแบบ ${fc}` : `พ่นตามแบบ ${fc}`; }
+    if (fromTable) why += " · สีจากตารางของแผง / ซับ (ยังไม่ได้อ่าน FINISH ของแบบพาร์ท)";
     const key = fi.code || "-";
     const g = groups.get(key) || groups.set(key, { key, code: fi.code, desc: fi.desc, kind: fi.kind, mode: fi.mode === "skip" ? (fi.kind === "chromate" ? "kg" : "area") : fi.mode, skip: fi.mode === "skip", rows: [] }).get(key);
     const ex = g.rows.find((x) => NC(x.code) === NC(r.code) && x.a === a && x.b === b);
     if (ex) { ex.qty += Number(r.qty); continue; }
-    g.rows.push({ code: r.code, d: T(p.d), inv, a, b, kg, qty: Number(r.qty), on, why, sheet, f: fRaw });
+    g.rows.push({ code: r.code, d: T(p.d), inv, a, b, kg, qty: Number(r.qty), on, why, sheet, f: fRaw, fsrc: fTitle ? "part" : fc ? "table" : "" });
   }
   const order = { chromate: 0, paint: 1, unknown: 2, mill: 3, anod: 4 };
   const out = [...groups.values()].map((g) => ({ ...g, rows: g.rows.sort((x, y) => String(x.code).localeCompare(String(y.code), "en", { numeric: true })), on: g.rows.some((x) => x.on) }));

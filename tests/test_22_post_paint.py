@@ -225,3 +225,38 @@ def test_colour_from_inv_code(js):
     rows = [{"code": p["code"], "kind": "part", "qty": 1, "material": p["inv"], "length_mm": 1500} for p in parts]
     out = pp(js, "buildPostPaint", {"rows": rows, "parts": parts, "mats": {"$map": []}, "legend": LEGEND})
     assert {r["code"]: r["on"] for g in out["groups"] for r in g["rows"]} == {"HZ01-039 A": False, "HZ01-040 A": True}
+
+
+# ───────────────────────── สีจาก "FINISH:" ในหัวกระดาษแบบพาร์ท ─────────────────────────
+# ผู้ใช้ 2026-12-01 (รูปหัวกระดาษ "FINISH: F1"): "สีไม่ได้อ่านจากตรงนั้น จากตรงนี้" — สีสุดท้าย = FINISH: ของแบบพาร์ท ไม่ใช่ช่อง FINISH ในตารางของแผง / ซับ
+#   แบบจริง A10035: AP2-373 A FINISH: F5 · HZ01-039 A F1,F2 · CA06-001 A F2 · SF2-342 A SF2 — แต่ใน P-184 ที่บันทึกไว้ AP2-373 A ไม่มี Finish
+#   (พาร์ทมาจากคลัง part_master ไม่มีช่อง Finish) → เก็บ FINISH ของแบบพาร์ทในแถว LIB (fin)
+
+
+@R
+def test_part_drawing_finish_wins(js):
+    """TC-PP-007 FINISH: ของแบบพาร์ท (fin) ชนะช่อง FINISH ในตารางของแผง · ยังไม่ได้อ่านแบบพาร์ท = ใช้ของตารางไปก่อน + บอกในเหตุผล"""
+    parts = [{"code": "AP2-373 A", "l": 1085.85, "inv": "DA150350", "bw": 1085.85, "bh": 698.5, "f": ""},
+             {"code": "HZ01-041 A", "l": 1500, "inv": "AL09560D", "f": "F2"},        # ตารางของแผงบอก F2 แต่แบบพาร์ทบอก F1
+             {"code": "HZ01-042 A", "l": 1500, "inv": "AL09560D", "f": "F2"}]        # ยังไม่ได้อ่านแบบพาร์ท
+    rows = [{"code": p["code"], "kind": "part", "qty": 1, "material": p["inv"], "length_mm": p["l"]} for p in parts]
+    out = pp(js, "buildPostPaint", {"rows": rows, "parts": parts, "mats": MATS, "legend": LEGEND, "fin": {"AP2-373A": "F5", "HZ01-041 A": "F1"}})
+    where = {r["code"]: (g["key"], r["fsrc"]) for g in out["groups"] for r in g["rows"]}
+    assert where == {"AP2-373 A": ("F5", "part"), "HZ01-041 A": ("F1", "part"), "HZ01-042 A": ("F2", "table")}
+    why = {r["code"]: r["why"] for g in out["groups"] for r in g["rows"]}
+    assert "ยังไม่ได้อ่าน FINISH ของแบบพาร์ท" in why["HZ01-042 A"] and "ยังไม่ได้อ่าน" not in why["HZ01-041 A"]
+
+
+@R
+def test_build_bom_part_finish_over_table(js):
+    """TC-PP-008 buildBom: แบบพาร์ท FINISH: F5 ชนะช่อง FINISH ในตารางแผง (F2,F3) แม้แผงอ่านทีหลัง (พาร์ทจากคลังที่มี ff) · ไม่มีแบบพาร์ท = ใช้ของตาราง"""
+    panel = {"kind": "panel", "code": "UA-001", "file": "UA-001.pdf", "title": {},
+             "bom": [{"item": 1, "code": "AP2-001 A", "desc": "PANEL", "qty": 1, "len": 882.65, "ht": 927.1, "fin": "F2,F3", "_k": "part"},
+                     {"item": 2, "code": "HZ09-001 A", "desc": "HZ", "qty": 1, "len": 1000, "ht": None, "fin": "F1", "_k": "part"}]}
+    part = {"kind": "part", "code": "AP2-001 A", "file": "AP2-001.pdf", "title": {"FINISH": "F5", "LENGTH": "882.65", "INV.CODE": "DA122350"}, "bom": []}
+    bom = js("buildBom", {"lib": None, "pdfs": [panel, part], "ack": {}, "useLib": False})
+    assert (bom["parts"]["AP2-001 A"]["f"], bom["parts"]["AP2-001 A"].get("ff")) == ("F5", 1)
+    assert bom["parts"]["HZ09-001 A"]["f"] == "F1"
+    lib = {"panels": {}, "subs": {}, "parts": {"AP2-001 A": {"d": "PANEL", "l": 882.65, "f": "F5", "ff": 1, "k": "part"}}}
+    bom2 = js("buildBom", {"lib": lib, "pdfs": [panel], "ack": {}, "useLib": True})
+    assert bom2["parts"]["AP2-001 A"]["f"] == "F5"                          # ของคลัง (จากแบบพาร์ท) ไม่ถูกตารางแผงทับ
