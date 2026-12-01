@@ -392,7 +392,20 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
     if (pdfFiles.length) setOrderMsg({ info: `กำลังอ่าน ${pdfFiles.length} ไฟล์…` });
     let all = []; try { all = pdfFiles.length ? await readPdfFiles(pdfFiles) : []; } catch (e) { setOrderMsg({ bad: "โหลดตัวอ่าน PDF ไม่ได้: " + (e?.message || e) }); return; }
     const drawings = []; const sheetPdfs = []; const broken = [];
-    for (const d of all) { if (d.kind === "unknown" && d._file) sheetPdfs.push(d._file); else if (d.kind === "unknown") broken.push(`${d.file} (เปิดไม่ได้ / ไฟล์เสีย)`); else drawings.push(d); }
+    // ★ 2026-12-01 replay A10036: แบบรูปด้าน PANEL MARKING (TG100 …) = ที่อยู่ + แบบแผงของแต่ละช่อง → เติมตาราง Address & Unit ให้ (เดิมถูกมองเป็นใบปะหน้าใบที่ 2)
+    const elevRows = []; const elevFiles = []; let pdfLib = null;
+    for (const d of all) {
+      if (d.kind === "unknown" && d._file && /\.pdf$/i.test(d._file.name)) {
+        try { pdfLib = pdfLib || (await loadPdfJs()); const r = await readUnitsPdf(pdfLib, await d._file.arrayBuffer()); if (r.elevation && r.found) { elevRows.push(...parseUnitsPaste(r.text).rows); elevFiles.push(d._file.name); continue; } } catch { /* ไม่ใช่แบบรูปด้าน */ }
+      }
+      if (d.kind === "unknown" && d._file) sheetPdfs.push(d._file); else if (d.kind === "unknown") broken.push(`${d.file} (เปิดไม่ได้ / ไฟล์เสีย)`); else drawings.push(d);
+    }
+    let elevAdded = 0, elevDup = 0;
+    if (elevRows.length) {
+      const have = new Set(unitsRaw.map((u) => String(u.addr || "").trim().toUpperCase()).filter(Boolean)); const add = [];
+      for (const r of elevRows) { const a = String(r.addr || "").trim().toUpperCase(); if (!a || have.has(a)) { elevDup++; continue; } have.add(a); add.push({ addr: a, unit: r.unit }); }
+      elevAdded = add.length; if (add.length) { setUnits((u) => [...u, ...add]); if (itemsMode) setMode("panel"); }
+    }
     const csvPanel = (d) => d.csv && d.kind === "sub" && unitCodeSet.has(NC(d.code));   // CSV ของแผงในตาราง Address & Unit
     const panelish = drawings.filter((d) => d.kind === "panel" || d.kind === "loose" || csvPanel(d)); const subpart = drawings.filter((d) => (d.kind === "sub" && !csvPanel(d)) || d.kind === "part");
     const first = sheets[0] || sheetPdfs[0];
@@ -407,9 +420,10 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
     const toItems = subpart.length && !panelish.length && !units.length && !pdfsRaw.length && !sheetPanel;   // 2026-11-17: panel PDFs already dropped -> stay in panel mode
     if (subpart.length && (toItems || imEff)) { setPendingPdfs(subpart.map((d) => d._file).filter(Boolean)); if (!imEff) setMode("items"); }
     else if (subpart.length) { setLibSave(null); if (hdr.projectId && hdr.projectId !== autoPid.current) setLibPid(hdr.projectId); setLibQueue((q) => { const names = new Set(subpart.map((d) => d.file)); return [...q.filter((d) => !names.has(d.file)), ...subpart]; }); }
-    if (drawings.length) {
+    if (drawings.length || elevFiles.length) {
       const codes = (xs) => `${xs.slice(0, 4).map((d) => d.code).join(", ")}${xs.length > 4 ? " …" : ""}`;
       const lines = [
+        elevFiles.length && `แบบรูปด้าน ${elevFiles.length} ไฟล์ (${elevFiles.slice(0, 4).join(", ")}${elevFiles.length > 4 ? " …" : ""}) → เพิ่ม Address & Unit ${elevAdded} แผง${elevDup ? ` · ข้ามที่อยู่ที่มีแล้ว ${elevDup}` : ""} — ตรวจที่ขั้น ② Address & Unit`,
         panelish.length && `แบบแผง ${panelish.length} ไฟล์ (${codes(panelish)}) → ใส่ในขั้น “อัพ PDF แผง” แล้ว${toPanel ? " · เปลี่ยนเป็น “ปล่อยแผง (มีที่อยู่)” ให้" : ""}`,
         subpart.length && (toItems || imEff
           ? `แบบซับ / พาร์ท ${subpart.length} ไฟล์ (${codes(subpart)}) → เปลี่ยนเป็น “ปล่อยเฉพาะซับ / พาร์ท” · ขั้นถัดไปจะเก็บเข้าคลังโปรเจคแล้วเลือกเบอร์ให้ (ใส่จำนวนเอง)`

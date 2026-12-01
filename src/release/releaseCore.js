@@ -1021,7 +1021,8 @@ export function unitIssues(units, usedAddr) {
     if (a && usedAddr && usedAddr.has(a)) { is.push(["bad", `อยู่ใน ${usedAddr.get(a)} แล้ว`]); nUsed++; }
     // ★ 2026-12-01 replay ใบจริง: แผงมีหลายรูปแบบ (MUA-601 · PUA-101 · AMU-201 · FT01-01-01 · FT06-015KP · CW-VMU-001) — เดิมเตือนทุกแบบที่ไม่ใช่ UA#### (AU ทั้งใบขึ้นเตือน)
     //   เตือนเฉพาะที่น่าจะพิมพ์ผิด: ขึ้นต้น UA แต่ไม่ครบรูปแบบ (UA12O1 · UA123) / มีตัว O ปนในตัวเลข / ไม่มีตัวเลขเลย
-    const oddUnit = (x) => (/^UA/i.test(x) && !UNIT_RE.test(x)) || /\dO|O\d/i.test(x.replace(/^[A-Z]+/i, "")) || !/\d/.test(x);
+    // UA-2001 (มีขีด · A10036) = ปกติเหมือน UA2001
+    const oddUnit = (x) => (/^UA/i.test(x) && !UNIT_RE.test(x.replace(/^UA-/i, "UA"))) || /\dO|O\d/i.test(x.replace(/^[A-Z]+/i, "")) || !/\d/.test(x);
     if (un && oddUnit(un) && !mk && !mockType(un)) { is.push(["warn", /O/i.test(un.slice(2)) ? "รูปแบบแปลก (ตัว O หรือ 0?)" : "รูปแบบแปลก"]); nOdd++; }
     if (is.length) row[i] = is;
   });
@@ -1086,9 +1087,25 @@ export function parseUnitsPaste(text) {
 }
 // ★ 2026-10-16: นำเข้า Unit | Address จากไฟล์ PDF (ตารางแบบ text ไม่ใช่สแกน) → ข้อความแท็บคั่น ส่งต่อ parseUnitsPaste
 //   จัดแถวตามตำแหน่งแนวตั้ง · แถวที่มี token รูปแบบ UAxxxx = Unit, token ที่เหลือตัวแรกที่หน้าตาเป็นที่อยู่ (มีเลข/ขีด) = Address
+// ★ 2026-12-01 replay A10036: ใบ "PANEL MARKING" ไม่มีจำนวน — แผงอยู่ในแบบรูปด้าน (TG100…): ที่อยู่ "02-SOUTH-008" อยู่เหนือแบบแผง "UA-2003"
+//   ws = [{ t, x, y }] (y บนลงล่าง) → [{ unit, addr }] จับคู่ที่อยู่กับเบอร์แผงที่อยู่ใต้ลงมาใกล้สุด (คอลัมน์เดียวกัน)
+export const ELEV_ADDR_RE = /^[A-Z]?\d{1,2}-(?:N|S|E|W|NORTH|SOUTH|EAST|WEST|[A-Z]{1,6})-\d{2,4}[A-Z]?$/i;
+export const ELEV_UNIT_RE = /^[A-Z]{1,4}-?\d{3,5}[A-Z]?$/i;
+export function elevationUnits(ws) {
+  const addrs = (ws || []).filter((w) => ELEV_ADDR_RE.test(w.t));
+  const units = (ws || []).filter((w) => ELEV_UNIT_RE.test(w.t) && !ELEV_ADDR_RE.test(w.t));
+  const out = []; const seen = new Set();
+  for (const a of addrs) {
+    let best = null, bd = 1e9;
+    for (const u of units) { const dy = u.y - a.y, dx = Math.abs(u.x - a.x); if (dy <= 0.5 || dy > 30 || dx > 40) continue; const d = dy * 2 + dx; if (d < bd) { bd = d; best = u; } }
+    const addr = a.t.toUpperCase(); if (!best || seen.has(addr)) continue;
+    seen.add(addr); out.push({ unit: best.t.toUpperCase(), addr });
+  }
+  return out;
+}
 export async function readUnitsPdf(pdfjsLib, data) {
   const doc = await pdfjsLib.getDocument({ data, isEvalSupported: false }).promise;
-  const lines = [];
+  const lines = []; const allWs = [];
   try {
     for (let p = 1; p <= doc.numPages; p++) {
       const page = await doc.getPage(p);
@@ -1100,6 +1117,7 @@ export async function readUnitsPdf(pdfjsLib, data) {
         const tx = pdfjsLib.Util.transform(vp.transform, it.transform);
         ws.push({ t: it.str.trim(), x: tx[4], y: tx[5] });
       }
+      for (const w of ws) for (const t of w.t.split(/\s+/)) if (t) allWs.push({ t, x: w.x, y: w.y + p * 10000 });   // หน้าใหม่ = ไม่จับคู่ข้ามหน้า
       ws.sort((a, b) => a.y - b.y || a.x - b.x);
       let cur = null;
       for (const w of ws) {
@@ -1116,6 +1134,9 @@ export async function readUnitsPdf(pdfjsLib, data) {
     const addr = rest.find((t) => /\d/.test(t) && /[-_\/]/.test(t)) || rest.find((t) => /\d/.test(t)) || "";
     out.push(`${toks[ui]}\t${addr}`);
   }
+  // แบบรูปด้าน (ที่อยู่เหนือเบอร์แผง) — ได้มากกว่าแบบตาราง = ใช้แบบนี้
+  const ev = elevationUnits(allWs);
+  if (ev.length >= 2 && ev.length > out.length) return { text: ["Unit\tAddress", ...ev.map((r) => `${r.unit}\t${r.addr}`)].join("\n"), found: ev.length, skipped: 0, elevation: true };   // มีหัว = ไม่ต้องเดาคอลัมน์ (UA-2003 ไม่ใช่รูป UA####)
   return { text: out.join("\n"), found: out.length, skipped };
 }
 // ที่อยู่ที่ใช้ไปแล้ว (เก็บในหมายเหตุของ Release แผง แบบ "ที่อยู่: 25-E-301, 25-E-302")

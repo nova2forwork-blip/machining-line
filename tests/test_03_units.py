@@ -238,10 +238,33 @@ def test_suspect_len(js, tid, v, exp):
 
 @R
 @pytest.mark.parametrize("unit,odd", [
-    ("FT01-01-01", False), ("FT06-015KP", False), ("MUA-601", False), ("PUA-101", False), ("AMU-201", False), ("CW-VMU-001", False), ("UA0901", False),   # ★ 2026-12-01 แผงจริง 9 โปรเจค
+    ("FT01-01-01", False), ("FT06-015KP", False), ("MUA-601", False), ("PUA-101", False), ("AMU-201", False), ("CW-VMU-001", False), ("UA0901", False), ("UA-2001", False),   # ★ 2026-12-01 แผงจริง 9 โปรเจค
     ("UAO123", True), ("UA123", True), ("FT01-O1-01", True), ("PANEL", True),
 ])
 def test_unit_odd_format_real_codes(js, unit, odd):
     """TC-UNIT-060 เตือน "รูปแบบแปลก" เฉพาะที่น่าจะพิมพ์ผิด — รหัสแผงจริงของ AU / US ไม่เตือน"""
     r = js("unitIssues", [{"unit": unit, "addr": "25-E-301"}], None)
     assert (r["warn"] == ["Unit รูปแบบแปลก 1 แถว"]) is odd, (unit, r["warn"])
+
+
+
+@R
+def test_elevation_units(js):
+    """TC-UNIT-070 replay A10036 (2026-12-01): แบบรูปด้าน PANEL MARKING (TG100) — ที่อยู่ "02-SOUTH-008" อยู่เหนือแบบแผง "UA-2003"
+    → จับคู่ที่อยู่กับเบอร์แผงใต้ลงมาใกล้สุด · ไม่เอากระจก (GL1-2002) / MT-1 / ชื่อแบบ TG100 ที่ไม่ได้อยู่ใต้ที่อยู่ · ที่อยู่ซ้ำ = ครั้งเดียว"""
+    ws = [
+        {"t": "02-SOUTH-008", "x": 504, "y": 100}, {"t": "UA-2003", "x": 498, "y": 109}, {"t": "GL1-2002", "x": 463, "y": 112},
+        {"t": "03-SOUTH-008", "x": 643, "y": 100}, {"t": "UA-3003", "x": 637, "y": 109},
+        {"t": "02-SOUTH-007", "x": 504, "y": 145}, {"t": "MT-1", "x": 505, "y": 150}, {"t": "UA-2005", "x": 498, "y": 154},
+        {"t": "TG100", "x": 104, "y": 208}, {"t": "02-SOUTH-008", "x": 900, "y": 10}, {"t": "UA-9999", "x": 899, "y": 19},
+    ]
+    assert js("elevationUnits", ws) == [
+        {"unit": "UA-2003", "addr": "02-SOUTH-008"}, {"unit": "UA-3003", "addr": "03-SOUTH-008"}, {"unit": "UA-2005", "addr": "02-SOUTH-007"},
+    ]
+
+
+@P
+def test_elevation_text_parses(js):
+    """TC-UNIT-071 ข้อความจากแบบรูปด้าน (มีหัว Unit / Address) วางเข้าตาราง Address & Unit ได้ถูกคอลัมน์ แม้แบบแผงไม่ใช่รูป UA####"""
+    r = js("parseUnitsPaste", "Unit\tAddress\nUA-2003\t02-SOUTH-008\nMUA-601\tL1-PMU-01")
+    assert [(x["unit"], x["addr"]) for x in r["rows"]] == [("UA-2003", "02-SOUTH-008"), ("MUA-601", "L1-PMU-01")]

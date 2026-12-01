@@ -70,7 +70,7 @@ export function fromGrid(grid, fileName) {   // export ไว้ให้เท�
     const q = qtyOf(r[cQty]);
     const remark = cRem >= 0 ? S(r[cRem]) : ""; const rv = /REV\.?\s*([A-Z0-9]+)/i.exec(remark);
     out.items.push({ item, code: code.toUpperCase(), d: cDesc >= 0 ? S(r[cDesc]) : "", qty: q.qty, unit: q.unit, remark, ...(rv ? { rev: rv[1].toUpperCase() } : {}) });
-    if (q.qty == null && out.kind !== "modify" && !isTakeOff({ code, d: cDesc >= 0 ? S(r[cDesc]) : "" })) out.warn.push(`${code}: ไม่มีจำนวน`);   // ใบวัตถุดิบไม่มีจำนวน = ปกติ
+    if (q.qty == null && out.kind !== "modify" && !isTakeOff({ code, d: cDesc >= 0 ? S(r[cDesc]) : "" }) && !/MARKING/i.test(cDesc >= 0 ? S(r[cDesc]) : "")) out.warn.push(`${code}: ไม่มีจำนวน`);   // แบบ MARKING ไม่มีจำนวนในใบ (แผงอยู่ในแบบ) = ปกติ   // ใบวัตถุดิบไม่มีจำนวน = ปกติ
   }
   // ★ 2026-12-01 replay A10038 M-009: ช่องอ้างถึงว่าง แต่เขียนไว้ในรายการ "30 mm THK DGU GLASS (Ref.P-003)" → ใช้เลขใบจากรายการ
   if (out.kind === "modify" && !out.refRo) {
