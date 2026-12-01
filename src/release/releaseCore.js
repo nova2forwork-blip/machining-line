@@ -1712,7 +1712,8 @@ export function knownInvs(plan, need) {
 //   ของที่ปล่อยไปแล้วเกินยอดใหม่ → ลด/ยกเลิกในล็อต (ล็อตล่าสุดก่อน) ด้วย Modify เดิมของระบบ (apply_release_modify)
 //     กติกาเดียวกับ DB: ลดได้ไม่ต่ำกว่าที่ทำแล้ว · ลดได้ไม่เกิน QR ที่ยังไม่ใช้ · ลดจนเหลือ 0 = ยกเลิกเบอร์ในล็อตนั้น
 //   limits: Map(release_id → { produced, free_qr, cancelled }) จาก get_release_modify_info
-export function modifyOps(need, rel, changes, limits = new Map()) {
+// ★ 2026-12-01 preferLot = ล็อตที่เปิด Modify มาจากหน้าล็อต / ใบปล่อย → ลดจากล็อตนั้นก่อน (แล้วค่อยล็อตล่าสุด)
+export function modifyOps(need, rel, changes, limits = new Map(), preferLot = null) {
   const items = [], errors = []; const lotOps = new Map();
   const push = (lot, op) => (lotOps.get(lot) || lotOps.set(lot, []).get(lot)).push(op);
   for (const c of changes) {
@@ -1721,7 +1722,7 @@ export function modifyOps(need, rel, changes, limits = new Map()) {
     const target = c.type === "cancel" ? 0 : Math.max(0, Math.round(Number(c.qty) || 0));
     const rrows = [];
     for (const L of rel.lots) for (const r of L.rows) if (NC(r.code) === NC(c.code) && r.kind !== "panel" && !r.mod_cancelled_at && r.qty > 0) rrows.push({ lot: L.no, r });
-    rrows.sort((a, b) => lotOf(b.lot) - lotOf(a.lot));
+    rrows.sort((a, b) => (preferLot ? (roKey(b.lot) === roKey(preferLot)) - (roKey(a.lot) === roKey(preferLot)) : 0) || lotOf(b.lot) - lotOf(a.lot));
     const relTotal = rrows.reduce((s, x) => s + x.r.qty, 0);
     let reduce = Math.max(0, relTotal - target);
     const lotsChg = [];

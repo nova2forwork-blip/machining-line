@@ -31,7 +31,7 @@ import { useLang, getLang } from "./i18n-dom.js";
 import "./i18n-app.js";   // ★ คำแปลอังกฤษเพิ่มของแอปสำนักงาน
 import { realReleaseApi } from "./release/releaseApi.js";
 import { modUndoStep } from "./release/modUndo.js";
-import { NC as relNC, baseOf as relBaseOf, revLetter as relRev, glassOfNote, addrsFromNote, unitAddrOf, dwgAsOf as relDwgAsOf, lotDwgAsOf as relLotAsOf, sheetKeyOf as relSheetKeyOf, SHEETS as REL_SHEETS } from "./release/releaseCore.js";
+import { NC as relNC, baseOf as relBaseOf, revLetter as relRev, glassOfNote, addrsFromNote, unitAddrOf, dwgAsOf as relDwgAsOf, lotDwgAsOf as relLotAsOf, sheetKeyOf as relSheetKeyOf, SHEETS as REL_SHEETS, inPlan as relInPlan } from "./release/releaseCore.js";
 import { useUndoState, useUndoHistory, pushUndoGate, planChangeLabel } from "./undo.js";
 import { buildPostPaint, postPaintTotals, buildPostPaintWorkbook } from "./release/postPaint.js";   // ★ 2026-12-01 DO Post Paint
 // ★ 2026-10-13: ปล่อยงานแบบใหม่ 4 ขั้น (สร้าง Release → Address & Unit → อัพ PDF → บันทึก) — โหลดเฉพาะตอนเปิด
@@ -8004,7 +8004,7 @@ function pmUiLoad(key) {
 }
 function pmUiSave(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* ignore */ } }
 
-function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged }) {
+function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPlanModify = null }) {
   // ★ 2026-10-08: พนักงานออฟฟิศ (เช่น Planning) = สร้าง + Modify + แก้หัวเอกสาร + แก้รายการ ได้ · "ลบ" (Part / ข้อมูลสแกน) = Admin เท่านั้น
   //   (เดิม canEdit = isAdmin — office สร้างได้อย่างเดียว) · ฝั่ง DB เปิดสิทธิ์ด้วย migration-office-release-rights.sql
   const canEdit = canManage(user);
@@ -8216,7 +8216,14 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged }) {
   }
   const modByVersion = (v) => modList.find((m) => m.version === v) || null;
   const prevOf = (v) => { const i = modList.findIndex((m) => m.version === v); return (i >= 0 && modList[i + 1]) ? modList[i + 1].version : M0; };
+  // ★ 2026-12-01 ผู้ใช้: รวม Modify ให้เหลือที่เดียว → ล็อตที่มาจากใบ Release แบบใหม่ = ใช้ Modify ของใบหลัก (ปล่อยแบบเก่าที่ไม่มีใบ = Modify ของล็อตเหมือนเดิม)
+  const planLot = !!(planMods && onPlanModify);
+  function openPlanModify(items = [], reason = "") {
+    const ok = onPlanModify({ lot: hdr.ro, items, reason });
+    if (ok === false) mlsToast(lang === "en" ? "Couldn't find this lot's release plan" : "หาใบหลักของล็อตนี้ไม่เจอ", "error");
+  }
   function openModify() {
+    if (planLot) { openPlanModify(); return; }
     if (!hdr.ro) { mlsToast(lang === "en" ? "Set a Release Order number first (via “Edit header”)" : "ต้องมีเลขที่ Release Order ก่อน (แก้ที่ “แก้ไขหัวเอกสาร”)", "warn"); return; }
     if (modInfo && modInfo.reason === "not_installed") { mlsToast(lang === "en" ? "Modify isn't installed — run migration-release-modify.sql in Supabase first" : "ยังไม่ได้ติดตั้งส่วน Modify — รัน migration-release-modify.sql ใน Supabase ก่อน", "error"); return; }
     if (!modReady) { mlsToast(lang === "en" ? "Loading Modify data… try again" : "กำลังโหลดข้อมูล Modify… ลองอีกครั้ง", "warn"); loadModInfo(); return; }
@@ -8224,6 +8231,19 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged }) {
   }
   // ★ 2026-12-01 ผู้ใช้: "จำนวนกับ mat ด้วย" (แก้ในหน้าตัวอย่างใบปล่อย) → Modify ของล็อตนี้พร้อมรายการ · เบอร์ → แถว Release ในล็อตนี้ (ตัวแรกที่ยังไม่ยกเลิก)
   function modifyFromSheet(items) {
+    if (planLot) {   // ใบหลัก: จำนวนในล็อตที่เปลี่ยน → ยอดต้องใช้ ± · INV ใหม่ → เปลี่ยนวัสดุ
+      const reqs = []; const miss0 = [];
+      for (const x of items || []) {
+        const r = releases.find((y) => !y.mod_cancelled_at && relNC(y.part_master?.part_no) === relNC(x.code)); if (!r) { miss0.push(x.code); continue; }
+        const kind = r.part_master?.kind === "subassembly" ? "sub" : "part";
+        const delta = "qty" in x && x.qty !== x.qty0 ? Math.round((x.qty - (Number(r.qty) || 0)) * 1000) / 1000 : 0;
+        reqs.push({ kind, code: r.part_master?.part_no || x.code, delta, mat: "mat" in x ? x.mat : "" });
+      }
+      setSheetPrev(null);
+      if (miss0.length) mlsToast((lang === "en" ? "Not found in this lot: " : "ไม่พบในล็อตนี้: ") + miss0.join(", "), "warn");
+      if (reqs.length) openPlanModify(reqs, lang === "en" ? "Edited on the release sheet" : "แก้จากใบปล่อย");
+      return;
+    }
     const lines = []; const miss = [];
     for (const x of items || []) {
       const r = releases.find((y) => !y.mod_cancelled_at && relNC(y.part_master?.part_no) === relNC(x.code)); if (!r) { miss.push(x.code); continue; }
@@ -8969,7 +8989,7 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged }) {
       {modView && (
         <ReleaseModDetailModal releases={releases} origin={modReady ? modInfo.origin : null}
           mod={modView === M0 ? null : modByVersion(modView)} prevVersion={modView === M0 ? "" : prevOf(modView)}
-          canRevert={canEdit && modReady && !!hdr.ro} hasNewer={hasNewerThan(modView)} anyActive={activeMods.length > 0}
+          canRevert={canEdit && modReady && !!hdr.ro && !planLot} hasNewer={hasNewerThan(modView)} anyActive={activeMods.length > 0}
           onRevert={(mode, version) => setRevertReq({ mode, version })} onExport={exportMod} exporting={modExporting}
           canEditDate={canEdit && modReady} onDateChanged={loadModInfo}
           onClose={() => setModView(null)} />
@@ -9261,6 +9281,7 @@ function ReleasePlanPage({ view, setView, releases, plans = [], user, setPlans, 
           <button type="button" className="btn btn-accent btn-sm" onClick={() => { if (!pending.current) pending.current = planRef.current; flush(); }}>ลองบันทึกอีกครั้ง</button>
         </div>) : null}
       <ReleasePlanViewLazy plan={view.plan} releases={releases} plans={plans} api={realReleaseApi} user={user} openBuilder={!!view.openBuilder} inbox={view.inbox || null} onInboxUsed={() => setView((v) => (v && v.inbox ? { ...v, inbox: null } : v))}
+        modifyReq={view.modifyReq || null} onModifyReqUsed={() => setView((v) => (v && v.modifyReq ? { ...v, modifyReq: null } : v))}
         onPrintQr={goTo ? (ids) => goTo("labels", { releaseIds: ids }) : null}
         renderPart={(id, close) => { const r = (releases || []).find((x) => String(x.id) === String(id)); return r ? <PartProgressModal key={r.id} embed release={r} user={user} goTo={goTo} onClose={close || (() => {})} /> : null; }}
         onOpenPart={(id, sibIds) => { const find = (i) => (releases || []).find((x) => String(x.id) === String(i)); const r = find(id); if (!r) return false; setPartSibs((sibIds || []).map(find).filter(Boolean)); setPartView(r); return true; }}
@@ -9558,7 +9579,15 @@ function ReleasePage({ user, goTo }) {
   }), [groups, plans, projectFilter, deptFilter, hasFilter, sort, openPlans, allUnitStats, allOpProg]);
 
   if (viewGroup) {
-    return <ReleaseGroupDetail group={viewGroup} user={user} onBack={() => setViewGroup(null)} goTo={goTo} onHome={() => { setViewGroup(null); goTo && goTo("release"); }} onChanged={refreshAfterLot} />;
+    // ★ 2026-12-01 Modify ของล็อตที่มาจากใบหลัก → เปิดใบหลักพร้อม Modify (ที่เดียว)
+    const onPlanModify = (req) => {
+      const code = viewGroup?.projectCode || viewGroup?.releases?.[0]?.part_master?.projects?.code || "";
+      const p = (plans || []).find((x) => relInPlan(req.lot, x.ro) && (!code || !x.projectCode || x.projectCode === code)); if (!p) return false;
+      setViewGroup(null);
+      setPlanView((v) => ({ ...(v && v.plan && v.plan.id === p.id ? v : { plan: p }), modifyReq: req }));
+      return true;
+    };
+    return <ReleaseGroupDetail group={viewGroup} user={user} onBack={() => setViewGroup(null)} goTo={goTo} onHome={() => { setViewGroup(null); goTo && goTo("release"); }} onChanged={refreshAfterLot} onPlanModify={onPlanModify} />;
   }
   if (planView) {
     return <ReleasePlanPage goTo={goTo} view={planView} setView={setPlanView} releases={recent} plans={plans} user={user} setPlans={setPlans} onReload={refreshAfterLot} onOpenGroup={setViewGroup} onInboxDone={(files) => setInboxDocs((d) => d.filter((x) => !files.includes(x.file)))} />;

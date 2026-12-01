@@ -39,7 +39,7 @@ function usePlanState(plan, releases) {
 }
 
 // ══ หน้า Release (แผน) ══
-export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack, onPlanChange, onReleased, onModified, openBuilder = false, onPrintQr = null, onOpenLot = null, onDelete = null, inbox = null, onInboxUsed = null, onSheetMoved = null, onOpenPart = null, onConflict = null, renderPart = null }) {
+export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack, onPlanChange, onReleased, onModified, openBuilder = false, onPrintQr = null, onOpenLot = null, onDelete = null, inbox = null, onInboxUsed = null, onSheetMoved = null, onOpenPart = null, onConflict = null, renderPart = null, modifyReq = null, onModifyReqUsed = null }) {
   const { need, rel, doneOf, leftOf } = usePlanState(plan, releases);
   // ★ 2026-11-10 ปล่อยผิดใบ (งานพับไปอยู่ MACHINING PART) → ย้ายหมวดของเบอร์ที่ปล่อยแล้ว: แก้ "ใบ: …" ในแถวที่ปล่อย + หมวดในแผน (QR เดิมใช้ต่อ)
   async function moveReleased(codes, cat) {
@@ -69,6 +69,21 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
   // ★ 2026-11-10 มาจากกล่องรับเอกสาร: เปิด Modify / เพิ่มรายการ พร้อมไฟล์ที่วางไว้แล้ว (inbox = { mode: "modify"|"add", files })
   const [inboxFiles, setInboxFiles] = useState(null);
   //   ★ 2026-11-12 ใช้ไฟล์แล้วบอกให้ล้าง (onInboxUsed) — เดิมเปิดล็อตแล้วกลับมา หน้าใบหลักเปิดใหม่ → Modify เด้งขึ้นพร้อมไฟล์เดิมซ้ำ (เสี่ยงบันทึก M ซ้ำ)
+  // ★ 2026-12-01 ผู้ใช้: รวม Modify ให้เหลือที่เดียว (Modify ของใบหลัก) — หน้าล็อต / ใบปล่อยส่งคำขอมา:
+  //   modifyReq = { lot, items: [{ kind:"part"|"sub", code, delta?, mat? }] } → เปิด Modify ของใบพร้อมรายการ
+  //   delta = จำนวนในล็อตที่เปลี่ยน → ยอดต้องใช้ทั้งใบ ± delta · mat = INV ใหม่ (เปลี่ยนวัสดุทั้งใบ) · ลด = ตัดจากล็อตนั้นก่อน · เพิ่ม = บันทึกแล้วเปิดปล่อยเพิ่มเข้าล็อตนั้น
+  useEffect(() => {
+    if (!modifyReq) return;
+    const chg = {}; const matChg = []; const inc = [];
+    for (const it of modifyReq.items || []) {
+      const kind = it.kind === "sub" ? "sub" : "part"; const row = (kind === "sub" ? need.subs : need.parts).find((x) => NC(x.code) === NC(it.code)); if (!row) continue;
+      if (it.delta) { chg[`${kind}|${row.code}`] = { type: "qty", qty: Math.max(0, (Number(row.qty) || 0) + Number(it.delta)) }; if (it.delta > 0) inc.push({ kind, code: row.code }); }
+      if (it.mat && kind === "part" && String(it.mat).trim() && NC(it.mat) !== NC(row.inv || "")) matChg.push({ id: `lot-${row.code}`, code: row.code, kind, field: "mat", from: row.inv || "", to: String(it.mat).trim(), file: `ใบปล่อย ${modifyReq.lot || ""}`.trim(), on: true });
+    }
+    setInlineInit({ chg, matChg, preferLot: modifyReq.lot || null, fromLot: modifyReq.lot || null, inc, reason: modifyReq.reason || "" });
+    setModify(true);
+    if (onModifyReqUsed) onModifyReqUsed();
+  }, [modifyReq]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (inbox && inbox.files && inbox.files.length) { setInboxFiles(inbox.files); setModify(inbox.mode === "add" ? "add" : true); if (onInboxUsed) onInboxUsed(); } }, [inbox]);   // eslint-disable-line react-hooks/exhaustive-deps
   // ★ 2026-11-10 ใบปะหน้า (plan.order) — เทียบกับของในใบ: แบบยังมาไม่ครบ → เตือน + ปุ่มเพิ่มรายการ
   const orderCmp = useMemo(() => (plan.order ? compareOrder(plan.order, need) : []), [plan.order, need]);
@@ -513,7 +528,9 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
 
       {modify ? (
         <ModifyDrawer plan={plan} need={need} rel={rel} api={api} user={user} onClose={() => { setModify(false); setInboxFiles(null); setInlineInit(null); }} addOnly={modify === "add"} initialFiles={inboxFiles} init={modify === true ? inlineInit : null} onConflict={onConflict}
-          onSaved={async (np, mod) => { setModify(false); setInlineInit(null); if (onModified) await onModified(np, mod); }}
+          onSaved={async (np, mod) => { const ii = inlineInit; setModify(false); setInlineInit(null); if (onModified) await onModified(np, mod);
+            // ★ 2026-12-01 เพิ่มจำนวนจากหน้าล็อต / ใบปล่อย → เปิดปล่อยเพิ่มเข้าล็อตเดิมให้เลย (ยอดที่เพิ่ม = ที่เหลือปล่อย)
+            if (ii && ii.fromLot && ii.inc && ii.inc.length) { setPreset({ parts: ii.inc.filter((x) => x.kind === "part").map((x) => x.code), subs: ii.inc.filter((x) => x.kind === "sub").map((x) => x.code), addrs: [], lotNo: ii.fromLot }); setBuilder(true); } }}
           onAdded={(np, n) => { setModify(false); if (onPlanChange) onPlanChange(np); }} />
       ) : null}
 
@@ -623,6 +640,7 @@ function LotBuilder({ plan, need, rel, doneOf, leftOf, api, user, onPlanChange, 
   // เปิดมาพร้อมของที่เลือกจากตาราง Total: แผง → ซับ → พาร์ท (ยอดที่เหลือทั้งหมด · ดึงลูกตามช่อง "ดึงลูกมาด้วย")
   useEffect(() => {
     if (!preset || presetDone.current) return; presetDone.current = true;
+    if (preset.lotNo && rel.lots.some((L) => roKey(L.no) === roKey(preset.lotNo))) setLotNo(preset.lotNo);   // ★ 2026-12-01 ปล่อยเพิ่มเข้าล็อตเดิม
     if (preset.addrs.length) toggleAddr(preset.addrs, true);
     for (const c of preset.subs) { const r = need.subs.find((x) => x.code === c); if (r) setQty("sub", c, r.qty, leftOf(c, r.qty), true); }
     for (const c of preset.parts) { const r = need.parts.find((x) => x.code === c); if (r) setQty("part", c, r.qty, leftOf(c, r.qty), true); }
@@ -844,7 +862,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
   const [bform, setBform] = useState({ kind: "part", code: "", qty: "", d: "" });
   const blankForm = { kind: "part", code: "", d: "", qty: "", l: "", inv: "", dest: "CUTTING", procs: "ยิง", u: "pcs." };
   const [form, setForm] = useState(blankForm);
-  const [reason, setReason] = useState("");
+  const [reason, setReason] = useState(() => (init && init.reason) || "");
   const [date, setDate] = useState(todayYmd());
   const [verRaw, setVerRaw] = useState("");
   const [lim, setLim] = useState({ s: "loading", limits: new Map(), next: 0 });
@@ -891,7 +909,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
   const manualCodes = new Set(changes.map((c) => NC(c.code)));
   const derivedChanges = bomFx.changes.filter((c) => !manualCodes.has(NC(c.code)));
   const derivedSet = new Set([...derivedChanges.map((c) => NC(c.code)), ...bomFx.adds.map((a) => NC(a.code))]);
-  const ops = useMemo(() => modifyOps(need, rel, [...changes, ...derivedChanges], lim.limits), [need, rel, changes, derivedChanges.length, bomFx, lim.limits]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const ops = useMemo(() => modifyOps(need, rel, [...changes, ...derivedChanges], lim.limits, (init && init.preferLot) || null), [need, rel, changes, derivedChanges.length, bomFx, lim.limits]);   // eslint-disable-line react-hooks/exhaustive-deps
   const itemOf = (code) => ops.items.find((x) => NC(x.code) === NC(code));
   const errOf = (code) => ops.errors.find((e) => e.startsWith(code + ":"));
   const noop = (c) => { const r = (c.kind === "sub" ? need.subs : need.parts).find((x) => NC(x.code) === NC(c.code)); return c.type === "qty" && r && Number(c.qty) === r.qty; };
