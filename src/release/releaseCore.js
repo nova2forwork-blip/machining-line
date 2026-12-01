@@ -571,6 +571,8 @@ export async function readShopPdf(pdfjsLib, data, fileName) {
   if (out.kind === "panel" && out.title.BOM_OF) out.code = out.title.BOM_OF;
   // ★ 2026-12-01 replay A10036: เบอร์ลงท้าย "-" (ช่อง Rev ว่างในกรอบชื่อแบบ เช่น "PUA-101-") = เบอร์เดียวกับ "PUA-101" ในใบ Release → ตัดขีดท้ายทิ้ง
   out.code = out.code.replace(/[-_\s]+$/, "");
+  // ★ 2026-12-01 แบบแผงเขียนเบอร์พ่วง Rev ("UA2092_A BILL OF MATERIALS" · Rev A) → เบอร์จริง = UA2092 (เดิมหาแบบ / ขนาดแผงไม่เจอ)
+  { const rv = dwgRev(out); const m = /^(.+?)_([A-Z]{1,2})$/.exec(out.code); if (rv && m && m[2] === rv) { out.code = m[1]; if (out.title.BOM_OF) out.title.BOM_OF = out.title.BOM_OF.replace(/_[A-Z]{1,2}$/, ""); } }
   return out;
 }
 

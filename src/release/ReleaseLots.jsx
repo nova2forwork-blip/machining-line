@@ -16,7 +16,8 @@ import { Pill, ModQty, Code, SUB_SHORT } from "./releaseUi.jsx";
 import { TotalsSection } from "./ReleaseTotals.jsx";
 import LotSheetPreview from "./LotSheetPreview.jsx";
 import { compareOrder, readOrderFile, readOrderPdf } from "./orderSheet.js";
-import DwgFinder from "./DwgFinder.jsx";   // ★ 2026-11-30 หาแบบที่ขาดจากโฟลเดอร์โปรเจค (แชร์ไดร์ฟ)
+import DwgFinder from "./DwgFinder.jsx";
+import PanelSizeFinder from "./PanelSizeFinder.jsx";   // ★ 2026-12-01 ขนาดแผงจากแบบ (ตร.ม.) ของใบที่บันทึกไปแล้ว   // ★ 2026-11-30 หาแบบที่ขาดจากโฟลเดอร์โปรเจค (แชร์ไดร์ฟ)
 import { useMatLens } from "./matLens.js";
 import "./release-wizard.css";
 import "./i18n-release.js";   // คำแปลอังกฤษของหน้า Release
@@ -290,6 +291,7 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
       {gaps.panels.length || gaps.subs.length ? <div className="rw-msg warn">⚠ ยังไม่มี BOM: {[gaps.panels.length && `แผง ${gaps.panels.length} แบบ`, gaps.subs.length && `ซับ ${gaps.subs.length} เบอร์`].filter(Boolean).join(" · ")} — ปล่อยได้ก่อน พอ Release อื่นมี BOM ของเบอร์เหล่านี้ ระบบดึงมาให้เอง{plans.length > 1 ? <> <button type="button" className="btn btn-ghost btn-sm" onClick={() => { if (!pullNow()) setPulled([]); }}>ดึงตอนนี้</button></> : null}</div> : null}
       {api?.saveLibrary && onPlanChange && dwgMissing.length ? <DwgFinder api={api} projectId={plan.projectId} projectCode={plan.projectCode} userName={user?.name || ""} lib={null} missing={dwgMissing}
         onSaved={() => { setLibPdfTick((t) => t + 1); syncFromLib(); }} /> : null}
+      {onPlanChange && (plan.units || []).length ? <PanelSizeFinder plan={plan} onPlanChange={onPlanChange} projectCode={plan.projectCode} /> : null}
 
 
       <div className={`rl-split ${sideHidden ? "side-off" : ""}`}>

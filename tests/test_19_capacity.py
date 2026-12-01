@@ -167,3 +167,10 @@ def test_build_bom_panel_size(js):
     lib = {"panels": {"UA0901": {"d": "", "items": [], "w": 900, "h": 3000}}, "subs": {}, "parts": {}}
     b2 = js("buildBom", {"lib": lib, "pdfs": [{**d, "title": {}}], "ack": {}, "useLib": True})
     assert (b2["panels"]["UA0901"]["w"], b2["panels"]["UA0901"]["h"]) == (900, 3000)
+
+
+
+@N
+def test_panel_file_rev_suffix(js):
+    """TC-CAP-034 ไฟล์แบบแผง UA2092_A.pdf = แบบ UA2092 Rev A (ชื่อไฟล์ใช้จับคู่เบอร์แผงในใบ)"""
+    assert js("dwgFileBase", "UA2092_A.pdf") == {"base": "UA2092", "tag": "A"}
