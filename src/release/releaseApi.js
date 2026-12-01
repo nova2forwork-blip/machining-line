@@ -195,7 +195,10 @@ export async function pdfFolderOf(projectId, projectCode) {
 }
 async function uploadLibPdf(projectKey, d) {
   const path = libPdfPath(projectKey, d);
-  const { error } = await supabase.storage.from(PDF_BUCKET).upload(path, d._file, { contentType: "application/pdf", upsert: true });
+  // ★ 2026-12-01 replay: ไฟล์ที่เบราว์เซอร์ไม่รู้ชนิด (type "" — เช่นนามสกุล .PDF บางเครื่อง / ไฟล์จากโฟลเดอร์แชร์) ถูกส่งเป็น octet-stream แล้วที่เก็บไม่รับ
+  //   (supabase-js ใช้ชนิดของไฟล์เอง ไม่ใช้ contentType ที่ส่งไป) → ห่อเป็น application/pdf เสมอ
+  const body = d._file && d._file.type === "application/pdf" ? d._file : new Blob([d._file], { type: "application/pdf" });
+  const { error } = await supabase.storage.from(PDF_BUCKET).upload(path, body, { contentType: "application/pdf", upsert: true });
   if (error) throw error;
   return path;
 }
