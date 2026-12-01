@@ -4,9 +4,9 @@
 //   จากการสแกน QR จริง (report_summary_t รายวัน แยกขั้นตอน) · คำนวณที่ capacity.js
 // ══════════════════════════════════════════════════════════════════════════
 import { useEffect, useMemo, useState } from "react";
-import { reportSummary } from "./supabase.js";
+import { reportSummary, capacityBacklog } from "./supabase.js";
 import { useLang } from "./i18n-dom.js";
-import { capacityStats } from "./capacity.js";
+import { capacityStats, backlogRows } from "./capacity.js";
 
 const RANGES = [{ v: 3, th: "3 เดือน", en: "3 months" }, { v: 6, th: "6 เดือน", en: "6 months" }, { v: 12, th: "12 เดือน", en: "12 months" }];
 const pad = (n) => String(n).padStart(2, "0");
@@ -35,6 +35,20 @@ export default function CapacityView({ filters, operations }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [months, fkey]);
   const stats = useMemo(() => (res && res.ok ? capacityStats(res.rows, operations || [], { to: rg.toYmd }) : []), [res, operations, rg.toYmd]);
+  // ★ 2026-12-01 ข้อ 2: งานค้าง (ปล่อยแล้ว − ทำแล้ว) ÷ กำลังการผลิตเฉลี่ย = เสร็จในอีกกี่วัน
+  const [bl, setBl] = useState(null);
+  useEffect(() => { let alive = true; setBl(null); capacityBacklog({ ...(filters || {}), dept: null }).then((x) => { if (alive) setBl(x); }); return () => { alive = false; }; }, [fkey]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // อัตราที่ใช้คิด "เสร็จในอีก" = กำลังการผลิตทั้งโรงงาน (ไม่กรองโปรเจค / Release / Part) — กรองแล้วจะเหลือแค่ผลงานของโปรเจคนั้น คิดวันไม่ได้
+  const filtered = Object.values(filters || {}).some((v) => v != null && v !== "");
+  const [resAll, setResAll] = useState(null);
+  useEffect(() => {
+    if (!filtered) { setResAll(null); return undefined; }
+    let alive = true; const r = rangeOf(months);
+    reportSummary({ from: r.from, to: r.to, bucket: "day", group: "operation", filters: {} }).then((x) => { if (alive) setResAll(x); });
+    return () => { alive = false; };
+  }, [months, filtered]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const statsAll = useMemo(() => (filtered ? (resAll && resAll.ok ? capacityStats(resAll.rows, operations || [], { to: rg.toYmd }) : []) : stats), [filtered, resAll, stats, operations, rg.toYmd]);
+  const backlog = useMemo(() => (bl && bl.ok ? backlogRows(statsAll, bl.rows).filter((b) => b.released > 0) : []), [bl, statsAll]);
 
   const nf = (v, d = 0) => (v == null || v === "" ? "—" : Number(v).toLocaleString(lang === "en" ? "en-US" : "th-TH", { maximumFractionDigits: d }));
   const conv = (v) => (metric === "sec" ? v / 3600 : v);
@@ -55,7 +69,9 @@ export default function CapacityView({ filters, operations }) {
         [L("ต่อสัปดาห์ เฉลี่ย", "Per week avg")]: conv(m.week.avg), [L("ต่อสัปดาห์ สูงสุด", "Per week best")]: conv(m.week.max), [L("สัปดาห์ที่สูงสุด (จันทร์)", "Best week (Mon)")]: m.week.maxAt,
         [L("ต่อเดือน เฉลี่ย", "Per month avg")]: conv(m.month.avg), [L("ต่อเดือน สูงสุด", "Per month best")]: conv(m.month.max), [L("เดือนที่สูงสุด", "Best month")]: m.month.maxAt,
         [L("12 เดือนล่าสุด", "Last 12 months")]: conv(m.year.sum), [L("คาดการณ์ต่อปี", "Per year (est.)")]: conv(m.year.est) }; });
-    await downloadSheets(`capacity-${metric}-${rg.toYmd}.xlsx`, [{ name: L("กำลังการผลิต", "Capacity"), rows }]);
+    const bRows = backlog.map((b) => ({ [L("แผนก", "Department")]: b.label, [L("หน่วย", "Unit")]: b.unit, [L("ปล่อยแล้ว", "Released")]: b.released, [L("ทำแล้ว", "Done")]: b.done, "%": b.pct,
+      [L("งานค้าง", "Backlog")]: b.remaining, [L("ทำได้เฉลี่ย / วัน", "Avg / day")]: b.perDay || "", [L("เสร็จในอีก (วันทำงาน)", "Finish in (working days)")]: b.days ?? "", [L("สัปดาห์", "Weeks")]: b.weeks ?? "", [L("เดือน", "Months")]: b.months ?? "" }));
+    await downloadSheets(`capacity-${metric}-${rg.toYmd}.xlsx`, [{ name: L("กำลังการผลิต", "Capacity"), rows }, ...(bRows.length ? [{ name: L("งานค้าง", "Backlog"), rows: bRows }] : [])]);
   }
 
   return (
@@ -70,7 +86,7 @@ export default function CapacityView({ filters, operations }) {
           {RANGES.map((r) => <span key={r.v} className={`chip ${months === r.v ? "active" : ""}`} onClick={() => setMonths(r.v)}>{L(r.th, r.en)}</span>)}
           <span className="small muted" style={{ marginLeft: 8 }}>{L("หน่วย", "Unit")}</span>
           {[["qty", L("ชิ้น / แผง", "pcs / panels")], ["kg", L("กก.", "kg")], ["sec", L("ชั่วโมงทำงาน", "Work hours")]].map(([k, l]) => <span key={k} className={`chip ${metric === k ? "active" : ""}`} onClick={() => setMetric(k)}>{l}</span>)}
-          <button type="button" className="btn btn-ghost btn-sm" onClick={doExport} disabled={!stats.length} data-testid="capacity-export">Excel</button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={doExport} disabled={!stats.length && !backlog.length} data-testid="capacity-export">Excel</button>
         </div>
       </div>
       {!res ? <div className="muted" style={{ padding: 16 }}>{L("กำลังโหลด…", "Loading…")}</div>
@@ -99,6 +115,34 @@ export default function CapacityView({ filters, operations }) {
           <div className="small muted" style={{ marginTop: 8 }}>{L("ประกอบแผง: ตารางเมตรยังไม่มี (ต้องมีขนาดแผงแต่ละแบบก่อน) · งานที่ไม่ได้สแกนจะไม่ถูกนับ", "Panel assembly: m² not yet available (needs each panel's size) · unscanned work is not counted")}</div>
         </div>
       )}
+      <div style={{ marginTop: 22 }} data-testid="backlog-view">
+        <h3 style={{ margin: 0 }}>{L("งานค้าง เทียบกำลังการผลิต", "Backlog vs capacity")}</h3>
+        <div className="small muted">{L("งานค้าง = ปล่อยแล้ว (ยังไม่ถูกยกเลิก) − สแกนทำแล้ว · เสร็จในอีก = งานค้าง ÷ ที่ทำได้เฉลี่ย (ตารางด้านบน) · ไม่นับกระจก / อุปกรณ์", "Backlog = released (not cancelled) − scanned as done · finish in = backlog ÷ average output (table above) · glass / accessories not counted")}</div>
+        {!bl ? <div className="muted" style={{ padding: 12 }}>{L("กำลังโหลด…", "Loading…")}</div>
+          : !bl.ok ? <div className="muted" style={{ padding: 12 }}>{bl.reason === "missing" ? L("ยังไม่ได้รัน migration-capacity-backlog-2026-12-01.sql", "migration-capacity-backlog-2026-12-01.sql has not been run") : `${L("โหลดข้อมูลไม่ได้", "Could not load data")} (${bl.reason})`}</div>
+          : !backlog.length ? <div className="muted" style={{ padding: 12 }}>{L("ไม่มีงานที่ปล่อยแล้ว", "Nothing released")}</div>
+          : (
+          <div className="table-wrap" style={{ marginTop: 10 }}>
+            <table className="data-table" data-testid="backlog-table">
+              <thead><tr>
+                <th>{L("แผนก", "Department")}</th><th style={{ textAlign: "right" }}>{L("ปล่อยแล้ว", "Released")}</th><th style={{ textAlign: "right" }}>{L("ทำแล้ว", "Done")}</th>
+                <th style={{ textAlign: "right" }}>{L("งานค้าง", "Backlog")}</th><th style={{ textAlign: "right" }}>{L("ทำได้เฉลี่ย / วัน", "Avg / day")}</th><th style={{ textAlign: "right" }}>{L("เสร็จในอีก", "Finish in")}</th>
+              </tr></thead>
+              <tbody>{backlog.map((b) => (
+                <tr key={b.key} data-testid={`bl-${b.key}`}>
+                  <td><b>{L(b.label, b.label === "ประกอบแผง" ? "Panel assembly" : b.label === "แพ็ก" ? "Packing" : b.label)}</b><div className="small muted">{L(b.unit, b.unit === "แผง" ? "panels" : b.unit === "ชุด" ? "sets" : "pcs")}</div></td>
+                  <td style={{ textAlign: "right" }}>{nf(b.released)}</td>
+                  <td style={{ textAlign: "right" }}>{nf(b.done)}<div className="small muted">{nf(b.pct, 1)}%</div></td>
+                  <td style={{ textAlign: "right" }}><b>{nf(b.remaining)}</b></td>
+                  <td style={{ textAlign: "right" }}>{b.perDay ? nf(b.perDay, 1) : <span className="muted">—</span>}</td>
+                  <td style={{ textAlign: "right" }}>{!b.remaining ? <span className="muted">{L("เสร็จแล้ว", "Done")}</span> : b.days == null ? <span className="muted">{L("ยังไม่มีข้อมูลสแกน", "No scan data yet")}</span>
+                    : <><b>{L(`~${nf(b.days)} วันทำงาน`, `~${nf(b.days)} working days`)}</b><div className="small muted">{[b.weeks > 0 && L(`${nf(b.weeks, 1)} สัปดาห์`, `${nf(b.weeks, 1)} weeks`), b.months > 0 && L(`${nf(b.months, 1)} เดือน`, `${nf(b.months, 1)} months`)].filter(Boolean).join(" · ")}</div></>}</td>
+                </tr>))}</tbody>
+            </table>
+            <div className="small muted" style={{ marginTop: 8 }}>{L("ทำได้เฉลี่ย = กำลังการผลิตทั้งโรงงาน (ทุกโปรเจค) ในช่วงข้อมูลที่เลือก · งานค้างตามตัวกรองโปรเจค / Release / Part · งานที่ทำแล้วแต่ไม่ได้สแกนยังนับเป็นงานค้าง", "Avg = whole-factory capacity (all projects) in the selected data range · backlog follows the project / release / part filter · work done but not scanned still counts as backlog")}</div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

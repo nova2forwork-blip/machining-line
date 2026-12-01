@@ -1258,6 +1258,14 @@ export async function reportSummary({ from, to, bucket = "none", group = "none",
   return data || { ok: false, reason: "error" };
 }
 
+// ★ 2026-12-01 งานค้างต่อแผนก (ปล่อยแล้ว − สแกนทำแล้ว) · ดู migration-capacity-backlog-2026-12-01.sql
+export async function capacityBacklog(filters = {}) {
+  const clean = {}; Object.entries(filters || {}).forEach(([k, v]) => { if (v != null && v !== "") clean[k] = v; });
+  const { data, error } = await supabase.rpc("capacity_backlog", { p_token: authToken(), p_filters: clean });
+  if (error) { if (isMissingFnErr(error)) return { ok: false, reason: "missing" }; flagAuth(error); return { ok: false, reason: error.message }; }
+  return data || { ok: false, reason: "error" };
+}
+
 // ── ลำดับคอลัมน์ในตาราง (2 ระดับ: company ค่ากลาง + user รายคน) · ดู migration-column-prefs.sql ──
 export async function getColumnPrefs() {
   const { data, error } = await supabase.rpc("get_column_prefs", { p_token: authToken() });

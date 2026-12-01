@@ -14,7 +14,7 @@ export function capDeptOf(op) {
   const ty = String((op && op.op_type) || "").toLowerCase(); const name = String((op && op.name) || "").trim();
   if (ty === "assembly") return { key: "sub", label: "ซับ (Sub-Assembly)", unit: "ชุด", rank: 50 };
   if (ty === "panel") return { key: "panel", label: "ประกอบแผง", unit: "แผง", rank: 60 };
-  if (ty === "packing" || ty === "pack_panel" || ty === "pack_site") return { key: "pack", label: "แพ็ก", unit: "ชิ้น", rank: 70 };
+  if (ty === "packing" || ty === "pack_panel" || ty === "pack_site") return { key: "pack", label: "แพ็ก", unit: "แผง", rank: 70 };   // งานค้างแพ็ก = แผงที่ปล่อย
   const i = ORDER.indexOf(name);
   return { key: "op:" + (name || "?"), label: name || "เครื่องจักร (ไม่ระบุขั้นตอน)", unit: "ชิ้น", rank: i >= 0 ? i : 10 };
 }
@@ -64,6 +64,27 @@ export function capacityStats(rows, ops, { to } = {}) {
       res[f] = { day: stat(dM), week: stat(wM), month, year: { sum: r1(y), est: r1(month.avg * 12), months: month.n, full: month.n >= 12 } };
     }
     if (res.days) out.push(res);   // ไม่มีผลงานเลยในช่วงนี้ = ไม่แสดง
+  }
+  return out.sort((a, b) => a.rank - b.rank || a.label.localeCompare(b.label, "th"));
+}
+
+// ══ ★ 2026-12-01 ข้อ 2: งานค้าง เทียบกำลังการผลิต ══
+//   backlog = [{ key, released, done }] (capacity_backlog) · stats = capacityStats(...)
+//   คืนต่อแผนก: ค้าง = ปล่อยแล้ว − ทำแล้ว · เสร็จในอีก ≈ ค้าง ÷ เฉลี่ยต่อวัน (วันทำงาน) / ต่อสัปดาห์ / ต่อเดือน
+//   ไม่มีข้อมูลสแกนของแผนกนั้น = ยังคิดวันไม่ได้ (null)
+const KEY_DEPT = { sub: { op_type: "assembly" }, panel: { op_type: "panel" }, pack: { op_type: "packing" } };
+export function backlogRows(stats, backlog) {
+  const sBy = new Map((stats || []).map((s) => [s.key, s]));
+  const out = [];
+  for (const b of backlog || []) {
+    if (!b || !b.key) continue;
+    const s = sBy.get(b.key);
+    const dp = s || capDeptOf(KEY_DEPT[b.key] || { op_type: "machining", name: String(b.key).replace(/^op:/, "") });
+    const released = Number(b.released) || 0, done = Math.min(Number(b.done) || 0, released), remaining = released - done;
+    const rate = (st) => (st && st.n && st.avg > 0 ? st.avg : 0);
+    const per = s ? { day: rate(s.qty.day), week: rate(s.qty.week), month: rate(s.qty.month) } : { day: 0, week: 0, month: 0 };
+    out.push({ key: b.key, label: dp.label, unit: dp.unit, rank: dp.rank, released, done, remaining, pct: released ? Math.round((done / released) * 1000) / 10 : 0,
+      perDay: per.day, days: per.day ? Math.ceil(remaining / per.day) : null, weeks: per.week ? Math.round((remaining / per.week) * 10) / 10 : null, months: per.month ? Math.round((remaining / per.month) * 10) / 10 : null });
   }
   return out.sort((a, b) => a.rank - b.rank || a.label.localeCompare(b.label, "th"));
 }

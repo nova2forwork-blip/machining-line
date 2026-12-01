@@ -80,3 +80,26 @@ def test_empty_and_unknown(js):
     assert js("capacityStats", [], OPS, {}, m="cap") == []
     out = js("capacityStats", [row("2026-11-02", None, 7), row("2026-11-03", "o-cut", 0)], OPS, {}, m="cap")
     assert [(x["key"], x["days"], x["label"]) for x in out] == [("op:?", 1, "เครื่องจักร (ไม่ระบุขั้นตอน)")]
+
+
+@R
+def test_backlog_days_to_finish(js):
+    """TC-CAP-010 ข้อ 2: งานค้าง = ปล่อยแล้ว − ทำแล้ว · เสร็จในอีก = ค้าง ÷ เฉลี่ยต่อวัน (ปัดขึ้น) / สัปดาห์ / เดือน"""
+    rows = [row("2026-11-02", "o-cut", 100), row("2026-11-03", "o-cut", 300), row("2026-11-04", "o-panel", 20)]
+    stats = js("capacityStats", rows, OPS, {"to": "2026-11-30"}, m="cap")
+    out = {x["key"]: x for x in js("backlogRows", stats, [
+        {"key": "op:ตัด", "released": 5000, "done": 1000}, {"key": "panel", "released": 300, "done": 100}, {"key": "op:พับ", "released": 80, "done": 0},
+    ], m="cap")}
+    c = out["op:ตัด"]
+    assert (c["remaining"], c["pct"], c["perDay"], c["days"], c["weeks"], c["months"]) == (4000, 20, 200, 20, 10, 10)
+    assert (out["panel"]["remaining"], out["panel"]["days"], out["panel"]["unit"]) == (200, 10, "แผง")
+    p = out["op:พับ"]
+    assert (p["label"], p["remaining"], p["days"], p["weeks"]) == ("พับ", 80, None, None)   # ยังไม่มีข้อมูลสแกน = คิดวันไม่ได้
+    assert [x["key"] for x in js("backlogRows", stats, [{"key": "pack", "released": 1, "done": 0}, {"key": "op:ตัด", "released": 1, "done": 5}], m="cap")] == ["op:ตัด", "pack"]
+
+
+@N
+def test_backlog_done_capped(js):
+    """TC-CAP-011 ทำแล้วเกินยอดปล่อย (สแกนซ้ำ) = ไม่ติดลบ · ไม่มีงานค้าง = 0 วัน"""
+    out = js("backlogRows", [], [{"key": "sub", "released": 10, "done": 12}], m="cap")[0]
+    assert (out["done"], out["remaining"], out["pct"], out["days"]) == (10, 0, 100, None)
