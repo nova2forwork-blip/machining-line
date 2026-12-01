@@ -1309,6 +1309,7 @@ function Shell({ user, onLogout }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);   // หน้าต่างเปลี่ยนรหัสผ่านตัวเอง
   const [labelsPreselect, setLabelsPreselect] = useState(""); // release id ที่ส่งมาจากหน้ารายละเอียด Release เพื่อเปิดหน้าพิมพ์ QR แบบเลือกล็อตให้อัตโนมัติ
+  const [verifyFilter, setVerifyFilter] = useState(null);   // ★ 2026-12-01 จาก Finished Part (ซับ / แผง) → หน้าตรวจกรองเบอร์ + โปรเจคไว้ให้
   const [verifyPreselect, setVerifyPreselect] = useState(""); // parent QR ส่งมาจากรายงานประกอบ/แพ็ก → เปิดหน้าตรวจเบอร์นั้นอัตโนมัติ
   const [verifyNonce, setVerifyNonce] = useState(0); // บั๊มพ์ทุกครั้งที่เข้าหน้าตรวจ → remount หน้าใหม่ (กดเมนูซ้ำ = เคลียร์ผลเดิม)
   const [homeNonce, setHomeNonce] = useState(0);     // ★ 2026-11-09 กดเมนูที่เปิดอยู่ซ้ำ (โปรเจค / ปล่อยงาน) = กลับหน้าแรกของเมนูนั้น (เดิมค้างอยู่ในหน้าโปรเจค/ล็อต กดแล้วไม่มีอะไรเกิดขึ้น)
@@ -1326,6 +1327,7 @@ function Shell({ user, onLogout }) {
     if (opts?.releaseId) setLabelsPreselect(opts.releaseId);
     if (opts?.releaseIds?.length) setLabelsPreselect(opts.releaseIds.join(","));   // ★ 2026-10-26: หลายแถว (เช่น พาร์ททั้งล็อตจากหน้า Release แผน)
     if (opts?.qr) setVerifyPreselect(opts.qr);
+    if (key === "verify") setVerifyFilter(opts?.verifyFilter || null);
     if (key === "verify") setVerifyNonce((n) => n + 1);   // เข้าหน้าตรวจทุกครั้ง → หน้าใหม่ (กดเมนูซ้ำ = เคลียร์ผลเดิม)
   }
 
@@ -1423,7 +1425,7 @@ function Shell({ user, onLogout }) {
           {tab === "release" && <ReleasePage key={"rel" + homeNonce} user={user} goTo={go} />}
           {tab === "labels" && <QrLabelsPage initialReleaseId={labelsPreselect} onConsumeInitial={() => setLabelsPreselect("")} />}
           {tab === "report" && <ReportPage goTo={go} />}
-          {tab === "verify" && <AssemblyVerifyPage key={"vf" + verifyNonce} initialQr={verifyPreselect} onConsumeInitial={() => setVerifyPreselect("")} />}
+          {tab === "verify" && <AssemblyVerifyPage key={"vf" + verifyNonce} initialFilter={verifyFilter} initialQr={verifyPreselect} onConsumeInitial={() => setVerifyPreselect("")} />}
           {tab === "daily" && <DailyReportPage />}
           {tab === "machines" && <MachinesSummaryPage />}
           {tab === "machinereports" && canManage(user) && <MachineReportsPage />}
@@ -5520,17 +5522,17 @@ function PackNestTree({ rootName, rootKind = "package", pathUp, tree, onOpen }) 
   );
 }
 
-function AssemblyVerifyPage({ initialQr, onConsumeInitial }) {
+function AssemblyVerifyPage({ initialQr, onConsumeInitial, initialFilter = null }) {
   const [parents, setParents] = useState([]);
-  const [q, setQ] = useState("");                // ช่องเดียว: สแกน QR / ค้นหาเบอร์ · โปรเจค
-  const [kindTab, setKindTab] = useState("all");   // all · panel · subassembly · package
+  const [q, setQ] = useState(() => initialFilter?.part || "");                // ช่องเดียว: สแกน QR / ค้นหาเบอร์ · โปรเจค
+  const [kindTab, setKindTab] = useState(() => initialFilter?.dept || "all");   // all · sub · panel · packing
   const [stTab, setStTab] = useState("all");       // all · doing · todo
   const [rowFilter, setRowFilter] = useState("all");   // ตารางผล: all · issue (ไม่ครบ / เกิน)
   const [sel, setSel] = useState(null);       // parent meta ที่เลือก
   const [result, setResult] = useState(null);  // ผลเทียบ
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const [projSel, setProjSel] = useState(""); // กรองโปรเจค (เหมือนหน้าพิมพ์ QR)
+  const [projSel, setProjSel] = useState(() => initialFilter?.project || ""); // กรองโปรเจค (เหมือนหน้าพิมพ์ QR)
   const partSel = "";   // ★ 2026-11-17 เลิกใช้ dropdown เบอร์ — ช่องค้นหาเดียวแทน
 
   useEffect(() => {
@@ -9264,8 +9266,10 @@ function ReleasePage({ user, goTo }) {
 //   · รวมชิ้นสแกนสำนักงานแบบเดิม (part_units.status) · ไม่เกินจำนวนสั่ง (ส่วนเกิน = สแปร์)
 //   · ยังไม่ได้รัน migration-finished-pieces.sql → ใช้ค่าประมาณจาก release_op_progress (ขั้นตอนที่มีชิ้นเสร็จมากสุด)
 //   ยอดสะสมทั้งหมด (ไม่ขึ้นกับช่วงเวลา) · กรองตาม โปรเจค / Part / Release Order ของหน้า Report
+const ASM_KINDS = new Set(["subassembly", "panel", "package"]);   // ★ 2026-12-01 Finished Part แถวที่ตรวจที่หน้า ตรวจงานประกอบ / แพ็ก ได้
 function FinishedPartSection({ releases: relsIn, projectFilter = "", partFilter = "", releaseFilter = "", goTo = null, from = null, to = null, rangeLabel = "" }) {
   const [lang] = useLang();
+  const canCheck = !!goTo && canOpenTab(getSession(), "verify");
   const L = (th, en) => (lang === "en" ? en : th);
   const [rels, setRels] = useState(relsIn || null);
   const [prog, setProg] = useState(null);     // { fin, opProg, unitStats, needSql } · null = กำลังโหลด
@@ -9448,6 +9452,11 @@ function FinishedPartSection({ releases: relsIn, projectFilter = "", partFilter 
                 ) : x.officeOnly ? <span style={{ color: "var(--muted)" }}>{L("สแกนสำนักงาน", "Office scan")}</span> : "—" },
               { key: "last", header: L("เสร็จล่าสุด", "Last finished"), sortKey: "last", tdStyle: { whiteSpace: "nowrap", fontSize: 12.5 }, cell: (x) => x.lastAt ? fmtDT(x.lastAt) : "—" },
               { key: "date", header: L("วันที่ปล่อยงาน", "Released"), sortKey: "date", tdStyle: { whiteSpace: "nowrap", color: "var(--muted)", fontSize: 12.5 }, cell: (x) => fmtD(x.date) },
+              // ★ 2026-12-01 ผู้ใช้: "sub กับ assembly ตรวจจากตารางนี้ได้เลยไหม" → ปุ่มเปิดหน้า ตรวจงานประกอบ / แพ็ก กรองเบอร์ + โปรเจคนี้ไว้
+              ...(canCheck && allRows.some((x) => ASM_KINDS.has(x.r.part_master?.kind)) ? [{ key: "check", header: L("ตรวจ", "Check"), align: "right", cell: (x) => (ASM_KINDS.has(x.r.part_master?.kind) ? (
+                <button type="button" className="btn btn-ghost btn-sm" data-testid="fp-check" title={L("เปิดหน้า ตรวจงานประกอบ / แพ็ก — เทียบของที่ใส่กับแผน ทีละ QR", "Open the assembly / packing check for this part")}
+                  onClick={(e) => { e.stopPropagation(); goTo("verify", { verifyFilter: { part: x.partNo, project: x.r.part_master?.projects?.code || "", dept: ({ subassembly: "sub", panel: "panel", package: "packing" })[x.r.part_master?.kind] } }); }}>
+                  <Icon name="check" size={13} /> {L("ตรวจ", "Check")}</button>) : null) }] : []),
             ]} />
         )}
       </Card>
