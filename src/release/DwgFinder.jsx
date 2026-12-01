@@ -44,7 +44,7 @@ export default function DwgFinder({ missing, lib, api, projectId, projectCode, u
       for await (const [name, h] of d.entries()) {
         if (isOldDwgPath(name)) { old++; continue; }
         if (h.kind === "directory") await walk(h, prefix + name + "/");
-        else if (/\.pdf$/i.test(name)) files.push({ name, path: prefix + name, h });
+        else if (/\.(pdf|csv)$/i.test(name)) files.push({ name, path: prefix + name, h });   // ★ 2026-12-01 CSV = BOM ซับ (ใช้เมื่อไม่มีแบบ PDF ที่อ่านได้)
       }
       if (dirs % 20 === 0) setSt({ s: "scan", dirs, files: files.length });
     };

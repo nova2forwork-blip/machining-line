@@ -565,11 +565,84 @@ export function loadPdfJs() {
   })().catch((e) => { _pdfjs = null; throw e; });
   return _pdfjs;
 }
+// ══ ★ 2026-12-01 ผู้ใช้: "ทำ CSV ต่อเลย" — BOM จากไฟล์ CSV ที่ CAD export ไว้ข้างแบบ ══
+//   แบบแผง AU (FT01-…) ตาราง BOM เป็นเส้นวาด อ่านจาก PDF ไม่ได้ / แบบพาร์ทมีแต่ DWG → แต่มี CSV ตารางเดียวกัน:
+//     AU แผง:  "ITEM","PART NUMBER","DESCRIPTION","QYT/UNIT","DIM.A","DIM.B"              (Assembly Drawing\Excel\FT01-01.csv)
+//     AU ซับ:  ["ASSEMBLE ON PART"] + ("ITEM","PART NUMBER","QTY","DIM.A","DIM.B") × 2-3 ชุดเรียงข้างกัน
+//     US:      "SAAL14-001 BILL OF MATERIALS" + ITEM,PART NUMBER,,QTY.,LENGTH ,,FINISH,ITEM,PART NUMBER,QTY.,LENGTH ,FINISH
+//   DIM.A เป็นตัวเลข = ความยาว · "PCS" / "M" / "MM" = อุปกรณ์ (จำนวนเป็นหน่วยนั้น) · DIM.B = สูง
+//   คืน doc แบบเดียวกับ readShopPdf (kind panel / sub · code · bom) + src "csv" — ไม่มีไฟล์แบบให้เปิดดู (ไม่เก็บลงที่เก็บไฟล์)
+export function csvRows(text) {
+  const rows = []; let row = [], cell = "", q = false;
+  const t = String(text || "").replace(/^\uFEFF/, "");
+  for (let i = 0; i < t.length; i++) {
+    const ch = t[i];
+    if (q) { if (ch === '"') { if (t[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch; continue; }
+    if (ch === '"') q = true;
+    else if (ch === ",") { row.push(cell); cell = ""; }
+    else if (ch === "\n" || ch === "\r") { if (ch === "\r" && t[i + 1] === "\n") i++; row.push(cell); rows.push(row); row = []; cell = ""; }
+    else cell += ch;
+  }
+  if (cell !== "" || row.length) { row.push(cell); rows.push(row); }
+  return rows.map((r) => r.map((c) => c.trim()));
+}
+export function readBomCsv(text, fileName) {
+  const out = { file: fileName, kind: "unknown", code: "", title: {}, bom: [], warn_read: [], src: "csv", csv: true };
+  const rows = csvRows(text);
+  const U = (c) => String(c || "").toUpperCase().replace(/\s+/g, " ").trim();
+  const isHdr = (r) => r.some((c) => U(c) === "ITEM") && r.some((c) => U(c) === "PART NUMBER");
+  const hi = rows.findIndex(isHdr);
+  const titleTxt = rows.slice(0, hi < 0 ? 3 : hi).map((r) => r.filter(Boolean).join(" ")).filter(Boolean).join(" ").trim();
+  const tm = /^(\S+)\s+BILL\s+OF\s+MATERIALS?/i.exec(titleTxt);
+  const fromName = dwgFileBase(String(fileName || "").replace(/\.csv$/i, ".pdf")).base;
+  const code = NC((tm && tm[1]) || fromName).replace(/[-_\s]+$/, "");
+  out.code = code; out.title = { BOM_OF: code, DESC: tm ? "" : titleTxt, FROM_CSV: "1" };
+  if (hi < 0) { out.warn_read.push("ไม่พบหัวตาราง ITEM / PART NUMBER ในไฟล์ CSV"); return out; }
+  let hasDesc = false;
+  const blocksOf = (r) => {
+    const starts = r.map((c, i) => (U(c) === "ITEM" ? i : -1)).filter((i) => i >= 0);
+    return starts.map((st, k) => {
+      const end = k + 1 < starts.length ? starts[k + 1] : r.length; const col = {};
+      for (let i = st; i < end; i++) {
+        const h = U(r[i]);
+        if (h === "PART NUMBER") col.code = i;
+        else if (h === "DESCRIPTION") { col.desc = i; hasDesc = true; }
+        else if (/^(QTY\.?|QYT\/UNIT|QTY\/UNIT|QUANTITY)$/.test(h)) col.qty = i;
+        else if (h === "DIM.A" || h === "LENGTH") col.len = i;
+        else if (h === "DIM.B" || h === "HEIGHT") col.ht = i;
+        else if (h === "FINISH") col.fin = i;
+      }
+      return col;
+    }).filter((c) => c.code != null);
+  };
+  let blocks = blocksOf(rows[hi]); const got = [];
+  const num = (v) => { const n = parseFloat(String(v || "").replace(/,/g, "")); return Number.isFinite(n) && /^-?[\d.,]+$/.test(String(v).trim()) ? n : null; };
+  for (let i = hi + 1; i < rows.length; i++) {
+    const r = rows[i];
+    if (isHdr(r)) { blocks = blocksOf(r); continue; }
+    for (const b of blocks) {
+      const c = NC(r[b.code]); if (!c) continue;
+      const qty = b.qty != null ? num(r[b.qty]) : null;
+      const a = b.len != null ? String(r[b.len] || "").trim() : ""; const au = a.toUpperCase().replace(/\.$/, "");
+      const row = { item: got.length + 1, code: c, desc: b.desc != null ? r[b.desc] : "", qty, len: num(a), ht: b.ht != null ? num(r[b.ht]) : null, fin: b.fin != null && r[b.fin] ? r[b.fin] : null };
+      if (/^(PCS|PC|EA|SET|NOS)$/.test(au)) row.qty_unit = "pcs"; else if (au === "MM") row.qty_unit = "mm"; else if (au === "M") row.qty_unit = "m";
+      if (qty == null) out.warn_read.push(`${c}: ไม่มีจำนวน`);
+      got.push(row);
+    }
+  }
+  out.bom = got;
+  if (!got.length) { out.warn_read.push("ไม่มีรายการในไฟล์ CSV"); return out; }
+  // ชนิด: ซับ = "ASSEMBLE ON PART" / เบอร์ SA… · แผง = มีคอลัมน์ DESCRIPTION (แบบ AU) หรือเบอร์แผง US (UA… · PUA- · MUA- · VUA…)
+  const subHint = /ASSEMBLE\s+ON\s+PART/i.test(titleTxt) || /^[MVP]?SA[A-Z]/.test(code);
+  out.kind = subHint ? "sub" : hasDesc || /^[MVP]?UA/.test(code) ? "panel" : "sub";
+  return out;
+}
 export async function readPdfFiles(files, onEach) {
   const pdfjsLib = await loadPdfJs();
   const out = [];
   for (const f of files) {
     try {
+      if (/\.csv$/i.test(f.name)) { const d = readBomCsv(new TextDecoder("utf-8").decode(await f.arrayBuffer()), f.name); out.push({ ...d, size: f.size, _file: f }); if (onEach) onEach(out.length, files.length); continue; }
       const buf = new Uint8Array(await f.arrayBuffer());
       const d = await readShopPdf(pdfjsLib, buf, f.name);
       if (d.kind === "part" && d.family && d.family.length > 1) {
@@ -597,6 +670,7 @@ export function markingAsPanel(pdfs, unitCodes, lib = null) {
   const isSub = (c) => /^M?SA/i.test(NC(c)) || !!(lib && findKey(lib.subs || {}, c));
   let changed = false;
   const out = (pdfs || []).map((d) => {
+    if (d && d.csv && d.kind === "sub" && unitCodes.has(NC(d.code))) { changed = true; return { ...d, kind: "panel" }; }   // ★ 2026-12-01 BOM จาก CSV ของแผง
     if (!d || d.kind !== "loose" || !unitCodes.has(NC(d.code))) return d;
     changed = true;
     const bom = [
@@ -717,6 +791,8 @@ export function checkPdf(d, { lib, ack }) {
       if (ref && r.lp != null && r.ls && !near(r.lp, r.ls, 0.02)) { r.bad.l = 1; add(ref.lp ? "warn" : "bad", ref.lp ? `${r.code}: ความยาวในตารางของแบบนี้ ${r.lp} ≠ แบบของเบอร์นั้นเอง ${r.ls} → ใช้ ${r.ls} (ตามแบบพาร์ท) เว้นแต่เลือกตาม PDF นี้` : `${r.code}: ความยาว PDF ${r.lp} ≠ ในคลัง ${r.ls}`, "l:" + c, { choice: true, code: r.code }); }
       continue;
     }
+    // ★ 2026-12-01 replay: BOM เดิมของแผงในคลังเก็บแค่ซับ / พาร์ท (อุปกรณ์ · ยาง · สกรู · กระจก ไม่ได้เก็บเป็นลูก) → อัพแบบแผงเดิมซ้ำ ทุกบรรทัดอุปกรณ์ขึ้น "ไม่มีใน BOM เดิม" ให้ตัดสิน (FT01-01-01: 105 จุด)
+    if (!s && d.kind === "panel" && (r.k === "hw" || /^GL/.test(c))) { add("info", `${r.code}: ${r.k === "hw" ? "อุปกรณ์" : "กระจก"} — BOM เดิมของแผงไม่ได้เก็บบรรทัดนี้ ใช้ตามแบบ`, "missHw:" + c); continue; }
     if (!s) { r.bad.miss = "lib"; add("bad", `${r.code}: มีใน PDF (จำนวน ${r.qp}) แต่ไม่มีใน BOM เดิม`, "miss:" + c, { choice: true, libLabel: "ไม่เอาบรรทัดนี้", code: r.code }); continue; }
     if (!p) { r.bad.miss = "pdf"; add("bad", `${r.code}: มีใน BOM เดิม (จำนวน ${r.qs}) แต่ไม่มีใน PDF`, "gone:" + c, { choice: true, pdfLabel: "ตัดออก (ตาม PDF)", libLabel: "เก็บไว้ (ตามเดิม)", code: r.code }); continue; }
     if (!near(r.qp, r.qs)) {
@@ -899,7 +975,10 @@ export function unitIssues(units, usedAddr) {
     if (!un || (!a && !mk)) { is.push(["bad", "ข้อมูลไม่ครบ"]); nInc++; }
     if (a && seen.get(a).length > 1) { is.push(["bad", `ซ้ำ (แถว ${seen.get(a).map((x) => x + 1).join(", ")})`]); nDup++; }
     if (a && usedAddr && usedAddr.has(a)) { is.push(["bad", `อยู่ใน ${usedAddr.get(a)} แล้ว`]); nUsed++; }
-    if (un && !UNIT_RE.test(un) && !mk && !mockType(un)) { is.push(["warn", /O/i.test(un.slice(2)) ? "รูปแบบแปลก (ตัว O หรือ 0?)" : "รูปแบบแปลก"]); nOdd++; }
+    // ★ 2026-12-01 replay ใบจริง: แผงมีหลายรูปแบบ (MUA-601 · PUA-101 · AMU-201 · FT01-01-01 · FT06-015KP · CW-VMU-001) — เดิมเตือนทุกแบบที่ไม่ใช่ UA#### (AU ทั้งใบขึ้นเตือน)
+    //   เตือนเฉพาะที่น่าจะพิมพ์ผิด: ขึ้นต้น UA แต่ไม่ครบรูปแบบ (UA12O1 · UA123) / มีตัว O ปนในตัวเลข / ไม่มีตัวเลขเลย
+    const oddUnit = (x) => (/^UA/i.test(x) && !UNIT_RE.test(x)) || /\dO|O\d/i.test(x.replace(/^[A-Z]+/i, "")) || !/\d/.test(x);
+    if (un && oddUnit(un) && !mk && !mockType(un)) { is.push(["warn", /O/i.test(un.slice(2)) ? "รูปแบบแปลก (ตัว O หรือ 0?)" : "รูปแบบแปลก"]); nOdd++; }
     if (is.length) row[i] = is;
   });
   if (nInc) block.push(`ข้อมูลไม่ครบ ${nInc} แถว`);
@@ -1897,7 +1976,7 @@ export function glassQrRows(plan, need, rows) {
 export const isOldDwgPath = (p) => String(p || "").split(/[\/]/).some((seg) => /(^|[^a-z])old([^a-z]|$)/i.test(seg));
 // ชื่อไฟล์ → เบอร์ (ไว้หาไฟล์ที่น่าจะใช่ก่อนเปิดอ่าน): "SAHZ03-075_A-Fab.pdf" → SAHZ03-075 (tag A = รุ่นของแบบ) · "AN01-5001--Fab.pdf" → AN01-5001 · "AP2-464_A.pdf" → AP2-464
 export function dwgFileBase(name) {
-  let n = String(name || "").replace(/\.pdf$/i, "").trim();
+  let n = String(name || "").replace(/\.(pdf|csv)$/i, "").trim();
   n = n.replace(/[-_\s]*fab$/i, "").replace(/[-_\s]+$/, "");
   // ★ 2026-12-01 replay โปรเจคจริง: ชื่อไฟล์ลงท้าย " Rev.A" / "_Rev.A" / " REV.D" / " Rev A" (A10040 · A10041) → Rev = tag
   const r = /^(.*?)[-_\s]+REV\.?\s*([A-Z]{1,2}|\d{1,2})$/i.exec(n);
@@ -1924,8 +2003,10 @@ export function dwgSig(d) {
 // เลือกไฟล์ของเบอร์ want จากไฟล์ที่อ่านแล้ว: cands = [{ path, mtime, code, rev, tag, sig }]
 //   คืน { best, ok (ไฟล์ที่เบอร์ตรง เรียงแล้ว), wrong (ชื่อไฟล์คล้ายแต่ในแบบเป็นเบอร์อื่น), conflict (Rev สูงสุดมีหลายไฟล์ค่าไม่ตรงกัน), top (ไฟล์ Rev สูงสุดทั้งหมด) }
 export function pickDwg(want, cands) {
-  const ok = (cands || []).filter((c) => dwgCodeMatches(c.code, want));
-  const wrong = (cands || []).filter((c) => !ok.includes(c));
+  let ok = (cands || []).filter((c) => dwgCodeMatches(c.code, want));
+  const isCsv = (c) => /\.csv$/i.test(String(c.path || ""));
+  if (ok.some((c) => !isCsv(c))) ok = ok.filter((c) => !isCsv(c));   // ★ 2026-12-01 มีแบบ PDF แล้ว = ไม่ใช้ BOM จาก CSV (CSV ไม่มีหัวกระดาษ)
+  const wrong = (cands || []).filter((c) => !ok.includes(c) && !(isCsv(c) && dwgCodeMatches(c.code, want)));
   ok.sort((a, b) => revOrder(b.rev) - revOrder(a.rev) || revOrder(b.tag) - revOrder(a.tag) || (Number(b.mtime) || 0) - (Number(a.mtime) || 0) || (a.path < b.path ? -1 : 1));
   const best = ok[0] || null;
   const top = best ? ok.filter((c) => revOrder(c.rev) === revOrder(best.rev)) : [];

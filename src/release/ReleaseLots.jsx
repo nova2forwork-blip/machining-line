@@ -1036,7 +1036,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
     return compareOrder(sheet, need).map((x) => ({ ...x, drop: dropOf(x.code) }));
   }, [sheet, dropped, plan.bom, need]);
   async function onModPdfs(list) {
-    const files = [...list].filter((f) => /\.(pdf|xlsx?|xlsm)$/i.test(f.name)); if (!files.length) return;
+    const files = [...list].filter((f) => /\.(pdf|csv|xlsx?|xlsm)$/i.test(f.name)); if (!files.length) return;
     setPdfMsg({ info: `กำลังอ่าน ${files.length} ไฟล์…` });
     const notes = []; let jump = null; const newAdds = []; const bAdds = []; const bChg = {}; const drops = {}; const foundL = [];
     // ใบปะหน้า Excel → อ่านเป็นใบปะหน้าเลย · PDF ที่ไม่ใช่แบบ (อ่านไม่ออก) → ลองอ่านเป็นใบปะหน้า
@@ -1062,7 +1062,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
       for (const f of files) {
         if (/\.(xlsx?|xlsm)$/i.test(f.name)) { try { applySheet(await readOrderFile(f)); } catch (e) { notes.push(`อ่าน ${f.name} ไม่ได้: ${e?.message || e}`); } }
       }
-      const pdfs = files.filter((f) => /\.pdf$/i.test(f.name));
+      const pdfs = files.filter((f) => /\.(pdf|csv)$/i.test(f.name));   // ★ 2026-12-01 BOM จาก CSV
       if (pdfs.length) all = await readPdfFiles(pdfs);
       const rest = [];
       for (const d of all) {
@@ -1176,7 +1176,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
         <div className="rw-drop-ic"><Icon name="plus" size={16} /></div>
         <div><b>{nDrawn || sheet ? "วางเพิ่มได้" : `วาง${addOnly ? "ใบปะหน้า Release" : "ใบ Modify (FM(DE)-00)"} + แบบที่${addOnly ? "เพิ่ม" : "แก้"} ที่นี่`}</b><span>วางพร้อมกันหลายไฟล์ได้ · ระบบแยกให้เองว่าไฟล์ไหนเป็นใบปะหน้า ไฟล์ไหนเป็นแบบ · ใบปะหน้า Excel / PDF · แบบ PDF (ซับ / แผง / พาร์ท / Site Item + อุปกรณ์)</span></div>
       </div>
-      <input ref={pdfRef} type="file" accept=".pdf,.xls,.xlsx,.xlsm,application/pdf,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple hidden onChange={(e) => { onModPdfs(e.target.files); e.target.value = ""; }} />
+      <input ref={pdfRef} type="file" accept=".pdf,.csv,.xls,.xlsx,.xlsm,application/pdf,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple hidden onChange={(e) => { onModPdfs(e.target.files); e.target.value = ""; }} />
       <div className="rl-1drop-st">
         <span className={`rl-1drop-chip ${sheet ? "ok" : ""}`}>{sheet ? "✓" : "○"} {addOnly ? "ใบปะหน้า" : "ใบ Modify"}: {sheet ? <><b>{sheet.roRaw || sheet.mVer || sheet.ro || sheet.file}</b> · {sheet.items.length} รายการ{sheet.refRo ? ` · อ้างถึง ${sheet.refRo}` : ""} <button type="button" className="rw-link" onClick={() => dropSheet()}>เอาออก</button></> : <span className="rw-muted">ยังไม่มี (ไม่มีก็ข้ามได้)</span>}</span>
         <span className={`rl-1drop-chip ${nDrawn && !nMiss ? "ok" : nMiss ? "warn" : ""}`}>{nDrawn && !nMiss ? "✓" : "○"} แบบ: {nDrawn ? <b>วางแล้ว {nDrawn} แบบ</b> : <span className="rw-muted">ยังไม่มี</span>}{sheet ? (nMiss ? <span className="rl-errtxt"> · ตามใบยังขาด {nMiss} แบบ</span> : nDrawn ? " · ครบตามใบ" : "") : ""}</span>

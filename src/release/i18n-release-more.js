@@ -193,6 +193,10 @@ const TPLS = [
   ["ลูกของ {1}", "child of {1}"],
   ["{1} ไฟล์ ⓘ", "{1} file(s) ⓘ"],
   // ★ 2026-11-30 ตรวจความพร้อมก่อนปล่อยล็อต (lotReadiness)
+  ["{1}: อุปกรณ์ — BOM เดิมของแผงไม่ได้เก็บบรรทัดนี้ ใช้ตามแบบ", "{1}: hardware — the panel BOM in the library does not keep this line; using the drawing"],
+  ["{1}: กระจก — BOM เดิมของแผงไม่ได้เก็บบรรทัดนี้ ใช้ตามแบบ", "{1}: glass — the panel BOM in the library does not keep this line; using the drawing"],
+  ["อ่านแบบ: ไม่พบหัวตาราง ITEM / PART NUMBER ในไฟล์ CSV", "Reading: no ITEM / PART NUMBER table header in the CSV file"],
+  ["อ่านแบบ: ไม่มีรายการในไฟล์ CSV", "Reading: the CSV file has no rows"],
   ["INV {1} เป็นแม่พิมพ์ {2} แต่เบอร์เป็น {3} — ตรวจรหัสวัตถุดิบในแบบ", "INV {1} is die {2} but the part is {3} — check the material code on the drawing"],
   ["แผง {1} แบบยังไม่มี BOM (ไม่มีแบบแผง / อ่านแบบไม่ได้) — ล็อตนี้จะได้แค่ QR แผง ไม่มีซับ / พาร์ทให้ผลิต: {2} · อัพแบบแผงที่หน้า Release นี้ (เพิ่มรายการ) หรือแก้ BOM แผง", "{1} panel type(s) have no BOM (no panel drawing / drawing could not be read) — this lot will only get panel QR codes, with no subs / parts to make: {2} · upload the panel drawings on this Release (Add items) or edit the panel BOM"],
   ["ซับ {1} เบอร์ยังไม่มี BOM (ไม่รู้ว่ามีพาร์ทอะไรข้างใน) — พาร์ทลูกจะไม่ถูกนับและไม่ถูกปล่อย: {2} · อัพแบบซับที่ \"ซับ / พาร์ท ของโปรเจค\" แล้วกด \"อัปเดต BOM จากคลัง\"", "{1} sub(s) have no BOM (their parts are unknown) — their parts will not be counted or released: {2} · upload the sub drawings at \"Project subs / parts\", then click \"Update BOM from library\""],

@@ -381,7 +381,7 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
   //   ใบปะหน้า (Excel / PDF ที่ไม่ใช่แบบ) → อ่านเติมหัวใบ · แบบแผง / Site Item → ขั้นอัพ PDF · แบบซับ / พาร์ท → ขั้น "เลือกซับ / พาร์ท" (เก็บเข้าคลัง + เลือกให้)
   async function routeFiles(list) {
     const files = [...list];
-    const sheets = files.filter((f) => /\.(xlsx?|xlsm)$/i.test(f.name)); const pdfFiles = files.filter((f) => /\.pdf$/i.test(f.name));
+    const sheets = files.filter((f) => /\.(xlsx?|xlsm)$/i.test(f.name)); const pdfFiles = files.filter((f) => /\.(pdf|csv)$/i.test(f.name));   // ★ 2026-12-01 BOM จาก CSV (แบบ AU) อ่านเหมือนแบบ
     // ★ 2026-11-12 S7: ไฟล์ที่ไม่ได้ใช้ → บอกชื่อ (เดิมข้ามเงียบ ๆ)
     const notUsed = files.filter((f) => !sheets.includes(f) && !pdfFiles.includes(f)).map((f) => `${f.name} (ไม่ใช่ PDF / Excel)`);
     const skipNote = (more = []) => { const xs = [...notUsed, ...more]; return xs.length ? `⚠ ไม่ได้ใช้ ${xs.length} ไฟล์: ${xs.slice(0, 6).join(" · ")}${xs.length > 6 ? " …" : ""}` : ""; };
@@ -390,7 +390,8 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
     let all = []; try { all = pdfFiles.length ? await readPdfFiles(pdfFiles) : []; } catch (e) { setOrderMsg({ bad: "โหลดตัวอ่าน PDF ไม่ได้: " + (e?.message || e) }); return; }
     const drawings = []; const sheetPdfs = []; const broken = [];
     for (const d of all) { if (d.kind === "unknown" && d._file) sheetPdfs.push(d._file); else if (d.kind === "unknown") broken.push(`${d.file} (เปิดไม่ได้ / ไฟล์เสีย)`); else drawings.push(d); }
-    const panelish = drawings.filter((d) => d.kind === "panel" || d.kind === "loose"); const subpart = drawings.filter((d) => d.kind === "sub" || d.kind === "part");
+    const csvPanel = (d) => d.csv && d.kind === "sub" && unitCodeSet.has(NC(d.code));   // CSV ของแผงในตาราง Address & Unit
+    const panelish = drawings.filter((d) => d.kind === "panel" || d.kind === "loose" || csvPanel(d)); const subpart = drawings.filter((d) => (d.kind === "sub" && !csvPanel(d)) || d.kind === "part");
     const first = sheets[0] || sheetPdfs[0];
     const extraSheets = [...sheets, ...sheetPdfs].filter((f) => f !== first).map((f) => `${f.name} (ใบปะหน้าใช้ได้ทีละใบ)`);
     const skipMsg = skipNote([...broken, ...extraSheets]);
@@ -598,7 +599,7 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
               onDrop={(e) => { e.preventDefault(); setOrderDrag(false); routeFiles(e.dataTransfer.files); }}>
               <div className="rw-drop-ic"><Icon name="plus" size={18} /></div>
               <div><b>วางใบปะหน้า Release (Release for Production / Order · FM(DE)-03) — PDF หรือ Excel <span className="rw-opt">ถ้ามี</span></b><span>ระบบอ่านเลข Release · โปรเจค · Location/Zone · รายการ Part No. + จำนวน → เติมหัวใบให้ และใช้เทียบกับแบบที่วางในขั้นถัดไป ว่าครบ/ขาดเบอร์ไหน จำนวนตรงไหม</span></div>
-              <input ref={orderRef} type="file" multiple accept=".pdf,.xls,.xlsx,.xlsm,application/pdf,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden data-testid="order-input" onChange={(e) => { routeFiles(e.target.files); e.target.value = ""; }} />
+              <input ref={orderRef} type="file" multiple accept=".pdf,.csv,.xls,.xlsx,.xlsm,application/pdf,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden data-testid="order-input" onChange={(e) => { routeFiles(e.target.files); e.target.value = ""; }} />
             </div>
           ) : (
             <div className="rw-order">
@@ -616,7 +617,7 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
                 onDrop={(e) => { e.preventDefault(); setOrderDrag(false); routeFiles(e.dataTransfer.files); }}>
                 <div className="rw-drop-ic"><Icon name="plus" size={18} /></div>
                 <div><b>วางแบบ PDF เพิ่มได้ — แผง / ซับ / พาร์ท</b><span>วางพร้อมกันหลายไฟล์ได้ · ระบบแยกให้เอง: แบบแผงไปขั้น “อัพ PDF แผง” · แบบซับ / พาร์ทไปขั้น “เลือกซับ / พาร์ท” · วางใบปะหน้าใบใหม่ = ใช้ใบใหม่แทน{pdfsRaw.length ? ` · ตอนนี้มีแบบแผง ${pdfsRaw.length} ไฟล์` : ""}</span></div>
-                <input ref={moreRef} type="file" multiple accept=".pdf,.xls,.xlsx,.xlsm,application/pdf,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden data-testid="order-more-input" onChange={(e) => { routeFiles(e.target.files); e.target.value = ""; }} />
+                <input ref={moreRef} type="file" multiple accept=".pdf,.csv,.xls,.xlsx,.xlsm,application/pdf,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden data-testid="order-more-input" onChange={(e) => { routeFiles(e.target.files); e.target.value = ""; }} />
               </div>
             </div>
           )}
@@ -893,14 +894,15 @@ function PdfStep({ onReloadLib, pdfs, setPdfs, checks, cv, units, useLib, setUse
   const [drag, setDrag] = useState(false);
   const fileRef = useRef(null);
   async function addFiles(list) {
-    const files = [...list].filter((f) => /\.pdf$/i.test(f.name));
-    const nonPdf = [...list].filter((f) => !/\.pdf$/i.test(f.name)).map((f) => f.name);   // ★ S7: บอกไฟล์ที่ไม่ใช่ PDF (เดิมข้ามเงียบ)
-    if (!files.length) { if (nonPdf.length) setReading({ warn: `ไม่ได้ใช้ ${nonPdf.length} ไฟล์ (ไม่ใช่ PDF): ${nonPdf.slice(0, 6).join(", ")}${nonPdf.length > 6 ? " …" : ""} — ขั้นนี้รับแบบแผงเป็น PDF` }); return; }
+    const files = [...list].filter((f) => /\.(pdf|csv)$/i.test(f.name));   // ★ 2026-12-01 รับ BOM แผงเป็น CSV (แบบ AU ที่ตารางใน PDF เป็นเส้นวาด)
+    const nonPdf = [...list].filter((f) => !/\.(pdf|csv)$/i.test(f.name)).map((f) => f.name);   // ★ S7: บอกไฟล์ที่ไม่ใช่ PDF (เดิมข้ามเงียบ)
+    if (!files.length) { if (nonPdf.length) setReading({ warn: `ไม่ได้ใช้ ${nonPdf.length} ไฟล์ (ไม่ใช่ PDF): ${nonPdf.slice(0, 6).join(", ")}${nonPdf.length > 6 ? " …" : ""} — ขั้นนี้รับแบบแผงเป็น PDF หรือ BOM แผงเป็น CSV` }); return; }
     setReading({ n: 0, of: files.length });
     try {
       const all = await readPdfFiles(files, (n, of) => setReading({ n, of }));
       // Release ลงแค่แบบแผง — แบบซับ/พาร์ทให้ลงที่ "ซับ / พาร์ท ของโปรเจค" (ระบบดึงมาใช้เอง)
-      const got = all.filter((d) => d.kind !== "sub" && d.kind !== "part"); const skipped = all.filter((d) => d.kind === "sub" || d.kind === "part");
+      const uSet = new Set(units.map((u) => NC(u.unit)).filter(Boolean)); const keep = (d) => (d.kind !== "sub" && d.kind !== "part") || (d.csv && d.kind === "sub" && uSet.has(NC(d.code)));
+      const got = all.filter(keep); const skipped = all.filter((d) => !keep(d));
       setPdfs((old) => { const names = new Set(got.map((d) => d.file)); return [...old.filter((d) => !names.has(d.file)), ...got]; });
       const firstBad = got.find((d) => d.kind === "unknown"); setSel(firstBad ? firstBad.file : null);   // null = เปิดไฟล์แรกที่ต้องตัดสิน
       const bad = all.filter((d) => d.kind === "unknown" && d.warn_read && !d._file).map((d) => d.file);
@@ -941,7 +943,7 @@ function PdfStep({ onReloadLib, pdfs, setPdfs, checks, cv, units, useLib, setUse
           onDrop={(e) => { e.preventDefault(); setDrag(false); addFiles(e.dataTransfer.files); }}>
           <div className="rw-drop-ic"><Icon name="plus" size={20} /></div>
           <div><b>ลากไฟล์ PDF มาวาง หรือกดเพื่อเลือก</b><span>หลายไฟล์พร้อมกันได้ · อ่านในเครื่อง ไม่ต้องรอ · ไฟล์ชื่อซ้ำ = แทนที่ของเดิม</span></div>
-          <input ref={fileRef} type="file" accept="application/pdf,.pdf" multiple hidden data-testid="pdf-input" onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
+          <input ref={fileRef} type="file" accept="application/pdf,.pdf,.csv,text/csv" multiple hidden data-testid="pdf-input" onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
         </div>
         {reading ? <div className={`rw-msg ${reading.err ? "bad" : reading.warn ? "warn" : "info"}`}>{reading.err || reading.warn || `กำลังอ่าน PDF ${reading.n}/${reading.of}…`}{reading.warn ? <button type="button" className="rw-x" style={{ marginLeft: 8 }} onClick={() => setReading(null)} aria-label="ปิด">×</button> : null}</div> : null}
         <div className="rw-tools">
@@ -1155,7 +1157,7 @@ function PicksStep({ project, picks, setPicks, bom, lib, libState, catOf, onRelo
   const autoRef = useRef("");
   useEffect(() => { if (!order || libState.s !== "ok" || picks.length) return; const k = order.file + "|" + libState.key; if (autoRef.current === k) return; autoRef.current = k; applyOrder(); }, [order, libState.s, libState.key]);   // eslint-disable-line react-hooks/exhaustive-deps
   async function addFiles(list) {
-    const files = [...list].filter((f) => /\.pdf$/i.test(f.name)); if (!files.length || !project) return;
+    const files = [...list].filter((f) => /\.(pdf|csv)$/i.test(f.name)); if (!files.length || !project) return;
     setReading({ n: 0, of: files.length });
     try {
       const all = await readPdfFiles(files, (n, of) => setReading({ n, of }));
@@ -1213,7 +1215,7 @@ function PicksStep({ project, picks, setPicks, bom, lib, libState, catOf, onRelo
         onDrop={(e) => { e.preventDefault(); setDrag(false); addFiles(e.dataTransfer.files); }}>
         <div className="rw-drop-ic"><Icon name="plus" size={20} /></div>
         <div><b>ลาก PDF แบบซับ / พาร์ท มาวาง หรือกดเพื่อเลือก</b><span>ระบบอ่านแล้วลงคลังของโปรเจคให้ทันที พร้อมเลือกเบอร์นั้นให้ · หลายไฟล์พร้อมกันได้ · ไฟล์ชื่อซ้ำ = แทนที่ของเดิม</span></div>
-        <input ref={fileRef} type="file" accept="application/pdf,.pdf" multiple hidden data-testid="pick-pdf-input" onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
+        <input ref={fileRef} type="file" accept="application/pdf,.pdf,.csv,text/csv" multiple hidden data-testid="pick-pdf-input" onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
       </div>
       {reading ? <div className={`rw-msg ${reading.err ? "bad" : reading.ok ? (reading.warn ? "warn" : "ok") : "info"}`}>
         {reading.err || (reading.ok ? <>✓ {reading.ok}{reading.warn ? <> · {reading.warn}</> : null}</> : reading.msg ? reading.msg : `กำลังอ่าน PDF ${reading.n}/${reading.of}…`)}

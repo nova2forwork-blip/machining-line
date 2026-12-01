@@ -78,7 +78,7 @@ export default function ProjectLib({ projectId, projectCode, api, user, onBack, 
   const has = (...xs) => !Q || xs.some((x) => String(x || "").toUpperCase().includes(Q));
 
   async function addFiles(list) {
-    const files = [...list].filter((f) => /\.pdf$/i.test(f.name)); if (!files.length) return;
+    const files = [...list].filter((f) => /\.(pdf|csv)$/i.test(f.name)); if (!files.length) return;   // ★ 2026-12-01 BOM ซับจาก CSV
     setReading({ n: 0, of: files.length });
     try {
       const all = await readPdfFiles(files, (n, of) => setReading({ n, of }));
@@ -147,7 +147,7 @@ export default function ProjectLib({ projectId, projectCode, api, user, onBack, 
           onDrop={(e) => { e.preventDefault(); setDrag(false); addFiles(e.dataTransfer.files); }}>
           <div className="rw-drop-ic"><Icon name="plus" size={20} /></div>
           <div><b>ลาก PDF แบบซับ / แบบพาร์ท มาวาง หรือกดเพื่อเลือก</b><span>หลายไฟล์พร้อมกันได้ · ระบบอ่าน BILL OF MATERIALS + หัวกระดาษ · ไฟล์เบอร์เดิม = อัปเดตค่าเดิม</span></div>
-          <input ref={fileRef} type="file" accept="application/pdf,.pdf" multiple hidden data-testid="lib-pdf-input" onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
+          <input ref={fileRef} type="file" accept="application/pdf,.pdf,.csv,text/csv" multiple hidden data-testid="lib-pdf-input" onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
         </div>
         {pdfWarn.length ? <details className="rw-msg warn rw-pdfwarn" open={pdfWarn.length <= 8}><summary><b>{`⚠ ตรวจแบบที่อัพ: ${nf(pdfWarn.length)} ไฟล์ควรดูก่อนบันทึก`}</b> <span className="small">{`(จาก ${nf(pdfs.length)} ไฟล์ · ค่าที่ไม่มี / ไม่ตรง ต้องกรอกเองหลังบันทึก)`}</span></summary>
           <ul>{pdfWarn.map(({ d, ws }) => <li key={d.file}><b className="rw-mono">{d.code || d.file}</b> <span className="rw-muted small">{d.file}</span>{ws.map((w, j) => <div key={j} className={w.lvl === "bad" ? "rl-cxq" : ""}>{w.lvl === "bad" ? "✗" : "⚠"} {w.msg}</div>)}</li>)}</ul></details> : null}

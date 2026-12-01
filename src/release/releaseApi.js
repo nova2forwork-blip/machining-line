@@ -556,6 +556,8 @@ export async function saveLibrary({ projectId, projectCode, bom, newCodes, catOv
   const upErrs = [];
   // ไฟล์เดียวกันที่แตกเป็นหลายเบอร์ (famOf) อัพครั้งเดียว
   const folder = await pdfFolderOf(projectId, projectCode);
+  // ★ 2026-12-01 BOM จาก CSV ไม่มีแบบให้เปิดดู → ไม่เก็บลงที่เก็บไฟล์ / ไม่ลงรายการไฟล์แบบ
+  pdfs = (pdfs || []).filter((x) => !/\.csv$/i.test(String((x && x.file) || "")));
   const upOnce = new Map(); for (const d of (pdfs || []).filter((x) => x._file)) { const k = libPdfPath(folder, d); if (!upOnce.has(k)) upOnce.set(k, []); upOnce.get(k).push(d); }
   await pool([...upOnce.values()], 4, async (ds) => { const path = await uploadLibPdf(folder, ds[0]); for (const d of ds) d.path = path; }, (n, m) => onProgress(`เก็บไฟล์ PDF ${n}/${m}`)).then((errs) => errs.forEach((x) => upErrs.push(x)));
   const at = new Date().toISOString();   // ★ 2026-11-30 เวลาเก็บ (เปิดแบบตามเวลาของใบ / ล็อต)
@@ -571,7 +573,7 @@ export async function saveLibrary({ projectId, projectCode, bom, newCodes, catOv
 // ★ 2026-11-12 ผู้ใช้: "ดูแบบ ถ้ามีการอัพใหม่หรือ Modify จะเปิดตัวใหม่ไหม" → ตอนบันทึก Modify / เพิ่มรายการ เก็บไฟล์ PDF ที่วางไว้ลงคลังโปรเจคด้วย
 //   (ไม่แตะ BOM / part_master — แค่อัพไฟล์ทับของเดิมเบอร์เดียวกัน + อัปเดตรายการไฟล์ในแถว LIB)
 export async function storeLibPdfs({ projectId, projectCode, pdfs, ro = "" }, onProgress = () => {}) {
-  const ds = (pdfs || []).filter((d) => d && d._file && d.code && ["part", "sub", "panel"].includes(d.kind));
+  const ds = (pdfs || []).filter((d) => d && d._file && d.code && ["part", "sub", "panel"].includes(d.kind) && !/\.csv$/i.test(String(d.file || "")));   // CSV ไม่ใช่แบบ
   if (!ds.length || !projectId) return { n: 0 };
   const folder = await pdfFolderOf(projectId, projectCode);
   const upOnce = new Map(); for (const d of ds) { const k = libPdfPath(folder, d); if (!upOnce.has(k)) upOnce.set(k, []); upOnce.get(k).push(d); }

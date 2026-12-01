@@ -234,3 +234,14 @@ def test_inch_to_mm_not_inch(js, tid, raw):
 def test_suspect_len(js, tid, v, exp):
     """ความยาวจำนวนเต็ม 1–40 มม. = น่าจะอ่านฟุตผิด ให้คนตรวจ"""
     assert js("suspectLen", v) is exp, tid
+
+
+@R
+@pytest.mark.parametrize("unit,odd", [
+    ("FT01-01-01", False), ("FT06-015KP", False), ("MUA-601", False), ("PUA-101", False), ("AMU-201", False), ("CW-VMU-001", False), ("UA0901", False),   # ★ 2026-12-01 แผงจริง 9 โปรเจค
+    ("UAO123", True), ("UA123", True), ("FT01-O1-01", True), ("PANEL", True),
+])
+def test_unit_odd_format_real_codes(js, unit, odd):
+    """TC-UNIT-060 เตือน "รูปแบบแปลก" เฉพาะที่น่าจะพิมพ์ผิด — รหัสแผงจริงของ AU / US ไม่เตือน"""
+    r = js("unitIssues", [{"unit": unit, "addr": "25-E-301"}], None)
+    assert (r["warn"] == ["Unit รูปแบบแปลก 1 แถว"]) is odd, (unit, r["warn"])
