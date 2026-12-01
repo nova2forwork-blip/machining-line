@@ -203,6 +203,19 @@ export function BomView({ plan, need, ed }) {
 
   // ★ 2026-11-10 ดาวน์โหลด BOM เป็น Excel — ขอบเขต = แบบแผงที่เลือก (หรือทุกแบบ) · ทุกแถว (ไม่ตามคำค้นหา / ไม่ตัดตามหน้า)
   const [xlsBusy, setXlsBusy] = useState(false);
+  // ★ 2026-12-01 ผู้ใช้: "planning จะให้ทำงานผ่านแอปเลย … จะ export excel แทน" → ไฟล์หน้าตาเหมือนไฟล์ planning เดิม (ทั้งใบ · ทุกแบบแผง)
+  async function exportPlanning() {
+    setXlsBusy(true);
+    try {
+      const { downloadPlanningWorkbook } = await import("./planningExport.js");
+      const types = [...model.types.values()].map((T) => ({ unit: T.unit, desc: T.desc, n: T.n, rows: T.rows }));
+      const { getLang } = await import("../i18n-dom.js");
+      let projectName = "";
+      try { const { listRows } = await import("../supabase.js"); const ps = await listRows("projects", { filters: { id: plan.projectId } }); projectName = (ps && ps[0] && ps[0].name) || ""; } catch { /* ไม่มีชื่อโปรเจคก็ออกไฟล์ได้ */ }
+      await downloadPlanningWorkbook({ plan, need, types, projectName, lang: getLang() === "en" ? "en" : "th" });
+    } catch (e) { alert("สร้างไฟล์ Excel ไม่สำเร็จ: " + (e?.message || e)); }
+    setXlsBusy(false);
+  }
   async function exportXlsx() {
     setXlsBusy(true);
     try {
@@ -386,6 +399,7 @@ export function BomView({ plan, need, ed }) {
               {v === "tree" ? <><button type="button" className="btn btn-ghost btn-sm" onClick={() => setClosed(new Set(cur.rows.filter((r) => r.kind === "sub").map((r) => `${cur.unit}|${[...r.path, r.code].join(">")}`)))}>พับทั้งหมด</button><button type="button" className="btn btn-ghost btn-sm" onClick={() => setClosed(new Set())}>ขยายทั้งหมด</button></> : null}
               <span className="rw-muted small">{v === "tree" ? `${nf(shown)} / ${nf(count)} บรรทัด` : `แสดง ${nf(shown)} จาก ${nf(count)}`}</span>
               {v === "table" ? <button type="button" className={`btn btn-sm ${wasteOn ? "btn-accent" : "btn-ghost"}`} aria-pressed={wasteOn} onClick={() => setWasteOn(!wasteOn)} title="แสดง / ซ่อนคอลัมน์ WAST · ความยาวเศษ · เส้นเต็ม ↔ เศษ">{wasteOn ? "▾" : "▸"} การคำนวณเศษ</button> : null}
+              <button type="button" className="btn btn-ghost btn-sm" onClick={exportPlanning} disabled={xlsBusy} data-testid="planning-xls" title="ไฟล์ Excel แบบไฟล์ planning เดิม (Release P-xxx.xlsx): Unit · ชีต Release (Panel / Code / L / Material / Sum / A-D / USE) · Cutting · Material Ext. · Bending · Material Bending · Steel · SUB A'ssy · Assembly · Glass · Fixing — ทั้งใบ">{xlsBusy ? "กำลังสร้าง…" : "⤓ Excel แบบไฟล์ planning"}</button>
               <button type="button" className="btn btn-ghost btn-sm bm-xls" onClick={exportXlsx} disabled={xlsBusy} title={`ดาวน์โหลด BOM ${ALL ? "ทุกแบบแผง" : cur?.unit || ""} เป็น Excel — ชีต: ตารางเต็ม · รวมเบอร์ · โครงสร้าง (ทุกแถว ไม่ตามคำค้นหา)`}>{xlsBusy ? "กำลังสร้าง…" : "⬇ Excel"}</button>
             </div>
                         {body}

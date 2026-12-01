@@ -12,13 +12,19 @@ fs.copyFileSync(path.join(src, "releaseCore.js"), path.join(tmp, "releaseCore.mj
 fs.writeFileSync(path.join(tmp, "orderSheet.mjs"), fs.readFileSync(path.join(src, "orderSheet.js"), "utf8").replace(/"\.\/releaseCore\.js"/g, '"./releaseCore.mjs"'));
 
 fs.writeFileSync(path.join(tmp, "lotSheetExport.mjs"), fs.readFileSync(path.join(src, "lotSheetExport.js"), "utf8").replace(/"\.\/releaseCore\.js"/g, '"./releaseCore.mjs"'));   // ใบปล่อยของล็อต (m: "lot")
+fs.writeFileSync(path.join(tmp, "planningExport.mjs"), fs.readFileSync(path.join(src, "planningExport.js"), "utf8").replace(/"\.\/releaseCore\.js"/g, '"./releaseCore.mjs"').replace(/"\.\/lotSheetExport\.js"/g, '"./lotSheetExport.mjs"'));   // ★ 2026-12-01 Excel แบบไฟล์ planning (m: "plan")
 fs.copyFileSync(path.join(src, "..", "containerPlan.js"), path.join(tmp, "containerPlan.mjs"));   // แผนลงตู้ (m: "cp")
 fs.copyFileSync(path.join(src, "..", "packExport.js"), path.join(tmp, "packExport.mjs"));         // ส่งออกแผนแพ็ก (m: "px")
 fs.copyFileSync(path.join(src, "..", "packingForms.js"), path.join(tmp, "packingForms.mjs"));     // ใบแพ็ก → ตารางแพ็กกิ้ง (m: "pf")
 
 const mods = { core: await import(pathToFileURL(path.join(tmp, "releaseCore.mjs")).href), order: await import(pathToFileURL(path.join(tmp, "orderSheet.mjs")).href),
   cp: await import(pathToFileURL(path.join(tmp, "containerPlan.mjs")).href), px: await import(pathToFileURL(path.join(tmp, "packExport.mjs")).href),
-  pf: await import(pathToFileURL(path.join(tmp, "packingForms.mjs")).href), lot: await import(pathToFileURL(path.join(tmp, "lotSheetExport.mjs")).href) };
+  pf: await import(pathToFileURL(path.join(tmp, "packingForms.mjs")).href), lot: await import(pathToFileURL(path.join(tmp, "lotSheetExport.mjs")).href),
+  plan: await import(pathToFileURL(path.join(tmp, "planningExport.mjs")).href) };
+// ไฟล์ Excel แบบ planning: สร้างด้วย ExcelJS จริง แล้วคืน ชื่อชีต + ค่าในชีต (ทดสอบหน้าตาไฟล์ได้โดยไม่ต้องเปิด Excel)
+{ const req = (await import("module")).createRequire(path.join(here, "..", "package.json"));   // โหลด exceljs เฉพาะตอนเรียก (โหลดทุกครั้ง = เทสช้าลง 7 เท่า)
+  mods.plan = { ...mods.plan, workbookSheets: (args) => buildSheets(mods.plan.buildPlanningWorkbook(req("exceljs"), args)) }; }
+function buildSheets(wb) { return wb.worksheets.map((ws) => { const rows = []; ws.eachRow({ includeEmpty: false }, (r) => { rows.push(r.values.slice(1).map((v) => (v && typeof v === "object" ? (v.richText ? v.richText.map((t) => t.text).join("") : v.result ?? String(v)) : v ?? null))); }); return { name: ws.name, rows }; }); }
 const steps = JSON.parse(fs.readFileSync(process.argv[2], "utf8")).steps || [];
 const out = [];
 const dec = (v) => {

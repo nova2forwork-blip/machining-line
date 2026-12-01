@@ -201,6 +201,7 @@ const TPLS = [
   ["มีรายการวัตถุดิบ (TAKE OFF) {1} รายการ — ไม่นับเป็นของในใบนี้", "{1} material (TAKE OFF) line(s) — not counted as items of this Release"],
   ["วัตถุดิบ (take-off)", "Material (take-off)"],
   ["วัตถุดิบ", "Material"],
+  ["⤓ Excel แบบไฟล์ planning", "⤓ Excel (planning file layout)"],
   ["INV {1} เป็นแม่พิมพ์ {2} แต่เบอร์เป็น {3} — ตรวจรหัสวัตถุดิบในแบบ", "INV {1} is die {2} but the part is {3} — check the material code on the drawing"],
   ["แผง {1} แบบยังไม่มี BOM (ไม่มีแบบแผง / อ่านแบบไม่ได้) — ล็อตนี้จะได้แค่ QR แผง ไม่มีซับ / พาร์ทให้ผลิต: {2} · อัพแบบแผงที่หน้า Release นี้ (เพิ่มรายการ) หรือแก้ BOM แผง", "{1} panel type(s) have no BOM (no panel drawing / drawing could not be read) — this lot will only get panel QR codes, with no subs / parts to make: {2} · upload the panel drawings on this Release (Add items) or edit the panel BOM"],
   ["ซับ {1} เบอร์ยังไม่มี BOM (ไม่รู้ว่ามีพาร์ทอะไรข้างใน) — พาร์ทลูกจะไม่ถูกนับและไม่ถูกปล่อย: {2} · อัพแบบซับที่ \"ซับ / พาร์ท ของโปรเจค\" แล้วกด \"อัปเดต BOM จากคลัง\"", "{1} sub(s) have no BOM (their parts are unknown) — their parts will not be counted or released: {2} · upload the sub drawings at \"Project subs / parts\", then click \"Update BOM from library\""],
