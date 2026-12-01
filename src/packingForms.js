@@ -30,7 +30,7 @@ function fieldOf(h) {
   if (/^WIDTH\b.*MM\)?$/.test(t) || /^WIDTH$/.test(t)) return "w";
   if (/^HEIGHT\b.*MM\)?$/.test(t) || /^HEIGHT$/.test(t)) return "h";
   if (/^(UNIT|UOM)$/.test(t)) return "unit";
-  if (/^(QUANTITY|QTY|QUANTITY UNIT|Q'TY)$/.test(t)) return "qty";
+  if (/^(QUANTITY|QTY|QUANTITY UNIT|Q'TY|TOTAL (QUANTITY|QTY))$/.test(t)) return "qty";   // ★ 2026-12-01 "Total Quantity" (ใบ Anchor A10035) — เดิมไม่รู้จัก = จำนวน 1 ทุกแถว
   if (/^TOTAL$/.test(t)) return "total";
   if (/^(WEIGHT.*|TOTAL KG)$/.test(t)) return "wt";
   return null;
@@ -64,9 +64,12 @@ export function parseBoxRows(rows, src = "") {
     for (let j = 0; j < hdr.length; j++) { const f = fieldOf(hdr[j]); if (f && col[f] == null) col[f] = j; }
     if (col.qty == null && col.total != null) col.qty = col.total;
     if (col.pos != null || col.addr != null) box.kind = "panel";
+    // ★ 2026-12-01 ใบจริง A10035 (Pack Ship Anchor): ด้านขวาของชีตมีตารางสรุป (PART No. │ DESCRIPTION │ … │ TOTAL) วางข้างกัน
+    //   เดิมเจอคำ TOTAL ของตารางข้าง ๆ = จบตาราง → ได้รายการไม่ครบ / ว่าง · ดูเฉพาะคอลัมน์ของตารางหลัก (ถึงหัวคอลัมน์สุดท้าย)
+    let lastCol = 0; for (let j = 0; j < hdr.length; j++) if (txt(hdr[j])) lastCol = j;
     for (let i = hi + 1; i < seg.length; i++) {
       const r = seg[i] || [];
-      if (r.some((c) => /^TOTAL$/.test(up(c)))) break;   // แถวรวมท้ายตาราง
+      if (r.slice(0, lastCol + 1).some((c) => /^TOTAL$/.test(up(c)))) break;   // แถวรวมท้ายตาราง
       const item = txt(r[col.item ?? 1]); if (!item) continue;
       if (col.no != null && !/^\d+(\.0+)?$/.test(txt(r[col.no]))) continue;
       const it = blankItem();
@@ -82,11 +85,17 @@ export function parseBoxRows(rows, src = "") {
 }
 // sheets = [{ name, rows }] → { boxes, warn, sheets: [{ name, n }] } · เลขกล่องซ้ำข้ามชีต = เก็บตัวแรก (เตือน) · ชีตชื่อ OLD ข้าม
 //   ชื่อชีตมี "Ship#BB06" = ชิปของทุกกล่องในชีตนั้น
+// ★ 2026-12-01 ชีตสรุป (Sum / SUM (2) / SUM SW L2-13 / Estimate Weight) = รวมจากชีตอื่น ไม่ใช่กล่องจริง — ใบ Anchor เขียนเลขต่างจากชีตจริง
+//   (BP-2-A1 แทน BP-L2-A1) → เดิมได้กล่องเกินมา 25 ใบ · ข้ามเมื่อชีตอื่นในไฟล์มีกล่องแล้ว (ไฟล์ที่มีแต่ชีตสรุป = ยังอ่าน)
+const SUMMARY_SHEET = /^\s*(SUM|SUMMARY|TOTAL|ESTIMATE)\b/i;
 export function parseBoxSheets(sheets) {
+  const list = sheets || [];
+  const hasReal = list.some((sh) => !SUMMARY_SHEET.test(String(sh.name || "")) && !/\bOLD\b/i.test(String(sh.name || "")) && parseBoxRows(sh.rows || []).length);
   const boxes = []; const warn = []; const info = []; const seen = new Map();
-  for (const sh of sheets || []) {
+  for (const sh of list) {
     const name = String(sh.name || "");
     if (/\bOLD\b/i.test(name)) { info.push({ name, n: 0, skipped: "OLD" }); continue; }
+    if (hasReal && SUMMARY_SHEET.test(name)) { info.push({ name, n: 0, skipped: "SUM" }); continue; }
     const m = /SHIP\s*#\s*([A-Z0-9-]+)/i.exec(name); const ship = m ? "#" + up(m[1]).replace(/^#/, "") : "";
     let n = 0;
     for (const b of parseBoxRows(sh.rows || [], name)) {

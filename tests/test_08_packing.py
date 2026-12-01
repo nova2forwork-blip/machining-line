@@ -22,6 +22,26 @@ def pf(js, fn, *args):
 
 
 # ───────────────────────── อ่านใบแพ็กจาก Excel ─────────────────────────
+# ★ 2026-12-01 ใบจริง A10035 "Pack Ship Anchor L2-26.xlsx": ตารางสรุปวางด้านขวาของชีต (มีคำ TOTAL) + ชีต Sum เลขกล่องคนละแบบ
+ANCHOR_SIDE = [
+    ["BOX NO.", "", "", "", "", "BP-L3-A1"],
+    ["LOCATION:", "", "", "", "", "TG05-105A,TG05-106A"],
+    ["LEVEL", "", "", "", "", 3],
+    ["PROJECT NO.", "", "ANCHOR&WASHER", "", "", "Sample Plaza"],
+    ["No.", "Part  Name", "Description", "Length (Inc)", "Length (mm)", "TG05-105A", "TG05-106A", "", "Total Quantity"],
+    [1, "SAAN04-001", "SUB-ASSEMBLY ANCHOR BASE PLATE", 8, 203.2, 36, 53, "", 89, "", "TG500-A101A ANCHOR PART", "", "TOTAL"],
+    [2, "SAAN04-002", "SUB-ASSEMBLY ANCHOR BASE PLATE", 12, 304.8, 2, "", "", 2, "", "PART No.", "DESCRIPTION", "TOTAL"],
+    [3, "AN05-002", "SERRATED WASHER", 1.75, 44.45, 88, 114, "", 202, "", "SAAN04-001", "SUB-ASSEMBLY", 36],
+    ["", "", "", "", "", "", "", "", "", "", "AN05-002", "SERRATED WASHER", 88],
+    ["", "", "TOTAL", "", "", "", "", "", 293],
+]
+ANCHOR_SUM = [
+    ["BOX NO.", "", "", "", "", "BP-3-A1"],
+    ["LEVEL", "", "", "", "", 3],
+    ["No.", "Part Name", "Description", "Length (mm)", "Total Quantity"],
+    [1, "SAAN04-001", "SUB-ASSEMBLY ANCHOR BASE PLATE", 203.2, 89],
+    ["", "", "TOTAL", "", 89],
+]
 ANCHOR = [
     ["BOX NO.", "", "", "", "", "BB-L01-A1"],
     ["LOCATION:", "", "", "", "", "TG05-101B, TG05-102B"],
@@ -623,3 +643,27 @@ def test_db_save_without_load_time_still_works(db, actors, project, need_pk):
     bid = one(db, "select id from packing_box where project_id=%s", (project,))
     assert save(db, tok, project, [dbox(id=str(bid), items=[it("PYT-A1", 6)])])["ok"] is True
     assert save(db, tok, project, [dbox(id=str(bid), at="", items=[it("PYT-A1", 7)])])["ok"] is True
+
+
+
+@R
+def test_side_summary_table_does_not_end_items(js):
+    """TC-PACK-130 ตารางสรุปด้านขวาของชีต (มีคำ TOTAL) ไม่ทำให้รายการจบก่อน — ใบ Anchor จริงเคยได้ 0 รายการ"""
+    out = pf(js, "parseBoxRows", ANCHOR_SIDE, "L3")
+    assert [(i["item"], i["qty"]) for i in out[0]["items"]] == [("SAAN04-001", 89), ("SAAN04-002", 2), ("AN05-002", 202)]
+
+
+@R
+def test_summary_sheet_skipped_when_real_sheets_exist(js):
+    """TC-PACK-131 ชีต Sum / Estimate Weight = สรุป ไม่ใช่กล่อง → ข้ามเมื่อชีตอื่นมีกล่องแล้ว (เดิมได้ BP-3-A1 เกินมา)"""
+    out = pf(js, "parseBoxSheets", [{"name": "L3", "rows": ANCHOR_SIDE}, {"name": "Sum", "rows": ANCHOR_SUM}, {"name": "Estimate Weight", "rows": ANCHOR_SUM}])
+    assert [b["box_no"] for b in out["boxes"]] == ["BP-L3-A1"]
+    assert [(s["name"], s.get("skipped")) for s in out["sheets"]] == [("L3", None), ("Sum", "SUM"), ("Estimate Weight", "SUM")]
+    assert out["warn"] == []
+
+
+@B
+def test_summary_only_file_still_read(js):
+    """TC-PACK-132 ไฟล์ที่มีแต่ชีต SUM (ไม่มีชีตกล่องอื่น) = ยังอ่านกล่องจากชีตนั้น"""
+    out = pf(js, "parseBoxSheets", [{"name": "SUM", "rows": ANCHOR_SUM}])
+    assert [b["box_no"] for b in out["boxes"]] == ["BP-3-A1"]
