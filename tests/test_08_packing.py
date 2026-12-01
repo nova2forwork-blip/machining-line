@@ -720,3 +720,21 @@ def test_box_alias_same(js, a, b):
 def test_box_alias_different(js, a, b):
     """TC-PACK-137 บั้งคนละใบต้องไม่ถูกจับเป็นใบเดียวกัน"""
     assert pf(js, "boxAlias", a) != pf(js, "boxAlias", b)
+
+
+@P
+def test_bunk_status_rows(js):
+    """TC-PACK-138 รายงานสถานะบั้ง (แบบที่ส่ง ENCLOS): บั้งแผงเท่านั้น · วันที่แพ็กเสร็จ (เวลาไทย) · วันที่ชิปเฉพาะชิปที่ถึงวันแล้ว · แถว TOTAL นับแต่ละช่อง"""
+    boxes = [
+        {"box_no": "BB-L01-C02", "kind": "panel", "ship": "#BB04", "packed_at": "2026-11-27T18:30:00+00:00"},   # = 28/11 เวลาไทย
+        {"box_no": "BB-L01-C01", "kind": "panel", "ship": "#BB09", "packed_at": None},
+        {"box_no": "BB-L02-LOB-C01", "kind": "panel", "ship": "", "packed_at": None},
+        {"box_no": "BB-L01-A1", "kind": "loose", "ship": "#BB04", "packed_at": None},                           # กล่อง Ship Loose ไม่อยู่ในรายงานบั้ง
+    ]
+    out = pf(js, "bunkStatusRows", boxes, {"#BB04": "2026-11-28", "#BB09": "2026-12-20"}, "2026-12-01")
+    assert out[0] == {"Project": "TOTAL", "Level": "", "Type": "", "Number": "", "Bunk No.": 3, "ARTCLAD Warehouse": 1, "WANGNOI Warehouse": 0, "Shipping Date": 1, "Remark": ""}
+    assert [(r["Bunk No."], r["Project"], r["Level"], r["Type"], r["Number"], r["ARTCLAD Warehouse"], r["Shipping Date"], r["Remark"]) for r in out[1:]] == [
+        ("BB-L01-C01", "BB", "L01", "C", "01", "", "", "#BB09"),        # ชิปยังไม่ถึงวัน = ยังไม่ส่ง
+        ("BB-L01-C02", "BB", "L01", "C", "02", "2026-11-28", "2026-11-28", "#BB04"),
+        ("BB-L02-LOB-C01", "BB", "L02", "LOB C", "01", "", "", ""),
+    ]

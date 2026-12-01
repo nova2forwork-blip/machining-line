@@ -110,6 +110,24 @@ export function oldestFirst(files) {
     .sort((a, b) => a.k.rev - b.k.rev || a.k.date - b.k.date || a.k.mtime - b.k.mtime || a.i - b.i).map((x) => x.f);
 }
 
+// ★ 2026-12-01 รายงานสถานะบั้ง (แบบที่ส่ง ENCLOS ทุกสัปดาห์ "BUNK STORAGE LOCATION STATUS" — เดิมทำมือ)
+//   1 แถว = 1 บั้งแผง: Project │ Level │ Type │ Number │ Bunk No. │ ARTCLAD Warehouse (วันที่แพ็กเสร็จ จากสแกน QR) │ WANGNOI Warehouse (ยังไม่มีข้อมูลในแอป = ว่าง)
+//   │ Shipping Date (วันที่ของชิป เมื่อถึงวันแล้ว) │ Remark (เลขชิป) · แถวแรก TOTAL = จำนวนบั้ง / ที่มีวันที่ในแต่ละช่อง
+//   boxes = packing_list (kind · box_no · ship · packed_at) · dates = { "#BB04": "2026-11-28" } · today = "YYYY-MM-DD"
+const bkkYmd = (t) => { if (!t) return ""; const d = new Date(t); return isNaN(d) ? "" : new Date(d.getTime() + 7 * 3600e3).toISOString().slice(0, 10); };
+export function bunkStatusRows(boxes, dates, today) {
+  const rows = (boxes || []).filter((b) => b && b.kind === "panel").map((b) => {
+    const no = cleanBoxNo(b.box_no); const seg = no.split("-");
+    const lv = seg.find((g, i) => i > 0 && /^L\d/.test(g)) || ""; const last = seg.length > 1 ? seg[seg.length - 1] : "";
+    const m = /^([A-Z]*)(\d.*)$/.exec(last) || ["", last, ""];
+    const ship = b.ship || ""; const sd = (dates || {})[ship] || "";
+    return { Project: seg.length > 1 ? seg[0] : "", Level: lv, Type: (seg.includes("LOB") ? "LOB " : "") + m[1], Number: m[2], "Bunk No.": no,
+      "ARTCLAD Warehouse": bkkYmd(b.packed_at), "WANGNOI Warehouse": "", "Shipping Date": sd && today && sd <= today ? sd : "", Remark: ship };
+  }).sort((a, b) => a["Bunk No."].localeCompare(b["Bunk No."], "en", { numeric: true }));
+  const cnt = (k) => rows.filter((r) => r[k]).length;
+  return [{ Project: "TOTAL", Level: "", Type: "", Number: "", "Bunk No.": rows.length, "ARTCLAD Warehouse": cnt("ARTCLAD Warehouse"), "WANGNOI Warehouse": cnt("WANGNOI Warehouse"), "Shipping Date": cnt("Shipping Date"), Remark: "" }, ...rows];
+}
+
 // sheets = [{ name, rows }] → { boxes, warn, sheets: [{ name, n }] } · เลขกล่องซ้ำข้ามชีต = เก็บตัวแรก (เตือน) · ชีตชื่อ OLD ข้าม
 //   ชื่อชีตมี "Ship#BB06" = ชิปของทุกกล่องในชีตนั้น
 // ★ 2026-12-01 ชีตสรุป (Sum / SUM (2) / SUM SW L2-13 / Estimate Weight) = รวมจากชีตอื่น ไม่ใช่กล่องจริง — ใบ Anchor เขียนเลขต่างจากชีตจริง

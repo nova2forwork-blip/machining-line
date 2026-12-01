@@ -5146,6 +5146,19 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
   // ★ สร้างบั้ง + QR ให้หน้าเครื่องสแกนแพ็ก จากบั้งแผงในตารางนี้ (แทนหน้า "นำเข้าฟอร์มบั้ง" เดิม) — แผงทุกเบอร์ต้องปล่อยงานในโปรเจคแล้ว
   const [qrRo, setQrRo] = useState("");
   const qrList = useMemo(() => boxes.filter((b) => b.kind === "panel" && !b.has_bunk && b.id && b.items.length), [boxes]);
+  // ★ 2026-12-01 รายงานสถานะบั้ง (เดิมทำมือส่ง ENCLOS ทุกสัปดาห์) — อ่านจากที่บันทึกแล้ว (ไม่รวมที่ยังไม่บันทึก)
+  async function exportBunkStatus() {
+    if (!projectId || !lib) return;
+    setBusy(true); setErr("");
+    try {
+      const r = await packingList(projectId); const pj = projects.find((x) => x.id === projectId);
+      const rows = lib.pf.bunkStatusRows(r.boxes || [], r.dates || {}, todayStr());
+      if (rows.length < 2) { setErr("ยังไม่มีบั้งแผงที่บันทึกในโปรเจคนี้"); return; }
+      const { downloadSheets } = await import("./excelExport.js");
+      await downloadSheets(`Bunk Status ${pj?.code || ""} ${todayStr()}.xlsx`, [{ name: "Report", rows }]);
+    } catch (e) { setErr("สร้างรายงานไม่สำเร็จ: " + (e?.message || e)); }
+    finally { setBusy(false); }
+  }
   async function makeStationBunks() {
     if (busy || !lib || !projectId) return;
     if (dirty) { setErr("บันทึกตารางก่อน แล้วค่อยสร้าง QR หน้าเครื่อง"); return; }
@@ -5286,6 +5299,7 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
             <span>แสดง <b>{nc(shown.length)}</b> จาก {nc(boxes.length)} กล่อง · {nc(shown.reduce((s, b) => s + b.items.length, 0))} รายการ</span>
             {boxes.length ? <button type="button" className="rw-link" onClick={() => setOpen(open.size ? new Set() : new Set(shown.slice(0, 60).map((b) => b._k)))}>{open.size ? "ย่อทั้งหมด" : "กางทั้งหมด"}</button> : null}
             <button type="button" className="rw-link" onClick={() => setShowMods((v) => !v)} data-testid="pt-mods-btn">ประวัติ Modify ({nc(mods.length)})</button>
+            {projectId ? <button type="button" className="rw-link" onClick={exportBunkStatus} disabled={busy} data-testid="pt-bunk-report" title="Excel แบบรายงานที่ส่ง ENCLOS (BUNK STORAGE LOCATION STATUS): วันที่แพ็กเสร็จจากสแกน QR · ชิป · วันที่ชิป — ข้อมูลที่บันทึกแล้ว">⤓ รายงานสถานะบั้ง</button> : null}
             {qrList.length ? <span style={{ marginLeft: "auto", display: "flex", gap: 6, alignItems: "center" }} data-testid="pt-qr">
               <span title="บั้งแผงที่บันทึกแล้วแต่ยังไม่มีบั้ง + QR ให้หน้าเครื่องสแกนแพ็ก">บั้งแผงยังไม่มี QR หน้าเครื่อง <b>{nc(qrList.length)}</b></span>
               <input className="input" value={qrRo} onChange={(e) => setQrRo(e.target.value)} placeholder="Release Order เช่น P-100" disabled={busy} data-testid="pt-qr-ro" style={{ width: 170, height: 28, padding: "3px 8px", fontSize: 12.5 }} />

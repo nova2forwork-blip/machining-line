@@ -106,16 +106,19 @@ begin
   perform public._require(p_token, 'office');
   with pk as (   -- บั้งของหน้าเครื่อง
     select pm.id as pm_id, coalesce(nullif(btrim(pm.pkg_meta->>'bunk_no'), ''), pm.part_no) as no, pm.pkg_manifest, pm.pkg_meta,
-           (select coalesce(sum(greatest(al.qty, 1)), 0)::int from public.part_units pu join public.assembly_links al on al.parent_unit_id = pu.id where pu.part_master_id = pm.id) as packed
+           (select coalesce(sum(greatest(al.qty, 1)), 0)::int from public.part_units pu join public.assembly_links al on al.parent_unit_id = pu.id where pu.part_master_id = pm.id) as packed,
+           -- ★ 2026-12-01 วันที่บั้งแพ็กเสร็จ (หน้าเครื่องปิดบั้ง = บันทึก finished) — ใช้ในรายงานสถานะบั้ง (ช่อง ARTCLAD Warehouse)
+           (select min(mr.recorded_at) from public.part_units pu join public.machine_records mr on mr.part_unit_id = pu.id
+             where pu.part_master_id = pm.id and mr.status = 'finished') as packed_at
       from public.part_master pm where pm.project_id = p_project_id and pm.kind = 'package'
   ), bx as (
-    select b.id, b.box_no, b.kind, b.title, b.location, b.level, b.updated_at, pk.pm_id, pk.packed,
+    select b.id, b.box_no, b.kind, b.title, b.location, b.level, b.updated_at, pk.pm_id, pk.packed, pk.packed_at,
            case when pk.pm_id is not null then public._pk_items_of_manifest(pk.pkg_manifest) else b.items end as items
       from public.packing_box b
       left join pk on upper(regexp_replace(pk.no, '\s+', '', 'g')) = upper(regexp_replace(b.box_no, '\s+', '', 'g'))
      where b.project_id = p_project_id
     union all
-    select null, pk.no, 'panel', '', coalesce(pk.pkg_meta->>'elevation', ''), coalesce(pk.pkg_meta->>'level', ''), null, pk.pm_id, pk.packed,
+    select null, pk.no, 'panel', '', coalesce(pk.pkg_meta->>'elevation', ''), coalesce(pk.pkg_meta->>'level', ''), null, pk.pm_id, pk.packed, pk.packed_at,
            public._pk_items_of_manifest(pk.pkg_manifest)
       from pk
      where not exists (select 1 from public.packing_box b where b.project_id = p_project_id
@@ -123,7 +126,7 @@ begin
   )
   select coalesce(jsonb_agg(jsonb_build_object(
            'id', bx.id, 'at', bx.updated_at, 'box_no', bx.box_no, 'kind', bx.kind, 'title', bx.title, 'location', bx.location, 'level', bx.level, 'items', bx.items,
-           'has_bunk', bx.pm_id is not null, 'packed', coalesce(bx.packed, 0),
+           'has_bunk', bx.pm_id is not null, 'packed', coalesce(bx.packed, 0), 'packed_at', bx.packed_at,
            'ship', coalesce(c.shipment, ''), 'cntr', coalesce(c.container_no, '')) order by bx.box_no), '[]'::jsonb)
     into v_boxes
     from bx
