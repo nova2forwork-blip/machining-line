@@ -68,3 +68,27 @@ def test_qty_material_boxes_only_when_asked(js):
     assert html.count('data-ed="mat"') == 1                                   # SA1 = SUB ไม่ใช่วัสดุ
     assert 'data-ed="mat" data-sheet="CUTTING" data-row="MAT550-5001 A" data-col="4" data-orig="AL01500A"' in html
     assert html.count('data-ed="cell"') == 4                                  # สั่งตัดเพิ่ม + REMARK ของแถวหลัก 2 แถว
+
+
+# ───────────────────────── Excel ใช้ค่าที่แก้ ─────────────────────────
+from test_09_lot_sheet import PLAN, NEED, ROWS   # noqa: E402
+
+
+@R
+def test_excel_uses_preview_edits(js):
+    """TC-LSE-005 ปุ่ม Excel ในหน้าตัวอย่าง: ส่งใบที่รวมที่แก้แล้ว (mergeSheetEdit) → ชีต MACHINING มี REMARK ที่แก้ · ใบปะหน้ามี Approved by ที่แก้
+       (ทดสอบตัวสร้างไฟล์ตัวเดียวกับปุ่ม — downloadLotSheets = buildLotWorkbook + ดาวน์โหลด)"""
+    lt = {"no": "P-005", "date": "2026-11-03", "rows": ROWS}
+    args = {"need": NEED, "lot": lt, "userName": "ผู้ทดสอบ"}
+    m0 = js("buildLotModel", {"plan": PLAN, **args}, m="lot")
+    cut = next(s for s in m0["sheets"] if s["key"] == "CUTTING")
+    rm = next(i for i, c in enumerate(cut["cols"]) if c["en"] == "REMARK")
+    rid = cut["rows"][0]["id"]
+    draft = {"CUTTING": {rid: {str(rm): "ตัดเพิ่มหน้างาน"}}, "__cover": {"CUTTING": {"approved": "หัวหน้าแผนก"}}}
+    plan = {**PLAN, "sheetEdit": {"P-005": lot(js, "mergeSheetEdit", {}, draft)}}
+    sheets = js("workbookSheets", {"plan": plan, "covers": "full", **args}, m="lot")
+    flat = "\n".join(" | ".join(str(v) for v in r if v is not None) for s in sheets for r in s["rows"])
+    assert "ตัดเพิ่มหน้างาน" in flat
+    assert "หัวหน้าแผนก" in flat
+    plain = js("workbookSheets", {"plan": PLAN, "covers": "full", **args}, m="lot")
+    assert "ตัดเพิ่มหน้างาน" not in "\n".join(" | ".join(str(v) for v in r if v is not None) for s in plain for r in s["rows"])

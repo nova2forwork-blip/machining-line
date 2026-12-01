@@ -270,14 +270,24 @@ begin
       from public.materials m
      where (m.project_id = p_project_id or m.project_id is null) and m.weight_per_m2 > 0 and not public._mat_is_scrap(m.inv_code)
      group by 1
-  ), dev as (
-    select distinct on (upper(regexp_replace(e.k, '\s+', '', 'g'))) upper(regexp_replace(e.k, '\s+', '', 'g')) as k,
+  ), dev0 as (
+    -- แผ่นคลี่จากแถว LIB (plan->'dev' = [กว้าง, ยาว, INV แผ่น]) — ลำดับ 0
+    select upper(regexp_replace(e.k, '\s+', '', 'g')) as k,
            case when jsonb_typeof(e.v->0) = 'number' then (e.v->>0)::numeric end as bw,
            case when jsonb_typeof(e.v->1) = 'number' then (e.v->>1)::numeric end as bh,
-           upper(btrim(coalesce(e.v->>2, ''))) as binv
+           upper(btrim(coalesce(e.v->>2, ''))) as binv, 0 as pri, rp.updated_at
       from public.release_plans rp, jsonb_each(case when jsonb_typeof(rp.plan->'dev') = 'object' then rp.plan->'dev' else '{}'::jsonb end) e(k, v)
      where rp.project_id = p_project_id and rp.release_order = 'LIB' and jsonb_typeof(e.v) = 'array'
-     order by upper(regexp_replace(e.k, '\s+', '', 'g')), rp.updated_at desc nulls last
+    union all
+    -- ★ 2026-12-01 ทดสอบจริง: ใบที่สร้างก่อน 30/11 มีแผ่นคลี่ใน BOM ของใบ (plan->'bom'->'parts'->เบอร์ = { bw, bh, binv }) แต่ไม่มีในแถว LIB → น้ำหนักเป็น 0 — ลำดับ 1
+    select upper(regexp_replace(e.k, '\s+', '', 'g')),
+           case when jsonb_typeof(e.v->'bw') = 'number' then (e.v->>'bw')::numeric end,
+           case when jsonb_typeof(e.v->'bh') = 'number' then (e.v->>'bh')::numeric end,
+           upper(btrim(coalesce(e.v->>'binv', ''))), 1, rp.updated_at
+      from public.release_plans rp, jsonb_each(case when jsonb_typeof(rp.plan->'bom'->'parts') = 'object' then rp.plan->'bom'->'parts' else '{}'::jsonb end) e(k, v)
+     where rp.project_id = p_project_id and rp.release_order <> 'LIB' and coalesce(rp.status, 'active') <> 'cancelled' and jsonb_typeof(e.v) = 'object' and e.v ? 'bw'
+  ), dev as (
+    select distinct on (k) k, bw, bh, binv from dev0 where bw > 0 and bh > 0 order by k, pri, updated_at desc nulls last
   ), r as (
     select r.id as rid, pm.id as pm_id, pm.part_no, upper(btrim(coalesce(pm.material, ''))) as inv,
            coalesce(nullif(r.length_mm, 0), nullif(pm.default_length_mm, 0)) as len, coalesce(r.unit_weight, 0) as uw,
