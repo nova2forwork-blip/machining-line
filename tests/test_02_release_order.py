@@ -244,3 +244,15 @@ def test_order_take_off_only_sheet(js):
     assert js("orderKinds", o, m="order") == {"panel": 0, "sub": 0, "part": 0, "mat": 2, "mode": None}
     need = {"panels": [], "subs": [], "parts": [], "hw": [], "glass": [], "other": []}
     assert [x["status"] for x in js("compareOrder", o, need, m="order")] == ["mat", "mat"]
+
+
+@R
+def test_modify_sheet_sets_header(js):
+    """TC-RO-093 replay A10038 M-070..082: หัวคอลัมน์จำนวน "Sets" """
+    grid = MOD_HEAD + [
+        ["In Reference to the Production Release No.", None, None, None, "P-077"],
+        ["Item", "Part No.", None, "Description", None, "Sets", "Remarks"],
+        [1, "UA01-001", None, "DOOR PANEL", None, 17, "Rev.A"],
+    ]
+    o = js("fromGrid", grid, "A10038-M-070.xls", m="order")
+    assert [(x["code"], x["qty"], x.get("rev")) for x in o["items"]] == [("UA01-001", 17, "A")]

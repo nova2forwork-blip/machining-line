@@ -31,8 +31,8 @@ const dateOf = (v) => {
   if (m) { let y = +m[3]; if (y < 100) y += 2000; if (y > 2400) y -= 543; return `${y}-${String(+m[2]).padStart(2, "0")}-${String(+m[1]).padStart(2, "0")}`; }
   return "";
 };
-// ★ 2026-12-01 replay A10038: หัวคอลัมน์จำนวนเขียน "Qty/Sets" (ใบ Modify M-048 …) — เดิมรับแค่ "Qty" → ใบนั้นอ่านได้ 0 รายการ
-const QTY_HDR = /^(qty|quantity)\.?(\s*\/\s*(sets?|units?|pcs\.?))?$/;
+// ★ 2026-12-01 replay A10038: หัวคอลัมน์จำนวนเขียน "Qty/Sets" (ใบ Modify M-048 …) / "Sets" (M-070 … M-082) — เดิมรับแค่ "Qty" → ใบนั้นอ่านได้ 0 รายการ
+const QTY_HDR = /^(qty|quantity|sets?)\.?(\s*\/\s*(sets?|units?|pcs\.?))?$/;
 const isHdr = (cells) => { const t = cells.map((c) => S(c).toLowerCase()); return t.some((x) => x === "item") && t.some((x) => /^part\s*no\.?$/.test(x)) && t.some((x) => QTY_HDR.test(x)); };
 
 // ตารางเซลล์ (แถว × คอลัมน์ · จาก Excel หรือจัดจาก PDF) → ใบปะหน้า
