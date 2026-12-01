@@ -11,14 +11,15 @@
 const up = (s) => String(s == null ? "" : s).trim().toUpperCase();
 export const bunkKey = (s) => up(s).replace(/\s+/g, "");
 // เลขตู้: "cntr 13" / "CNTR-013" → "CNTR-013" (เลขอย่างน้อย 3 หลัก) · รูปแบบอื่น = ตัดช่องว่างหัวท้าย + ตัวพิมพ์ใหญ่
+// ★ 2026-12-01 ไฟล์ "Bunking & Container Plan" จริง (A10035) เขียน "CTNR. No.011" · "No.11" · "40' CTNR. NO.12" = ตู้เดียวกับ CNTR-011 / 011 / 012
 export function normContainer(s) {
   const t = up(s); if (!t) return "";
-  const m = /^CNTR\s*[-#]?\s*0*(\d+)$/.exec(t);
+  const m = /^(?:\d+'\s*(?:HC\s*)?)?(?:(?:CNTR|CTNR|CONTAINER|CON)\.?\s*(?:NO\.?)?|NO\.?)\s*[-#:]?\s*0*(\d+)$/.exec(t);
   return m ? `CNTR-${m[1].padStart(3, "0")}` : t.replace(/\s+/g, " ");
 }
 // shipment: "#BB04" / "bb04" / "Ship#BB05-1" / "SHIPMENT#06" (+ คำนำหน้าจากเลขบั้ง "BB") → "#BB04"
 export function normShipment(s, prefix = "") {
-  let t = up(s).replace(/^SHIP(MENT)?\s*/, "").replace(/^#\s*/, "").replace(/\s+/g, ""); if (!t) return "";
+  let t = up(s).replace(/^SHIP(MENT)?\s*/, "").replace(/^#\s*/, "").replace(/\s+/g, "").replace(/^([A-Z]+)-(?=\d)/, "$1"); if (!t) return "";   // "SHIPMENT BB-05" = #BB05
   const m = /^([A-Z]*)0*(\d+)(.*)$/.exec(t);
   if (!m) return `#${t}`;
   return `#${m[1] || up(prefix)}${m[2].padStart(2, "0")}${m[3]}`;
@@ -171,13 +172,14 @@ export function parseContainerSheets(sheets) {
     let hi = -1, cB = -1, cC = -1, cS = -1;
     for (let i = 0; i < Math.min(data.length, 40) && hi < 0; i++) {
       const r = data[i] || []; let b = -1, c = -1, s = -1;
-      for (let j = 0; j < r.length; j++) { const v = up(r[j]); if (b < 0 && /^BUNK\s*(#|NO\.?)$/.test(v)) b = j; if (c < 0 && /^(CNTR|CONTAINER)\s*(#|NO\.?)?$/.test(v)) c = j; if (s < 0 && /^SHIP(MENT)?\s*(#|NO\.?)?$/.test(v)) s = j; }
+      // ★ 2026-12-01 Bunking & Container Plan: หัวเขียน "CTNR" (สลับตัว) — เดิมไม่รู้จัก = อ่านได้ 0 แถว
+      for (let j = 0; j < r.length; j++) { const v = up(r[j]); if (b < 0 && /^BUNK\s*(#|NO\.?)$/.test(v)) b = j; if (c < 0 && /^(CNTR|CTNR|CONTAINER)\s*(#|NO\.?)?$/.test(v)) c = j; if (s < 0 && /^SHIP(MENT)?\s*(#|NO\.?)?$/.test(v)) s = j; }
       if (b >= 0 && c >= 0) { hi = i; cB = b; cC = c; cS = s; }
     }
     if (hi >= 0) {
       let n = 0;
       for (let i = hi + 1; i < data.length; i++) {
-        const b = up(cell(data[i], cB)); if (!b) continue;
+        const b = up(cell(data[i], cB)); if (!b || !looksLikeBunk(b)) continue;   // แถวรวมท้ายชีต (Total … / ตัวเลข) ไม่ใช่บั้ง
         const c = normContainer(cell(data[i], cC)); const s = cS >= 0 ? normShipment(cell(data[i], cS)) : "";
         if (at.has(bunkKey(b)) && at.get(bunkKey(b))._strong) { put({ bunk_no: b, container_no: c, shipment: s }, true); continue; }
         if (put({ shipment: s, container_no: c, bunk_no: b, row_no: null, col_no: null, len_mm: null, w_mm: null }, true)) n++;   // Excel ไม่มีตำแหน่งในตู้ (ลำดับในตารางไม่ใช่ตำแหน่ง) → ไม่ทับแถว / ช่องที่ได้จาก PDF

@@ -27,6 +27,9 @@ def cp(js, fn, *args):
     ("TC-CNTR-003", " CNTR#7 ", "CNTR-007"),
     ("TC-CNTR-004", "CNTR-1234", "CNTR-1234"),
     ("TC-CNTR-005", "msku 123456", "MSKU 123456"),
+    ("TC-CNTR-009a", "CTNR. No.011", "CNTR-011"),      # Bunking & Container Plan (A10035)
+    ("TC-CNTR-009b", "No.11", "CNTR-011"),
+    ("TC-CNTR-009c", "40' CTNR. NO.12", "CNTR-012"),
 ])
 def test_norm_container(js, tid, raw, exp):
     assert cp(js, "normContainer", raw) == exp, tid
@@ -46,6 +49,8 @@ def test_norm_container_blank(js, tid, raw):
     ("TC-CNTR-013", "BB05-1", "", "#BB05-1"),       # ชีต "L2 Ship#BB05-1"
     ("TC-CNTR-014", "Ship#BB20", "", "#BB20"),
     ("TC-CNTR-015", "", "BB", ""),
+    ("TC-CNTR-016", "SHIPMENT BB-05", "", "#BB05"),    # Bunking & Container Plan ตึก B
+    ("TC-CNTR-017", "#12-1", "", "#12-1"),
 ])
 def test_norm_shipment(js, tid, raw, prefix, exp):
     assert cp(js, "normShipment", raw, prefix) == exp, tid
@@ -866,3 +871,28 @@ def test_excel_plan_sheet_abbreviated_bunks(js):
           [1, "#20", "", "CW L10", "BP-L10-C01, C02, C03, W-05, C09A"], ["", "", "", "WW", "BP-L10-W13, BP-L11-W01, W02"], ["", "", "", "CAGE", "C05, CAGE-01 #01"]]}
     got = [x["bunk_no"] for x in cp(js, "parseContainerSheets", [sh])["rows"]]
     assert got == ["BP-L10-C01", "BP-L10-C02", "BP-L10-C03", "BP-L10-W05", "BP-L10-C09A", "BP-L10-W13", "BP-L11-W01", "BP-L11-W02", "C05", "CAGE-01 #01"]
+
+
+
+# ★ 2026-12-01 ไฟล์ "Bunking & Container Plan" จริง (A10035): ชีตต่อชั้น 1 แถว = 1 แผง · เลขบั้ง / CTNR / Shipment อยู่แถวแรกของบั้ง
+BUNKING = [
+    ["", "", "", "", "Project: Sample Plaza"],
+    ["", "", "", "", "Subject: Vertical Bunking"],
+    [],
+    ["No.", "Address", "", "", "Seg", "Unit", "Width/mm", "Height/mm", "Classification", "", "Bunk No.", "Bunk (W)", "Bunk (L)", "Bunk (H)", "CTNR", "Shipment"],
+    [1, "02", "W", "007", "A", "UA2007", 787.4, 3044.95, "Right Jamb", "", "BP-L02-W01", 1120, "2600/3200", 1800, "CTNR. No.011", "#12"],
+    [2, "02", "W", "008", "B", "UA2008", 1327.15, 3044.95, "Typical", "", "", "", "", "", "", ""],
+    [3, "02", "W", "011", "A", "UA2010", 1333.5, 4781.55, "Right Jamb", "", "BP-L02-C01", 1120, "4350/4950", 1800, "40' CTNR. NO.6", "#12"],
+    [4, "02", "LO", "001", "A", "UA2001", 955.675, 4781.55, "LOB Corner", "", "BP-LOB-L02-C01", 1120, "4350/4950", 1500, "", ""],
+    [],
+    ["", "", "", "", "", "", "", "", "", "", "Total Units", "", "", "", "", ""],
+    ["", "", "", "", "", "", "", "", "", "", "176 + 40 = 216", "", "", "", "", ""],
+]
+
+
+@R
+def test_bunking_plan_sheet(js):
+    """TC-CNTR-090 ชีต Bunking Plan (หัว Bunk No. / CTNR / Shipment) → บั้ง → ตู้ + ชิป · แถวแผงที่ไม่มีเลขบั้ง / แถวรวมข้าม (เดิมอ่านได้ 0)"""
+    out = cp(js, "parseContainerSheets", [{"name": "L2", "rows": BUNKING}, {"name": "CTNRs-L2", "rows": [["", "", "", "Loading: 05-Feb-2026"], ["CONTAINER NO.006"]]}])
+    assert [(r["bunk_no"], r["container_no"], r["shipment"]) for r in out["rows"]] == [
+        ("BP-L02-W01", "CNTR-011", "#12"), ("BP-L02-C01", "CNTR-006", "#12"), ("BP-LOB-L02-C01", "", "")]

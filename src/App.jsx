@@ -5052,17 +5052,20 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
     const fromFile = new Map();          // กล่อง → ไฟล์ล่าสุดในรอบนี้ที่ให้กล่องนั้น
     let cur = boxes; const out = []; const nd = {}; const opened = new Set(); const projNames = [];
     const place = (rows) => {   // ชิป / ตู้ จากแผนลงตู้ → ใส่ให้กล่อง (ไม่มีกล่อง = สร้างกล่องเปล่า)
-      let n = 0, made = 0; const idx = new Map(cur.map((b, i) => [lib.pf.boxKey(b.box_no), i])); const next = cur.slice();
+      let n = 0, made = 0, blank = 0; const idx = new Map(cur.map((b, i) => [lib.pf.boxKey(b.box_no), i])); const next = cur.slice();
       // ★ 2026-12-01 ชื่อไม่ตรงตัว → ลองชื่อใกล้เคียง (ตรงกล่องเดียวเท่านั้น) ก่อนสร้างกล่องเปล่า
       const al = new Map(); cur.forEach((b, i) => { const a = lib.pf.boxAlias(b.box_no); al.set(a, al.has(a) ? -1 : i); }); const near = [];
       for (const r of rows) {
         let k = lib.pf.boxKey(r.bunk_no); if (!k) continue;
         if (!idx.has(k)) { const a = al.get(lib.pf.boxAlias(r.bunk_no)); if (a != null && a >= 0) { near.push(`${r.bunk_no} → ${next[a].box_no}`); k = lib.pf.boxKey(next[a].box_no); } }
-        if (!idx.has(k)) { const nm = lib.pf.cleanBoxNo(r.bunk_no) || String(r.bunk_no).toUpperCase(); k = lib.pf.boxKey(nm); if (idx.has(k)) { near.push(`${r.bunk_no} → ${nm}`); } else { idx.set(k, next.length); next.push({ _k: cpKey(), box_no: nm, kind: "loose", title: "", location: "", level: "", ship: r.shipment || "", cntr: r.container_no || "", items: [], _dirty: true, _new: true }); made++; continue; } }
+        if (!idx.has(k)) { const nm = lib.pf.cleanBoxNo(r.bunk_no) || String(r.bunk_no).toUpperCase(); k = lib.pf.boxKey(nm); if (idx.has(k)) { near.push(`${r.bunk_no} → ${nm}`); }
+          // ★ 2026-12-01 Bunking & Container Plan จริง: แถวบั้งที่ยังไม่มีทั้งตู้และชิป + ไม่มีกล่องนี้ในตาราง → ไม่มีอะไรให้ใส่ = ข้าม (เดิมสร้างกล่องเปล่า 47 ใบจากชีตที่คัดลอกมา)
+          else if (!r.shipment && !r.container_no) { blank++; continue; }
+          else { idx.set(k, next.length); next.push({ _k: cpKey(), box_no: nm, kind: "loose", title: "", location: "", level: "", ship: r.shipment || "", cntr: r.container_no || "", items: [], _dirty: true, _new: true }); made++; continue; } }
         const o = next[idx.get(k)]; const s2 = r.shipment || o.ship || "", c2 = r.container_no || o.cntr || "";
         if (s2 !== (o.ship || "") || c2 !== (o.cntr || "")) { next[idx.get(k)] = { ...o, ship: s2, cntr: c2, _dirty: true }; n++; }
       }
-      cur = next; return { n, made, near };
+      cur = next; return { n, made, near, blank };
     };
     for (const f of files) {
       try {
@@ -5096,6 +5099,7 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
         if (pl.rows.length) {
           const r = place(pl.rows); let dN = 0;
           const shipsIn = new Set(pl.rows.map((x) => x.shipment || ""));
+          if (r.blank) parts.push(`ข้าม ${nc(r.blank)} บั้งที่ไม่มีในตารางและยังไม่มีตู้ / ชิป`);
           if (r.near.length) parts.push(`จับคู่ชื่อใกล้เคียง ${nc(r.near.length)} บั้ง: ${r.near.slice(0, 4).join(" · ")}${r.near.length > 4 ? ` … (+${nc(r.near.length - 4)})` : ""}`);
           for (const [sn, d] of Object.entries(pl.dates || {})) if (shipsIn.has(sn) && d && (nd[sn] ?? dates[sn]) !== d) { nd[sn] = d; dN++; }
           parts.push(`ชิป / ตู้ ${nc(pl.rows.length)} บั้ง → ใส่ให้ ${nc(r.n)} กล่อง${r.made ? ` · สร้างกล่องเปล่า ${nc(r.made)}` : ""}${dN ? ` · วันที่ชิป ${nc(dN)}` : ""}`);
