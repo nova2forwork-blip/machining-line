@@ -13,6 +13,18 @@
 const up = (s) => String(s == null ? "" : s).trim().toUpperCase();
 const txt = (s) => String(s == null ? "" : s).trim().replace(/\s+/g, " ");
 export const boxKey = (s) => up(s).replace(/\s+/g, "");
+// ★ 2026-12-01 แผนส่งของ / แบบลงตู้จริง (A10035) เขียนเลขบั้งต่างจากใบแพ็กเล็กน้อย — เดิมไม่ตรง = สร้างกล่องเปล่าเพิ่ม
+//   BB-LOB-L02-C01 ↔ BB-L02-LOB-C01 · BP-06-W04 ↔ BP-L06-W04 · BP-08-W010 ↔ BP-L08-W10 · "BP-CPG-002ใส่ลังเดียวกัน" ↔ BP-CPG-002
+//   ชื่อเทียบ: ตัดข้อความไทยท้าย · ช่องที่ 2 เป็นเลขชั้น (06 / L6 / L06 = L6) · เลขนำหน้าศูนย์ (W010 = W10) · LOB ไว้หลังเลขชั้น
+//   ใช้เฉพาะตอนไม่ตรงตัว และชื่อเทียบตรงกับกล่องเดียวเท่านั้น
+export const cleanBoxNo = (s) => up(s).replace(/\s+/g, "").replace(/[^\x21-\x7E].*$/, "");
+export function boxAlias(s) {
+  const seg = cleanBoxNo(s).split("-").filter(Boolean)
+    .map((g, i) => { const m = /^L?0*(\d{1,3})$/.exec(g); return i === 1 && m ? "L" + Number(m[1]) : g.replace(/(\D|^)0+(\d)/g, "$1$2"); });
+  const li = seg.indexOf("LOB"); const lv = seg.findIndex((g) => /^L\d+$/.test(g));
+  if (li >= 0 && lv > li) { const [x] = seg.splice(lv, 1); seg.splice(li, 0, x); }
+  return seg.join("-");
+}
 const numOf = (v) => { if (v == null || v === "") return null; const n = Number(String(v).replace(/,/g, "").trim()); return isFinite(n) ? Math.round(n * 1000) / 1000 : null; };
 const ITEM_FIELDS = ["item", "desc", "pos", "addr", "len", "w", "h", "unit", "qty", "wt"];
 export const blankItem = () => ({ item: "", desc: "", pos: "", addr: "", len: null, w: null, h: null, unit: "", qty: 1, wt: null });

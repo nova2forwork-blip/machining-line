@@ -695,3 +695,28 @@ def test_oldest_first_same_rank_keeps_order(js):
     """TC-PACK-135 ไม่มี REV / วันที่ / เวลาเท่ากัน = คงลำดับที่เลือก"""
     files = [{"name": "b.xlsx", "lastModified": 1}, {"name": "a.xlsx", "lastModified": 1}]
     assert [f["name"] for f in pf(js, "oldestFirst", files)] == ["b.xlsx", "a.xlsx"]
+
+
+@P
+@pytest.mark.parametrize("a,b", [
+    ("BB-LOB-L02-C01", "BB-L02-LOB-C01"),      # แผนส่งของ / แบบลงตู้ เขียน LOB ก่อนชั้น
+    ("BP-06-W04", "BP-L06-W04"),               # ไม่มี L หน้าเลขชั้น
+    ("BP-08-W010", "BP-L08-W10"),              # ศูนย์นำหน้า
+    ("BP-CPG-002ใส่ลังเดียวกัน", "BP-CPG-002"),  # หมายเหตุไทยต่อท้าย
+    ("bb-l01-c01 ", "BB-L01-C01"),
+])
+def test_box_alias_same(js, a, b):
+    """TC-PACK-136 ชื่อบั้งในแผนส่งของจริง (A10035 Shipment Loding / CNTR-BRT-B) ที่เขียนต่างจากใบแพ็ก = บั้งเดียวกัน"""
+    assert pf(js, "boxAlias", a) == pf(js, "boxAlias", b)
+
+
+@N
+@pytest.mark.parametrize("a,b", [
+    ("BB-L01-C01", "BB-L01-C02"),
+    ("BB-L15-C01A", "BB-L15-C01B"),
+    ("BP-L02-SW", "BP-L02-SE"),
+    ("BP-EPT-001", "BP-EPT-002"),
+])
+def test_box_alias_different(js, a, b):
+    """TC-PACK-137 บั้งคนละใบต้องไม่ถูกจับเป็นใบเดียวกัน"""
+    assert pf(js, "boxAlias", a) != pf(js, "boxAlias", b)
