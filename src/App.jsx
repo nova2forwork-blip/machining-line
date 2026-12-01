@@ -6851,7 +6851,7 @@ function modErrText(res, lang = "th") {
   }
 }
 
-function ReleaseModifyModal({ releases, projectId, releaseOrder, info, onClose, onSaved }) {
+function ReleaseModifyModal({ releases, projectId, releaseOrder, info, onClose, onSaved, init = null }) {
   const [lang] = useLang();
   const L = (th, en) => (lang === "en" ? en : th);
   const modUncertain = useRef(false);   // ★ 2026-10-10 ตรวจรอบ 3: บันทึกครั้งก่อนหมดเวลา (ผลไม่แน่ชัด)
@@ -6861,14 +6861,15 @@ function ReleaseModifyModal({ releases, projectId, releaseOrder, info, onClose, 
   const [verRaw, setVerRaw] = useState(String(autoNo).padStart(3, "0"));
   const [docDate, setDocDate] = useState(todayYmd());   // ★ วันที่ของ M ตามเอกสาร (อาจไม่ใช่วันที่ลงแอป)
   const [q, setQ] = useState("");
-  const [sel, setSel] = useState([]);          // release id ตามลำดับที่เลือก
-  const [lines, setLines] = useState([]);      // { id, rid, key, n, inv, keep, tn, tro }
+  // ★ 2026-12-01 init = รายการจากหน้าตัวอย่างใบปล่อย (แก้จำนวน / MATERIAL ในหน้ากระดาษ) → เปิดมาพร้อมบรรทัด เพิ่ม/ลดจำนวน · แก้ INV
+  const [sel, setSel] = useState(() => [...new Set(((init && init.lines) || []).map((l) => l.rid))]);          // release id ตามลำดับที่เลือก
+  const [lines, setLines] = useState(() => ((init && init.lines) || []).map((l, i) => ({ id: i + 1, rid: l.rid, key: l.key, n: l.n != null ? String(l.n) : "", inv: l.inv || "", keep: "spare", tn: "", tro: "" })));      // { id, rid, key, n, inv, keep, tn, tro }
   const [qk, setQk] = useState("");
   const [qv, setQv] = useState("");
-  const [reason, setReason] = useState("");
+  const [reason, setReason] = useState(() => (init && init.reason) || "");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const lidRef = useRef(0);
+  const lidRef = useRef(((init && init.lines) || []).length);
   const byId = useMemo(() => Object.fromEntries(releases.map((r) => [r.id, r])), [releases]);
   const pnOf = (rid) => byId[rid]?.part_master?.part_no || "-";
   const isCancelled = (r) => !!(r?.mod_cancelled_at || limits[r?.id]?.cancelled);
@@ -8124,6 +8125,7 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged }) {
   const projectId = releases[0]?.part_master?.project_id || null;
   const [modInfo, setModInfo] = useState(null);     // { origin, mods, limits, next_no } | { ok:false, reason }
   const [modOpen, setModOpen] = useState(false);
+  const [modInit, setModInit] = useState(null);   // ★ 2026-12-01 รายการเริ่มต้นจากหน้าตัวอย่างใบปล่อย
   const [modView, setModView] = useState(null);     // null | M0 | "M-03"
   // ★ 2026-11-04 ผู้ใช้: "ที่ปล่อยไปแล้ว มันคืออะไร ส่วนไหน ปล่อยมาจากแผงไหน" → โหลดแผน Release ของล็อต (P-241.1 → P-241) แล้วไล่ BOM ขึ้นไป
   // ★ 2026-11-11 Modify มีสองชั้น: ของใบหลัก (แผน · เพิ่มเบอร์ / เปลี่ยนวัสดุ / ความยาว ไม่แตะแถวในล็อต) กับของล็อต (แก้จำนวน / ยกเลิก)
@@ -8219,6 +8221,20 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged }) {
     if (modInfo && modInfo.reason === "not_installed") { mlsToast(lang === "en" ? "Modify isn't installed — run migration-release-modify.sql in Supabase first" : "ยังไม่ได้ติดตั้งส่วน Modify — รัน migration-release-modify.sql ใน Supabase ก่อน", "error"); return; }
     if (!modReady) { mlsToast(lang === "en" ? "Loading Modify data… try again" : "กำลังโหลดข้อมูล Modify… ลองอีกครั้ง", "warn"); loadModInfo(); return; }
     setModOpen(true);
+  }
+  // ★ 2026-12-01 ผู้ใช้: "จำนวนกับ mat ด้วย" (แก้ในหน้าตัวอย่างใบปล่อย) → Modify ของล็อตนี้พร้อมรายการ · เบอร์ → แถว Release ในล็อตนี้ (ตัวแรกที่ยังไม่ยกเลิก)
+  function modifyFromSheet(items) {
+    const lines = []; const miss = [];
+    for (const x of items || []) {
+      const r = releases.find((y) => !y.mod_cancelled_at && relNC(y.part_master?.part_no) === relNC(x.code)); if (!r) { miss.push(x.code); continue; }
+      if ("qty" in x && x.qty !== x.qty0) { const d = Math.round((x.qty - (Number(r.qty) || 0)) * 1000) / 1000; if (d) lines.push({ rid: r.id, key: d > 0 ? "qty+" : "qty-", n: Math.abs(d) }); }
+      if ("mat" in x && String(x.mat || "").trim() && x.mat !== x.mat0) lines.push({ rid: r.id, key: "inv", inv: String(x.mat).trim() });
+    }
+    setSheetPrev(null);
+    if (miss.length) mlsToast((lang === "en" ? "Not found in this lot: " : "ไม่พบในล็อตนี้: ") + miss.join(", "), "warn");
+    if (!lines.length) return;
+    setModInit({ lines, reason: lang === "en" ? "Edited on the release sheet" : "แก้จากใบปล่อย" });
+    openModify();
   }
   // หลัง Modify: โหลด Release ของใบนี้ใหม่ทั้งชุด (Transfer อาจสร้าง Part/Release ใหม่ในใบเดียวกัน)
   async function afterModify() {
@@ -8531,7 +8547,7 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged }) {
 
   return (
     <div>
-      {sheetPrev ? <Suspense fallback={null}><LotSheetPreviewLazy args={sheetPrev} onClose={() => setSheetPrev(null)} onSaved={() => setInlineNonce((n) => n + 1)} /></Suspense> : null}
+      {sheetPrev ? <Suspense fallback={null}><LotSheetPreviewLazy args={sheetPrev} onClose={() => setSheetPrev(null)} onSaved={() => setInlineNonce((n) => n + 1)} onModify={canEdit ? modifyFromSheet : null} /></Suspense> : null}
       {ppArgs ? <PostPaintModal args={ppArgs} onClose={() => setPpArgs(null)} /> : null}
       <div className="page-head">
         <div>
@@ -8917,8 +8933,8 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged }) {
         />
       )}
       {modOpen && modReady && (
-        <ReleaseModifyModal releases={releases} projectId={projectId} releaseOrder={hdr.ro} info={modInfo}
-          onClose={() => setModOpen(false)} onSaved={afterModify} />
+        <ReleaseModifyModal releases={releases} projectId={projectId} releaseOrder={hdr.ro} info={modInfo} init={modInit}
+          onClose={() => { setModOpen(false); setModInit(null); }} onSaved={() => { setModInit(null); afterModify(); }} />
       )}
       {modView && (
         <ReleaseModDetailModal releases={releases} origin={modReady ? modInfo.origin : null}

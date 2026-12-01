@@ -7,11 +7,14 @@ import "./release-wizard.css";
 import "./i18n-release.js";   // คำแปลอังกฤษของหน้า Release
 import { listPlans, updatePlan } from "./releaseApi.js";
 
+const SEL_KEY = "mls-lot-sheet-pick";   // ใบที่เลือกล่าสุด (key ของใบ) · null = ทุกใบ
+const kindTone = (k) => (k === "sub" ? "sub" : k === "panel" ? "panel" : k === "mat" ? "mat" : "part");
+
 // ★ 2026-12-01 ผู้ใช้: "ให้แก้เนื้อหาในนี้ได้ด้วย แล้วลิงก์ไปข้างนอกได้ด้วย" · "พวกในนี้ก็แก้ได้ด้วย"
 //   ช่องสีเหลืองในหน้ากระดาษ (ใบปะหน้า: Instruction No. · หน้า · ชื่อโครงการ · หมายเหตุใต้ Rel No. · Approved by / ตาราง: สั่งตัดเพิ่ม · REV. · REMARK · ADDRESS)
 //   พิมพ์แก้ในหน้ากระดาษได้เลย → บันทึกลง plan.sheetEdit[ล็อต] ที่เดียวกับ "ใบปล่อยของล็อต" ในหน้าล็อต → หน้าล็อต / Excel / พิมพ์ ใช้ค่าเดียวกัน
 //   เปิดหน้าตัวอย่าง = โหลดใบล่าสุดจากฐานข้อมูลก่อน (ที่แก้ในหน้าล็อตมาด้วย) · จำนวน / วัสดุ แก้ไม่ได้ที่นี่ (ผูกกับ QR — ใช้ Modify)
-export default function LotSheetPreview({ args: args0, onClose, onSaved = null }) {
+export default function LotSheetPreview({ args: args0, onClose, onSaved = null, onModify = null }) {
   // ★ ใบล่าสุดจากฐานข้อมูล (ค่าที่แก้ในหน้าล็อต / ครั้งก่อน) — ไม่ได้ = ใช้ใบที่ส่งมา
   const [live, setLive] = useState(null);
   useEffect(() => {
@@ -49,15 +52,27 @@ export default function LotSheetPreview({ args: args0, onClose, onSaved = null }
   const model = useMemo(() => buildLotModel({ ...args, only }), [args, only && only.join("|")]);   // eslint-disable-line react-hooks/exhaustive-deps
   const html = useMemo(() => {
     let logoUrl = ""; try { logoUrl = new URL(`${(import.meta.env && import.meta.env.BASE_URL) || "/"}brand/artclad-company.png`, window.location.origin).href; } catch { /* ไม่มีโลโก้ก็ได้ */ }
-    return lotSheetsHtml(model, { logoUrl, covers, editable: true });
+    return lotSheetsHtml(model, { logoUrl, covers, editable: true, editQtyMat: !!onModify });
   }, [model, covers]);
   // หน้ากระดาษโหลดใหม่ (เปลี่ยนใบ / บันทึก) → ที่แก้ค้างไว้ยังไม่บันทึกหาย → ล้างตัวนับ
-  useEffect(() => { draft.current = {}; setNChg(0); }, [html]);
+  // จำนวน / MATERIAL ที่แก้ = รายการ Modify (ไม่ใช่ข้อความในใบ) · { [เบอร์]: { qty, qty0, mat, mat0 } }
+  const modDraft = useRef({}); const [nMod, setNMod] = useState(0);
+  useEffect(() => { draft.current = {}; setNChg(0); modDraft.current = {}; setNMod(0); }, [html]);
   function onFrameLoad() {
     const doc = frame.current && frame.current.contentDocument; if (!doc) return;
     doc.addEventListener("input", (e) => {
       const el = e.target && e.target.closest ? e.target.closest("[data-ed]") : null; if (!el) return;
       const v = String(el.innerText || "").replace(/\s+/g, " ").trim(); const sk = el.dataset.sheet; const d = draft.current;
+      if (el.dataset.ed === "qty" || el.dataset.ed === "mat") {
+        const code = el.dataset.row; const o = { ...(modDraft.current[code] || {}) };
+        if (el.dataset.ed === "qty") { o.qty0 = Number(el.dataset.orig); o.qty = v === "" ? null : Number(v.replace(/,/g, "")); if (o.qty === o.qty0) { delete o.qty; delete o.qty0; } }
+        else { o.mat0 = el.dataset.orig || ""; o.mat = v; if (o.mat === o.mat0) { delete o.mat; delete o.mat0; } }
+        if (Object.keys(o).length) modDraft.current[code] = o; else delete modDraft.current[code];
+        el.classList.toggle("chg", !!(modDraft.current[code] && ((el.dataset.ed === "qty" && "qty" in modDraft.current[code]) || (el.dataset.ed === "mat" && "mat" in modDraft.current[code]))));
+        el.classList.toggle("bad", el.dataset.ed === "qty" && v !== "" && !(Number(v.replace(/,/g, "")) > 0));
+        setNMod(Object.values(modDraft.current).reduce((a, x) => a + ("qty" in x ? 1 : 0) + ("mat" in x ? 1 : 0), 0)); setOkMsg("");
+        return;
+      }
       if (el.dataset.ed === "cover") {
         const k = el.dataset.k; d.__cover = d.__cover || {}; d.__cover[sk] = { ...(d.__cover[sk] || {}), [k]: v };
         doc.querySelectorAll(`[data-ed="cover"][data-sheet="${CSS.escape(sk)}"][data-k="${k}"]`).forEach((x) => { if (x !== el) x.innerText = v; x.classList.add("chg"); x.removeAttribute("data-auto"); });
@@ -69,6 +84,14 @@ export default function LotSheetPreview({ args: args0, onClose, onSaved = null }
     });
     // Enter = จบช่อง (ไม่ขึ้นบรรทัดใหม่ในใบ)
     doc.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target && e.target.closest && e.target.closest("[data-ed]")) { e.preventDefault(); e.target.blur(); } });
+  }
+  // จำนวน / MATERIAL → เปิด Modify พร้อมรายการ (ปิดหน้าตัวอย่าง · ช่องข้อความที่แก้ค้างบันทึกก่อน)
+  async function toModify() {
+    const items = Object.entries(modDraft.current).map(([code, x]) => ({ code, ...x }));
+    const bad = items.find((x) => "qty" in x && !(x.qty > 0));
+    if (bad) { setErr(`จำนวนของ ${bad.code} ต้องมากกว่า 0 — ถ้าจะยกเลิกเบอร์นี้ ใช้ “ยกเลิก Part” ใน Modify`); return; }
+    if (nChg) { await saveEdits(); }
+    onModify(items);
   }
   async function saveEdits() {
     if (!nChg || saving) return; setSaving("…"); setErr("");
@@ -101,6 +124,7 @@ export default function LotSheetPreview({ args: args0, onClose, onSaved = null }
       <div className="lp-bar">
         <div className="lp-ttl"><b>{model.meta.ro}</b><span>ใบปล่อย · {model.meta.project} · เลือก {n}/{keys.length} ใบ</span></div>
         <div className="lp-act">
+          {nMod ? <button type="button" className="lp-btn pri" style={{ background: "#6d4aff", borderColor: "#6d4aff" }} onClick={toModify} disabled={!!saving} data-testid="lp-modify" title="จำนวน / MATERIAL ผูกกับ QR และยอดที่ปล่อย → เปิด Modify พร้อมรายการที่แก้ (ใส่เหตุผลแล้วบันทึกเป็นเลข M)">{`แก้จำนวน / วัสดุ → Modify (${nMod})`}</button> : null}
           {nChg ? <button type="button" className="lp-btn pri" onClick={saveEdits} disabled={!!saving} data-testid="lp-save" title="บันทึกช่องที่แก้ (สีเหลืองเข้ม) — หน้าล็อต / Excel / พิมพ์ ใช้ค่าเดียวกัน">{saving ? "กำลังบันทึก…" : `บันทึกที่แก้ (${nChg})`}</button> : null}
           <button type="button" className="lp-btn" onClick={excel} disabled={busy}><Icon name="grid" size={15} /> {busy ? "กำลังสร้าง…" : "Excel"}</button>
           <button type="button" className="lp-btn pri" onClick={printPdf} disabled={!n}><Icon name="printer" size={15} /> พิมพ์ / PDF</button>
@@ -122,7 +146,7 @@ export default function LotSheetPreview({ args: args0, onClose, onSaved = null }
                 <span className="lp-box" aria-hidden="true">{covers === v ? "✓" : ""}</span>{l}{v ? <small>{model.sheets.filter((x) => x.cover).length}</small> : null}
               </button>))}
           </div>) : null}
-        <div className="lp-hint"><b style={{ background: "#fff7cc", color: "#7a5a00", padding: "0 6px", borderRadius: 4 }}>ช่องสีเหลือง</b> คลิกแก้ในหน้ากระดาษได้เลย แล้วกด <b>บันทึกที่แก้</b> (ใบปล่อยในหน้าล็อตเปลี่ยนตาม · จำนวน / วัสดุ แก้ที่ Modify){okMsg ? <span style={{ color: "#16a34a", marginLeft: 8 }}>{okMsg}</span> : null} · ปุ่ม <b>พิมพ์ / PDF</b> → ที่ปลายทางเลือก <b>“บันทึกเป็น PDF”</b> (Save as PDF) · ปุ่ม <b>Excel</b> โหลดไฟล์ .xlsx · แต่ละใบงานขึ้นหน้าใหม่{err ? <span className="lp-err"> · {err}</span> : null}</div>
+        <div className="lp-hint"><b style={{ background: "#fff7cc", color: "#7a5a00", padding: "0 6px", borderRadius: 4 }}>ช่องสีเหลือง</b> คลิกแก้ในหน้ากระดาษได้เลย แล้วกด <b>บันทึกที่แก้</b> (ใบปล่อยในหน้าล็อตเปลี่ยนตาม){onModify ? <> · <b style={{ background: "#ede9fe", color: "#4c2fcf", padding: "0 6px", borderRadius: 4 }}>ช่องสีม่วง</b> จำนวน / MATERIAL → กดแล้วเปิด Modify ให้ยืนยัน</> : " · จำนวน / วัสดุ แก้ที่ Modify"}{okMsg ? <span style={{ color: "#16a34a", marginLeft: 8 }}>{okMsg}</span> : null} · ปุ่ม <b>พิมพ์ / PDF</b> → ที่ปลายทางเลือก <b>“บันทึกเป็น PDF”</b> (Save as PDF) · ปุ่ม <b>Excel</b> โหลดไฟล์ .xlsx · แต่ละใบงานขึ้นหน้าใหม่{err ? <span className="lp-err"> · {err}</span> : null}</div>
       </div>
       <iframe ref={frame} className="lp-frame" title="ตัวอย่างใบปล่อย" srcDoc={html} onLoad={onFrameLoad} />
     </div>

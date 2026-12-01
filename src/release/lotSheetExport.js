@@ -403,10 +403,12 @@ export function mergeSheetEdit(base, draft) {
   return out;
 }
 
-const SEL_KEY = "mls-lot-sheet-pick";   // ใบที่เลือกล่าสุด (key ของใบ) · null = ทุกใบ
-const kindTone = (k) => (k === "sub" ? "sub" : k === "panel" ? "panel" : k === "mat" ? "mat" : "part");
-let EDIT = false;
-const edA = (attrs) => (EDIT ? ` data-ed="${attrs.ed}" data-sheet="${esc(attrs.sheet)}"${attrs.k ? ` data-k="${attrs.k}"` : ""}${attrs.row != null ? ` data-row="${esc(attrs.row)}" data-col="${attrs.col}"` : ""} contenteditable="plaintext-only" spellcheck="false"` : "");
+let EDIT = false; let EDIT_QM = false;
+const edA = (attrs) => (EDIT ? ` data-ed="${attrs.ed}" data-sheet="${esc(attrs.sheet)}"${attrs.k ? ` data-k="${attrs.k}"` : ""}${attrs.row != null ? ` data-row="${esc(attrs.row)}" data-col="${attrs.col}"` : ""}${attrs.orig != null ? ` data-orig="${esc(attrs.orig)}"` : ""} contenteditable="plaintext-only" spellcheck="false"` : "");
+// ★ 2026-12-01 ผู้ใช้: "จำนวนกับ mat ด้วย" → ช่อง QTY (จำนวน) / MATERIAL ของแถวหลักในใบงาน (ไม่ใช่ใบเบิก) แก้ได้ — แต่ผูกกับ QR / ยอดที่ปล่อย
+//   จึงไม่เก็บเป็นข้อความในใบ: หน้าตัวอย่างส่งต่อไปเปิด Modify (M) พร้อมรายการ เพิ่ม/ลดจำนวน · แก้ INV ให้ยืนยัน
+const isQtyCol = (c) => c && c.en === "QTY" && c.th !== "สั่งตัดเพิ่ม" && !c.edit;
+const isMatCol = (c) => c && /^MATERIAL$/i.test(c.en) && !c.edit;
 export function coverHtml(c, logoUrl = "") {
   const rows = Array.from({ length: COVER_ROWS }, (_, i) => c.items[i] || {});
   const cA = (k) => edA({ ed: "cover", sheet: c.key, k });
@@ -446,8 +448,8 @@ u.fill{text-decoration:none;border-bottom:1px solid #000;display:inline-block;mi
 // นับหน้าของใบงานที่แนบจากความสูงจริงบนหน้าจอ (กว้างเท่ากระดาษ) → ใส่ "Page 1 of N" ของใบปะหน้า (เฉพาะที่ไม่ได้แก้เอง)
 //   พื้นที่พิมพ์ A4 นอน 194 มม. / ตั้ง 281 มม. (ขอบ 8 มม.) · หัวตารางซ้ำทุกหน้า
 const COVER_PAGES_JS = `<script>(function(){function run(){var mm=96/25.4;document.querySelectorAll("section.cv").forEach(function(cv){var sh=cv.nextElementSibling;if(!sh||!sh.classList.contains("pg"))return;var land=sh.classList.contains("land");var P=(land?194:281)*mm;var h=sh.offsetHeight-16*mm;var th=sh.querySelector("thead");var tH=th?th.offsetHeight:0;var n=h<=P?1:1+Math.ceil((h-P)/Math.max(P-tH,1));cv.querySelectorAll(".cv-of[data-auto]").forEach(function(b){b.textContent=String(1+n);});});}if(document.readyState==="complete")run();else window.addEventListener("load",run);})();<\/script>`;
-export function lotSheetsHtml(model, { logoUrl = "", covers = true, editable = false } = {}) {
-  const { meta } = model; LANG = meta.lang || "th"; EDIT = !!editable;
+export function lotSheetsHtml(model, { logoUrl = "", covers = true, editable = false, editQtyMat = false } = {}) {
+  const { meta } = model; LANG = meta.lang || "th"; EDIT = !!editable; EDIT_QM = !!(editable && editQtyMat);
   const pages = model.sheets.map((sh) => (covers && sh.cover ? coverHtml(coverFor(sh.cover, covers), logoUrl) + "\n" : "") + (() => {
     const W = sh.cols.length; const tot = sh.cols.reduce((n, c) => n + c.w, 0);
     const land = W > 6; const mat = sh.kind === "mat";
@@ -457,7 +459,10 @@ export function lotSheetsHtml(model, { logoUrl = "", covers = true, editable = f
     let zebra = 0;
     const body = sh.rows.map((r) => { if (!r.kid) zebra += 1; return `<tr class="${r.bold ? "b" : ""}${r.bold && hasSet(sh.kind) ? " set" : ""}${r.sub2 ? " s2" : ""}${!r.kid && !(r.bold && hasSet(sh.kind)) && zebra % 2 === 0 ? " z" : ""}${r.kid ? " k" : ""}${r.kid && zebra % 2 === 0 ? " z" : ""}${r.cancelled ? " x" : ""}">${r.vals.map((v, i) => {
       const h = sh.cols[i].en; const uom = h === "UNIT" && sh.kind === "mat"; const cls = [typeof v === "number" ? "n" : "", (CENTER_COLS.has(h) && h !== "UNIT") || uom ? "c" : "", CODE_COLS.has(h) && !uom && typeof v !== "number" ? "code" : "", sh.cols[i].grey || (r.kid && KID_GREY.has(h)) ? "grey" : "", r.bold && h === "LENGTH (mm.)" ? "red" : "", r.kid && h === "CODE" ? "ind" : "", isRm(h) ? "rm" : ""].filter(Boolean).join(" ");
-      const ea = sh.cols[i].edit && !r.kid && r.id != null ? edA({ ed: "cell", sheet: sh.key, row: r.id, col: i }) : "";
+      const okRow = !r.kid && r.id != null && !r.cancelled && sh.kind !== "mat";
+      const ea = sh.cols[i].edit && !r.kid && r.id != null ? edA({ ed: "cell", sheet: sh.key, row: r.id, col: i })
+        : EDIT_QM && okRow && isQtyCol(sh.cols[i]) && typeof v === "number" ? edA({ ed: "qty", sheet: sh.key, row: r.id, col: i, orig: v })
+        : EDIT_QM && okRow && isMatCol(sh.cols[i]) && v !== "SUB" ? edA({ ed: "mat", sheet: sh.key, row: r.id, col: i, orig: v ?? "" }) : "";
       return `<td class="${cls}"${r.kid && h === "CODE" ? ` style="padding-left:${6 + 12 * (r.lvl || 1)}px"` : ""}${ea}>${v === "" || v == null ? "" : fmtN(v)}</td>`;
     }).join("")}${"<td></td>".repeat(Math.max(0, W - r.vals.length))}</tr>`; }).join("");
     const totRow = sh.total != null && sh.rows.length ? `<tr class="t">${sh.cols.map((c, i) => `<td class="${i + 1 === sh.totalAt || (sh.total2 != null && i === sh.totalAt) ? "n" : i + 2 === sh.totalAt ? "lab" : ""}">${i + 1 === sh.totalAt ? fmtN(sh.total) : sh.total2 != null && i === sh.totalAt ? fmtN(sh.total2) : i + 2 === sh.totalAt ? T("รวม", "Total") : ""}</td>`).join("")}</tr>` : "";
@@ -489,7 +494,7 @@ tr.t td{font-weight:700;background:#e6e9ed;border-top:1.5px solid #000;padding:4
 *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 thead{display:table-header-group}tr{break-inside:avoid}
 ${COVER_CSS}
-@media screen{[data-ed]{background:#fff7cc!important;outline:1px dashed #d4a017;outline-offset:-1px;cursor:text;min-width:12mm}[data-ed]:hover{outline:1.5px solid #b7791f}[data-ed]:focus{outline:2px solid #2563eb;background:#fffbe6!important}[data-ed].chg{background:#ffe58a!important}}
+@media screen{[data-ed]{background:#fff7cc!important;outline:1px dashed #d4a017;outline-offset:-1px;cursor:text;min-width:12mm}[data-ed]:hover{outline:1.5px solid #b7791f}[data-ed]:focus{outline:2px solid #2563eb;background:#fffbe6!important}[data-ed].chg{background:#ffe58a!important}[data-ed=qty],[data-ed=mat]{background:#ede9fe!important;outline-color:#7c5cff}[data-ed=qty].chg,[data-ed=mat].chg{background:#d9cffd!important}}
 @media print{html,body{background:#fff}.pg{margin:0;box-shadow:none;width:auto!important;min-height:0!important;padding:0}}
 </style></head><body>${pages || `<p style='padding:20px'>${T("(ล็อตนี้ไม่มีรายการ)", "(this lot has no items)")}</p>`}${COVER_PAGES_JS}</body></html>`;
 }

@@ -41,7 +41,7 @@ def test_preview_marks_editable_boxes(js):
 def test_print_html_has_no_edit_marks(js):
     """TC-LSE-002 ไม่ได้ขอแก้ (Excel / พิมพ์แบบเดิม) = ไม่มีช่องแก้ในใบ"""
     html = lot(js, "lotSheetsHtml", MODEL, {"covers": "full"})
-    assert "data-ed=" not in html and "contenteditable" not in html
+    assert 'data-ed="' not in html and 'contenteditable="' not in html
 
 
 @R
@@ -52,3 +52,19 @@ def test_merge_sheet_edit(js):
     out = lot(js, "mergeSheetEdit", base, draft)
     assert out == {"CUTTING": {"A": {"3": ""}, "B": {"3": "คงไว้"}, "C": {"4": "R1"}}, "__cover": {"CUTTING": {"no": "009/11", "remark": "L5-8"}}, "BENDING": {"X": {"5": "พับใหม่"}}}
     assert base["__cover"]["CUTTING"]["approved"] == "สมชาย"       # ไม่แก้ของเดิมที่ส่งเข้ามา
+
+
+@P
+def test_qty_material_boxes_only_when_asked(js):
+    """TC-LSE-004 ผู้ใช้: "จำนวนกับ mat ด้วย" → ช่อง QTY (จำนวน) / MATERIAL ของแถวหลัก (data-ed="qty" / "mat" + ค่าเดิม) เฉพาะเมื่อขอ editQtyMat
+       (ผูกกับ QR → ไปเปิด Modify ให้ยืนยัน) · แถวลูก / ใบเบิก / ช่อง SUB ไม่มี"""
+    model = {**MODEL, "sheets": [{**MODEL["sheets"][0], "cover": None,
+             "cols": [{"en": "NO.", "w": 1}, {"en": "CODE", "w": 3}, {"en": "QTY", "th": "จำนวน", "w": 1}, {"en": "QTY", "th": "สั่งตัดเพิ่ม", "w": 1, "edit": True}, {"en": "MATERIAL", "w": 2}, {"en": "REMARK", "w": 3, "edit": True}],
+             "rows": [{"id": "MAT550-5001 A", "vals": [1, "MAT550-5001 A", 2, "", "AL01500A", ""]}, {"id": "SA1", "vals": [2, "SA1", 1, "", "SUB", ""]}, {"id": "K1", "kid": True, "vals": ["", "kid", 1, "", "AL1", ""]}]}]}
+    plain = lot(js, "lotSheetsHtml", model, {"covers": False, "editable": True})
+    assert 'data-ed="qty"' not in plain and 'data-ed="mat"' not in plain
+    html = lot(js, "lotSheetsHtml", model, {"covers": False, "editable": True, "editQtyMat": True})
+    assert html.count('data-ed="qty"') == 2                                   # MAT550-5001 A + SA1 (แถวลูกไม่มี)
+    assert html.count('data-ed="mat"') == 1                                   # SA1 = SUB ไม่ใช่วัสดุ
+    assert 'data-ed="mat" data-sheet="CUTTING" data-row="MAT550-5001 A" data-col="4" data-orig="AL01500A"' in html
+    assert html.count('data-ed="cell"') == 4                                  # สั่งตัดเพิ่ม + REMARK ของแถวหลัก 2 แถว
