@@ -9,6 +9,11 @@
 --   ★ 2026-12-01 ผู้ใช้: "น้ำหนัก แผ่น ชีสมาไหม" → วัสดุแผ่น (Alum Panel / Galvanized … take-off: TYPE │ Width │ Length │ TOTAL │ AREA (M2) │ WEIGHT(KG))
 --     materials.weight_per_m2 = น้ำหนักต่อ ตร.ม. ของแผ่น (= WEIGHT ÷ AREA) · ชิ้นงานพับ น้ำหนัก/ชิ้น = แผ่นคลี่ (DEVELOP SIZE) กว้าง × ยาว ÷ 1,000,000 × กก./ตร.ม.
 --     material_save รับ p_wpm2 · materials_upsert_many รับ wpm2 · apply_material_weights คิดชิ้นงานพับด้วย (ขนาดแผ่นคลี่จากแถว LIB ของ release_plans: plan->'dev')
+--   ★ 2026-12-01 ผู้ใช้: "DO Post Paint ทำเลย" + "สีมาจาก take off"
+--     materials.finish = รหัสสีของ INV (ช่อง Finish (Color) ใน take-off: A / B / C / D / XA / F1 …)
+--     project_finishes = ตาราง Colour Code Legend ของโปรเจค (A = (F2) 2-COAT VALSPAR WHITE … · C = ZINC CHROMATE · D = MILL FINISH)
+--       mode = วิธีคิดในใบ DO Post Paint: 'kg' (Chromate คิดน้ำหนัก) · 'area' (พ่นสี คิดพื้นที่) · 'skip' (ไม่ส่งพ่น เช่น MILL FINISH) · null = เดาจากคำอธิบาย
+--     finishes_list(project) · finishes_save(token, project, items[{code, desc, mode}]) — ออฟฟิศ / หัวหน้า / แอดมิน
 -- ════════════════════════════════════════════════════════════════════════════
 
 alter table public.materials add column if not exists paint_m2m numeric;
@@ -18,6 +23,18 @@ do $$ begin
   end if;
 end $$;
 alter table public.materials add column if not exists weight_per_m2 numeric;   -- ★ 2026-12-01 กก. / ตร.ม. (วัสดุแผ่น)
+alter table public.materials add column if not exists finish text;             -- ★ 2026-12-01 รหัสสีของ INV จาก take-off (Finish (Color))
+create table if not exists public.project_finishes (
+  project_id uuid not null references public.projects(id) on delete cascade,
+  code text not null,
+  description text,
+  mode text check (mode is null or mode in ('kg', 'area', 'skip')),
+  source text,
+  updated_by uuid,
+  updated_at timestamptz not null default now(),
+  primary key (project_id, code)
+);
+alter table public.project_finishes enable row level security;   -- อ่าน / เขียนผ่านฟังก์ชันเท่านั้น
 do $$ begin
   if not exists (select 1 from pg_constraint where conname = 'materials_wpm2_ok' and conrelid = 'public.materials'::regclass) then
     alter table public.materials add constraint materials_wpm2_ok check (weight_per_m2 is null or weight_per_m2 >= 0);
@@ -115,7 +132,7 @@ AS $function$
     group by 1, 2
   ),
   r as (
-    select m.id, m.project_id, m.inv_code, m.description, m.weight_per_m, m.length_mm, m.width_mm, m.paint_m2m, m.weight_per_m2, m.qty, m.note, m.source, m.source_ref,
+    select m.id, m.project_id, m.inv_code, m.description, m.weight_per_m, m.length_mm, m.width_mm, m.paint_m2m, m.weight_per_m2, m.finish, m.qty, m.note, m.source, m.source_ref,
            m.created_at, m.updated_at,
            (select coalesce(e.name, e.code) from public.employees e where e.id = coalesce(m.updated_by, m.created_by)) as by_name,
            coalesce((select sum(u.n) from used u where u.k = upper(btrim(m.inv_code))
@@ -143,7 +160,7 @@ declare
   v_it jsonb;
   v_inv text; v_k text;
   v_wpm numeric; v_len numeric; v_qty numeric; v_wid numeric; v_note text; v_desc text;
-  v_paint numeric; v_src text; v_ref text; v_wpm2 numeric;
+  v_paint numeric; v_src text; v_ref text; v_wpm2 numeric; v_fin text;
   v_seen text[] := '{}';
   v_ex public.materials;
   v_added int := 0; v_updated int := 0;
@@ -166,6 +183,7 @@ begin
     v_len := public._mat_num(v_it->>'len'); v_qty := public._mat_num(v_it->>'qty'); v_wid := public._mat_num(v_it->>'width');
     v_paint := public._mat_num(v_it->>'paint');   -- ★ 2026-12-01 พื้นที่พ่นสี ตร.ม. ต่อเมตร (Painting Perimeter จาก take-off)
     v_wpm2 := case when public._mat_is_scrap(v_inv) then null else public._mat_num(v_it->>'wpm2') end;   -- ★ 2026-12-01 กก./ตร.ม. (แผ่น)
+    v_fin := nullif(left(btrim(coalesce(v_it->>'fin', '')), 20), '');   -- ★ 2026-12-01 รหัสสีของ INV (take-off)
     v_src := case when v_it->>'src' = 'takeoff' then 'takeoff' else 'manual' end; v_ref := nullif(left(btrim(coalesce(v_it->>'ref', '')), 120), '');
     v_note := nullif(btrim(coalesce(v_it->>'note', '')), '');
     v_desc := nullif(btrim(coalesce(v_it->>'desc', '')), '');
@@ -187,6 +205,7 @@ begin
           weight_per_m = case when public._mat_is_scrap(inv_code) then null else coalesce(v_wpm, weight_per_m) end,
           length_mm = coalesce(v_len, length_mm), width_mm = coalesce(v_wid, width_mm), paint_m2m = coalesce(v_paint, paint_m2m),
           weight_per_m2 = case when public._mat_is_scrap(inv_code) then null else coalesce(v_wpm2, weight_per_m2) end,
+          finish = coalesce(v_fin, finish),
           qty = coalesce(v_qty::int, qty), note = coalesce(v_note, note),
           description = coalesce(v_desc, description),
           updated_by = v_emp.id, updated_at = now()
@@ -199,8 +218,8 @@ begin
       v_ex := null;
       continue;
     end if;
-    insert into public.materials (project_id, inv_code, description, weight_per_m, length_mm, width_mm, paint_m2m, weight_per_m2, qty, note, source, source_ref, created_by, updated_by)
-    values (p_project_id, v_inv, v_desc, v_wpm, v_len, v_wid, v_paint, v_wpm2, v_qty::int, v_note, v_src, v_ref, v_emp.id, v_emp.id)
+    insert into public.materials (project_id, inv_code, description, weight_per_m, length_mm, width_mm, paint_m2m, weight_per_m2, finish, qty, note, source, source_ref, created_by, updated_by)
+    values (p_project_id, v_inv, v_desc, v_wpm, v_len, v_wid, v_paint, v_wpm2, v_fin, v_qty::int, v_note, v_src, v_ref, v_emp.id, v_emp.id)
     on conflict do nothing;
     if found then v_added := v_added + 1;
     else v_skipped := v_skipped || jsonb_build_object('inv', v_inv, 'reason', 'exists'); end if;
@@ -291,3 +310,50 @@ begin
 end; $function$;
 revoke all on function public.apply_material_weights(text, uuid, boolean) from public;
 grant execute on function public.apply_material_weights(text, uuid, boolean) to anon, authenticated;
+
+-- ════════════════════════════════════════════════════════════════════════════
+-- ★ 2026-12-01 Colour Code Legend ของโปรเจค (จาก take-off) — ใช้ในใบ DO Post Paint (สีที่พ่น · Chromate / พ่นสี / ไม่ส่ง)
+-- ════════════════════════════════════════════════════════════════════════════
+create or replace function public.finishes_list(p_project_id uuid)
+ returns jsonb
+ language sql
+ stable security definer
+ set search_path to 'public'
+as $function$
+  select coalesce(jsonb_agg(jsonb_build_object('code', f.code, 'desc', f.description, 'mode', f.mode, 'source', f.source, 'updated_at', f.updated_at) order by f.code), '[]'::jsonb)
+    from public.project_finishes f where f.project_id = p_project_id;
+$function$;
+
+-- items: [{ code, desc, mode, source }] · desc ว่าง = ไม่แตะคำอธิบายเดิม (กันไฟล์ที่ legend ว่างลบของเดิม) · mode '' = ล้าง (กลับไปเดาเอง)
+create or replace function public.finishes_save(p_token text, p_project_id uuid, p_items jsonb)
+ returns jsonb
+ language plpgsql
+ security definer
+ set search_path to 'public'
+as $function$
+declare v_emp public.employees; v_it jsonb; v_code text; v_mode text; v_n int := 0;
+begin
+  v_emp := public._mls_session_employee(p_token);
+  if v_emp.id is null then return jsonb_build_object('ok', false, 'reason', 'unauthorized'); end if;
+  if v_emp.role not in ('admin', 'office', 'supervisor') then return jsonb_build_object('ok', false, 'reason', 'forbidden'); end if;
+  if p_project_id is null or not exists (select 1 from public.projects where id = p_project_id) then return jsonb_build_object('ok', false, 'reason', 'no_project'); end if;
+  if jsonb_typeof(p_items) <> 'array' then return jsonb_build_object('ok', false, 'reason', 'bad_items'); end if;
+  for v_it in select * from jsonb_array_elements(p_items) loop
+    v_code := upper(btrim(coalesce(v_it->>'code', '')));
+    if v_code = '' or length(v_code) > 20 then continue; end if;
+    v_mode := nullif(btrim(coalesce(v_it->>'mode', '')), '');
+    if v_mode is not null and v_mode not in ('kg', 'area', 'skip') then return jsonb_build_object('ok', false, 'reason', 'bad_mode', 'code', v_code); end if;
+    insert into public.project_finishes (project_id, code, description, mode, source, updated_by)
+    values (p_project_id, v_code, nullif(left(btrim(coalesce(v_it->>'desc', '')), 300), ''), v_mode, nullif(left(btrim(coalesce(v_it->>'source', '')), 120), ''), v_emp.id)
+    on conflict (project_id, code) do update set
+      description = coalesce(excluded.description, project_finishes.description),
+      mode = case when v_it ? 'mode' then excluded.mode else project_finishes.mode end,
+      source = coalesce(excluded.source, project_finishes.source),
+      updated_by = v_emp.id, updated_at = now();
+    v_n := v_n + 1;
+  end loop;
+  return jsonb_build_object('ok', true, 'saved', v_n);
+end; $function$;
+revoke all on function public.finishes_save(text, uuid, jsonb) from public;
+grant execute on function public.finishes_save(text, uuid, jsonb) to anon, authenticated;
+grant execute on function public.finishes_list(uuid) to anon, authenticated;

@@ -9,7 +9,7 @@ import {
   setMachineOps, getUnitStatsByReleaseIds, getReleaseOpProgress, getReleaseMachineProgress, getReleaseMaterialLengths, setReleaseMachineStatus, setReleaseMaterialLength, editScan, setReleaseMachineDone, supabase,
   getColumnPrefs, setColumnPref, setColumnPrefsBulk, clearColumnPref, clearColumnPrefs,
   getReleaseModifyInfo, applyReleaseModify, revertReleaseModify, setReleaseModDate, getReleaseMachineStatus,
-  getMaterials, saveMaterial, upsertMaterials, deleteMaterial, addMaterialsFromRelease, backfillMaterials, applyMaterialWeights,
+  getMaterials, saveMaterial, upsertMaterials, deleteMaterial, addMaterialsFromRelease, backfillMaterials, applyMaterialWeights, getFinishes, saveFinishes,
   machineReportSummary, listScanSlow,
   createReleaseBatch, releaseOrderExists, upsertEmployee, getProjectSummary, getProjectStationProgress, getPartSummary, getEmployees,
   logoutSession, setEmployeeActive, deleteEmployee, deleteMachine, recalcPartStatus, sessionHeartbeat,
@@ -33,6 +33,7 @@ import { realReleaseApi } from "./release/releaseApi.js";
 import { modUndoStep } from "./release/modUndo.js";
 import { NC as relNC, baseOf as relBaseOf, revLetter as relRev, glassOfNote, addrsFromNote, unitAddrOf, dwgAsOf as relDwgAsOf, lotDwgAsOf as relLotAsOf } from "./release/releaseCore.js";
 import { useUndoState, useUndoHistory, pushUndoGate, planChangeLabel } from "./undo.js";
+import { buildPostPaint, postPaintTotals, buildPostPaintWorkbook } from "./release/postPaint.js";   // ★ 2026-12-01 DO Post Paint
 // ★ 2026-10-13: ปล่อยงานแบบใหม่ 4 ขั้น (สร้าง Release → Address & Unit → อัพ PDF → บันทึก) — โหลดเฉพาะตอนเปิด
 const LotSheetPreviewLazy = lazy(() => import("./release/LotSheetPreview.jsx"));
 const ReleaseWizard = lazy(() => import("./release/ReleaseWizard.jsx"));
@@ -1747,9 +1748,11 @@ function TakeOffImportModal({ to, setTo, busy, onSave, onClose, L }) {
       </div>
       {to.warn.length || (to.bad || []).length ? <div className="mat-sub" style={{ marginBottom: 8, color: "var(--warning)" }} title={to.warn.join("\n")}>
         {(to.bad || []).length ? L(`ไฟล์ที่ไม่มีตาราง INV: ${to.bad.join(", ")}`, `No INV table: ${to.bad.join(", ")}`) : null}{to.warn.length ? L(` · ข้อควรตรวจ ${to.warn.length} จุด (ค่าไม่ตรงกันในไฟล์ / กก./ตร.ม. ไม่ตรงความหนา ⚠ — ชี้เพื่อดู · รายการ ⚠ ไม่ติ๊กให้เอง)`, ` · ${to.warn.length} thing(s) to check (values differ / kg/m² vs thickness ⚠ — hover · ⚠ rows aren't ticked)`) : null}</div> : null}
+      {(to.legend || []).length ? <div className="mat-sub" style={{ marginBottom: 8 }} data-testid="mat-takeoff-legend" title={to.legend.map((g) => `${g.code} = ${g.desc} (${g.src})`).join("\n")}>
+        {L("สีของโปรเจค (Colour Code Legend) — บันทึกไปด้วย ใช้ในใบ DO Post Paint: ", "Project colours (Colour Code Legend) — saved too, used in DO Post Paint: ")}{to.legend.slice(0, 8).map((g) => `${g.code} = ${g.desc.slice(0, 40)}`).join(" · ")}{to.legend.length > 8 ? ` … +${to.legend.length - 8}` : ""}</div> : null}
       <div className="table-wrap" style={{ maxHeight: "55vh" }}>
         <table className="data-table" data-testid="mat-takeoff-table">
-          <thead><tr><th style={{ width: 36 }}></th><th>INV Code</th><th>Description</th><th style={{ textAlign: "right" }}>{L("Weight/M (กก./ม.)", "Weight/M")}</th><th style={{ textAlign: "right" }}>{L("ความยาว (มม.)", "Length (mm)")}</th><th style={{ textAlign: "right" }}>{L("พ่นสี (ตร.ม./ม.)", "Paint (m²/m)")}</th><th style={{ textAlign: "right" }}>{L("กว้าง/แผ่น (มม.)", "Sheet width")}</th><th style={{ textAlign: "right" }}>{L("กก./ตร.ม.", "kg/m²")}</th><th>{L("สถานะ", "Status")}</th><th>{L("ไฟล์", "File")}</th></tr></thead>
+          <thead><tr><th style={{ width: 36 }}></th><th>INV Code</th><th>Description</th><th style={{ textAlign: "right" }}>{L("Weight/M (กก./ม.)", "Weight/M")}</th><th style={{ textAlign: "right" }}>{L("ความยาว (มม.)", "Length (mm)")}</th><th style={{ textAlign: "right" }}>{L("พ่นสี (ตร.ม./ม.)", "Paint (m²/m)")}</th><th style={{ textAlign: "right" }}>{L("กว้าง/แผ่น (มม.)", "Sheet width")}</th><th style={{ textAlign: "right" }}>{L("กก./ตร.ม.", "kg/m²")}</th><th title={L("รหัสสีของ INV (Finish (Color) ใน take-off)", "INV colour code (take-off Finish (Color))")}>{L("สี", "Colour")}</th><th>{L("สถานะ", "Status")}</th><th>{L("ไฟล์", "File")}</th></tr></thead>
           <tbody>{rows.map((r) => (
             <tr key={r.inv}>
               <td>{r.status !== "same" ? <input type="checkbox" checked={r.on} onChange={(e) => flip(r.inv, e.target.checked)} aria-label={r.inv} /> : null}</td>
@@ -1760,6 +1763,7 @@ function TakeOffImportModal({ to, setTo, busy, onSave, onClose, L }) {
               <td style={{ textAlign: "right" }}>{val(r, "paint", "paint_m2m", 4)}</td>
               <td style={{ textAlign: "right" }}>{val(r, "wid", "width_mm", 0)}</td>
               <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>{val(r, "wpm2", "weight_per_m2", 4)}{r.odd ? <span style={{ color: "var(--warning)" }} title={L(`ไม่ตรงกับความหนาใน Description (ควรราว ${r.odd}) — ตรวจไฟล์ take-off`, `Doesn't match the thickness in the description (≈ ${r.odd}) — check the take-off file`)}> ⚠</span> : null}</td>
+              <td style={{ whiteSpace: "nowrap" }}>{r.set.fin ? <b>{r.cur?.finish ? <><span className="mat-sub" style={{ textDecoration: "line-through" }}>{r.cur.finish}</span> → </> : null}{r.set.fin}</b> : <span className="mat-sub">{r.cur?.finish || r.fin || "-"}</span>}</td>
               <td style={{ whiteSpace: "nowrap" }}>{ST[r.status]}</td>
               <td className="mat-sub" style={{ whiteSpace: "nowrap" }}>{r.src}</td>
             </tr>))}</tbody>
@@ -1767,7 +1771,114 @@ function TakeOffImportModal({ to, setTo, busy, onSave, onClose, L }) {
       </div>
       <div className="modal-actions">
         <Btn type="button" variant="ghost" onClick={onClose} disabled={!!busy}>{L("ยกเลิก", "Cancel")}</Btn>
-        <Btn type="button" variant="accent" onClick={onSave} disabled={!!busy || !on} data-testid="mat-takeoff-save">{busy || L(`บันทึก ${nc(on)} รายการ`, `Save ${on}`)}</Btn>
+        <Btn type="button" variant="accent" onClick={onSave} disabled={!!busy || (!on && !(to.legend || []).length)} data-testid="mat-takeoff-save">{busy || (on ? L(`บันทึก ${nc(on)} รายการ`, `Save ${on}`) : L("บันทึกสีของโปรเจค", "Save colour codes"))}</Btn>
+      </div>
+    </Modal>
+  );
+}
+
+// ★ 2026-12-01 ผู้ใช้: "DO Post Paint ทำเลย" · "สีมาจาก take off"
+//   ใบส่งพ่นสี / ชุบ Chromate ของล็อต — แยกชีตตาม Finish · สีจาก Colour Code Legend ของ take-off (แก้ได้ · จำไว้กับโปรเจค)
+//   ระบบติ๊กให้ก่อน (เหตุผลอยู่ท้ายแถว) แก้ได้ทุกแถว → Excel ฟอร์มเดียวกับไฟล์ DO Post Paint เดิม
+function PostPaintModal({ args, onClose }) {
+  const { plan, need, lot, projectId, projectName } = args;
+  const [lang] = useLang();
+  const L = (th, en) => (lang === "en" ? en : th);
+  const [mats, setMats] = useState(null);
+  const [legend, setLegend] = useState(null);
+  const [warn, setWarn] = useState("");
+  const [groups, setGroups] = useState(null);
+  const [openG, setOpenG] = useState(() => new Set());
+  const [busy, setBusy] = useState(false);
+  const d0 = new Date(); const p2 = (n) => String(n).padStart(2, "0");
+  const [meta, setMeta] = useState({ po: "", doNo: "", date: `${p2(d0.getDate())}/${p2(d0.getMonth() + 1)}/${String(d0.getFullYear()).slice(2)}`, sub: "" });
+  useEffect(() => {
+    let off = false;
+    (async () => {
+      const [m, f] = await Promise.all([getMaterials(projectId), getFinishes(projectId)]);
+      if (off) return;
+      const map = new Map(); const k = (s) => String(s || "").toUpperCase().replace(/\s+/g, "");
+      if (m && m.ok) for (const x of [...(m.center || []), ...(m.project || [])]) map.set(k(x.inv_code), { wpm: x.weight_per_m, wpm2: x.weight_per_m2, paint: x.paint_m2m, finish: x.finish });
+      const items = f && f.ok ? f.items : [];
+      if (f && !f.ok) setWarn(f.reason === "not_installed" ? L("ยังไม่ได้รัน migration-material-paint-2026-12-01.sql — ยังไม่มีสีของโปรเจค", "Run migration-material-paint-2026-12-01.sql first — no project colours yet") : L("โหลดสีของโปรเจคไม่สำเร็จ", "Couldn't load project colours"));
+      else if (!items.length) setWarn(L("โปรเจคนี้ยังไม่มีสี (Colour Code Legend) — นำเข้าไฟล์ take-off ที่หน้า บันทึก Material ก่อน หรือพิมพ์สีเองในแต่ละชีต", "No project colours yet — import the take-off on the Materials page, or type the colour on each sheet"));
+      setMats(map); setLegend(items);
+    })();
+    return () => { off = true; };
+  }, [projectId]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!mats || !legend) return;
+    const g = buildPostPaint({ rows: lot.rows, parts: need.parts, mats, legend }).groups;
+    setGroups(g); setOpenG(new Set(g.filter((x) => x.on).map((x) => x.key)));
+  }, [mats, legend]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const upd = (key, fn) => setGroups((gs) => gs.map((g) => (g.key === key ? fn(g) : g)));
+  const remember = (g, patch) => { if (g.code) saveFinishes(projectId, [{ code: g.code, ...patch }]).catch(() => {}); };
+  const sheets = (groups || []).filter((g) => !g.skip && g.rows.some((x) => x.on));
+  async function excel() {
+    setBusy(true);
+    try {
+      const mod = await import("exceljs/dist/exceljs.min.js");
+      const ExcelJS = (mod && mod.Workbook) ? mod : (mod && mod.default && mod.default.Workbook) ? mod.default : mod.default || mod;
+      const wb = buildPostPaintWorkbook(ExcelJS, { meta: { project: projectName || plan.projectCode || "", ro: lot.no, ...meta }, groups });
+      const buf = await wb.xlsx.writeBuffer();
+      const url = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+      const a = document.createElement("a"); a.href = url; a.download = `DO Post Paint ${String(lot.no).replace(/[\\/:*?"<>|]+/g, "-")}${meta.sub ? " " + meta.sub.replace(/[\\/:*?"<>|]+/g, "-") : ""}.xlsx`;
+      document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 0);
+      auditRecord("post_paint_do", "release", lot.no, { sheets: sheets.map((g) => ({ f: g.code, mode: g.mode, ...postPaintTotals(g) })), do: meta.doNo || null });
+    } catch (e) { mlsToast(L("สร้าง Excel ไม่สำเร็จ: ", "Excel failed: ") + (e?.message || e), "error"); }
+    finally { setBusy(false); }
+  }
+  const MODE = { kg: L("Chromate · คิดกก.", "Chromate · by kg"), area: L("พ่นสี · คิด ตร.ม.", "Paint · by m²"), skip: L("ไม่ส่ง", "Don't send") };
+  return (
+    <Modal title={`DO Post Paint · ${lot.no}`} sub={L("ใบส่งพ่นสี / ชุบ Chromate — แยกชีตตาม Finish · ระบบติ๊กให้ก่อน (เหตุผลท้ายแถว) แก้ได้ทุกแถว", "Post paint / chromate delivery order — one sheet per finish · pre-ticked (reason at row end), editable")} onClose={onClose} locked={busy} wide>
+      <div className="grid-2" style={{ gridTemplateColumns: "repeat(4, minmax(0, 1fr))" }}>
+        <Field label="PO#"><Input value={meta.po} onChange={(e) => setMeta((m) => ({ ...m, po: e.target.value }))} placeholder="2610-032" /></Field>
+        <Field label="DO NO."><Input value={meta.doNo} onChange={(e) => setMeta((m) => ({ ...m, doNo: e.target.value }))} placeholder="031" /></Field>
+        <Field label={L("วันที่", "Date")}><Input value={meta.date} onChange={(e) => setMeta((m) => ({ ...m, date: e.target.value }))} /></Field>
+        <Field label={L("หัวข้อ (เช่น TOWER B L13-15)", "Subtitle (e.g. TOWER B L13-15)")}><Input value={meta.sub} onChange={(e) => setMeta((m) => ({ ...m, sub: e.target.value }))} /></Field>
+      </div>
+      {warn ? <div className="mat-sub" style={{ color: "var(--warning)", margin: "4px 0 8px" }}>{warn}</div> : null}
+      {!groups ? <div className="mat-sub">{L("กำลังโหลด…", "Loading…")}</div> : !groups.length ? <div className="mat-sub">{L("ล็อตนี้ไม่มีพาร์ท", "No parts in this lot")}</div> : (
+        <div style={{ maxHeight: "58vh", overflow: "auto" }} data-testid="pp-groups">
+          {groups.map((g) => {
+            const t = postPaintTotals(g); const open = openG.has(g.key); const all = g.rows.length && g.rows.every((x) => x.on); const some = g.rows.some((x) => x.on);
+            return (
+              <div key={g.key} className="card" style={{ padding: 10, marginBottom: 8, opacity: g.skip ? 0.65 : 1 }} data-testid={`pp-g-${g.key}`}>
+                <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                  <input type="checkbox" checked={!!all} ref={(el) => { if (el) el.indeterminate = !all && some; }} disabled={g.skip} aria-label={L(`ติ๊กทั้งชีต ${g.key}`, `Tick all ${g.key}`)} onChange={(e) => upd(g.key, (x) => ({ ...x, rows: x.rows.map((r) => ({ ...r, on: e.target.checked })) }))} />
+                  <button type="button" className="row-act" onClick={() => setOpenG((s) => { const n = new Set(s); if (n.has(g.key)) n.delete(g.key); else n.add(g.key); return n; })}>{open ? "▾" : "▸"} <b>{g.code || L("ไม่ระบุ Finish", "No finish")}</b> <span className="mat-sub">· {nc(g.rows.length)} {L("เบอร์", "parts")}</span></button>
+                  {g.code ? <select className="input" style={{ width: "auto" }} value={g.skip ? "skip" : g.mode} aria-label={L(`วิธีคิด ${g.code}`, `Mode ${g.code}`)}
+                    onChange={(e) => { const v = e.target.value; upd(g.key, (x) => ({ ...x, skip: v === "skip", mode: v === "skip" ? x.mode : v, rows: v === "skip" ? x.rows.map((r) => ({ ...r, on: false })) : x.rows })); remember(g, { mode: v }); }}>
+                    {["kg", "area", "skip"].map((m) => <option key={m} value={m}>{MODE[m]}</option>)}</select> : null}
+                  <Input style={{ flex: "1 1 220px", minWidth: 180 }} value={g.desc || ""} placeholder={L("สี / วิธีพ่น (ขึ้นท้ายชีต Painting : …)", "Colour / treatment (printed as Painting : …)")}
+                    onChange={(e) => { const v = e.target.value; upd(g.key, (x) => ({ ...x, desc: v })); }} onBlur={(e) => remember(g, { desc: e.target.value })} disabled={!g.code} aria-label={L(`สีของ ${g.code}`, `Colour of ${g.code}`)} />
+                  <span className="mat-sub" style={{ whiteSpace: "nowrap" }}>{some ? (g.mode === "kg" ? L(`ส่ง ${nc(t.n)} เบอร์ · ${nc(t.qty)} ชิ้น · ${fmtDec(t.kg, 2)} กก.`, `${t.n} parts · ${t.qty} pcs · ${fmtDec(t.kg, 2)} kg`) : L(`ส่ง ${nc(t.n)} เบอร์ · ${nc(t.qty)} ชิ้น · ${fmtDec(t.area, 3)} ตร.ม.`, `${t.n} parts · ${t.qty} pcs · ${fmtDec(t.area, 3)} m²`)) : L("ไม่ส่ง", "not sent")}
+                    {some && g.mode === "kg" && t.noKg ? <span style={{ color: "var(--warning)" }}> · {L(`ไม่มีน้ำหนัก ${t.noKg}`, `${t.noKg} without weight`)}</span> : null}{some && g.mode === "area" && t.noB ? <span style={{ color: "var(--warning)" }}> · {L(`ไม่มี Dim B ${t.noB}`, `${t.noB} without Dim B`)}</span> : null}</span>
+                </div>
+                {open ? (
+                  <div className="table-wrap" style={{ marginTop: 6 }}>
+                    <table className="data-table">
+                      <thead><tr><th style={{ width: 32 }}></th><th>Part No.</th><th>Description</th><th>INV</th><th style={{ textAlign: "right" }}>Dim A</th><th style={{ textAlign: "right" }}>Dim B</th><th style={{ textAlign: "right" }}>{g.mode === "kg" ? "Kg/pc" : L("ตร.ม./ชิ้น", "m²/pc")}</th><th style={{ textAlign: "right" }}>Qty</th><th>{L("ทำไมถึงติ๊ก / ไม่ติ๊ก", "Why")}</th></tr></thead>
+                      <tbody>{g.rows.map((r, i) => (
+                        <tr key={r.code + "|" + i} style={{ opacity: r.on ? 1 : 0.6 }}>
+                          <td><input type="checkbox" checked={r.on} disabled={g.skip} aria-label={r.code} onChange={(e) => upd(g.key, (x) => ({ ...x, rows: x.rows.map((y, j) => (j === i ? { ...y, on: e.target.checked } : y)) }))} /></td>
+                          <td style={{ whiteSpace: "nowrap" }}><b>{r.code}</b></td>
+                          <td className="mat-desc">{r.d || "-"}</td>
+                          <td className="mat-sub" style={{ whiteSpace: "nowrap" }}>{r.inv || "-"}</td>
+                          <td style={{ textAlign: "right" }}>{r.a != null ? fmtDec(r.a, 2) : "-"}</td>
+                          <td style={{ textAlign: "right" }}>{r.b != null ? fmtDec(r.b, 2) : "-"}</td>
+                          <td style={{ textAlign: "right" }}>{g.mode === "kg" ? (r.kg != null ? fmtDec(r.kg, 3) : <span style={{ color: "var(--warning)" }}>-</span>) : (r.a && r.b ? fmtDec((r.a * r.b) / 1e6, 4) : <span style={{ color: "var(--warning)" }}>-</span>)}</td>
+                          <td style={{ textAlign: "right" }}>{nc(r.qty)}</td>
+                          <td className="mat-sub">{r.why}</td>
+                        </tr>))}</tbody>
+                    </table>
+                  </div>) : null}
+              </div>);
+          })}
+        </div>)}
+      <div className="modal-actions">
+        <Btn type="button" variant="ghost" onClick={onClose} disabled={busy}>{L("ปิด", "Close")}</Btn>
+        <Btn type="button" variant="accent" onClick={excel} disabled={busy || !sheets.length} data-testid="pp-excel"><Icon name="grid" size={14} /> {busy ? L("กำลังสร้าง…", "Building…") : L(`Excel (${sheets.length} ชีต)`, `Excel (${sheets.length} sheet(s))`)}</Btn>
       </div>
     </Modal>
   );
@@ -2408,15 +2519,19 @@ function MaterialsPage({ user }) {
       const m = tk.mergeInvTakeOff(res2);
       const rows = tk.compareTakeOff(m.items, list).map((r) => ({ ...r, on: (r.status === "fill" || r.status === "new") && !r.odd }));   // ต่างจากเดิม = ไม่ติ๊กให้เอง (ค่าเดิมอาจตั้งใจแก้) · ⚠ กก./ตร.ม. ไม่ตรงความหนา = ไม่ติ๊กให้เอง
       if (!rows.length) { mlsToast(L("ไม่พบตาราง Inventory Code / Weight (Kg/m) หรือตารางแผ่น (TYPE / Width / Length) ในไฟล์ที่เลือก", "No Inventory Code / Weight (kg/m) or sheet (TYPE / Width / Length) table in the picked files"), "warn"); return; }
-      setTo({ rows, warn: m.warn, files: res2.length, bad });
+      setTo({ rows, warn: m.warn, files: res2.length, bad, legend: m.legend || [] });
     } finally { setToBusy(""); }
   }
   async function saveTakeOff() {
     const pick = (to?.rows || []).filter((r) => r.on && r.status !== "same");
-    if (!pick.length) return;
+    const legend = to?.legend || [];
+    if (!pick.length && !legend.length) return;
     setToBusy(L("กำลังบันทึก…", "Saving…"));
     try {
-      const items = pick.map((r) => ({ inv: r.inv, ...(r.set.wpm != null ? { wpm: r.set.wpm } : {}), ...(r.set.len != null ? { len: r.set.len } : {}), ...(r.set.paint != null ? { paint: r.set.paint } : {}), ...(r.set.wid != null ? { wid: r.set.wid } : {}), ...(r.set.wpm2 != null ? { wpm2: r.set.wpm2 } : {}), ...(r.set.desc ? { desc: r.set.desc } : {}), src: "takeoff", ref: r.src }));
+      const items = pick.map((r) => ({ inv: r.inv, ...(r.set.wpm != null ? { wpm: r.set.wpm } : {}), ...(r.set.len != null ? { len: r.set.len } : {}), ...(r.set.paint != null ? { paint: r.set.paint } : {}), ...(r.set.wid != null ? { wid: r.set.wid } : {}), ...(r.set.wpm2 != null ? { wpm2: r.set.wpm2 } : {}), ...(r.set.desc ? { desc: r.set.desc } : {}), ...(r.set.fin ? { fin: r.set.fin } : {}), src: "takeoff", ref: r.src }));
+      // ★ 2026-12-01 "สีมาจาก take off": ตาราง Colour Code Legend → สีของโปรเจค (ใช้ในใบ DO Post Paint)
+      if (legend.length) { const f = await saveFinishes(projectId, legend.map((g) => ({ code: g.code, desc: g.desc, source: g.src }))); if (!f || !f.ok) mlsToast(L(`บันทึกสี (Colour Code Legend) ไม่สำเร็จ${f?.reason === "not_installed" ? " — ต้องรัน migration-material-paint-2026-12-01.sql ก่อน" : ""}`, "Couldn't save the colour legend"), "warn"); }
+      if (!items.length) { mlsToast(L(`บันทึกสีของโปรเจคแล้ว ${nc(legend.length)} รหัส`, `Saved ${legend.length} colour code(s)`), "success"); setTo(null); return; }
       const r = await upsertMaterials(projectId, items, "update");
       if (!r || !r.ok) { mlsToast(matReasonText(r?.reason, L), "error"); return; }
       auditRecord("material_takeoff", "project", projectId, { added: r.added, updated: r.updated, skipped: (r.skipped || []).length });
@@ -8275,6 +8390,24 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged }) {
   const setLotSide = (v) => { setLotSideRaw(v); try { localStorage.setItem("lot-side", v ? "1" : "0"); } catch { /* ignore */ } };
   const [lotSheetOpen, setLotSheetOpen] = useState(false);
   const [sheetPrev, setSheetPrev] = useState(null);   // ตัวอย่างใบปล่อย (PDF / Excel)
+  const [ppArgs, setPpArgs] = useState(null);         // ★ 2026-12-01 DO Post Paint ของล็อตนี้
+  async function openPostPaint() {
+    if (sheetBusy || !hdr.ro) return;
+    setSheetBusy(true);
+    try {
+      const core = await import("./release/releaseCore.js");
+      const { plans } = await realReleaseApi.listPlans(projectId);
+      const plan = (plans || []).find((p) => core.inPlan(hdr.ro, p.ro));
+      if (!plan) { mlsToast("ไม่พบใบที่บันทึกไว้ (Release แบบใหม่) ของเลขนี้ — DO Post Paint ใช้ได้กับ Release แบบใหม่", "error"); return; }
+      const rel = core.releasedOf(releases, plan);
+      const lot = rel.lots.find((l) => core.roKey(l.no) === core.roKey(hdr.ro));
+      if (!lot) { mlsToast("ไม่พบรายการของล็อตนี้", "error"); return; }
+      const projectName = (releases.find((r) => r.part_master?.projects?.code === plan.projectCode && r.part_master?.projects?.name) || {}).part_master?.projects?.name || "";
+      setPpArgs({ plan, need: core.needOf(plan), lot, projectId, projectName });
+    } catch (e) {
+      mlsToast("เปิด DO Post Paint ไม่สำเร็จ: " + (e?.message || e), "error");
+    } finally { setSheetBusy(false); }
+  }
   async function exportReleaseSheet() {
     if (sheetBusy || !hdr.ro) return;
     setSheetBusy(true);
@@ -8302,6 +8435,7 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged }) {
   return (
     <div>
       {sheetPrev ? <Suspense fallback={null}><LotSheetPreviewLazy args={sheetPrev} onClose={() => setSheetPrev(null)} /></Suspense> : null}
+      {ppArgs ? <PostPaintModal args={ppArgs} onClose={() => setPpArgs(null)} /> : null}
       <div className="page-head">
         <div>
           <div style={{ display: "flex", gap: 8, marginBottom: 8, flexWrap: "wrap" }}>
@@ -8349,6 +8483,13 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged }) {
             <Btn variant="accent" onClick={exportReleaseSheet} disabled={sheetBusy}
               title="ดูตัวอย่างใบปล่อย (PRODUCTION ORDER) ของล็อตนี้ แล้วโหลดเป็น PDF หรือ Excel — แยกชีตตามใบงาน มีช่องเซ็นอนุมัติ">
               <Icon name="printer" size={15} /> {sheetBusy ? "กำลังเปิด…" : "ใบปล่อย (PDF / Excel)"}
+            </Btn>
+          ) : null}
+          {/* ★ 2026-12-01 ผู้ใช้: "DO Post Paint ทำเลย" — ใบส่งพ่นสี / ชุบ Chromate ของล็อตนี้ (สีจาก take-off) */}
+          {hdr.ro && canEdit ? (
+            <Btn onClick={openPostPaint} disabled={sheetBusy} data-testid="btn-post-paint"
+              title="ใบส่งพ่นสี / ชุบ Chromate ไปบริษัทข้างนอก (DO Post Paint) ของล็อตนี้ — แยกชีตตาม Finish · สีจาก take-off · Excel">
+              <Icon name="grid" size={15} /> DO Post Paint
             </Btn>
           ) : null}
         {canEdit && (

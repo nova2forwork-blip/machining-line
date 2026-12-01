@@ -2308,7 +2308,7 @@ export async function upsertMaterials(projectId, items, onDup = "skip") {
   const { data, error } = await supabase.rpc("materials_upsert_many", {
     p_token: authToken(), p_project_id: projectId || null, p_on_dup: onDup,
     p_items: (items || []).map((it) => ({ inv: String(it.inv || "").trim(), desc: matTxt(it.desc), wpm: matTxt(it.wpm), len: matTxt(it.len), width: matTxt(it.wid), qty: matTxt(it.qty), note: matTxt(it.note),
-      ...(it.paint !== undefined ? { paint: matTxt(it.paint) } : {}), ...(it.wpm2 !== undefined ? { wpm2: matTxt(it.wpm2) } : {}), ...(it.src ? { src: it.src, ref: it.ref || null } : {}) })),
+      ...(it.paint !== undefined ? { paint: matTxt(it.paint) } : {}), ...(it.wpm2 !== undefined ? { wpm2: matTxt(it.wpm2) } : {}), ...(it.fin ? { fin: String(it.fin).trim() } : {}), ...(it.src ? { src: it.src, ref: it.ref || null } : {}) })),
   });
   return matRes(data, error, "materials_upsert_many");
 }
@@ -2331,6 +2331,19 @@ export async function addMaterialsFromRelease(projectId, releaseOrder, items) {
 export async function applyMaterialWeights(projectId, dryRun = true) {
   const { data, error } = await supabase.rpc("apply_material_weights", { p_token: authToken(), p_project_id: projectId, p_dry_run: !!dryRun });
   return matRes(data, error, "apply_material_weights");
+}
+// ★ 2026-12-01 Colour Code Legend ของโปรเจค (จาก take-off · ใช้ในใบ DO Post Paint) → { ok, items:[{ code, desc, mode, source }] }
+//   ยังไม่รัน migration-material-paint-2026-12-01.sql = { ok:false, reason:"not_installed" }
+export async function getFinishes(projectId) {
+  if (!projectId) return { ok: true, items: [] };
+  const { data, error } = await supabase.rpc("finishes_list", { p_project_id: projectId });
+  if (error) return matRes(null, error, "finishes_list");
+  return { ok: true, items: Array.isArray(data) ? data : [] };
+}
+// items: [{ code, desc?, mode?, source? }] · desc ว่าง = ไม่แตะคำอธิบายเดิม · มีคีย์ mode ("" = ล้าง) = ตั้งวิธีคิด kg / area / skip
+export async function saveFinishes(projectId, items) {
+  const { data, error } = await supabase.rpc("finishes_save", { p_token: authToken(), p_project_id: projectId, p_items: items || [] });
+  return matRes(data, error, "finishes_save");
 }
 export async function backfillMaterials(projectId, dryRun = true) {
   const { data, error } = await supabase.rpc("materials_backfill", { p_token: authToken(), p_project_id: projectId, p_dry_run: !!dryRun });

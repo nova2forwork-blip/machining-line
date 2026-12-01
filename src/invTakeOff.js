@@ -14,6 +14,9 @@
 //     หัว 2 แถว: ITEM │ TYPE │ Rev │ SIZE │ Locations …  /  Width (mm) │ Length (mm) │ (จำนวนตามชั้น …) │ Spare │ TOTAL │ AREA (M2) │ WEIGHT(KG)
 //     TYPE = INV (DA122350) · กก./ตร.ม. (wpm2) = WEIGHT ÷ AREA (AREA ว่าง = กว้าง × ยาว × TOTAL) · แถวจำนวน 0 = ใช้ค่าของ INV อื่นในชีตเดียวกันที่ขึ้นต้นเหมือนกัน (DA… = แผ่นหนาเดียวกัน)
 //     Description = คำอธิบายของตัวขึ้นต้นในตาราง Legend (DA - 3mm thk. Alum SHEET 3003) · item.sheet = true
+//   ★ 2026-12-01 ผู้ใช้: "สีมาจาก take off" → ช่อง Finish (Color) ของ INV (A / B / C / D / XA / F1 …) = item.fin
+//     + ตาราง "Colour Code Legend" เหนือหัวตาราง (A = (F2) 2-COAT VALSPAR WHITE … · C = ZINC CHROMATE · D = MILL FINISH) = legend [{ code, desc }]
+//     อ่าน legend เฉพาะชีตที่มีตาราง INV จริง (ชีต Prototype / แม่แบบเก่าในไฟล์เดียวกันมี legend ของโปรเจคอื่นค้างอยู่)
 //   ไฟล์นี้ไม่แตะ DOM / ฐานข้อมูล → ทดสอบใน node ได้
 // ══════════════════════════════════════════════════════════════════════════
 
@@ -34,6 +37,7 @@ function headerCols(r) {
     const v = U(v0);
     if (c.inv == null && /^(INVENTORY|INV\.?)\s*CODE$/.test(v)) c.inv = j;
     else if (c.desc == null && /^DESCRIPTIONS?$/.test(v)) c.desc = j;
+    else if (c.fin == null && /^FINISH\s*\(COLOU?R\)$|^FINISH$|^COLOU?R(\s*CODE)?$/.test(v)) c.fin = j;
     else if (c.wpm == null && /WEIGHT.*KG\s*\/\s*M\b(?!\s*2|²)/.test(v)) c.wpm = j;
     else if (c.paint == null && /PAINT(ING)?\s*PERIMETER/.test(v)) c.paint = j;
     else if (c.len == null && /^(ORDER\s*)?LENGTH(\s*\(MM\.?\))?$/.test(v)) c.len = j;
@@ -56,6 +60,22 @@ function sheetHeaderCols(r0, r1) {
   scan(r0); scan(r1);
   return c.inv != null && c.wid != null && c.len != null ? c : null;
 }
+// ตาราง "Colour Code Legend" เหนือหัวตาราง (แถว 0 … hi) → [{ code, desc }] · รหัสที่ไม่มีคำอธิบาย (XA = ว่าง) ข้าม
+export function readColorLegend(rows, hi = 40) {
+  const out = []; const seen = new Set();
+  const li = (rows || []).slice(0, hi).findIndex((r) => (r || []).some((c) => /COLOU?R\s*CODE\s*LEGEND/i.test(String(c))));
+  if (li < 0) return out;
+  for (let i = li + 1; i < Math.min(hi, li + 14); i++) {
+    const r = rows[i] || [];
+    for (let j = 0; j < Math.min(r.length, 8); j++) {
+      const m = /^([A-Z]{1,2}\d{0,2})\s*=?\s*$/.exec(U(r[j])); if (!m) continue;
+      const d = r.slice(j + 1, j + 6).map(T).find((v) => v.length > 2 && !/^[A-Z]{1,2}\d{0,2}\s*=?$/.test(v));
+      if (d && !seen.has(m[1])) { seen.add(m[1]); out.push({ code: m[1], desc: d }); }
+      break;
+    }
+  }
+  return out;
+}
 const legendKey = (inv) => (/^([A-Z]{2})\d/.exec(inv) || [])[1] || "";
 // กก./ตร.ม. โดยประมาณจาก Description ("3mm thk. Alum SHEET" = 3 × 2.71 · "0.9mm thk. Galvanized" = 0.9 × 7.85) — ไว้เตือนค่าที่ดูผิด (ไม่แก้ให้เอง)
 export function sheetKgExpected(desc) {
@@ -67,7 +87,7 @@ export function sheetKgExpected(desc) {
 
 // sheets = [{ name, rows }] (แถวดิบจาก Excel) · src = ชื่อไฟล์ → { items: [{ inv, desc, wpm, len, paint, src } | { inv, desc, wid, len, wpm2, sheet:true, src }], warn: [], sheets: [{ name, n }] }
 export function readInvTakeOff(sheets, src = "") {
-  const by = new Map(); const warn = []; const info = []; const seenWarn = new Set();
+  const by = new Map(); const warn = []; const info = []; const seenWarn = new Set(); const legend = [];
   const cleanDesc = (d) => (/\.xls$/i.test(src) ? T(T(d).replace(/[\u0E00-\u0E7F]+/g, " ")).replace(/[\s(\-–:,]+$/, "") : T(d));
   const add = (it) => {
     const o = by.get(it.inv);
@@ -79,6 +99,7 @@ export function readInvTakeOff(sheets, src = "") {
       }
     }
     if (!o.desc && it.desc) o.desc = it.desc;
+    if (!o.fin && it.fin) o.fin = it.fin;
   };
   for (const sh of sheets || []) {
     const rows = sh.rows || []; let hi = -1, col = null, sc = null;
@@ -113,33 +134,37 @@ export function readInvTakeOff(sheets, src = "") {
       info.push({ name: sh.name, n });
       continue;
     }
+    for (const g of readColorLegend(rows, hi)) { const d = cleanDesc(g.desc); if (d && !legend.some((x) => x.code === g.code)) legend.push({ ...g, desc: d, src }); }
     for (let i = hi + 1; i < rows.length; i++) {
       const r = rows[i] || []; const inv = U(r[col.inv]).replace(/\s+/g, "");
       if (!looksInv(inv)) continue;
       const desc = col.desc != null ? cleanDesc(r[col.desc]) : "";
+      const fin = col.fin != null ? U(r[col.fin]).replace(/\s+/g, "") : "";
       let paint = col.paint != null ? num(r[col.paint]) : null; if (paint != null && paint >= 5) paint = Math.round(paint) / 1000;
-      const it = { inv, desc, wpm: col.wpm != null ? num(r[col.wpm]) : null, len: col.len != null ? num(r[col.len]) : null, paint, src };
+      const it = { inv, desc, wpm: col.wpm != null ? num(r[col.wpm]) : null, len: col.len != null ? num(r[col.len]) : null, paint, src, ...(/^[A-Z0-9-]{1,8}$/.test(fin) && !/^(TBC|TBA|-)$/.test(fin) ? { fin } : {}) };
       if (it.wpm == null && it.len == null && it.paint == null) continue;   // แถวที่ยังไม่มีข้อมูล (เช่น น้ำหนัก SH) ไม่ช่วยอะไร
       n++; add(it);
     }
     info.push({ name: sh.name, n });
   }
-  return { items: [...by.values()], warn, sheets: info };
+  return { items: [...by.values()], warn, sheets: info, legend };
 }
 const FLABEL = { wpm: "Weight/M", len: "ความยาว", paint: "พื้นที่พ่นสี", wid: "กว้าง/แผ่น", wpm2: "กก./ตร.ม." };
 
 // รวมหลายไฟล์ (เรียงไฟล์ใหม่ก่อน — ค่าแรกที่มีชนะ) → เหมือน readInvTakeOff
 export function mergeInvTakeOff(results) {
-  const by = new Map(); const warn = [];
+  const by = new Map(); const warn = []; const legend = [];
   for (const r of results || []) {
     for (const w of r.warn || []) warn.push(w);
+    for (const g of r.legend || []) if (!legend.some((x) => x.code === g.code)) legend.push(g);   // ไฟล์ใหม่ก่อน = ชนะ
     for (const it of r.items || []) {
       const o = by.get(it.inv); if (!o) { by.set(it.inv, { ...it }); continue; }
       for (const f of ["wpm", "len", "paint", "wid", "wpm2"]) if (o[f] == null && it[f] != null) o[f] = it[f];
       if (!o.desc && it.desc) o.desc = it.desc;
+      if (!o.fin && it.fin) o.fin = it.fin;
     }
   }
-  return { items: [...by.values()], warn };
+  return { items: [...by.values()], warn, legend };
 }
 
 // เทียบกับ Material ที่มีอยู่ของโปรเจค → แถวตรวจก่อนบันทึก
@@ -151,13 +176,14 @@ export function compareTakeOff(items, current) {
   const diff = (a, b) => a != null && b != null && Math.abs(a - b) > Math.max(0.0005, 0.005 * b);
   return (items || []).map((it) => {
     const m = cur.get(it.inv);
-    if (!m) return { ...it, status: "new", set: { wpm: it.wpm ?? null, len: it.len ?? null, paint: it.paint ?? null, wid: it.wid ?? null, wpm2: it.wpm2 ?? null, desc: it.desc || null }, cur: null };
+    if (!m) return { ...it, status: "new", set: { wpm: it.wpm ?? null, len: it.len ?? null, paint: it.paint ?? null, wid: it.wid ?? null, wpm2: it.wpm2 ?? null, desc: it.desc || null, ...(it.fin ? { fin: it.fin } : {}) }, cur: null };
     const set = {}; let chg = false, fill = false;
     for (const [f, k] of [["wpm", "weight_per_m"], ["len", "length_mm"], ["paint", "paint_m2m"], ["wid", "width_mm"], ["wpm2", "weight_per_m2"]]) {
       const was = n(m[k]); if (it[f] == null) continue;
       if (was == null) { set[f] = it[f]; fill = true; } else if (diff(it[f], was)) { set[f] = it[f]; chg = true; }
     }
     if (!T(m.description) && it.desc) { set.desc = it.desc; fill = true; }
+    if (it.fin && U(m.finish) !== it.fin) { set.fin = it.fin; if (T(m.finish)) chg = true; else fill = true; }   // ★ รหัสสีของ INV
     return { ...it, status: chg ? "change" : fill ? "fill" : "same", set, cur: m };
   });
 }
