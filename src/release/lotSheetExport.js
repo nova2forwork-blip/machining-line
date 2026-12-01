@@ -388,18 +388,38 @@ export function buildLotWorkbook(ExcelJS, args) {
 const esc = (v) => String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const fmtN = (v) => (typeof v === "number" ? (Number.isInteger(v) ? v.toLocaleString("en-US") : v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })) : esc(v));
 // ใบปะหน้า 1 หน้า (A4 ตั้ง) — ตำแหน่ง/ขนาดตามฟอร์ม Excel เดิม (คอลัมน์ A–E กว้าง 12.7 / 24.9 / 13.1 / 16.7 / 25.3)
+// ★ 2026-12-01 ผู้ใช้: "ให้แก้เนื้อหาในนี้ได้ด้วย แล้วลิงก์ไปข้างนอกได้ด้วย" (หน้าตัวอย่างใบปล่อย) → ช่องที่แก้ได้ (เหมือนหน้าล็อต) ติด data-ed
+//   ใบปะหน้า: data-ed="cover" data-sheet=<ใบ> data-k=no|of|name|remark|approved · ตาราง: data-ed="cell" data-sheet data-row=<rowId> data-col=<ลำดับคอลัมน์>
+//   หน้าตัวอย่างทำให้แก้ในหน้ากระดาษได้ แล้วบันทึกลง plan.sheetEdit[ล็อต] ที่เดียวกับหน้าล็อต → หน้าล็อต / Excel / พิมพ์ ใช้ค่าเดียวกัน
+// ที่แก้ค้าง (draft) ทับลงของเดิม (plan.sheetEdit[ล็อต]) · ใบปะหน้า: "" = ลบ (กลับไปใช้ค่าที่ระบบคิด) · ช่องในตาราง: "" = ว่างจริง
+const isObj = (o) => o && typeof o === "object";
+export function mergeSheetEdit(base, draft) {
+  const out = JSON.parse(JSON.stringify(base || {}));
+  for (const [sk, rows] of Object.entries(draft || {})) {
+    if (!isObj(rows)) continue;
+    if (sk === "__cover") { out.__cover = out.__cover || {}; for (const [s, kv] of Object.entries(rows)) { const c = { ...(out.__cover[s] || {}) }; for (const [k, v] of Object.entries(kv || {})) { if (v === "") delete c[k]; else c[k] = v; } out.__cover[s] = c; } continue; }
+    out[sk] = out[sk] || {}; for (const [rid, cols] of Object.entries(rows)) out[sk][rid] = { ...(out[sk][rid] || {}), ...(cols || {}) };
+  }
+  return out;
+}
+
+const SEL_KEY = "mls-lot-sheet-pick";   // ใบที่เลือกล่าสุด (key ของใบ) · null = ทุกใบ
+const kindTone = (k) => (k === "sub" ? "sub" : k === "panel" ? "panel" : k === "mat" ? "mat" : "part");
+let EDIT = false;
+const edA = (attrs) => (EDIT ? ` data-ed="${attrs.ed}" data-sheet="${esc(attrs.sheet)}"${attrs.k ? ` data-k="${attrs.k}"` : ""}${attrs.row != null ? ` data-row="${esc(attrs.row)}" data-col="${attrs.col}"` : ""} contenteditable="plaintext-only" spellcheck="false"` : "");
 export function coverHtml(c, logoUrl = "") {
   const rows = Array.from({ length: COVER_ROWS }, (_, i) => c.items[i] || {});
+  const cA = (k) => edA({ ed: "cover", sheet: c.key, k });
   return `<section class="pg port cv">
 <div class="cv-top"><div class="cv-logo">${logoUrl ? `<img src="${esc(logoUrl)}" alt="">` : ""}</div><div class="cv-co"><b>Artclad (Thailand ) Co., Ltd.</b><b>บริษัท อาร์ทแคลด ( ประเทศไทย ) จำกัด</b></div></div>
 <div class="cv-t1">${esc(c.th)}</div><div class="cv-t2">${esc(c.en)}</div>
 <table class="cv-box"><colgroup><col style="width:13.7%"><col style="width:26.9%"><col style="width:32%"><col style="width:27.4%"></colgroup><tr>
-<td><span>Instruction No.</span><small>ใบสั่งงาน เลขที่</small></td><td class="cv-no">${esc(c.no)}</td>
-<td><span>Project Name / No. <b class="big">${esc(c.project)}</b></span><small>โครงการเลขที่ <b class="big">${esc(c.name)}</b></small></td>
-<td><span class="pgx"><b>Page</b><b>1</b><b>of</b><b class="cv-of"${c.ofAuto ? ' data-auto="1"' : ""}>${esc(c.of)}</b></span><small class="pgx"><b>หน้า</b><b>1</b><b>/</b><b class="cv-of"${c.ofAuto ? ' data-auto="1"' : ""}>${esc(c.of)}</b></small></td></tr></table>
+<td><span>Instruction No.</span><small>ใบสั่งงาน เลขที่</small></td><td class="cv-no"${cA("no")}>${esc(c.no)}</td>
+<td><span>Project Name / No. <b class="big">${esc(c.project)}</b></span><small>โครงการเลขที่ <b class="big"${cA("name")}>${esc(c.name)}</b></small></td>
+<td><span class="pgx"><b>Page</b><b>1</b><b>of</b><b class="cv-of"${c.ofAuto ? ' data-auto="1"' : ""}${cA("of")}>${esc(c.of)}</b></span><small class="pgx"><b>หน้า</b><b>1</b><b>/</b><b class="cv-of"${c.ofAuto ? ' data-auto="1"' : ""}${cA("of")}>${esc(c.of)}</b></small></td></tr></table>
 <div class="cv-to"><div class="lab"><span>To :</span><small>ถึง</small></div><div class="val"><span class="ul">${esc(c.toEn)}</span><small class="ul">${esc(c.toTh)}</small></div></div>
 <div class="cv-row"><div class="l"><span>Issued by : <u class="fill">${esc(c.issued)}</u></span><small>ออกใบสั่งงาน โดย</small></div><div class="r"><span>Date : <u class="fill b">${esc(c.date)}</u></span></div></div>
-<div class="cv-row"><div class="l"><span>Approved by : <u class="fill">${esc(c.approved)}</u></span><small>อนุมัติโดย</small></div><div class="r"><span>Rel No. : <u class="fill b">${esc(c.rel)}</u></span><b class="rmk">${esc(c.remark)}</b></div></div>
+<div class="cv-row"><div class="l"><span>Approved by : <u class="fill"${cA("approved")}>${esc(c.approved)}</u></span><small>อนุมัติโดย</small></div><div class="r"><span>Rel No. : <u class="fill b">${esc(c.rel)}</u></span><b class="rmk"${cA("remark")}>${esc(c.remark)}</b></div></div>
 <div class="cv-t3">INSTRUCTION  DETAILS</div>
 <table class="cv-tb"><colgroup><col style="width:13.7%"><col style="width:26.9%"><col style="width:14.1%"><col style="width:18%"><col style="width:27.3%"></colgroup>
 <thead><tr><th>Item<br><br><br>&nbsp;</th><th>Inventory Code<br><br><br><small>รหัสอลูมิเนียม</small></th><th>Stock<br>Length<br><small>จำนวน<br>เส้นยาว</small></th><th>Total<br>Req'd<br><small>จำนวนที่<br>ต้องการ</small></th><th><small>หมายเหตุ</small><br><br><br>&nbsp;</th></tr></thead>
@@ -426,8 +446,8 @@ u.fill{text-decoration:none;border-bottom:1px solid #000;display:inline-block;mi
 // นับหน้าของใบงานที่แนบจากความสูงจริงบนหน้าจอ (กว้างเท่ากระดาษ) → ใส่ "Page 1 of N" ของใบปะหน้า (เฉพาะที่ไม่ได้แก้เอง)
 //   พื้นที่พิมพ์ A4 นอน 194 มม. / ตั้ง 281 มม. (ขอบ 8 มม.) · หัวตารางซ้ำทุกหน้า
 const COVER_PAGES_JS = `<script>(function(){function run(){var mm=96/25.4;document.querySelectorAll("section.cv").forEach(function(cv){var sh=cv.nextElementSibling;if(!sh||!sh.classList.contains("pg"))return;var land=sh.classList.contains("land");var P=(land?194:281)*mm;var h=sh.offsetHeight-16*mm;var th=sh.querySelector("thead");var tH=th?th.offsetHeight:0;var n=h<=P?1:1+Math.ceil((h-P)/Math.max(P-tH,1));cv.querySelectorAll(".cv-of[data-auto]").forEach(function(b){b.textContent=String(1+n);});});}if(document.readyState==="complete")run();else window.addEventListener("load",run);})();<\/script>`;
-export function lotSheetsHtml(model, { logoUrl = "", covers = true } = {}) {
-  const { meta } = model; LANG = meta.lang || "th";
+export function lotSheetsHtml(model, { logoUrl = "", covers = true, editable = false } = {}) {
+  const { meta } = model; LANG = meta.lang || "th"; EDIT = !!editable;
   const pages = model.sheets.map((sh) => (covers && sh.cover ? coverHtml(coverFor(sh.cover, covers), logoUrl) + "\n" : "") + (() => {
     const W = sh.cols.length; const tot = sh.cols.reduce((n, c) => n + c.w, 0);
     const land = W > 6; const mat = sh.kind === "mat";
@@ -437,7 +457,8 @@ export function lotSheetsHtml(model, { logoUrl = "", covers = true } = {}) {
     let zebra = 0;
     const body = sh.rows.map((r) => { if (!r.kid) zebra += 1; return `<tr class="${r.bold ? "b" : ""}${r.bold && hasSet(sh.kind) ? " set" : ""}${r.sub2 ? " s2" : ""}${!r.kid && !(r.bold && hasSet(sh.kind)) && zebra % 2 === 0 ? " z" : ""}${r.kid ? " k" : ""}${r.kid && zebra % 2 === 0 ? " z" : ""}${r.cancelled ? " x" : ""}">${r.vals.map((v, i) => {
       const h = sh.cols[i].en; const uom = h === "UNIT" && sh.kind === "mat"; const cls = [typeof v === "number" ? "n" : "", (CENTER_COLS.has(h) && h !== "UNIT") || uom ? "c" : "", CODE_COLS.has(h) && !uom && typeof v !== "number" ? "code" : "", sh.cols[i].grey || (r.kid && KID_GREY.has(h)) ? "grey" : "", r.bold && h === "LENGTH (mm.)" ? "red" : "", r.kid && h === "CODE" ? "ind" : "", isRm(h) ? "rm" : ""].filter(Boolean).join(" ");
-      return `<td class="${cls}"${r.kid && h === "CODE" ? ` style="padding-left:${6 + 12 * (r.lvl || 1)}px"` : ""}>${v === "" || v == null ? "" : fmtN(v)}</td>`;
+      const ea = sh.cols[i].edit && !r.kid && r.id != null ? edA({ ed: "cell", sheet: sh.key, row: r.id, col: i }) : "";
+      return `<td class="${cls}"${r.kid && h === "CODE" ? ` style="padding-left:${6 + 12 * (r.lvl || 1)}px"` : ""}${ea}>${v === "" || v == null ? "" : fmtN(v)}</td>`;
     }).join("")}${"<td></td>".repeat(Math.max(0, W - r.vals.length))}</tr>`; }).join("");
     const totRow = sh.total != null && sh.rows.length ? `<tr class="t">${sh.cols.map((c, i) => `<td class="${i + 1 === sh.totalAt || (sh.total2 != null && i === sh.totalAt) ? "n" : i + 2 === sh.totalAt ? "lab" : ""}">${i + 1 === sh.totalAt ? fmtN(sh.total) : sh.total2 != null && i === sh.totalAt ? fmtN(sh.total2) : i + 2 === sh.totalAt ? T("รวม", "Total") : ""}</td>`).join("")}</tr>` : "";
     return `<section class="pg ${land ? "land" : "port"}">
@@ -468,6 +489,7 @@ tr.t td{font-weight:700;background:#e6e9ed;border-top:1.5px solid #000;padding:4
 *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 thead{display:table-header-group}tr{break-inside:avoid}
 ${COVER_CSS}
+@media screen{[data-ed]{background:#fff7cc!important;outline:1px dashed #d4a017;outline-offset:-1px;cursor:text;min-width:12mm}[data-ed]:hover{outline:1.5px solid #b7791f}[data-ed]:focus{outline:2px solid #2563eb;background:#fffbe6!important}[data-ed].chg{background:#ffe58a!important}}
 @media print{html,body{background:#fff}.pg{margin:0;box-shadow:none;width:auto!important;min-height:0!important;padding:0}}
 </style></head><body>${pages || `<p style='padding:20px'>${T("(ล็อตนี้ไม่มีรายการ)", "(this lot has no items)")}</p>`}${COVER_PAGES_JS}</body></html>`;
 }

@@ -1,0 +1,54 @@
+"""TC-LSE — แก้ใบปล่อยในหน้าตัวอย่าง (พิมพ์ / PDF) แล้วลิงก์กับหน้าล็อต
+
+ที่มาของผลที่คาด
+- ผู้ใช้ 2026-12-01 (รูปหน้าตัวอย่างใบปะหน้า CUTTING / MACHINING INSTRUCTION ของ P-005): "ให้แก้เนื้อหาในนี้ได้ด้วย แล้วลิงก์ไปข้างนอกได้ด้วย"
+  + (รูปตาราง MACHINING PART): "พวกในนี้ก็แก้ได้ด้วย"
+- ช่องที่แก้ได้ = ช่องเดียวกับ "ใบปล่อยของล็อต" ในหน้าล็อต: ใบปะหน้า Instruction No. · หน้า (of) · ชื่อโครงการ · หมายเหตุใต้ Rel No. · Approved by
+  ตาราง: สั่งตัดเพิ่ม · REV. · REMARK · ADDRESS (แถวลูกแก้ไม่ได้) · จำนวน / วัสดุ แก้ที่ Modify (ผูกกับ QR)
+- เก็บที่เดียวกัน plan.sheetEdit[ล็อต] → หน้าล็อต / Excel / พิมพ์ ใช้ค่าเดียวกัน
+"""
+import pytest
+
+P, N, R = pytest.mark.positive, pytest.mark.negative, pytest.mark.regression
+
+
+def lot(js, fn, *args):
+    return js(fn, *args, m="lot")
+
+
+COVER = {"key": "CUTTING", "items": [], "no": "001/11", "of": "3", "ofAuto": True, "project": "A10042-US", "name": "(NSB) Nvidia Starbase",
+         "remark": "", "approved": "", "th": "ใบเบิกอลูมิเนียม Extrusion ( ใบสั่งงาน )", "en": "CUTTING / MACHINING INSTRUCTION",
+         "toEn": "Cutting Section", "toTh": "แผนกตัด,สโตร์", "issued": "ผู้ดูแลระบบ", "date": "03/11/2026", "rel": "P-005", "form": "FM(PL)-01"}
+MODEL = {"meta": {"lang": "th", "ro": "P-005", "project": "A10042-US", "date": "03/11/2026", "by": "x"}, "file": "f",
+         "sheets": [{"key": "CUTTING", "kind": "part", "cover": COVER, "t1": "MACHINING PART", "t2": "", "line2": "(CONFIRMATION)",
+                     "cols": [{"en": "NO.", "w": 1}, {"en": "CODE", "w": 3}, {"en": "QTY", "w": 1}, {"en": "REMARK", "w": 3, "edit": True}],
+                     "rows": [{"id": "MAT550-5001 A", "vals": [1, "MAT550-5001 A", 2, ""]}, {"id": "K1", "kid": True, "vals": ["", "kid", 1, ""]}]}]}
+
+
+@P
+def test_preview_marks_editable_boxes(js):
+    """TC-LSE-001 หน้าตัวอย่าง (editable): ใบปะหน้า 5 ช่อง (หน้า 2 จุด = 6) + ช่อง REMARK ของแถวหลัก · แถวลูก / CODE / QTY แก้ไม่ได้"""
+    html = lot(js, "lotSheetsHtml", MODEL, {"covers": "full", "editable": True})
+    assert html.count('data-ed="cover"') == 6
+    for k in ["no", "of", "name", "remark", "approved"]:
+        assert f'data-k="{k}"' in html
+    assert html.count('data-ed="cell"') == 1
+    assert 'data-row="MAT550-5001 A" data-col="3"' in html
+    assert "@media screen{[data-ed]" in html                      # สีเหลืองเฉพาะบนจอ ไม่ติดไปตอนพิมพ์
+
+
+@N
+def test_print_html_has_no_edit_marks(js):
+    """TC-LSE-002 ไม่ได้ขอแก้ (Excel / พิมพ์แบบเดิม) = ไม่มีช่องแก้ในใบ"""
+    html = lot(js, "lotSheetsHtml", MODEL, {"covers": "full"})
+    assert "data-ed=" not in html and "contenteditable" not in html
+
+
+@R
+def test_merge_sheet_edit(js):
+    """TC-LSE-003 รวมที่แก้ทับของเดิม (ที่เดียวกับหน้าล็อต): ช่องตาราง "" = ว่างจริง · ใบปะหน้า "" = ลบ (กลับไปใช้ค่าที่ระบบคิด) · ของเดิมที่ไม่ได้แตะคงอยู่"""
+    base = {"CUTTING": {"A": {"3": "เดิม"}, "B": {"3": "คงไว้"}}, "__cover": {"CUTTING": {"approved": "สมชาย", "no": "009/11"}}}
+    draft = {"CUTTING": {"A": {"3": ""}, "C": {"4": "R1"}}, "__cover": {"CUTTING": {"approved": "", "remark": "L5-8"}}, "BENDING": {"X": {"5": "พับใหม่"}}}
+    out = lot(js, "mergeSheetEdit", base, draft)
+    assert out == {"CUTTING": {"A": {"3": ""}, "B": {"3": "คงไว้"}, "C": {"4": "R1"}}, "__cover": {"CUTTING": {"no": "009/11", "remark": "L5-8"}}, "BENDING": {"X": {"5": "พับใหม่"}}}
+    assert base["__cover"]["CUTTING"]["approved"] == "สมชาย"       # ไม่แก้ของเดิมที่ส่งเข้ามา

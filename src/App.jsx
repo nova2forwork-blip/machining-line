@@ -8486,6 +8486,7 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged }) {
   const [lotSheetOpen, setLotSheetOpenRaw] = useState(() => { try { return localStorage.getItem("lot-sheet-open") !== "0"; } catch { return true; } });
   const setLotSheetOpen = (v) => setLotSheetOpenRaw((o) => { const n = typeof v === "function" ? v(o) : v; try { localStorage.setItem("lot-sheet-open", n ? "1" : "0"); } catch { /* ignore */ } return n; });
   const [sheetPrev, setSheetPrev] = useState(null);   // ตัวอย่างใบปล่อย (PDF / Excel)
+  const [inlineNonce, setInlineNonce] = useState(0);  // ★ 2026-12-01 แก้ / บันทึกในหน้าตัวอย่าง → ใบปล่อยในหน้าล็อตโหลดใหม่ (ค่าเดียวกัน)
   const [ppArgs, setPpArgs] = useState(null);         // ★ 2026-12-01 DO Post Paint ของล็อตนี้
   async function openPostPaint() {
     if (sheetBusy || !hdr.ro) return;
@@ -8530,7 +8531,7 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged }) {
 
   return (
     <div>
-      {sheetPrev ? <Suspense fallback={null}><LotSheetPreviewLazy args={sheetPrev} onClose={() => setSheetPrev(null)} /></Suspense> : null}
+      {sheetPrev ? <Suspense fallback={null}><LotSheetPreviewLazy args={sheetPrev} onClose={() => setSheetPrev(null)} onSaved={() => setInlineNonce((n) => n + 1)} /></Suspense> : null}
       {ppArgs ? <PostPaintModal args={ppArgs} onClose={() => setPpArgs(null)} /> : null}
       <div className="page-head">
         <div>
@@ -8635,7 +8636,7 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged }) {
         <div className="lot-main">
       {lotSheetOpen && projectId && hdr.ro ? (
         <Suspense fallback={null}>
-          <LotSheetInlineLazy api={realReleaseApi} projectId={projectId} ro={hdr.ro} releases={releases} userName={user?.name || ""} onOpenPrint={exportReleaseSheet} />
+          <LotSheetInlineLazy key={inlineNonce} api={realReleaseApi} projectId={projectId} ro={hdr.ro} releases={releases} userName={user?.name || ""} onOpenPrint={exportReleaseSheet} />
         </Suspense>) : null}
       <Card title={lang === "en" ? "Details of each Part in this lot" : "รายละเอียดแต่ละ Part ในล็อตนี้"}
         right={
