@@ -133,7 +133,9 @@ export function compareOrder(order, plan) {
 //   ใบจริง: แผง = Description "MARKING DRAWING …" · ซับ = Description "ASSEMBLY" (เบอร์ MSA… / SA…) · ที่เหลือ = พาร์ท
 export function orderItemKind(it) {
   const d = String((it && it.d) || ""); const c = String((it && it.code) || "").toUpperCase();
-  if (/MARKING/i.test(d)) return "panel";
+  // ★ 2026-12-01 replay ใบจริง 9 โปรเจค: แผงเขียน "UNIT ASSEMBLY" (US: UA0901 · MUA-601 · EMU-E-3036-A) / "PANEL ASSEMBLY ( EAST )" (AU: FT01-2-23F · CW-VMU-001)
+  //   เดิมรู้จักแค่ "MARKING" → ใบแผงถูกมองเป็นพาร์ททั้งใบ แล้วเลือกโหมด "ปล่อยเฉพาะซับ / พาร์ท" ให้ (A10035 197/202 ใบ)
+  if (/MARKING/i.test(d) || /\b(UNIT|PANEL)\s+ASSEMBL/i.test(d)) return "panel";
   if (/^\s*(SUB[\s-]*)?ASSEMBLY/i.test(d) || /^M?SA/.test(c)) return "sub";
   return "part";
 }

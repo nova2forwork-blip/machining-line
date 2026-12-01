@@ -545,6 +545,8 @@ export async function readShopPdf(pdfjsLib, data, fileName) {
   out.kind = /^UA\d/i.test(out.title.BOM_OF || "") || (!inv && !usHdr && out.bom.length) ? "panel" : out.bom.length ? "sub" : (inv || usHdr) ? "part" : oldKind || "unknown";
   out.code = (out.title["PART NO."] || out.title.BOM_OF || String(fileName).replace(/^.*?_?([A-Z]{2,}[\w-]*)\.pdf$/i, "$1")).trim();
   if (out.kind === "panel" && out.title.BOM_OF) out.code = out.title.BOM_OF;
+  // ★ 2026-12-01 replay A10036: เบอร์ลงท้าย "-" (ช่อง Rev ว่างในกรอบชื่อแบบ เช่น "PUA-101-") = เบอร์เดียวกับ "PUA-101" ในใบ Release → ตัดขีดท้ายทิ้ง
+  out.code = out.code.replace(/[-_\s]+$/, "");
   return out;
 }
 
@@ -1897,6 +1899,9 @@ export const isOldDwgPath = (p) => String(p || "").split(/[\/]/).some((seg) => /
 export function dwgFileBase(name) {
   let n = String(name || "").replace(/\.pdf$/i, "").trim();
   n = n.replace(/[-_\s]*fab$/i, "").replace(/[-_\s]+$/, "");
+  // ★ 2026-12-01 replay โปรเจคจริง: ชื่อไฟล์ลงท้าย " Rev.A" / "_Rev.A" / " REV.D" / " Rev A" (A10040 · A10041) → Rev = tag
+  const r = /^(.*?)[-_\s]+REV\.?\s*([A-Z]{1,2}|\d{1,2})$/i.exec(n);
+  if (r && r[1]) return { base: NC(r[1].replace(/[-_\s]+$/, "")), tag: r[2].toUpperCase() };
   const m = /^(.*?)_([A-Z]{1,2}|\d{1,2})$/i.exec(n);
   return { base: NC(m ? m[1] : n), tag: m ? m[2].toUpperCase() : "" };
 }
@@ -1905,7 +1910,9 @@ export const revOrder = (r) => { const x = String(r ?? "").trim().toUpperCase();
 // ไฟล์นี้น่าจะเป็นแบบของเบอร์ want ไหม (จากชื่อไฟล์) · want ไม่มีตัวอักษรท้าย = เทียบฐาน
 // ★ เบอร์ที่เขียนติดกัน "AP2-416A" (ใน BOM ของซับ) = "AP2-416 A" ในแบบ → ลองฐานที่ตัดตัวอักษรท้ายด้วย (ไฟล์ชื่อ AP2-416.pdf)
 const glued = (w) => { const m = /^(.*\d)([A-Z])$/.exec(NC(w).replace(/\*$/, "")); return m ? m[1] : null; };
-export const dwgNameMatches = (fileName, want) => { const b = dwgFileBase(fileName).base; return !!b && (b === NC(want).replace(/\*$/, "") || b === baseOf(want) || b === glued(want)); };
+// ★ 2026-12-01 replay โปรเจคจริง: เบอร์ชิ้น "HZ20-502-01" (ท้าย -01 · -02 …) อยู่ในแบบชื่อ HZ20-502.pdf (ในแบบเขียน PART NO. HZ20-502-01) → ลองฐานที่ตัด -0N ด้วย
+const pieceBase = (w) => { const m = /^(.*\d[A-Z]{0,3})-\d{2}$/.exec(NC(w).replace(/\*$/, "")); return m ? m[1] : null; };
+export const dwgNameMatches = (fileName, want) => { const b = dwgFileBase(fileName).base; return !!b && (b === NC(want).replace(/\*$/, "") || b === baseOf(want) || b === glued(want) || b === pieceBase(want)); };
 // เบอร์ในแบบตรงกับเบอร์ที่ต้องการไหม: ตรงตัว · หรือ want ไม่มีตัวอักษรท้าย แล้วในแบบเป็น "<want> A"
 export const dwgCodeMatches = (code, want) => { const c = NC(code).replace(/\*$/, ""), w = NC(want).replace(/\*$/, ""); return !!c && (c === w || c.replace(/\s+/g, "") === w.replace(/\s+/g, "") || (!REV_RE.test(w) && baseOf(c) === w)); };
 // ลายเซ็นค่าที่ไหลเข้าแอป — ไฟล์ Rev เดียวกันแต่ลายเซ็นต่างกัน = ค่าในแบบไม่ตรงกัน (ให้ผู้ใช้เลือก)

@@ -36,6 +36,10 @@ def test_is_old_path(js, tid, path, exp):
     ("TC-DWG-012", "AL03-1001W-.pdf", "AL03-1001W", ""),
     ("TC-DWG-013", "UA-350.pdf", "UA-350", ""),
     ("TC-DWG-014", "sahz03-071-fab.PDF", "SAHZ03-071", ""),
+    ("TC-DWG-041", "FT01-2-23F Rev.A.pdf", "FT01-2-23F", "A"),        # ★ 2026-12-01 replay A10040: ชื่อไฟล์ลงท้าย Rev
+    ("TC-DWG-042", "SS-SD-100 REV.D.pdf", "SS-SD-100", "D"),
+    ("TC-DWG-043", "A10040-TW-GL03A _Rev.A.pdf", "A10040-TW-GL03A", "A"),
+    ("TC-DWG-044", "PER-MA1-FCC-PM-0211 Rev B.pdf", "PER-MA1-FCC-PM-0211", "B"),
 ])
 def test_file_base(js, tid, name, base, tag):
     assert js("dwgFileBase", name) == {"base": base, "tag": tag}, tid
@@ -47,6 +51,10 @@ def test_file_base(js, tid, name, base, tag):
     ("TC-DWG-016", "SAHZ03-075_A.pdf", "SAHZ03-075", True),
     ("TC-DWG-017", "SAHZ03-0750.pdf", "SAHZ03-075", False),
     ("TC-DWG-018", "XSAHZ03-075.pdf", "SAHZ03-075", False),
+    ("TC-DWG-045", "HZ20-502.pdf", "HZ20-502-01", True),        # ★ 2026-12-01 replay A10037: เบอร์ชิ้น -01 อยู่ในแบบ HZ20-502
+    ("TC-DWG-046", "HZ20-552W.pdf", "HZ20-552W-01", True),
+    ("TC-DWG-047", "HZ20-503.pdf", "HZ20-502-01", False),
+    ("TC-DWG-048", "FT01-2-23F Rev.A.pdf", "FT01-2-23F", True),
 ])
 def test_name_matches(js, tid, name, want, exp):
     assert js("dwgNameMatches", name, want) is exp, tid

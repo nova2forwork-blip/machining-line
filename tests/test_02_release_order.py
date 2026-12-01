@@ -159,6 +159,11 @@ def test_addrs_from_note_without_tag(js):
     ("TC-RO-072", {"code": "SA01-001", "d": ""}, "sub"),
     ("TC-RO-073", {"code": "MFA183-5001 A", "d": "MULLION"}, "part"),
     ("TC-RO-074", {"code": "X-1", "d": "SUB-ASSEMBLY"}, "sub"),
+    ("TC-RO-075", {"code": "UA0901", "d": "UNIT ASSEMBLY"}, "panel"),             # ★ 2026-12-01 replay A10035 P-173
+    ("TC-RO-076", {"code": "FT01-2-23F", "d": "PANEL ASSEMBLY"}, "panel"),        # A10040
+    ("TC-RO-077", {"code": "FT06-015KP", "d": "PANEL ASSEMBLY ( EAST )"}, "panel"),  # A10038
+    ("TC-RO-078", {"code": "DA01-260S-01", "d": "3MM THK ALUM PANEL"}, "part"),   # แผ่นอะลูมิเนียม ≠ แผง
+    ("TC-RO-079", {"code": "SABL02-1201", "d": "UHPC VERTICAL SUPPORT"}, "sub"),
 ])
 def test_order_item_kind(js, tid, item, exp):
     assert js("orderItemKind", item, m="order") == exp, tid
