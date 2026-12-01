@@ -1308,6 +1308,9 @@ function Shell({ user, onLogout }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  // ★ 2026-12-01 ผู้ใช้: "เมนูให้ย่อได้ อยากดูตารางเต็ม ๆ" → ย่อเมนูซ้ายเหลือแถบไอคอน (ชี้ที่ไอคอน = ชื่อเมนู) · จำไว้ในเครื่อง
+  const [navMini, setNavMiniRaw] = useState(() => { try { return localStorage.getItem("mls.nav.mini") === "1"; } catch { return false; } });
+  const setNavMini = (v) => { setNavMiniRaw(v); try { localStorage.setItem("mls.nav.mini", v ? "1" : "0"); } catch { /* ignore */ } };
   const [pwOpen, setPwOpen] = useState(false);   // หน้าต่างเปลี่ยนรหัสผ่านตัวเอง
   const [labelsPreselect, setLabelsPreselect] = useState(""); // release id ที่ส่งมาจากหน้ารายละเอียด Release เพื่อเปิดหน้าพิมพ์ QR แบบเลือกล็อตให้อัตโนมัติ
   const [verifyFilter, setVerifyFilter] = useState(null);   // ★ 2026-12-01 จาก Finished Part (ซับ / แผง) → หน้าตรวจกรองเบอร์ + โปรเจคไว้ให้
@@ -1338,20 +1341,23 @@ function Shell({ user, onLogout }) {
   return (
     <div className="app-shell">
       {/* ── Desktop sidebar ── */}
-      <div className="sidebar">
+      <div className={`sidebar ${navMini ? "mini" : ""}`} data-testid="sidebar">
         <div className="brand">
           <img className="brand-logo" src="/brand/artclad-mark.png" alt="" />
           <div>
             <div className="brand-name">Artclad Production</div>
             <div className="brand-sub">ระบบบันทึกการผลิต</div>
           </div>
+          <button type="button" className="nav-fold" data-testid="nav-fold" onClick={() => setNavMini(!navMini)} aria-pressed={navMini}
+            aria-label={navMini ? (shellLang === "en" ? "Expand menu" : "ขยายเมนู") : (shellLang === "en" ? "Collapse menu" : "ย่อเมนู")}
+            title={navMini ? (shellLang === "en" ? "Expand menu" : "ขยายเมนู") : (shellLang === "en" ? "Collapse menu — wider tables" : "ย่อเมนู — ให้ตารางกว้างขึ้น")}>{navMini ? "›" : "‹"}</button>
         </div>
         {menu.map((g) => (
           <div className="nav-group" key={g.group}>
             <div className="nav-group-label">{g.group}</div>
             {g.items.map((it) => (
-              <div key={it.key} className={`nav-item ${tab === it.key ? "active" : ""}`} onClick={() => go(it.key)}>
-                <Icon name={it.icon} size={17} />{(shellLang === "en" && it.en) || it.label}
+              <div key={it.key} className={`nav-item ${tab === it.key ? "active" : ""}`} onClick={() => go(it.key)} title={navMini ? (shellLang === "en" && it.en) || it.label : undefined}>
+                <Icon name={it.icon} size={17} /><span className="nav-txt">{(shellLang === "en" && it.en) || it.label}</span>
               </div>
             ))}
           </div>
@@ -1365,8 +1371,8 @@ function Shell({ user, onLogout }) {
             </div>
             <div style={{ marginLeft: "auto" }}><LangToggle /></div>
           </div>
-          <div className="nav-item" onClick={() => setPwOpen(true)}><Icon name="lock" size={17} />เปลี่ยนรหัสผ่าน</div>
-          <div className="nav-item logout-item" onClick={onLogout}><Icon name="logout" size={17} />ออกจากระบบ</div>
+          <div className="nav-item" onClick={() => setPwOpen(true)} title={navMini ? "เปลี่ยนรหัสผ่าน" : undefined}><Icon name="lock" size={17} /><span className="nav-txt">เปลี่ยนรหัสผ่าน</span></div>
+          <div className="nav-item logout-item" onClick={onLogout} title={navMini ? "ออกจากระบบ" : undefined}><Icon name="logout" size={17} /><span className="nav-txt">ออกจากระบบ</span></div>
           {/* ★ รอบ 13: รุ่นของเว็บที่เปิดอยู่ — เทียบกับหน้าเครื่อง (ตั้งค่า › หน้าเครื่อง) ก่อนรัน SQL ที่ปิดของเก่า */}
           <div className="app-build" title="รุ่นของเว็บที่เปิดอยู่ (เปลี่ยนทุกครั้งที่ deploy)">build {appBuildId()}</div>
         </div>

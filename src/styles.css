@@ -130,6 +130,18 @@ a { color: var(--accent-dk); }
 }
 .user-name { font-size: 13px; color: var(--text); font-weight: 600; }
 .user-role { font-size: 11px; color: var(--muted); }
+/* ★ 2026-12-01 ย่อเมนูซ้ายเหลือแถบไอคอน (ผู้ใช้: "เมนูให้ย่อได้ อยากดูตารางเต็ม ๆ") */
+.nav-fold { margin-left: auto; flex-shrink: 0; width: 28px; height: 28px; border-radius: 8px; border: 1px solid var(--border-soft); background: var(--surface); color: var(--muted); font-size: 16px; line-height: 1; cursor: pointer; }
+.nav-fold:hover { background: var(--surface-2); color: var(--text); }
+.sidebar.mini { width: 68px; padding: 22px 10px; }
+.sidebar.mini .brand { flex-direction: column; gap: 8px; padding: 0 0 12px; }
+.sidebar.mini .brand > div, .sidebar.mini .nav-txt, .sidebar.mini .nav-group-label, .sidebar.mini .app-build, .sidebar.mini .user-chip > div:not(.user-avatar) { display: none; }
+.sidebar.mini .brand-logo { width: 30px; height: 34px; }
+.sidebar.mini .nav-fold { margin-left: 0; }
+.sidebar.mini .nav-group { border-top: 1px solid var(--border-soft); padding-top: 8px; margin-top: 2px; }
+.sidebar.mini .nav-group:first-of-type { border-top: 0; padding-top: 0; }
+.sidebar.mini .nav-item { justify-content: center; padding: 11px 0; }
+.sidebar.mini .user-chip { justify-content: center; padding: 8px 0 10px; }
 .logout-item { color: #d42f2f; }
 .logout-item svg { stroke: #d42f2f; }
 .logout-item:hover { background: #fef2f2; }
