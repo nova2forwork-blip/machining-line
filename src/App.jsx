@@ -37,6 +37,7 @@ import { useUndoState, useUndoHistory, pushUndoGate, planChangeLabel } from "./u
 const LotSheetPreviewLazy = lazy(() => import("./release/LotSheetPreview.jsx"));
 const ReleaseWizard = lazy(() => import("./release/ReleaseWizard.jsx"));
 const ProjectLibLazy = lazy(() => import("./release/ProjectLib.jsx"));
+const CapacityViewLazy = lazy(() => import("./CapacityView.jsx"));   // ★ 2026-12-01 กำลังการผลิต
 const ReleasePlanViewLazy = lazy(() => import("./release/ReleaseLots.jsx").then((m) => ({ default: m.ReleasePlanView })));
 const ReleaseInboxLazy = lazy(() => import("./release/ReleaseInbox.jsx"));   // ★ 2026-11-10 กล่องรับเอกสาร (ใบ Modify / ใบปะหน้า / แบบ) หน้าปล่อยงาน
 const LotSheetInlineLazy = lazy(() => import("./release/LotSheetInline.jsx"));
@@ -11488,6 +11489,7 @@ function ReportPage({ goTo }) {
         {[["overview", lang === "en" ? "Overview" : "ภาพรวม"],
           ...(canSeeEmp ? [["employee", lang === "en" ? "By station" : "รายเครื่อง / บัญชี"]] : []),
           ["trend", lang === "en" ? "Weekly / monthly trend" : "แนวโน้มรายสัปดาห์ / รายเดือน"],
+          ["capacity", lang === "en" ? "Production capacity" : "กำลังการผลิต"],
           ["finished", "Finished Part"]].map(([k, lbl]) => (
           <span key={k} className={`chip ${view === k ? "active" : ""}`} onClick={() => setView(k)}>{lbl}</span>
         ))}
@@ -11498,6 +11500,9 @@ function ReportPage({ goTo }) {
           rangeLabel={`${fmtDFull(curRange.from)} – ${fmtDFull(curRange.to)}`} />
       ) : view === "trend" ? (
         <TrendView filters={sumFilters({ projectFilter, partFilter, releaseFilter, deptFilter })} />
+      ) : view === "capacity" ? (
+        // ★ 2026-12-01 ผู้ใช้: "อยากรู้ว่าทำได้แค่ไหน ต่อวัน สัปดาห์ เดือน ปี … จะได้รู้ว่ารับงานได้แค่ไหน" — ทุกแผนกในตารางเดียว (ไม่กรองแผนก)
+        <Suspense fallback={<div className="muted" style={{ padding: 16 }}>…</div>}><CapacityViewLazy filters={sumFilters({ projectFilter, partFilter, releaseFilter, deptFilter: null })} operations={operations} /></Suspense>
       ) : view === "finished" ? (
         // ★ 2026-11-11 ผู้ใช้: "แยกตัวนี้ไปเป็นหัวข้อใหม่" → Finished Part เป็นแท็บของตัวเอง (เดิมต่อท้ายหน้าภาพรวม ต้องเลื่อนลงไปไกล)
         <FinishedPartSection releases={allRels} projectFilter={projectFilter} partFilter={partFilter} releaseFilter={releaseFilter} goTo={goTo} from={curRange.from} to={curRange.to} rangeLabel={`${fmtDFull(curRange.from)} – ${fmtDFull(curRange.to)}`} />
