@@ -1617,6 +1617,8 @@ const matNum = (v) => (v == null || v === "" ? null : (Number.isFinite(Number(v)
 // ตัวเลขทศนิยมละเอียดกว่า fmtNum (Weight/M มักมี 3 ตำแหน่ง เช่น 1.845)
 const fmtDec = (n, d = 4) => (n == null || n === "" || !Number.isFinite(Number(n)) ? "" : Number(n).toLocaleString("en-US", { maximumFractionDigits: d }));
 const matBarKg = (m) => { const l = matNum(m.length_mm), w = matNum(m.weight_per_m); return l && w ? (l / 1000) * w : null; };
+// ★ 2026-12-01 พื้นที่พ่นสี / เส้น (ตร.ม.) = พื้นที่พ่นสีต่อเมตร × ความยาว
+const matBarPaint = (m) => { const l = matNum(m.length_mm), a = matNum(m.paint_m2m); return l && a ? (l / 1000) * a : null; };
 const matTotKg = (m) => { const b = matBarKg(m), q = matNum(m.qty); return b != null && q != null ? b * q : null; };
 const matMissing = (m) => [m.weight_per_m == null && !isScrapInv(m.inv_code) ? "wpm" : null, m.length_mm == null ? "len" : null, m.qty == null ? "qty" : null].filter(Boolean);
 // ดัชนีค้นหา INV → { proj, center } จากผล getMaterials
@@ -1660,6 +1662,7 @@ function MaterialEditModal({ row, scopeLabel, descOk = true, onClose, onSaved })
   const L = (th, en) => (lang === "en" ? en : th);
   const [f, setF] = useState(() => ({
     inv: row?.inv_code || "", desc: row?.description || "", wpm: row?.weight_per_m ?? "", len: row?.length_mm ?? "", wid: row?.width_mm ?? "", qty: row?.qty ?? "", note: row?.note || "",
+    paint: row?.paint_m2m ?? "",
   }));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -1673,7 +1676,8 @@ function MaterialEditModal({ row, scopeLabel, descOk = true, onClose, onSaved })
         tone: "warn", confirmText: L("บันทึกตามนี้", "Save anyway"), cancelText: L("กลับไปแก้", "Go back") }))) return;
     }
     setBusy(true); setErr("");
-    const r = await saveMaterial({ id: row.id, inv: f.inv, desc: f.desc, wpm: String(f.wpm ?? "").replace(/,/g, ""), len: String(f.len ?? "").replace(/,/g, ""), wid: String(f.wid ?? "").replace(/,/g, ""), qty: String(f.qty ?? "").replace(/,/g, ""), note: f.note });
+    const r = await saveMaterial({ id: row.id, inv: f.inv, desc: f.desc, wpm: String(f.wpm ?? "").replace(/,/g, ""), len: String(f.len ?? "").replace(/,/g, ""), wid: String(f.wid ?? "").replace(/,/g, ""), qty: String(f.qty ?? "").replace(/,/g, ""), note: f.note,
+      ...(String(f.paint ?? "") !== String(row?.paint_m2m ?? "") ? { paint: String(f.paint ?? "").replace(/,/g, "") } : {}) });
     setBusy(false);
     if (!r || !r.ok) { setErr(matReasonText(r?.reason, L)); return; }
     auditRecord("material_update", "material", row.id, { inv: f.inv.trim(), scope: scopeLabel, before: { inv: row.inv_code, desc: row.description || "", wpm: row.weight_per_m, len: row.length_mm, wid: row.width_mm, qty: row.qty }, after: { desc: f.desc, wpm: f.wpm, len: f.len, wid: f.wid, qty: f.qty } });
@@ -1699,11 +1703,14 @@ function MaterialEditModal({ row, scopeLabel, descOk = true, onClose, onSaved })
           {/* ★ 2026-11-30 วัสดุแผ่น (งานพับ): กว้าง × ยาว/เส้น = ขนาดแผ่น · ว่าง = อ่านจากรหัส INV (DA122350 = 1220 × 3500) */}
           <Field label={L("กว้าง/แผ่น (มม.) · วัสดุแผ่น", "Sheet width (mm) · sheet stock")}><NumField strict={false} value={f.wid} onChange={set("wid")} placeholder={L("ว่าง = อ่านจากรหัส INV", "empty = read from INV code")} /></Field>
           <Field label={L("จำนวน (เส้น)", "Qty (bars)")}><NumField strict={false} value={f.qty} onChange={set("qty")} inputMode="numeric" /></Field>
+          {/* ★ 2026-12-01 พื้นที่พ่นสีต่อเมตร (Painting Perimeter เป็นเมตร จากไฟล์ take-off) */}
+          <Field label={L("พื้นที่พ่นสี (ตร.ม./ม.)", "Paint area (m²/m)")}><NumField strict={false} value={f.paint} onChange={set("paint")} placeholder={L("เช่น 0.106 (= ขอบพ่นสี 106 มม.)", "e.g. 0.106 (= 106 mm painted perimeter)")} /></Field>
         </div>
         <Field label={L("หมายเหตุ", "Note")}><Input value={f.note} onChange={set("note")} /></Field>
         <div className="mat-preview">
           {L("น้ำหนัก/เส้น", "Weight/bar")} <b>{matBarKg(prev) != null ? fmtDec(matBarKg(prev), 3) : "-"}</b> {L("กก.", "kg")}
           <span> · </span>{L("น้ำหนักรวม", "Total")} <b>{matTotKg(prev) != null ? fmtDec(matTotKg(prev), 2) : "-"}</b> {L("กก.", "kg")}
+          {gnum(f.paint) && gnum(f.len) ? <><span> · </span>{L("พ่นสี/เส้น", "Paint/bar")} <b>{fmtDec(gnum(f.paint) * gnum(f.len) / 1000, 3)}</b> {L("ตร.ม.", "m²")}</> : null}
         </div>
         {err && <div className="mat-err">{err}</div>}
         <div className="modal-actions">
@@ -1711,6 +1718,49 @@ function MaterialEditModal({ row, scopeLabel, descOk = true, onClose, onSaved })
           <Btn type="submit" variant="accent" disabled={busy}>{busy ? L("กำลังบันทึก...", "Saving...") : L("บันทึก", "Save")}</Btn>
         </div>
       </form>
+    </Modal>
+  );
+}
+
+// ★ 2026-12-01 ตรวจก่อนนำเข้าจาก take-off: ใหม่ (ยังไม่มี INV) · เติม (ช่องที่ยังว่าง) · ต่าง (ไม่ตรงของเดิม — ไม่ติ๊กให้เอง) · เหมือนเดิม
+function TakeOffImportModal({ to, setTo, busy, onSave, onClose, L }) {
+  const [tab, setTab] = useState("todo");
+  const ST = { new: L("ใหม่", "new"), fill: L("เติมช่องว่าง", "fill blanks"), change: L("ต่างจากเดิม", "differs"), same: L("เหมือนเดิม", "same") };
+  const cnt = to.rows.reduce((a, r) => ((a[r.status] = (a[r.status] || 0) + 1), a), {});
+  const rows = to.rows.filter((r) => (tab === "todo" ? r.status !== "same" : tab === r.status));
+  const on = to.rows.filter((r) => r.on && r.status !== "same").length;
+  const flip = (inv, v) => setTo((o) => ({ ...o, rows: o.rows.map((r) => (r.inv === inv ? { ...r, on: v } : r)) }));
+  const val = (r, f, k, d) => { const nv = r.set[f]; const ov = r.cur ? r.cur[k] : null; const show = (v) => (v == null || v === "" ? "-" : fmtDec(v, d));
+    return nv != null && r.cur && ov != null && ov !== "" ? <span><span className="mat-sub" style={{ textDecoration: "line-through" }}>{show(ov)}</span> → <b>{show(nv)}</b></span>
+      : nv != null ? <b>{show(nv)}</b> : <span className="mat-sub">{show(ov ?? r[f])}</span>; };
+  return (
+    <Modal title={L("นำเข้าจาก Take Off", "Import from take-off")} sub={L(`อ่าน ${to.files} ไฟล์ · ${to.rows.length} INV — ติ๊กรายการที่จะบันทึก (ช่องที่ไม่มีในไฟล์ ไม่ลบค่าเดิม)`, `${to.files} file(s) · ${to.rows.length} INV — tick what to save (fields missing in the file keep their value)`)} onClose={onClose} locked={!!busy} wide>
+      <div className="chip-row" style={{ marginBottom: 10 }}>
+        {[["todo", L("ที่จะเปลี่ยน", "to change"), (cnt.new || 0) + (cnt.fill || 0) + (cnt.change || 0)], ["new", ST.new, cnt.new || 0], ["fill", ST.fill, cnt.fill || 0], ["change", ST.change, cnt.change || 0], ["same", ST.same, cnt.same || 0]].map(([k, l, n]) => (
+          <span key={k} className={`chip ${tab === k ? "active" : ""}`} onClick={() => setTab(k)}>{l} {nc(n)}</span>))}
+      </div>
+      {to.warn.length || (to.bad || []).length ? <div className="mat-sub" style={{ marginBottom: 8, color: "var(--warning)" }} title={to.warn.join("\n")}>
+        {(to.bad || []).length ? L(`ไฟล์ที่ไม่มีตาราง INV: ${to.bad.join(", ")}`, `No INV table: ${to.bad.join(", ")}`) : null}{to.warn.length ? L(` · ค่าไม่ตรงกันระหว่างไฟล์ ${to.warn.length} จุด (ใช้ไฟล์ใหม่สุด — ชี้เพื่อดู)`, ` · ${to.warn.length} value(s) differ between files (newest file used — hover)`) : null}</div> : null}
+      <div className="table-wrap" style={{ maxHeight: "55vh" }}>
+        <table className="data-table" data-testid="mat-takeoff-table">
+          <thead><tr><th style={{ width: 36 }}></th><th>INV Code</th><th>Description</th><th style={{ textAlign: "right" }}>{L("Weight/M (กก./ม.)", "Weight/M")}</th><th style={{ textAlign: "right" }}>{L("ความยาว (มม.)", "Length (mm)")}</th><th style={{ textAlign: "right" }}>{L("พ่นสี (ตร.ม./ม.)", "Paint (m²/m)")}</th><th>{L("สถานะ", "Status")}</th><th>{L("ไฟล์", "File")}</th></tr></thead>
+          <tbody>{rows.map((r) => (
+            <tr key={r.inv}>
+              <td>{r.status !== "same" ? <input type="checkbox" checked={r.on} onChange={(e) => flip(r.inv, e.target.checked)} aria-label={r.inv} /> : null}</td>
+              <td style={{ whiteSpace: "nowrap" }}><b>{r.inv}</b></td>
+              <td className="mat-desc">{r.set.desc ? <b>{r.set.desc}</b> : (r.cur?.description || r.desc || "-")}</td>
+              <td style={{ textAlign: "right" }}>{val(r, "wpm", "weight_per_m", 4)}</td>
+              <td style={{ textAlign: "right" }}>{val(r, "len", "length_mm", 0)}</td>
+              <td style={{ textAlign: "right" }}>{val(r, "paint", "paint_m2m", 4)}</td>
+              <td style={{ whiteSpace: "nowrap" }}>{ST[r.status]}</td>
+              <td className="mat-sub" style={{ whiteSpace: "nowrap" }}>{r.src}</td>
+            </tr>))}</tbody>
+        </table>
+      </div>
+      <div className="modal-actions">
+        <Btn type="button" variant="ghost" onClick={onClose} disabled={!!busy}>{L("ยกเลิก", "Cancel")}</Btn>
+        <Btn type="button" variant="accent" onClick={onSave} disabled={!!busy || !on} data-testid="mat-takeoff-save">{busy || L(`บันทึก ${nc(on)} รายการ`, `Save ${on}`)}</Btn>
+      </div>
     </Modal>
   );
 }
@@ -2211,6 +2261,7 @@ function MaterialsPage({ user }) {
   const sortAccessors = {
     inv: (m) => String(m.inv_code || ""), desc: (m) => String(m.description || ""), wpm: (m) => matNum(m.weight_per_m), len: (m) => matNum(m.length_mm), wid: (m) => matNum(m.width_mm), qty: (m) => matNum(m.qty),
     bar: (m) => matBarKg(m), tot: (m) => matTotKg(m), used: (m) => Number(m.used_parts) || 0, upd: (m) => m.updated_at || "",
+    paint: (m) => matNum(m.paint_m2m), pbar: (m) => matBarPaint(m),
   };
   const miss = <span className="mat-miss">{L("ยังไม่กรอก", "not set")}</span>;
   async function del(m) {
@@ -2249,6 +2300,8 @@ function MaterialsPage({ user }) {
       [L("ความยาว/เส้น (มม.)", "Length/bar (mm)")]: m.length_mm != null ? Number(m.length_mm) : "", [L("กว้าง/แผ่น (มม.)", "Sheet width (mm)")]: m.width_mm != null ? Number(m.width_mm) : "", [L("จำนวน (เส้น)", "Qty (bars)")]: m.qty != null ? Number(m.qty) : "",
       [L("น้ำหนัก/เส้น (กก.)", "Weight/bar (kg)")]: matBarKg(m) != null ? Math.round(matBarKg(m) * 1000) / 1000 : "",
       [L("น้ำหนักรวม (กก.)", "Total weight (kg)")]: matTotKg(m) != null ? Math.round(matTotKg(m) * 100) / 100 : "",
+      [L("พื้นที่พ่นสี (ตร.ม./ม.)", "Paint area (m²/m)")]: m.paint_m2m != null ? Number(m.paint_m2m) : "",
+      [L("พ่นสี/เส้น (ตร.ม.)", "Paint/bar (m²)")]: matBarPaint(m) != null ? Math.round(matBarPaint(m) * 1000) / 1000 : "",
       [L("ใช้ใน Part", "Used by parts")]: Number(m.used_parts) || 0, [L("หมายเหตุ", "Note")]: m.note || "",
       [L("ที่มา", "Source")]: m.source === "release" ? L(`จาก Release ${m.source_ref || ""}`, `release ${m.source_ref || ""}`) : m.source === "backfill" ? L("จาก Release เดิม", "past releases") : L("กรอกเอง", "manual"),
       [L("อัปเดตล่าสุด", "Updated")]: m.updated_at ? fmtDT(m.updated_at) : "",
@@ -2297,6 +2350,8 @@ function MaterialsPage({ user }) {
     { key: "qty", header: L("จำนวน (เส้น)", "Qty (bars)"), sortKey: "qty", align: "right", cell: (m) => (m.qty != null ? fmtDec(m.qty, 0) : miss) },
     { key: "bar", header: L("น้ำหนัก/เส้น (กก.)", "Weight/bar (kg)"), sortKey: "bar", align: "right", tdStyle: { color: "var(--muted)" }, cell: (m) => (matBarKg(m) != null ? fmtDec(matBarKg(m), 3) : "-") },
     { key: "tot", header: L("น้ำหนักรวม (กก.)", "Total weight (kg)"), sortKey: "tot", align: "right", tdStyle: { fontWeight: 600 }, cell: (m) => (matTotKg(m) != null ? fmtDec(matTotKg(m), 2) : "-") },
+    { key: "paint", header: L("พ่นสี (ตร.ม./ม.)", "Paint (m²/m)"), sortKey: "paint", align: "right", cell: (m) => (m.paint_m2m != null ? fmtDec(m.paint_m2m, 4) : <span className="mat-sub">-</span>) },
+    { key: "pbar", header: L("พ่นสี/เส้น (ตร.ม.)", "Paint/bar (m²)"), sortKey: "pbar", align: "right", tdStyle: { color: "var(--muted)" }, cell: (m) => (matBarPaint(m) != null ? fmtDec(matBarPaint(m), 3) : "-") },
     { key: "used", header: L("ใช้ใน Part", "Used by parts"), sortKey: "used", align: "right", tdStyle: { whiteSpace: "nowrap" },
       cell: (m) => (Number(m.used_parts) > 0 ? <>{fmtNum(m.used_parts)}{scope === "center" && Number(m.used_projects) > 0 ? <span className="mat-sub"> · {L(`${m.used_projects} โปรเจค`, `${m.used_projects} project(s)`)}</span> : null}</> : <span className="mat-sub">0</span>) },
     { key: "note", header: L("หมายเหตุ", "Note"), cell: (m) => m.note || "-" },
@@ -2310,8 +2365,42 @@ function MaterialsPage({ user }) {
       ) }] : []),
   ];
   const notInstalled = res && !res.ok && res.reason === "not_installed";
+  // ★ 2026-12-01 นำเข้าจากไฟล์ take-off วัตถุดิบ (…-TW-INV-Mxx.xls) — อ่าน → ตรวจ (ใหม่ / เติมช่องว่าง / ต่างจากเดิม) → บันทึก
+  const toFileRef = useRef(null);
+  const [to, setTo] = useState(null);          // { rows, warn, files }
+  const [toBusy, setToBusy] = useState("");
+  async function readTakeOff(files) {
+    if (!files.length) return;
+    setToBusy(L("กำลังอ่านไฟล์…", "Reading…"));
+    try {
+      const [ex, tk] = await Promise.all([import("./excelImport.js"), import("./invTakeOff.js")]);
+      const sorted = [...files].sort((a, b) => (b.lastModified || 0) - (a.lastModified || 0));   // ไฟล์ใหม่ก่อน (ค่าแรกที่มีชนะ)
+      const res2 = []; const bad = [];
+      for (const f of sorted) { try { const r = tk.readInvTakeOff(await ex.readSheetsRaw(f), f.name); if (r.items.length) res2.push(r); else bad.push(f.name); } catch { bad.push(f.name); } }
+      const m = tk.mergeInvTakeOff(res2);
+      const rows = tk.compareTakeOff(m.items, list).map((r) => ({ ...r, on: r.status === "fill" || r.status === "new" }));   // ต่างจากเดิม = ไม่ติ๊กให้เอง (ค่าเดิมอาจตั้งใจแก้)
+      if (!rows.length) { mlsToast(L("ไม่พบตาราง Inventory Code / Weight (Kg/m) ในไฟล์ที่เลือก", "No Inventory Code / Weight (kg/m) table in the picked files"), "warn"); return; }
+      setTo({ rows, warn: m.warn, files: res2.length, bad });
+    } finally { setToBusy(""); }
+  }
+  async function saveTakeOff() {
+    const pick = (to?.rows || []).filter((r) => r.on && r.status !== "same");
+    if (!pick.length) return;
+    setToBusy(L("กำลังบันทึก…", "Saving…"));
+    try {
+      const items = pick.map((r) => ({ inv: r.inv, ...(r.set.wpm != null ? { wpm: r.set.wpm } : {}), ...(r.set.len != null ? { len: r.set.len } : {}), ...(r.set.paint != null ? { paint: r.set.paint } : {}), ...(r.set.desc ? { desc: r.set.desc } : {}), src: "takeoff", ref: r.src }));
+      const r = await upsertMaterials(projectId, items, "update");
+      if (!r || !r.ok) { mlsToast(matReasonText(r?.reason, L), "error"); return; }
+      auditRecord("material_takeoff", "project", projectId, { added: r.added, updated: r.updated, skipped: (r.skipped || []).length });
+      mlsToast(L(`นำเข้าจาก take-off: เพิ่ม ${nc(r.added)} · อัปเดต ${nc(r.updated)}${(r.skipped || []).length ? ` · ข้าม ${nc(r.skipped.length)}` : ""}`, `From take-off: added ${r.added} · updated ${r.updated}`), "success");
+      setTo(null); load();
+    } finally { setToBusy(""); }
+  }
   return (
     <div>
+      <input ref={toFileRef} type="file" accept=".xls,.xlsx,.xlsm" multiple style={{ display: "none" }} data-testid="mat-takeoff-file"
+        onChange={(e) => { const fs = [...(e.target.files || [])]; e.target.value = ""; readTakeOff(fs); }} />
+      {to ? <TakeOffImportModal to={to} setTo={setTo} busy={toBusy} onSave={saveTakeOff} onClose={() => setTo(null)} L={L} /> : null}
       <div className="page-head">
         <div>
           <div className="page-title">{L("บันทึก Material", "Materials")}</div>
@@ -2325,6 +2414,9 @@ function MaterialsPage({ user }) {
             canEdit && scope === "project" && bf && bf.count > 0 ? { key: "bf", icon: <Icon name="refresh" size={14} />,
               label: L(`ดึง INV จาก Release เดิม (${bf.count})`, `Add INV from past releases (${bf.count})`), onClick: doBackfill, disabled: bfBusy,
               title: L("INV ที่ Part ในโปรเจคนี้ใช้อยู่ แต่ยังไม่มีในรายการ", "INV codes used by this project's parts that aren't listed yet") } : null,
+            // ★ 2026-12-01 ผู้ใช้: "บันทึก Material น้ำหนัก ความยาว พื้นที่พ่นสี ได้ที่ take off ของโปรเจค"
+            canEdit && scope === "project" && projectId ? { key: "takeoff", icon: <Icon name="folder" size={14} />, label: L("นำเข้าจาก Take Off", "Import from take-off"), onClick: () => toFileRef.current && toFileRef.current.click(), disabled: !!toBusy,
+              title: L("เลือกไฟล์ take-off ของโปรเจค (5.Material Take Off › Alum Extrusion › …-INV-M…xls) — เติม Weight/M · ความยาว · พื้นที่พ่นสี", "Pick the project's take-off files (5.Material Take Off › Alum Extrusion › …-INV-M…xls) — fills weight/m · length · paint area") } : null,
             canEdit && list.length > 0 ? { key: "edit", icon: <span aria-hidden="true">✎</span>, label: L("แก้ไขทั้งตาราง", "Edit table"), onClick: () => setGrid("edit"),
               title: L("แก้ทุกรายการในตาราง · ก็อปจาก Excel มาวางทับได้ (จับคู่ตาม INV)", "Edit every item in a grid · paste from Excel to update (matched by INV)") } : null,
             canEdit ? { key: "add", primary: true, variant: "accent", icon: <Icon name="plus" size={15} />, label: L("เพิ่ม Material", "Add material"),
