@@ -5143,15 +5143,20 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
     if (dirty) { setErr("บันทึกตารางก่อน แล้วค่อยสร้าง QR หน้าเครื่อง"); return; }
     const ro = normalizeReleaseOrder(qrRo);
     if (!ro || !RELEASE_ORDER_RE.test(ro)) { setErr('ใส่เลขที่ Release Order ของบั้งก่อน (รูปแบบ "P-ตัวเลข" เช่น P-100)'); return; }
-    const want = new Set(shown.map((b) => b._k)); const list = qrList.filter((b) => want.has(b._k));
+    const want = new Set(shown.map((b) => b._k)); let list = qrList.filter((b) => want.has(b._k));
     if (!list.length) { setErr("ไม่มีบั้งแผงที่ต้องสร้าง QR ในรายการที่แสดงอยู่"); return; }
     setBusy(true); setErr(""); let done = 0;
     try {
       const pms = await listRows("part_master", { filters: { project_id: projectId }, strict: true });
       const have = new Set(pms.map((x) => String(x.part_no || "").trim().toUpperCase()));
       const missing = [...new Set(list.flatMap((b) => b.items.map((i) => String(i.item || "").trim().toUpperCase())))].filter((u) => !have.has(u));
-      if (missing.length) { setErr(`สร้าง QR ไม่ได้ — แผง ${nc(missing.length)} เบอร์ยังไม่มีในโปรเจคนี้ (ต้องปล่อยงานก่อน): ${missing.slice(0, 15).join(", ")}${missing.length > 15 ? ` … (+${missing.length - 15})` : ""}`); setBusy(false); return; }
-      if (!(await askConfirm({ message: `สร้างบั้ง + QR ให้หน้าเครื่อง ${nc(list.length)} บั้ง (Release Order ${ro})\n${list.slice(0, 12).map((b) => b.box_no).join(", ")}${list.length > 12 ? ` … (+${list.length - 12})` : ""}`, confirmText: "สร้าง", cancelText: "ยกเลิก" }))) { setBusy(false); return; }
+      // ★ 2026-12-01 ลองแพ็กจริง (A10035 · 1,405 บั้ง): แผงบางบั้งยังไม่ได้ปล่อย → เดิมสร้างไม่ได้ทั้งหมด · ตอนนี้สร้างบั้งที่พร้อม ข้ามบั้งที่ยังขาดแผง (บอกรายการ)
+      const missTxt = `แผง ${nc(missing.length)} เบอร์ยังไม่มีในโปรเจคนี้ (ต้องปล่อยงานก่อน): ${missing.slice(0, 15).join(", ")}${missing.length > 15 ? ` … (+${missing.length - 15})` : ""}`;
+      const lack = new Set(missing); const skip = list.filter((b) => b.items.some((i) => lack.has(String(i.item || "").trim().toUpperCase())));
+      if (skip.length) list = list.filter((b) => !skip.includes(b));
+      if (!list.length) { setErr(`สร้าง QR ไม่ได้ — ${missTxt}`); setBusy(false); return; }
+      const skipTxt = skip.length ? `\n\nข้าม ${nc(skip.length)} บั้ง (${skip.slice(0, 8).map((b) => b.box_no).join(", ")}${skip.length > 8 ? ` … (+${skip.length - 8})` : ""}) — ${missTxt}` : "";
+      if (!(await askConfirm({ message: `สร้างบั้ง + QR ให้หน้าเครื่อง ${nc(list.length)} บั้ง (Release Order ${ro})\n${list.slice(0, 12).map((b) => b.box_no).join(", ")}${list.length > 12 ? ` … (+${list.length - 12})` : ""}${skipTxt}`, confirmText: "สร้าง", cancelText: "ยกเลิก" }))) { setBusy(false); return; }
       for (const b of list) {
         let pm = await findPartByNo(projectId, b.box_no);
         if (!pm) {
@@ -5659,6 +5664,9 @@ function AssemblyVerifyPage({ initialQr, onConsumeInitial, initialFilter = null 
   }, [initialQr]);
 
   const doing = (s) => /progress/i.test(s || "");
+  // ★ 2026-12-01 ลองแพ็กจริง: บั้ง / แผง / ซับที่ทำครบแล้ว (finished) ขึ้นว่า "ยังไม่เริ่ม" → แยกเป็น "เสร็จแล้ว"
+  const isDone = (s) => /finish/i.test(s || "");
+  const stOf = (s) => (isDone(s) ? "done" : doing(s) ? "doing" : "todo");
   // ★ 2026-11-17 (รอบ 2) ผู้ใช้: "ทำไมหน้าตาไม่เหมือนหน้าอื่น" → ใช้ชิ้นส่วนเดียวกับหน้าปล่อยงาน:
   //   ช่องค้นหา rs-bar · การ์ดแผนก DeptTabs · ตาราง DataTable (เรียง / ลากคอลัมน์) · ชิป mat-chip · กดแถว = หน้ารายละเอียด + ปุ่ม "กลับ"
   const KIND_TXT = { package: "แพ็ก", panel: "แผง", subassembly: "ซับ" };
@@ -5669,8 +5677,9 @@ function AssemblyVerifyPage({ initialQr, onConsumeInitial, initialFilter = null 
   const deptCounts = useMemo(() => { const m = { all: filtered.length, sub: 0, panel: 0, packing: 0 }; for (const p of filtered) m[deptOf(p.kind)]++; return m; }, [filtered]);   // eslint-disable-line react-hooks/exhaustive-deps
   const nKindAll = filtered.filter(inDept).length;
   const nDoing = filtered.filter((p) => inDept(p) && doing(p.status)).length;
+  const nDone = filtered.filter((p) => inDept(p) && isDone(p.status)).length;
   const list = useMemo(() => filtered
-    .filter((p) => inDept(p) && (stTab === "all" || (stTab === "doing" ? doing(p.status) : !doing(p.status))))
+    .filter((p) => inDept(p) && (stTab === "all" || stOf(p.status) === stTab))
     .sort((a, b) => (doing(b.status) - doing(a.status)) || String(a.project_code || "").localeCompare(String(b.project_code || ""), undefined, { numeric: true }) || String(a.part_no || "").localeCompare(String(b.part_no || ""), undefined, { numeric: true })),
   [filtered, kindTab, stTab]);   // eslint-disable-line react-hooks/exhaustive-deps
   // ช่องค้นหา: พิมพ์ = กรองตาราง · Enter = เปิด (QR / เบอร์ในรายการ · ไม่ตรง = ถือเป็น QR เช่นเบอร์ที่เสร็จแล้ว)
@@ -5808,7 +5817,7 @@ function AssemblyVerifyPage({ initialQr, onConsumeInitial, initialFilter = null 
       <Card title="เบอร์แม่ / บั้ง ที่ยังเปิดอยู่">
         <div className="mat-kpis">
           <span className="mat-chips">
-            {[["all", "ทุกสถานะ", nKindAll], ["doing", "กำลังทำ", nDoing], ["todo", "ยังไม่เริ่ม", nKindAll - nDoing]].map(([k, lab, n]) => (
+            {[["all", "ทุกสถานะ", nKindAll], ["doing", "กำลังทำ", nDoing], ["todo", "ยังไม่เริ่ม", nKindAll - nDoing - nDone], ["done", "เสร็จแล้ว", nDone]].map(([k, lab, n]) => (
               <button key={k} type="button" className={"mat-chip" + (stTab === k ? " on" : "")} onClick={() => setStTab(k)} aria-pressed={stTab === k}>{lab} <b>{nc(n)}</b></button>))}
           </span>
           <span>เบอร์ที่เสร็จแล้วไม่อยู่ในรายการ — สแกน / พิมพ์ QR ในช่องค้นหาแล้วกด Enter</span>
@@ -5822,7 +5831,7 @@ function AssemblyVerifyPage({ initialQr, onConsumeInitial, initialFilter = null 
             { key: "name", header: "รายละเอียด", cell: (p) => <span style={{ color: "var(--muted)", fontSize: 12.5 }}>{p.part_name && p.part_name !== p.part_no ? p.part_name : "—"}</span> },
             { key: "project", header: "โปรเจค", sortKey: "project", cell: (p) => p.project_code || "-" },
             { key: "kind", header: "ชนิด", sortKey: "kind", cell: (p) => KIND_TXT[p.kind] || "ซับ" },
-            { key: "status", header: "สถานะ", sortKey: "status", cell: (p) => <span style={{ fontSize: 11.5, fontWeight: 700, padding: "3px 10px", borderRadius: 999, background: doing(p.status) ? "rgba(217,164,65,.15)" : "rgba(120,140,190,.12)", color: doing(p.status) ? "#b45309" : "var(--muted)", whiteSpace: "nowrap" }}>{doing(p.status) ? "กำลังทำ" : "ยังไม่เริ่ม"}</span> },
+            { key: "status", header: "สถานะ", sortKey: "status", cell: (p) => <span style={{ fontSize: 11.5, fontWeight: 700, padding: "3px 10px", borderRadius: 999, background: isDone(p.status) ? "rgba(16,185,129,.12)" : doing(p.status) ? "rgba(217,164,65,.15)" : "rgba(120,140,190,.12)", color: isDone(p.status) ? "var(--accent-dk, #0e9d63)" : doing(p.status) ? "#b45309" : "var(--muted)", whiteSpace: "nowrap" }}>{isDone(p.status) ? "เสร็จแล้ว" : doing(p.status) ? "กำลังทำ" : "ยังไม่เริ่ม"}</span> },
             { key: "qr", header: "QR", cell: (p) => <span style={{ fontFamily: "var(--font-mono)", fontSize: 12, color: "var(--muted)" }}>{p.qr_code}</span> },
           ]} />
         {list.length > 500 ? <div style={{ color: "var(--muted)", fontSize: 12, padding: 10, textAlign: "center" }}>แสดง 500 จาก {nc(list.length)} — พิมพ์ค้นหาเพื่อให้แคบลง</div> : null}

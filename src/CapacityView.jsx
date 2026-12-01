@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { reportSummary, capacityBacklog, capacityArea } from "./supabase.js";
 import { useLang } from "./i18n-dom.js";
-import { capacityStats, backlogRows, capKeyInDept } from "./capacity.js";
+import { capacityStats, backlogRows, capKeyInDept, mergeCapRows } from "./capacity.js";
 
 const RANGES = [{ v: 3, th: "3 เดือน", en: "3 months" }, { v: 6, th: "6 เดือน", en: "6 months" }, { v: 12, th: "12 เดือน", en: "12 months" }];
 const pad = (n) => String(n).padStart(2, "0");
@@ -36,8 +36,8 @@ export default function CapacityView({ filters, operations, dept = null }) {
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [months, fkey]);
-  const areaRows = useMemo(() => (area && area.ok ? area.rows.map((r) => ({ b: r.b, k: r.k, qty: 0, kg: 0, sec: 0, m2: Number(r.m2) || 0 })) : []), [area]);
-  const stats = useMemo(() => (res && res.ok ? capacityStats([...res.rows, ...areaRows], operations || [], { to: rg.toYmd }) : []), [res, areaRows, operations, rg.toYmd]);
+  // แพ็ก = จำนวนแผงที่ใส่บั้ง (จาก capacity_area) ไม่ใช่จำนวนบั้ง
+  const stats = useMemo(() => (res && res.ok && area ? capacityStats(mergeCapRows(res.rows, area.ok ? area.rows : null, operations), operations || [], { to: rg.toYmd }) : []), [res, area, operations, rg.toYmd]);
   // แผงที่สแกนแล้วรู้ขนาด (จากแบบ) กี่ % — ต่ำ = ตร.ม. ต่ำกว่าจริง
   const areaCover = useMemo(() => { if (!area || !area.ok) return null; let n = 0, ns = 0; for (const r of area.rows) { n += Number(r.n) || 0; ns += Number(r.n_sized) || 0; } return n ? { n, ns, pct: Math.round((ns / n) * 1000) / 10 } : null; }, [area]);
   // ★ 2026-12-01 ข้อ 2: งานค้าง (ปล่อยแล้ว − ทำแล้ว) ÷ กำลังการผลิตเฉลี่ย = เสร็จในอีกกี่วัน
@@ -45,14 +45,15 @@ export default function CapacityView({ filters, operations, dept = null }) {
   useEffect(() => { let alive = true; setBl(null); capacityBacklog({ ...(filters || {}), dept: null }).then((x) => { if (alive) setBl(x); }); return () => { alive = false; }; }, [fkey]);   // eslint-disable-line react-hooks/exhaustive-deps
   // อัตราที่ใช้คิด "เสร็จในอีก" = กำลังการผลิตทั้งโรงงาน (ไม่กรองโปรเจค / Release / Part) — กรองแล้วจะเหลือแค่ผลงานของโปรเจคนั้น คิดวันไม่ได้
   const filtered = Object.values(filters || {}).some((v) => v != null && v !== "");
-  const [resAll, setResAll] = useState(null);
+  const [resAll, setResAll] = useState(null); const [areaAll, setAreaAll] = useState(null);
   useEffect(() => {
-    if (!filtered) { setResAll(null); return undefined; }
+    if (!filtered) { setResAll(null); setAreaAll(null); return undefined; }
     let alive = true; const r = rangeOf(months);
     reportSummary({ from: r.from, to: r.to, bucket: "day", group: "operation", filters: {} }).then((x) => { if (alive) setResAll(x); });
+    capacityArea({ from: r.from, to: r.to, filters: {} }).then((x) => { if (alive) setAreaAll(x); });
     return () => { alive = false; };
   }, [months, filtered]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const statsAll = useMemo(() => (filtered ? (resAll && resAll.ok ? capacityStats(resAll.rows, operations || [], { to: rg.toYmd }) : []) : stats), [filtered, resAll, stats, operations, rg.toYmd]);
+  const statsAll = useMemo(() => (filtered ? (resAll && resAll.ok && areaAll ? capacityStats(mergeCapRows(resAll.rows, areaAll.ok ? areaAll.rows : null, operations), operations || [], { to: rg.toYmd }) : []) : stats), [filtered, resAll, areaAll, stats, operations, rg.toYmd]);
   const backlogAll = useMemo(() => (bl && bl.ok ? backlogRows(statsAll, bl.rows).filter((b) => b.released > 0) : []), [bl, statsAll]);
   // ★ 2026-12-01 แสดงเฉพาะแผนกตามแท็บด้านบน (คำนวณจากทุกแผนกเหมือนเดิม — อัตราทั้งโรงงานไม่เปลี่ยน)
   const shown = useMemo(() => stats.filter((s) => capKeyInDept(s.key, dept)), [stats, dept]);

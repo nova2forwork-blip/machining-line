@@ -30,6 +30,19 @@ export function capKeyInDept(key, dept) {
   return true;
 }
 
+// ★ 2026-12-01 ลองแพ็กจริง (A10035): หน้าเครื่องแพ็กบันทึก "บั้ง" 1 รายการ แผงที่ใส่อยู่ใน assembly_links
+//   เดิมกำลังการผลิตแพ็กนับบั้ง (1) แต่หน่วยเป็น "แผง" → ใช้จำนวนแผงจาก capacity_area (n ของขั้นแพ็ก = แผงที่ใส่บั้ง) แทน
+//   resRows = report_summary_t (day · operation) · areaRows = capacity_area ({ b, k, m2, n }) · ไม่มี areaRows (ยังไม่รัน SQL) = ใช้ยอดเดิม
+const PACK_TYPES = ["packing", "pack_panel", "pack_site"];
+export function mergeCapRows(resRows, areaRows, ops) {
+  const ty = new Map((ops || []).map((o) => [o.id, String(o.op_type || "").toLowerCase()]));
+  const isPack = (k) => PACK_TYPES.includes(ty.get(k));
+  const haveArea = Array.isArray(areaRows);
+  const a = (resRows || []).map((r) => (haveArea && isPack(r.k) ? { ...r, qty: 0 } : r));
+  const b = (areaRows || []).map((r) => ({ b: r.b, k: r.k, qty: isPack(r.k) ? Number(r.n) || 0 : 0, kg: 0, sec: 0, m2: Number(r.m2) || 0 }));
+  return [...a, ...b];
+}
+
 const pad = (n) => String(n).padStart(2, "0");
 const ymd = (d) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
 const parse = (s) => { const [y, m, d] = String(s).slice(0, 10).split("-").map(Number); return new Date(Date.UTC(y, m - 1, d)); };

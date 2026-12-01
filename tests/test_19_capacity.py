@@ -162,3 +162,26 @@ def test_cap_key_in_dept(js):
     assert pick("panel") == ["panel"]
     assert pick("packing") == ["pack"]
     assert pick(None) == keys and pick("all") == keys
+
+
+@R
+def test_pack_counts_panels_not_bunks(js):
+    """TC-CAP-036 แพ็กเป็นบั้ง: หน้าเครื่องบันทึกบั้ง 1 รายการ (qty 1) · แผงในบั้ง 4 แผง (capacity_area n) → แพ็กได้ 4 แผง ไม่ใช่ 1"""
+    ops = [{"id": "o-pack", "name": "แพ็ก", "op_type": "packing"}, {"id": "o-cut", "name": "ตัด", "op_type": "machining"}]
+    res = [{"b": "2026-12-01", "k": "o-pack", "qty": 1, "kg": 0, "sec": 30}, {"b": "2026-12-01", "k": "o-cut", "qty": 10, "kg": 5, "sec": 60}]
+    area = [{"b": "2026-12-01", "k": "o-pack", "m2": 7.5, "n": 4, "n_sized": 4}]
+    rows = js("mergeCapRows", res, area, ops, m="cap")
+    by = {}
+    for r in rows:
+        k = r["k"]; by.setdefault(k, {"qty": 0, "sec": 0, "m2": 0})
+        by[k]["qty"] += r["qty"]; by[k]["sec"] += r.get("sec", 0); by[k]["m2"] += r.get("m2", 0)
+    assert by["o-pack"] == {"qty": 4, "sec": 30, "m2": 7.5}     # ชั่วโมงจากบันทึกบั้งยังอยู่
+    assert by["o-cut"]["qty"] == 10                               # ขั้นอื่นไม่เปลี่ยน
+
+
+@N
+def test_pack_without_area_keeps_bunk_count(js):
+    """TC-CAP-037 ยังไม่รัน SQL (ไม่มี capacity_area) = ใช้ยอดเดิมจากรายงาน (ไม่หายเป็น 0)"""
+    ops = [{"id": "o-pack", "name": "แพ็ก", "op_type": "packing"}]
+    rows = js("mergeCapRows", [{"b": "2026-12-01", "k": "o-pack", "qty": 3, "kg": 0, "sec": 0}], None, ops, m="cap")
+    assert sum(r["qty"] for r in rows) == 3
