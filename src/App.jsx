@@ -8251,6 +8251,21 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged }) {
       setInlineNonce((n) => n + 1);
     } catch (e) { console.warn("sync plan INV", e); mlsToast(lang === "en" ? "INV changed, but the release plan wasn't updated — reopen the lot" : "แก้ INV แล้ว แต่ใบหลักยังไม่อัปเดต — เปิดล็อตใหม่อีกครั้ง", "warn"); }
   }
+  // ★ 2026-12-01 ยกเลิก M / ย้อนกลับ → วัสดุในใบหลักที่ M นั้นใส่ไว้ (plan.matOv · เหตุผล "Modify M-00x (ล็อต …)") คืนเป็นค่าก่อนหน้า / ลบออก
+  async function unsyncPlanInv(r) {
+    const vers = new Set(((r && r.reverted) || []).map((x) => fmtM(/^M-/i.test(String(x.version)) ? x.version : `M-${x.version}`))); if (!vers.size || !hdr.ro) return;
+    try {
+      const core = await import("./release/releaseCore.js");
+      const { plans } = await realReleaseApi.listPlans(projectId);
+      const plan = (plans || []).find((p) => core.inPlan(hdr.ro, p.ro)); if (!plan || !plan.matOv) return;
+      const tag = (o) => { const m = /^Modify (M-\d+) \(ล็อต (.+)\)$/.exec(String((o && o.r) || "")); return m && core.roKey(m[2]) === core.roKey(hdr.ro) ? fmtM(m[1]) : null; };
+      const matOv = { ...plan.matOv }; let n = 0;
+      for (const [k, o0] of Object.entries(matOv)) { let o = o0; while (o && vers.has(tag(o))) o = o.prev; if (o !== o0) { n++; if (o) matOv[k] = o; else delete matOv[k]; } }
+      if (!n) return;
+      await realReleaseApi.updatePlan({ ...plan, matOv });
+      setInlineNonce((x) => x + 1);
+    } catch (e) { console.warn("unsync plan INV", e); }
+  }
   // หลัง Modify: โหลด Release ของใบนี้ใหม่ทั้งชุด (Transfer อาจสร้าง Part/Release ใหม่ในใบเดียวกัน)
   async function afterModify() {
     setModOpen(false);
@@ -8964,7 +8979,7 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged }) {
           mods={modList} current={curVersion}
           onSwitch={(mode, version) => setRevertReq({ mode, version })}
           onClose={() => setRevertReq(null)}
-          onDone={() => { setRevertReq(null); setModView(null); afterModify(); }} />
+          onDone={(r) => { setRevertReq(null); setModView(null); unsyncPlanInv(r); afterModify(); }} />
       )}
       {editHeader && (
         <ReleaseHeaderEditModal
