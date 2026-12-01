@@ -6,6 +6,9 @@
 --   materials.paint_m2m = พื้นที่พ่นสีต่อเมตร (ตร.ม./ม.) = Painting Perimeter เป็นเมตร (ไฟล์จริง 941 / 942 แถวเขียนเป็นเมตร เช่น 0.106 แม้หัวเขียน (mm))
 --   พื้นที่พ่นสี / เส้น (ตร.ม.) = paint_m2m × ความยาว ÷ 1000 · รวม = × จำนวนเส้น
 --   materials_upsert_many รับ paint + src ('takeoff') + ref (ชื่อไฟล์) · material_save รับ p_paint
+--   ★ 2026-12-01 ผู้ใช้: "น้ำหนัก แผ่น ชีสมาไหม" → วัสดุแผ่น (Alum Panel / Galvanized … take-off: TYPE │ Width │ Length │ TOTAL │ AREA (M2) │ WEIGHT(KG))
+--     materials.weight_per_m2 = น้ำหนักต่อ ตร.ม. ของแผ่น (= WEIGHT ÷ AREA) · ชิ้นงานพับ น้ำหนัก/ชิ้น = แผ่นคลี่ (DEVELOP SIZE) กว้าง × ยาว ÷ 1,000,000 × กก./ตร.ม.
+--     material_save รับ p_wpm2 · materials_upsert_many รับ wpm2 · apply_material_weights คิดชิ้นงานพับด้วย (ขนาดแผ่นคลี่จากแถว LIB ของ release_plans: plan->'dev')
 -- ════════════════════════════════════════════════════════════════════════════
 
 alter table public.materials add column if not exists paint_m2m numeric;
@@ -14,11 +17,18 @@ do $$ begin
     alter table public.materials add constraint materials_paint_ok check (paint_m2m is null or paint_m2m >= 0);
   end if;
 end $$;
+alter table public.materials add column if not exists weight_per_m2 numeric;   -- ★ 2026-12-01 กก. / ตร.ม. (วัสดุแผ่น)
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'materials_wpm2_ok' and conrelid = 'public.materials'::regclass) then
+    alter table public.materials add constraint materials_wpm2_ok check (weight_per_m2 is null or weight_per_m2 >= 0);
+  end if;
+end $$;
 
 -- material_save เพิ่ม p_paint (ลบตัวเดิม 10 ตัวแปรก่อน — ไม่งั้นเรียกแบบเดิมจะชนกัน 2 ตัว)
 drop function if exists public.material_save(text, uuid, uuid, text, text, text, text, text, text, text);
+drop function if exists public.material_save(text, uuid, uuid, text, text, text, text, text, text, text, text);   -- ★ ตัว 11 ตัวแปร (p_paint) ของไฟล์นี้รอบแรก
 
-CREATE OR REPLACE FUNCTION public.material_save(p_token text, p_id uuid, p_project_id uuid, p_inv text, p_wpm text DEFAULT NULL::text, p_len text DEFAULT NULL::text, p_qty text DEFAULT NULL::text, p_note text DEFAULT NULL::text, p_desc text DEFAULT NULL::text, p_width text DEFAULT NULL::text, p_paint text DEFAULT NULL::text)
+CREATE OR REPLACE FUNCTION public.material_save(p_token text, p_id uuid, p_project_id uuid, p_inv text, p_wpm text DEFAULT NULL::text, p_len text DEFAULT NULL::text, p_qty text DEFAULT NULL::text, p_note text DEFAULT NULL::text, p_desc text DEFAULT NULL::text, p_width text DEFAULT NULL::text, p_paint text DEFAULT NULL::text, p_wpm2 text DEFAULT NULL::text)
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -33,6 +43,7 @@ declare
   v_qty numeric := public._mat_num(p_qty);
   v_wid numeric := public._mat_num(p_width);
   v_paint numeric := public._mat_num(p_paint);   -- ★ 2026-12-01 พื้นที่พ่นสี (ตร.ม. / ม.)
+  v_wpm2 numeric := public._mat_num(p_wpm2);     -- ★ 2026-12-01 กก. / ตร.ม. (วัสดุแผ่น)
   v_scope uuid;
   v_dup uuid;
 begin
@@ -40,9 +51,9 @@ begin
   if v_emp.id is null then return jsonb_build_object('ok', false, 'reason', 'unauthorized'); end if;
   if v_emp.role not in ('admin', 'office', 'supervisor') then return jsonb_build_object('ok', false, 'reason', 'forbidden'); end if;
   if v_inv = '' then return jsonb_build_object('ok', false, 'reason', 'bad_inv'); end if;
-  if public._mat_is_scrap(v_inv) then v_wpm := null; end if;   -- ★ เศษ: ไม่เก็บน้ำหนัก
+  if public._mat_is_scrap(v_inv) then v_wpm := null; v_wpm2 := null; end if;   -- ★ เศษ: ไม่เก็บน้ำหนัก
   if v_wpm = 'NaN'::numeric or v_len = 'NaN'::numeric or v_qty = 'NaN'::numeric or v_wid = 'NaN'::numeric
-     or v_paint = 'NaN'::numeric or v_paint < 0
+     or v_paint = 'NaN'::numeric or v_paint < 0 or v_wpm2 = 'NaN'::numeric or v_wpm2 < 0
      or v_wpm < 0 or v_len < 0 or v_qty < 0 or v_wid < 0 or (v_qty is not null and v_qty <> trunc(v_qty)) then
     return jsonb_build_object('ok', false, 'reason', 'bad_number');
   end if;
@@ -66,8 +77,8 @@ begin
   if v_dup is not null then return jsonb_build_object('ok', false, 'reason', 'duplicate', 'id', v_dup); end if;
 
   if p_id is null then
-    insert into public.materials (project_id, inv_code, description, weight_per_m, length_mm, width_mm, paint_m2m, qty, note, source, created_by, updated_by)
-    values (v_scope, v_inv, nullif(btrim(coalesce(p_desc, '')), ''), v_wpm, v_len, v_wid, v_paint, v_qty::int,
+    insert into public.materials (project_id, inv_code, description, weight_per_m, length_mm, width_mm, paint_m2m, weight_per_m2, qty, note, source, created_by, updated_by)
+    values (v_scope, v_inv, nullif(btrim(coalesce(p_desc, '')), ''), v_wpm, v_len, v_wid, v_paint, v_wpm2, v_qty::int,
             nullif(btrim(coalesce(p_note, '')), ''), 'manual', v_emp.id, v_emp.id)
     returning * into v_row;
   else
@@ -75,6 +86,7 @@ begin
       inv_code = v_inv, weight_per_m = v_wpm, length_mm = v_len, qty = v_qty::int,
       width_mm = case when p_width is null then width_mm else v_wid end,
       paint_m2m = case when p_paint is null then paint_m2m else v_paint end,
+      weight_per_m2 = case when p_wpm2 is null then weight_per_m2 else v_wpm2 end,
       note = nullif(btrim(coalesce(p_note, '')), ''),
       description = case when p_desc is null then description else nullif(btrim(p_desc), '') end,
       updated_by = v_emp.id, updated_at = now()
@@ -103,7 +115,7 @@ AS $function$
     group by 1, 2
   ),
   r as (
-    select m.id, m.project_id, m.inv_code, m.description, m.weight_per_m, m.length_mm, m.width_mm, m.paint_m2m, m.qty, m.note, m.source, m.source_ref,
+    select m.id, m.project_id, m.inv_code, m.description, m.weight_per_m, m.length_mm, m.width_mm, m.paint_m2m, m.weight_per_m2, m.qty, m.note, m.source, m.source_ref,
            m.created_at, m.updated_at,
            (select coalesce(e.name, e.code) from public.employees e where e.id = coalesce(m.updated_by, m.created_by)) as by_name,
            coalesce((select sum(u.n) from used u where u.k = upper(btrim(m.inv_code))
@@ -131,7 +143,7 @@ declare
   v_it jsonb;
   v_inv text; v_k text;
   v_wpm numeric; v_len numeric; v_qty numeric; v_wid numeric; v_note text; v_desc text;
-  v_paint numeric; v_src text; v_ref text;
+  v_paint numeric; v_src text; v_ref text; v_wpm2 numeric;
   v_seen text[] := '{}';
   v_ex public.materials;
   v_added int := 0; v_updated int := 0;
@@ -153,11 +165,12 @@ begin
     v_wpm := case when public._mat_is_scrap(v_inv) then null else public._mat_num(v_it->>'wpm') end;   -- ★ เศษ: ไม่เก็บน้ำหนัก
     v_len := public._mat_num(v_it->>'len'); v_qty := public._mat_num(v_it->>'qty'); v_wid := public._mat_num(v_it->>'width');
     v_paint := public._mat_num(v_it->>'paint');   -- ★ 2026-12-01 พื้นที่พ่นสี ตร.ม. ต่อเมตร (Painting Perimeter จาก take-off)
+    v_wpm2 := case when public._mat_is_scrap(v_inv) then null else public._mat_num(v_it->>'wpm2') end;   -- ★ 2026-12-01 กก./ตร.ม. (แผ่น)
     v_src := case when v_it->>'src' = 'takeoff' then 'takeoff' else 'manual' end; v_ref := nullif(left(btrim(coalesce(v_it->>'ref', '')), 120), '');
     v_note := nullif(btrim(coalesce(v_it->>'note', '')), '');
     v_desc := nullif(btrim(coalesce(v_it->>'desc', '')), '');
     if v_wpm = 'NaN'::numeric or v_len = 'NaN'::numeric or v_qty = 'NaN'::numeric or v_wid = 'NaN'::numeric
-       or v_paint = 'NaN'::numeric or v_paint < 0
+       or v_paint = 'NaN'::numeric or v_paint < 0 or v_wpm2 = 'NaN'::numeric or v_wpm2 < 0
        or v_wpm < 0 or v_len < 0 or v_qty < 0 or v_wid < 0 or (v_qty is not null and v_qty <> trunc(v_qty)) then
       v_skipped := v_skipped || jsonb_build_object('inv', v_inv, 'reason', 'bad_number'); continue;
     end if;
@@ -173,6 +186,7 @@ begin
         update public.materials set
           weight_per_m = case when public._mat_is_scrap(inv_code) then null else coalesce(v_wpm, weight_per_m) end,
           length_mm = coalesce(v_len, length_mm), width_mm = coalesce(v_wid, width_mm), paint_m2m = coalesce(v_paint, paint_m2m),
+          weight_per_m2 = case when public._mat_is_scrap(inv_code) then null else coalesce(v_wpm2, weight_per_m2) end,
           qty = coalesce(v_qty::int, qty), note = coalesce(v_note, note),
           description = coalesce(v_desc, description),
           updated_by = v_emp.id, updated_at = now()
@@ -185,8 +199,8 @@ begin
       v_ex := null;
       continue;
     end if;
-    insert into public.materials (project_id, inv_code, description, weight_per_m, length_mm, width_mm, paint_m2m, qty, note, source, source_ref, created_by, updated_by)
-    values (p_project_id, v_inv, v_desc, v_wpm, v_len, v_wid, v_paint, v_qty::int, v_note, v_src, v_ref, v_emp.id, v_emp.id)
+    insert into public.materials (project_id, inv_code, description, weight_per_m, length_mm, width_mm, paint_m2m, weight_per_m2, qty, note, source, source_ref, created_by, updated_by)
+    values (p_project_id, v_inv, v_desc, v_wpm, v_len, v_wid, v_paint, v_wpm2, v_qty::int, v_note, v_src, v_ref, v_emp.id, v_emp.id)
     on conflict do nothing;
     if found then v_added := v_added + 1;
     else v_skipped := v_skipped || jsonb_build_object('inv', v_inv, 'reason', 'exists'); end if;
@@ -194,8 +208,8 @@ begin
   return jsonb_build_object('ok', true, 'added', v_added, 'updated', v_updated, 'skipped', v_skipped, 'updated_inv', v_upd_inv);
 end; $function$;
 
-revoke all on function public.material_save(text, uuid, uuid, text, text, text, text, text, text, text, text) from public;
-grant execute on function public.material_save(text, uuid, uuid, text, text, text, text, text, text, text, text) to anon, authenticated;
+revoke all on function public.material_save(text, uuid, uuid, text, text, text, text, text, text, text, text, text) from public;
+grant execute on function public.material_save(text, uuid, uuid, text, text, text, text, text, text, text, text, text) to anon, authenticated;
 
 -- ════════════════════════════════════════════════════════════════════════════
 -- ★ 2026-12-01 ผู้ใช้: "น้ำหนักเพิ่มที่หลัง release ได้ไหม"
@@ -205,6 +219,8 @@ grant execute on function public.material_save(text, uuid, uuid, text, text, tex
 --     แล้วใส่ให้ครบ: releases.unit_weight (ที่เป็น 0) · part_units.weight (ที่เป็น 0) · part_master.unit_weight (ที่เป็น 0)
 --     ไม่ทับน้ำหนักที่มีอยู่แล้ว · Weight/M ของโปรเจคก่อน ไม่มีค่อยใช้ Center Stock · เศษ (OFF CUT) ข้าม
 --     งานที่สแกนไปแล้ว: บันทึกหน้าเครื่องที่น้ำหนักเป็น 0 รายงานคิดจากน้ำหนักชิ้นที่เติมนี้ให้เอง
+--   ★ ชิ้นงานพับจากแผ่น: น้ำหนัก/ชิ้น = แผ่นคลี่ (DEVELOP SIZE ในแถว LIB: plan->'dev' = [กว้าง, ยาว, INV แผ่น]) ÷ 1,000,000 × กก./ตร.ม. (weight_per_m2)
+--     มีทั้งคู่ → ใช้แบบแผ่น · ไม่มี → Weight/M × ความยาว เหมือนเดิม
 --   p_dry_run = true → นับอย่างเดียว (ไม่แก้)
 -- ════════════════════════════════════════════════════════════════════════════
 create or replace function public.apply_material_weights(p_token text, p_project_id uuid, p_dry_run boolean default true)
@@ -229,16 +245,35 @@ begin
       from public.materials m
      where (m.project_id = p_project_id or m.project_id is null) and m.weight_per_m > 0 and not public._mat_is_scrap(m.inv_code)
      group by 1
+  ), wm2 as (
+    select upper(btrim(m.inv_code)) as k,
+           coalesce(max(m.weight_per_m2) filter (where m.project_id = p_project_id), max(m.weight_per_m2) filter (where m.project_id is null)) as w
+      from public.materials m
+     where (m.project_id = p_project_id or m.project_id is null) and m.weight_per_m2 > 0 and not public._mat_is_scrap(m.inv_code)
+     group by 1
+  ), dev as (
+    select distinct on (upper(regexp_replace(e.k, '\s+', '', 'g'))) upper(regexp_replace(e.k, '\s+', '', 'g')) as k,
+           case when jsonb_typeof(e.v->0) = 'number' then (e.v->>0)::numeric end as bw,
+           case when jsonb_typeof(e.v->1) = 'number' then (e.v->>1)::numeric end as bh,
+           upper(btrim(coalesce(e.v->>2, ''))) as binv
+      from public.release_plans rp, jsonb_each(case when jsonb_typeof(rp.plan->'dev') = 'object' then rp.plan->'dev' else '{}'::jsonb end) e(k, v)
+     where rp.project_id = p_project_id and rp.release_order = 'LIB' and jsonb_typeof(e.v) = 'array'
+     order by upper(regexp_replace(e.k, '\s+', '', 'g')), rp.updated_at desc nulls last
   ), r as (
     select r.id as rid, pm.id as pm_id, pm.part_no, upper(btrim(coalesce(pm.material, ''))) as inv,
-           coalesce(nullif(r.length_mm, 0), nullif(pm.default_length_mm, 0)) as len, coalesce(r.unit_weight, 0) as uw
+           coalesce(nullif(r.length_mm, 0), nullif(pm.default_length_mm, 0)) as len, coalesce(r.unit_weight, 0) as uw,
+           d.bw, d.bh, d.binv
       from public.releases r join public.part_master pm on pm.id = r.part_master_id
+      left join dev d on d.k = upper(regexp_replace(pm.part_no, '\s+', '', 'g'))
      where pm.project_id = p_project_id and pm.kind = 'part' and r.mod_cancelled_at is null
   )
   select r.rid, r.pm_id, r.part_no, r.inv, r.len, r.uw,
-         case when r.uw > 0 then r.uw when w.w is not null and r.len > 0 then round(w.w * r.len / 1000.0, 4) end as nw,
-         w.w is not null as has_w
-    from r left join wpm w on w.k = r.inv;
+         case when r.uw > 0 then r.uw
+              when s.w is not null and r.bw > 0 and r.bh > 0 then round(r.bw * r.bh / 1000000.0 * s.w, 4)   -- ชิ้นงานพับ (แผ่นคลี่)
+              when w.w is not null and r.len > 0 then round(w.w * r.len / 1000.0, 4) end as nw,
+         (w.w is not null or s.w is not null) as has_w
+    from r left join wpm w on w.k = r.inv
+           left join wm2 s on s.k = coalesce(nullif(r.inv, ''), nullif(r.binv, ''));
 
   select count(*) into v_rel from _amw where uw = 0 and nw > 0;
   select count(*) into v_units from public.part_units pu join _amw a on a.rid = pu.release_id where a.nw > 0 and coalesce(pu.weight, 0) = 0;

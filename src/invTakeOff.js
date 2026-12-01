@@ -10,6 +10,10 @@
 //     ค่าที่ ≥ 5 = เขียนเป็นมิลลิเมตร (106) → ÷ 1000
 //   ไฟล์ .xls เก่าเก็บภาษาไทยแบบที่ตัวอ่านถอดไม่ได้ (ได้อักษรเพี้ยน) → ตัดอักษรไทยออกจาก Description ของไฟล์ .xls
 //   ค่าที่ไม่ใช่ตัวเลข (SH / TBA / -) = ว่าง · INV เดียวกันหลายชีต / หลายไฟล์ = ใช้ค่าแรกที่มี · ค่าไม่ตรงกัน = เตือน
+//   ★ 2026-12-01 ผู้ใช้: "น้ำหนัก แผ่น ชีสมาไหม" → ไฟล์วัสดุแผ่น (Alum Panel / Galvanized / Zincalume … <code>-TW-INV-Dxx / Kxx.xls) ฟอร์มเดียวกันทุกโปรเจค:
+//     หัว 2 แถว: ITEM │ TYPE │ Rev │ SIZE │ Locations …  /  Width (mm) │ Length (mm) │ (จำนวนตามชั้น …) │ Spare │ TOTAL │ AREA (M2) │ WEIGHT(KG)
+//     TYPE = INV (DA122350) · กก./ตร.ม. (wpm2) = WEIGHT ÷ AREA (AREA ว่าง = กว้าง × ยาว × TOTAL) · แถวจำนวน 0 = ใช้ค่าของ INV อื่นในชีตเดียวกันที่ขึ้นต้นเหมือนกัน (DA… = แผ่นหนาเดียวกัน)
+//     Description = คำอธิบายของตัวขึ้นต้นในตาราง Legend (DA - 3mm thk. Alum SHEET 3003) · item.sheet = true
 //   ไฟล์นี้ไม่แตะ DOM / ฐานข้อมูล → ทดสอบใน node ได้
 // ══════════════════════════════════════════════════════════════════════════
 
@@ -37,36 +41,92 @@ function headerCols(r) {
   return c;
 }
 
-// sheets = [{ name, rows }] (แถวดิบจาก Excel) · src = ชื่อไฟล์ → { items: [{ inv, desc, wpm, len, paint, src }], warn: [], sheets: [{ name, n }] }
+// ★ หัวตารางวัสดุแผ่น (2 แถว: แถว TYPE + แถว Width / Length / TOTAL / AREA / WEIGHT)
+function sheetHeaderCols(r0, r1) {
+  const c = {};
+  const scan = (r) => (r || []).forEach((v0, j) => {
+    const v = U(v0);
+    if (c.inv == null && /^TYPE$/.test(v)) c.inv = j;
+    else if (c.wid == null && /^WIDTH(\s*\(MM\.?\))?$/.test(v)) c.wid = j;
+    else if (c.len == null && /^LENGTH(\s*\(MM\.?\))?$/.test(v)) c.len = j;
+    else if (c.tot == null && /^TOTAL$/.test(v)) c.tot = j;
+    else if (c.area == null && /^AREA\s*\(M2\)$|^AREA\s*\(M²\)$/.test(v)) c.area = j;
+    else if (c.kg == null && /^WEIGHT(\s*\(KGS?\.?\))?$/.test(v)) c.kg = j;
+  });
+  scan(r0); scan(r1);
+  return c.inv != null && c.wid != null && c.len != null ? c : null;
+}
+const legendKey = (inv) => (/^([A-Z]{2})\d/.exec(inv) || [])[1] || "";
+// กก./ตร.ม. โดยประมาณจาก Description ("3mm thk. Alum SHEET" = 3 × 2.71 · "0.9mm thk. Galvanized" = 0.9 × 7.85) — ไว้เตือนค่าที่ดูผิด (ไม่แก้ให้เอง)
+export function sheetKgExpected(desc) {
+  const d = T(desc); const t = /(\d+(?:\.\d+)?)\s*mm\.?\s*(thk|thick)/i.exec(d); if (!t) return null;
+  if (/composite|\bacp\b/i.test(d)) return null;   // แผ่นคอมโพสิต (ACP) ไม่ใช่อลูมิเนียมตัน
+  const rho = /alum/i.test(d) ? 2.71 : /galvani[sz]|zinc|steel|\bgi\b/i.test(d) ? 7.85 : null;
+  return rho ? Math.round(Number(t[1]) * rho * 100) / 100 : null;
+}
+
+// sheets = [{ name, rows }] (แถวดิบจาก Excel) · src = ชื่อไฟล์ → { items: [{ inv, desc, wpm, len, paint, src } | { inv, desc, wid, len, wpm2, sheet:true, src }], warn: [], sheets: [{ name, n }] }
 export function readInvTakeOff(sheets, src = "") {
   const by = new Map(); const warn = []; const info = []; const seenWarn = new Set();
+  const cleanDesc = (d) => (/\.xls$/i.test(src) ? T(T(d).replace(/[\u0E00-\u0E7F]+/g, " ")).replace(/[\s(\-–:,]+$/, "") : T(d));
+  const add = (it) => {
+    const o = by.get(it.inv);
+    if (!o) { by.set(it.inv, it); return; }
+    for (const f of ["wpm", "len", "paint", "wid", "wpm2"]) {
+      if (o[f] == null && it[f] != null) o[f] = it[f];
+      else if (o[f] != null && it[f] != null && Math.abs(o[f] - it[f]) > Math.max(0.0005, 0.005 * o[f]) && !seenWarn.has(it.inv + f)) {
+        seenWarn.add(it.inv + f); warn.push(`${it.inv}: ${FLABEL[f]} ไม่ตรงกัน (${o[f]} / ${it[f]}${it.src && it.src !== o.src ? " ใน " + it.src : ""}) — ใช้ ${o[f]}`);
+      }
+    }
+    if (!o.desc && it.desc) o.desc = it.desc;
+  };
   for (const sh of sheets || []) {
-    const rows = sh.rows || []; let hi = -1, col = null;
-    for (let i = 0; i < Math.min(rows.length, 80) && hi < 0; i++) { const c = headerCols(rows[i] || []); if (c.inv != null && (c.wpm != null || c.paint != null)) { hi = i; col = c; } }
+    const rows = sh.rows || []; let hi = -1, col = null, sc = null;
+    for (let i = 0; i < Math.min(rows.length, 80) && hi < 0; i++) {
+      const c = headerCols(rows[i] || []); if (c.inv != null && (c.wpm != null || c.paint != null)) { hi = i; col = c; break; }
+      const s = sheetHeaderCols(rows[i], rows[i + 1]); if (s) { hi = i + 1; sc = s; }
+    }
     if (hi < 0) continue;
     let n = 0;
+    if (sc) {
+      // ตาราง Legend (DA │ - │ 3mm thk. Alum SHEET 3003) เหนือหัวตาราง
+      const legend = new Map();
+      for (let i = 0; i < hi - 1; i++) { const r = rows[i] || []; for (let j = 0; j < r.length; j++) { const k = U(r[j]); if (/^[A-Z]{2}$/.test(k)) { const d = r.slice(j + 1).map(T).find((v) => v && v !== "-" && v.length > 3); if (d && !legend.has(k)) legend.set(k, cleanDesc(d)); break; } } }
+      const got = []; const kgBy = new Map();
+      for (let i = hi + 1; i < rows.length; i++) {
+        const r = rows[i] || []; const inv = U(r[sc.inv]).replace(/\s+/g, "");
+        if (!looksInv(inv)) continue;
+        const wid = num(r[sc.wid]), len = num(r[sc.len]);
+        const tot = sc.tot != null ? num(r[sc.tot]) : null, kg = sc.kg != null ? num(r[sc.kg]) : null;
+        let area = sc.area != null ? num(r[sc.area]) : null; if (area == null && wid && len && tot) area = (wid * len * tot) / 1e6;
+        const wpm2 = kg && area ? Math.round((kg / area) * 10000) / 10000 : null;
+        if (wid == null && len == null && wpm2 == null) continue;
+        const lk = legendKey(inv); if (wpm2 != null && lk && !kgBy.has(lk)) kgBy.set(lk, wpm2);
+        got.push({ inv, desc: legend.get(lk) || "", wid, len, wpm2, sheet: true, src, _lk: lk });
+      }
+      for (const it of got) {
+        if (it.wpm2 == null && it._lk && kgBy.has(it._lk)) it.wpm2 = kgBy.get(it._lk); delete it._lk;
+        const exp = sheetKgExpected(it.desc);
+        if (exp && it.wpm2 && Math.abs(it.wpm2 - exp) > 0.15 * exp) { it.odd = exp; if (!seenWarn.has(it.inv + "odd")) { seenWarn.add(it.inv + "odd"); warn.push(`${it.inv}: กก./ตร.ม. ${it.wpm2} ไม่ตรงกับความหนาใน Description (${it.desc} ≈ ${exp}) — ตรวจไฟล์ ${src}`); } }
+        add(it); n++;
+      }
+      info.push({ name: sh.name, n });
+      continue;
+    }
     for (let i = hi + 1; i < rows.length; i++) {
       const r = rows[i] || []; const inv = U(r[col.inv]).replace(/\s+/g, "");
       if (!looksInv(inv)) continue;
-      let desc = col.desc != null ? T(r[col.desc]) : ""; if (/\.xls$/i.test(src)) desc = T(desc.replace(/[\u0E00-\u0E7F]+/g, " ")).replace(/[\s(\-–:,]+$/, "");
+      const desc = col.desc != null ? cleanDesc(r[col.desc]) : "";
       let paint = col.paint != null ? num(r[col.paint]) : null; if (paint != null && paint >= 5) paint = Math.round(paint) / 1000;
       const it = { inv, desc, wpm: col.wpm != null ? num(r[col.wpm]) : null, len: col.len != null ? num(r[col.len]) : null, paint, src };
       if (it.wpm == null && it.len == null && it.paint == null) continue;   // แถวที่ยังไม่มีข้อมูล (เช่น น้ำหนัก SH) ไม่ช่วยอะไร
-      n++;
-      const o = by.get(inv);
-      if (!o) { by.set(inv, it); continue; }
-      for (const f of ["wpm", "len", "paint"]) {
-        if (o[f] == null && it[f] != null) o[f] = it[f];
-        else if (o[f] != null && it[f] != null && Math.abs(o[f] - it[f]) > Math.max(0.0005, 0.005 * o[f]) && !seenWarn.has(inv + f)) {
-          seenWarn.add(inv + f); warn.push(`${inv}: ${f === "wpm" ? "Weight/M" : f === "len" ? "ความยาว" : "พื้นที่พ่นสี"} ไม่ตรงกัน (${o[f]} / ${it[f]}${it.src && it.src !== o.src ? " ใน " + it.src : ""}) — ใช้ ${o[f]}`);
-        }
-      }
-      if (!o.desc && it.desc) o.desc = it.desc;
+      n++; add(it);
     }
     info.push({ name: sh.name, n });
   }
   return { items: [...by.values()], warn, sheets: info };
 }
+const FLABEL = { wpm: "Weight/M", len: "ความยาว", paint: "พื้นที่พ่นสี", wid: "กว้าง/แผ่น", wpm2: "กก./ตร.ม." };
 
 // รวมหลายไฟล์ (เรียงไฟล์ใหม่ก่อน — ค่าแรกที่มีชนะ) → เหมือน readInvTakeOff
 export function mergeInvTakeOff(results) {
@@ -75,7 +135,7 @@ export function mergeInvTakeOff(results) {
     for (const w of r.warn || []) warn.push(w);
     for (const it of r.items || []) {
       const o = by.get(it.inv); if (!o) { by.set(it.inv, { ...it }); continue; }
-      for (const f of ["wpm", "len", "paint"]) if (o[f] == null && it[f] != null) o[f] = it[f];
+      for (const f of ["wpm", "len", "paint", "wid", "wpm2"]) if (o[f] == null && it[f] != null) o[f] = it[f];
       if (!o.desc && it.desc) o.desc = it.desc;
     }
   }
@@ -91,9 +151,9 @@ export function compareTakeOff(items, current) {
   const diff = (a, b) => a != null && b != null && Math.abs(a - b) > Math.max(0.0005, 0.005 * b);
   return (items || []).map((it) => {
     const m = cur.get(it.inv);
-    if (!m) return { ...it, status: "new", set: { wpm: it.wpm, len: it.len, paint: it.paint, desc: it.desc || null }, cur: null };
+    if (!m) return { ...it, status: "new", set: { wpm: it.wpm ?? null, len: it.len ?? null, paint: it.paint ?? null, wid: it.wid ?? null, wpm2: it.wpm2 ?? null, desc: it.desc || null }, cur: null };
     const set = {}; let chg = false, fill = false;
-    for (const [f, k] of [["wpm", "weight_per_m"], ["len", "length_mm"], ["paint", "paint_m2m"]]) {
+    for (const [f, k] of [["wpm", "weight_per_m"], ["len", "length_mm"], ["paint", "paint_m2m"], ["wid", "width_mm"], ["wpm2", "weight_per_m2"]]) {
       const was = n(m[k]); if (it[f] == null) continue;
       if (was == null) { set[f] = it[f]; fill = true; } else if (diff(it[f], was)) { set[f] = it[f]; chg = true; }
     }

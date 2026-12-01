@@ -337,6 +337,8 @@ export async function saveRelease(payload, onProgress = () => {}, resume = null)
     } catch (_) { /* ignore */ }
     st.mats = true;
   }
+  // ★ 2026-12-01 ชิ้นงานพับจากแผ่น (แผ่นคลี่ × กก./ตร.ม.) + Weight/M ที่เพิ่งมี — เติมน้ำหนักที่ยังเป็น 0
+  if (make.parts && projectId) { try { await applyMaterialWeights(projectId, false); } catch (_) { /* ยังไม่รัน migration */ } }
   return st;
 }
 
@@ -633,6 +635,8 @@ export async function releaseLot({ plan, lotNo, date, userId, rows, append = fal
   });
   try { const ids = await listReleaseIdsOfOrder(plan.projectId, lotNo); await setReleaseMdf(ids, String(plan.mod || "").trim() || "0"); } catch (_) { /* DB เก่า */ }
   try { const invs = [...new Set(rows.filter((r) => r.kind === "part").map((r) => r.material).filter(Boolean))].map((inv) => ({ inv, wpm: null })); if (invs.length) await addMaterialsFromRelease(plan.projectId, lotNo, invs); } catch (_) { /* ignore */ }
+  // ★ 2026-12-01 ชิ้นงานพับจากแผ่น: น้ำหนัก/ชิ้น = แผ่นคลี่ × กก./ตร.ม. (คิดในฐานข้อมูลจาก DEVELOP SIZE ของแถว LIB) — เติมเฉพาะที่ยังเป็น 0
+  try { await applyMaterialWeights(plan.projectId, false); } catch (_) { /* ยังไม่รัน migration-material-paint-2026-12-01.sql */ }
   return res;
 }
 

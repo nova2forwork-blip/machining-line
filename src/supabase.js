@@ -2262,12 +2262,18 @@ const matTxt = (v) => (v == null ? null : String(v).trim() === "" ? null : Strin
 // เพิ่ม (id=null · projectId=null = Center Stock) / แก้ (id) 1 รายการ → { ok, row } | { ok:false, reason }
 //   ★ รอบ 14: desc (Description) — undefined = ไม่แตะค่าเดิม · "" = ล้าง · DB ยังไม่รัน migration-round14.sql → บันทึกแบบเดิม (ไม่มี desc) + descMissing
 //   ★ 2026-11-30: wid (กว้าง/แผ่น · วัสดุแผ่นงานพับ) — undefined = ไม่แตะค่าเดิม · "" = ล้าง · DB ยังไม่รัน migration-sheet-width-2026-11-30.sql → บันทึกแบบเดิม + widMissing
-export async function saveMaterial({ id = null, projectId = null, inv, wpm, len, qty, note, desc, wid, paint }) {
+export async function saveMaterial({ id = null, projectId = null, inv, wpm, len, qty, note, desc, wid, paint, wpm2 }) {
   const base = {
     p_token: authToken(), p_id: id || null, p_project_id: projectId || null, p_inv: String(inv || "").trim(),
     p_wpm: matTxt(wpm), p_len: matTxt(len), p_qty: matTxt(qty), p_note: matTxt(note),
   };
   // ★ 2026-12-01 พื้นที่พ่นสี (ตร.ม./ม.) — undefined = ไม่แตะ · ยังไม่รัน migration-material-paint-2026-12-01.sql → บันทึกแบบเดิม
+  // ★ 2026-12-01 กก./ตร.ม. (วัสดุแผ่น) — undefined = ไม่แตะ · p_paint null = ไม่แตะ
+  if (wpm2 !== undefined && !_matWpm2Missing && !_matWidMissing && !_matDescMissing) {
+    const { data, error } = await supabase.rpc("material_save", { ...base, p_desc: desc === undefined ? null : String(desc ?? "").trim(), p_width: wid === undefined ? null : String(wid ?? "").trim(), p_paint: paint === undefined ? null : String(paint ?? "").trim(), p_wpm2: String(wpm2 ?? "").trim() });
+    if (!(error && isMissingFnErr(error))) return matRes(data, error, "material_save");
+    _matWpm2Missing = true;
+  }
   if (paint !== undefined && !_matPaintMissing && !_matWidMissing && !_matDescMissing) {
     const { data, error } = await supabase.rpc("material_save", { ...base, p_desc: desc === undefined ? null : String(desc ?? "").trim(), p_width: wid === undefined ? null : String(wid ?? "").trim(), p_paint: String(paint ?? "").trim() });
     if (!(error && isMissingFnErr(error))) return matRes(data, error, "material_save");
@@ -2284,6 +2290,7 @@ export async function saveMaterial({ id = null, projectId = null, inv, wpm, len,
 }
 let _matWidMissing = false;
 let _matPaintMissing = false;
+let _matWpm2Missing = false;
 async function saveMaterialBase(base, desc) {
   if (desc !== undefined && !_matDescMissing) {
     const { data, error } = await supabase.rpc("material_save", { ...base, p_desc: String(desc ?? "").trim() });
@@ -2301,7 +2308,7 @@ export async function upsertMaterials(projectId, items, onDup = "skip") {
   const { data, error } = await supabase.rpc("materials_upsert_many", {
     p_token: authToken(), p_project_id: projectId || null, p_on_dup: onDup,
     p_items: (items || []).map((it) => ({ inv: String(it.inv || "").trim(), desc: matTxt(it.desc), wpm: matTxt(it.wpm), len: matTxt(it.len), width: matTxt(it.wid), qty: matTxt(it.qty), note: matTxt(it.note),
-      ...(it.paint !== undefined ? { paint: matTxt(it.paint) } : {}), ...(it.src ? { src: it.src, ref: it.ref || null } : {}) })),
+      ...(it.paint !== undefined ? { paint: matTxt(it.paint) } : {}), ...(it.wpm2 !== undefined ? { wpm2: matTxt(it.wpm2) } : {}), ...(it.src ? { src: it.src, ref: it.ref || null } : {}) })),
   });
   return matRes(data, error, "materials_upsert_many");
 }

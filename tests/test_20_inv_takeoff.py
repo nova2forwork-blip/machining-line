@@ -7,6 +7,9 @@
 - Painting Perimeter ในไฟล์จริง 941 / 942 แถวเขียนเป็นเมตร (0.106) แม้หัวเขียน (mm) → เก็บเป็น ตร.ม./ม. · ค่าที่ ≥ 5 = มม. → ÷ 1000
 - น้ำหนัก "SH" (ยังไม่มี) = ว่าง · ไม่ใช้จำนวนสั่ง (จำนวนเส้นในหน้า Material = ของในสต็อก)
 - เทียบ A10035 จริง: Weight/M ตรงกับที่ฝ่ายวางแผนกรอกเอง 105 / 113 (ที่เหลือส่วนใหญ่ปัดทศนิยม)
+- ผู้ใช้ 2026-12-01: "น้ำหนัก แผ่น ชีสมาไหม" → ไฟล์วัสดุแผ่น (Alum Panel / Galvanized … -INV-Dxx / Kxx) ทุกโปรเจคฟอร์มเดียวกัน:
+  หัว 2 แถว TYPE │ SIZE / Width (mm) │ Length (mm) │ TOTAL │ AREA (M2) │ WEIGHT(KG) · กก./ตร.ม. = WEIGHT ÷ AREA (A10035 DA = 8.121 · KA 0.9 มม. = 7.0731)
+  ชิ้นงานพับ น้ำหนัก/ชิ้น = แผ่นคลี่ (DEVELOP SIZE) กว้าง × ยาว ÷ 1,000,000 × กก./ตร.ม. (SIM-A10035 AP2-001 A: 882.65 × 927.1 × 8.121 = 6.6455)
 """
 import pytest
 
@@ -82,7 +85,7 @@ def test_compare_with_current(js):
         {"inv_code": "D4", "weight_per_m": 1.92, "length_mm": 6000, "paint_m2m": None, "description": "X"},
     ]
     out = {r["inv"]: (r["status"], r["set"]) for r in to(js, "compareTakeOff", items, cur)}
-    assert out["A1"] == ("new", {"wpm": 1.0, "len": 6000, "paint": 0.1, "desc": "N"})
+    assert out["A1"] == ("new", {"wpm": 1.0, "len": 6000, "paint": 0.1, "wid": None, "wpm2": None, "desc": "N"})
     assert out["B2"] == ("fill", {"wpm": 2.0, "paint": 0.2})          # Description เดิมมีแล้ว ไม่ทับ
     assert out["C3"] == ("change", {"wpm": 4.203})
     assert out["D4"] == ("same", {})                                   # 1.92 กับ 1.922 = ปัดทศนิยม
@@ -146,3 +149,90 @@ def test_db_fill_weights_operator_forbidden(db, actors, project, need_aw):
     """TC-TO-011 พนักงานหน้าเครื่องใส่น้ำหนักไม่ได้ (ออฟฟิศ / หัวหน้า / แอดมินเท่านั้น)"""
     out = one(db, "select public.apply_material_weights(%s::text,%s,false)", (actors.tok["operator"], project))
     assert out == {"ok": False, "reason": "forbidden"}
+
+
+# ───────────────────────── วัสดุแผ่น (Alum Panel / Galvanized) ─────────────────────────
+PANEL = [
+    ["", "", "Project", "", "BARRINGTON PLAZA", "", "", "", "", "", "", "", "", "A10035-TW-INV-D03"],
+    ["", "MATERIAL :", "", "ALUMINIUM SHEET"],
+    ["", "Alum Sheet Legend"],
+    ["", "DA", "-", "3mm thk. Alum SHEET 3003 H14"],
+    ["", "DB", "-", "1.5mm thk. Alum SHEET 3003 H14"],
+    [],
+    ["ITEM", "TYPE", "", "", "", "Rev", "SIZE", "", "Locations"],
+    ["", "", "", "", "", "", "Width (mm)", "Length (mm)", "L1", "L2", "Spare", "TOTAL", "AREA (M2)", "WEIGHT(KG)", "REMARK"],
+    [1, "DA122350", "", "", "", "", 1220, 3500, 44, 46, "", 90, 384.3, 3124.359, ""],
+    [2, "DA150350", "", "", "", "", 1500, 3500, "", "", "", 0, 0, 0, ""],             # ยังไม่สั่ง → ใช้กก./ตร.ม. ของ DA ในชีตเดียวกัน
+    [3, "DB120244", "", "", "", "", 1220, 2440, 10, "", "", 10, 29.768, 241.746, ""],   # 1.5 มม. แต่น้ำหนักเท่า 3 มม. → เตือน
+    ["", "", "", "", "", "", "Total Qty", "", "", "", "", 100, 414.07, 3366.1, ""],
+]
+
+
+@P
+def test_read_sheet_takeoff(js):
+    """TC-TO-007 ไฟล์วัสดุแผ่น: INV (TYPE) · กว้าง × ยาว · กก./ตร.ม. = WEIGHT ÷ AREA · จำนวน 0 = ใช้ค่าของตัวขึ้นต้นเดียวกัน · Description จาก Legend"""
+    out = to(js, "readInvTakeOff", [{"name": "3mm alum", "rows": PANEL}], "A10035-TW-INV-D03.xlsx")
+    got = {i["inv"]: (i["desc"], i["wid"], i["len"], i["wpm2"], i["sheet"]) for i in out["items"]}
+    assert got == {
+        "DA122350": ("3mm thk. Alum SHEET 3003 H14", 1220, 3500, 8.13, True),
+        "DA150350": ("3mm thk. Alum SHEET 3003 H14", 1500, 3500, 8.13, True),
+        "DB120244": ("1.5mm thk. Alum SHEET 3003 H14", 1220, 2440, 8.121, True),
+    }
+
+
+@R
+def test_sheet_weight_vs_thickness_warn(js):
+    """TC-TO-008 กก./ตร.ม. ไม่ตรงกับความหนาใน Description (สูตรในไฟล์ก็อปผิด) → เตือน + ติดธง odd (ไม่แก้ค่าให้เอง)"""
+    out = to(js, "readInvTakeOff", [{"name": "3mm alum", "rows": PANEL}], "A10035-TW-INV-D03.xlsx")
+    odd = {i["inv"]: i.get("odd") for i in out["items"]}
+    assert odd == {"DA122350": None, "DA150350": None, "DB120244": 4.06}   # 1.5 × 2.71 = 4.065 (ปัด 2 ตำแหน่ง)
+    assert len(out["warn"]) == 1 and out["warn"][0].startswith("DB120244")
+    assert to(js, "sheetKgExpected", "0.9mm thk. Galvanized sheet.") == 7.07
+    assert to(js, "sheetKgExpected", "4mm thk.Alum COMPOSITE") is None       # ACP ไม่ใช่อลูมิเนียมตัน
+
+
+@P
+def test_compare_sheet_fields(js):
+    """TC-TO-009 เทียบวัสดุแผ่นกับของเดิม: กว้าง/แผ่น + กก./ตร.ม. เติมช่องว่าง (ความยาวเดิมเท่ากัน = ไม่แตะ)"""
+    items = [{"inv": "KA122480", "desc": "0.9mm thk. Galvanized sheet.", "wid": 1220, "len": 4800, "wpm2": 7.0731, "sheet": True, "src": "K02.xls"}]
+    cur = [{"inv_code": "KA122480", "weight_per_m": None, "length_mm": 4800, "width_mm": None, "weight_per_m2": None, "paint_m2m": None, "description": ""}]
+    (r,) = to(js, "compareTakeOff", items, cur)
+    assert (r["status"], r["set"]) == ("fill", {"wid": 1220, "wpm2": 7.0731, "desc": "0.9mm thk. Galvanized sheet."})
+
+
+@dbm
+@P
+def test_db_sheet_part_weight(db, actors, project, need_aw):
+    """TC-TO-012 ชิ้นงานพับ: น้ำหนัก/ชิ้น = แผ่นคลี่ (LIB dev) กว้าง × ยาว ÷ 1e6 × กก./ตร.ม. · ไม่มีแผ่นคลี่ = ไม่เติม · ชิ้นเส้นยังคิดแบบเดิม"""
+    if not one(db, "select count(*) from information_schema.columns where table_name='materials' and column_name='weight_per_m2'"):
+        pytest.skip("ยังไม่ได้รัน migration-material-paint-2026-12-01.sql (weight_per_m2)")
+    tok = actors.tok["office"]
+    pm1, r1 = _part(db, project, "PYT-S1 A", "PYT-SHT", None, 2)        # แผ่นคลี่ 1000 × 500 → 0.5 × 8.13 = 4.065
+    pm2, r2 = _part(db, project, "PYT-S2", "PYT-SHT", None, 1)          # ไม่มีแผ่นคลี่ → 0
+    pm3, r3 = _part(db, project, "PYT-E1", "PYT-EXT", 2000, 1)          # เส้น 1.5 × 2 = 3.0
+    db.execute("insert into materials(project_id, inv_code, weight_per_m2, width_mm, length_mm) values(%s,'PYT-SHT',8.13,1220,3500)", (project,))
+    db.execute("insert into materials(project_id, inv_code, weight_per_m) values(%s,'PYT-EXT',1.5)", (project,))
+    db.execute("""insert into release_plans(project_id, release_order, plan) values(%s,'LIB','{"kind":"lib","dev":{"PYT-S1A":[1000,500,"PYT-SHT"],"PYT-X":"bad"}}')""", (project,))
+    out = one(db, "select public.apply_material_weights(%s::text,%s,false)", (tok, project))
+    assert (out["ok"], out["releases"], out["units"], out["parts"]) == (True, 2, 3, 2)
+    assert float(one(db, "select unit_weight from releases where id=%s", (r1,))) == 4.065
+    assert [float(x[0]) for x in q(db, "select weight from part_units where release_id=%s", (r1,))] == [4.065, 4.065]
+    assert float(one(db, "select unit_weight from part_master where id=%s", (pm1,))) == 4.065
+    assert float(one(db, "select unit_weight from releases where id=%s", (r2,))) == 0
+    assert float(one(db, "select unit_weight from releases where id=%s", (r3,))) == 3.0
+    assert out["missing_inv"] == ["PYT-SHT"]                                 # PYT-S2 ยังไม่มีแผ่นคลี่
+
+
+@dbm
+@N
+def test_db_material_save_wpm2(db, actors, project, need_aw):
+    """TC-TO-013 บันทึก กก./ตร.ม.: ค่าติดลบ = bad_number · เศษ (OFF CUT) ไม่เก็บ · ไม่ส่ง = ไม่แตะค่าเดิม"""
+    tok = actors.tok["office"]
+    bad = one(db, "select public.material_save(%s::text, null, %s, 'PYT-SH1', p_wpm2 => '-1')", (tok, project))
+    assert bad == {"ok": False, "reason": "bad_number"}
+    ok = one(db, "select public.material_save(%s::text, null, %s, 'PYT-SH1', p_wpm2 => '7.0731')", (tok, project))
+    assert ok["ok"] and float(ok["row"]["weight_per_m2"]) == 7.0731
+    keep = one(db, "select public.material_save(%s::text, %s, null, 'PYT-SH1', p_len => '4800')", (tok, ok["row"]["id"]))
+    assert float(keep["row"]["weight_per_m2"]) == 7.0731
+    scrap = one(db, "select public.material_save(%s::text, null, %s, 'OFF CUT SH', p_wpm2 => '8')", (tok, project))
+    assert scrap["row"]["weight_per_m2"] is None
