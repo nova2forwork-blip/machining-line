@@ -1712,6 +1712,22 @@ export function knownInvs(plan, need) {
 //   ของที่ปล่อยไปแล้วเกินยอดใหม่ → ลด/ยกเลิกในล็อต (ล็อตล่าสุดก่อน) ด้วย Modify เดิมของระบบ (apply_release_modify)
 //     กติกาเดียวกับ DB: ลดได้ไม่ต่ำกว่าที่ทำแล้ว · ลดได้ไม่เกิน QR ที่ยังไม่ใช้ · ลดจนเหลือ 0 = ยกเลิกเบอร์ในล็อตนั้น
 //   limits: Map(release_id → { produced, free_qr, cancelled }) จาก get_release_modify_info
+// ★ 2026-12-02 ใบที่บันทึกไว้ก่อนแก้บั๊ก DIM.B (หัว "QTY. | DIM.A | DIM.B | FINISH" — A10036 แผง, A10035 PMU):
+//   ค่าสูงไปรวมในช่อง Finish ("1020.76 F2" / "5136.7" ล้วน) และไม่มีค่าสูง → แยกกลับ h = ตัวเลข · f = รหัสสีที่เหลือ
+//   แก้เฉพาะเมื่อ h ว่าง · ตัวเลข ≥ 20 (เป็นขนาด ไม่ใช่ "2 COAT") · ที่เหลือเป็นคำเดียว (F2 / F-81 / PT-02 / MILL) · Finish จากหัวกระดาษแบบพาร์ท (ff) ไม่แตะ
+//   ทำตอนโหลดใบ (listPlans) → ใบเก่าทุกใบ (รวมบนเว็บจริง) ถูกเองโดยไม่ต้องรัน migration · บันทึกใบครั้งถัดไปค่าที่ถูกก็ถูกเก็บ
+const DIMB_RX = /^\s*(\d+(?:\.\d+)?)(?:\s+(\S+))?\s*$/;
+export function healDimB(bom) {
+  const parts = bom && bom.parts; if (!parts || typeof parts !== "object") return bom;   // แก้ในที่ (คืน bom เดิม)
+  for (const p of Object.values(parts)) {
+    if (!p || p.ff || (p.h != null && p.h !== "") || typeof p.f !== "string") continue;
+    const m = DIMB_RX.exec(p.f); if (!m) continue;
+    const v = Number(m[1]); if (!(v >= 20)) continue;
+    p.h = v; p.f = m[2] || "";
+  }
+  return bom;
+}
+
 // ★ 2026-12-01 preferLot = ล็อตที่เปิด Modify มาจากหน้าล็อต / ใบปล่อย → ลดจากล็อตนั้นก่อน (แล้วค่อยล็อตล่าสุด)
 export function modifyOps(need, rel, changes, limits = new Map(), preferLot = null) {
   const items = [], errors = []; const lotOps = new Map();

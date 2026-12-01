@@ -14,7 +14,7 @@ import {
   deleteReleaseCascade, countReleaseStationRecords, applyMaterialWeights,
 } from "../supabase.js";
 import { getSession } from "../auth.js";
-import { dwgRev, libPdfName, mergeLibPdfs, NC, findKey, mergeGluedTwins, QR_CATS, ruleCat, addrNote, projectContext, applyModToPlan, baseOf, findLatest, needOf, roKey, glassQrRows, readPdfFiles, buildBom } from "./releaseCore.js";
+import { dwgRev, libPdfName, mergeLibPdfs, NC, findKey, mergeGluedTwins, QR_CATS, ruleCat, addrNote, projectContext, applyModToPlan, baseOf, findLatest, needOf, roKey, glassQrRows, readPdfFiles, buildBom, healDimB } from "./releaseCore.js";
 
 // ทำทีละ n งานพร้อมกัน (กันยิง RPC ถล่มทีเดียวหลายร้อยตัว)
 async function pool(items, n, fn, onTick) {
@@ -369,6 +369,7 @@ export async function listPlans(projectId = null) {
   // ★ 2026-11-09 projectCode = รหัสโปรเจคปัจจุบันจาก DB (ในแผนเป็นรหัสตอนสร้าง — เปลี่ยนรหัสโปรเจคแล้วล็อตไม่เข้าใบหลัก เห็นเลขเดียวกันสองแถว)
   // ★ 2026-11-12 R1: _at = updated_at ของแถวตอนโหลด — ติดไปกับใบ (และทุกสำเนาที่แก้ต่อจากใบนี้) · updatePlan ส่งกลับไปเทียบ ไม่ตรง = มีคนแก้ไปก่อน → ไม่บันทึกทับ
   const all = (data || []).map((r) => ({ ...(r.plan || {}), _at: r.updated_at || null, id: r.id, projectId: r.project_id, ro: r.release_order, status: r.status, by: (r.plan && r.plan.by) || r.created_by_name || "", ...(r.project_code ? { projectCode: r.project_code } : {}) }));
+  for (const p of all) { healDimB(p.bom); if (p.draft) healDimB(p.draft.bom); }   // ★ 2026-12-02 ใบก่อนแก้บั๊ก DIM.B: ค่าสูงปนในช่อง Finish → แยกกลับ
   // แถว LIB = คลังซับ/พาร์ทของโปรเจค (ไม่ใช่ Release) → แยกออก · แถว DRAFT = ร่าง "ปล่อยงานใหม่" ของผู้ใช้ (★ 2026-11-10) → แยกออก
   const isDraft = (p) => p.kind === "draft" || /^DRAFT:/i.test(String(p.ro));
   return { ok: true, plans: all.filter((p) => p.kind !== "lib" && String(p.ro).toUpperCase() !== "LIB" && !isDraft(p)), lib: all.find((p) => p.kind === "lib" || String(p.ro).toUpperCase() === "LIB") || null, drafts: all.filter(isDraft) };

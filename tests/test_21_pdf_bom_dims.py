@@ -40,3 +40,40 @@ def test_length_height_headers_unchanged(js):
     items = hdr + _row(112, [(764, "1"), (790, "AP2-001"), (940, "PANEL"), (1080, "2"), (1106, "882.65"), (1136, "927.1"), (1162, "SF2")])
     out = js("shopPdfFromItems", items, "UA-001.pdf")
     assert [(r["code"], r["qty"], r["len"], r["ht"], r["fin"]) for r in out["bom"]] == [("AP2-001", 2, 882.65, 927.1, "SF2")]
+
+
+# ───────── ใบที่บันทึกไว้ก่อนแก้บั๊ก (ผู้ใช้ 2026-12-02 "ต่อเลย" → ข้อ 3 ข้อมูลที่บันทึกไว้ก่อนแก้บั๊ก DIM.B) ─────────
+# ข้อมูลจริงในเครื่อง: SIM-A10036 / A10035 / A10037 8 ใบ ~150 เบอร์ — f = "1020.76 F2" · "886.95 F-81" · "930.28 PT-02" · "931.45 MILL" · "5136.7" (ล้วน) · h ว่างทุกตัว
+
+
+@R
+def test_heal_old_plans_dim_b_in_finish(js):
+    """TC-PDFDIM-003 โหลดใบเก่า: ค่าสูงที่ปนในช่อง Finish แยกกลับเป็น h · f เหลือรหัสสี (หรือว่างถ้ามีแต่ตัวเลข)"""
+    bom = {"parts": {
+        "AP2-1201-01": {"f": "1020.76 F2", "h": None, "l": 1574.8},
+        "FS50-1101-01": {"f": "886.95 F-81"},
+        "FS01-501-01": {"f": "930.28 PT-02", "h": ""},
+        "X-MILL": {"f": "931.45 MILL"},
+        "GL1-2002": {"f": "5136.7", "h": None},
+    }}
+    out = js("healDimB", bom)["parts"]
+    assert {k: (v["h"], v["f"]) for k, v in out.items()} == {
+        "AP2-1201-01": (1020.76, "F2"), "FS50-1101-01": (886.95, "F-81"), "FS01-501-01": (930.28, "PT-02"),
+        "X-MILL": (931.45, "MILL"), "GL1-2002": (5136.7, "")}
+    assert out["AP2-1201-01"]["l"] == 1574.8
+
+
+@R
+def test_heal_leaves_real_finishes_alone(js):
+    """TC-PDFDIM-004 ไม่แตะ: มีค่าสูงอยู่แล้ว · Finish จากหัวกระดาษแบบพาร์ท (ff) · "2 COAT PVDF" (ตัวเลขเล็ก / หลายคำ) · รหัสสีปกติ · ใบไม่มี BOM"""
+    bom = {"parts": {
+        "A": {"f": "773.11 F6", "h": 500},
+        "B": {"f": "999 F2", "ff": 1},
+        "C": {"f": "2 COAT PVDF"},
+        "D": {"f": "F2"},
+        "E": {"f": "12 F2"},
+        "F": {"f": "1500 2-COAT WHITE"},
+    }}
+    out = js("healDimB", bom)["parts"]
+    assert out == bom["parts"]
+    assert js("healDimB", None) is None and js("healDimB", {"panels": {}}) == {"panels": {}}

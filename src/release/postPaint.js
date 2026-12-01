@@ -99,7 +99,9 @@ export function buildPostPaint({ rows, parts, mats, legend, fin }) {
     const g = groups.get(key) || groups.set(key, { key, code: fi.code, desc: fi.desc, kind: fi.kind, mode: fi.mode === "skip" ? (fi.kind === "chromate" ? "kg" : "area") : fi.mode, skip: fi.mode === "skip", rows: [] }).get(key);
     const ex = g.rows.find((x) => NC(x.code) === NC(r.code) && x.a === a && x.b === b);
     if (ex) { ex.qty += Number(r.qty); continue; }
-    g.rows.push({ code: r.code, d: T(p.d), inv, a, b, kg, qty: Number(r.qty), on, why, sheet, f: fRaw, fsrc: fTitle ? "part" : fc ? "table" : "" });
+    // kb / kr = ที่มาของ กก./ชิ้น (แก้ Dim A / B แล้วคิดน้ำหนักใหม่ตาม): m2 = กก./ตร.ม. × แผ่นคลี่ · m = กก./ม. × ยาว
+    const kb = sheet && pos(m.wpm2) ? { kb: "m2", kr: Number(m.wpm2) } : !sheet && pos(m.wpm) && a ? { kb: "m", kr: Number(m.wpm) } : {};
+    g.rows.push({ code: r.code, d: T(p.d), inv, a, b, kg, qty: Number(r.qty), on, why, sheet, f: fRaw, fsrc: fTitle ? "part" : fc ? "table" : "", ...kb });
   }
   const order = { chromate: 0, paint: 1, unknown: 2, mill: 3, anod: 4 };
   const out = [...groups.values()].map((g) => ({ ...g, rows: g.rows.sort((x, y) => String(x.code).localeCompare(String(y.code), "en", { numeric: true })), on: g.rows.some((x) => x.on) }));
@@ -108,6 +110,21 @@ export function buildPostPaint({ rows, parts, mats, legend, fin }) {
 }
 
 // ยอดรวมของชีต (เฉพาะแถวที่ติ๊ก) · พื้นที่ = Dim A × Dim B × จำนวน ÷ 1,000,000
+// ★ 2026-12-02 ผู้ใช้ "แก้ Dim A / B / จำนวนในหน้าต่าง DO Post Paint" (เดิมต้องไปแก้ใน Excel)
+//   field = a | b | kg | qty | rm (Remark) · ค่าที่ระบบคิดเก็บใน o · ช่องว่าง = กลับไปใช้ค่าที่ระบบคิด · ed = ช่องที่แก้
+//   แก้ Dim A / B → กก./ชิ้น คิดใหม่ตามสูตรเดิม (kb) ถ้ายังไม่ได้แก้ กก./ชิ้น เอง · ตัวเลขผิด / ติดลบ = ไม่รับ (คืนแถวเดิม)
+export function editPostPaintRow(r, field, raw) {
+  const o = r.o || { a: r.a, b: r.b, kg: r.kg, qty: r.qty };
+  const x = { ...r, o, ed: { ...(r.ed || {}) } };
+  if (field === "rm") { x.rm = T(raw); if (x.rm) x.ed.rm = 1; else delete x.ed.rm; return x; }
+  if (!["a", "b", "kg", "qty"].includes(field)) return r;
+  const s = String(raw ?? "").replace(/,/g, "").trim();
+  if (s === "") { x[field] = o[field]; delete x.ed[field]; }
+  else { const n = Number(s); if (!Number.isFinite(n) || n < 0) return r; x[field] = field === "qty" ? Math.round(n) : r4(n); x.ed[field] = 1; }
+  if (!x.ed.kg && field !== "qty") x.kg = x.kb === "m2" && x.a && x.b ? r4((x.a * x.b / 1e6) * x.kr) : x.kb === "m" && x.a ? r4(x.kr * x.a / 1000) : o.kg;
+  return x;
+}
+
 export function postPaintTotals(g) {
   const rs = (g.rows || []).filter((x) => x.on);
   const qty = rs.reduce((s, x) => s + (Number(x.qty) || 0), 0);
@@ -145,8 +162,8 @@ export function buildPostPaintWorkbook(ExcelJS, { meta = {}, groups = [] }) {
     let ri = 9;
     rs.forEach((x, i) => {
       const area = x.a && x.b ? r4((x.a * x.b * x.qty) / 1e6) : null;
-      const vals = kgMode ? [i + 1, x.code, x.d, x.a, x.b, x.kg, x.qty, x.kg ? Math.round(x.kg * x.qty * 100) / 100 : null, meta.ro || ""]
-        : [i + 1, x.code, x.d, x.a, x.b, x.qty, area, meta.ro || ""];
+      const vals = kgMode ? [i + 1, x.code, x.d, x.a, x.b, x.kg, x.qty, x.kg ? Math.round(x.kg * x.qty * 100) / 100 : null, x.rm || meta.ro || ""]
+        : [i + 1, x.code, x.d, x.a, x.b, x.qty, area, x.rm || meta.ro || ""];
       const row = ws.getRow(ri++); row.values = vals;
       row.getCell(3).alignment = { wrapText: true, vertical: "middle" };
     });

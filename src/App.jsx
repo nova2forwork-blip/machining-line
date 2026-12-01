@@ -33,7 +33,7 @@ import { realReleaseApi } from "./release/releaseApi.js";
 import { modUndoStep } from "./release/modUndo.js";
 import { NC as relNC, baseOf as relBaseOf, revLetter as relRev, glassOfNote, addrsFromNote, unitAddrOf, dwgAsOf as relDwgAsOf, lotDwgAsOf as relLotAsOf, sheetKeyOf as relSheetKeyOf, SHEETS as REL_SHEETS, inPlan as relInPlan } from "./release/releaseCore.js";
 import { useUndoState, useUndoHistory, pushUndoGate, planChangeLabel } from "./undo.js";
-import { buildPostPaint, postPaintTotals, buildPostPaintWorkbook } from "./release/postPaint.js";   // ★ 2026-12-01 DO Post Paint
+import { buildPostPaint, postPaintTotals, buildPostPaintWorkbook, editPostPaintRow } from "./release/postPaint.js";   // ★ 2026-12-01 DO Post Paint
 // ★ 2026-10-13: ปล่อยงานแบบใหม่ 4 ขั้น (สร้าง Release → Address & Unit → อัพ PDF → บันทึก) — โหลดเฉพาะตอนเปิด
 const LotSheetPreviewLazy = lazy(() => import("./release/LotSheetPreview.jsx"));
 const ReleaseWizard = lazy(() => import("./release/ReleaseWizard.jsx"));
@@ -1853,6 +1853,16 @@ function PostPaintModal({ args, onClose }) {
     finally { setFinBusy(""); }
   }
   const upd = (key, fn) => setGroups((gs) => gs.map((g) => (g.key === key ? fn(g) : g)));
+  // ★ 2026-12-02 แก้ทีละแถว (Dim A / Dim B / Kg/pc / Qty / Remark) — ช่องที่แก้ = สีเหลือง · ลบให้ว่าง = กลับไปใช้ค่าที่ระบบคิด · ไม่บันทึกถาวร (ใช้กับใบนี้)
+  const editRow = (key, i, field, v) => upd(key, (x) => ({ ...x, rows: x.rows.map((y, j) => (j === i ? editPostPaintRow(y, field, v) : y)) }));
+  const nEd = (groups || []).reduce((s, g) => s + g.rows.filter((r) => r.ed && Object.keys(r.ed).length).length, 0);
+  const cellIn = (g, r, i, field, val, w = 76, num = true) => (
+    <input key={`${field}|${val ?? ""}|${r.ed && r.ed[field] ? 1 : 0}`} className="input" defaultValue={val ?? ""} inputMode={num ? "decimal" : undefined} disabled={g.skip}
+      style={{ width: w, padding: "2px 6px", minHeight: 0, height: 28, textAlign: num ? "right" : "left", ...(r.ed && r.ed[field] ? { background: "#fff3c4", fontWeight: 700 } : {}) }}
+      title={r.ed && r.ed[field] && r.o ? L(`ระบบคิดไว้ ${r.o[field] ?? "-"} — ลบให้ว่าง = กลับไปค่าเดิม`, `System value ${r.o[field] ?? "-"} — clear to restore`) : L("แก้ได้ · Enter = ตกลง", "Editable · Enter = OK")}
+      aria-label={`${r.code} ${field}`} data-testid={`pp-ed-${field}`}
+      onBlur={(e) => { if (String(e.target.value) !== String(val ?? "")) editRow(g.key, i, field, e.target.value); }}
+      onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { e.currentTarget.value = val ?? ""; e.currentTarget.blur(); } }} />);
   const remember = (g, patch) => { if (g.code) saveFinishes(projectId, [{ code: g.code, ...patch }]).catch(() => {}); };
   const sheets = (groups || []).filter((g) => !g.skip && g.rows.some((x) => x.on));
   async function excel() {
@@ -1902,17 +1912,18 @@ function PostPaintModal({ args, onClose }) {
                 {open ? (
                   <div className="table-wrap" style={{ marginTop: 6 }}>
                     <table className="data-table">
-                      <thead><tr><th style={{ width: 32 }}></th><th>Part No.</th><th>Description</th><th>INV</th><th style={{ textAlign: "right" }}>Dim A</th><th style={{ textAlign: "right" }}>Dim B</th><th style={{ textAlign: "right" }}>{g.mode === "kg" ? "Kg/pc" : L("ตร.ม./ชิ้น", "m²/pc")}</th><th style={{ textAlign: "right" }}>Qty</th><th>{L("ทำไมถึงติ๊ก / ไม่ติ๊ก", "Why")}</th></tr></thead>
+                      <thead><tr><th style={{ width: 32 }}></th><th>Part No.</th><th>Description</th><th>INV</th><th style={{ textAlign: "right" }}>Dim A</th><th style={{ textAlign: "right" }}>Dim B</th><th style={{ textAlign: "right" }}>{g.mode === "kg" ? "Kg/pc" : L("ตร.ม./ชิ้น", "m²/pc")}</th><th style={{ textAlign: "right" }}>Qty</th><th>Remark</th><th>{L("ทำไมถึงติ๊ก / ไม่ติ๊ก", "Why")}</th></tr></thead>
                       <tbody>{g.rows.map((r, i) => (
                         <tr key={r.code + "|" + i} style={{ opacity: r.on ? 1 : 0.6 }}>
                           <td><input type="checkbox" checked={r.on} disabled={g.skip} aria-label={r.code} onChange={(e) => upd(g.key, (x) => ({ ...x, rows: x.rows.map((y, j) => (j === i ? { ...y, on: e.target.checked } : y)) }))} /></td>
                           <td style={{ whiteSpace: "nowrap" }}><b>{r.code}</b></td>
                           <td className="mat-desc">{r.d || "-"}</td>
                           <td className="mat-sub" style={{ whiteSpace: "nowrap" }}>{r.inv || "-"}</td>
-                          <td style={{ textAlign: "right" }}>{r.a != null ? fmtDec(r.a, 2) : "-"}</td>
-                          <td style={{ textAlign: "right" }}>{r.b != null ? fmtDec(r.b, 2) : "-"}</td>
-                          <td style={{ textAlign: "right" }}>{g.mode === "kg" ? (r.kg != null ? fmtDec(r.kg, 3) : <span style={{ color: "var(--warning)" }}>-</span>) : (r.a && r.b ? fmtDec((r.a * r.b) / 1e6, 4) : <span style={{ color: "var(--warning)" }}>-</span>)}</td>
-                          <td style={{ textAlign: "right" }}>{nc(r.qty)}</td>
+                          <td style={{ textAlign: "right" }}>{cellIn(g, r, i, "a", r.a)}</td>
+                          <td style={{ textAlign: "right" }}>{cellIn(g, r, i, "b", r.b)}</td>
+                          <td style={{ textAlign: "right" }}>{g.mode === "kg" ? cellIn(g, r, i, "kg", r.kg, 70) : (r.a && r.b ? fmtDec((r.a * r.b) / 1e6, 4) : <span style={{ color: "var(--warning)" }}>-</span>)}</td>
+                          <td style={{ textAlign: "right" }}>{cellIn(g, r, i, "qty", r.qty, 56)}</td>
+                          <td>{cellIn(g, r, i, "rm", r.rm || "", 90, false)}</td>
                           <td className="mat-sub">{r.why}</td>
                         </tr>))}</tbody>
                     </table>
@@ -1921,6 +1932,7 @@ function PostPaintModal({ args, onClose }) {
           })}
         </div>)}
       <div className="modal-actions">
+        {nEd ? <span className="mat-sub" style={{ marginRight: "auto", alignSelf: "center" }} data-testid="pp-ned">{L(`แก้ไว้ ${nc(nEd)} แถว (สีเหลือง) — ใช้กับใบนี้ ไม่บันทึกถาวร`, `${nEd} row(s) edited (yellow) — this DO only, not saved`)}</span> : null}
         <Btn type="button" variant="ghost" onClick={onClose} disabled={busy}>{L("ปิด", "Close")}</Btn>
         <Btn type="button" variant="accent" onClick={excel} disabled={busy || !sheets.length} data-testid="pp-excel"><Icon name="grid" size={14} /> {busy ? L("กำลังสร้าง…", "Building…") : L(`Excel (${sheets.length} ชีต)`, `Excel (${sheets.length} sheet(s))`)}</Btn>
       </div>

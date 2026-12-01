@@ -260,3 +260,58 @@ def test_build_bom_part_finish_over_table(js):
     lib = {"panels": {}, "subs": {}, "parts": {"AP2-001 A": {"d": "PANEL", "l": 882.65, "f": "F5", "ff": 1, "k": "part"}}}
     bom2 = js("buildBom", {"lib": lib, "pdfs": [panel], "ack": {}, "useLib": True})
     assert bom2["parts"]["AP2-001 A"]["f"] == "F5"                          # ของคลัง (จากแบบพาร์ท) ไม่ถูกตารางแผงทับ
+
+
+# ───────── แก้ทีละแถวในหน้าต่าง (ผู้ใช้ 2026-12-02 "ต่อเลย" → ข้อ 5 แก้ Dim A / B / จำนวนในหน้าต่าง DO Post Paint) ─────────
+def _row_of(js, code):
+    out = pp(js, "buildPostPaint", {"rows": _rows(), "parts": PARTS, "mats": MATS, "legend": LEGEND})
+    return next(x for g in out["groups"] for x in g["rows"] if x["code"] == code)
+
+
+@P
+def test_edit_row_recalculates_weight(js):
+    """TC-PP-030 แก้ Dim A / B ของแผ่น → Kg/pc คิดใหม่ (แผ่นคลี่ × กก./ตร.ม.) · เส้น: แก้ Dim A → Kg = W/M × ยาว · ช่องที่แก้ติด ed"""
+    r = _row_of(js, "AP2-001 A")
+    assert (r["kb"], r["kr"]) == ("m2", 8.121)
+    r2 = pp(js, "editPostPaintRow", r, "a", "1,000")
+    assert r2["a"] == 1000 and r2["kg"] == round(1000 * 927.1 / 1e6 * 8.121, 4) and r2["ed"] == {"a": 1}
+    r3 = pp(js, "editPostPaintRow", r2, "b", "900")
+    assert r3["kg"] == round(1000 * 900 / 1e6 * 8.121, 4) and r3["o"]["b"] == 927.1
+    s = _row_of(js, "AL09-006 A")
+    assert s["kb"] == "m"
+    s2 = pp(js, "editPostPaintRow", s, "a", "2000")
+    assert s2["kg"] == round(0.6 * 2000 / 1000, 4)
+
+
+@P
+def test_edit_row_manual_kg_qty_remark_and_restore(js):
+    """TC-PP-031 แก้ Kg/pc เอง = ไม่คิดทับเมื่อแก้ขนาด · Qty / Remark · ลบให้ว่าง = กลับค่าที่ระบบคิด · ตัวเลขผิด / ติดลบ = ไม่รับ"""
+    r = _row_of(js, "AP2-001 A")
+    k = pp(js, "editPostPaintRow", r, "kg", "7.5")
+    k = pp(js, "editPostPaintRow", k, "a", "1000")
+    assert k["kg"] == 7.5 and k["ed"] == {"kg": 1, "a": 1}
+    k = pp(js, "editPostPaintRow", k, "kg", "")            # ลบ kg → คิดจากขนาดปัจจุบัน
+    assert k["kg"] == round(1000 * 927.1 / 1e6 * 8.121, 4) and "kg" not in k["ed"]
+    k = pp(js, "editPostPaintRow", k, "a", "")             # ลบ Dim A → ค่าเดิมทั้งหมด
+    assert (k["a"], k["kg"], k["ed"]) == (r["a"], r["kg"], {})
+    q = pp(js, "editPostPaintRow", r, "qty", "5")
+    q = pp(js, "editPostPaintRow", q, "rm", "  ส่งก่อน ")
+    assert (q["qty"], q["rm"], q["ed"]) == (5, "ส่งก่อน", {"qty": 1, "rm": 1})
+    assert pp(js, "editPostPaintRow", r, "qty", "abc") == r and pp(js, "editPostPaintRow", r, "a", "-5") == r
+
+
+@R
+def test_edited_rows_reach_excel(js):
+    """TC-PP-032 Excel ใช้ค่าที่แก้: Dim A / Qty / Kg/pc / Total · Remark ของแถวแทนเลขล็อต"""
+    out = pp(js, "buildPostPaint", {"rows": _rows(), "parts": PARTS, "mats": MATS, "legend": LEGEND})
+    g = next(x for x in out["groups"] if x["key"] == "F5")
+    i = next(j for j, x in enumerate(g["rows"]) if x["code"] == "AP2-001 A")
+    r = pp(js, "editPostPaintRow", g["rows"][i], "a", "1000")
+    r = pp(js, "editPostPaintRow", r, "qty", "4")
+    r = pp(js, "editPostPaintRow", r, "rm", "ด่วน")
+    g["rows"][i] = r
+    sheets = pp(js, "workbookSheets", {"meta": {"project": "SIM", "ro": "P-184"}, "groups": [g]})
+    flat = [[c for c in row] for row in sheets[0]["rows"]]
+    line = next(row for row in flat if "AP2-001 A" in row)
+    assert 1000 in line and 4 in line and "ด่วน" in line and r["kg"] in line
+    assert round(r["kg"] * 4, 2) in line
