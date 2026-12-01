@@ -31,10 +31,12 @@ const dateOf = (v) => {
   if (m) { let y = +m[3]; if (y < 100) y += 2000; if (y > 2400) y -= 543; return `${y}-${String(+m[2]).padStart(2, "0")}-${String(+m[1]).padStart(2, "0")}`; }
   return "";
 };
-const isHdr = (cells) => { const t = cells.map((c) => S(c).toLowerCase()); return t.some((x) => x === "item") && t.some((x) => /^part\s*no\.?$/.test(x)) && t.some((x) => x === "qty" || x === "qty."); };
+// ★ 2026-12-01 replay A10038: หัวคอลัมน์จำนวนเขียน "Qty/Sets" (ใบ Modify M-048 …) — เดิมรับแค่ "Qty" → ใบนั้นอ่านได้ 0 รายการ
+const QTY_HDR = /^(qty|quantity)\.?(\s*\/\s*(sets?|units?|pcs\.?))?$/;
+const isHdr = (cells) => { const t = cells.map((c) => S(c).toLowerCase()); return t.some((x) => x === "item") && t.some((x) => /^part\s*no\.?$/.test(x)) && t.some((x) => QTY_HDR.test(x)); };
 
 // ตารางเซลล์ (แถว × คอลัมน์ · จาก Excel หรือจัดจาก PDF) → ใบปะหน้า
-function fromGrid(grid, fileName) {
+export function fromGrid(grid, fileName) {   // export ไว้ให้เทสใช้
   const out = { file: fileName, kind: "order", title: "", projectCode: "", projectName: "", ro: "", roRaw: "", zone: "", attention: "", note: "", issuedBy: "", date: "", items: [], warn: [] };
   const rows = grid.map((r) => (r || []).map((c) => c));
   const findLabel = (re) => { for (const r of rows) for (let i = 0; i < r.length; i++) if (re.test(S(r[i]))) return { r, i }; return null; };
@@ -46,7 +48,8 @@ function fromGrid(grid, fileName) {
   if (roRaw) { const sp = splitRelease(roRaw); out.roRaw = roRaw; out.ro = sp.ro; out.projectCode = sp.project; if (sp.full && sp.full !== sp.project) out.projectFull = sp.full; if (sp.mNo) { out.kind = "modify"; out.mNo = sp.mNo; out.mVer = sp.mVer; } }
   // ใบ Modify (FM(DE)-00 "Release for Modification"): อ้างถึงใบปล่อยเดิม "In Reference to the Production Release No. | P-089"
   if (rows.some((r) => r.some((c) => /Release for Modification/i.test(S(c))))) out.kind = "modify";
-  { const f = findLabel(/In Reference to the Production Release/i); if (f) { for (let j = f.i + 1; j < f.r.length; j++) { const v = S(f.r[j]); if (v) { out.refRo = normalizeRO(v) || v; break; } } if (!out.refRo) { const m = /Release No\.?\s*:?\s*(P\s*-?\s*\d+)/i.exec(S(f.r[f.i])); if (m) out.refRo = normalizeRO(m[1]); } } }
+  // ★ 2026-12-01 replay A10038: ช่องอ้างถึงว่าง = "REF." / "REF.-" → ไม่ใช่เลขใบ (ต้องมีตัวเลข)
+  { const f = findLabel(/In Reference to the Production Release/i); if (f) { for (let j = f.i + 1; j < f.r.length; j++) { const v = S(f.r[j]); if (v && /\d/.test(v)) { out.refRo = normalizeRO(v) || v; break; } } if (!out.refRo) { const m = /Release No\.?\s*:?\s*(P\s*-?\s*\d+)/i.exec(S(f.r[f.i])); if (m) out.refRo = normalizeRO(m[1]); } } }
   for (const r of rows.slice(0, 12)) { const t = r.map(S).filter(Boolean).join(" "); const m = splitTitle(t); if (m.code && /^[A-Z]\d{4,}/.test(m.code)) { out.title = t; out.projectName = m.name; if (!out.projectCode) out.projectCode = m.code.replace(/-[A-Z]{2}$/, ""); out.projectFull = m.code; break; } }
   out.zone = valueAfter(/^Location\s*\/?\s*Zone\s*:?$/i);
   out.attention = valueAfter(/^Attention\s*:?$/i);
@@ -57,7 +60,7 @@ function fromGrid(grid, fileName) {
   if (hi < 0) { out.warn.push("ไม่พบหัวตาราง Item / Part No. / Qty"); return out; }
   const hdr = rows[hi].map((c) => S(c).toLowerCase());
   const col = (re) => hdr.findIndex((x) => re.test(x));
-  const cItem = col(/^item$/), cCode = col(/^part\s*no\.?$/), cDesc = col(/^description$/), cQty = col(/^qty\.?$/), cRem = col(/^remarks?$/);
+  const cItem = col(/^item$/), cCode = col(/^part\s*no\.?$/), cDesc = col(/^description$/), cQty = col(QTY_HDR), cRem = col(/^remarks?$/);
   for (let i = hi + 1; i < rows.length; i++) {
     const r = rows[i]; const cells = r.map(S);
     if (!cells.some(Boolean)) continue;
@@ -68,6 +71,11 @@ function fromGrid(grid, fileName) {
     const remark = cRem >= 0 ? S(r[cRem]) : ""; const rv = /REV\.?\s*([A-Z0-9]+)/i.exec(remark);
     out.items.push({ item, code: code.toUpperCase(), d: cDesc >= 0 ? S(r[cDesc]) : "", qty: q.qty, unit: q.unit, remark, ...(rv ? { rev: rv[1].toUpperCase() } : {}) });
     if (q.qty == null && out.kind !== "modify") out.warn.push(`${code}: ไม่มีจำนวน`);
+  }
+  // ★ 2026-12-01 replay A10038 M-009: ช่องอ้างถึงว่าง แต่เขียนไว้ในรายการ "30 mm THK DGU GLASS (Ref.P-003)" → ใช้เลขใบจากรายการ
+  if (out.kind === "modify" && !out.refRo) {
+    const refs = [...new Set(out.items.flatMap((it) => [...`${it.d} ${it.remark}`.matchAll(/REF\.?\s*:?\s*(P\s*-\s*\d+)/gi)].map((m) => normalizeRO(m[1].replace(/\s+/g, "")))).filter(Boolean))];
+    if (refs.length) out.refRo = refs.join(", ");
   }
   return out;
 }
@@ -90,7 +98,7 @@ export async function readOrderPdfWith(pdfjsLib, file) {
   // จัดเป็นบรรทัด → หาหัวตารางเพื่อรู้ขอบคอลัมน์ → แถวใต้หัวตารางแยกเซลล์ตามคอลัมน์ · บรรทัดอื่นแยกด้วยช่องว่างกว้าง
   const lines = []; for (const w of ws.sort((a, b) => a.top - b.top || a.x0 - b.x0)) { const L = lines[lines.length - 1]; if (L && Math.abs(L.top - w.top) <= 3) L.w.push(w); else lines.push({ top: w.top, w: [w] }); }
   lines.forEach((L) => L.w.sort((a, b) => a.x0 - b.x0));
-  const hdrLine = lines.find((L) => { const t = L.w.map((w) => w.s.toLowerCase()); return t.includes("item") && t.some((x) => /^part$|^part no\.?$/.test(x)) && t.some((x) => /^qty\.?$/.test(x)); });
+  const hdrLine = lines.find((L) => { const t = L.w.map((w) => w.s.toLowerCase()); return t.includes("item") && t.some((x) => /^part$|^part no\.?$/.test(x)) && t.some((x) => QTY_HDR.test(x)); });
   let cols = null;
   if (hdrLine) {
     // รวม "Part" + "No." · คอลัมน์ = [ชื่อ, x เริ่ม]

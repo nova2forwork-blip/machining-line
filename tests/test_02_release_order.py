@@ -178,3 +178,48 @@ def test_order_kinds_mode(js):
     assert js("orderKinds", items, m="order") == {"panel": 0, "sub": 1, "part": 1, "mode": "items"}
     assert js("orderKinds", {"items": []}, m="order")["mode"] is None
     assert js("orderKinds", None, m="order")["mode"] is None
+
+
+MOD_HEAD = [
+    ["Little National Hotel Adelaide (A10038-AU)"],
+    ["Release for Modification", None, None, None, None, None, None, " "],
+    ["Attention :", None, "X", None, "  ( For Action )                           RELEASE :", None, "A10038-M-048"],
+]
+
+
+@R
+def test_modify_sheet_qty_sets_header(js):
+    """TC-RO-090 replay A10038 M-048 (2026-12-01): หัวคอลัมน์ "Qty/Sets" — เดิมอ่านได้ 0 รายการ"""
+    grid = MOD_HEAD + [
+        ["In Reference to the Production Release No.", None, None, None, " P-067"],
+        ["Item", "Part No.", None, "Description", None, "Qty/Sets", "Remarks"],
+        [1, "FT01A-002S", None, "PANEL ASSEMBLY", None, 1],
+        [2, "FT01A-004S", None, "PANEL ASSEMBLY", None, 4, "Rev.A"],
+    ]
+    o = js("fromGrid", grid, "A10038-M-048.xls", m="order")
+    assert o["kind"] == "modify" and o["refRo"] == "P-067"
+    assert [(x["code"], x["qty"], x.get("rev")) for x in o["items"]] == [("FT01A-002S", 1, None), ("FT01A-004S", 4, "A")]
+
+
+@R
+def test_modify_sheet_ref_from_items(js):
+    """TC-RO-091 replay A10038 M-009: ช่องอ้างถึงเป็น "REF." (ว่าง) → ไม่ใช่เลขใบ · ใช้ "(Ref.P-003)" ในรายการแทน"""
+    grid = MOD_HEAD + [
+        ["In Reference to the Production Release No.", None, None, None, "REF."],
+        ["Item", "Part No.", None, "Description", None, "Qty", "Remarks"],
+        [1, "GL102-VMU-001", None, "30 mm THK DGU GLASS (Ref.P-003)", None, None],
+        [2, "GL102A-VMU-001", None, "24 mm THK DGU GLASS (Ref.P-009)", None, None],
+    ]
+    o = js("fromGrid", grid, "A10038-M-009.xls", m="order")
+    assert o["refRo"] == "P-003, P-009"
+
+
+@N
+def test_modify_sheet_empty_ref(js):
+    """TC-RO-092 ช่องอ้างถึง "REF.-" และรายการไม่มี Ref = ไม่มีเลขใบ (เดิมได้ "REF.-")"""
+    grid = MOD_HEAD + [
+        ["In Reference to the Production Release No.", None, None, None, "REF.-"],
+        ["Item", "Part No.", None, "Description", None, "Qty", "Remarks"],
+        [1, "X1-001", None, "BRACKET", None, 2],
+    ]
+    assert js("fromGrid", grid, "M.xls", m="order").get("refRo") in (None, "")
