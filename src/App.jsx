@@ -7037,7 +7037,7 @@ function ReleaseModifyModal({ releases, projectId, releaseOrder, info, onClose, 
     if (!res || !res.ok) { setErr(modErrText(res, lang)); return; }
     auditRecord("release_modify", "release_order", releaseOrder, { version: res.version, items, project_id: projectId, doc_date: docDate });
     mlsToast(L(`บันทึก ${fmtM(res.version)} แล้ว (${nc(items.length)} รายการ) · ของเดิมเก็บเป็นหลักฐาน`, `Saved ${fmtM(res.version)} (${items.length} change(s)) · previous values kept as evidence`), "ok");
-    onSaved(res);
+    onSaved({ ...res, invItems: items.filter((x) => x.type === "inv").map((x) => ({ part_no: pnOf(x.release_id), inv: x.inv })) });
   }
 
   const secH = (n, text, right) => (
@@ -8236,6 +8236,21 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged }) {
     setModInit({ lines, reason: lang === "en" ? "Edited on the release sheet" : "แก้จากใบปล่อย" });
     openModify();
   }
+  // ★ 2026-12-01 ทดสอบจริง: Modify ของล็อต "แก้ INV" เปลี่ยนแค่ part_master — ใบปล่อย / หน้าล็อต อ่านวัสดุจากใบหลัก (plan.matOv) → ยังขึ้น INV เดิม
+  //   → INV ที่แก้ใส่ plan.matOv[เบอร์] ด้วย (เหมือน Modify ของใบหลัก · เหตุผล = เลข M) ให้ใบปล่อย / Excel / หน้าล็อต / Total Mat. ตรงกัน
+  async function syncPlanInv(res) {
+    const its = (res && res.invItems) || []; if (!its.length || !hdr.ro) return;
+    try {
+      const core = await import("./release/releaseCore.js");
+      const { plans } = await realReleaseApi.listPlans(projectId);
+      const plan = (plans || []).find((p) => core.inPlan(hdr.ro, p.ro)); if (!plan) return;
+      const at = new Date().toISOString(); const ver = res.version != null ? fmtM(/^M-/i.test(String(res.version)) ? res.version : `M-${res.version}`) : "Modify";
+      const matOv = { ...(plan.matOv || {}) };
+      for (const x of its) { const k = core.findKey(matOv, x.part_no) || x.part_no; const prev = matOv[k]; matOv[k] = { ...(prev && prev.ml ? { ml: prev.ml } : {}), to: x.inv, r: `Modify ${ver} (ล็อต ${hdr.ro})`, at, by: user?.name || "", ...(prev ? { prev } : {}) }; }
+      await realReleaseApi.updatePlan({ ...plan, matOv });
+      setInlineNonce((n) => n + 1);
+    } catch (e) { console.warn("sync plan INV", e); mlsToast(lang === "en" ? "INV changed, but the release plan wasn't updated — reopen the lot" : "แก้ INV แล้ว แต่ใบหลักยังไม่อัปเดต — เปิดล็อตใหม่อีกครั้ง", "warn"); }
+  }
   // หลัง Modify: โหลด Release ของใบนี้ใหม่ทั้งชุด (Transfer อาจสร้าง Part/Release ใหม่ในใบเดียวกัน)
   async function afterModify() {
     setModOpen(false);
@@ -8934,7 +8949,7 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged }) {
       )}
       {modOpen && modReady && (
         <ReleaseModifyModal releases={releases} projectId={projectId} releaseOrder={hdr.ro} info={modInfo} init={modInit}
-          onClose={() => { setModOpen(false); setModInit(null); }} onSaved={() => { setModInit(null); afterModify(); }} />
+          onClose={() => { setModOpen(false); setModInit(null); }} onSaved={(res) => { setModInit(null); syncPlanInv(res); afterModify(); }} />
       )}
       {modView && (
         <ReleaseModDetailModal releases={releases} origin={modReady ? modInfo.origin : null}
