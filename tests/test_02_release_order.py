@@ -174,8 +174,8 @@ def test_order_kinds_mode(js):
     """TC-RO-080..082 ผู้ใช้ 2026-11-17: ดูจากใบปะหน้าว่ารอบนี้เป็นแผง / ซับ / พาร์ท แล้วเลือกให้เอง"""
     panel = {"items": [{"code": "MTG01-5001", "d": "MARKING DRAWING"}, {"code": "MFA1", "d": "MULLION"}]}
     items = {"items": [{"code": "MSA101-5001", "d": "ASSEMBLY"}, {"code": "MFA1", "d": "MULLION"}]}
-    assert js("orderKinds", panel, m="order") == {"panel": 1, "sub": 0, "part": 1, "mode": "panel"}
-    assert js("orderKinds", items, m="order") == {"panel": 0, "sub": 1, "part": 1, "mode": "items"}
+    assert js("orderKinds", panel, m="order") == {"panel": 1, "sub": 0, "part": 1, "mat": 0, "mode": "panel"}
+    assert js("orderKinds", items, m="order") == {"panel": 0, "sub": 1, "part": 1, "mat": 0, "mode": "items"}
     assert js("orderKinds", {"items": []}, m="order")["mode"] is None
     assert js("orderKinds", None, m="order")["mode"] is None
 
@@ -223,3 +223,24 @@ def test_modify_sheet_empty_ref(js):
         [1, "X1-001", None, "BRACKET", None, 2],
     ]
     assert js("fromGrid", grid, "M.xls", m="order").get("refRo") in (None, "")
+
+
+@R
+@pytest.mark.parametrize("tid,item,exp", [
+    ("TC-RO-095", {"code": "A10035-TW-INV-M05", "d": "TAKE OFF EXTRUSION"}, "mat"),     # ★ 2026-12-01 ใบสั่งวัตถุดิบ
+    ("TC-RO-096", {"code": "A10040-TW-GL01", "d": "GLASS TAKE OFF"}, "mat"),
+    ("TC-RO-097", {"code": "A10035-'TW-INV-B23", "d": "TAKE OFF NYLON SHEET"}, "mat"),
+    ("TC-RO-098", {"code": "A10041", "d": "TAKE OFF FASTENER"}, "mat"),
+    ("TC-RO-099", {"code": "FA01-350 A", "d": "3mmt.ALUMINUMSHEET"}, "part"),
+])
+def test_order_item_take_off(js, tid, item, exp):
+    assert js("orderItemKind", item, m="order") == exp, tid
+
+
+@R
+def test_order_take_off_only_sheet(js):
+    """TC-RO-100 ใบสั่งวัตถุดิบล้วน = ไม่เลือกโหมด · เทียบกับใบ = สถานะ mat (ไม่ใช่ "ยังไม่อยู่ในใบ")"""
+    o = {"items": [{"code": "A10035-TW-INV-M05", "d": "TAKE OFF EXTRUSION", "qty": 1}, {"code": "A10035-TW-INV-B05", "d": "TAKE OFF GASKET", "qty": 1}]}
+    assert js("orderKinds", o, m="order") == {"panel": 0, "sub": 0, "part": 0, "mat": 2, "mode": None}
+    need = {"panels": [], "subs": [], "parts": [], "hw": [], "glass": [], "other": []}
+    assert [x["status"] for x in js("compareOrder", o, need, m="order")] == ["mat", "mat"]

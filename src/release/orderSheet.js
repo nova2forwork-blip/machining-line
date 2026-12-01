@@ -70,7 +70,7 @@ export function fromGrid(grid, fileName) {   // export ไว้ให้เท�
     const q = qtyOf(r[cQty]);
     const remark = cRem >= 0 ? S(r[cRem]) : ""; const rv = /REV\.?\s*([A-Z0-9]+)/i.exec(remark);
     out.items.push({ item, code: code.toUpperCase(), d: cDesc >= 0 ? S(r[cDesc]) : "", qty: q.qty, unit: q.unit, remark, ...(rv ? { rev: rv[1].toUpperCase() } : {}) });
-    if (q.qty == null && out.kind !== "modify") out.warn.push(`${code}: ไม่มีจำนวน`);
+    if (q.qty == null && out.kind !== "modify" && !isTakeOff({ code, d: cDesc >= 0 ? S(r[cDesc]) : "" })) out.warn.push(`${code}: ไม่มีจำนวน`);   // ใบวัตถุดิบไม่มีจำนวน = ปกติ
   }
   // ★ 2026-12-01 replay A10038 M-009: ช่องอ้างถึงว่าง แต่เขียนไว้ในรายการ "30 mm THK DGU GLASS (Ref.P-003)" → ใช้เลขใบจากรายการ
   if (out.kind === "modify" && !out.refRo) {
@@ -131,6 +131,7 @@ export function compareOrder(order, plan) {
     // ★ 2026-11-17 ใบเขียนเบอร์ไม่มี Rev ("MAL132-5001") แต่ในใบเป็น "MAL132-5001 A" → เทียบโดยไม่สน Rev (รวมทุก Rev ของเบอร์นั้น)
     let e = idx.get(NC(it.code));
     if (!e) { const b = baseOf(it.code); let q = 0, kind = null; for (const [k, v] of idx) if (baseOf(k) === b) { q += v.qty; kind = kind || v.kind; } if (kind) e = { qty: q, kind }; }
+    if (!e && isTakeOff(it)) return { ...it, status: "mat", have: 0 };   // ★ 2026-12-01 ใบสั่งวัตถุดิบ — ไม่อยู่ใน Release
     if (!e) return { ...it, status: "missing", have: 0 };
     const ok = it.qty == null || Math.abs(e.qty - it.qty) < 1e-9;
     return { ...it, status: ok ? "ok" : e.qty > it.qty ? "more" : "less", have: e.qty, kind: e.kind };
@@ -139,8 +140,12 @@ export function compareOrder(order, plan) {
 
 // ★ 2026-11-17 ผู้ใช้: "ดูจากใบปะหน้าได้ไหม ว่ารอบไหนแผง รอบไหน sub รอบไหน part ให้เลือกให้เอง"
 //   ใบจริง: แผง = Description "MARKING DRAWING …" · ซับ = Description "ASSEMBLY" (เบอร์ MSA… / SA…) · ที่เหลือ = พาร์ท
+// ★ 2026-12-01 replay ใบจริง: ใบ Release ส่วนใหญ่เป็นใบสั่งวัตถุดิบ (A10035 120 / 202 ใบ) — "TAKE OFF EXTRUSION" · "GLASS TAKE OFF" · เบอร์ A10035-TW-INV-M05
+//   ไม่มีแผง / ซับ / พาร์ทให้ปล่อย → ชนิด "mat" (ไม่นับเป็นพาร์ทที่ขาด · ไม่เลือกโหมดให้)
+export const isTakeOff = (it) => /-INV-|^A1\d{4}-?'?(TW|US|VMU|EMU)?-?INV/i.test(String((it && it.code) || "").replace(/\s+/g, "")) || /TAKE\s*-?\s*OFF/i.test(String((it && it.d) || ""));
 export function orderItemKind(it) {
   const d = String((it && it.d) || ""); const c = String((it && it.code) || "").toUpperCase();
+  if (isTakeOff(it)) return "mat";
   // ★ 2026-12-01 replay ใบจริง 9 โปรเจค: แผงเขียน "UNIT ASSEMBLY" (US: UA0901 · MUA-601 · EMU-E-3036-A) / "PANEL ASSEMBLY ( EAST )" (AU: FT01-2-23F · CW-VMU-001)
   //   เดิมรู้จักแค่ "MARKING" → ใบแผงถูกมองเป็นพาร์ททั้งใบ แล้วเลือกโหมด "ปล่อยเฉพาะซับ / พาร์ท" ให้ (A10035 197/202 ใบ)
   if (/MARKING/i.test(d) || /\b(UNIT|PANEL)\s+ASSEMBL/i.test(d)) return "panel";
@@ -149,7 +154,7 @@ export function orderItemKind(it) {
 }
 //   → { panel, sub, part, mode } · mode: "panel" ถ้ามีแผงในใบ · ไม่มีแผง = "items" (ปล่อยเฉพาะซับ / พาร์ท)
 export function orderKinds(order) {
-  const n = { panel: 0, sub: 0, part: 0 };
+  const n = { panel: 0, sub: 0, part: 0, mat: 0 };
   for (const it of (order && order.items) || []) n[orderItemKind(it)]++;
   return { ...n, mode: n.panel ? "panel" : n.sub + n.part ? "items" : null };
 }

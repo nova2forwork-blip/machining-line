@@ -322,6 +322,9 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
       if (o.warn.length) notes.push(o.warn.join(" · "));
       // ★ 2026-11-17 เลือกโหมดปล่อยจากใบปะหน้าให้ (มีแผง = ปล่อยแผง · มีแต่ซับ / พาร์ท = ปล่อยเฉพาะซับ / พาร์ท) — ยังไม่ได้ลงอะไรเท่านั้น · กดเปลี่ยนเองได้
       const ok = orderKinds(o); let picked = null;
+      // ★ 2026-12-01 ใบสั่งวัตถุดิบล้วน (TAKE OFF / -INV-) — บอกตรง ๆ ว่าไม่ต้องสร้าง Release (เดิมเลือก "ปล่อยเฉพาะซับ / พาร์ท" แล้วทุกรายการขึ้น "ยังไม่อยู่ในใบ")
+      if (ok.mat && !ok.mode) notes.push(`⚠ ใบนี้เป็นใบสั่งวัตถุดิบ (TAKE OFF) ทั้ง ${ok.mat} รายการ — ไม่มีแผง / ซับ / พาร์ทให้ปล่อย ไม่ต้องสร้าง Release ในระบบ`);
+      else if (ok.mat) notes.push(`มีรายการวัตถุดิบ (TAKE OFF) ${ok.mat} รายการ — ไม่นับเป็นของในใบนี้`);
       if (ok.mode) {
         const what = [ok.panel && `แผง ${ok.panel}`, ok.sub && `ซับ ${ok.sub}`, ok.part && `พาร์ท ${ok.part}`].filter(Boolean).join(" · ");
         const label = ok.mode === "panel" ? "ปล่อยแผง (มีที่อยู่)" : "ปล่อยเฉพาะซับ / พาร์ท";
@@ -608,7 +611,7 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
                 <span className="rw-muted">{[order.projectName, order.zone && `Zone: ${order.zone}`, order.issuedBy && `โดย ${order.issuedBy}`, order.date && fmtYmd(order.date)].filter(Boolean).join(" · ")} · {order.items.length} รายการ</span>
                 <button type="button" className="rw-link" onClick={() => { setOrder(null); setOrderHw([]); setOrderMsg(null); }}>เอาออก</button>
               </div>
-              <div className="rw-order-items">{order.items.map((it, i) => <span key={`${it.code}|${i}`} className={`rw-pick-chip ${orderItemKind(it)}`} title={it.d}><small className="rw-muted">{{ panel: "แผง", sub: "ซับ", part: "พาร์ท" }[orderItemKind(it)]}</small> {it.code} <b>×{nlen(it.qty)}{it.unit ? ` ${it.unit}` : ""}</b></span>)}</div>
+              <div className="rw-order-items">{order.items.map((it, i) => <span key={`${it.code}|${i}`} className={`rw-pick-chip ${orderItemKind(it)}`} title={it.d}><small className="rw-muted">{{ panel: "แผง", sub: "ซับ", part: "พาร์ท", mat: "วัตถุดิบ" }[orderItemKind(it)]}</small> {it.code} <b>×{nlen(it.qty)}{it.unit ? ` ${it.unit}` : ""}</b></span>)}</div>
               {order.note ? <div className="rw-muted small">NOTE: {order.note}</div> : null}
               {/* ★ 2026-11-17 ผู้ใช้: "ตรงนี้ วาง pdf ของแผงต่อไม่ได้" — เดิมพอมีใบปะหน้า ช่องวางหายไปเลย → มีช่องวางแบบเพิ่มใต้ใบปะหน้า */}
               <div className={`rw-drop rw-drop-sm ${orderDrag ? "drag" : ""}`} role="button" tabIndex={0} style={{ marginTop: 10 }}
@@ -1103,13 +1106,14 @@ function OrderChecklist({ order, orderCmp, orderHw, setOrderHw, onApply, hint })
       <table className="data-table rw-table rw-order-tbl">
         <thead><tr><th className="r">#</th><th>Part No.</th><th>Description</th><th className="r">ใบปะหน้า</th><th className="r">ในใบนี้</th><th>สถานะ</th><th title="สกรู / น็อต / ยาง ที่ไม่ผลิตเอง — ไม่มี QR ไปใบเบิก ACCESSORIES">อุปกรณ์?</th></tr></thead>
         <tbody>{orderCmp.map((x, i) => (   // ★ 2026-11-17 ใบปะหน้ามีเบอร์ซ้ำได้ → key ใส่ลำดับด้วย (เดิม React เตือน key ซ้ำ)
-          <tr key={`${x.code}|${i}`} className={x.status === "missing" && !isHw(x.code) ? "rl-errrow" : x.status === "ok" ? "" : "rw-picked-row"}>
+          <tr key={`${x.code}|${i}`} className={x.status === "missing" && !isHw(x.code) ? "rl-errrow" : x.status === "ok" || x.status === "mat" ? "" : "rw-picked-row"}>
             <td className="r rw-muted">{x.item ?? ""}</td>
             <td className="rw-mono"><b>{x.code}</b></td>
             <td className="rw-desc">{x.d}{x.remark ? <span className="rw-muted"> · {x.remark}</span> : null}</td>
             <td className="r">{nlen(x.qty)}{x.unit ? <small className="rw-muted"> {x.unit}</small> : null}</td>
-            <td className="r">{x.status === "missing" ? <span className="rw-muted">—</span> : nlen(x.have)}</td>
-            <td>{x.status === "ok" ? <Pill tone="ok">ครบ{x.kind === "hw" ? " · ใบเบิก" : x.kind === "panel" ? " · แผง" : x.kind === "sub" ? " · ซับ" : ""}</Pill>
+            <td className="r">{x.status === "missing" || x.status === "mat" ? <span className="rw-muted">—</span> : nlen(x.have)}</td>
+            <td>{x.status === "mat" ? <Pill tone="muted" title="ใบสั่งวัตถุดิบ (TAKE OFF / รหัส INV) — สั่งซื้อ / เบิกวัตถุดิบ ไม่ได้ปล่อยเป็น QR">วัตถุดิบ (take-off)</Pill>
+              : x.status === "ok" ? <Pill tone="ok">ครบ{x.kind === "hw" ? " · ใบเบิก" : x.kind === "panel" ? " · แผง" : x.kind === "sub" ? " · ซับ" : ""}</Pill>
               : x.status === "missing" ? (isHw(x.code) ? <Pill tone="muted">อุปกรณ์ · ใบเบิก</Pill> : isMarking(x) ? <Pill tone="warn">แบบ MARKING = แผง</Pill> : <Pill tone="bad">ยังไม่อยู่ในใบ</Pill>)
               : <Pill tone="warn">{x.status === "more" ? "ในใบมากกว่า" : "ในใบน้อยกว่า"}</Pill>}</td>
             <td>{isMarking(x) && !isHw(x.code) ? (x.status === "missing" ? <span className="rw-muted" style={{ fontSize: 12 }} data-testid="order-marking-hint">{onApply ? "ลงที่ “ปล่อยแผง (มีที่อยู่)”" : "ใส่เป็น Unit ที่ขั้น ② Address & Unit"}</span> : null)
