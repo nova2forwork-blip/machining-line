@@ -667,3 +667,31 @@ def test_summary_only_file_still_read(js):
     """TC-PACK-132 ไฟล์ที่มีแต่ชีต SUM (ไม่มีชีตกล่องอื่น) = ยังอ่านกล่องจากชีตนั้น"""
     out = pf(js, "parseBoxSheets", [{"name": "SUM", "rows": ANCHOR_SUM}])
     assert [b["box_no"] for b in out["boxes"]] == ["BP-3-A1"]
+
+
+@P
+def test_file_newness_rev_and_date(js):
+    """TC-PACK-133 ใหม่กว่า = REV ในชื่อ → วันที่ในชื่อ → เวลาแก้ไขไฟล์"""
+    assert pf(js, "fileNewness", "Starter Sill & Head Track Packing List REV.1.xlsx", 5) == {"rev": 1, "date": 0, "mtime": 5}
+    assert pf(js, "fileNewness", "Pack Unit Rev B.xlsx", 0)["rev"] == 2
+    assert pf(js, "fileNewness", "BB-Lxx-Sx 2026.06.01.pdf", 0)["date"] == 20260601
+    assert pf(js, "fileNewness", "Pack REVISED list.xlsx", 0)["rev"] == 0      # คำว่า REVISED ไม่ใช่ Rev
+
+
+@R
+def test_oldest_first_newer_file_read_last(js):
+    """TC-PACK-134 ใบเดิม + REV.1 (เลือกมาในลำดับไหนก็ได้) → อ่านใบเดิมก่อน REV.1 ทีหลัง (ไฟล์ใหม่ทับ) — A10035 Tower B Starter Sill"""
+    files = [{"name": "Starter Sill & Head Track Packing List REV.1.xlsx", "lastModified": 300},
+             {"name": "Starter Sill & Head Track Packing List.xlsx", "lastModified": 100},
+             {"name": "BB-Lxx-Sx 2026.06.01.pdf", "lastModified": 50},
+             {"name": "BB-Lxx-Sx.pdf", "lastModified": 900}]
+    out = [f["name"] for f in pf(js, "oldestFirst", files)]
+    assert out.index("Starter Sill & Head Track Packing List.xlsx") < out.index("Starter Sill & Head Track Packing List REV.1.xlsx")
+    assert out.index("BB-Lxx-Sx.pdf") < out.index("BB-Lxx-Sx 2026.06.01.pdf")
+
+
+@B
+def test_oldest_first_same_rank_keeps_order(js):
+    """TC-PACK-135 ไม่มี REV / วันที่ / เวลาเท่ากัน = คงลำดับที่เลือก"""
+    files = [{"name": "b.xlsx", "lastModified": 1}, {"name": "a.xlsx", "lastModified": 1}]
+    assert [f["name"] for f in pf(js, "oldestFirst", files)] == ["b.xlsx", "a.xlsx"]

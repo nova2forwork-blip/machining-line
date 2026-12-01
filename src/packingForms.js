@@ -83,6 +83,21 @@ export function parseBoxRows(rows, src = "") {
   }
   return out;
 }
+// ★ 2026-12-01 ผู้ใช้: "ไฟล์ใหม่กว่าชนะ" — วางหลายไฟล์พร้อมกัน กล่องเดียวกันอยู่หลายไฟล์ (ใบเดิม + REV.1 · BB-Lxx-Sx.pdf + BB-Lxx-Sx 2026.06.01.pdf)
+//   เดิมไฟล์ที่อ่านทีหลังทับ (ตามลำดับที่เลือก) → ใบเก่าทับ REV.1 ได้ · เรียงอ่านจากเก่า → ใหม่ ไฟล์ใหม่สุดเลยเป็นตัวที่ใช้
+//   ใหม่กว่า = REV สูงกว่า (REV.1 / Rev A · ไม่มี = 0) → วันที่ในชื่อไฟล์ (2026.06.01 · ไม่มี = เก่าสุด) → เวลาแก้ไขไฟล์
+const REV_IN_NAME = /\bREV(?:ISION)?[\s._-]*([0-9]+|[A-Z])\b/i;
+export function fileNewness(name, mtime) {
+  const n = String(name || ""); const m = REV_IN_NAME.exec(n);
+  const rev = m ? (/^\d+$/.test(m[1]) ? Number(m[1]) : m[1].toUpperCase().charCodeAt(0) - 64) : 0;
+  const d = /(20\d\d)[.\-_ ]?(0[1-9]|1[0-2])[.\-_ ]?(0[1-9]|[12]\d|3[01])(?!\d)/.exec(n);
+  return { rev, date: d ? Number(d[1] + d[2] + d[3]) : 0, mtime: Number(mtime) || 0 };
+}
+export function oldestFirst(files) {
+  return (files || []).map((f, i) => ({ f, i, k: fileNewness(f && f.name, f && f.lastModified) }))
+    .sort((a, b) => a.k.rev - b.k.rev || a.k.date - b.k.date || a.k.mtime - b.k.mtime || a.i - b.i).map((x) => x.f);
+}
+
 // sheets = [{ name, rows }] → { boxes, warn, sheets: [{ name, n }] } · เลขกล่องซ้ำข้ามชีต = เก็บตัวแรก (เตือน) · ชีตชื่อ OLD ข้าม
 //   ชื่อชีตมี "Ship#BB06" = ชิปของทุกกล่องในชีตนั้น
 // ★ 2026-12-01 ชีตสรุป (Sum / SUM (2) / SUM SW L2-13 / Estimate Weight) = รวมจากชีตอื่น ไม่ใช่กล่องจริง — ใบ Anchor เขียนเลขต่างจากชีตจริง

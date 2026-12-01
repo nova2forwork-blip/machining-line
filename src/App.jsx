@@ -5048,6 +5048,8 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
   async function readFiles(files) {
     if (!files.length || !lib) return;
     setBusy(true); setErr("");
+    files = lib.pf.oldestFirst(files);   // ★ 2026-12-01 กล่องเดียวกันหลายไฟล์ = ไฟล์ใหม่กว่า (REV / วันที่ในชื่อ / เวลาแก้ไข) ชนะ
+    const fromFile = new Map();          // กล่อง → ไฟล์ล่าสุดในรอบนี้ที่ให้กล่องนั้น
     let cur = boxes; const out = []; const nd = {}; const opened = new Set(); const projNames = [];
     const place = (rows) => {   // ชิป / ตู้ จากแผนลงตู้ → ใส่ให้กล่อง (ไม่มีกล่อง = สร้างกล่องเปล่า)
       let n = 0, made = 0; const idx = new Map(cur.map((b, i) => [lib.pf.boxKey(b.box_no), i])); const next = cur.slice();
@@ -5082,7 +5084,11 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
           bx.boxes.forEach((b) => { if (b.project) projNames.push(b.project); });
           const m = lib.pf.mergeBoxes(cur, bx.boxes); cur = withKeys(m.boxes);
           bx.boxes.slice(0, 3).forEach((b) => { const o = cur.find((x) => lib.pf.boxKey(x.box_no) === lib.pf.boxKey(b.box_no)); if (o) opened.add(o._k); });
+          const over = {};
+          for (const b of bx.boxes) { const k = lib.pf.boxKey(b.box_no); const pf0 = fromFile.get(k); if (pf0 && pf0 !== f.name) over[pf0] = (over[pf0] || 0) + 1; fromFile.set(k, f.name); }
+          const overTxt = Object.entries(over).map(([fn, n]) => `ใช้แทน ${fn} ${nc(n)} กล่อง (ไฟล์นี้ใหม่กว่า)`);
           parts.push(`ใบแพ็ก ${nc(bx.boxes.length)} กล่อง · ${nc(bx.boxes.reduce((s, b) => s + b.items.length, 0))} รายการ → เพิ่มใหม่ ${nc(m.added)} · เปลี่ยน ${nc(m.replaced)} · เหมือนเดิม ${nc(m.same)}`);
+          parts.push(...overTxt);
         }
         if (pl.rows.length) {
           const r = place(pl.rows); let dN = 0;
@@ -5099,7 +5105,7 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
       if (pj) { pendingRef.current = cur; setProjectId(pj.id); out.unshift({ file: "โปรเจค", text: `เลือกให้แล้ว: ${pj.code} — ${pj.name} (จากชื่อ “${projNames[0]}” ในใบแพ็ก) · ไม่ใช่ = เปลี่ยนที่ช่องโปรเจคได้` }); }
       else out.unshift({ file: "โปรเจค", bad: true, text: `ยังไม่รู้ว่าเป็นโปรเจคไหน${projNames.length ? ` (ในใบแพ็กเขียนว่า “${projNames[0]}”)` : ""} — เลือกโปรเจคที่ช่องด้านบนก่อนบันทึก` });
     }
-    setNotes((o) => [...out, ...o].slice(0, 30)); if (opened.size) setOpen((o) => new Set([...o, ...opened]));
+    setNotes((o) => [...out, ...o].slice(0, 150)); if (opened.size) setOpen((o) => new Set([...o, ...opened]));
     setBusy(false);
   }
   const onPick = (e) => { const fs = [...(e.target.files || [])]; e.target.value = ""; readFiles(fs); };
