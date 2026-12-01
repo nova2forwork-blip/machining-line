@@ -7,8 +7,8 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useUndoState } from "../undo.js";
 import Icon from "../icons.jsx";
 import { askConfirm } from "../confirm.jsx";
-import { dwgRev, NC, ncmp, nf, nlen, findKey, isStar, PART_CATS, QR_CATS, PART_DESTS, UNCAT, ruleCat, ruleDest, destLabel, readPdfFiles, buildBom, makeCatOf, findLatest, newerRevOf, suspectLen, pdfDocWarnings, pdfBatchWarnings, planningInv, planningInvFill } from "./releaseCore.js";
-import { Pill, SubKids } from "./releaseUi.jsx";
+import { dwgRev, NC, ncmp, nf, nlen, findKey, isStar, PART_CATS, QR_CATS, PART_DESTS, UNCAT, ruleCat, ruleDest, destLabel, readPdfFiles, buildBom, makeCatOf, findLatest, newerRevOf, suspectLen, pdfDocWarnings, pdfBatchWarnings, pasteInvRows } from "./releaseCore.js";
+import { Pill, SubKids, MatEdit } from "./releaseUi.jsx";
 import FileBrowser from "./FileBrowser.jsx";
 import "./release-wizard.css";
 import "./i18n-release.js";   // คำแปลอังกฤษของหน้า Release
@@ -36,11 +36,10 @@ export default function ProjectLib({ projectId, projectCode, api, user, onBack, 
   const [saving, setSaving] = useState({ busy: false, msg: "", err: "", done: null });
   const [open, setOpen] = useState({});   // ซับที่กางดูเบอร์ลูก
   const fileRef = useRef(null);
-  // ★ 2026-12-01 ผู้ใช้: "ทำนำเข้า INV" — INV ของพาร์ทจากไฟล์ planning (Release P-xxx.xlsx บน Y:) · เติมเฉพาะพาร์ทที่ยังไม่มี INV · ตรวจก่อนใช้
-  const [invOv, setInvOv] = useState({});        // code → { m, l? } ที่เลือกใช้แล้ว (ยังไม่บันทึก)
-  const [invImp, setInvImp] = useState(null);    // { file, sheets, n, list:[{ code, inv, invs, l, libL, have, use, why }] } | { err } | { busy }
-  const invRef = useRef(null);
-  const dirty = pdfs.length > 0 || Object.keys(invOv).length > 0 || saving.done === false;
+  // ★ 2026-12-01 ผู้ใช้: "planning จะให้ทำงานผ่านแอปเลย" — แก้ INV ของพาร์ทในคลังได้ที่นี่ (กดที่ช่อง · หรือก๊อป Code | INV จาก Excel มาวาง)
+  //   พาร์ทที่มีแต่ DWG (โปรเจค AU) ไม่มี INV ให้อ่าน → ใส่ที่นี่ครั้งเดียว ทุก Release ดึงไปใช้ (ใบเดิมกด "อัปเดต BOM จากคลัง")
+  const [invEd, setInvEd] = useState({});   // code → INV ใหม่ (ยังไม่บันทึก)
+  const dirty = pdfs.length > 0 || Object.keys(invEd).length > 0 || saving.done === false;
 
   useEffect(() => {
     let alive = true; setState({ s: "loading" });
@@ -52,28 +51,21 @@ export default function ProjectLib({ projectId, projectCode, api, user, onBack, 
   // คลังรวม = ของเดิมในระบบ + PDF ที่เพิ่งอัพ (ทับค่าเดิมของเบอร์นั้น)
   const bom = useMemo(() => {
     const b = buildBom({ lib: lib || EMPTY, pdfs, ack: {}, useLib: true });
-    for (const [c, v] of Object.entries(invOv)) { const k = findKey(b.parts, c); if (!k) continue; const p = b.parts[k]; if (p.m || p.binv) continue; b.parts[k] = { ...p, m: v.m, l: p.l ?? v.l ?? null, invFrom: "planning" }; }
+    for (const [c, v] of Object.entries(invEd)) { const k = findKey(b.parts, c); if (!k) continue; const p = b.parts[k]; const sheet = Number(p.bw) > 0 && Number(p.bh) > 0;
+      b.parts[k] = { ...p, ...(sheet ? { binv: v, bm: v } : { m: v }), invWas: sheet ? p.binv || p.bm || "" : p.m || "", invEdited: true }; }
     return b;
-  }, [lib, pdfs, invOv]);
-  async function readPlanning(list) {
-    const f = [...(list || [])].find((x) => /\.(xlsx|xlsm|xls)$/i.test(x.name)); if (!f) { setInvImp({ err: "เลือกไฟล์ planning เป็น Excel (.xlsx) — เช่น Release P-022.xlsx ในโฟลเดอร์ Release Production บน Y:" }); return; }
-    setInvImp({ busy: true, file: f.name });
-    try {
-      const XLSX = await import("xlsx");
-      const wb = XLSX.read(new Uint8Array(await f.arrayBuffer()), { type: "array" });
-      const sheets = wb.SheetNames.map((n) => ({ name: n, rows: XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, blankrows: false, raw: true }) }));
-      const plan = planningInv(sheets);
-      if (!plan.rows.length) { setInvImp({ err: `${f.name}: ไม่พบชีตที่มีหัว "RELEASE: P-…" และคอลัมน์ Code / Material` }); return; }
-      const base = buildBom({ lib: lib || EMPTY, pdfs, ack: {}, useLib: true });
-      const list = planningInvFill(base.parts, plan).filter((x) => !invOv[x.code]);
-      setInvImp({ file: f.name, sheets: plan.sheets, n: plan.rows.length, list });
-    } catch (e) { setInvImp({ err: `อ่าน ${f.name} ไม่ได้: ${e?.message || e}` }); }
-  }
-  function applyInv() {
-    const use = (invImp?.list || []).filter((x) => x.use && x.why !== "diff");
-    setInvOv((o) => { const n = { ...o }; for (const x of use) n[x.code] = { m: x.inv, ...(x.libL == null && x.l != null ? { l: x.l } : {}) }; return n; });
-    setReading({ warn: `เติม INV จากไฟล์ planning ${use.length} เบอร์แล้ว — ตรวจในแท็บพาร์ท แล้วกด "บันทึก" (Release เดิมกด "อัปเดต BOM จากคลัง" เพื่อดึงไปใช้)` });
-    setInvImp(null);
+  }, [lib, pdfs, invEd]);
+  const invList = useMemo(() => [...new Set(Object.values(bom.parts).flatMap((p) => [p.m, p.binv]).filter((v) => v && v !== "-").map((v) => String(v).trim().toUpperCase()))].sort(ncmp), [bom]);
+  const setInv = (code, v) => setInvEd((o) => ({ ...o, [code]: String(v || "").trim().toUpperCase() }));
+  // วางจาก Excel ที่ตารางพาร์ท: แต่ละบรรทัด เบอร์ <Tab> … INV
+  function onPasteInv(e) {
+    if (tab === "sub" || tab === "files") return;
+    const t = e.target; if (t && t.closest && t.closest("input, textarea, select")) return;
+    const text = e.clipboardData && e.clipboardData.getData("text/plain"); if (!text || !text.includes("\t")) return;
+    const r = pasteInvRows(text, bom.parts); const n = Object.keys(r.set).length; if (!n && !r.miss.length) return;
+    e.preventDefault();
+    if (n) setInvEd((o) => ({ ...o, ...r.set }));
+    setReading({ warn: [n && `วาง INV ${n} เบอร์แล้ว (ยังไม่บันทึก — กด "บันทึก" มุมขวาบน)`, r.miss.length && `ไม่มีในคลัง ${r.miss.length} เบอร์: ${r.miss.slice(0, 6).join(", ")}${r.miss.length > 6 ? " …" : ""}`, r.bad.length && `หา INV ในบรรทัดไม่ได้ ${r.bad.length} เบอร์: ${r.bad.slice(0, 6).join(", ")}`].filter(Boolean).join(" · ") });
   }
   // ไฟล์ PDF ที่เก็บไว้ในระบบ (path อยู่ในแถว LIB) → ปุ่ม "PDF" เปิดดูต้นฉบับ · ปุ่ม "อ่านซ้ำ" อ่านใหม่จากไฟล์เดิม
   const pdfOf = useMemo(() => new Map(((lib && lib.pdfs) || []).filter((x) => x.path).map((x) => [NC(x.code), x])), [lib]);
@@ -130,12 +122,12 @@ export default function ProjectLib({ projectId, projectCode, api, user, onBack, 
   async function save() {
     if (saving.busy) return;
     const nNew = pdfs.length;
-    if (!(await askConfirm({ title: "บันทึกซับ / พาร์ท ของโปรเจค?", message: [`ซับ ${nf(subs.length)} เบอร์ · พาร์ท ${nf(parts.length)} เบอร์`, nNew ? `PDF ใหม่ ${nNew} ไฟล์ → สร้าง/อัปเดตเบอร์ + BOM ซับในระบบ` : "ไม่มี PDF ใหม่ — บันทึกเฉพาะหมวด / งานซับ / ใบงาน", Object.keys(invOv).length ? `INV จากไฟล์ planning ${Object.keys(invOv).length} เบอร์ (เติมเฉพาะที่ยังว่าง)` : "", "Release ที่สร้างใหม่จะดึงจากคลังนี้ · Release เดิมที่ยังไม่มี BOM จะดึงให้เมื่อเปิด"].join("\n"), tone: "warn", confirmText: "บันทึก", cancelText: "กลับ" }))) return;
+    if (!(await askConfirm({ title: "บันทึกซับ / พาร์ท ของโปรเจค?", message: [`ซับ ${nf(subs.length)} เบอร์ · พาร์ท ${nf(parts.length)} เบอร์`, nNew ? `PDF ใหม่ ${nNew} ไฟล์ → สร้าง/อัปเดตเบอร์ + BOM ซับในระบบ` : "ไม่มี PDF ใหม่ — บันทึกเฉพาะหมวด / งานซับ / ใบงาน", Object.keys(invEd).length ? `ตั้ง INV ใหม่ ${Object.keys(invEd).length} เบอร์ (Release เดิมกด "อัปเดต BOM จากคลัง" เพื่อดึงไปใช้ · INV ที่ใบนั้นมีอยู่แล้วไม่เปลี่ยน)` : "", "Release ที่สร้างใหม่จะดึงจากคลังนี้ · Release เดิมที่ยังไม่มี BOM จะดึงให้เมื่อเปิด"].join("\n"), tone: "warn", confirmText: "บันทึก", cancelText: "กลับ" }))) return;
     setSaving({ busy: true, msg: "เริ่มบันทึก…", err: "", done: null });
     try {
-      const r = await api.saveLibrary({ projectId, projectCode, bom: { panels: {}, subs: bom.subs, parts: bom.parts }, newCodes: new Set(pdfs.map((d) => NC(d.code))), catOv, procOv, destOv, partMode, partGroups, catOf, pdfs: pdfs.map((d) => ({ file: d.file, kind: d.kind, code: d.code, famOf: d.famOf, _file: d._file, rev: dwgRev(d) })), by: user?.name || "" }, (m) => setSaving((s) => ({ ...s, msg: m })));
+      const r = await api.saveLibrary({ projectId, projectCode, bom: { panels: {}, subs: bom.subs, parts: bom.parts }, newCodes: new Set(pdfs.map((d) => NC(d.code))), catOv, procOv, destOv, partMode, partGroups, catOf, pdfs: pdfs.map((d) => ({ file: d.file, kind: d.kind, code: d.code, famOf: d.famOf, _file: d._file, rev: dwgRev(d) })), by: user?.name || "", invSet: invEd }, (m) => setSaving((s) => ({ ...s, msg: m })));
       setSaving({ busy: false, msg: "", err: "", done: true, errors: r?.errors || [] });
-      setPdfs([]); setInvOv({});
+      setPdfs([]); setInvEd({});
       let reloadErr = "";
       const l = await api.loadBomLibrary(projectId).catch((e) => { reloadErr = String(e?.message || e); return null; });
       if (l) setLib(l); else setSaving({ busy: false, msg: "", err: "", done: true, errors: [...(r?.errors || []), `บันทึกแล้ว แต่โหลดคลังกลับมาไม่ได้ (${reloadErr || "ไม่ทราบสาเหตุ"}) — กด F5 เพื่อรีเฟรช`] });
@@ -179,26 +171,6 @@ export default function ProjectLib({ projectId, projectCode, api, user, onBack, 
         </div>
         {pdfWarn.length ? <details className="rw-msg warn rw-pdfwarn" open={pdfWarn.length <= 8}><summary><b>{`⚠ ตรวจแบบที่อัพ: ${nf(pdfWarn.length)} ไฟล์ควรดูก่อนบันทึก`}</b> <span className="small">{`(จาก ${nf(pdfs.length)} ไฟล์ · ค่าที่ไม่มี / ไม่ตรง ต้องกรอกเองหลังบันทึก)`}</span></summary>
           <ul>{pdfWarn.map(({ d, ws }) => <li key={d.file}><b className="rw-mono">{d.code || d.file}</b> <span className="rw-muted small">{d.file}</span>{ws.map((w, j) => <div key={j} className={w.lvl === "bad" ? "rl-cxq" : ""}>{w.lvl === "bad" ? "✗" : "⚠"} {w.msg}</div>)}</li>)}</ul></details> : null}
-        {invImp ? (invImp.err ? <div className="rw-msg bad">✗ {invImp.err} <button type="button" className="rw-link" onClick={() => setInvImp(null)}>ปิด</button></div>
-          : invImp.busy ? <div className="rw-msg info">{`กำลังอ่าน ${invImp.file}…`}</div>
-          : <div className="rw-msg info rw-invimp" data-testid="inv-review">
-            <div><b>{`นำเข้า INV จาก ${invImp.file}`}</b> <span className="rw-muted small">{`ชีต ${invImp.sheets.join(", ")} · ในไฟล์ ${nf(invImp.n)} เบอร์ · เติมได้ ${nf(invImp.list.filter((x) => x.why !== "diff").length)} เบอร์ที่ยังไม่มี INV · ต่างจากคลัง ${nf(invImp.list.filter((x) => x.why === "diff").length)} (ไม่เปลี่ยน)`}</span></div>
-            {invImp.list.length ? <div className="table-wrap rw-tw" style={{ maxHeight: "45vh", marginTop: 6 }}><table className="data-table rw-table">
-              <thead><tr><th>ใช้</th><th>CODE</th><th>INV ในไฟล์ planning</th><th>INV ในคลัง</th><th className="r">LENGTH คลัง</th><th className="r">LENGTH planning</th></tr></thead>
-              <tbody>{invImp.list.map((x, i) => (
-                <tr key={x.code} className={x.why === "diff" ? "rw-muted" : x.why === "multi" ? "rl-review-warn" : ""}>
-                  <td>{x.why === "diff" ? <span className="small">ไม่เปลี่ยน</span> : <input type="checkbox" checked={!!x.use} aria-label={`ใช้ INV ของ ${x.code}`} onChange={(e) => setInvImp((v) => ({ ...v, list: v.list.map((y, j) => (j === i ? { ...y, use: e.target.checked } : y)) }))} />}</td>
-                  <td className="rw-mono"><b>{x.code}</b></td>
-                  <td className="rw-mono">{x.invs.length > 1 && x.why !== "diff" ? <select className="input" value={x.inv} onChange={(e) => setInvImp((v) => ({ ...v, list: v.list.map((y, j) => (j === i ? { ...y, inv: e.target.value, use: true } : y)) }))}>{x.invs.map((c) => <option key={c} value={c}>{c}</option>)}</select> : x.inv}{x.invs.length > 1 ? <div className="small rw-muted">{`ในไฟล์มี ${x.invs.length} ค่า — เลือกเอง`}</div> : null}</td>
-                  <td className="rw-mono">{x.have || <span className="rw-muted">—</span>}</td>
-                  <td className="r rw-num">{nlen(x.libL)}</td>
-                  <td className={`r rw-num ${x.libL != null && x.l != null && Math.abs(x.libL - x.l) > 0.6 ? "rl-cxq" : ""}`}>{nlen(x.l)}</td>
-                </tr>))}</tbody></table></div> : <div className="small" style={{ marginTop: 6 }}>ไม่มีพาร์ทในคลังที่ต้องเติม INV จากไฟล์นี้ (ในคลังมี INV ครบ หรือเบอร์ไม่ตรงกัน)</div>}
-            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 8 }}>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setInvImp(null)}>ยกเลิก</button>
-              <button type="button" className="btn btn-accent btn-sm" data-testid="inv-apply" disabled={!invImp.list.some((x) => x.use && x.why !== "diff")} onClick={applyInv}>{`ใช้ ${nf(invImp.list.filter((x) => x.use && x.why !== "diff").length)} เบอร์`}</button>
-            </div>
-          </div>) : null}
         {reading ? <div className={`rw-msg ${reading.err ? "bad" : reading.warn ? "warn" : "info"}`}>{reading.err || reading.warn || `กำลังอ่าน PDF ${reading.n}/${reading.of}…`}</div> : null}
         {state.s === "err" ? <div className="rw-msg bad">✗ โหลดคลังของโปรเจคไม่ได้: {state.err}</div> : null}
         {/* ★ 2026-11-11 ความยาวน่าสงสัยในคลัง (เลขฟุตที่ตัวอ่านรุ่นเก่าอ่านเป็นมม.) — วางแบบซ้ำที่หน้านี้แล้วบันทึก = แก้ที่ต้นทาง ใบใหม่จะได้ค่าถูก */}
@@ -211,9 +183,7 @@ export default function ProjectLib({ projectId, projectCode, api, user, onBack, 
         <div className="rw-tools">
           <span className="rw-muted small">{state.s === "loading" ? "กำลังโหลด…" : <>ในโปรเจค: ซับ <b>{nf(subs.length)}</b> · พาร์ท <b>{nf(parts.length)}</b> เบอร์{pdfs.length ? <> · PDF ใหม่ {pdfs.length} ไฟล์ (ซับ {nPdfSub} · พาร์ท {nPdfPart}) <Pill tone="mod">ยังไม่บันทึก</Pill></> : null}</>}</span>
           {pdfs.length ? <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPdfs([])}>เอา PDF ใหม่ออก</button> : null}
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => invRef.current?.click()} disabled={state.s !== "ok"} data-testid="inv-import" title="อ่านรหัสวัตถุดิบ (INV) ของพาร์ทจากไฟล์ planning (Release P-xxx.xlsx ชีตที่หัว RELEASE: P-… มีคอลัมน์ Code / Material) — เติมเฉพาะพาร์ทที่ยังไม่มี INV">📥 นำเข้า INV จากไฟล์ planning</button>
-          <input ref={invRef} type="file" accept=".xlsx,.xlsm,.xls" hidden data-testid="inv-import-input" onChange={(e) => { readPlanning(e.target.files); e.target.value = ""; }} />
-          {Object.keys(invOv).length ? <><Pill tone="mod">{`INV จาก planning ${nf(Object.keys(invOv).length)} เบอร์ · ยังไม่บันทึก`}</Pill> <button type="button" className="btn btn-ghost btn-sm" onClick={() => setInvOv({})}>เอา INV ที่นำเข้าออก</button></> : null}
+          {Object.keys(invEd).length ? <><Pill tone="mod">{`แก้ INV ${nf(Object.keys(invEd).length)} เบอร์ · ยังไม่บันทึก`}</Pill> <button type="button" className="btn btn-ghost btn-sm" onClick={() => setInvEd({})}>ยกเลิกที่แก้ INV</button></> : null}
           {pdfOf.size && api.downloadLibPdf ? <button type="button" className="btn btn-ghost btn-sm" onClick={rereadStored} disabled={!!reading && !reading.err && !reading.warn} title="อ่านข้อมูลใหม่จากไฟล์ PDF ที่เก็บไว้ในระบบ (ไม่ต้องอัพซ้ำ)">↻ อ่านซ้ำจากไฟล์ที่เก็บไว้ ({pdfOf.size})</button> : null}
           {demoTools?.libPdfs ? demoTools.libPdfs(setPdfs) : null}
         </div>
@@ -239,7 +209,8 @@ export default function ProjectLib({ projectId, projectCode, api, user, onBack, 
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => { try { navigator.clipboard.writeText(noKidSubs.map((x) => x.code).join("\n")); setReading({ warn: `คัดลอกรายชื่อซับที่ยังไม่มีแบบ ${noKidSubs.length} เบอร์แล้ว` }); } catch (_) { setReading({ err: "คัดลอกไม่ได้" }); } }}>คัดลอกรายชื่อ</button>
           </div>
         ) : null}
-        <div className="table-wrap rw-tw rl-tw">
+        {tab !== "sub" ? <div className="rw-muted small" style={{ margin: "0 0 6px" }}>INV: กดที่ช่องเพื่อแก้ทีละเบอร์ · หรือก๊อป 2 คอลัมน์ <b>Code | INV</b> จาก Excel แล้วกด Ctrl+V ที่ตารางนี้ (ใส่ทีละหลายเบอร์)</div> : null}
+        <div className="table-wrap rw-tw rl-tw" onPaste={onPasteInv} data-testid="lib-parts-table">
           {tab === "sub" ? (
             <table className="data-table rw-table">
               <thead><tr><th className="r">NO.</th><th>CODE</th><th>DESCRIPTION</th><th className="r">LENGTH</th><th>ที่มา</th></tr></thead>
@@ -268,7 +239,9 @@ export default function ProjectLib({ projectId, projectCode, api, user, onBack, 
                     <td className="rw-mono"><b>{p.code}</b>{isStar(p.code) ? <> <Pill tone="warn">*</Pill></> : null}</td>
                     <td className="rl-desc"><span>{p.d}</span></td>
                     <td className="r rw-num">{nlen(p.l)}</td>
-                    <td className="rw-mono rt-inv">{p.binv || p.m || <span className="rw-muted">—</span>}{p.invFrom === "planning" ? <> <Pill tone="mod" title="INV จากไฟล์ planning — ยังไม่บันทึก">planning</Pill></> : null}</td>
+                    <td className="rw-mono rt-inv" data-testid={`inv-${p.code}`}>{p.k === "hw" ? (p.binv || p.m || <span className="rw-muted">—</span>)
+                      : <MatEdit cur={p.binv || p.m || ""} orig={p.invEdited ? p.invWas || "—" : ""} list={invList} label={"lib-" + p.code} placeholder="INV"
+                        onSave={(v) => setInv(p.code, v.to)} onReset={p.invEdited ? () => setInvEd((o) => { const n = { ...o }; delete n[p.code]; return n; }) : undefined} />}</td>
                                         <td>{srcOf(p.code) === "pdf" ? <Pill tone="ok">PDF ใหม่</Pill> : <Pill tone="info">ในระบบ</Pill>}{(() => { const lt = findLatest(bom.parts, p.code); return lt && lt !== p.code ? <> <Pill tone="warn" title="มีรุ่นใหม่กว่าของเบอร์นี้ — เวลาปล่อยงาน/แตกลูกซับ ระบบใช้รุ่นล่าสุด">รุ่นเก่า → {lt}</Pill></> : null; })()}{pdfOf.has(NC(p.code)) && api.getLibPdfUrl ? <> <button type="button" className="rw-link" onClick={() => openPdf(p.code)} title="เปิดไฟล์ PDF ต้นฉบับ">PDF</button></> : null}</td>
                   </tr>);
                 return rows;

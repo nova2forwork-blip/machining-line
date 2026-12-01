@@ -499,7 +499,7 @@ export async function savePlan({ plan, need, bomSave }, onProgress = () => {}, r
 // ══ ซับ / พาร์ท ของโปรเจค (คลัง) ══
 //   (1) สร้างเบอร์ที่ยังไม่มีใน part_master (ซับ + พาร์ท) (2) ชนิดซับ (3) BOM ของซับ (ลูก = ซับ + พาร์ทที่มี QR) (4) ชื่อเบอร์
 //   (5) แถว LIB ใน release_plans: หมวด / งานซับ / ใบงาน / ชนิด hw / PDF ที่เคยอัพ — Release ใหม่ใช้เป็นค่าเริ่ม
-export async function saveLibrary({ projectId, projectCode, bom, newCodes, catOv, procOv, destOv, partMode, partGroups, catOf, pdfs, by }, onProgress = () => {}) {
+export async function saveLibrary({ projectId, projectCode, bom, newCodes, catOv, procOv, destOv, partMode, partGroups, catOf, pdfs, by, invSet = null }, onProgress = () => {}) {
   const st = { errors: [] };
   const subCodes = Object.keys(bom.subs); const partCodes = Object.keys(bom.parts);
   const qr = (c) => { const p = bom.parts[c]; return p && p.k !== "hw" && QR_CATS.has(catOf ? catOf(c, p.k || "part") : (catOv[c] || ruleCat(c, p.k || "part"))); };
@@ -526,6 +526,10 @@ export async function saveLibrary({ projectId, projectCode, bom, newCodes, catOv
     pm.material = material; pm.default_length_mm = len;
   }, (d, n) => onProgress(`เติมวัตถุดิบ / ความยาว ${d}/${n}`));
   if (e0.length) st.errors.push(`เติมวัตถุดิบไม่สำเร็จ ${e0.length} เบอร์`);
+  // ★ 2026-12-01 ผู้ใช้: planning ทำในแอป — INV ที่แก้ / วางที่หน้า ซับ / พาร์ท ของโปรเจค = ตั้งค่าใหม่ (ทับของเดิมได้)
+  const sets = Object.entries(invSet || {}).map(([c, v]) => [String(v || "").trim().toUpperCase(), pmBy.get(NC(c))]).filter(([v, pm]) => v && pm && String(pm.material || "").toUpperCase() !== v);
+  const e3 = await pool(sets, 6, async ([v, pm]) => { await updatePartMaster(pm.id, { part_name: pm.part_name || pm.part_no, material: v, unit_weight: pm.unit_weight ?? 0, default_length_mm: pm.default_length_mm ?? null }); pm.material = v; }, (d, n) => onProgress(`ตั้ง INV ${d}/${n}`));
+  if (e3.length) st.errors.push(`ตั้ง INV ไม่สำเร็จ ${e3.length} เบอร์`);
   const kinds = want.filter((w) => w.kind !== "part").filter((w) => { const pm = pmBy.get(NC(w.code)); return pm && pm.kind !== w.kind; });
   const e1 = await pool(kinds, 6, async (w) => { await updateRow("part_master", pmBy.get(NC(w.code)).id, { kind: w.kind }); }, (d, n) => onProgress(`ตั้งชนิดเบอร์ ${d}/${n}`));
   if (e1.length) st.errors.push(`ตั้งชนิดไม่สำเร็จ ${e1.length} เบอร์`);

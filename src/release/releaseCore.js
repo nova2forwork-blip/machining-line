@@ -637,52 +637,25 @@ export function readBomCsv(text, fileName) {
   out.kind = subHint ? "sub" : hasDesc || /^[MVP]?UA/.test(code) ? "panel" : "sub";
   return out;
 }
-// ══ ★ 2026-12-01 ผู้ใช้: "ทำนำเข้า INV" — รหัสวัตถุดิบ (INV) ของพาร์ทจากไฟล์ planning บน Y: ══
-//   พาร์ทโปรเจค AU มีแต่ DWG (ไม่มี INV ให้อ่าน) แต่ planner ลงไว้ในไฟล์ "Release P-xxx.xlsx" ชีตที่หัว "RELEASE: P-xxx":
-//     Panel / ELEVATION | Description | Quantity | U.M.1 | Rev | Code | Description | L | H | Material | L | Quantity | Sum …
-//   sheets = [{ name, rows: [[cell…]…] }] → { rows: [{ code, inv, invs, l, ls, n, ros }], sheets: [ชื่อชีตที่อ่าน] }
-//   ไม่เอา: SUB (บรรทัดซับ) · OFF / OFFCUT · ข้อความ (ยาง / สกรูเขียนคำอธิบาย) · ค่าที่ไม่มีตัวเลข
-export const planningInvOk = (v) => { const t = String(v ?? "").trim(); return t.length >= 5 && /\d/.test(t) && /^[A-Z0-9][A-Z0-9+\-./_]*$/i.test(t) && !/^OFF/i.test(t); };
-export function planningInv(sheets) {
-  const by = new Map(); const used = [];
-  for (const sh of sheets || []) {
-    const rows = sh.rows || [];
-    const rel = rows.slice(0, 8).map((r) => String((r || [])[0] ?? "")).find((t) => /^RELEASE\s*:/i.test(t)) || "";
-    const hi = rows.findIndex((r) => r && /^(PANEL|ELEVATION)$/i.test(String(r[0] ?? "").trim()) && r.some((c) => String(c ?? "").trim() === "Code") && r.some((c) => String(c ?? "").trim() === "Material"));
-    if (hi < 0) continue;
-    const h = rows[hi].map((c) => String(c ?? "").trim());
-    const cC = h.indexOf("Code"), cM = h.indexOf("Material"); const cL = h.findIndex((x, i) => i > cC && x === "L" && i < cM);
-    const ro = (/P\s*-\s*\d+/i.exec(rel) || [""])[0].replace(/\s+/g, "").toUpperCase();
-    let n = 0;
-    for (const r of rows.slice(hi + 1)) {
-      if (!r) continue;
-      const code = NC(r[cC]); if (!code || !/\d/.test(code)) continue;
-      const inv = String(r[cM] ?? "").trim().toUpperCase(); const L = cL >= 0 ? Number(r[cL]) : NaN;
-      const e = by.get(code) || { code, invs: new Map(), ls: new Map(), n: 0, ros: new Set() };
-      if (planningInvOk(inv)) e.invs.set(inv, (e.invs.get(inv) || 0) + 1);
-      if (Number.isFinite(L) && L > 0) { const k = Math.round(L * 10) / 10; e.ls.set(k, (e.ls.get(k) || 0) + 1); }
-      e.n++; if (ro) e.ros.add(ro); by.set(code, e); n++;
-    }
-    if (n) used.push(sh.name);
+// ★ 2026-12-01 ค่าที่ถือเป็นรหัสวัตถุดิบ (INV) — ใช้ตอนวางรายการ Code | INV จาก Excel ที่หน้า ซับ / พาร์ท ของโปรเจค
+//   ไม่เอา: SUB · OFF / OFFCUT · ข้อความ (ยาง / สกรูเขียนคำอธิบาย) · ค่าที่ไม่มีตัวเลข
+// วางจาก Excel: แต่ละบรรทัด = เบอร์ (คอลัมน์แรก) + INV (คอลัมน์ท้ายสุดที่เป็นรหัสวัตถุดิบ) · เทียบกับพาร์ทในคลัง (ไม่สนช่องว่าง)
+//   คืน { set: { code(ตามคลัง): inv }, miss: [เบอร์ที่ไม่มีในคลัง], bad: [เบอร์ที่หา INV ในบรรทัดไม่ได้] }
+export function pasteInvRows(text, libParts) {
+  const idx = new Map(Object.keys(libParts || {}).map((c) => [NC(c).replace(/\*$/, "").replace(/\s+/g, ""), c]));
+  const out = { set: {}, miss: [], bad: [] };
+  for (const line of String(text || "").split(/\r?\n/)) {
+    const cells = line.split("\t").map((x) => x.trim()); if (!cells[0]) continue;
+    const code = NC(cells[0]); if (!/\d/.test(code)) continue;   // หัวตาราง / บรรทัดว่าง
+    const inv = [...cells.slice(1)].reverse().find((x) => invLike(x));
+    const k = idx.get(code.replace(/\*$/, "").replace(/\s+/g, ""));
+    if (!k) { out.miss.push(code); continue; }
+    if (!inv) { out.bad.push(code); continue; }
+    out.set[k] = inv.toUpperCase();
   }
-  const top = (m) => [...m.entries()].sort((a, b) => b[1] - a[1])[0];
-  const rows = [...by.values()].filter((e) => e.invs.size || e.ls.size).map((e) => ({ code: e.code, inv: e.invs.size ? top(e.invs)[0] : "", invs: [...e.invs.keys()], l: e.ls.size ? top(e.ls)[0] : null, ls: [...e.ls.keys()], n: e.n, ros: [...e.ros].sort() })).sort((a, b) => ncmp(a.code, b.code));
-  return { rows, sheets: used };
+  return out;
 }
-// เทียบกับคลังของโปรเจค: เติมเฉพาะพาร์ทที่ยังไม่มี INV (ไม่ทับของเดิม) · คืนรายการให้ตรวจก่อนใช้
-//   lib.parts = { code: { m, binv, l, k } } → [{ code, inv, invs, l, libL, use, why }]
-export function planningInvFill(libParts, plan) {
-  const out = []; const idx = new Map(); for (const r of plan.rows || []) { idx.set(dwgKey(r.code), r); }
-  for (const [code, p] of Object.entries(libParts || {})) {
-    if (!p || p.k === "hw") continue;
-    const r = idx.get(dwgKey(code)); if (!r) continue;
-    const have = String(p.binv || p.m || "").trim();
-    if (!r.inv) continue;
-    if (have) { if (have.toUpperCase() !== r.inv) out.push({ code, inv: r.inv, invs: r.invs, l: r.l, libL: p.l ?? null, have, use: false, why: "diff" }); continue; }
-    out.push({ code, inv: r.inv, invs: r.invs, l: r.l, libL: p.l ?? null, have: "", use: r.invs.length === 1, why: r.invs.length > 1 ? "multi" : "fill" });
-  }
-  return out.sort((a, b) => (a.why === b.why ? 0 : a.why === "fill" ? -1 : b.why === "fill" ? 1 : a.why === "multi" ? -1 : 1) || ncmp(a.code, b.code));
-}
+export const invLike = (v) => { const t = String(v ?? "").trim(); return t.length >= 5 && /\d/.test(t) && /[A-Z]/i.test(t) && /^[A-Z0-9][A-Z0-9+\-./_]*$/i.test(t) && !/^OFF/i.test(t); };
 export async function readPdfFiles(files, onEach) {
   const pdfjsLib = await loadPdfJs();
   const out = [];
