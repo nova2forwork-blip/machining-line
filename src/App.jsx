@@ -11105,6 +11105,8 @@ function ReportPage({ goTo }) {
 
   const [logs, setLogs] = useState([]);
   const [deptFilter, setDeptFilter] = useState("machine");   // "machine"/"assembly"/"packing" — แต่ละแผนกดูคนละแบบ
+  // ★ 2026-12-01 ผู้ใช้: "ตอนเปลี่ยนหัวข้อใหญ่ หัวข้อเล็กไม่ตามด้วยบางอัน" → Finished Part เฉพาะ Release ของแผนกที่เลือก (เดิมโชว์ทุกแผนก)
+  const deptRels = useMemo(() => (allRels ? allRels.filter((r) => deptOfKind(r.part_master?.kind) === deptFilter) : allRels), [allRels, deptFilter]);
   // ★ รอบ 13: มุมมอง — ภาพรวม (เดิม) · รายพนักงาน (admin/office/supervisor) · แนวโน้มรายสัปดาห์/เดือน (สรุปฝั่ง server)
   const [view, setView] = useState("overview");
   const [dayGran, setDayGran] = useState("day");   // ★ 2026-11-11 ผู้ใช้: "กราฟให้เลือกรายวัน สัปดาห์ เดือน ปี ได้ด้วย"
@@ -11516,10 +11518,10 @@ function ReportPage({ goTo }) {
         <TrendView filters={sumFilters({ projectFilter, partFilter, releaseFilter, deptFilter })} />
       ) : view === "capacity" ? (
         // ★ 2026-12-01 ผู้ใช้: "อยากรู้ว่าทำได้แค่ไหน ต่อวัน สัปดาห์ เดือน ปี … จะได้รู้ว่ารับงานได้แค่ไหน" — ทุกแผนกในตารางเดียว (ไม่กรองแผนก)
-        <Suspense fallback={<div className="muted" style={{ padding: 16 }}>…</div>}><CapacityViewLazy filters={sumFilters({ projectFilter, partFilter, releaseFilter, deptFilter: null })} operations={operations} /></Suspense>
+        <Suspense fallback={<div className="muted" style={{ padding: 16 }}>…</div>}><CapacityViewLazy filters={sumFilters({ projectFilter, partFilter, releaseFilter, deptFilter: null })} operations={operations} dept={deptFilter} /></Suspense>
       ) : view === "finished" ? (
         // ★ 2026-11-11 ผู้ใช้: "แยกตัวนี้ไปเป็นหัวข้อใหม่" → Finished Part เป็นแท็บของตัวเอง (เดิมต่อท้ายหน้าภาพรวม ต้องเลื่อนลงไปไกล)
-        <FinishedPartSection releases={allRels} projectFilter={projectFilter} partFilter={partFilter} releaseFilter={releaseFilter} goTo={goTo} from={curRange.from} to={curRange.to} rangeLabel={`${fmtDFull(curRange.from)} – ${fmtDFull(curRange.to)}`} />
+        <FinishedPartSection releases={deptRels} projectFilter={projectFilter} partFilter={partFilter} releaseFilter={releaseFilter} goTo={goTo} from={curRange.from} to={curRange.to} rangeLabel={`${fmtDFull(curRange.from)} – ${fmtDFull(curRange.to)}`} />
       ) : (<>
       <LoadStateBanner state={logsState} onRetry={() => setReloadTick((t) => t + 1)} />
 

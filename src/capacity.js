@@ -19,6 +19,17 @@ export function capDeptOf(op) {
   return { key: "op:" + (name || "?"), label: name || "เครื่องจักร (ไม่ระบุขั้นตอน)", unit: "ชิ้น", rank: i >= 0 ? i : 10 };
 }
 
+// ★ 2026-12-01 ผู้ใช้: "ตอนเปลี่ยนหัวข้อใหญ่ หัวข้อเล็กไม่ตามด้วยบางอัน" → แถวของแผนกตามแท็บ (machine / sub / panel / packing) · ว่าง / all = ทุกแผนก
+export function capKeyInDept(key, dept) {
+  if (!dept || dept === "all") return true;
+  const k = String(key || "");
+  if (dept === "machine") return k.startsWith("op:");
+  if (dept === "sub") return k === "sub";
+  if (dept === "panel") return k === "panel";
+  if (dept === "packing") return k === "pack";
+  return true;
+}
+
 const pad = (n) => String(n).padStart(2, "0");
 const ymd = (d) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
 const parse = (s) => { const [y, m, d] = String(s).slice(0, 10).split("-").map(Number); return new Date(Date.UTC(y, m - 1, d)); };
@@ -87,25 +98,4 @@ export function backlogRows(stats, backlog) {
       perDay: per.day, days: per.day ? Math.ceil(remaining / per.day) : null, weeks: per.week ? Math.round((remaining / per.week) * 10) / 10 : null, months: per.month ? Math.round((remaining / per.month) * 10) / 10 : null });
   }
   return out.sort((a, b) => a.rank - b.rank || a.label.localeCompare(b.label, "th"));
-}
-
-// ══ ★ 2026-12-01 ข้อ 6: แผน vs ทำได้จริง รายสัปดาห์ (แบบกราฟ WEEKLY … REPORT CHART ของ planner: PLANNED / ASSEMBLED) ══
-//   plan = app_settings 'weekly_plan' = { def: { <แผนก>: เป้าต่อสัปดาห์ }, weeks: { "<จันทร์>": { <แผนก>: เป้า } } }
-//   สัปดาห์ที่ไม่ได้ตั้งเป้าเอง = ใช้ค่าเริ่มต้น (def) · ไม่มีทั้งคู่ = ไม่มีเป้า
-export function weekList(toYmd, back = 12, ahead = 4) {
-  const w0 = parse(weekOf(toYmd)); const out = [];
-  for (let i = -back + 1; i <= ahead; i++) out.push(ymd(new Date(w0.getTime() + i * 7 * 864e5)));
-  return out;
-}
-export const planOf = (plan, week, key) => { const w = plan && plan.weeks && plan.weeks[week]; if (w && w[key] != null && w[key] !== "") return Number(w[key]); const d = plan && plan.def && plan.def[key]; return d != null && d !== "" ? Number(d) : null; };
-export function weeklyPlanRows(rows, ops, key, plan, weeks, { field = "qty", today = null } = {}) {
-  const opBy = new Map((ops || []).map((o) => [o.id, o]));
-  const act = new Map();
-  for (const r of rows || []) { if (!r || !r.b) continue; if (capDeptOf(opBy.get(r.k) || { name: r.label || "" }).key !== key) continue; const w = weekOf(r.b); act.set(w, (act.get(w) || 0) + (Number(r[field]) || 0)); }
-  const cur = today ? weekOf(today) : null;
-  return (weeks || []).map((w) => {
-    const p = planOf(plan, w, key); const a = act.get(w) || 0; const future = cur ? w > cur : false;
-    return { week: w, plan: p, own: !!(plan && plan.weeks && plan.weeks[w] && plan.weeks[w][key] != null && plan.weeks[w][key] !== ""), actual: future ? null : r1(a), current: w === cur, future,
-      pct: !future && p > 0 ? Math.round((a / p) * 1000) / 10 : null, diff: !future && p != null ? r1(a - p) : null };
-  });
 }

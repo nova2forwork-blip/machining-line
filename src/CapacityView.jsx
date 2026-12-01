@@ -4,10 +4,9 @@
 //   จากการสแกน QR จริง (report_summary_t รายวัน แยกขั้นตอน) · คำนวณที่ capacity.js
 // ══════════════════════════════════════════════════════════════════════════
 import { useEffect, useMemo, useState } from "react";
-import { reportSummary, capacityBacklog, capacityArea, getAppSetting, setAppSetting } from "./supabase.js";
-import { getSession, canManage } from "./auth.js";
+import { reportSummary, capacityBacklog, capacityArea } from "./supabase.js";
 import { useLang } from "./i18n-dom.js";
-import { capacityStats, backlogRows, weekList, weeklyPlanRows, capDeptOf } from "./capacity.js";
+import { capacityStats, backlogRows, capKeyInDept } from "./capacity.js";
 
 const RANGES = [{ v: 3, th: "3 เดือน", en: "3 months" }, { v: 6, th: "6 เดือน", en: "6 months" }, { v: 12, th: "12 เดือน", en: "12 months" }];
 const pad = (n) => String(n).padStart(2, "0");
@@ -19,7 +18,7 @@ function rangeOf(months) {
   return { from: new Date(s.getTime() - 7 * 3600e3).toISOString(), to: new Date().toISOString(), toYmd: to };
 }
 
-export default function CapacityView({ filters, operations }) {
+export default function CapacityView({ filters, operations, dept = null }) {
   const [lang] = useLang();
   const L = (th, en) => (lang === "en" ? en : th);
   const [months, setMonths] = useState(() => { try { return Number(localStorage.getItem("mls.cap.months")) || 12; } catch { return 12; } });
@@ -54,24 +53,13 @@ export default function CapacityView({ filters, operations }) {
     return () => { alive = false; };
   }, [months, filtered]);   // eslint-disable-line react-hooks/exhaustive-deps
   const statsAll = useMemo(() => (filtered ? (resAll && resAll.ok ? capacityStats(resAll.rows, operations || [], { to: rg.toYmd }) : []) : stats), [filtered, resAll, stats, operations, rg.toYmd]);
-  const backlog = useMemo(() => (bl && bl.ok ? backlogRows(statsAll, bl.rows).filter((b) => b.released > 0) : []), [bl, statsAll]);
+  const backlogAll = useMemo(() => (bl && bl.ok ? backlogRows(statsAll, bl.rows).filter((b) => b.released > 0) : []), [bl, statsAll]);
+  // ★ 2026-12-01 แสดงเฉพาะแผนกตามแท็บด้านบน (คำนวณจากทุกแผนกเหมือนเดิม — อัตราทั้งโรงงานไม่เปลี่ยน)
+  const shown = useMemo(() => stats.filter((s) => capKeyInDept(s.key, dept)), [stats, dept]);
+  const backlog = useMemo(() => backlogAll.filter((b) => capKeyInDept(b.key, dept)), [backlogAll, dept]);
+  const hasM2 = !dept || dept === "all" || dept === "panel" || dept === "packing";   // ตร.ม. มีเฉพาะประกอบแผง / แพ็ก
+  useEffect(() => { if (!hasM2 && metric === "m2") setMetric("qty"); }, [hasM2, metric]);
 
-  // ★ 2026-12-01 ข้อ 6: แผน vs ทำได้จริง รายสัปดาห์ (เป้าเก็บใน app_settings 'weekly_plan' · office / supervisor / admin แก้ได้)
-  const canEditPlan = canManage(getSession());
-  const [plan, setPlan] = useState(null);          // { def: {แผนก: เป้า}, weeks: { จันทร์: {แผนก: เป้า} } }
-  const [planErr, setPlanErr] = useState("");
-  const [planDirty, setPlanDirty] = useState(false);
-  const [planBusy, setPlanBusy] = useState(false);
-  const [pk, setPk] = useState("panel");
-  useEffect(() => { let alive = true; getAppSetting("weekly_plan").then((v) => { if (alive) setPlan({ def: {}, weeks: {}, ...(v || {}) }); }).catch((e) => { if (alive) { setPlan({ def: {}, weeks: {} }); setPlanErr(String(e?.message || e)); } }); return () => { alive = false; }; }, []);
-  const planKeys = useMemo(() => { const base = ["op:ตัด", "op:พับ", "sub", "panel", "pack"]; const more = stats.map((s) => s.key).filter((k) => !base.includes(k)); return [...base, ...more]; }, [stats]);
-  const labelOfKey = (k) => (stats.find((s) => s.key === k) || capDeptOf(k === "sub" ? { op_type: "assembly" } : k === "panel" ? { op_type: "panel" } : k === "pack" ? { op_type: "packing" } : { op_type: "machining", name: k.replace(/^op:/, "") }));
-  const weeks = useMemo(() => weekList(rg.toYmd, 12, 4), [rg.toYmd]);
-  const allRows = useMemo(() => (filtered ? (resAll && resAll.ok ? resAll.rows : []) : (res && res.ok ? res.rows : [])), [filtered, resAll, res]);   // แผนเทียบกับผลงานทั้งโรงงาน
-  const wRows = useMemo(() => (plan ? weeklyPlanRows(allRows, operations || [], pk, plan, weeks, { today: rg.toYmd }) : []), [allRows, operations, pk, plan, weeks, rg.toYmd]);
-  const setPlanVal = (week, v) => { setPlanDirty(true); setPlan((p) => { const n = { def: { ...(p.def || {}) }, weeks: { ...(p.weeks || {}) } }; if (week === "def") { if (v === "") delete n.def[pk]; else n.def[pk] = Number(v); } else { const w = { ...(n.weeks[week] || {}) }; if (v === "") delete w[pk]; else w[pk] = Number(v); if (Object.keys(w).length) n.weeks[week] = w; else delete n.weeks[week]; } return n; }); };
-  async function savePlan() { setPlanBusy(true); setPlanErr(""); try { await setAppSetting("weekly_plan", plan); setPlanDirty(false); } catch (e) { setPlanErr(e.code === "forbidden" ? L("ไม่มีสิทธิ์บันทึกแผน (ต้องเป็นออฟฟิศ / หัวหน้า / แอดมิน)", "No permission to save the plan") : /set_app_setting|weekly_plan/i.test(String(e?.message)) ? L("ยังไม่ได้รัน migration-capacity-backlog-2026-12-01.sql", "migration-capacity-backlog-2026-12-01.sql has not been run") : String(e?.message || e)); } setPlanBusy(false); }
-  const isoWk = (d) => { const t = new Date(`${d}T00:00:00Z`); t.setUTCDate(t.getUTCDate() + 3 - ((t.getUTCDay() + 6) % 7)); const y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 4)); return 1 + Math.round(((t - y0) / 864e5 - 3 + ((y0.getUTCDay() + 6) % 7)) / 7); };
 
   const nf = (v, d = 0) => (v == null || v === "" ? "—" : Number(v).toLocaleString(lang === "en" ? "en-US" : "th-TH", { maximumFractionDigits: d }));
   const conv = (v) => (metric === "sec" ? v / 3600 : v);
@@ -86,7 +74,7 @@ export default function CapacityView({ filters, operations }) {
 
   async function doExport() {
     const { downloadSheets } = await import("./excelExport.js");
-    const rows = stats.map((s) => { const m = s[metric];
+    const rows = shown.map((s) => { const m = s[metric];
       return { [L("แผนก", "Department")]: s.label, [L("หน่วย", "Unit")]: unitOf(s), [L("วันทำงาน", "Working days")]: s.days, [L("ข้อมูลตั้งแต่", "From")]: s.first, [L("ถึง", "To")]: s.last,
         [L("ต่อวัน เฉลี่ย", "Per day avg")]: conv(m.day.avg), [L("ต่อวัน สูงสุด", "Per day best")]: conv(m.day.max), [L("วันที่สูงสุด", "Best day")]: m.day.maxAt,
         [L("ต่อสัปดาห์ เฉลี่ย", "Per week avg")]: conv(m.week.avg), [L("ต่อสัปดาห์ สูงสุด", "Per week best")]: conv(m.week.max), [L("สัปดาห์ที่สูงสุด (จันทร์)", "Best week (Mon)")]: m.week.maxAt,
@@ -102,19 +90,19 @@ export default function CapacityView({ filters, operations }) {
       <div style={{ display: "flex", flexWrap: "wrap", gap: "8px 16px", alignItems: "baseline", justifyContent: "space-between" }}>
         <div>
           <h3 style={{ margin: 0 }}>{L("กำลังการผลิต", "Production capacity")}</h3>
-          <div className="small muted">{L("จากการสแกน QR จริง · เฉลี่ยคิดเฉพาะวัน / สัปดาห์ / เดือนที่มีงาน · สูงสุด = ช่วงที่ทำได้มากที่สุด · ทุกแผนกในตารางเดียว (ใช้ช่วงข้อมูลด้านขวา ไม่ขึ้นกับช่วงเวลา / แผนกด้านบน · กรองโปรเจค / Release / Part ได้)", "From real QR scans · averages count only days / weeks / months with output · best = highest period · all departments in one table (uses the data range on the right, not the period / department above · project / release / part filters apply)")}</div>
+          <div className="small muted">{L("จากการสแกน QR จริง · เฉลี่ยคิดเฉพาะวัน / สัปดาห์ / เดือนที่มีงาน · สูงสุด = ช่วงที่ทำได้มากที่สุด · แผนกตามแท็บด้านบน (ใช้ช่วงข้อมูลด้านขวา ไม่ขึ้นกับช่วงเวลาด้านบน · กรองโปรเจค / Release / Part ได้)", "From real QR scans · averages count only days / weeks / months with output · best = highest period · department from the tabs above (uses the data range on the right, not the period above · project / release / part filters apply)")}</div>
         </div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
           <span className="small muted">{L("ข้อมูลย้อนหลัง", "Data range")}</span>
           {RANGES.map((r) => <span key={r.v} className={`chip ${months === r.v ? "active" : ""}`} onClick={() => setMonths(r.v)}>{L(r.th, r.en)}</span>)}
           <span className="small muted" style={{ marginLeft: 8 }}>{L("หน่วย", "Unit")}</span>
-          {[["qty", L("ชิ้น / แผง", "pcs / panels")], ["kg", L("กก.", "kg")], ["m2", L("ตร.ม. (แผง)", "m² (panels)")], ["sec", L("ชั่วโมงทำงาน", "Work hours")]].map(([k, l]) => <span key={k} className={`chip ${metric === k ? "active" : ""}`} onClick={() => setMetric(k)}>{l}</span>)}
-          <button type="button" className="btn btn-ghost btn-sm" onClick={doExport} disabled={!stats.length && !backlog.length} data-testid="capacity-export">Excel</button>
+          {[["qty", L("ชิ้น / แผง", "pcs / panels")], ["kg", L("กก.", "kg")], ...(hasM2 ? [["m2", L("ตร.ม. (แผง)", "m² (panels)")]] : []), ["sec", L("ชั่วโมงทำงาน", "Work hours")]].map(([k, l]) => <span key={k} className={`chip ${metric === k ? "active" : ""}`} onClick={() => setMetric(k)}>{l}</span>)}
+          <button type="button" className="btn btn-ghost btn-sm" onClick={doExport} disabled={!shown.length && !backlog.length} data-testid="capacity-export">Excel</button>
         </div>
       </div>
       {!res ? <div className="muted" style={{ padding: 16 }}>{L("กำลังโหลด…", "Loading…")}</div>
         : !res.ok ? <div className="muted" style={{ padding: 16 }}>{L("โหลดข้อมูลไม่ได้", "Could not load data")} ({res.reason})</div>
-        : !stats.length ? <div className="muted" style={{ padding: 16 }}>{L("ยังไม่มีผลงานจากการสแกนในช่วงนี้", "No scanned output in this range yet")}</div>
+        : !shown.length ? <div className="muted" style={{ padding: 16 }}>{L("ยังไม่มีผลงานจากการสแกนในช่วงนี้", "No scanned output in this range yet")}</div>
         : (
         <div className="table-wrap" style={{ marginTop: 12 }}>
           <table className="data-table" data-testid="capacity-table">
@@ -125,7 +113,7 @@ export default function CapacityView({ filters, operations }) {
                 <th style={{ textAlign: "right" }}>{L("ต่อเดือน", "Per month")}</th><th style={{ textAlign: "right" }}>{L("ต่อปี", "Per year")}</th>
               </tr>
             </thead>
-            <tbody>{stats.filter((s) => metric !== "m2" || s.m2.day.n).map((s) => { const m = s[metric]; return (   // ตร.ม. = เฉพาะแผนกที่มีตารางเมตร (ประกอบแผง / แพ็ก)
+            <tbody>{shown.filter((s) => metric !== "m2" || s.m2.day.n).map((s) => { const m = s[metric]; return (   // ตร.ม. = เฉพาะแผนกที่มีตารางเมตร (ประกอบแผง / แพ็ก)
               <tr key={s.key} data-testid={`cap-${s.key}`}>
                 <td><b>{L(s.label, s.label === "ประกอบแผง" ? "Panel assembly" : s.label === "แพ็ก" ? "Packing" : s.label)}</b><div className="small muted">{unitOf(s)} · {fmtD(s.first)} – {fmtD(s.last)}</div></td>
                 <td style={{ textAlign: "right" }}>{nf(s.days)}</td>
@@ -140,40 +128,6 @@ export default function CapacityView({ filters, operations }) {
             : L("งานที่ไม่ได้สแกนจะไม่ถูกนับ", "Unscanned work is not counted")}</div>
         </div>
       )}
-      <div style={{ marginTop: 22 }} data-testid="weekly-plan">
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "8px 16px", alignItems: "baseline", justifyContent: "space-between" }}>
-          <div>
-            <h3 style={{ margin: 0 }}>{L("แผน vs ทำได้จริง รายสัปดาห์", "Weekly plan vs actual")}</h3>
-            <div className="small muted">{L("ทำได้จริง = ผลงานสแกนของทั้งโรงงานในสัปดาห์นั้น (จันทร์–อาทิตย์) · เป้าที่ไม่ได้ตั้งรายสัปดาห์ = ใช้ค่าเริ่มต้น · หน่วยตามแผนก (ชิ้น / ชุด / แผง)", "Actual = whole-factory scanned output in that week (Mon–Sun) · weeks without their own target use the default · unit per department")}</div>
-          </div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
-            {planKeys.map((k) => <span key={k} className={`chip ${pk === k ? "active" : ""}`} onClick={() => setPk(k)}>{L(labelOfKey(k).label, labelOfKey(k).label === "ประกอบแผง" ? "Panel assembly" : labelOfKey(k).label === "แพ็ก" ? "Packing" : labelOfKey(k).label)}</span>)}
-          </div>
-        </div>
-        {!plan ? <div className="muted" style={{ padding: 12 }}>{L("กำลังโหลด…", "Loading…")}</div> : (
-          <>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", margin: "10px 0" }}>
-              <label className="small">{L("เป้าต่อสัปดาห์ (ค่าเริ่มต้น)", "Weekly target (default)")} <input className="input" type="number" min="0" style={{ width: 110, display: "inline-block", marginLeft: 6 }} disabled={!canEditPlan} value={(plan.def || {})[pk] ?? ""} onChange={(e) => setPlanVal("def", e.target.value)} data-testid="plan-def" /> <span className="muted">{L(labelOfKey(pk).unit, "")}</span></label>
-              {canEditPlan ? <button type="button" className="btn btn-accent btn-sm" disabled={!planDirty || planBusy} onClick={savePlan} data-testid="plan-save">{planBusy ? L("กำลังบันทึก…", "Saving…") : L("บันทึกแผน", "Save plan")}</button> : <span className="small muted">{L("ดูอย่างเดียว (แก้แผนได้: ออฟฟิศ / หัวหน้า / แอดมิน)", "View only")}</span>}
-              {planDirty ? <span className="small" style={{ color: "var(--warn, #b45309)" }}>{L("ยังไม่บันทึก", "Not saved")}</span> : null}
-              {planErr ? <span className="small" style={{ color: "var(--danger-hi, #b91c1c)" }}>{planErr}</span> : null}
-            </div>
-            <div className="table-wrap">
-              <table className="data-table" data-testid="plan-table">
-                <thead><tr><th>{L("สัปดาห์", "Week")}</th><th style={{ textAlign: "right" }}>{L("แผน", "Plan")}</th><th style={{ textAlign: "right" }}>{L("ทำได้จริง", "Actual")}</th><th style={{ minWidth: 160 }}>%</th><th style={{ textAlign: "right" }}>{L("ส่วนต่าง", "Diff")}</th></tr></thead>
-                <tbody>{wRows.map((r) => (
-                  <tr key={r.week} style={r.current ? { background: "var(--accent-bg, rgba(59,130,246,.07))" } : undefined}>
-                    <td style={{ whiteSpace: "nowrap" }}><b>WK.{String(isoWk(r.week)).padStart(2, "0")}</b> <span className="small muted">{fmtD(r.week)}{r.current ? ` · ${L("สัปดาห์นี้", "this week")}` : r.future ? ` · ${L("ล่วงหน้า", "ahead")}` : ""}</span></td>
-                    <td style={{ textAlign: "right" }}><input className="input" type="number" min="0" style={{ width: 96, textAlign: "right", fontWeight: r.own ? 700 : 400 }} disabled={!canEditPlan} placeholder={(plan.def || {})[pk] != null ? String(plan.def[pk]) : "—"} value={r.own ? r.plan : ""} onChange={(e) => setPlanVal(r.week, e.target.value)} aria-label={`${L("แผน", "Plan")} ${r.week}`} /></td>
-                    <td style={{ textAlign: "right" }}>{r.actual == null ? <span className="muted">—</span> : <b>{nf(r.actual)}</b>}</td>
-                    <td>{r.pct == null ? <span className="muted">—</span> : <div style={{ display: "flex", alignItems: "center", gap: 6 }}><div style={{ flex: 1, height: 8, background: "var(--line, #e5e7eb)", borderRadius: 4, overflow: "hidden" }}><div style={{ width: `${Math.min(100, r.pct)}%`, height: "100%", background: r.pct >= 100 ? "var(--ok, #16a34a)" : r.pct >= 80 ? "var(--warn, #d97706)" : "var(--danger-hi, #dc2626)" }} /></div><span className="small">{nf(r.pct, 1)}%</span></div>}</td>
-                    <td style={{ textAlign: "right", color: r.diff != null && r.diff < 0 ? "var(--danger-hi, #dc2626)" : undefined }}>{r.diff == null ? <span className="muted">—</span> : (r.diff > 0 ? "+" : "") + nf(r.diff)}</td>
-                  </tr>))}</tbody>
-              </table>
-            </div>
-          </>
-        )}
-      </div>
       <div style={{ marginTop: 22 }} data-testid="backlog-view">
         <h3 style={{ margin: 0 }}>{L("งานค้าง เทียบกำลังการผลิต", "Backlog vs capacity")}</h3>
         <div className="small muted">{L("งานค้าง = ปล่อยแล้ว (ยังไม่ถูกยกเลิก) − สแกนทำแล้ว · เสร็จในอีก = งานค้าง ÷ ที่ทำได้เฉลี่ย (ตารางด้านบน) · ไม่นับกระจก / อุปกรณ์", "Backlog = released (not cancelled) − scanned as done · finish in = backlog ÷ average output (table above) · glass / accessories not counted")}</div>
