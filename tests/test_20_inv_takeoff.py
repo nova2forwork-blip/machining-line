@@ -93,3 +93,56 @@ def test_sheet_without_inv_table(js):
     """TC-TO-006 ชีตที่ไม่มีหัว Inventory Code + Weight / Painting = ไม่อ่าน"""
     out = to(js, "readInvTakeOff", [{"name": "Part List", "rows": [["PART NUMBER", "DESCRIPTION", "DIM.'A'"], ["A10040-B05", "GASKET", "M"]]}], "x.xlsx")
     assert out["items"] == []
+
+
+# ───────────────────────── น้ำหนักเพิ่มทีหลัง (apply_material_weights) ─────────────────────────
+# ผู้ใช้ 2026-12-01: "น้ำหนักเพิ่มที่หลัง release ได้ไหม" — ปล่อยตอน INV ยังไม่มี Weight/M = น้ำหนัก 0 ทั้งแถว Release · QR · Part
+# รายงาน (report_summary_t) อ่านน้ำหนักจาก QR / Part → ต้องเติมให้ครบ ไม่ใช่แค่แถว Release
+from conftest import has_fn, one, q   # noqa: E402
+
+dbm = pytest.mark.db
+
+
+@pytest.fixture()
+def need_aw(db):
+    if not has_fn(db, "apply_material_weights"):
+        pytest.skip("ยังไม่ได้รัน migration-material-paint-2026-12-01.sql")
+
+
+def _part(db, pid, no, inv, length, qty, w=0):
+    pm = one(db, "insert into part_master(project_id, part_no, part_name, kind, material, unit_weight) values(%s,%s,'p','part',%s,%s) returning id", (pid, no, inv, w))
+    rel = one(db, "insert into releases(part_master_id, qty, release_order, length_mm, unit_weight) values(%s,%s,'P-100',%s,%s) returning id", (pm, qty, length, w))
+    for i in range(qty):
+        db.execute("insert into part_units(release_id, part_master_id, unit_no, qr_code, weight) values(%s,%s,%s,%s,%s)", (rel, pm, i + 1, f"PYT-{no}-{str(rel)[:8]}-{i}", w))
+    return pm, rel
+
+
+@dbm
+@R
+def test_db_fill_weights_after_release(db, actors, project, need_aw):
+    """TC-TO-010 กรอก Weight/M ทีหลัง → นับก่อน (ไม่แก้) → ใส่น้ำหนัก/ชิ้น = W/M × ยาว ÷ 1000 ให้แถว Release · QR ทุกชิ้น · Part · ไม่ทับที่มีอยู่แล้ว"""
+    tok = actors.tok["office"]
+    pm1, r1 = _part(db, project, "PYT-A1", "PYT-INV1", 1500, 3)          # น้ำหนัก 0 → จะได้ 2.0 × 1.5 = 3.0
+    pm2, r2 = _part(db, project, "PYT-A2", "PYT-INV1", 1000, 1, w=9.9)  # มีน้ำหนักแล้ว — ห้ามทับ
+    pm3, r3 = _part(db, project, "PYT-A3", "PYT-NOW", 1000, 1)          # INV ไม่มี Weight/M
+    db.execute("insert into materials(project_id, inv_code, weight_per_m) values(%s,'PYT-INV1',2.0)", (project,))
+    dry = one(db, "select public.apply_material_weights(%s::text,%s,true)", (tok, project))
+    assert (dry["ok"], dry["releases"], dry["units"], dry["parts"], dry["missing_inv"]) == (True, 1, 3, 1, ["PYT-NOW"])
+    assert one(db, "select unit_weight from releases where id=%s", (r1,)) == 0               # นับอย่างเดียวไม่แก้
+    out = one(db, "select public.apply_material_weights(%s::text,%s,false)", (tok, project))
+    assert (out["releases"], out["units"], out["parts"]) == (1, 3, 1)
+    assert float(one(db, "select unit_weight from releases where id=%s", (r1,))) == 3.0
+    assert [float(x[0]) for x in q(db, "select weight from part_units where release_id=%s", (r1,))] == [3.0, 3.0, 3.0]
+    assert float(one(db, "select unit_weight from part_master where id=%s", (pm1,))) == 3.0
+    assert float(one(db, "select unit_weight from releases where id=%s", (r2,))) == 9.9      # ไม่ทับ
+    assert float(one(db, "select unit_weight from releases where id=%s", (r3,))) == 0
+    again = one(db, "select public.apply_material_weights(%s::text,%s,true)", (tok, project))
+    assert again["releases"] == 0                                                              # ทำซ้ำไม่มีอะไรเหลือ
+
+
+@dbm
+@N
+def test_db_fill_weights_operator_forbidden(db, actors, project, need_aw):
+    """TC-TO-011 พนักงานหน้าเครื่องใส่น้ำหนักไม่ได้ (ออฟฟิศ / หัวหน้า / แอดมินเท่านั้น)"""
+    out = one(db, "select public.apply_material_weights(%s::text,%s,false)", (actors.tok["operator"], project))
+    assert out == {"ok": False, "reason": "forbidden"}

@@ -11,7 +11,7 @@ import {
   supabase, listRows, insertRows, createReleaseBatch, releaseOrderExists, updateRow, setBom, getBom, updatePartMaster,
   setReleaseModDate,
   listReleaseIdsOfOrder, setReleaseMdf, addMaterialsFromRelease, getMaterials, getReleaseModifyInfo, applyReleaseModify, revertReleaseModify,
-  deleteReleaseCascade, countReleaseStationRecords,
+  deleteReleaseCascade, countReleaseStationRecords, applyMaterialWeights,
 } from "../supabase.js";
 import { getSession } from "../auth.js";
 import { dwgRev, libPdfName, mergeLibPdfs, NC, findKey, mergeGluedTwins, QR_CATS, ruleCat, addrNote, projectContext, applyModToPlan, baseOf, findLatest, needOf, roKey, glassQrRows, readPdfFiles, buildBom } from "./releaseCore.js";
@@ -783,6 +783,8 @@ export async function syncReleasedRows(projectId, items, onProgress = () => {}) 
     } catch (e) { out.errors.push(`${it.code} (${it.lot}): ${e?.message || e}`); }
   }
   out.noWeight = [...new Set(out.noWeight)];
+  // ★ 2026-12-01 รายงาน / กำลังการผลิตอ่านน้ำหนักจาก QR แต่ละชิ้น + Part (ไม่ใช่แถว Release) → เติมให้ครบด้วย (เฉพาะที่ยังเป็น 0)
+  if (out.weight && projectId) { try { const a = await applyMaterialWeights(projectId, false); if (a && a.ok) out.units = a.units; } catch (_) { /* ยังไม่รัน migration — แถว Release ได้น้ำหนักแล้ว */ } }
   return out;
 }
 // ★ 2026-11-10 ยกเลิกการปล่อย (ปล่อยผิด → ปล่อยใหม่): เช็คทุกแถวก่อน — มีสแกน / บันทึกงานหน้าเครื่อง = ไม่ลบ (คืนใน blocked)

@@ -196,3 +196,63 @@ end; $function$;
 
 revoke all on function public.material_save(text, uuid, uuid, text, text, text, text, text, text, text, text) from public;
 grant execute on function public.material_save(text, uuid, uuid, text, text, text, text, text, text, text, text) to anon, authenticated;
+
+-- ════════════════════════════════════════════════════════════════════════════
+-- ★ 2026-12-01 ผู้ใช้: "น้ำหนักเพิ่มที่หลัง release ได้ไหม"
+--   ปล่อยงานตอน INV ยังไม่มี Weight/M = น้ำหนัก/ชิ้นเป็น 0 ทั้งแถว Release · QR ทุกชิ้น (part_units.weight) · part_master.unit_weight
+--   รายงาน / กำลังการผลิต (report_summary_t) อ่านน้ำหนักจาก part_units / part_master (ไม่ใช่ releases) → ปุ่มเดิมในหน้า Release (แก้แค่ releases) รายงานยังเป็น 0
+--   apply_material_weights: กรอก Weight/M ทีหลัง (หรือนำเข้าจาก take-off) → คิดน้ำหนัก/ชิ้น = Weight/M × ความยาว ÷ 1000
+--     แล้วใส่ให้ครบ: releases.unit_weight (ที่เป็น 0) · part_units.weight (ที่เป็น 0) · part_master.unit_weight (ที่เป็น 0)
+--     ไม่ทับน้ำหนักที่มีอยู่แล้ว · Weight/M ของโปรเจคก่อน ไม่มีค่อยใช้ Center Stock · เศษ (OFF CUT) ข้าม
+--     งานที่สแกนไปแล้ว: บันทึกหน้าเครื่องที่น้ำหนักเป็น 0 รายงานคิดจากน้ำหนักชิ้นที่เติมนี้ให้เอง
+--   p_dry_run = true → นับอย่างเดียว (ไม่แก้)
+-- ════════════════════════════════════════════════════════════════════════════
+create or replace function public.apply_material_weights(p_token text, p_project_id uuid, p_dry_run boolean default true)
+ returns jsonb
+ language plpgsql
+ security definer
+ set search_path to 'public'
+ set statement_timeout to '60s'
+as $function$
+declare
+  v_emp public.employees; v_rel int := 0; v_units int := 0; v_parts int := 0; v_rows jsonb; v_miss jsonb;
+begin
+  v_emp := public._mls_session_employee(p_token);
+  if v_emp.id is null then return jsonb_build_object('ok', false, 'reason', 'unauthorized'); end if;
+  if v_emp.role not in ('admin', 'office', 'supervisor') then return jsonb_build_object('ok', false, 'reason', 'forbidden'); end if;
+  if p_project_id is null then return jsonb_build_object('ok', false, 'reason', 'bad_input'); end if;
+
+  create temp table _amw on commit drop as
+  with wpm as (
+    select upper(btrim(m.inv_code)) as k,
+           coalesce(max(m.weight_per_m) filter (where m.project_id = p_project_id), max(m.weight_per_m) filter (where m.project_id is null)) as w
+      from public.materials m
+     where (m.project_id = p_project_id or m.project_id is null) and m.weight_per_m > 0 and not public._mat_is_scrap(m.inv_code)
+     group by 1
+  ), r as (
+    select r.id as rid, pm.id as pm_id, pm.part_no, upper(btrim(coalesce(pm.material, ''))) as inv,
+           coalesce(nullif(r.length_mm, 0), nullif(pm.default_length_mm, 0)) as len, coalesce(r.unit_weight, 0) as uw
+      from public.releases r join public.part_master pm on pm.id = r.part_master_id
+     where pm.project_id = p_project_id and pm.kind = 'part' and r.mod_cancelled_at is null
+  )
+  select r.rid, r.pm_id, r.part_no, r.inv, r.len, r.uw,
+         case when r.uw > 0 then r.uw when w.w is not null and r.len > 0 then round(w.w * r.len / 1000.0, 4) end as nw,
+         w.w is not null as has_w
+    from r left join wpm w on w.k = r.inv;
+
+  select count(*) into v_rel from _amw where uw = 0 and nw > 0;
+  select count(*) into v_units from public.part_units pu join _amw a on a.rid = pu.release_id where a.nw > 0 and coalesce(pu.weight, 0) = 0;
+  select count(distinct pm.id) into v_parts from public.part_master pm join _amw a on a.pm_id = pm.id where a.nw > 0 and coalesce(pm.unit_weight, 0) = 0;
+  select coalesce(jsonb_agg(distinct inv), '[]'::jsonb) into v_miss from (select inv from _amw where uw = 0 and nw is null and inv <> '' limit 400) x;
+
+  if not coalesce(p_dry_run, true) then
+    update public.releases r set unit_weight = a.nw from _amw a where a.rid = r.id and a.uw = 0 and a.nw > 0;
+    update public.part_units pu set weight = a.nw from _amw a where a.rid = pu.release_id and a.nw > 0 and coalesce(pu.weight, 0) = 0;
+    update public.part_master pm set unit_weight = x.nw
+      from (select distinct on (pm_id) pm_id, nw from _amw where nw > 0 order by pm_id, len desc nulls last) x
+     where x.pm_id = pm.id and coalesce(pm.unit_weight, 0) = 0;
+  end if;
+  return jsonb_build_object('ok', true, 'dry_run', coalesce(p_dry_run, true), 'releases', v_rel, 'units', v_units, 'parts', v_parts, 'missing_inv', v_miss);
+end; $function$;
+revoke all on function public.apply_material_weights(text, uuid, boolean) from public;
+grant execute on function public.apply_material_weights(text, uuid, boolean) to anon, authenticated;

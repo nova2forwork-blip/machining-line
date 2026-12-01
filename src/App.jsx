@@ -9,7 +9,7 @@ import {
   setMachineOps, getUnitStatsByReleaseIds, getReleaseOpProgress, getReleaseMachineProgress, getReleaseMaterialLengths, setReleaseMachineStatus, setReleaseMaterialLength, editScan, setReleaseMachineDone, supabase,
   getColumnPrefs, setColumnPref, setColumnPrefsBulk, clearColumnPref, clearColumnPrefs,
   getReleaseModifyInfo, applyReleaseModify, revertReleaseModify, setReleaseModDate, getReleaseMachineStatus,
-  getMaterials, saveMaterial, upsertMaterials, deleteMaterial, addMaterialsFromRelease, backfillMaterials,
+  getMaterials, saveMaterial, upsertMaterials, deleteMaterial, addMaterialsFromRelease, backfillMaterials, applyMaterialWeights,
   machineReportSummary, listScanSlow,
   createReleaseBatch, releaseOrderExists, upsertEmployee, getProjectSummary, getProjectStationProgress, getPartSummary, getEmployees,
   logoutSession, setEmployeeActive, deleteEmployee, deleteMachine, recalcPartStatus, sessionHeartbeat,
@@ -2219,6 +2219,8 @@ function MaterialsPage({ user }) {
   const [edit, setEdit] = useState(null);         // row ที่กำลังแก้
   const [grid, setGrid] = useState(null);         // null | "add" | "edit" — ตารางกรอก/วางจาก Excel
   const [bf, setBf] = useState(null);             // { count, items } จาก materials_backfill (dry run)
+  const [aw, setAw] = useState(null);             // ★ 2026-12-01 { releases, units, parts } — Release ที่ปล่อยแล้วน้ำหนัก 0 ที่ตอนนี้มี Weight/M แล้ว (dry run)
+  const [awBusy, setAwBusy] = useState(false);
   const [bfBusy, setBfBusy] = useState(false);
   const sort = useTableSort("inv", "asc");
   const colApi = useRef(null);
@@ -2241,7 +2243,10 @@ function MaterialsPage({ user }) {
       const b = await backfillMaterials(projectId, true);
       if (my !== loadSeq.current) return;
       setBf(b && b.ok ? b : null);
-    } else setBf(null);
+      const a = await applyMaterialWeights(projectId, true);
+      if (my !== loadSeq.current) return;
+      setAw(a && a.ok && a.releases > 0 ? a : null);
+    } else { setBf(null); setAw(null); }
   }, [scope, projectId, canEdit]);
   useEffect(() => { if (scope === "center" || projectId) load(); }, [load, scope, projectId]);
 
@@ -2308,6 +2313,19 @@ function MaterialsPage({ user }) {
     }));
     const tag = scope === "center" ? "center-stock" : (project?.code || "project");
     await exportSheetsSafe(`materials-${tag}-${todayStr()}.xlsx`, [{ name: scope === "center" ? "Center Stock" : `Material ${project?.code || ""}`.trim(), rows }]);
+  }
+  // ★ 2026-12-01 ผู้ใช้: "น้ำหนักเพิ่มที่หลัง release ได้ไหม" → Weight/M ที่กรอกทีหลัง ใส่น้ำหนัก/ชิ้นให้ Release ที่ปล่อยไปแล้ว (เฉพาะที่ยังเป็น 0)
+  async function doApplyWeights() {
+    if (!aw || awBusy) return;
+    if (!(await askConfirm({ message: L(`ใส่น้ำหนักให้ Release ที่ปล่อยแล้วแต่น้ำหนัก/ชิ้นยังเป็น 0\n\nแถว Release ${nc(aw.releases)} · QR ${nc(aw.units)} ชิ้น · Part ${nc(aw.parts)} เบอร์\n\nน้ำหนัก/ชิ้น = Weight/M × ความยาว ÷ 1000 (Weight/M ของโปรเจคก่อน ไม่มีค่อยใช้ Center Stock) · ไม่ทับน้ำหนักที่มีอยู่แล้ว · รายงานน้ำหนักของงานที่สแกนไปแล้วคิดใหม่ให้เอง`,
+      `Fill weight/pc for released items still at 0\n\nRelease rows ${aw.releases} · QR ${aw.units} · parts ${aw.parts}\n\nweight/pc = weight/m × length ÷ 1000 · existing weights are kept · reports of past scans use the new weight`), confirmText: L("ใส่น้ำหนัก", "Fill weights"), cancelText: L("ยกเลิก", "Cancel") }))) return;
+    setAwBusy(true);
+    const r = await applyMaterialWeights(projectId, false);
+    setAwBusy(false);
+    if (!r || !r.ok) { mlsToast(matReasonText(r?.reason, L), "error"); return; }
+    auditRecord("material_apply_weights", "project", projectId, { releases: r.releases, units: r.units, parts: r.parts });
+    mlsToast(L(`ใส่น้ำหนักแล้ว: แถว Release ${nc(r.releases)} · QR ${nc(r.units)} ชิ้น · Part ${nc(r.parts)} เบอร์`, `Weights filled: ${r.releases} release rows · ${r.units} QR · ${r.parts} parts`), "success");
+    load();
   }
   async function doBackfill() {
     if (!bf || !bf.count || bfBusy) return;
@@ -2414,6 +2432,8 @@ function MaterialsPage({ user }) {
             canEdit && scope === "project" && bf && bf.count > 0 ? { key: "bf", icon: <Icon name="refresh" size={14} />,
               label: L(`ดึง INV จาก Release เดิม (${bf.count})`, `Add INV from past releases (${bf.count})`), onClick: doBackfill, disabled: bfBusy,
               title: L("INV ที่ Part ในโปรเจคนี้ใช้อยู่ แต่ยังไม่มีในรายการ", "INV codes used by this project's parts that aren't listed yet") } : null,
+            canEdit && scope === "project" && aw ? { key: "aw", icon: <Icon name="weight" size={14} />, label: L(`ใส่น้ำหนักให้ Release ที่ปล่อยแล้ว (${nc(aw.releases)})`, `Fill weights of released items (${aw.releases})`), onClick: doApplyWeights, disabled: awBusy,
+              title: L("แถว Release ที่ปล่อยไปแล้วตอน INV ยังไม่มี Weight/M — ตอนนี้มีแล้ว", "Released while the INV had no weight/m — it has one now") } : null,
             // ★ 2026-12-01 ผู้ใช้: "บันทึก Material น้ำหนัก ความยาว พื้นที่พ่นสี ได้ที่ take off ของโปรเจค"
             canEdit && scope === "project" && projectId ? { key: "takeoff", icon: <Icon name="folder" size={14} />, label: L("นำเข้าจาก Take Off", "Import from take-off"), onClick: () => toFileRef.current && toFileRef.current.click(), disabled: !!toBusy,
               title: L("เลือกไฟล์ take-off ของโปรเจค (5.Material Take Off › Alum Extrusion › …-INV-M…xls) — เติม Weight/M · ความยาว · พื้นที่พ่นสี", "Pick the project's take-off files (5.Material Take Off › Alum Extrusion › …-INV-M…xls) — fills weight/m · length · paint area") } : null,

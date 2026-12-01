@@ -2319,6 +2319,12 @@ export async function addMaterialsFromRelease(projectId, releaseOrder, items) {
   return matRes(data, error, "materials_add_from_release");
 }
 // ดึง INV จาก Release เดิมของโปรเจค · dryRun=true นับอย่างเดียว → { ok, count, items:[{inv, wpm, parts}], added }
+// ★ 2026-12-01 น้ำหนักเพิ่มทีหลัง: Weight/M ที่กรอก / นำเข้าทีหลัง → น้ำหนัก/ชิ้นของ Release ที่ปล่อยแล้ว (แถว Release · QR ทุกชิ้น · Part) ที่ยังเป็น 0
+//   dryRun = นับอย่างเดียว → { ok, releases, units, parts, missing_inv } · ยังไม่รัน migration-material-paint-2026-12-01.sql = { ok:false, reason:"not_installed" }
+export async function applyMaterialWeights(projectId, dryRun = true) {
+  const { data, error } = await supabase.rpc("apply_material_weights", { p_token: authToken(), p_project_id: projectId, p_dry_run: !!dryRun });
+  return matRes(data, error, "apply_material_weights");
+}
 export async function backfillMaterials(projectId, dryRun = true) {
   const { data, error } = await supabase.rpc("materials_backfill", { p_token: authToken(), p_project_id: projectId, p_dry_run: !!dryRun });
   return matRes(data, error, "materials_backfill");
