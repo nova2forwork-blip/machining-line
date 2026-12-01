@@ -357,6 +357,8 @@ export async function readShopPdf(pdfjsLib, data, fileName) {
     const hx = {}; for (const w of hdr) if (w.x0 < xmax && hx[w.text] == null) hx[w.text] = [w.x0, w.x1];
     const numx = {}; for (const k of ["QTY.", "LENGTH", "HEIGHT", "FINISH"]) if (hx[k]) numx[k] = hx[k];
     if (!numx.LENGTH && hx["DIM.A"]) numx.LENGTH = hx["DIM.A"];   // ★ 2026-11-24 แบบซับ SAAN06 บางชุดใช้หัวคอลัมน์ "DIM.A" แทน LENGTH
+    // ★ 2026-12-01 แบบแผง A10036 (UA-2036): "QTY. | DIM.A | DIM.B | FINISH" — เดิมไม่รู้จัก DIM.B → ค่าสูงไปรวมกับ Finish ("773.11 F6") · แผ่น / กระจก / ยางเสียขนาดด้านที่ 2
+    if (!numx.HEIGHT && hx["DIM.B"]) numx.HEIGHT = hx["DIM.B"];
     if (!numx["QTY."]) continue;
     const qx0 = numx["QTY."][0] - 22;
     // แบบ US: DESCRIPTION / NOTE อยู่ขวาของคอลัมน์ตัวเลข — หัวคอลัมน์จัดกลาง ค่าเริ่มซ้ายกว่าหัวมาก → ขอบ = หลังคอลัมน์ตัวเลขสุดท้าย

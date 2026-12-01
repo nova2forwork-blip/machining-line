@@ -27,6 +27,10 @@ const mods = { core: await import(pathToFileURL(path.join(tmp, "releaseCore.mjs"
 // ไฟล์ Excel แบบ planning: สร้างด้วย ExcelJS จริง แล้วคืน ชื่อชีต + ค่าในชีต (ทดสอบหน้าตาไฟล์ได้โดยไม่ต้องเปิด Excel)
 { const req = (await import("module")).createRequire(path.join(here, "..", "package.json"));   // โหลด exceljs เฉพาะตอนเรียก (โหลดทุกครั้ง = เทสช้าลง 7 เท่า)
   mods.plan = { ...mods.plan, workbookSheets: (args) => buildSheets(mods.plan.buildPlanningWorkbook(req("exceljs"), args)) }; }
+// ★ 2026-12-01 PDF จำลอง: items = [{ str, x, y (เส้นฐาน), size }] → readShopPdf (ทดสอบการอ่านตาราง BOM ในแบบโดยไม่ต้องมีไฟล์ PDF จริง)
+{ const mul = (a, b) => [a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1], a[0] * b[2] + a[2] * b[3], a[1] * b[2] + a[3] * b[3], a[0] * b[4] + a[2] * b[5] + a[4], a[1] * b[4] + a[3] * b[5] + a[5]];
+  const fake = (items) => ({ Util: { transform: mul }, getDocument: () => ({ promise: Promise.resolve({ destroy() {}, getPage: async () => ({ getViewport: () => ({ transform: [1, 0, 0, 1, 0, 0], scale: 1 }), getTextContent: async () => ({ items: items.map((i) => ({ str: i.str, width: i.w ?? i.str.length * (i.size || 6) * 0.5, transform: [i.size || 6, 0, 0, i.size || 6, i.x, i.y] })) }) }) }) }) });
+  mods.core = { ...mods.core, shopPdfFromItems: (items, name) => mods.core.readShopPdf(fake(items), null, name || "fake.pdf") }; }
 function buildSheets(wb) { return wb.worksheets.map((ws) => { const rows = []; ws.eachRow({ includeEmpty: false }, (r) => { rows.push(r.values.slice(1).map((v) => (v && typeof v === "object" ? (v.richText ? v.richText.map((t) => t.text).join("") : v.result ?? String(v)) : v ?? null))); }); return { name: ws.name, rows }; }); }
 const steps = JSON.parse(fs.readFileSync(process.argv[2], "utf8")).steps || [];
 const out = [];
@@ -46,7 +50,7 @@ for (const s of steps) {
     const f = mods[s.m || "core"][s.fn];
     if (s.get) { out.push({ ok: true, raw: f }); continue; }                 // ค่าคงที่ที่ export (เช่น KERF)
     if (typeof f !== "function") throw new Error(`ไม่มีฟังก์ชัน ${s.m || "core"}.${s.fn}`);
-    out.push({ ok: true, raw: f(...dec(s.args || [])) });
+    out.push({ ok: true, raw: await f(...dec(s.args || [])) });   // ★ 2026-12-01 ฟังก์ชัน async (readShopPdf) ก็เรียกได้
   } catch (e) { out.push({ ok: false, error: String(e && e.message || e) }); }
 }
 process.stdout.write(JSON.stringify(out.map((o) => (o.ok ? { ok: true, value: o.raw } : o)), enc));
