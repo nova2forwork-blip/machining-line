@@ -1258,6 +1258,18 @@ export async function reportSummary({ from, to, bucket = "none", group = "none",
   return data || { ok: false, reason: "error" };
 }
 
+// ★ 2026-12-01 ค่าตั้งของแอป (app_settings) — เป้ารายสัปดาห์ 'weekly_plan' (office / supervisor บันทึกได้ · ดู migration-capacity-backlog-2026-12-01.sql)
+export async function getAppSetting(key) {
+  const { data, error } = await supabase.rpc("get_app_settings", { p_keys: [key] });
+  if (error) throw error;
+  return (data && data[key]) || null;
+}
+export async function setAppSetting(key, value) {
+  const { data, error } = await supabase.rpc("set_app_setting", { p_token: authToken(), p_key: key, p_value: value });
+  if (error) throw error;
+  if (data && data.ok === false) { const e = new Error(data.reason || "failed"); e.code = data.reason; throw e; }
+  return true;
+}
 // ★ 2026-12-01 งานค้างต่อแผนก (ปล่อยแล้ว − สแกนทำแล้ว) · ดู migration-capacity-backlog-2026-12-01.sql
 export async function capacityBacklog(filters = {}) {
   const clean = {}; Object.entries(filters || {}).forEach(([k, v]) => { if (v != null && v !== "") clean[k] = v; });

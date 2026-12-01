@@ -103,3 +103,29 @@ def test_backlog_done_capped(js):
     """TC-CAP-011 ทำแล้วเกินยอดปล่อย (สแกนซ้ำ) = ไม่ติดลบ · ไม่มีงานค้าง = 0 วัน"""
     out = js("backlogRows", [], [{"key": "sub", "released": 10, "done": 12}], m="cap")[0]
     assert (out["done"], out["remaining"], out["pct"], out["days"]) == (10, 0, 100, None)
+
+
+@P
+def test_week_list(js):
+    """TC-CAP-020 ข้อ 6: สัปดาห์ย้อนหลัง N สัปดาห์ (รวมสัปดาห์นี้) + ล่วงหน้า"""
+    assert js("weekList", "2026-12-02", 3, 2, m="cap") == ["2026-11-16", "2026-11-23", "2026-11-30", "2026-12-07", "2026-12-14"]
+
+
+@R
+def test_weekly_plan_vs_actual(js):
+    """TC-CAP-021 แผน vs ทำได้จริง: เป้าตั้งเองรายสัปดาห์ทับค่าเริ่มต้น · % = ทำได้ ÷ แผน · สัปดาห์หน้ายังไม่มีผล"""
+    rows = [row("2026-11-24", "o-panel", 100), row("2026-11-25", "o-panel", 50), row("2026-12-01", "o-panel", 60), row("2026-12-01", "o-cut", 999)]
+    plan = {"def": {"panel": 150}, "weeks": {"2026-11-30": {"panel": 120}, "2026-12-07": {"panel": ""}}}
+    out = js("weeklyPlanRows", rows, OPS, "panel", plan, ["2026-11-23", "2026-11-30", "2026-12-07"], {"today": "2026-12-02"}, m="cap")
+    assert [(r["week"], r["plan"], r["own"], r["actual"], r["pct"], r["diff"], r["current"], r["future"]) for r in out] == [
+        ("2026-11-23", 150, False, 150, 100, 0, False, False),
+        ("2026-11-30", 120, True, 60, 50, -60, True, False),
+        ("2026-12-07", 150, False, None, None, None, False, True),
+    ]
+
+
+@N
+def test_weekly_plan_none(js):
+    """TC-CAP-022 ไม่มีเป้าเลย = plan null · % ว่าง (ยังเห็นยอดที่ทำได้)"""
+    out = js("weeklyPlanRows", [row("2026-11-24", "o-cut", 10)], OPS, "op:ตัด", {}, ["2026-11-23"], {}, m="cap")
+    assert (out[0]["plan"], out[0]["actual"], out[0]["pct"], out[0]["diff"]) == (None, 10, None, None)

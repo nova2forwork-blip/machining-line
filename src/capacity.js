@@ -88,3 +88,24 @@ export function backlogRows(stats, backlog) {
   }
   return out.sort((a, b) => a.rank - b.rank || a.label.localeCompare(b.label, "th"));
 }
+
+// ══ ★ 2026-12-01 ข้อ 6: แผน vs ทำได้จริง รายสัปดาห์ (แบบกราฟ WEEKLY … REPORT CHART ของ planner: PLANNED / ASSEMBLED) ══
+//   plan = app_settings 'weekly_plan' = { def: { <แผนก>: เป้าต่อสัปดาห์ }, weeks: { "<จันทร์>": { <แผนก>: เป้า } } }
+//   สัปดาห์ที่ไม่ได้ตั้งเป้าเอง = ใช้ค่าเริ่มต้น (def) · ไม่มีทั้งคู่ = ไม่มีเป้า
+export function weekList(toYmd, back = 12, ahead = 4) {
+  const w0 = parse(weekOf(toYmd)); const out = [];
+  for (let i = -back + 1; i <= ahead; i++) out.push(ymd(new Date(w0.getTime() + i * 7 * 864e5)));
+  return out;
+}
+export const planOf = (plan, week, key) => { const w = plan && plan.weeks && plan.weeks[week]; if (w && w[key] != null && w[key] !== "") return Number(w[key]); const d = plan && plan.def && plan.def[key]; return d != null && d !== "" ? Number(d) : null; };
+export function weeklyPlanRows(rows, ops, key, plan, weeks, { field = "qty", today = null } = {}) {
+  const opBy = new Map((ops || []).map((o) => [o.id, o]));
+  const act = new Map();
+  for (const r of rows || []) { if (!r || !r.b) continue; if (capDeptOf(opBy.get(r.k) || { name: r.label || "" }).key !== key) continue; const w = weekOf(r.b); act.set(w, (act.get(w) || 0) + (Number(r[field]) || 0)); }
+  const cur = today ? weekOf(today) : null;
+  return (weeks || []).map((w) => {
+    const p = planOf(plan, w, key); const a = act.get(w) || 0; const future = cur ? w > cur : false;
+    return { week: w, plan: p, own: !!(plan && plan.weeks && plan.weeks[w] && plan.weeks[w][key] != null && plan.weeks[w][key] !== ""), actual: future ? null : r1(a), current: w === cur, future,
+      pct: !future && p > 0 ? Math.round((a / p) * 1000) / 10 : null, diff: !future && p != null ? r1(a - p) : null };
+  });
+}

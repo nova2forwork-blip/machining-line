@@ -10986,6 +10986,9 @@ function bkkBuckets(kind, n) {
   if (kind === "week") {
     const dow = (b.getUTCDay() + 6) % 7;   // จันทร์ = 0
     for (let i = n - 1; i >= 0; i--) { const t = new Date(Date.UTC(y, m, d - dow - 7 * i)); out.push(`${t.getUTCFullYear()}-${pad2(t.getUTCMonth() + 1)}-${pad2(t.getUTCDate())}`); }
+  } else if (kind === "year") {
+    // ★ 2026-12-01 รายปี: ปีนี้ + ปีก่อน (ดึงรายเดือนแล้วรวมเป็นปี · ไม่เกิน 800 วันตามฐานข้อมูล)
+    for (let i = n - 1; i >= 0; i--) out.push(`${y - i}-01-01`);
   } else {
     for (let i = n - 1; i >= 0; i--) { const t = new Date(Date.UTC(y, m - i, 1)); out.push(`${t.getUTCFullYear()}-${pad2(t.getUTCMonth() + 1)}-01`); }
   }
@@ -10997,6 +11000,7 @@ const TREND_H = [
   { v: "w26", kind: "week", n: 26, th: "26 สัปดาห์", en: "26 weeks" },
   { v: "m12", kind: "month", n: 12, th: "12 เดือน", en: "12 months" },
   { v: "m24", kind: "month", n: 24, th: "24 เดือน", en: "24 months" },
+  { v: "y2", kind: "year", n: 2, th: "รายปี (2 ปี)", en: "Yearly (2 years)" },   // ★ 2026-12-01 ผู้ใช้: "ต่อวัน ต่อสัปดาห์ ต่อเดือน ต่อปี"
 ];
 function TrendView({ filters }) {
   const [lang] = useLang();
@@ -11004,6 +11008,9 @@ function TrendView({ filters }) {
   const [hz, setHz] = useState(() => { try { return localStorage.getItem("mls.trend.h") || "w12"; } catch { return "w12"; } });
   const [metric, setMetric] = useState("kg");
   const [res, setRes] = useState(null);
+  // ★ 2026-12-01 แยกขั้นงาน (ตัด / พับ / …) — ผู้ใช้อยากรู้ทั้งงานตัด งานพับ แยกกัน (เดิมรวมเป็น "เครื่องจักร")
+  const [stepRes, setStepRes] = useState(null);
+  const [step, setStep] = useState("");
   const H = TREND_H.find((x) => x.v === hz) || TREND_H[0];
   const fkey = JSON.stringify(filters);
   // ★ 2026-10-10 ตรวจรอบ 3: คิดช่วงสัปดาห์/เดือนใหม่ทุกครั้งที่โหลด (เดิมจำ "ถึงตอนนี้" ไว้ตั้งแต่เปิดหน้า → เปลี่ยนตัวกรองตอนบ่าย
@@ -11012,19 +11019,25 @@ function TrendView({ filters }) {
   useEffect(() => {
     let alive = true; setRes(null);
     try { localStorage.setItem("mls.trend.h", hz); } catch { /* ignore */ }
-    const b = bkkBuckets(H.kind, H.n); setBk(b);
-    reportSummary({ from: b.from, to: b.to, bucket: H.kind, group: "none", filters }).then((r) => { if (alive) setRes(r); });
+    const b = bkkBuckets(H.kind, H.n); setBk(b); setStepRes(null);
+    const qb = H.kind === "year" ? "month" : H.kind;   // รายปี = รวมรายเดือน
+    reportSummary({ from: b.from, to: b.to, bucket: qb, group: "none", filters }).then((r) => { if (alive) setRes(r); });
+    reportSummary({ from: b.from, to: b.to, bucket: qb, group: "operation", filters }).then((r) => { if (alive) setStepRes(r); });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hz, fkey]);
+  const stepNames = useMemo(() => { const set = new Set((stepRes && stepRes.ok ? stepRes.rows : []).map((r) => r.label || "").filter(Boolean)); const first = ["ตัด", "พับ"]; return [...set].sort((a, b) => ((first.indexOf(a) + 1 || 99) - (first.indexOf(b) + 1 || 99)) || a.localeCompare(b, "th")); }, [stepRes]);
+  const stepOn = step && stepNames.includes(step);
+  const src = stepOn ? (stepRes && stepRes.ok ? stepRes.rows.filter((r) => r.label === step) : []) : (res && res.ok ? res.rows : []);
+  const keyOf = (b) => (H.kind === "year" ? `${String(b).slice(0, 4)}-01-01` : String(b).slice(0, 10));
   const byB = {};
-  (res && res.ok ? res.rows : []).forEach((r) => { byB[r.b] = r; });
+  src.forEach((r) => { const k = keyOf(r.b); const e = byB[k] || (byB[k] = { qty: 0, kg: 0, sec: 0, scans: 0, days: 0 }); e.qty += Number(r.qty) || 0; e.kg += Number(r.kg) || 0; e.sec += Number(r.sec) || 0; e.scans += Number(r.scans) || 0; e.days += Number(r.days) || 0; });
   const rows = bk.keys.map((k) => {
     const r = byB[k] || {};
     return { b: k, qty: Number(r.qty) || 0, kg: Number(r.kg) || 0, sec: Number(r.sec) || 0, scans: Number(r.scans) || 0, days: Number(r.days) || 0 };
   });
   const MONTHS = lang === "en" ? ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] : ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
-  const lbl = (k) => { const [y, m, d] = k.split("-").map(Number); return H.kind === "month" ? `${MONTHS[m - 1]} ${String(lang === "en" ? y : y + 543).slice(2)}` : `${d}/${m}`; };
+  const lbl = (k) => { const [y, m, d] = k.split("-").map(Number); return H.kind === "year" ? String(lang === "en" ? y : y + 543) : H.kind === "month" ? `${MONTHS[m - 1]} ${String(lang === "en" ? y : y + 543).slice(2)}` : `${d}/${m}`; };
   const val = (r) => (metric === "kg" ? Math.round(r.kg) : metric === "qty" ? r.qty : Math.round((r.sec / 3600) * 10) / 10);
   const chart = rows.map((r) => ({ name: lbl(r.b), count: val(r) }));
   const cur = rows[rows.length - 1], prev = rows[rows.length - 2];
@@ -11032,8 +11045,8 @@ function TrendView({ filters }) {
   const avg = done.length ? done.reduce((a, r) => a + val(r), 0) / done.length : 0;
   const unit = metric === "kg" ? L("กก.", "kg") : metric === "qty" ? L("ชิ้น", "pcs") : L("ชม.", "h");
   function doExport() {
-    exportSheetsSafe(`trend-${H.kind}-${todayStr()}.xlsx`, [{ name: H.kind === "week" ? L("รายสัปดาห์", "Weekly") : L("รายเดือน", "Monthly"), rows: rows.map((r) => ({
-      [H.kind === "week" ? L("สัปดาห์เริ่ม (จันทร์)", "Week of (Mon)") : L("เดือน", "Month")]: r.b, [L("จำนวน (ชิ้น)", "Pieces")]: r.qty,
+    exportSheetsSafe(`trend-${H.kind}${stepOn ? "-" + step : ""}-${todayStr()}.xlsx`, [{ name: H.kind === "week" ? L("รายสัปดาห์", "Weekly") : H.kind === "year" ? L("รายปี", "Yearly") : L("รายเดือน", "Monthly"), rows: rows.map((r) => ({
+      [H.kind === "week" ? L("สัปดาห์เริ่ม (จันทร์)", "Week of (Mon)") : H.kind === "year" ? L("ปี", "Year") : L("เดือน", "Month")]: H.kind === "year" ? r.b.slice(0, 4) : r.b, ...(stepOn ? { [L("ขั้นงาน", "Step")]: step } : {}), [L("จำนวน (ชิ้น)", "Pieces")]: r.qty,
       [L("น้ำหนัก (กก.)", "Weight (kg)")]: Math.round(r.kg * 100) / 100, [L("เวลาเดินเครื่อง (ชม.)", "Machine time (h)")]: Math.round(r.sec / 36) / 100,
       [L("สแกน", "Scans")]: r.scans, [L("วันที่มีงาน", "Active days")]: r.days, [L("เฉลี่ย กก./วัน", "Avg kg/day")]: r.days ? Math.round((r.kg / r.days) * 10) / 10 : "",
     })) }]);
@@ -11042,6 +11055,7 @@ function TrendView({ filters }) {
     <Card title={L("แนวโน้มการผลิต", "Production trend")} right={<Btn variant="ghost" size="sm" onClick={doExport} disabled={!res || !res.ok}><Icon name="grid" size={14} /> {L("ดาวน์โหลด Excel", "Download Excel")}</Btn>}>
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginBottom: 12 }}>
         <div className="chip-row">{TREND_H.map((x) => <span key={x.v} className={`chip ${hz === x.v ? "active" : ""}`} onClick={() => setHz(x.v)}>{lang === "en" ? x.en : x.th}</span>)}</div>
+        {stepNames.length > 1 ? <div className="chip-row" data-testid="trend-steps"><span style={{ fontSize: 12, color: "var(--muted)", alignSelf: "center" }}>{L("ขั้นงาน", "Step")}</span>{["", ...stepNames].map((n) => <span key={n || "all"} className={`chip ${(stepOn ? step : "") === n ? "active" : ""}`} onClick={() => setStep(n)}>{n || L("ทั้งหมด", "All")}</span>)}</div> : null}
         <div className="chip-row">{[["kg", L("น้ำหนัก", "Weight")], ["qty", L("จำนวนชิ้น", "Pieces")], ["hrs", L("ชั่วโมงเครื่อง", "Machine hours")]].map(([k, t]) => <span key={k} className={`chip ${metric === k ? "active" : ""}`} onClick={() => setMetric(k)}>{t}</span>)}</div>
       </div>
       <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 10 }}>
@@ -11052,15 +11066,15 @@ function TrendView({ filters }) {
         : (
           <>
             <div className="stat-row">
-              <StatCard label={(H.kind === "week" ? L("สัปดาห์นี้", "This week") : L("เดือนนี้", "This month")) + ` (${unit})`} value={fmtNum(val(cur))} icon="chart" />
-              <StatCard label={(H.kind === "week" ? L("สัปดาห์ก่อน", "Last week") : L("เดือนก่อน", "Last month")) + ` (${unit})`} value={prev ? fmtNum(val(prev)) : "—"} icon="chart" />
+              <StatCard label={(H.kind === "week" ? L("สัปดาห์นี้", "This week") : H.kind === "year" ? L("ปีนี้", "This year") : L("เดือนนี้", "This month")) + ` (${unit})`} value={fmtNum(val(cur))} icon="chart" />
+              <StatCard label={(H.kind === "week" ? L("สัปดาห์ก่อน", "Last week") : H.kind === "year" ? L("ปีก่อน", "Last year") : L("เดือนก่อน", "Last month")) + ` (${unit})`} value={prev ? fmtNum(val(prev)) : "—"} icon="chart" />
               <StatCard label={L(`เฉลี่ยต่อช่วง (${unit})`, `Average per period (${unit})`)} value={fmtNum(Math.round(avg * 10) / 10)} icon="bolt" />
             </div>
             <SimpleLineChart data={chart} height={260} unit={unit} />
             <div className="table-wrap" style={{ marginTop: 12, maxHeight: 340, overflow: "auto" }}><table className="data-table" style={{ minWidth: 0 }}>
-              <thead><tr><th>{H.kind === "week" ? L("สัปดาห์ (เริ่มจันทร์)", "Week (from Mon)") : L("เดือน", "Month")}</th><th style={{ textAlign: "right" }}>{L("ชิ้น", "pcs")}</th><th style={{ textAlign: "right" }}>{L("กก.", "kg")}</th><th style={{ textAlign: "right" }}>{L("เวลาเครื่อง", "Machine time")}</th><th style={{ textAlign: "right" }}>{L("วันที่มีงาน", "Active days")}</th><th style={{ textAlign: "right" }}>{L("เฉลี่ย กก./วัน", "Avg kg/day")}</th></tr></thead>
+              <thead><tr><th>{H.kind === "week" ? L("สัปดาห์ (เริ่มจันทร์)", "Week (from Mon)") : H.kind === "year" ? L("ปี", "Year") : L("เดือน", "Month")}</th><th style={{ textAlign: "right" }}>{L("ชิ้น", "pcs")}</th><th style={{ textAlign: "right" }}>{L("กก.", "kg")}</th><th style={{ textAlign: "right" }}>{L("เวลาเครื่อง", "Machine time")}</th><th style={{ textAlign: "right" }}>{L("วันที่มีงาน", "Active days")}</th><th style={{ textAlign: "right" }}>{L("เฉลี่ย กก./วัน", "Avg kg/day")}</th></tr></thead>
               <tbody>{[...rows].reverse().map((r) => (
-                <tr key={r.b}><td style={{ whiteSpace: "nowrap" }}>{H.kind === "week" ? r.b.split("-").reverse().join("/") : lbl(r.b)}</td><td style={{ textAlign: "right", fontWeight: 600 }}>{fmtNum(r.qty)}</td>
+                <tr key={r.b}><td style={{ whiteSpace: "nowrap" }}>{H.kind === "week" ? r.b.split("-").reverse().join("/") : lbl(r.b)}{H.kind === "year" && r.b.slice(0, 4) === String(new Date().getFullYear()) ? <span style={{ fontSize: 11, color: "var(--muted)" }}> {L("(ถึงวันนี้)", "(to date)")}</span> : null}</td><td style={{ textAlign: "right", fontWeight: 600 }}>{fmtNum(r.qty)}</td>
                   <td style={{ textAlign: "right" }}>{fmtNum(r.kg)}</td><td style={{ textAlign: "right", fontFamily: "var(--font-mono)" }}>{r.sec ? fmtHrs(r.sec) : "—"}</td>
                   <td style={{ textAlign: "right" }}>{r.days || "—"}</td><td style={{ textAlign: "right", color: "var(--accent-dk)" }}>{r.days ? fmtNum(Math.round((r.kg / r.days) * 10) / 10) : "—"}</td></tr>
               ))}</tbody>

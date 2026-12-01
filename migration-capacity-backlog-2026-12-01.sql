@@ -1,4 +1,5 @@
--- ★ 2026-12-01 ผู้ใช้: "ทำข้อ 2" — งานค้างต่อแผนก เทียบกับกำลังการผลิต (หน้า รายงานข้อมูลสแกน › กำลังการผลิต)
+-- ★ 2026-12-01 กำลังการผลิต: (1) งานค้างต่อแผนก (ผู้ใช้: "ทำข้อ 2") · (2) office บันทึกเป้ารายสัปดาห์ได้ (ท้ายไฟล์)
+-- (1) งานค้างต่อแผนก เทียบกับกำลังการผลิต (หน้า รายงานข้อมูลสแกน › กำลังการผลิต)
 --   งานค้าง = ของที่ปล่อยแล้ว (releases ที่ยังไม่ถูกยกเลิก) − ที่สแกนทำแล้วในขั้นของแผนกนั้น (ไม่เกินยอดปล่อยของแต่ละแถว)
 --   แผนก (ตรงกับหน้า กำลังการผลิต):
 --     op:ตัด   = พาร์ทใบ CUTTING (ใบเก่าไม่มี "ใบ:" = ตัด) · ทำแล้ว = สแกนขั้น "ตัด"
@@ -84,3 +85,29 @@ begin
 end; $function$;
 
 grant execute on function public.capacity_backlog(text, jsonb) to anon, authenticated;
+
+-- ★ 2026-12-01 ข้อ 6: เป้ารายสัปดาห์ (แผน vs ทำได้จริง) เก็บใน app_settings key 'weekly_plan'
+--   planner เป็นออฟฟิศ → ให้ office / supervisor บันทึก key นี้ได้ (key อื่นยังเป็น admin เท่านั้นเหมือนเดิม)
+create or replace function public.set_app_setting(p_token text, p_key text, p_value jsonb)
+ returns jsonb
+ language plpgsql
+ security definer
+ set search_path to 'public'
+as $function$
+declare v_emp public.employees;
+begin
+  v_emp := public._mls_session_employee(p_token);
+  if v_emp.id is null then return jsonb_build_object('ok', false, 'reason', 'unauthorized'); end if;
+  if not (v_emp.role = 'admin' or (btrim(coalesce(p_key, '')) = 'weekly_plan' and v_emp.role in ('office', 'supervisor'))) then
+    return jsonb_build_object('ok', false, 'reason', 'forbidden');
+  end if;
+  if p_key is null or btrim(p_key) = '' or p_value is null then
+    return jsonb_build_object('ok', false, 'reason', 'bad_input');
+  end if;
+  insert into public.app_settings (key, value, updated_at, updated_by)
+    values (btrim(p_key), p_value, now(), v_emp.id)
+  on conflict (key) do update
+    set value = excluded.value, updated_at = now(), updated_by = excluded.updated_by;
+  return jsonb_build_object('ok', true);
+end;
+$function$;
