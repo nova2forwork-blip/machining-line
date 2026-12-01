@@ -69,7 +69,12 @@ export default function CapacityView({ filters, operations, dept = null }) {
   const fmtD = (d) => { if (!d) return ""; const [y, m, dd] = d.split("-").map(Number); return dd ? `${dd}/${m}/${yy(y)}` : `${MON[m - 1]} ${yy(y)}`; };
   // ช่วงที่ทำได้สูงสุด: วันที่ · "สัปดาห์ <จันทร์>" · ชื่อเดือน
   const when = (kind, at) => (kind === "week" ? `${L("สัปดาห์", "week of")} ${fmtD(at)}` : fmtD(at));
-  const cell = (st, kind, d = 0) => (st && st.n ? <><b>{nf(conv(st.avg), d)}</b><div className="small muted">{L("สูงสุด", "best")} {nf(conv(st.max), d)} · {when(kind, st.maxAt)}</div></> : <span className="muted">—</span>);
+  // ★ 2026-12-01 ผู้ใช้: "ตัวหนังสือมันดูเยอะ" → ในตารางเหลือแค่ตัวเลข · รายละเอียด (วันที่ทำได้สูงสุด ฯลฯ) ชี้ค้างดู (title)
+  const cell = (st, kind, d = 0) => (st && st.n ? <span title={`${L("สูงสุด", "best")} ${nf(conv(st.max), d)} · ${when(kind, st.maxAt)}`}><b>{nf(conv(st.avg), d)}</b><div className="small muted">{L("สูงสุด", "best")} {nf(conv(st.max), d)}</div></span> : <span className="muted">—</span>);
+  const Info = ({ text }) => <span className="muted" title={text} aria-label={text} style={{ cursor: "help", fontSize: 13, marginLeft: 6, fontWeight: 400 }}>ⓘ</span>;
+  // เสร็จในอีก: หน่วยเดียวที่อ่านง่าย (วัน → สัปดาห์ → เดือน → ปี)
+  const eta = (b) => (b.days <= 20 ? L(`~${nf(b.days)} วัน`, `~${nf(b.days)} days`) : b.months < 3 ? L(`~${nf(b.weeks, 1)} สัปดาห์`, `~${nf(b.weeks, 1)} weeks`) : b.months < 24 ? L(`~${nf(b.months, 1)} เดือน`, `~${nf(b.months, 1)} months`) : L(`~${nf(b.months / 12, 1)} ปี`, `~${nf(b.months / 12, 1)} years`));
+  const unitL = (u) => L(u, u === "แผง" ? "panels" : u === "ชุด" ? "sets" : "pcs");
   const dp = metric === "qty" ? 0 : 1;
 
   async function doExport() {
@@ -89,8 +94,8 @@ export default function CapacityView({ filters, operations, dept = null }) {
     <div className="card" style={{ padding: 16 }} data-testid="capacity-view">
       <div style={{ display: "flex", flexWrap: "wrap", gap: "8px 16px", alignItems: "baseline", justifyContent: "space-between" }}>
         <div>
-          <h3 style={{ margin: 0 }}>{L("กำลังการผลิต", "Production capacity")}</h3>
-          <div className="small muted">{L("จากการสแกน QR จริง · เฉลี่ยคิดเฉพาะวัน / สัปดาห์ / เดือนที่มีงาน · สูงสุด = ช่วงที่ทำได้มากที่สุด · แผนกตามแท็บด้านบน (ใช้ช่วงข้อมูลด้านขวา ไม่ขึ้นกับช่วงเวลาด้านบน · กรองโปรเจค / Release / Part ได้)", "From real QR scans · averages count only days / weeks / months with output · best = highest period · department from the tabs above (uses the data range on the right, not the period above · project / release / part filters apply)")}</div>
+          <h3 style={{ margin: 0 }}>{L("กำลังการผลิต", "Production capacity")}<Info text={L("จากการสแกน QR จริง (งานที่ไม่ได้สแกนไม่นับ) · เฉลี่ยคิดเฉพาะวัน / สัปดาห์ / เดือนที่มีงาน · สูงสุด = ช่วงที่ทำได้มากที่สุด (ชี้ที่ตัวเลขเพื่อดูวันที่) · ใช้ช่วงข้อมูลด้านขวา ไม่ขึ้นกับช่วงเวลาด้านบน · กรองโปรเจค / Release / Part ได้", "From real QR scans (unscanned work not counted) · averages count only days / weeks / months with output · best = highest period (hover a number for the date) · uses the data range on the right, not the period above · project / release / part filters apply")} /></h3>
+          <div className="small muted">{L("เฉลี่ยจากการสแกน QR", "Average from QR scans")}</div>
         </div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
           <span className="small muted">{L("ข้อมูลย้อนหลัง", "Data range")}</span>
@@ -115,22 +120,20 @@ export default function CapacityView({ filters, operations, dept = null }) {
             </thead>
             <tbody>{shown.filter((s) => metric !== "m2" || s.m2.day.n).map((s) => { const m = s[metric]; return (   // ตร.ม. = เฉพาะแผนกที่มีตารางเมตร (ประกอบแผง / แพ็ก)
               <tr key={s.key} data-testid={`cap-${s.key}`}>
-                <td><b>{L(s.label, s.label === "ประกอบแผง" ? "Panel assembly" : s.label === "แพ็ก" ? "Packing" : s.label)}</b><div className="small muted">{unitOf(s)} · {fmtD(s.first)} – {fmtD(s.last)}</div></td>
+                <td title={`${fmtD(s.first)} – ${fmtD(s.last)}`}><b>{L(s.label, s.label === "ประกอบแผง" ? "Panel assembly" : s.label === "แพ็ก" ? "Packing" : s.label)}</b> <span className="small muted">{unitOf(s)}</span></td>
                 <td style={{ textAlign: "right" }}>{nf(s.days)}</td>
                 <td style={{ textAlign: "right" }}>{cell(m.day, "day", dp)}</td>
                 <td style={{ textAlign: "right" }}>{cell(m.week, "week", dp)}</td>
                 <td style={{ textAlign: "right" }}>{cell(m.month, "month", dp)}</td>
-                <td style={{ textAlign: "right" }}>{m.month.n ? <><b>{nf(conv(m.year.full ? m.year.sum : m.year.est), dp)}</b><div className="small muted">{m.year.full ? L("รวม 12 เดือนล่าสุด", "last 12 months") : L(`คาดการณ์ (มีข้อมูล ${m.year.months} เดือน · ทำได้จริง ${nf(conv(m.year.sum), dp)})`, `estimate (${m.year.months} month(s) of data · actual ${nf(conv(m.year.sum), dp)})`)}</div></> : <span className="muted">—</span>}</td>
+                <td style={{ textAlign: "right" }}>{m.month.n ? <span title={m.year.full ? L("รวม 12 เดือนล่าสุด", "last 12 months") : L(`คาดการณ์ = เฉลี่ยต่อเดือน × 12 (มีข้อมูล ${m.year.months} เดือน · ทำได้จริง ${nf(conv(m.year.sum), dp)})`, `estimate = monthly avg × 12 (${m.year.months} month(s) of data · actual ${nf(conv(m.year.sum), dp)})`)}><b>{nf(conv(m.year.full ? m.year.sum : m.year.est), dp)}</b>{m.year.full ? null : <div className="small muted">{L("คาดการณ์", "estimate")}</div>}</span> : <span className="muted">—</span>}</td>
               </tr>); })}</tbody>
           </table>
-          <div className="small muted" style={{ marginTop: 8 }}>{metric === "m2"
-            ? (area && !area.ok ? (area.reason === "missing" ? L("ตร.ม.: ยังไม่ได้รัน migration-capacity-backlog-2026-12-01.sql", "m²: migration not run yet") : L("ตร.ม.: โหลดไม่ได้", "m²: could not load")) : areaCover ? L(`ตร.ม. = กว้าง × สูง ของแผงจากแบบแผง (UNIT DIM) · แผงที่สแกนแล้วรู้ขนาด ${nf(areaCover.ns)} / ${nf(areaCover.n)} ชิ้น (${nf(areaCover.pct, 1)}%) — แผงที่แบบไม่มีขนาดไม่นับ`, `m² = panel width × height from the panel drawing (UNIT DIM) · scanned panels with a size: ${nf(areaCover.ns)} / ${nf(areaCover.n)} (${nf(areaCover.pct, 1)}%)`) : L("ตร.ม. = กว้าง × สูง ของแผงจากแบบแผง · ยังไม่มีแผงที่สแกนในช่วงนี้", "m² = panel width × height from the panel drawing · no scanned panels in this range"))
-            : L("งานที่ไม่ได้สแกนจะไม่ถูกนับ", "Unscanned work is not counted")}</div>
+          {metric === "m2" ? <div className="small muted" style={{ marginTop: 8 }} title={L("ตร.ม. = กว้าง × สูง ของแผงจากแบบแผง (UNIT DIM) · แผงที่แบบไม่มีขนาดไม่นับ", "m² = panel width × height from the panel drawing (UNIT DIM) · panels without a size are not counted")}>
+            {area && !area.ok ? (area.reason === "missing" ? L("ตร.ม.: ยังไม่ได้รัน migration-capacity-backlog-2026-12-01.sql", "m²: migration not run yet") : L("ตร.ม.: โหลดไม่ได้", "m²: could not load")) : areaCover ? L(`รู้ขนาดแผง ${nf(areaCover.pct, 1)}% ของแผงที่สแกน`, `panel size known for ${nf(areaCover.pct, 1)}% of scanned panels`) : L("ยังไม่มีแผงที่สแกนในช่วงนี้", "no scanned panels in this range")}</div> : null}
         </div>
       )}
       <div style={{ marginTop: 22 }} data-testid="backlog-view">
-        <h3 style={{ margin: 0 }}>{L("งานค้าง เทียบกำลังการผลิต", "Backlog vs capacity")}</h3>
-        <div className="small muted">{L("งานค้าง = ปล่อยแล้ว (ยังไม่ถูกยกเลิก) − สแกนทำแล้ว · เสร็จในอีก = งานค้าง ÷ ที่ทำได้เฉลี่ย (ตารางด้านบน) · ไม่นับกระจก / อุปกรณ์", "Backlog = released (not cancelled) − scanned as done · finish in = backlog ÷ average output (table above) · glass / accessories not counted")}</div>
+        <h3 style={{ margin: 0 }}>{L("งานค้าง", "Backlog")}<Info text={L("งานค้าง = ปล่อยแล้ว (ยังไม่ถูกยกเลิก) − สแกนทำแล้ว · เสร็จในอีก = งานค้าง ÷ ทำได้เฉลี่ยต่อวัน (กำลังการผลิตทั้งโรงงาน ทุกโปรเจค) · งานค้างตามตัวกรองโปรเจค / Release / Part · งานที่ทำแล้วแต่ไม่ได้สแกนยังนับเป็นงานค้าง · ไม่นับกระจก / อุปกรณ์", "Backlog = released (not cancelled) − scanned as done · finish in = backlog ÷ average per day (whole factory, all projects) · backlog follows the project / release / part filter · work done but not scanned still counts · glass / accessories not counted")} /></h3>
         {!bl ? <div className="muted" style={{ padding: 12 }}>{L("กำลังโหลด…", "Loading…")}</div>
           : !bl.ok ? <div className="muted" style={{ padding: 12 }}>{bl.reason === "missing" ? L("ยังไม่ได้รัน migration-capacity-backlog-2026-12-01.sql", "migration-capacity-backlog-2026-12-01.sql has not been run") : `${L("โหลดข้อมูลไม่ได้", "Could not load data")} (${bl.reason})`}</div>
           : !backlog.length ? <div className="muted" style={{ padding: 12 }}>{L("ไม่มีงานที่ปล่อยแล้ว", "Nothing released")}</div>
@@ -139,20 +142,19 @@ export default function CapacityView({ filters, operations, dept = null }) {
             <table className="data-table" data-testid="backlog-table">
               <thead><tr>
                 <th>{L("แผนก", "Department")}</th><th style={{ textAlign: "right" }}>{L("ปล่อยแล้ว", "Released")}</th><th style={{ textAlign: "right" }}>{L("ทำแล้ว", "Done")}</th>
-                <th style={{ textAlign: "right" }}>{L("งานค้าง", "Backlog")}</th><th style={{ textAlign: "right" }}>{L("ทำได้เฉลี่ย / วัน", "Avg / day")}</th><th style={{ textAlign: "right" }}>{L("เสร็จในอีก", "Finish in")}</th>
+                <th style={{ textAlign: "right" }}>{L("งานค้าง", "Backlog")}</th><th style={{ textAlign: "right" }}>{L("เฉลี่ย / วัน", "Avg / day")}</th><th style={{ textAlign: "right" }}>{L("เสร็จในอีก", "Finish in")}</th>
               </tr></thead>
               <tbody>{backlog.map((b) => (
                 <tr key={b.key} data-testid={`bl-${b.key}`}>
-                  <td><b>{L(b.label, b.label === "ประกอบแผง" ? "Panel assembly" : b.label === "แพ็ก" ? "Packing" : b.label)}</b><div className="small muted">{L(b.unit, b.unit === "แผง" ? "panels" : b.unit === "ชุด" ? "sets" : "pcs")}</div></td>
+                  <td><b>{L(b.label, b.label === "ประกอบแผง" ? "Panel assembly" : b.label === "แพ็ก" ? "Packing" : b.label)}</b> <span className="small muted">{unitL(b.unit)}</span></td>
                   <td style={{ textAlign: "right" }}>{nf(b.released)}</td>
-                  <td style={{ textAlign: "right" }}>{nf(b.done)}<div className="small muted">{nf(b.pct, 1)}%</div></td>
+                  <td style={{ textAlign: "right" }}>{nf(b.done)} <span className="small muted">({nf(b.pct, 1)}%)</span></td>
                   <td style={{ textAlign: "right" }}><b>{nf(b.remaining)}</b></td>
                   <td style={{ textAlign: "right" }}>{b.perDay ? nf(b.perDay, 1) : <span className="muted">—</span>}</td>
                   <td style={{ textAlign: "right" }}>{!b.remaining ? <span className="muted">{L("เสร็จแล้ว", "Done")}</span> : b.days == null ? <span className="muted">{L("ยังไม่มีข้อมูลสแกน", "No scan data yet")}</span>
-                    : <><b>{L(`~${nf(b.days)} วันทำงาน`, `~${nf(b.days)} working days`)}</b><div className="small muted">{[b.weeks > 0 && L(`${nf(b.weeks, 1)} สัปดาห์`, `${nf(b.weeks, 1)} weeks`), b.months > 0 && L(`${nf(b.months, 1)} เดือน`, `${nf(b.months, 1)} months`)].filter(Boolean).join(" · ")}</div></>}</td>
+                    : <b title={L(`${nf(b.days)} วันทำงาน · ${nf(b.weeks, 1)} สัปดาห์ · ${nf(b.months, 1)} เดือน`, `${nf(b.days)} working days · ${nf(b.weeks, 1)} weeks · ${nf(b.months, 1)} months`)}>{eta(b)}</b>}</td>
                 </tr>))}</tbody>
             </table>
-            <div className="small muted" style={{ marginTop: 8 }}>{L("ทำได้เฉลี่ย = กำลังการผลิตทั้งโรงงาน (ทุกโปรเจค) ในช่วงข้อมูลที่เลือก · งานค้างตามตัวกรองโปรเจค / Release / Part · งานที่ทำแล้วแต่ไม่ได้สแกนยังนับเป็นงานค้าง", "Avg = whole-factory capacity (all projects) in the selected data range · backlog follows the project / release / part filter · work done but not scanned still counts as backlog")}</div>
           </div>
         )}
       </div>
