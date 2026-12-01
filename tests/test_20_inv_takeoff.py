@@ -236,3 +236,37 @@ def test_db_material_save_wpm2(db, actors, project, need_aw):
     assert float(keep["row"]["weight_per_m2"]) == 7.0731
     scrap = one(db, "select public.material_save(%s::text, null, %s, 'OFF CUT SH', p_wpm2 => '8')", (tok, project))
     assert scrap["row"]["weight_per_m2"] is None
+
+
+# ───────────────────────── แยกโปรเจคให้เอง ─────────────────────────
+# ผู้ใช้ 2026-12-01: "ตอนนำเข้า take off ให้แยกโปรเจคให้เองได้ไหม"
+#   ชื่อไฟล์จริง: A10035-TW-INV-M40.xls · A10041 TW-INV-M2 REV-E.xls · A10042-PMU-INV-M02.xls · CENTRE-INV-D01.xls · STOCK-TW-INV-M05 revB.xls
+#   · Artclad Material Take off - Extrusion_A.xls (ไม่มีรหัสในชื่อ — หัวไฟล์มี "A10036-TW-INV-M01")
+#   รหัสโปรเจคในระบบ: A10035-US · SIM-A10035 (ใช้รหัสเดียวกัน — โปรเจคที่เปิดอยู่ก่อน แล้วค่อยตัวที่ไม่ใช่ SIM-)
+
+
+@P
+def test_takeoff_code_from_name_or_header(js):
+    """TC-TO-020 รหัสโปรเจคจากชื่อไฟล์ · CENTRE / STOCK = Center Stock · ไม่มีในชื่อ → หัวไฟล์ · ไม่เจอ = None"""
+    assert to(js, "takeOffCode", "A10035-TW-INV-M40.xls", []) == "A10035"
+    assert to(js, "takeOffCode", "A10041 TW-INV-M2 REV-E.xls", []) == "A10041"
+    assert to(js, "takeOffCode", "A10042-PMU-INV-M02.xls", []) == "A10042"
+    assert to(js, "takeOffCode", "CENTRE-INV-D01.xls", []) == "CENTER"
+    assert to(js, "takeOffCode", "STOCK-TW-INV-M05 revB.xls", []) == "CENTER"
+    hdr = [{"name": "EXTRUSION", "rows": [["", "", "Project : GILEAD", "", "A10036-TW-INV-M01"]]}]
+    assert to(js, "takeOffCode", "Artclad Material Take off - Extrusion_A.xls", hdr) == "A10036"
+    assert to(js, "takeOffCode", "11122018-EPS-PMU-INV-M01_A.xls", []) is None
+    assert to(js, "takeOffCode", "A100355-x.xls", []) is None                  # 6 หลัก ไม่ใช่รหัสโปรเจค
+
+
+@P
+def test_takeoff_target_project(js):
+    """TC-TO-021 รหัส → โปรเจค: โปรเจคที่เปิดอยู่ก่อน · ไม่งั้นตัวที่ไม่ใช่ SIM- · Center Stock = None · ไม่มีในระบบ = "" (ให้เลือกเอง) · ไฟล์ไม่มีรหัส = โปรเจคที่เปิดอยู่"""
+    ps = [{"id": "p1", "code": "A10035-US", "name": "B"}, {"id": "p2", "code": "SIM-A10035", "name": "Replay"}, {"id": "p3", "code": "SIM-A10036", "name": "R36"}]
+    t = to(js, "takeOffTarget", "A10035", ps, "p2")
+    assert (t["id"], [c["id"] for c in t["cands"]]) == ("p2", ["p1", "p2"])
+    assert to(js, "takeOffTarget", "A10035", ps, "p3")["id"] == "p1"
+    assert to(js, "takeOffTarget", "A10036", ps, "p1")["id"] == "p3"
+    assert to(js, "takeOffTarget", "CENTER", ps, "p1") == {"id": None, "cands": []}
+    assert to(js, "takeOffTarget", "A10099", ps, "p1") == {"id": "", "cands": []}
+    assert to(js, "takeOffTarget", None, ps, "p1") == {"id": "p1", "cands": []}

@@ -1730,18 +1730,38 @@ function MaterialEditModal({ row, scopeLabel, descOk = true, onClose, onSaved })
 }
 
 // ★ 2026-12-01 ตรวจก่อนนำเข้าจาก take-off: ใหม่ (ยังไม่มี INV) · เติม (ช่องที่ยังว่าง) · ต่าง (ไม่ตรงของเดิม — ไม่ติ๊กให้เอง) · เหมือนเดิม
-function TakeOffImportModal({ to, setTo, busy, onSave, onClose, L }) {
+function TakeOffImportModal({ to, setTo, busy, onSave, onClose, L, groups = [to], ai = 0, onPick = () => {}, onTarget = () => {}, projects = [] }) {
   const [tab, setTab] = useState("todo");
   const ST = { new: L("ใหม่", "new"), fill: L("เติมช่องว่าง", "fill blanks"), change: L("ต่างจากเดิม", "differs"), same: L("เหมือนเดิม", "same") };
   const cnt = to.rows.reduce((a, r) => ((a[r.status] = (a[r.status] || 0) + 1), a), {});
   const rows = to.rows.filter((r) => (tab === "todo" ? r.status !== "same" : tab === r.status));
   const on = to.rows.filter((r) => r.on && r.status !== "same").length;
+  // ★ 2026-12-01 หลายโปรเจค: ยอดที่จะบันทึกทุกกลุ่ม (กลุ่มที่ยังไม่เลือกโปรเจคปลายทาง = ไม่บันทึก)
+  const onAll = groups.reduce((s, g) => s + (g.targetId === "" ? 0 : g.rows.filter((r) => r.on && r.status !== "same").length), 0);
+  const legendAll = groups.some((g) => g.targetId && (g.legend || []).length);
+  const tName = (g) => (g.targetId === null ? "Center Stock" : g.targetId ? ((projects.find((p) => p.id === g.targetId) || {}).code || "?") : L("ยังไม่ได้เลือก", "not chosen"));
   const flip = (inv, v) => setTo((o) => ({ ...o, rows: o.rows.map((r) => (r.inv === inv ? { ...r, on: v } : r)) }));
   const val = (r, f, k, d) => { const nv = r.set[f]; const ov = r.cur ? r.cur[k] : null; const show = (v) => (v == null || v === "" ? "-" : fmtDec(v, d));
     return nv != null && r.cur && ov != null && ov !== "" ? <span><span className="mat-sub" style={{ textDecoration: "line-through" }}>{show(ov)}</span> → <b>{show(nv)}</b></span>
       : nv != null ? <b>{show(nv)}</b> : <span className="mat-sub">{show(ov ?? r[f])}</span>; };
   return (
     <Modal title={L("นำเข้าจาก Take Off", "Import from take-off")} sub={L(`อ่าน ${to.files} ไฟล์ · ${to.rows.length} INV — ติ๊กรายการที่จะบันทึก (ช่องที่ไม่มีในไฟล์ ไม่ลบค่าเดิม)`, `${to.files} file(s) · ${to.rows.length} INV — tick what to save (fields missing in the file keep their value)`)} onClose={onClose} locked={!!busy} wide>
+      {groups.length > 1 || to.targetId === "" || (to.cands || []).length > 1 ? <div style={{ marginBottom: 10 }} data-testid="mat-takeoff-projects">
+        <div className="chip-row" style={{ marginBottom: 6 }}>
+          {groups.map((g, i) => <span key={g.key} className={`chip ${i === ai ? "active" : ""}`} onClick={() => onPick(i)} title={L(`ไฟล์รหัส ${g.key} ${g.files} ไฟล์`, `${g.files} file(s) coded ${g.key}`)}>
+            {g.code === "CENTER" ? "Center Stock" : g.code || L("ไม่มีรหัสในไฟล์", "no code")} → <b style={{ color: g.targetId === "" ? "var(--warning)" : undefined }}>{tName(g)}</b> · {nc(g.targetId === "" ? 0 : g.rows.filter((r) => r.on && r.status !== "same").length)}</span>)}
+        </div>
+        <div className="mat-sub" style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          {L(`ไฟล์รหัส ${to.code === "CENTER" ? "Center Stock" : to.code || "(ไม่มี)"} ${to.files} ไฟล์ → บันทึกเข้า`, `${to.files} file(s) coded ${to.code || "(none)"} → save into`)}
+          <select className="input" style={{ width: "auto" }} value={to.targetId === null ? "__center" : to.targetId} onChange={(e) => onTarget(ai, e.target.value === "__center" ? null : e.target.value)} aria-label={L("โปรเจคปลายทาง", "Target project")} data-testid="mat-takeoff-target">
+            <option value="">{L("— เลือกโปรเจค (ไม่บันทึก) —", "— choose a project (not saved) —")}</option>
+            {(to.cands || []).length ? <optgroup label={L("รหัสตรงกับไฟล์", "Matches the file code")}>{to.cands.map((p) => <option key={p.id} value={p.id}>{p.code} — {p.name}</option>)}</optgroup> : null}
+            <optgroup label={L("ทุกโปรเจค", "All projects")}>{projects.filter((p) => !(to.cands || []).some((c) => c.id === p.id)).map((p) => <option key={p.id} value={p.id}>{p.code} — {p.name}</option>)}</optgroup>
+            <option value="__center">Center Stock</option>
+          </select>
+          {to.targetId === "" ? <span style={{ color: "var(--warning)" }}>{L("ไม่พบโปรเจครหัสนี้ในระบบ — เลือกเองก่อน (ไม่เลือก = ไม่บันทึกกลุ่มนี้)", "No project with this code — choose one (otherwise this group isn't saved)")}</span> : null}
+        </div>
+      </div> : null}
       <div className="chip-row" style={{ marginBottom: 10 }}>
         {[["todo", L("ที่จะเปลี่ยน", "to change"), (cnt.new || 0) + (cnt.fill || 0) + (cnt.change || 0)], ["new", ST.new, cnt.new || 0], ["fill", ST.fill, cnt.fill || 0], ["change", ST.change, cnt.change || 0], ["same", ST.same, cnt.same || 0]].map(([k, l, n]) => (
           <span key={k} className={`chip ${tab === k ? "active" : ""}`} onClick={() => setTab(k)}>{l} {nc(n)}</span>))}
@@ -1771,7 +1791,7 @@ function TakeOffImportModal({ to, setTo, busy, onSave, onClose, L }) {
       </div>
       <div className="modal-actions">
         <Btn type="button" variant="ghost" onClick={onClose} disabled={!!busy}>{L("ยกเลิก", "Cancel")}</Btn>
-        <Btn type="button" variant="accent" onClick={onSave} disabled={!!busy || (!on && !(to.legend || []).length)} data-testid="mat-takeoff-save">{busy || (on ? L(`บันทึก ${nc(on)} รายการ`, `Save ${on}`) : L("บันทึกสีของโปรเจค", "Save colour codes"))}</Btn>
+        <Btn type="button" variant="accent" onClick={onSave} disabled={!!busy || (!onAll && !legendAll)} data-testid="mat-takeoff-save">{busy || (onAll ? L(`บันทึก ${nc(onAll)} รายการ${groups.length > 1 ? ` (${groups.filter((g) => g.targetId !== "").length} โปรเจค)` : ""}`, `Save ${onAll}`) : L("บันทึกสีของโปรเจค", "Save colour codes"))}</Btn>
       </div>
     </Modal>
   );
@@ -2532,36 +2552,73 @@ function MaterialsPage({ user }) {
     try {
       const [ex, tk] = await Promise.all([import("./excelImport.js"), import("./invTakeOff.js")]);
       const sorted = [...files].sort((a, b) => (b.lastModified || 0) - (a.lastModified || 0));   // ไฟล์ใหม่ก่อน (ค่าแรกที่มีชนะ)
-      const res2 = []; const bad = [];
-      for (const f of sorted) { try { const r = tk.readInvTakeOff(await ex.readSheetsRaw(f), f.name); if (r.items.length) res2.push(r); else bad.push(f.name); } catch { bad.push(f.name); } }
-      const m = tk.mergeInvTakeOff(res2);
-      const rows = tk.compareTakeOff(m.items, list).map((r) => ({ ...r, on: (r.status === "fill" || r.status === "new") && !r.odd }));   // ต่างจากเดิม = ไม่ติ๊กให้เอง (ค่าเดิมอาจตั้งใจแก้) · ⚠ กก./ตร.ม. ไม่ตรงความหนา = ไม่ติ๊กให้เอง
+      // ★ 2026-12-01 ผู้ใช้: "ตอนนำเข้า take off ให้แยกโปรเจคให้เองได้ไหม" — รหัสโปรเจคจากชื่อไฟล์ / หัวไฟล์ → แยกกลุ่มต่อโปรเจค (เลือกหลายโปรเจคพร้อมกันได้)
+      const byCode = new Map(); const bad = [];
+      for (const f of sorted) {
+        try { const sh = await ex.readSheetsRaw(f); const r = tk.readInvTakeOff(sh, f.name); if (!r.items.length) { bad.push(f.name); continue; }
+          const code = tk.takeOffCode(f.name, sh) || ""; (byCode.get(code) || byCode.set(code, []).get(code)).push(r); } catch { bad.push(f.name); }
+      }
+      const groups = [];
+      for (const [code, rs] of byCode) {
+        const m = tk.mergeInvTakeOff(rs); const t = tk.takeOffTarget(code, projects, projectId);
+        groups.push({ key: code || "-", code, targetId: t.id, cands: t.cands, items: m.items, warn: m.warn, legend: m.legend || [], files: rs.length, bad: [], rows: [] });
+      }
+      groups.sort((a, b) => (a.targetId === projectId ? 0 : 1) - (b.targetId === projectId ? 0 : 1) || a.key.localeCompare(b.key));
+      for (const g of groups) g.rows = await takeOffRows(tk, g.items, g.targetId);
+      if (groups.length) groups[0].bad = bad;
+      const rows = groups.flatMap((g) => g.rows);
       if (!rows.length) { mlsToast(L("ไม่พบตาราง Inventory Code / Weight (Kg/m) หรือตารางแผ่น (TYPE / Width / Length) ในไฟล์ที่เลือก", "No Inventory Code / Weight (kg/m) or sheet (TYPE / Width / Length) table in the picked files"), "warn"); return; }
-      setTo({ rows, warn: m.warn, files: res2.length, bad, legend: m.legend || [] });
+      setTo({ groups, ai: 0 });
     } finally { setToBusy(""); }
   }
+  // เทียบกับ Material ของโปรเจคปลายทาง (id = uuid · null = Center Stock · "" = ยังไม่ได้เลือก)
+  async function takeOffRows(tk, items, targetId) {
+    let cur = [];
+    if (targetId === (scope === "project" ? projectId : null) && targetId !== "") cur = list;
+    else if (targetId !== "") { const r = await getMaterials(targetId || null); cur = r && r.ok ? (targetId ? r.project : r.center) : []; }
+    return tk.compareTakeOff(items, cur).map((r) => ({ ...r, on: targetId !== "" && (r.status === "fill" || r.status === "new") && !r.odd }));   // ต่างจากเดิม = ไม่ติ๊กให้เอง (ค่าเดิมอาจตั้งใจแก้) · ⚠ กก./ตร.ม. ไม่ตรงความหนา = ไม่ติ๊กให้เอง
+  }
+  async function setTakeOffTarget(i, targetId) {
+    const tk = await import("./invTakeOff.js");
+    const g = to.groups[i]; const rows = await takeOffRows(tk, g.items, targetId);
+    setTo((o) => ({ ...o, groups: o.groups.map((x, j) => (j === i ? { ...x, targetId, rows } : x)) }));
+  }
   async function saveTakeOff() {
-    const pick = (to?.rows || []).filter((r) => r.on && r.status !== "same");
-    const legend = to?.legend || [];
-    if (!pick.length && !legend.length) return;
+    const todo = (to?.groups || []).filter((g) => g.targetId !== "" && (g.rows.some((r) => r.on && r.status !== "same") || (g.targetId && g.legend.length)));
+    if (!todo.length) return;
     setToBusy(L("กำลังบันทึก…", "Saving…"));
+    const done = []; let failed = false;
     try {
+      for (const g of todo) {
+        const r = await saveTakeOffGroup(g.rows.filter((x) => x.on && x.status !== "same"), g.targetId ? g.legend : [], g.targetId);
+        if (!r) { failed = true; break; }
+        done.push(`${g.targetId ? (projects.find((p) => p.id === g.targetId) || {}).code || g.key : "Center Stock"}: ${r}`);
+      }
+      if (done.length) mlsToast(L(`นำเข้าจาก take-off — ${done.join(" · ")}`, `From take-off — ${done.join(" · ")}`), failed ? "warn" : "success");
+      if (!failed) setTo(null);
+      load();
+    } finally { setToBusy(""); }
+  }
+  // บันทึก 1 โปรเจค → ข้อความสรุป | null (ไม่สำเร็จ)
+  async function saveTakeOffGroup(pick, legend, targetId) {
+    {
       const items = pick.map((r) => ({ inv: r.inv, ...(r.set.wpm != null ? { wpm: r.set.wpm } : {}), ...(r.set.len != null ? { len: r.set.len } : {}), ...(r.set.paint != null ? { paint: r.set.paint } : {}), ...(r.set.wid != null ? { wid: r.set.wid } : {}), ...(r.set.wpm2 != null ? { wpm2: r.set.wpm2 } : {}), ...(r.set.desc ? { desc: r.set.desc } : {}), ...(r.set.fin ? { fin: r.set.fin } : {}), src: "takeoff", ref: r.src }));
       // ★ 2026-12-01 "สีมาจาก take off": ตาราง Colour Code Legend → สีของโปรเจค (ใช้ในใบ DO Post Paint)
-      if (legend.length) { const f = await saveFinishes(projectId, legend.map((g) => ({ code: g.code, desc: g.desc, source: g.src }))); if (!f || !f.ok) mlsToast(L(`บันทึกสี (Colour Code Legend) ไม่สำเร็จ${f?.reason === "not_installed" ? " — ต้องรัน migration-material-paint-2026-12-01.sql ก่อน" : ""}`, "Couldn't save the colour legend"), "warn"); }
-      if (!items.length) { mlsToast(L(`บันทึกสีของโปรเจคแล้ว ${nc(legend.length)} รหัส`, `Saved ${legend.length} colour code(s)`), "success"); setTo(null); return; }
-      const r = await upsertMaterials(projectId, items, "update");
-      if (!r || !r.ok) { mlsToast(matReasonText(r?.reason, L), "error"); return; }
-      auditRecord("material_takeoff", "project", projectId, { added: r.added, updated: r.updated, skipped: (r.skipped || []).length });
-      mlsToast(L(`นำเข้าจาก take-off: เพิ่ม ${nc(r.added)} · อัปเดต ${nc(r.updated)}${(r.skipped || []).length ? ` · ข้าม ${nc(r.skipped.length)}` : ""}`, `From take-off: added ${r.added} · updated ${r.updated}`), "success");
-      setTo(null); load();
-    } finally { setToBusy(""); }
+      if (legend.length && targetId) { const f = await saveFinishes(targetId, legend.map((g) => ({ code: g.code, desc: g.desc, source: g.src }))); if (!f || !f.ok) mlsToast(L(`บันทึกสี (Colour Code Legend) ไม่สำเร็จ${f?.reason === "not_installed" ? " — ต้องรัน migration-material-paint-2026-12-01.sql ก่อน" : ""}`, "Couldn't save the colour legend"), "warn"); }
+      if (!items.length) return L(`สี ${nc(legend.length)} รหัส`, `${legend.length} colour code(s)`);
+      const r = await upsertMaterials(targetId || null, items, "update");
+      if (!r || !r.ok) { mlsToast(matReasonText(r?.reason, L), "error"); return null; }
+      auditRecord("material_takeoff", targetId ? "project" : "center", targetId || null, { added: r.added, updated: r.updated, skipped: (r.skipped || []).length });
+      return L(`เพิ่ม ${nc(r.added)} · อัปเดต ${nc(r.updated)}${(r.skipped || []).length ? ` · ข้าม ${nc(r.skipped.length)}` : ""}${legend.length ? ` · สี ${nc(legend.length)} รหัส` : ""}`, `added ${r.added} · updated ${r.updated}`);
+    }
   }
   return (
     <div>
       <input ref={toFileRef} type="file" accept=".xls,.xlsx,.xlsm" multiple style={{ display: "none" }} data-testid="mat-takeoff-file"
         onChange={(e) => { const fs = [...(e.target.files || [])]; e.target.value = ""; readTakeOff(fs); }} />
-      {to ? <TakeOffImportModal to={to} setTo={setTo} busy={toBusy} onSave={saveTakeOff} onClose={() => setTo(null)} L={L} /> : null}
+      {to && to.groups[to.ai] ? <TakeOffImportModal to={to.groups[to.ai]} setTo={(fn) => setTo((o) => ({ ...o, groups: o.groups.map((x, j) => (j === o.ai ? fn(x) : x)) }))}
+        groups={to.groups} ai={to.ai} onPick={(i) => setTo((o) => ({ ...o, ai: i }))} onTarget={(i, id) => setTakeOffTarget(i, id)} projects={projects}
+        busy={toBusy} onSave={saveTakeOff} onClose={() => setTo(null)} L={L} /> : null}
       <div className="page-head">
         <div>
           <div className="page-title">{L("บันทึก Material", "Materials")}</div>

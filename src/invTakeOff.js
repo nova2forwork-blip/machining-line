@@ -187,3 +187,27 @@ export function compareTakeOff(items, current) {
     return { ...it, status: chg ? "change" : fill ? "fill" : "same", set, cur: m };
   });
 }
+
+// ★ 2026-12-01 ผู้ใช้: "ตอนนำเข้า take off ให้แยกโปรเจคให้เองได้ไหม"
+//   รหัสโปรเจคของไฟล์ take-off: ชื่อไฟล์ขึ้นต้นรหัส (A10035-TW-INV-M40 · A10041 TW-INV-M2 · A10042-PMU-INV-M02)
+//   CENTRE- / STOCK- = Center Stock ("CENTER") · ชื่อไฟล์ไม่บอก → หาในหัวไฟล์ 6 แถวแรก ("A10035-TW-INV-M40" มุมขวาบน) · ไม่เจอ = null
+export function takeOffCode(fileName, sheets) {
+  const f = U(String(fileName || "").split(/[\/]/).pop());
+  if (/^(CENTRE|CENTER|STOCK)\b/.test(f)) return "CENTER";
+  let m = /^([A-Z]\d{5})(?=[^0-9]|$)/.exec(f); if (m) return m[1];
+  for (const sh of sheets || []) for (const r of (sh.rows || []).slice(0, 6)) for (const c of r || []) {
+    m = /^([A-Z]\d{5})[-_ ]*(TW|US|AU|PMU|VMU)?[-_ ]*INV\b/.exec(U(c)); if (m) return m[1];
+    if (/^(CENTRE|STOCK)[-_ ]*(TW[-_ ]*)?INV\b/.test(U(c))) return "CENTER";
+  }
+  return null;
+}
+// รหัสไฟล์ → โปรเจคในระบบ (รหัสโปรเจค A10035-US / SIM-A10035 = แกน A10035) · หลายโปรเจคใช้รหัสเดียวกัน → โปรเจคที่เปิดอยู่ก่อน แล้วค่อยตัวที่ไม่ใช่ SIM-
+//   → { id: uuid | null (Center Stock) | "" (หาไม่เจอ), cands: [{ id, code, name }] }
+export function takeOffTarget(code, projects, currentId = null) {
+  if (code === "CENTER") return { id: null, cands: [] };
+  const core = (s) => (/([A-Z]\d{5})/.exec(U(s)) || [])[1] || "";
+  const cands = code ? (projects || []).filter((p) => core(p.code) === code).map((p) => ({ id: p.id, code: p.code, name: p.name || "" })) : [];
+  if (!cands.length) return { id: code ? "" : currentId || "", cands };
+  const pick = cands.find((p) => p.id === currentId) || cands.find((p) => !/^SIM-/i.test(p.code)) || cands[0];
+  return { id: pick.id, cands };
+}
