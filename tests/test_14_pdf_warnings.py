@@ -24,8 +24,8 @@ def msgs(out):
 def test_good_part_no_warning(js):
     """TC-PWARN-001 แบบครบ (เบอร์ตรงกรอบชื่อ · มีความยาว / INV) = ไม่เตือน · เบอร์ -01 กับกรอบชื่อ = ปกติ · M.D. สั้นกว่า LENGTH = ปกติ"""
     assert js("pdfDocWarnings", part("HZ02-021 A")) == []
-    assert js("pdfDocWarnings", part("AL04-1008-01", TB_PART="AL04-1008")) == []
-    assert js("pdfDocWarnings", part("BL01-002 A", **{"M.D.": "635", "LENGTH": "668.34"})) == []
+    assert js("pdfDocWarnings", part("AL04-1008-01", TB_PART="AL04-1008", **{"INV.CODE": "27AL04630F5"})) == []
+    assert js("pdfDocWarnings", part("BL01-002 A", **{"M.D.": "635", "LENGTH": "668.34", "INV.CODE": "23BL01327B+C"})) == []
 
 
 @P
@@ -74,3 +74,17 @@ def test_batch_rev_duplicates(js):
     c = {**b, "file": "SA1_B2.pdf", "title": {"REV.": "B", "LENGTH": "101"}}
     out2 = js("pdfBatchWarnings", [b, c])
     assert sorted(k for k, _ in out2["$map"]) == ["SA1_B.pdf", "SA1_B2.pdf"]
+
+
+@R
+@pytest.mark.parametrize("tid,code,inv,warn", [
+    ("TC-PDFW-040", "HZ01-030 B", "23HA01600A+B", True),    # ★ 2026-12-01 replay A10035 + planning บน Y: = แบบพิมพ์ผิด
+    ("TC-PDFW-041", "VE02-029 A", "23VE01327A", True),
+    ("TC-PDFW-042", "HZ01-030 A", "23HZ01600A+B", False),
+    ("TC-PDFW-043", "AP2-025 A", "DA122350", False),        # แผ่น (ไม่ใช่แม่พิมพ์) = ไม่ตรวจ
+    ("TC-PDFW-044", "CC01-001 A", "23CC01600C", False),
+])
+def test_inv_die_matches_part(js, tid, code, inv, warn):
+    d = {"kind": "part", "code": code, "title": {"PART NO.": code, "LENGTH": "1000", "INV.CODE": inv}}
+    msgs = [w["msg"] for w in js("pdfDocWarnings", d)]
+    assert any("แม่พิมพ์" in m for m in msgs) is warn, (tid, msgs)

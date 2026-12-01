@@ -1990,6 +1990,10 @@ export function pdfDocWarnings(d, projectId = null) {
     if (L == null && !dm) out.push({ lvl: "warn", msg: t.OLD_FORM ? "แบบฟอร์มเก่า (Enclos) ไม่มีความยาวในไฟล์ — ต้องกรอกความยาวเอง" : "ไม่มีความยาวในแบบ — ต้องกรอกเอง" });
     else if (L != null && suspectLen(L)) out.push({ lvl: "warn", msg: `ความยาว ${L} น่าสงสัย (เลขจำนวนเต็มน้อย ๆ อาจเป็นจำนวนฟุตที่อ่านผิด) — เทียบกับแบบ` });
     if (!inv || inv === "-") out.push({ lvl: "warn", msg: t.OLD_FORM ? "แบบฟอร์มเก่าไม่มี INV ในไฟล์ — ต้องใส่รหัสวัตถุดิบเอง" : "ไม่มีรหัสวัตถุดิบ (INV.CODE) — ต้องใส่เอง" });
+    // ★ 2026-12-01 replay A10035 เทียบไฟล์ planning บน Y: — INV ของพาร์ทอะลูมิเนียมรีดขึ้นต้นด้วยแม่พิมพ์เดียวกับเบอร์ (HZ01-030 → 23HZ01600A+B)
+    //   927 เบอร์ ไม่ตรงแค่ 7 (HZ01-030 B ใช้ 23HA01… · HZ04-078 A ใช้ 23HZ01… · VE02-029 A ใช้ 23VE01…) และ planning ยืนยันว่าเป็นแบบพิมพ์ผิด
+    const pdie = /^([A-Z]{2,3}\d{2})-/.exec(NC(d.code || "")), idie = /^\d{2}([A-Z]{2,3}\d{2})\d{3}/.exec(inv.toUpperCase());
+    if (pdie && idie && pdie[1] !== idie[1]) out.push({ lvl: "warn", msg: `INV ${inv} เป็นแม่พิมพ์ ${idie[1]} แต่เบอร์เป็น ${pdie[1]} — ตรวจรหัสวัตถุดิบในแบบ` });
     if (dm && inv && inv !== "-") { const s = sheetSizeOf(inv, projectId); const a = +dm[1], b = +dm[2]; if (s && !((a <= s.w && b <= s.l) || (b <= s.w && a <= s.l))) out.push({ lvl: "warn", msg: `แผ่นคลี่ ${a} × ${b} ใหญ่กว่าแผ่นวัตถุดิบ ${inv} (${s.w} × ${s.l}) — ตรวจ INV / แบบ` }); }
   }
   for (const w of d.warn_read || []) out.push({ lvl: "warn", msg: "อ่านแบบ: " + w });
