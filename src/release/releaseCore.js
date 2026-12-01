@@ -27,6 +27,24 @@ export function mergeGluedTwins(parts) {
   }
   return { pairs: out, parts };
 }
+// ★ 2026-12-02 เล่นซ้ำ Release จริง A10035: เบอร์มีดาว (Site Item / ส่งไซต์ "CA06-001 A*" · ซับ "SAVE01-083*") = ชิ้นเดียวกับเบอร์ไม่มีดาว แต่ถูกเก็บเป็นอีกเบอร์
+//   (สร้างจากบรรทัดใน BOM แผง — มีแค่ชื่อ / ยาว) → ไม่มี INV / แผ่นคลี่ / BOM ซับ ทั้งที่เบอร์ไม่มีดาวมีครบจากแบบ → ตรวจก่อนปล่อยหยุด (cutNoInv / subNoBom) ปล่อยแผงไม่ได้
+//   → เติมช่องที่ว่างของเบอร์มีดาวจากเบอร์ไม่มีดาว (ไม่ทับค่าที่มีอยู่ เช่นความยาวในบรรทัดของแผง) · ซับมีดาวที่ไม่มีลูก = ใช้ลูกของซับไม่มีดาว · แก้ในที่ · คืน bom เดิม
+export function fillStarFromBase(bom) {
+  if (!bom) return bom;
+  const base = (k) => String(k).replace(/\*$/, "").trim();
+  for (const [k, p] of Object.entries(bom.parts || {})) {
+    if (!isStar(k) || !p) continue; const bk = findKey(bom.parts, base(k)); const b = bk && bk !== k ? bom.parts[bk] : null; if (!b) continue;
+    for (const f of ["m", "binv", "bm", "bw", "bh", "h", "l", "md", "mat"]) if ((p[f] == null || p[f] === "") && b[f] != null && b[f] !== "") p[f] = b[f];
+    if (!p.f && b.f) { p.f = b.f; if (b.ff) p.ff = 1; }
+    if (b.k === "hw" && p.k !== "hw") p.k = "hw";
+  }
+  for (const [k, s] of Object.entries(bom.subs || {})) {
+    if (!isStar(k) || !s || (s.items && s.items.length)) continue; const bk = findKey(bom.subs, base(k)); const b = bk && bk !== k ? bom.subs[bk] : null; if (!b || !(b.items || []).length) continue;
+    s.items = clone(b.items); if (b.full && !s.full) s.full = clone(b.full); if (s.l == null && b.l != null) s.l = b.l; s.fromBase = bk;
+  }
+  return bom;
+}
 export const findKey = (obj, c) => { if (!obj || !c) return null; if (obj[c]) return c; const n = NC(c); const keys = Object.keys(obj); const k = keys.find((x) => NC(x) === n); if (k) return k; const alt = gluedAlt(n); return alt ? keys.find((x) => NC(x) === alt) || null : null; };
 // ★ 2026-11-03 รุ่น (revision) ของเบอร์: "HZ02-025 A" = เบอร์ HZ02-025 รุ่น A · ผู้ใช้: "ถ้ามีตัวชื่อเหมือนกันอยู่ ให้เลือกตัวที่ revise ล่าสุด"
 //   baseOf = เบอร์ไม่รวมตัวรุ่น/ดาว · revRank = A=1 … Z=26 (ไม่มี = 0) · findLatest = คีย์ของเบอร์เดียวกันที่รุ่นสูงสุด (รุ่นเท่ากัน = ตัวที่ตรงตัวสะกด)
@@ -777,6 +795,7 @@ export function buildBom({ lib, pdfs, ack, useLib }) {
       p.md = fnum(t["M.D."]); p.pdf = d.file; p.mat = t.MATERIAL || ""; p.rev = dwgRev(d) || p.rev;
     }
   }
+  fillStarFromBase({ subs: SUBS, parts: PARTS });   // ★ 2026-12-02 เบอร์มีดาว (Site Item) ได้ INV / แผ่นคลี่ / BOM ซับจากเบอร์ไม่มีดาว
   return { panels: PANELS, subs: SUBS, parts: PARTS };
 }
 

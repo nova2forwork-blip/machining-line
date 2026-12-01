@@ -14,7 +14,7 @@ import {
   deleteReleaseCascade, countReleaseStationRecords, applyMaterialWeights,
 } from "../supabase.js";
 import { getSession } from "../auth.js";
-import { dwgRev, libPdfName, mergeLibPdfs, NC, findKey, mergeGluedTwins, QR_CATS, ruleCat, addrNote, projectContext, applyModToPlan, baseOf, findLatest, needOf, roKey, glassQrRows, readPdfFiles, buildBom, healDimB } from "./releaseCore.js";
+import { dwgRev, libPdfName, mergeLibPdfs, NC, findKey, mergeGluedTwins, QR_CATS, ruleCat, addrNote, projectContext, applyModToPlan, baseOf, findLatest, needOf, roKey, glassQrRows, readPdfFiles, buildBom, healDimB, fillStarFromBase } from "./releaseCore.js";
 
 // ทำทีละ n งานพร้อมกัน (กันยิง RPC ถล่มทีเดียวหลายร้อยตัว)
 async function pool(items, n, fn, onTick) {
@@ -105,6 +105,7 @@ async function loadBomLibraryOne(projectId, onlyCodes = null, onTick, skipPanels
       // ★ 2026-12-01 FINISH จากหัวกระดาษแบบพาร์ท (สีสุดท้าย) — part_master ไม่มีช่องนี้ → เก็บในแถว LIB (fin) · ชนะช่อง FINISH ในตารางของแผง / ซับ
       for (const [c, f] of Object.entries(r.lib.fin || {})) { const pk = Object.keys(lib.parts).find((x) => NC(x) === NC(c)); if (pk && f) { lib.parts[pk].f = String(f); lib.parts[pk].ff = 1; } }
       for (const [c, dv] of Object.entries(r.lib.dev || {})) { const pk = Object.keys(lib.parts).find((x) => NC(x) === NC(c)); if (!pk || !Array.isArray(dv)) continue; const [w, h, inv] = dv; if (Number(w) > 0 && Number(h) > 0) { lib.parts[pk].bw = Number(w); lib.parts[pk].bh = Number(h); } if (inv && !lib.parts[pk].binv) lib.parts[pk].binv = inv; } } } catch (_) { /* ยังไม่รัน migration-release-plans.sql */ }
+  fillStarFromBase(lib);   // ★ 2026-12-02 เบอร์มีดาว (Site Item) ได้ INV / BOM ซับจากเบอร์ไม่มีดาว
   mergeGluedTwins(lib.parts);   // ★ 2026-11-30 เบอร์คู่เขียนติด / เว้นวรรค (AP2-416A · AP2-416 A) ได้ข้อมูลเดียวกัน
   return lib;
 }
@@ -733,7 +734,7 @@ export async function undoModify({ plan, prevPlan, mod, by = "" }, onProgress = 
       const code = k.slice(2); const n = (k[0] === "s" ? pn.subs : pn.parts).find((x) => NC(x.code) === code); const max = n && !n.cancelled ? Number(n.qty) || 0 : 0;
       if (q > max + 1e-9) over.push(`${code}: ปล่อยไปแล้ว ${q} · ถ้าย้อนใบจะต้องใช้ ${max}`);
     }
-    if (over.length) { const e = new Error(`ย้อน ${mod.ver} ไม่ได้ — ส่วนที่ ${mod.ver} เพิ่มถูกปล่อยไปแล้ว:\n${over.slice(0, 8).join("\n")}${over.length > 8 ? `\n… อีก ${over.length - 8} เบอร์` : ""}\nยกเลิกการปล่อยส่วนที่เกินที่หน้าล็อตก่อน (หรือบันทึก Modify ใหม่เพื่อลด) · ยังไม่มีอะไรถูกแก้`); e.code = "over"; throw e; }
+    if (over.length) { const e = new Error(`ย้อน ${mod.ver} ไม่ได้ — ปล่อยไปแล้วเกินยอดที่ใบจะต้องใช้หลังย้อน:\n${over.slice(0, 8).join("\n")}${over.length > 8 ? `\n… อีก ${over.length - 8} เบอร์` : ""}\nยกเลิกการปล่อยส่วนที่เกินที่หน้าล็อตก่อน (หรือบันทึก Modify ใหม่เพื่อลด) · ยังไม่มีอะไรถูกแก้`); e.code = "over"; throw e; }
   }
   for (const lot of lots) {
     onProgress(`ตรวจล็อต ${lot}…`);
