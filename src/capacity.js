@@ -43,8 +43,8 @@ export function capacityStats(rows, ops, { to } = {}) {
     if (!r || !r.b) continue;
     const dp = capDeptOf(opBy.get(r.k) || { name: r.label || "" });
     const e = depts.get(dp.key) || depts.set(dp.key, { ...dp, day: new Map() }).get(dp.key);
-    const day = String(r.b).slice(0, 10); const cur = e.day.get(day) || { qty: 0, kg: 0, sec: 0 };
-    cur.qty += Number(r.qty) || 0; cur.kg += Number(r.kg) || 0; cur.sec += Number(r.sec) || 0; e.day.set(day, cur);
+    const day = String(r.b).slice(0, 10); const cur = e.day.get(day) || { qty: 0, kg: 0, sec: 0, m2: 0 };
+    cur.qty += Number(r.qty) || 0; cur.kg += Number(r.kg) || 0; cur.sec += Number(r.sec) || 0; cur.m2 += Number(r.m2) || 0; e.day.set(day, cur);   // m2 = ตร.ม. แผง (capacity_area)
   }
   const end = to ? parse(to) : null; const from365 = end ? ymd(new Date(end.getTime() - 364 * 864e5)) : null;
   const out = [];
@@ -52,7 +52,7 @@ export function capacityStats(rows, ops, { to } = {}) {
     const res = { key: e.key, label: e.label, unit: e.unit, rank: e.rank };
     const days = [...e.day.keys()].filter((d) => e.day.get(d).qty > 0 || e.day.get(d).kg > 0).sort();
     res.days = days.length; res.first = days[0] || ""; res.last = days[days.length - 1] || "";
-    for (const f of ["qty", "kg", "sec"]) {
+    for (const f of ["qty", "kg", "sec", "m2"]) {
       const dM = new Map(), wM = new Map(), mM = new Map(); let y = 0;
       for (const [d, v] of e.day) {
         const x = v[f]; if (!x) continue;

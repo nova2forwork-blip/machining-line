@@ -127,14 +127,37 @@ export function staleReleasedRows(need, lots) {
   }
   return out;
 }
+// ★ 2026-12-01 ผู้ใช้: "เอามาจาก แบบ" — ขนาดแผง (กว้าง × สูง) จากแบบแผง → คิดตารางเมตรงานประกอบ / แพ็ก (หน้า กำลังการผลิต)
+//   แบบ US (A10035): "UNIT DIM. WIDTH = 3'-0 5/8"" · "UNIT DIM. HEIGHT= 10'-3"" (มีคำบอกกว้าง / สูง)
+//   แบบ A10036: "UNIT DIM= [1676.4]" (มม. ในวงเล็บ · ไม่บอกกว้าง / สูง) → ข้อความแนวนอน = กว้าง · แนวตั้ง = สูง
+//   ค่าเดียวกันหลายจุด / หลายค่า = เอาค่ามากสุด (ขนาดรวมของแผง) · แบบที่ไม่มีป้าย UNIT DIM (AU / VMU) = ไม่มีขนาด
+export function unitDimMm(v) {
+  const t = String(v ?? "").trim(); if (!t) return null;
+  const br = /\[\s*(\d+(?:\.\d+)?)\s*\]/.exec(t); if (br) return Number(br[1]);
+  const ft = inchToMm(t.replace(/\s*\[.*$/, "").trim()); if (ft != null) return ft;
+  const n = /^(\d{3,5}(?:\.\d+)?)\s*(mm\.?)?$/i.exec(t); return n ? Number(n[1]) : null;
+}
+// items = [{ str, angle }] (ข้อความในแบบ + มุมของข้อความ) → { w, h } (มม.) | null
+export function unitDimsOf(items) {
+  const w = [], h = [];
+  for (const it of items || []) {
+    const m = /UNIT\s*DIM\.?\s*(WIDTH|HEIGHT)?\s*=\s*(.+)$/i.exec(String(it.str || "")); if (!m) continue;
+    const v = unitDimMm(m[2]); if (!(v > 0)) continue;
+    const a = Math.abs(Number(it.angle) || 0) % 180; const vertical = a > 45 && a < 135;
+    ((m[1] ? /^H/i.test(m[1]) : vertical) ? h : w).push(v);
+  }
+  return w.length || h.length ? { w: w.length ? Math.max(...w) : null, h: h.length ? Math.max(...h) : null } : null;
+}
 export async function readShopPdf(pdfjsLib, data, fileName) {
   const doc = await pdfjsLib.getDocument({ data, isEvalSupported: false }).promise;
   const page = await doc.getPage(1);
   const vp = page.getViewport({ scale: 1 });
   const tc = await page.getTextContent();
   const words = [];
+  const rawItems = [];   // ★ 2026-12-01 ข้อความทั้งก้อน + มุม (ขนาดแผง UNIT DIM)
   for (const it of tc.items) {
     const s = it.str; if (!s || !s.trim()) continue;
+    if (/UNIT\s*DIM/i.test(s)) rawItems.push({ str: s, angle: Math.round((Math.atan2(it.transform[1], it.transform[0]) * 180) / Math.PI) });
     const tx = pdfjsLib.Util.transform(vp.transform, it.transform);
     const size = Math.hypot(tx[2], tx[3]);
     const x = tx[4], base = tx[5], top = base - size * 0.78;
@@ -148,6 +171,7 @@ export async function readShopPdf(pdfjsLib, data, fileName) {
   try { doc.destroy(); } catch { /* ignore */ }
   const num = (v) => { const n = parseFloat(String(v).replace(/,/g, "")); return isNaN(n) ? null : n; };
   const out = { file: fileName, title: {}, bom: [], warn_read: [] };
+  { const ud = unitDimsOf(rawItems); if (ud) { if (ud.w) out.title.UNIT_W = ud.w; if (ud.h) out.title.UNIT_H = ud.h; } }
   // ★ 2026-11-05 หัวกระดาษอีกแบบ (งาน US): "INV. CODE" มีเว้นวรรค → รวมเป็นคำเดียว · "PART NO." / "M.D." แยกคำก็รวมเหมือนกัน
   for (let i = 0; i < words.length; i++) {
     const w = words[i]; if (!/^INV\.?$/i.test(w.text)) continue;
@@ -733,7 +757,8 @@ export function buildBom({ lib, pdfs, ack, useLib }) {
         const ex = items.find((i) => NC(i[1]) === c); if (ex) ex[2] += q; else items.push([k, key, q]);
       }
       if (lh) for (const it of lh.items) { const c = NC(it[1]); if ((it[4] || "") === "ยกเลิก") continue; if (!d.bom.some((b) => NC(b.code) === c) && kept(d, "gone:" + c) && !items.some((i) => NC(i[1]) === c)) items.push([it[0], it[1], it[2]]); }
-      if (d.kind === "panel") { const pk = findKey(PANELS, d.code) || d.code; PANELS[pk] = { d: (PANELS[pk] || {}).d || "", items, pdf: d.file }; }
+      if (d.kind === "panel") { const pk = findKey(PANELS, d.code) || d.code; const o = PANELS[pk] || {}; const tw = fnum(d.title && d.title.UNIT_W), th = fnum(d.title && d.title.UNIT_H);
+        PANELS[pk] = { d: o.d || "", items, pdf: d.file, ...(tw || o.w ? { w: tw || o.w } : {}), ...(th || o.h ? { h: th || o.h } : {}) }; }   // ★ 2026-12-01 ขนาดแผง (ตร.ม.)
       else { const sk = findKey(SUBS, d.code) || d.code; const old = SUBS[sk] || {}; const Ln = fnum(d.title.LENGTH); SUBS[sk] = { d: old.d || d.title.DESC || "", l: kept(d, "subL") ? old.l : (Ln ?? old.l), f: old.f || "", lvl: old.lvl || 1, items, pdf: d.file }; }
     } else if (d.kind === "part") {
       if (newerRevOf(PARTS, d.code)) continue;   // ★ 2026-11-03 มีรุ่นใหม่กว่าของเบอร์นี้อยู่แล้ว → ไม่เอาแบบรุ่นเก่าทับ

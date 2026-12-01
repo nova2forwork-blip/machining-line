@@ -4,7 +4,7 @@
 //   จากการสแกน QR จริง (report_summary_t รายวัน แยกขั้นตอน) · คำนวณที่ capacity.js
 // ══════════════════════════════════════════════════════════════════════════
 import { useEffect, useMemo, useState } from "react";
-import { reportSummary, capacityBacklog, getAppSetting, setAppSetting } from "./supabase.js";
+import { reportSummary, capacityBacklog, capacityArea, getAppSetting, setAppSetting } from "./supabase.js";
 import { getSession, canManage } from "./auth.js";
 import { useLang } from "./i18n-dom.js";
 import { capacityStats, backlogRows, weekList, weeklyPlanRows, capDeptOf } from "./capacity.js";
@@ -25,6 +25,7 @@ export default function CapacityView({ filters, operations }) {
   const [months, setMonths] = useState(() => { try { return Number(localStorage.getItem("mls.cap.months")) || 12; } catch { return 12; } });
   const [metric, setMetric] = useState("qty");
   const [res, setRes] = useState(null);
+  const [area, setArea] = useState(null);   // ★ 2026-12-01 ตร.ม. แผง (ขนาดจากแบบ)
   const fkey = JSON.stringify(filters || {});
   const [rg, setRg] = useState(() => rangeOf(months));
   useEffect(() => {
@@ -32,10 +33,14 @@ export default function CapacityView({ filters, operations }) {
     try { localStorage.setItem("mls.cap.months", String(months)); } catch { /* ignore */ }
     const r = rangeOf(months); setRg(r);
     reportSummary({ from: r.from, to: r.to, bucket: "day", group: "operation", filters: { ...(filters || {}), dept: null } }).then((x) => { if (alive) setRes(x); });
+    setArea(null); capacityArea({ from: r.from, to: r.to, filters: { ...(filters || {}), dept: null } }).then((x) => { if (alive) setArea(x); });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [months, fkey]);
-  const stats = useMemo(() => (res && res.ok ? capacityStats(res.rows, operations || [], { to: rg.toYmd }) : []), [res, operations, rg.toYmd]);
+  const areaRows = useMemo(() => (area && area.ok ? area.rows.map((r) => ({ b: r.b, k: r.k, qty: 0, kg: 0, sec: 0, m2: Number(r.m2) || 0 })) : []), [area]);
+  const stats = useMemo(() => (res && res.ok ? capacityStats([...res.rows, ...areaRows], operations || [], { to: rg.toYmd }) : []), [res, areaRows, operations, rg.toYmd]);
+  // แผงที่สแกนแล้วรู้ขนาด (จากแบบ) กี่ % — ต่ำ = ตร.ม. ต่ำกว่าจริง
+  const areaCover = useMemo(() => { if (!area || !area.ok) return null; let n = 0, ns = 0; for (const r of area.rows) { n += Number(r.n) || 0; ns += Number(r.n_sized) || 0; } return n ? { n, ns, pct: Math.round((ns / n) * 1000) / 10 } : null; }, [area]);
   // ★ 2026-12-01 ข้อ 2: งานค้าง (ปล่อยแล้ว − ทำแล้ว) ÷ กำลังการผลิตเฉลี่ย = เสร็จในอีกกี่วัน
   const [bl, setBl] = useState(null);
   useEffect(() => { let alive = true; setBl(null); capacityBacklog({ ...(filters || {}), dept: null }).then((x) => { if (alive) setBl(x); }); return () => { alive = false; }; }, [fkey]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -70,7 +75,7 @@ export default function CapacityView({ filters, operations }) {
 
   const nf = (v, d = 0) => (v == null || v === "" ? "—" : Number(v).toLocaleString(lang === "en" ? "en-US" : "th-TH", { maximumFractionDigits: d }));
   const conv = (v) => (metric === "sec" ? v / 3600 : v);
-  const unitOf = (s) => (metric === "kg" ? L("กก.", "kg") : metric === "sec" ? L("ชม.", "h") : L(s.unit, s.unit === "แผง" ? "panels" : s.unit === "ชุด" ? "sets" : "pcs"));
+  const unitOf = (s) => (metric === "kg" ? L("กก.", "kg") : metric === "m2" ? L("ตร.ม.", "m²") : metric === "sec" ? L("ชม.", "h") : L(s.unit, s.unit === "แผง" ? "panels" : s.unit === "ชุด" ? "sets" : "pcs"));
   const MON = lang === "en" ? ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] : ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
   const yy = (y) => String(lang === "en" ? y : y + 543).slice(2);
   const fmtD = (d) => { if (!d) return ""; const [y, m, dd] = d.split("-").map(Number); return dd ? `${dd}/${m}/${yy(y)}` : `${MON[m - 1]} ${yy(y)}`; };
@@ -103,7 +108,7 @@ export default function CapacityView({ filters, operations }) {
           <span className="small muted">{L("ข้อมูลย้อนหลัง", "Data range")}</span>
           {RANGES.map((r) => <span key={r.v} className={`chip ${months === r.v ? "active" : ""}`} onClick={() => setMonths(r.v)}>{L(r.th, r.en)}</span>)}
           <span className="small muted" style={{ marginLeft: 8 }}>{L("หน่วย", "Unit")}</span>
-          {[["qty", L("ชิ้น / แผง", "pcs / panels")], ["kg", L("กก.", "kg")], ["sec", L("ชั่วโมงทำงาน", "Work hours")]].map(([k, l]) => <span key={k} className={`chip ${metric === k ? "active" : ""}`} onClick={() => setMetric(k)}>{l}</span>)}
+          {[["qty", L("ชิ้น / แผง", "pcs / panels")], ["kg", L("กก.", "kg")], ["m2", L("ตร.ม. (แผง)", "m² (panels)")], ["sec", L("ชั่วโมงทำงาน", "Work hours")]].map(([k, l]) => <span key={k} className={`chip ${metric === k ? "active" : ""}`} onClick={() => setMetric(k)}>{l}</span>)}
           <button type="button" className="btn btn-ghost btn-sm" onClick={doExport} disabled={!stats.length && !backlog.length} data-testid="capacity-export">Excel</button>
         </div>
       </div>
@@ -120,7 +125,7 @@ export default function CapacityView({ filters, operations }) {
                 <th style={{ textAlign: "right" }}>{L("ต่อเดือน", "Per month")}</th><th style={{ textAlign: "right" }}>{L("ต่อปี", "Per year")}</th>
               </tr>
             </thead>
-            <tbody>{stats.map((s) => { const m = s[metric]; return (
+            <tbody>{stats.filter((s) => metric !== "m2" || s.m2.day.n).map((s) => { const m = s[metric]; return (   // ตร.ม. = เฉพาะแผนกที่มีตารางเมตร (ประกอบแผง / แพ็ก)
               <tr key={s.key} data-testid={`cap-${s.key}`}>
                 <td><b>{L(s.label, s.label === "ประกอบแผง" ? "Panel assembly" : s.label === "แพ็ก" ? "Packing" : s.label)}</b><div className="small muted">{unitOf(s)} · {fmtD(s.first)} – {fmtD(s.last)}</div></td>
                 <td style={{ textAlign: "right" }}>{nf(s.days)}</td>
@@ -130,7 +135,9 @@ export default function CapacityView({ filters, operations }) {
                 <td style={{ textAlign: "right" }}>{m.month.n ? <><b>{nf(conv(m.year.full ? m.year.sum : m.year.est), dp)}</b><div className="small muted">{m.year.full ? L("รวม 12 เดือนล่าสุด", "last 12 months") : L(`คาดการณ์ (มีข้อมูล ${m.year.months} เดือน · ทำได้จริง ${nf(conv(m.year.sum), dp)})`, `estimate (${m.year.months} month(s) of data · actual ${nf(conv(m.year.sum), dp)})`)}</div></> : <span className="muted">—</span>}</td>
               </tr>); })}</tbody>
           </table>
-          <div className="small muted" style={{ marginTop: 8 }}>{L("ประกอบแผง: ตารางเมตรยังไม่มี (ต้องมีขนาดแผงแต่ละแบบก่อน) · งานที่ไม่ได้สแกนจะไม่ถูกนับ", "Panel assembly: m² not yet available (needs each panel's size) · unscanned work is not counted")}</div>
+          <div className="small muted" style={{ marginTop: 8 }}>{metric === "m2"
+            ? (area && !area.ok ? (area.reason === "missing" ? L("ตร.ม.: ยังไม่ได้รัน migration-capacity-backlog-2026-12-01.sql", "m²: migration not run yet") : L("ตร.ม.: โหลดไม่ได้", "m²: could not load")) : areaCover ? L(`ตร.ม. = กว้าง × สูง ของแผงจากแบบแผง (UNIT DIM) · แผงที่สแกนแล้วรู้ขนาด ${nf(areaCover.ns)} / ${nf(areaCover.n)} ชิ้น (${nf(areaCover.pct, 1)}%) — แผงที่แบบไม่มีขนาดไม่นับ`, `m² = panel width × height from the panel drawing (UNIT DIM) · scanned panels with a size: ${nf(areaCover.ns)} / ${nf(areaCover.n)} (${nf(areaCover.pct, 1)}%)`) : L("ตร.ม. = กว้าง × สูง ของแผงจากแบบแผง · ยังไม่มีแผงที่สแกนในช่วงนี้", "m² = panel width × height from the panel drawing · no scanned panels in this range"))
+            : L("งานที่ไม่ได้สแกนจะไม่ถูกนับ", "Unscanned work is not counted")}</div>
         </div>
       )}
       <div style={{ marginTop: 22 }} data-testid="weekly-plan">

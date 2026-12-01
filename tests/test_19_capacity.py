@@ -129,3 +129,41 @@ def test_weekly_plan_none(js):
     """TC-CAP-022 ไม่มีเป้าเลย = plan null · % ว่าง (ยังเห็นยอดที่ทำได้)"""
     out = js("weeklyPlanRows", [row("2026-11-24", "o-cut", 10)], OPS, "op:ตัด", {}, ["2026-11-23"], {}, m="cap")
     assert (out[0]["plan"], out[0]["actual"], out[0]["pct"], out[0]["diff"]) == (None, 10, None, None)
+
+
+
+@R
+def test_panel_m2_rows(js):
+    """TC-CAP-030 ตร.ม. แผง (ขนาดจากแบบ · capacity_area) รวมเข้าแผนกเดียวกัน · ไม่นับเป็นวันทำงานเพิ่ม"""
+    rows = [row("2026-11-02", "o-panel", 10), row("2026-11-03", "o-panel", 20),
+            {"b": "2026-11-02", "k": "o-panel", "qty": 0, "kg": 0, "sec": 0, "m2": 29.1}, {"b": "2026-11-03", "k": "o-panel", "qty": 0, "kg": 0, "sec": 0, "m2": 58.2}]
+    p = js("capacityStats", rows, OPS, {"to": "2026-11-30"}, m="cap")[0]
+    assert p["days"] == 2 and p["qty"]["day"]["avg"] == 15 and p["m2"]["day"] == {"avg": 43.7, "max": 58.2, "maxAt": "2026-11-03", "n": 2}
+
+
+@P
+@pytest.mark.parametrize("v,mm", [("3'-0 5/8\"", 930.3), ("10'-3\"", 3124.2), ("[1676.4]", 1676.4), ("2'-6 7/16\" [773.45]", 773.45), ("1676", 1676), ("abc", None)])
+def test_unit_dim_mm(js, v, mm):
+    """TC-CAP-031 ขนาดแผงในแบบ: ฟุต-นิ้ว · มม. ใน [ ] (ใช้ก่อน) · ตัวเลขมม."""
+    assert js("unitDimMm", v) == mm
+
+
+@R
+def test_unit_dims_of(js):
+    """TC-CAP-032 แบบ US มีคำ WIDTH / HEIGHT · แบบ A10036 "UNIT DIM= [ ]" ใช้แนวข้อความ (ตั้ง = สูง) · หลายค่า = มากสุด"""
+    us = [{"str": "UNIT DIM. WIDTH = 3'-0 5/8\"", "angle": 0}, {"str": "UNIT DIM. HEIGHT= 10'-3\"", "angle": 90}]
+    assert js("unitDimsOf", us) == {"w": 930.3, "h": 3124.2}
+    a36 = [{"str": "UNIT DIM= [1676.4]", "angle": 0}, {"str": "UNIT DIM= [870.28]", "angle": 90}, {"str": "UNIT DIM= [6115.05]", "angle": -90}]
+    assert js("unitDimsOf", a36) == {"w": 1676.4, "h": 6115.05}
+    assert js("unitDimsOf", [{"str": "GLASS WIDTH = 1639", "angle": 0}]) is None
+
+
+@P
+def test_build_bom_panel_size(js):
+    """TC-CAP-033 ขนาดแผงจากแบบ → bom.panels[แบบ].w / h (แบบใหม่ไม่มีขนาด = คงค่าเดิมในคลัง)"""
+    d = {"kind": "panel", "code": "UA0901", "file": "UA0901.pdf", "title": {"UNIT_W": 930.3, "UNIT_H": 3124.2}, "bom": [{"code": "VE02-001 A", "qty": 1, "len": 3000}]}
+    b = js("buildBom", {"lib": None, "pdfs": [d], "ack": {}, "useLib": True})
+    assert (b["panels"]["UA0901"]["w"], b["panels"]["UA0901"]["h"]) == (930.3, 3124.2)
+    lib = {"panels": {"UA0901": {"d": "", "items": [], "w": 900, "h": 3000}}, "subs": {}, "parts": {}}
+    b2 = js("buildBom", {"lib": lib, "pdfs": [{**d, "title": {}}], "ack": {}, "useLib": True})
+    assert (b2["panels"]["UA0901"]["w"], b2["panels"]["UA0901"]["h"]) == (900, 3000)

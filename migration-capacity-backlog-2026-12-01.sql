@@ -1,4 +1,4 @@
--- ★ 2026-12-01 กำลังการผลิต: (1) งานค้างต่อแผนก (ผู้ใช้: "ทำข้อ 2") · (2) office บันทึกเป้ารายสัปดาห์ได้ (ท้ายไฟล์)
+-- ★ 2026-12-01 กำลังการผลิต: (1) งานค้างต่อแผนก · (2) office บันทึกเป้ารายสัปดาห์ได้ · (3) ตารางเมตรงานประกอบ / แพ็ก (capacity_area)
 -- (1) งานค้างต่อแผนก เทียบกับกำลังการผลิต (หน้า รายงานข้อมูลสแกน › กำลังการผลิต)
 --   งานค้าง = ของที่ปล่อยแล้ว (releases ที่ยังไม่ถูกยกเลิก) − ที่สแกนทำแล้วในขั้นของแผนกนั้น (ไม่เกินยอดปล่อยของแต่ละแถว)
 --   แผนก (ตรงกับหน้า กำลังการผลิต):
@@ -111,3 +111,65 @@ begin
   return jsonb_build_object('ok', true);
 end;
 $function$;
+
+-- (3) ★ 2026-12-01 ผู้ใช้: "เอามาจาก แบบ" — ตารางเมตรงานประกอบแผง / แพ็ก ต่อวัน
+--   ขนาดแผง (มม.) อ่านจากแบบแผง ("UNIT DIM. WIDTH / HEIGHT") เก็บใน release_plans.plan → bom → panels → <แบบ> → w / h
+--   แผงที่สแกน (ขั้นชนิด panel / packing) → ตร.ม. = w × h ÷ 1,000,000 ของแบบนั้น (ในโปรเจคเดียวกัน · หลายใบมีแบบเดียวกัน = ใช้ค่ามากสุด)
+--   คืนรายวัน ต่อขั้นตอน: m2 · n (ชิ้นที่สแกน) · n_sized (ชิ้นที่รู้ขนาด) — แผงที่ยังไม่มีขนาดในแบบ ไม่นับตารางเมตร
+create or replace function public.capacity_area(p_token text, p_from timestamptz, p_to timestamptz, p_filters jsonb default '{}'::jsonb)
+ returns jsonb
+ language plpgsql
+ stable security definer
+ set search_path to 'public'
+ set statement_timeout to '20s'
+as $function$
+declare
+  v_emp public.employees;
+  v_f jsonb := coalesce(p_filters, '{}'::jsonb);
+  v_proj uuid;
+  v_rel  text := nullif(upper(btrim(coalesce(v_f->>'release_order', ''))), '');
+  v_rows jsonb;
+begin
+  v_emp := public._mls_session_employee(p_token);
+  if v_emp.id is null then return jsonb_build_object('ok', false, 'reason', 'unauthorized'); end if;
+  if p_from is null or p_to is null or p_to <= p_from or p_to - p_from > interval '400 days' then return jsonb_build_object('ok', false, 'reason', 'bad_range'); end if;
+  begin v_proj := nullif(v_f->>'project_id', '')::uuid; exception when others then return jsonb_build_object('ok', false, 'reason', 'bad_input'); end;
+
+  with area as (
+    select rp.project_id, upper(btrim(e.key)) as code,
+           max(nullif(e.value->>'w', '')::numeric * nullif(e.value->>'h', '')::numeric) / 1e6 as m2
+      from public.release_plans rp, jsonb_each(coalesce(rp.plan->'bom'->'panels', '{}'::jsonb)) e
+     where rp.status <> 'cancelled' and jsonb_typeof(e.value) = 'object'
+       and coalesce(e.value->>'w', '') <> '' and coalesce(e.value->>'h', '') <> ''
+     group by 1, 2
+  ),
+  src as (
+    select mr.recorded_at as at, mr.operation_id, coalesce(mr.quantity, 0) as q, pm.project_id, pm.part_no, rel.release_order
+      from public.machine_records mr
+      left join public.part_units pu on pu.id = mr.part_unit_id
+      left join public.releases rel on rel.id = coalesce(mr.release_id, pu.release_id)
+      left join public.part_master pm on pm.id = coalesce(mr.part_master_id, pu.part_master_id)
+     where mr.recorded_at >= p_from and mr.recorded_at <= p_to and coalesce(mr.quantity, 0) > 0
+    union all
+    select sl.scanned_at, sl.operation_id, 1, pm.project_id, pm.part_no, rel.release_order
+      from public.scan_logs sl
+      left join public.part_units pu on pu.id = sl.part_unit_id
+      left join public.releases rel on rel.id = pu.release_id
+      left join public.part_master pm on pm.id = pu.part_master_id
+     where sl.scanned_at >= p_from and sl.scanned_at <= p_to
+  ),
+  f as (
+    select (s.at at time zone 'Asia/Bangkok')::date as d, s.operation_id, s.q, a.m2
+      from src s
+      join public.operations o on o.id = s.operation_id and o.op_type in ('panel', 'packing', 'pack_panel')
+      left join area a on a.project_id = s.project_id and a.code = upper(btrim(s.part_no))
+     where (v_proj is null or s.project_id = v_proj)
+       and (v_rel is null or upper(s.release_order) = v_rel or upper(s.release_order) like v_rel || '.%')
+  )
+  select coalesce(jsonb_agg(jsonb_build_object('b', d, 'k', operation_id, 'm2', round(m2, 3), 'n', n, 'n_sized', ns) order by d), '[]'::jsonb)
+    into v_rows
+    from (select d, operation_id, sum(q * coalesce(m2, 0)) as m2, sum(q)::bigint as n, sum(case when m2 is not null then q else 0 end)::bigint as ns from f group by 1, 2) x;
+  return jsonb_build_object('ok', true, 'rows', v_rows);
+end; $function$;
+
+grant execute on function public.capacity_area(text, timestamptz, timestamptz, jsonb) to anon, authenticated;

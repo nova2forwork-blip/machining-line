@@ -1270,6 +1270,13 @@ export async function setAppSetting(key, value) {
   if (data && data.ok === false) { const e = new Error(data.reason || "failed"); e.code = data.reason; throw e; }
   return true;
 }
+// ★ 2026-12-01 ตร.ม. งานประกอบแผง / แพ็ก ต่อวัน (ขนาดแผงจากแบบ) · ดู migration-capacity-backlog-2026-12-01.sql
+export async function capacityArea({ from, to, filters = {} }) {
+  const clean = {}; Object.entries(filters || {}).forEach(([k, v]) => { if (v != null && v !== "") clean[k] = v; });
+  const { data, error } = await supabase.rpc("capacity_area", { p_token: authToken(), p_from: from, p_to: to, p_filters: clean });
+  if (error) { if (isMissingFnErr(error)) return { ok: false, reason: "missing" }; flagAuth(error); return { ok: false, reason: error.message }; }
+  return data || { ok: false, reason: "error" };
+}
 // ★ 2026-12-01 งานค้างต่อแผนก (ปล่อยแล้ว − สแกนทำแล้ว) · ดู migration-capacity-backlog-2026-12-01.sql
 export async function capacityBacklog(filters = {}) {
   const clean = {}; Object.entries(filters || {}).forEach(([k, v]) => { if (v != null && v !== "") clean[k] = v; });
