@@ -256,3 +256,48 @@ def test_modify_sheet_sets_header(js):
     ]
     o = js("fromGrid", grid, "A10038-M-070.xls", m="order")
     assert [(x["code"], x["qty"], x.get("rev")) for x in o["items"]] == [("UA01-001", 17, "A")]
+
+
+# ───────── เล่นซ้ำ Release / Modify จริงทุกโปรเจค 2026-12-02 (ผู้ใช้: "ลงข้อมูล release ครบ modify ครบ ปล่อยงานครบไหม ลองทดสอบทั้งหมด") ─────────
+def _sheet(ro, rows, head=("Item", "Part No.", None, "Description", None, "Qty", "UNIT")):
+    return [["US GILEAD NRC 331 - (A10036)"], ["Release for Production / Order"],
+            ["Attention :", None, "SATANEE", None, "  ( For Action )                 RELEASE :", None, ro],
+            ["Location / Zone :", None, "CARE PACKET"], list(head)] + rows + [["NOTE :", None, "CARE PACKET"], ["Issued By  :  ", None, "ARTIT"]]
+
+
+@R
+def test_part_no_header_spans_two_columns(js):
+    """TC-RO-110 A10036 P-095 / A10037 M-013: หัว "Part No." อยู่คอลัมน์ B แต่เบอร์อยู่ C (.xls ไม่เก็บการรวมเซลล์) — เดิมได้ 0 รายการ "ไม่มี Part No." ทุกแถว"""
+    g = _sheet("A10036-P-095", [[1, None, "AN01-1003-01", "ANCHOR FIST", None, 5, "PCS"], [2, None, "AN01-1004-01", "ANCHOR FIST", None, 5, "PCS"]])
+    o = js("fromGrid", g, "P-095.xls", m="order")
+    assert [(x["code"], x["qty"], x["d"]) for x in o["items"]] == [("AN01-1003-01", 5, "ANCHOR FIST"), ("AN01-1004-01", 5, "ANCHOR FIST")]
+    assert not any("ไม่มี Part No." in w for w in o["warn"])
+
+
+@R
+def test_part_no_normal_column_unchanged(js):
+    """TC-RO-111 ใบปกติ (เบอร์อยู่ใต้หัวพอดี) อ่านเหมือนเดิม · ช่องถัดไปที่มีหัวของตัวเองไม่ถูกยืมมา"""
+    g = _sheet("A10035- P-069", [[1, "UA1201", None, "UNIT ASSEMBLY", None, 9, "SET"], [2, None, None, "NO CODE", None, 1, ""]], head=("Item", "Part No.", None, "Description", None, "Qty", "Remarks"))
+    o = js("fromGrid", g, "A10035-P-069.xls", m="order")
+    assert [(x["code"], x["qty"]) for x in o["items"]] == [("UA1201", 9)]
+    assert any("แถว Item 2: ไม่มี Part No." in w for w in o["warn"])
+
+
+@R
+def test_merge_multi_sheet_release(js):
+    """TC-RO-112 51 / 1,347 ไฟล์มีหลายชีต (SH-1 / SH-2 …) — เดิมอ่านแค่ชีตแรก (A10035 P-142 8 ชีต 154 รายการ อ่านได้ 20) → รวมทุกชีต
+       หัวใบ = ชีตที่เลขใบตรงชื่อไฟล์ (P-101: ชีต 1-3 หัวกระดาษเขียน P-096 ที่ก็อปฟอร์มมา) · แถวซ้ำทุกช่อง (ชีตก็อป) นับครั้งเดียว"""
+    s1 = js("fromGrid", _sheet("A10035- P-096", [[1, "UA1201", None, "UNIT", None, 9, "SET"], [2, "UA1202", None, "UNIT", None, 26, "SET"]]), "A10035-P-101.XLS", m="order")
+    s2 = js("fromGrid", _sheet("A10035- P-101", [[89, "UA1421", None, "UNIT", None, 3, "SET"], [2, "UA1202", None, "UNIT", None, 26, "SET"]]), "A10035-P-101.XLS", m="order")
+    o = js("mergeOrderSheets", [{**s1, "sheet": "form-01"}, {**s2, "sheet": "form-04"}], "A10035-P-101.XLS", m="order")
+    assert o["ro"] == "P-101" and o["sheets"] == 2
+    assert [(x["code"], x["qty"]) for x in o["items"]] == [("UA1201", 9), ("UA1202", 26), ("UA1421", 3)]
+    assert any("form-01" in w and "P-096" in w for w in o["warn"])
+
+
+@B
+def test_merge_single_sheet_passthrough(js):
+    """TC-RO-113 ชีตเดียว = เหมือนเดิม (ไม่มีช่อง sheets / sheet ติดมา)"""
+    s1 = js("fromGrid", _sheet("A10035- P-069", [[1, "UA1201", None, "UNIT", None, 9, "SET"]]), "A10035-P-069.xls", m="order")
+    o = js("mergeOrderSheets", [{**s1, "sheet": "form-01"}], "A10035-P-069.xls", m="order")
+    assert "sheet" not in o and "sheets" not in o and o["items"] == s1["items"]

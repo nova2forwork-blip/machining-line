@@ -8,6 +8,7 @@
 import { NC, baseOf, normalizeRO, loadPdfJs } from "./releaseCore.js";
 
 const S = (v) => String(v ?? "").replace(/\s+/g, " ").trim();
+const roNum = (ro) => { const m = /P\s*-?\s*0*(\d+(?:\.\d+)?)/i.exec(String(ro || "")); return m ? Number(m[1]) : null; };
 const num = (v) => { const m = /-?\d+(?:[.,]\d+)?/.exec(String(v ?? "").replace(/,/g, "")); return m ? parseFloat(m[0]) : null; };
 // "1 set" / "4" / "2 pcs" → { qty, unit }
 const qtyOf = (v) => { const t = S(v); const q = num(t); const u = t.replace(/[-\d.,\s]+/, "").trim().toLowerCase(); return { qty: q, unit: u || "" }; };
@@ -61,16 +62,19 @@ export function fromGrid(grid, fileName) {   // export ไว้ให้เท�
   const hdr = rows[hi].map((c) => S(c).toLowerCase());
   const col = (re) => hdr.findIndex((x) => re.test(x));
   const cItem = col(/^item$/), cCode = col(/^part\s*no\.?$/), cDesc = col(/^description$/), cQty = col(QTY_HDR), cRem = col(/^remarks?$/);
+  // ★ 2026-12-02 A10036 P-095 / A10037 M-013: หัว "Part No." อยู่คอลัมน์ B แต่เบอร์อยู่ C (หัวกว้าง 2 ช่อง · ไฟล์ .xls ไม่เก็บการรวมเซลล์) → อ่านว่าง "ไม่มี Part No." ทั้งใบ
+  //   → ค่าของคอลัมน์ = ช่องแรกที่มีค่า ตั้งแต่ใต้หัวจนถึงก่อนหัวคอลัมน์ถัดไป
+  const at = (r, c) => { if (c < 0) return ""; if (S(r[c])) return r[c]; for (let j = c + 1; j < hdr.length && !hdr[j]; j++) if (S(r[j])) return r[j]; return r[c]; };
   for (let i = hi + 1; i < rows.length; i++) {
     const r = rows[i]; const cells = r.map(S);
     if (!cells.some(Boolean)) continue;
     if (cells.some((c) => /^(NOTE|Issued By|Approved By|Date)\s*:?$/i.test(c))) break;
-    const code = S(r[cCode]); const item = num(r[cItem]);
+    const code = S(at(r, cCode)); const item = num(at(r, cItem));
     if (!code) { if (item == null) continue; out.warn.push(`แถว Item ${item}: ไม่มี Part No.`); continue; }
-    const q = qtyOf(r[cQty]);
-    const remark = cRem >= 0 ? S(r[cRem]) : ""; const rv = /REV\.?\s*([A-Z0-9]+)/i.exec(remark);
-    out.items.push({ item, code: code.toUpperCase(), d: cDesc >= 0 ? S(r[cDesc]) : "", qty: q.qty, unit: q.unit, remark, ...(rv ? { rev: rv[1].toUpperCase() } : {}) });
-    if (q.qty == null && out.kind !== "modify" && !isTakeOff({ code, d: cDesc >= 0 ? S(r[cDesc]) : "" }) && !/MARKING/i.test(cDesc >= 0 ? S(r[cDesc]) : "")) out.warn.push(`${code}: ไม่มีจำนวน`);   // แบบ MARKING ไม่มีจำนวนในใบ (แผงอยู่ในแบบ) = ปกติ   // ใบวัตถุดิบไม่มีจำนวน = ปกติ
+    const q = qtyOf(at(r, cQty)); const desc = cDesc >= 0 ? S(at(r, cDesc)) : "";
+    const remark = cRem >= 0 ? S(at(r, cRem)) : ""; const rv = /REV\.?\s*([A-Z0-9]+)/i.exec(remark);
+    out.items.push({ item, code: code.toUpperCase(), d: desc, qty: q.qty, unit: q.unit, remark, ...(rv ? { rev: rv[1].toUpperCase() } : {}) });
+    if (q.qty == null && out.kind !== "modify" && !isTakeOff({ code, d: desc }) && !/MARKING/i.test(desc)) out.warn.push(`${code}: ไม่มีจำนวน`);   // แบบ MARKING ไม่มีจำนวนในใบ (แผงอยู่ในแบบ) = ปกติ   // ใบวัตถุดิบไม่มีจำนวน = ปกติ
   }
   // ★ 2026-12-01 replay A10038 M-009: ช่องอ้างถึงว่าง แต่เขียนไว้ในรายการ "30 mm THK DGU GLASS (Ref.P-003)" → ใช้เลขใบจากรายการ
   if (out.kind === "modify" && !out.refRo) {
@@ -84,9 +88,31 @@ export async function readOrderXlsx(file) {
   const XLSX = await import("xlsx");
   const wb = XLSX.read(await file.arrayBuffer(), { type: "array", cellDates: false });
   // ชีตที่มีหัวตาราง (ปกติ "form-01") — ไม่มี = ชีตแรก
-  let best = null;
-  for (const n of wb.SheetNames) { const g = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, blankrows: false, defval: "" }); if (g.some(isHdr)) { best = g; break; } if (!best) best = g; }
-  return fromGrid(best || [], file.name);
+  // ★ 2026-12-02 เล่นซ้ำ Release จริงทุกโปรเจค: 51 / 1,347 ไฟล์มีหลายชีต (SH-1 / SH-2 … ต่อกัน) — เดิมอ่านแค่ชีตแรก → รายการหายเงียบ ๆ
+  //   (A10035 P-184 5 ชีต ~200 รายการ อ่านได้ 40 · P-142 8 ชีต · A10036 P-095 CARE PACKET ชีต 2) → อ่านทุกชีตที่มีหัวตารางแล้วรวมกัน (mergeOrderSheets)
+  const grids = []; let first = null;
+  for (const n of wb.SheetNames) { const g = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, blankrows: false, defval: "" }); if (!first) first = g; if (g.some(isHdr)) grids.push({ n, g }); }
+  if (!grids.length) return fromGrid(first || [], file.name);
+  return mergeOrderSheets(grids.map((x) => ({ ...fromGrid(x.g, file.name), sheet: x.n })), file.name);
+}
+// รวมหลายชีตของใบเดียวกัน: หัวใบ (เลขใบ / วันที่ / Zone) = ชีตที่เลขใบตรงกับชื่อไฟล์ (A10035 P-101: ชีต 1-3 หัวกระดาษยังเขียน P-096 ที่ก็อปฟอร์มมา แต่รายการเป็นของ P-101 เลขลำดับต่อกัน 1-128)
+//   ไม่มีชีตไหนตรงชื่อไฟล์ = ชีตแรก · แถวซ้ำทุกช่อง (ลำดับ + เบอร์ + จำนวน) = ชีตก็อป (M-141 "information for revised") → นับครั้งเดียว
+export function mergeOrderSheets(parts, fileName = "") {
+  if (!parts || !parts.length) return null;
+  if (parts.length === 1) { const { sheet, ...o } = parts[0]; return o; }
+  const fm = /(?:^|[^A-Z])([PM])\s*-?\s*(\d+(?:\.\d+)?)/i.exec(String(fileName).replace(/\.[a-z0-9]+$/i, ""));
+  const same = (o) => !!fm && (fm[1].toUpperCase() === "M" ? Number(o.mNo) === Number(fm[2]) : !!o.ro && roNum(o.ro) === Number(fm[2]));
+  const head = parts.find(same) || parts[0];
+  const { sheet: _s, ...base } = head;
+  const out = { ...base, items: [], warn: [], sheets: parts.length };
+  const seen = new Set();
+  for (const p of parts) {
+    for (const it of p.items) { const k = `${it.item ?? ""}|${NC(it.code)}|${it.qty ?? ""}`; if (seen.has(k)) continue; seen.add(k); out.items.push(it); }
+    for (const w of p.warn || []) if (!out.warn.includes(w)) out.warn.push(w);
+    const pk = p.kind === "modify" ? p.mNo : p.ro; const hk = head.kind === "modify" ? head.mNo : head.ro;
+    if (p !== head && pk && hk && String(pk) !== String(hk)) out.warn.push(`ชีต "${p.sheet}" หัวกระดาษเขียน ${p.roRaw || pk} (ไม่ตรงกับ ${head.roRaw || hk}) — อ่านรายการรวมเป็นใบเดียวกันแล้ว ตรวจด้วย`);
+  }
+  return out;
 }
 export async function readOrderPdf(file) { return readOrderPdfWith(await loadPdfJs(), file); }
 export async function readOrderPdfWith(pdfjsLib, file) {

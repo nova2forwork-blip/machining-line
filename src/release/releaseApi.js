@@ -87,7 +87,9 @@ async function loadBomLibraryOne(projectId, onlyCodes = null, onTick, skipPanels
     const batch = queue.splice(0, queue.length).filter((p) => !seen.has(p.id));
     batch.forEach((p) => seen.add(p.id));
     const errs = await pool(batch, 6, async (p) => {
-      const bom = await getBom(p.id, { strict: true });
+      // ★ 2026-12-02 เล่นซ้ำ Release จริง: อ่าน BOM พลาดชั่วคราว (เครือข่าย / ฐานข้อมูลยุ่ง) 11 ใบจาก 639 → สร้าง Release ไม่ได้ทั้งใบ · อ่านซ้ำทีหลังได้ปกติ
+      //   → ลองอ่านใหม่สูงสุด 3 ครั้ง (รอ 0.4 / 1.2 วินาที) ก่อนถือว่าอ่านไม่ได้
+      let bom; for (let t = 0; ; t++) { try { bom = await getBom(p.id, { strict: true }); break; } catch (e) { if (t >= 2) throw e; await new Promise((r) => setTimeout(r, 400 * (t * 2 + 1))); } }
       const items = (bom || []).map((c) => [c.kind === "subassembly" ? "sub" : "part", String(c.part_no || "").trim(), Number(c.qty) || 0]);
       const code = String(p.part_no || "").trim();
       if (p.kind === "panel") lib.panels[code] = { d: p.part_name && p.part_name !== code ? p.part_name : "", items };
@@ -95,7 +97,7 @@ async function loadBomLibraryOne(projectId, onlyCodes = null, onTick, skipPanels
       // ไล่ซับใต้แผง/ซับ
       for (const c of bom || []) if (c.kind === "subassembly") { const sp = byId.get(c.child_pm_id); if (sp && !seen.has(sp.id)) queue.push(sp); }
     }, onTick);
-    if (errs.length) throw new Error(`อ่าน BOM ไม่ได้ ${errs.length} เบอร์ (${errs.slice(0, 3).map((x) => x.item.part_no).join(", ")})`);
+    if (errs.length) throw new Error(`อ่าน BOM ไม่ได้ ${errs.length} เบอร์ (${errs.slice(0, 3).map((x) => x.item.part_no).join(", ")}${errs[0].e?.message ? ` — ${errs[0].e.message}` : ""})`);
   }
   // หมวด / งานซับ / ใบงาน ที่ office ตั้งไว้ที่ "ซับ / พาร์ท ของโปรเจค" (แถว LIB ใน release_plans)
   try { const r = await listPlans(projectId); if (r.lib) { lib.ov = { catOv: r.lib.catOv || {}, procOv: r.lib.procOv || {}, destOv: r.lib.destOv || {}, partMode: r.lib.partMode || "auto", partGroups: r.lib.partGroups || [] }; lib.libId = r.lib.id; lib.pdfs = r.lib.pdfs || []; lib._pid = projectId; await healPartsFromLibPdfs(lib, pms); delete lib._pid; await healSubsFromLibPdfs(lib, pms, projectId, r.lib); for (const [c, its] of Object.entries(r.lib.subItems || {})) { const sk = Object.keys(lib.subs).find((x) => NC(x) === NC(c)); if (sk) lib.subs[sk].full = its; } for (const [c, k] of Object.entries(r.lib.kinds || {})) { const pk = Object.keys(lib.parts).find((x) => NC(x) === NC(c)); if (pk && k === "hw") lib.parts[pk].k = "hw"; } for (const [c, un] of Object.entries(r.lib.units || {})) { const pk = Object.keys(lib.parts).find((x) => NC(x) === NC(c)); if (pk && un) { if (un.u) lib.parts[pk].u = un.u; if (un.mm) lib.parts[pk].mm = 1; } }
@@ -599,6 +601,15 @@ export async function storeLibPdfs({ projectId, projectCode, pdfs, ro = "" }, on
 
 // ปล่อย 1 ล็อต: rows จาก lotRows() → create_release_batch (release_order = เลขล็อต · QR ทุกชิ้น) + Modify + INV ใหม่
 //   append = เพิ่มเข้าล็อตที่ปล่อยแล้ว (เลขล็อตเดิม · แถวใหม่ + QR ใหม่ต่อท้ายในใบปล่อยเดียวกัน) — ผู้ใช้ยืนยันแล้ว
+// ยอดที่ปล่อยแล้ว "ตอนนี้" ของใบนี้ (ทุกล็อตของเลขใบ · ไม่นับแถวที่ Modify ยกเลิก) จากฐานข้อมูล → Map("p|CODE" / "s|CODE" / "x|แผง" → qty)
+async function releasedNowOf(plan) {
+  const base = roKey(plan.ro).split(".")[0];
+  const { data, error } = await supabase.from("releases").select("qty, release_order, mod_cancelled_at, part_master!inner(part_no, kind, project_id)").eq("part_master.project_id", plan.projectId).ilike("release_order", `${plan.ro}%`).limit(5000);
+  if (error) throw new Error("ตรวจยอดที่ปล่อยแล้วไม่ได้: " + (error.message || error));
+  const done = new Map();
+  for (const r of data || []) { if (r.mod_cancelled_at || roKey(r.release_order).split(".")[0] !== base) continue; const k = (r.part_master.kind === "subassembly" ? "s|" : r.part_master.kind === "panel" ? "x|" : "p|") + NC(r.part_master.part_no); done.set(k, (done.get(k) || 0) + (Number(r.qty) || 0)); }
+  return done;
+}
 export async function releaseLot({ plan, lotNo, date, userId, rows, append = false }, onProgress = () => {}) {
   if (!rows || !rows.length) throw new Error("ยังไม่ได้เลือกอะไร");
   onProgress(`ตรวจเลขล็อต ${lotNo}…`);
@@ -609,11 +620,7 @@ export async function releaseLot({ plan, lotNo, date, userId, rows, append = fal
   //   อ่านยอดที่ปล่อยแล้ว "ตอนนี้" ของใบนี้จากฐานข้อมูลอีกครั้งก่อนสร้างล็อต (หน้าจออาจเก่า) — เกินยอดต้องใช้ทั้งใบ = ไม่ปล่อย
   onProgress("ตรวจยอดที่ปล่อยแล้วล่าสุด…");
   {
-    const base = roKey(plan.ro).split(".")[0];
-    const { data, error } = await supabase.from("releases").select("qty, release_order, mod_cancelled_at, part_master!inner(part_no, kind, project_id)").eq("part_master.project_id", plan.projectId).ilike("release_order", `${plan.ro}%`).limit(5000);
-    if (error) throw new Error("ตรวจยอดที่ปล่อยแล้วไม่ได้: " + (error.message || error));
-    const done = new Map();
-    for (const r of data || []) { if (r.mod_cancelled_at || roKey(r.release_order).split(".")[0] !== base) continue; const k = (r.part_master.kind === "subassembly" ? "s|" : r.part_master.kind === "panel" ? "x|" : "p|") + NC(r.part_master.part_no); done.set(k, (done.get(k) || 0) + (Number(r.qty) || 0)); }
+    const done = await releasedNowOf(plan);
     const need = needOf(plan); const over = [];
     for (const r of rows) {
       if (r.kind === "panel") continue; const sub = r.kind === "subassembly" || r.kind === "sub";
@@ -715,6 +722,19 @@ export const revertText = (r) => REVERT_TXT[r?.reason] || r?.message || r?.reaso
 export async function undoModify({ plan, prevPlan, mod, by = "" }, onProgress = () => {}) {
   const lots = lotsOfMod(mod); const todo = [];
   await assertPlanFresh(plan);   // ★ R1
+  // ★ 2026-12-02 ทดสอบเล่นซ้ำ (SIMR-A10042 P-005): M เพิ่มจำนวน / เพิ่มเบอร์ใหม่ แล้ว "ปล่อยส่วนที่เพิ่ม" เข้าล็อตไปแล้ว → Ctrl+Z ย้อน M ได้
+  //   ใบหลักกลับเป็นยอดเดิม แต่ QR ที่ปล่อยเพิ่มยังอยู่ → ปล่อยเกินยอดต้องใช้ (MAL132-5001 A ปล่อย 14 / ต้องใช้ 12 · ZZTEST-001 ปล่อย 3 แต่ไม่อยู่ในใบแล้ว)
+  //   → ตรวจก่อนแตะอะไร: เบอร์ที่ M นี้แก้ ปล่อยไปแล้วเกินยอดที่ใบจะต้องใช้หลังย้อน = ย้อนไม่ได้ (บอกให้ยกเลิกการปล่อยส่วนนั้นก่อน)
+  {
+    const touched = new Set([...(mod.items || []).map((it) => `${it.kind === "sub" ? "s" : "p"}|${NC(it.code)}`), ...(mod.bomEdits || []).map((e) => `${e.kind === "sub" ? "s" : "p"}|${NC(e.code)}`)]);
+    const done = await releasedNowOf(plan); const pn = needOf(prevPlan); const over = [];
+    for (const k of touched) {
+      const q = done.get(k) || 0; if (!q) continue;
+      const code = k.slice(2); const n = (k[0] === "s" ? pn.subs : pn.parts).find((x) => NC(x.code) === code); const max = n && !n.cancelled ? Number(n.qty) || 0 : 0;
+      if (q > max + 1e-9) over.push(`${code}: ปล่อยไปแล้ว ${q} · ถ้าย้อนใบจะต้องใช้ ${max}`);
+    }
+    if (over.length) { const e = new Error(`ย้อน ${mod.ver} ไม่ได้ — ส่วนที่ ${mod.ver} เพิ่มถูกปล่อยไปแล้ว:\n${over.slice(0, 8).join("\n")}${over.length > 8 ? `\n… อีก ${over.length - 8} เบอร์` : ""}\nยกเลิกการปล่อยส่วนที่เกินที่หน้าล็อตก่อน (หรือบันทึก Modify ใหม่เพื่อลด) · ยังไม่มีอะไรถูกแก้`); e.code = "over"; throw e; }
+  }
   for (const lot of lots) {
     onProgress(`ตรวจล็อต ${lot}…`);
     const info = await getReleaseModifyInfo(plan.projectId, lot);
