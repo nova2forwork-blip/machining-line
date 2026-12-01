@@ -193,6 +193,7 @@ const TPLS = [
   ["ลูกของ {1}", "child of {1}"],
   ["{1} ไฟล์ ⓘ", "{1} file(s) ⓘ"],
   // ★ 2026-11-30 ตรวจความพร้อมก่อนปล่อยล็อต (lotReadiness)
+  ["แผง {1} แบบยังไม่มี BOM (ไม่มีแบบแผง / อ่านแบบไม่ได้) — ล็อตนี้จะได้แค่ QR แผง ไม่มีซับ / พาร์ทให้ผลิต: {2} · อัพแบบแผงที่หน้า Release นี้ (เพิ่มรายการ) หรือแก้ BOM แผง", "{1} panel type(s) have no BOM (no panel drawing / drawing could not be read) — this lot will only get panel QR codes, with no subs / parts to make: {2} · upload the panel drawings on this Release (Add items) or edit the panel BOM"],
   ["ซับ {1} เบอร์ยังไม่มี BOM (ไม่รู้ว่ามีพาร์ทอะไรข้างใน) — พาร์ทลูกจะไม่ถูกนับและไม่ถูกปล่อย: {2} · อัพแบบซับที่ \"ซับ / พาร์ท ของโปรเจค\" แล้วกด \"อัปเดต BOM จากคลัง\"", "{1} sub(s) have no BOM (their parts are unknown) — their parts will not be counted or released: {2} · upload the sub drawings at \"Project subs / parts\", then click \"Update BOM from library\""],
   ["พาร์ทงานตัด {1} เบอร์ไม่มีความยาว — ใบปล่อยไม่มีความยาวตัด และคิดเส้นวัตถุดิบไม่ได้: {2} · ใส่ความยาวที่ Total Part", "{1} cutting part(s) have no length — no cut length on the order and no bar calculation: {2} · enter the length in Total Part"],
   ["พาร์ทงานตัด {1} เบอร์ไม่มีรหัสวัตถุดิบ (INV) — ใบเบิกวัตถุดิบของล็อตนี้จะขาด: {2} · กดช่อง MATERIAL ที่ Total Part เพื่อใส่ INV", "{1} cutting part(s) have no material code (INV) — this lot's material issue sheet will be incomplete: {2} · click the MATERIAL cell in Total Part to set the INV"],

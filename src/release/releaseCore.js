@@ -2020,6 +2020,9 @@ export function lotReadiness(plan, need, sel, { pdfCodes = null, projectId = nul
   const selSubs = new Map([...(sel.subs || new Map())].filter(([, q]) => q > 0));
   const pq = new Map(); for (const u of plan.units || []) { const a = String(u.addr || "").trim().toUpperCase(); if (sel.addrs && sel.addrs.has(a)) pq.set(u.unit, (pq.get(u.unit) || 0) + 1); }
   const ex = explodeFrom(bom, pq, selSubs);
+  // 0) ★ 2026-12-01 replay A10044 P-004: แผงที่ยังไม่มี BOM (ไม่มีแบบแผง / แบบอ่านไม่ได้) → ปล่อยได้แค่ QR แผง ไม่มีซับ / พาร์ทให้ผลิต · เดิมไม่เตือนอะไรเลย
+  const noPanelBom = [...pq.keys()].filter((u) => { const pk = findKey(bom.panels || {}, u); return !pk || !subLines(bom.panels[pk]).length; }).sort(ncmp);
+  if (noPanelBom.length) out.push({ lvl: "stop", key: "panelNoBom", codes: noPanelBom, msg: `แผง ${noPanelBom.length} แบบยังไม่มี BOM (ไม่มีแบบแผง / อ่านแบบไม่ได้) — ล็อตนี้จะได้แค่ QR แผง ไม่มีซับ / พาร์ทให้ผลิต: ${list(noPanelBom)} · อัพแบบแผงที่หน้า Release นี้ (เพิ่มรายการ) หรือแก้ BOM แผง` });
   // 1) ซับที่ยังไม่มี BOM → ไม่รู้ว่ามีพาร์ทอะไรข้างใน: พาร์ทลูกไม่ถูกนับ / ไม่ถูกดึงมาปล่อย / ตรวจประกอบไม่ได้
   const subCodes = [...new Set([...ex.subs.keys(), ...selSubs.keys()])];
   const noBom = subCodes.filter((c) => { const sk = findKey(bom.subs || {}, c); return !sk || !subLines(bom.subs[sk]).length; }).sort(ncmp);

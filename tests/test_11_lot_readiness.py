@@ -146,3 +146,19 @@ def test_ready_pdf_codes_ignore_space_and_star(js):
     out = js("lotReadiness", plan_of(), need_of(parts), sel(parts={"AP2-416A": 1, "CA06-001 A*": 1}), {"pdfCodes": {"$set": keys_}})
     assert out == []
 
+
+
+@R
+def test_ready_panel_without_bom(js):
+    """TC-READY-030 replay A10044 P-004 (2026-12-01): แผงที่ไม่มีแบบ / BOM ถูกปล่อยได้โดยไม่เตือน → stop panelNoBom"""
+    plan = plan_of(); plan["bom"]["panels"] = {}
+    out = js("lotReadiness", plan, need_of([]), sel(["A1", "A2"]))
+    assert keys(out) == {("stop", "panelNoBom"): ["UA1"]}
+
+
+@N
+def test_ready_panel_bom_all_cancelled(js):
+    """TC-READY-031 แผงที่ลูกถูกยกเลิกหมด = ไม่มี BOM เหมือนกัน · แผงที่ไม่ได้เลือกไม่ตรวจ"""
+    plan = plan_of(); plan["bom"]["panels"]["UA1"]["items"] = [["part", "P-CUT", 2, None, "ยกเลิก"]]
+    assert ("stop", "panelNoBom") in keys(js("lotReadiness", plan, need_of([]), sel(["A1"])))
+    assert js("lotReadiness", plan, need_of([GOOD_CUT]), sel(parts={"P-CUT": 1})) == []
