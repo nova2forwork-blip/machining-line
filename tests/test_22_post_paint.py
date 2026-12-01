@@ -8,6 +8,7 @@
   P-184 SMS: AP2-442 A 1085.85 × 1953.86 → Kg/pc 17.2295 = แผ่นคลี่ × 8.121 (กก./ตร.ม. ของ DA)
 - take-off A10035-TW-INV-M40 ชีต EXTRUSION: Colour Code Legend "A = (F2) 2-COAT VALSPAR WHITE …" · "C = ZINC CHROMATE" · "D = MILL FINISH"
   + ช่อง Finish (Color) ต่อ INV · ไฟล์ M25: "F5 = ZINC CHROMATE" · "F4 = MILL FINISH"
+- ผู้ใช้: "แต่สีสุดท้ายจะดูที่แบบ ต้องให้สั่งมาเป็น D ก็ตาม" → ชีต / สี = Finish ในแบบ · INV สั่งมาสีอื่น / MILL / ไม่รู้ = ส่งพ่น · ไม่ส่งเฉพาะ INV ที่มาเป็นผิวเดียวกับแบบ
 - เทียบ P-184 จริง: ระบบติ๊ก F5 ตรงกับ DO 34 เบอร์ เกิน 2 · ที่ DO มีแต่ระบบไม่ติ๊ก 14 = แบบไม่ระบุ Finish (ผู้ใช้ติ๊กเอง)
 """
 import pytest
@@ -57,12 +58,16 @@ PARTS = [
     {"code": "SF2-342 A", "d": "20 GA STEEL BACKPAN", "l": 700, "inv": "KA122460", "bw": 723.9, "bh": 2336.8, "f": "SF2"},
     {"code": "AP2-373 A", "d": "3mm FORMED ALUMINUM PANEL", "l": 1085.85, "inv": "DA150350", "bw": 1085.85, "bh": 698.5, "f": ""},
     {"code": "MF01-001", "d": "MILL BAR", "l": 500, "inv": "AL06600D", "f": "D"},
+    {"code": "HZ05-001 A", "d": "HORIZONTAL", "l": 1200, "inv": "HZ05600A", "f": "F1"},  # INV สั่งมาเป็นสี F2 (A) แต่แบบ F1 → พ่นใหม่ตามแบบ
+    {"code": "CC09-001 A", "d": "CLIP", "l": 90, "inv": "CC09600C", "f": ""},             # แบบไม่ระบุ Finish → ไม่ยืมสี INV (C)
+    {"code": "VE09-001 A", "d": "MULLION", "l": 3000, "inv": "VE09NEW", "f": "F2"},        # ไม่รู้สี INV → ถือว่าต้องพ่นตามแบบ
 ]
 MATS = {"$map": [
     ["DA122350", {"wpm2": 8.121, "finish": None}], ["DA150350", {"wpm2": 8.121}],
     ["AL06600D", {"wpm": 1.2, "finish": "D"}], ["CC07600C", {"wpm": 0.5, "finish": "C"}],
     ["HZ01600A", {"wpm": 2.0, "paint": 0.3, "finish": "A"}], ["AL09560D", {"wpm": 0.6, "paint": 0.127, "finish": "D"}],
     ["MT02600XB", {"wpm": 1.0, "paint": 0.2, "finish": "XB"}], ["KA122460", {"wpm2": 7.0731}],
+    ["HZ05600A", {"wpm": 2.0, "paint": 0.3, "finish": "A"}], ["CC09600C", {"wpm": 0.5, "finish": "C"}],
 ]}
 
 
@@ -73,12 +78,13 @@ def _rows():
 
 @P
 def test_build_groups_and_default_ticks(js):
-    """TC-PP-002 แยกชีตตาม Finish + ติ๊กให้ก่อน: Chromate ส่ง (ยกเว้น INV มาชุบแล้ว) · สีส่งเฉพาะงานแผ่น / INV MILL / POST · INV มาเป็นสีแล้วไม่ส่ง · MILL / ไม่มีใน legend / ไม่ระบุ Finish ไม่ติ๊ก"""
+    """TC-PP-002 แยกชีตตาม Finish ในแบบ + ติ๊กให้ก่อน: ส่งทุกตัวที่แบบมีสี / Chromate (INV MILL / POST / สีอื่น / ไม่รู้สี) · ไม่ส่งเฉพาะ INV ที่มาเป็นผิวเดียวกับแบบ · แบบ MILL / ไม่มีใน legend / ไม่ระบุ Finish ไม่ติ๊ก (ไม่ยืมสี INV)"""
     out = pp(js, "buildPostPaint", {"rows": _rows(), "parts": PARTS, "mats": MATS, "legend": LEGEND})
     g = {x["key"]: x for x in out["groups"]}
     on = {r["code"]: r["on"] for x in out["groups"] for r in x["rows"]}
     assert on == {"AP2-001 A": True, "AL06-001 A": True, "CC07-001 A": False, "HZ01-039 A": False, "AL09-006 A": True, "MT02-001 A": True,
-                  "SF2-342 A": False, "AP2-373 A": False, "MF01-001": False}
+                  "SF2-342 A": False, "AP2-373 A": False, "MF01-001": False, "HZ05-001 A": True, "CC09-001 A": False, "VE09-001 A": True}
+    assert "C" not in g and any(r["code"] == "CC09-001 A" for r in g["-"]["rows"])   # ไม่ระบุ Finish → ชีต "-" ไม่ใช่ชีต C ของ INV
     assert g["F5"]["mode"] == "kg" and g["F2"]["mode"] == "area" and g["D"]["skip"] is True
     assert [x["key"] for x in out["groups"]][:1] == ["F5"]                      # Chromate ขึ้นก่อน
     assert sum(r["qty"] for r in g["F5"]["rows"] if r["code"] == "AP2-001 A") == 2   # แถวที่ยกเลิก (Modify) ไม่นับ · แผงไม่อยู่ในใบ
@@ -93,7 +99,7 @@ def test_sizes_weight_and_area(js):
     assert (r["AL09-006 A"]["a"], r["AL09-006 A"]["b"], r["AL09-006 A"]["kg"]) == (1047.4, 127, 0.6284)
     f1 = next(g for g in out["groups"] if g["key"] == "F1")
     t = pp(js, "postPaintTotals", f1)
-    assert t == {"n": 2, "qty": 4, "kg": 2.86, "area": 0.586, "noKg": 0, "noB": 0}   # (1047.4×127 + 800×200) × 2 ÷ 1e6
+    assert t == {"n": 3, "qty": 6, "kg": 7.66, "area": 1.306, "noKg": 0, "noB": 0}   # (1047.4×127 + 800×200 + 1200×300) × 2 ÷ 1e6
 
 
 @P
@@ -102,7 +108,7 @@ def test_workbook_format(js):
     out = pp(js, "buildPostPaint", {"rows": _rows(), "parts": PARTS, "mats": MATS, "legend": LEGEND})
     sheets = pp(js, "workbookSheets", {"meta": {"project": "SIM", "ro": "P-184", "date": "01/12/26", "doNo": "031", "po": "2610-032"}, "groups": out["groups"]})
     names = [s["name"] for s in sheets]
-    assert names == ["Chromate F5", "F1"]
+    assert names == ["Chromate F5", "F1", "F2"]
     chrom = sheets[0]["rows"]
     hdr = next(r for r in chrom if r and r[0] == "Item")
     assert hdr == ["Item", "Part No.", "Description", "Dim A", "Dim B", "Kg/pc", "Qty (Pcs)", "Total Kg.", "Remark"]
@@ -205,3 +211,17 @@ def test_db_material_finish_from_takeoff(db, actors, project, need_fin):
     lst = one(db, "select public.materials_list(%s)", (project,))
     row = next(m for m in lst["project"] if m["inv_code"] == "PYT-F1")
     assert (row["finish"], float(row["length_mm"])) == ("A", 6000.0)
+
+
+@R
+def test_colour_from_inv_code(js):
+    """TC-PP-006 สีจากรหัส INV (ตัวอักษรท้าย = Colour Code): 23HZ01600A+B = A + B · AL09560D = D · DA122350 = ไม่มี · รหัสที่ไม่อยู่ใน legend ไม่นับ
+       → แบบ F2 + INV 23HZ01600A+B (ไม่อยู่ในหน้า Material) = มาเป็นสีแล้ว ไม่ส่ง · แบบ F1 + INV ...A+B = ไม่มี F1 → พ่นตามแบบ"""
+    assert pp(js, "invColours", "23HZ01600A+B", LEGEND) == ["A", "B"]
+    assert pp(js, "invColours", "AL09560D", LEGEND) == ["D"]
+    assert pp(js, "invColours", "DA122350", LEGEND) == []
+    assert pp(js, "invColours", "S10344600Q", LEGEND) == []
+    parts = [{"code": "HZ01-039 A", "l": 1500, "inv": "23HZ01600A+B", "f": "F2"}, {"code": "HZ01-040 A", "l": 1500, "inv": "23HZ01600A+C", "f": "F1"}]
+    rows = [{"code": p["code"], "kind": "part", "qty": 1, "material": p["inv"], "length_mm": 1500} for p in parts]
+    out = pp(js, "buildPostPaint", {"rows": rows, "parts": parts, "mats": {"$map": []}, "legend": LEGEND})
+    assert {r["code"]: r["on"] for g in out["groups"] for r in g["rows"]} == {"HZ01-039 A": False, "HZ01-040 A": True}

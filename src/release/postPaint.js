@@ -6,8 +6,9 @@
 //     ท้ายชีต "Painting : <สี>" (สีจากตาราง Colour Code Legend ใน take-off) + APPROVED BY
 //   แยกชีตตาม Finish ของพาร์ท (ในแบบ: F1 / F2 / F5 …) → หาคำอธิบายจาก legend: ตรงรหัส หรือรหัสอยู่ในวงเล็บ ("A = (F2) 2-COAT VALSPAR WHITE")
 //     CHROMATE = คิดกก. · MILL FINISH / ANODISED = ไม่ส่ง · สีอื่น = คิดพื้นที่ · ตั้งเองได้ต่อโปรเจค (project_finishes.mode)
-//   เลือกพาร์ทให้ก่อน (แก้ได้ในหน้าต่าง): Chromate = ส่ง · สี = ส่งเฉพาะงานแผ่น (แผ่นคลี่) หรือ INV ที่ไม่ได้มาเป็นสีนั้นแล้ว
-//     (เส้นที่สั่งมาพ่นสีแล้ว PRE PAINT ไม่ต้องส่ง — ดูรหัสสีของ INV ใน take-off · X… = POST PAINT ต้องส่ง)
+//   ★ ผู้ใช้: "แต่สีสุดท้ายจะดูที่แบบ ต้องให้สั่งมาเป็น D ก็ตาม" → สี / ชีต = Finish ในแบบเท่านั้น (ไม่ยืมรหัสสีของ INV)
+//   เลือกพาร์ทให้ก่อน (แก้ได้ในหน้าต่าง): ส่งทุกตัวที่แบบมีสี / Chromate — ยกเว้น INV ที่ยืนยันได้ว่ามาเป็นผิวเดียวกับแบบแล้ว
+//     (เส้นที่สั่งมาเป็นสีนั้น PRE PAINT / มาชุบ Chromate แล้ว · X… = POST PAINT ต้องส่ง) · INV มาสีอื่น / MILL / ไม่รู้สี = ส่งพ่นตามแบบ
 //   ขนาด: งานแผ่น Dim A × Dim B = แผ่นคลี่ (DEVELOP SIZE) · เส้น Dim A = ความยาว · Dim B (พ่นสี) = ขอบพ่นสี มม. (พื้นที่พ่นสีต่อเมตร × 1000)
 //   น้ำหนัก: แผ่น = แผ่นคลี่ × กก./ตร.ม. · เส้น = Weight/M × ความยาว · ไม่มี = น้ำหนัก/ชิ้นของแถวที่ปล่อย
 //   ไฟล์นี้ไม่แตะ DOM / ฐานข้อมูล → ทดสอบใน node ได้
@@ -35,6 +36,14 @@ export function finishInfo(code, legend) {
   return { code: c, desc, kind, mode: own || auto, post: /POST/i.test(desc) || /^X/.test(c) };
 }
 
+// ★ รหัสสีจากรหัส INV เอง (take-off "Inventory code Legend": MF 01 100 A → A = Colour Code)
+//   23HZ01600A+B = สี A + B (โปรไฟล์ 2 สี) · AL09560D = D · DA122350 (ลงท้ายตัวเลข) = ไม่มี · รับเฉพาะรหัสที่มีใน legend
+export function invColours(inv, legend) {
+  const m = /^(.*\d)([A-Z]{1,2})((?:\+[A-Z]{1,2})*)$/.exec(NC(inv)); if (!m) return [];
+  const codes = new Set((legend || []).map((g) => U(g.code)));
+  return [m[2], ...m[3].split("+").filter(Boolean)].filter((c) => codes.has(c));
+}
+
 // ผิวเดียวกันไหม (Finish ของแบบ F5 = ZINC CHROMATE · INV สี C = ZINC CHROMATE → ของมาชุบแล้ว)
 function sameFinish(a, b) {
   if (!a || !b) return false;
@@ -57,28 +66,29 @@ export function buildPostPaint({ rows, parts, mats, legend }) {
     const p = pBy.get(NC(r.code)) || {};
     const inv = T(r.material || p.inv); const m = mOf(inv) || {};
     const sheet = !!(pos(p.bw) && pos(p.bh));
-    const fRaw = T(p.f); const fc = finishCodeOf(fRaw) || finishCodeOf(m.finish);
+    const fRaw = T(p.f); const fc = finishCodeOf(fRaw);   // สีสุดท้าย = ตามแบบ
     const fi = finishInfo(fc, legend);
-    const invFi = m.finish ? finishInfo(m.finish, legend) : null;
+    // สีที่สั่ง INV มา: ช่อง Finish (Color) ใน take-off → ไม่มีค่อยอ่านจากรหัส INV (ตัวอักษรท้าย) · 2 สี = ตรงสีไหนของแบบก็ได้
+    const invCodes = m.finish ? [U(m.finish)] : invColours(inv, legend);
+    const invFis = invCodes.map((c) => finishInfo(c, legend));
+    const invFi = invFis.find((x) => sameFinish(fi, x)) || invFis[0] || null;
+    const invFin = invCodes.join("+");
     const a = sheet ? pos(p.bw) : pos(r.length_mm) || pos(p.l);
     const paintMm = pos(m.paint) ? r4(Number(m.paint) * 1000) : null;
     const b = sheet ? pos(p.bh) : paintMm;
     const kg = sheet && pos(m.wpm2) ? r4((p.bw * p.bh / 1e6) * Number(m.wpm2)) : pos(m.wpm) && a ? r4(Number(m.wpm) * a / 1000) : pos(r.unit_weight);
     // ส่งไหม (ค่าเริ่ม)
     let on, why;
-    const fromInv = !finishCodeOf(fRaw) && !!fc;   // แบบไม่ระบุ Finish → ใช้รหัสสีของ INV = ของมาเป็นแบบนั้นแล้ว
     const own = (legend || []).some((g) => U(g.code) === fi.code && g.mode);
-    if (fi.mode === "skip") { on = false; why = fi.kind === "mill" ? "MILL FINISH ไม่ต้องส่ง" : fi.kind === "anod" ? "ANODISED ไม่ส่งพ่น" : "ตั้งไว้ว่าไม่ส่ง"; }
-    else if (fromInv) { on = false; why = `แบบไม่ระบุ Finish · INV ${inv} มาเป็น ${m.finish} แล้ว`; }
-    else if (!fc) { on = false; why = "แบบไม่ระบุ Finish"; }
-    else if (fi.kind === "unknown" && !own) { on = false; why = `Finish ${fc} ไม่มีใน Colour Code Legend (take-off)`; }
-    else if (invFi && !invFi.post && sameFinish(fi, invFi)) { on = false; why = `INV ${inv} มาเป็น ${m.finish} แล้ว`; }
-    else if (fi.kind === "chromate" || fi.mode === "kg") { on = true; why = "Chromate"; }
-    else if (sheet) { on = true; why = "งานแผ่น (ตัดจากแผ่นเปล่า)"; }
-    else if (invFi && invFi.kind === "paint" && !invFi.post) { on = false; why = `INV ${inv} มาเป็นสีแล้ว (${m.finish})`; }
-    else if (invFi && invFi.post) { on = true; why = `INV ${inv} = POST PAINT (${m.finish})`; }
-    else if (invFi && (invFi.kind === "mill" || invFi.kind === "chromate")) { on = true; why = `INV ${inv} เป็น${invFi.kind === "mill" ? " MILL" : " CHROMATE"}`; }
-    else { on = false; why = inv ? `ไม่รู้สีของ INV ${inv} (นำเข้า take-off ก่อน)` : "ไม่มี INV"; }
+    const invTxt = invFin ? `INV ${inv} สั่งมาเป็น ${invFin}${invFi && invFi.desc ? ` (${invFi.desc.slice(0, 40)})` : ""}` : "";
+    if (fi.mode === "skip") { on = false; why = fi.kind === "mill" ? "แบบเป็น MILL FINISH ไม่ต้องส่ง" : fi.kind === "anod" ? "แบบเป็น ANODISED ไม่ส่งพ่น" : "ตั้งไว้ว่าไม่ส่ง"; }
+    else if (!fc) { on = false; why = `แบบไม่ระบุ Finish${invTxt ? ` · ${invTxt}` : ""} — ดูแบบแล้วติ๊กเอง`; }
+    else if (fi.kind === "unknown" && !own) { on = false; why = `Finish ${fc} ไม่มีใน Colour Code Legend (take-off) — ตั้งสี / วิธีคิดของชีตนี้ก่อน`; }
+    else if (invFi && !invFi.post && sameFinish(fi, invFi)) { on = false; why = `${invTxt} = ผิวเดียวกับแบบแล้ว`; }
+    else if (fi.kind === "chromate" || fi.mode === "kg") { on = true; why = `แบบเป็น Chromate${invTxt ? ` · ${invTxt}` : ""}`; }
+    else if (sheet) { on = true; why = "งานแผ่น (ตัดจากแผ่นเปล่า) → พ่นตามแบบ"; }
+    else if (invTxt) { on = true; why = `${invTxt} → พ่นตามแบบ ${fc}`; }
+    else { on = true; why = inv ? `ไม่รู้สีที่สั่ง INV ${inv} → ถือว่าต้องพ่นตามแบบ ${fc}` : `พ่นตามแบบ ${fc}`; }
     const key = fi.code || "-";
     const g = groups.get(key) || groups.set(key, { key, code: fi.code, desc: fi.desc, kind: fi.kind, mode: fi.mode === "skip" ? (fi.kind === "chromate" ? "kg" : "area") : fi.mode, skip: fi.mode === "skip", rows: [] }).get(key);
     const ex = g.rows.find((x) => NC(x.code) === NC(r.code) && x.a === a && x.b === b);
