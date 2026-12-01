@@ -745,7 +745,10 @@ mark.rl-hl { background: #fde68a; color: inherit; padding: 0 1px; border-radius:
 .rl-inl-h { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 10px; }
 .rl-inl-h b { font-size: 15px; }
 .rl-inl-acts { display: flex; gap: 8px; flex-wrap: wrap; }
-.rl-inl-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.rl-inl-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; align-items: center; }
+.rl-inl-tabs-lab { font-size: 13px; font-weight: 700; color: #33443e; min-width: 150px; }
+.rl-inl-tabs-lab small { font-weight: 500; color: #5a6f68; }
+.rl-slot-sheets { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 2px; }
 .rl-inl-tabs button { border: 1px solid #cfdcd6; background: #fff; border-radius: 999px; padding: 5px 12px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
 .rl-inl-tabs button small { color: #5a6f68; font-weight: 600; }
 .rl-inl-tabs button.on { background: #1a9a6c; border-color: #1a9a6c; color: #fff; }

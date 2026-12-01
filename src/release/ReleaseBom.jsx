@@ -6,7 +6,7 @@
 //   เศษ: ไล่ตัดตามลำดับแผงในใบนี้ — เบอร์ MATERIAL (INV) ตรงกัน ใช้เศษที่เหลือ ≥ ความยาวที่ต้องตัด (+รอยตัด) ก่อนเปิดเส้นใหม่ · เศษ ≥ 500 มม. เก็บไว้ใช้ต่อ
 // ══════════════════════════════════════════════════════════════════════════
 import { Fragment, useMemo, useState } from "react";
-import { NC, ncmp, nf, nlen, findKey, stockLen, sheetStockOf, KERF, addrKey, destLabel, explodeLines } from "./releaseCore.js";
+import { NC, ncmp, nf, nlen, findKey, stockLen, sheetStockOf, KERF, addrKey, destLabel, explodeLines, floorsOf, floorKey } from "./releaseCore.js";
 import { Pill, ModQty, SUB_SHORT, ModTag } from "./releaseUi.jsx";
 import { XTable } from "./xtable.jsx";
 
@@ -88,7 +88,11 @@ export function BomView({ plan, need, ed }) {
   // ★ 2026-11-12 ผู้ใช้: "ให้เป็นดรอปเลือกหรือพิมพ์เลือก · แสดงทั้งหมดก่อน · ตารางชิดขอบ" → ไม่มีรายการด้านซ้าย · เริ่มที่ทุกแบบแผง
   const [sel, setSel] = useState("__ALL__");   // "__ALL__" = ทุกแบบ
   const [pickTxt, setPickTxt] = useState(null);   // ข้อความที่กำลังพิมพ์ในช่องเลือกแบบแผง (null = โชว์ตัวที่เลือก)
-  const [view, setView] = useState("tree");
+  // ★ 2026-12-01 ผู้ใช้: "BOM ต้นไม้ดูยาก" · "เอาอันเดิมมาปรับดีกว่า" (ชี้ที่ตารางเต็ม) → เปิดมาเป็น "ตารางเต็ม" · จำมุมมองล่าสุดในเครื่อง
+  const [view, setViewRaw] = useState(() => { try { const v = localStorage.getItem("bm-view"); return v === "tree" || v === "merge" || v === "table" ? v : "table"; } catch { return "table"; } });
+  const setView = (v) => { setViewRaw(v); try { localStorage.setItem("bm-view", v); } catch { /* ignore */ } };
+  // ★ 2026-12-01 ดู BOM ทีละชั้น (เหมือนชีต L13 / L14 ในไฟล์ Release): จำนวนแผง / ยอดรวม / การคิดเศษ = เฉพาะแผงของชั้นนั้น · "" = ทุกชั้น
+  const [floor, setFloor] = useState("");
   const [q, setQ] = useState("");
   const [lq, setLq] = useState("");
   // ★ 2026-11-10 รายการแบบแผงด้านซ้าย: แคบ บรรทัดเดียว · พับได้ (พับ = เลือกแบบแผงจาก dropdown เหนือตาราง) — จำไว้
@@ -103,7 +107,10 @@ export function BomView({ plan, need, ed }) {
   const setWasteOn = (v) => { setWasteOnRaw(v); try { localStorage.setItem("bm-waste-on", v ? "1" : ""); } catch { /* ignore */ } };
 
   const model = useMemo(() => {
-    const units = (plan.units || []).filter((u) => !need.cancelledAddr[addrKey(u.addr)] && String(u.unit || "").trim());
+    const unitsAll = (plan.units || []).filter((u) => !need.cancelledAddr[addrKey(u.addr)] && String(u.unit || "").trim());
+    const floors = floorsOf(unitsAll).filter((x) => x.f);
+    const fl = floor && floors.some((x) => x.f === floor) ? floor : "";
+    const units = fl ? unitsAll.filter((u) => floorKey(u) === fl) : unitsAll;
     const cnt = new Map(); for (const u of units) { const k = String(u.unit).trim(); cnt.set(k, (cnt.get(k) || 0) + 1); }
     const types = new Map();
     for (const [unit, n] of cnt) {
@@ -114,12 +121,13 @@ export function BomView({ plan, need, ed }) {
     //   → ซับที่ปล่อยตรง 1 เบอร์ = 1 "แบบ" (จำนวน = จำนวน SET) แตกลูกเหมือนซับในแผง · พาร์ทที่ปล่อยตรงรวมเป็นแบบ "พาร์ทปล่อยตรง"
     const vunits = [];
     const live = (list, c) => { const n0 = (list || []).find((x) => NC(x.code) === NC(c)); return !n0 || !n0.cancelled; };
-    for (const pk0 of (plan.picks || []).filter((x) => x.kind === "sub" && Number(x.qty) > 0 && live(need.subs, x.code))) {
+    // ซับ / พาร์ทที่ปล่อยตรงไม่มีชั้น → แสดงเฉพาะตอนดูทุกชั้น
+    for (const pk0 of (fl ? [] : plan.picks || []).filter((x) => x.kind === "sub" && Number(x.qty) > 0 && live(need.subs, x.code))) {
       const sk = findKey(plan.bom.subs, pk0.code) || pk0.code; if (types.has(sk)) continue; const n = Math.round(Number(pk0.qty));
       types.set(sk, { unit: sk, n, has: !!findKey(plan.bom.subs, pk0.code), desc: `${(plan.bom.subs[sk] || {}).d || ""} · ซับปล่อยตรง`.replace(/^ · /, ""), rows: rowsOfType(plan, sk, [["sub", sk, 1]]), off: 0, fresh: 0, pick: "sub" });
       for (let i = 0; i < n; i++) vunits.push({ unit: sk });
     }
-    { const direct = (plan.picks || []).filter((x) => x.kind !== "sub" && Number(x.qty) > 0 && live(need.parts, x.code));
+    { const direct = (fl ? [] : plan.picks || []).filter((x) => x.kind !== "sub" && Number(x.qty) > 0 && live(need.parts, x.code));
       if (direct.length) { const U0 = "พาร์ทปล่อยตรง"; types.set(U0, { unit: U0, n: 1, has: true, desc: "พาร์ทที่ปล่อยตรง ไม่ได้อยู่ในแผง / ซับ", rows: rowsOfType(plan, U0, direct.map((x) => ["part", findKey(plan.bom.parts, x.code) || x.code, Number(x.qty)])), off: 0, fresh: 0, pick: "part" }); vunits.push({ unit: U0 }); } }
     // ไล่ตัดตามลำดับแผง: ใช้เศษที่ MATERIAL ตรงกันก่อน
     const pool = new Map(); const opened = [];   // material → [{ rem, from }]
@@ -149,8 +157,8 @@ export function BomView({ plan, need, ed }) {
       T.hw = new Set(T.rows.filter((r) => !r.cx && r.kind === "hw").map((r) => r.code)).size;
       T.pcs = T.rows.filter((r) => r.kind === "part").reduce((a, r) => a + r.per * T.n, 0);
     }
-    return { types, total: units.length + vunits.length };
-  }, [plan.bom, plan.units, plan.picks, need]);
+    return { types, total: units.length + vunits.length, floors, floor: fl };
+  }, [plan.bom, plan.units, plan.picks, need, floor]);
 
   const list = useMemo(() => {
     let a = [...model.types.values()].filter((t) => has(lq.trim().toUpperCase(), t.unit, t.desc));
@@ -256,7 +264,7 @@ export function BomView({ plan, need, ed }) {
           "แผ่นวัตถุดิบ กว้าง (มม.)": e.sheet.w || "", "แผ่นวัตถุดิบ ยาว (มม.)": e.sheet.l || "", "ขนาดแผ่นจาก": e.sheet.src === "material" ? "หน้า บันทึก Material" : e.sheet.src === "code" ? "รหัส INV" : "ไม่ทราบ",
           "หมายเหตุ": dev ? "" : "ไม่มี DEVELOP SIZE ในแบบ", "ใช้ใน (ซับ ×จำนวน)": [...e.uses.entries()].map(([pp, u]) => `${pp} ×${nlen(u.q)}`).join(", ") };
       });
-      const tag = ALL ? "ALL" : cur?.unit || "BOM";
+      const tag = (ALL ? "ALL" : cur?.unit || "BOM") + (model.floor ? "_" + model.floor : "");
       await downloadSheets(`BOM_${plan.ro}_${tag}.xlsx`.replace(/[\\/:*?"<>|\s]+/g, "_"), [{ name: "ตารางเต็ม", rows: full }, { name: "รวมเบอร์", rows: sum }, { name: "โครงสร้าง", rows: tree }, ...(sheetRows.length ? [{ name: "งานแผ่น", rows: sheetRows }] : [])]);
     } catch (e) { alert("สร้างไฟล์ Excel ไม่สำเร็จ: " + (e?.message || e)); }
     setXlsBusy(false);
@@ -381,6 +389,17 @@ export function BomView({ plan, need, ed }) {
               </datalist>
               {!ALL ? <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setSel("__ALL__"); setLimit(PAGE); }}>× แสดงทั้งหมด</button> : null}
               <span className="rw-muted small">{ALL ? `${nf(model.types.size)} แบบ · ${nf(model.total)} ${uwAll}` : `${nf(cur?.n || 0)} ${uw(cur)} · ${cur?.desc || ""}`}</span>
+              {/* ★ 2026-12-01 ตัวกรองชั้น — มีเมื่อที่อยู่ของแผงระบุชั้นไว้ (แท็บ ASSEMBLY › ชั้น) */}
+              {model.floors.length ? <>
+                <label htmlFor={`bm-floor-${plan.ro}`} style={{ marginLeft: 12 }}>ชั้น</label>
+                <select id={`bm-floor-${plan.ro}`} className="input bm-floorsel" style={{ width: "auto", minWidth: 150 }} value={model.floor} data-testid="bm-floor"
+                  title="ดู BOM ทีละชั้น — จำนวนแผง ยอดรวม และการคิดเศษ นับเฉพาะแผงของชั้นที่เลือก (เหมือนชีต L13 / L14 ในไฟล์ Release)"
+                  onChange={(e) => { setFloor(e.target.value); setLimit(PAGE); }}>
+                  <option value="">ทุกชั้น ({nf(model.floors.length)} ชั้น)</option>
+                  {model.floors.map((x) => <option key={x.f} value={x.f}>{x.f} · {nf(x.n)} แผง</option>)}
+                </select>
+                {model.floor ? <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setFloor(""); setLimit(PAGE); }}>× ทุกชั้น</button> : null}
+              </> : null}
             </div>); })()}
         {stat ? (
           <>

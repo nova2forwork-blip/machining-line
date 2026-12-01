@@ -31,7 +31,7 @@ import { useLang, getLang } from "./i18n-dom.js";
 import "./i18n-app.js";   // ★ คำแปลอังกฤษเพิ่มของแอปสำนักงาน
 import { realReleaseApi } from "./release/releaseApi.js";
 import { modUndoStep } from "./release/modUndo.js";
-import { NC as relNC, baseOf as relBaseOf, revLetter as relRev, glassOfNote, addrsFromNote, unitAddrOf, dwgAsOf as relDwgAsOf, lotDwgAsOf as relLotAsOf } from "./release/releaseCore.js";
+import { NC as relNC, baseOf as relBaseOf, revLetter as relRev, glassOfNote, addrsFromNote, unitAddrOf, dwgAsOf as relDwgAsOf, lotDwgAsOf as relLotAsOf, sheetKeyOf as relSheetKeyOf, SHEETS as REL_SHEETS } from "./release/releaseCore.js";
 import { useUndoState, useUndoHistory, pushUndoGate, planChangeLabel } from "./undo.js";
 import { buildPostPaint, postPaintTotals, buildPostPaintWorkbook } from "./release/postPaint.js";   // ★ 2026-12-01 DO Post Paint
 // ★ 2026-10-13: ปล่อยงานแบบใหม่ 4 ขั้น (สร้าง Release → Address & Unit → อัพ PDF → บันทึก) — โหลดเฉพาะตอนเปิด
@@ -8382,7 +8382,20 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged }) {
     return c;
   }, [pmInfo, pmReady]);
   const pmActiveFilter = pmReady && pmFilter.size > 0;
-  const viewRows = pmActiveFilter ? releases.filter((r) => pmFilter.has(pmInfo.get(r.id)?.st)) : releases;
+  // ★ 2026-12-01 ผู้ใช้: "พอเข้าไปหน้า ว่าจะดูมีส่วนไหนบ้าง ก็มีตารางรวมอันเดียว" → กรองตารางตามใบงาน (จากหมายเหตุ "ใบ: …" ของแถวที่ปล่อย · แผง = ASSEMBLY)
+  const [sheetF, setSheetF] = useState("");
+  const rowSheets = (r) => {
+    if (r.part_master?.kind === "panel") return ["panel"];
+    const m = /ใบ:\s*(.+?)(?:\s*·|$)/.exec(r.note || ""); if (!m) return ["-"];
+    return m[1].split(/\s*,\s*/).map((x) => (/^GLASS$/i.test(x.trim()) ? "GLASS" : relSheetKeyOf(x)));
+  };
+  const sheetStats = useMemo(() => {
+    const m = new Map(); for (const r of releases) for (const k of rowSheets(r)) { const e = m.get(k) || m.set(k, { k, n: 0, pcs: 0 }).get(k); e.n++; e.pcs += Number(r.qty) || 0; }
+    const order = [...REL_SHEETS.map((s) => s.k), "GLASS", "-"]; const lab = (k) => (REL_SHEETS.find((s) => s.k === k) || {}).label || (k === "GLASS" ? "GLASS" : k === "-" ? (lang === "en" ? "No sheet" : "ไม่ระบุใบ") : k);
+    return [...m.values()].sort((a, b) => (order.indexOf(a.k) < 0 ? 99 : order.indexOf(a.k)) - (order.indexOf(b.k) < 0 ? 99 : order.indexOf(b.k))).map((e) => ({ ...e, label: lab(e.k) }));
+  }, [releases, lang]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const sheetOn = sheetF && sheetStats.some((s) => s.k === sheetF) ? sheetF : "";
+  const viewRows = releases.filter((r) => (!pmActiveFilter || pmFilter.has(pmInfo.get(r.id)?.st)) && (!sheetOn || rowSheets(r).includes(sheetOn)));
   // ลำดับ (ITEM) คงเลขเดิมแม้กรอง — นับจากทั้งตารางตามการเรียงที่เลือก
   const itemNoMap = new Map(sort.sortRows(releases, sortAccessors).map((r, i) => [r.id, i + 1]));
   const pmToggle = (id) => setPmOpen((s0) => { const n = new Set(s0); if (n.has(id)) n.delete(id); else n.add(id); return n; });
@@ -8463,7 +8476,9 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged }) {
   const [sheetBusy, setSheetBusy] = useState(false);
   const [lotSide, setLotSideRaw] = useState(() => { try { return localStorage.getItem("lot-side") !== "0"; } catch { return true; } });
   const setLotSide = (v) => { setLotSideRaw(v); try { localStorage.setItem("lot-side", v ? "1" : "0"); } catch { /* ignore */ } };
-  const [lotSheetOpen, setLotSheetOpen] = useState(false);
+  // ★ 2026-12-01 ผู้ใช้: "ใบปล่อยดันไปซ่อนอยู่ตรงนั้น" (ต้องกดปุ่มในแถบขวาถึงจะเห็น) → เปิดให้เห็นเลยตั้งแต่เข้าหน้าล็อต · ซ่อนเองได้ จำไว้ในเครื่อง
+  const [lotSheetOpen, setLotSheetOpenRaw] = useState(() => { try { return localStorage.getItem("lot-sheet-open") !== "0"; } catch { return true; } });
+  const setLotSheetOpen = (v) => setLotSheetOpenRaw((o) => { const n = typeof v === "function" ? v(o) : v; try { localStorage.setItem("lot-sheet-open", n ? "1" : "0"); } catch { /* ignore */ } return n; });
   const [sheetPrev, setSheetPrev] = useState(null);   // ตัวอย่างใบปล่อย (PDF / Excel)
   const [ppArgs, setPpArgs] = useState(null);         // ★ 2026-12-01 DO Post Paint ของล็อตนี้
   async function openPostPaint() {
@@ -8717,6 +8732,18 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged }) {
           };
           return (
             <>
+            {sheetStats.length > 1 || (sheetStats[0] && sheetStats[0].k !== "-") ? (
+              <div className="pm-tbar" data-testid="lot-sheet-filter" style={{ marginBottom: 8 }}>
+                <div className="pm-tbar-l">
+                  <span className="pm-tbar-lbl">{LL("ใบงาน", "Sheet")}</span>
+                  <div className="pm-fchips" role="group" aria-label={LL("กรองตามใบงาน", "Filter by work sheet")}>
+                    <button type="button" className={"pm-fchip all" + (sheetOn ? "" : " on")} onClick={() => setSheetF("")} aria-pressed={!sheetOn}>{LL("ทุกใบ", "All sheets")} <b>{releases.length}</b></button>
+                    {sheetStats.map((s) => (
+                      <button key={s.k} type="button" className={"pm-fchip" + (sheetOn === s.k ? " on" : "")} onClick={() => setSheetF(sheetOn === s.k ? "" : s.k)} aria-pressed={sheetOn === s.k}
+                        title={LL(`${s.label}: ${nc(s.n)} เบอร์ · ${nc(s.pcs)} ชิ้น`, `${s.label}: ${s.n} parts · ${s.pcs} pcs`)}>{s.label} <b>{s.n}</b></button>))}
+                  </div>
+                </div>
+              </div>) : null}
             {pmOn && (
               <div className="pm-tbar">
                 <div className="pm-tbar-l">

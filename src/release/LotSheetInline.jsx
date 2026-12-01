@@ -94,9 +94,12 @@ export default function LotSheetInline({ api, projectId, ro, releases, userName,
         </div>
       </div>
       {msg ? <div className={`rw-msg ${msg.startsWith("✓") ? "ok" : "bad"}`} style={{ marginTop: 0, marginBottom: 8 }}>{msg}</div> : null}
-      <div className="rl-inl-tabs">
-        {sheets.map((x) => <button key={x.key} type="button" className={x.key === sh.key ? "on" : ""} onClick={() => setKey(x.key)}>{x.tab}<small>{x.rows.filter((r) => !r.kid).length}</small></button>)}
-      </div>
+      {/* ★ 2026-12-01 ผู้ใช้: "เวลาปล่อย ใบปล่อยต้องกดพิมพ์ถึงจะรู้ว่ามีอะไรบ้าง" → บอกชัดว่าล็อตนี้มีใบอะไร กี่รายการ · แยก ใบงาน (มี QR) กับ ใบเบิกวัสดุ */}
+      {[["work", L("ใบงานในล็อตนี้", "Work sheets in this lot"), sheets.filter((x) => x.kind !== "mat")], ["mat", L("ใบเบิกวัสดุ", "Material issue sheets"), sheets.filter((x) => x.kind === "mat")]].filter(([, , xs]) => xs.length).map(([k, lab, xs]) => (
+        <div key={k} className="rl-inl-tabs" data-testid={`lot-sheets-${k}`}>
+          <span className="rl-inl-tabs-lab">{lab} <small>({xs.length} {L("ใบ", "sheets")})</small></span>
+          {xs.map((x) => <button key={x.key} type="button" className={x.key === sh.key ? "on" : ""} onClick={() => setKey(x.key)} title={L(`ดูรายการในใบ ${x.tab}`, `Show ${x.tab}`)}>{x.tab}<small>{x.rows.filter((r) => !r.kid).length} {L("รายการ", "items")}</small></button>)}
+        </div>))}
       {sh.cover ? (
         <div className="rl-inl-cover">
           <b>{L("ใบปะหน้า", "Cover sheet")} <span className="rw-muted small">({sh.cover.form.split(" ")[0]} · {L("พิมพ์เป็นหน้าแรกของใบนี้", "printed as the first page of this sheet")})</span></b>
