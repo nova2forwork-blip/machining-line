@@ -10,9 +10,12 @@
 // ═════════════════════════════════════════════════════════════════════════════
 import { NC, roKey, ruleCat, ruleDest } from "./releaseCore.js";
 
+// ★ 2026-12-02 (ต่อ) SUB = Sub Ass'y Line Daily Report (Actual): แถว = ซับ · Item │ Part No. │ Length │ Qty │ วัน … │ Total │ Balance (ไม่มี กก.)
+//   ซับเสร็จ = บันทึกจบงานของขั้นประกอบ (op_type assembly · ไม่ใช่ติดกระจก) ที่หน้าเครื่องซับเขียนลง machine_records ของ QR ซับ
 export const CB_LINES = {
-  CUTTING: { op: "ตัด", title: "Machining Line : CUTTING", summary: "Machining", file: "Machining Daily Report" },
-  BENDING: { op: "พับ", title: "Machining Line : BENDING", summary: "Bending", file: "Bending Daily Report" },
+  CUTTING: { op: "ตัด", title: "Machining Line : CUTTING", summary: "Machining", file: "Machining Daily Report", kg: true },
+  BENDING: { op: "พับ", title: "Machining Line : BENDING", summary: "Bending", file: "Bending Daily Report", kg: true },
+  SUB: { opType: "assembly", op: "ประกอบ", title: "Sub Assembly", summary: "Sub Assembly", file: "Sub Ass'y Line Daily Report", kg: false, kind: "subassembly" },
 };
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const r3 = (n) => Math.round((Number(n) || 0) * 1000) / 1000;
@@ -23,6 +26,7 @@ export const thaiDay = (iso) => { const t = new Date(iso).getTime(); return Numb
 // แถว Release → สายงาน "CUTTING" / "BENDING" / อื่น ๆ (ซับ / แผง / กระจก = "")
 export function cbLineOf(r) {
   const kind = r && r.part_master ? r.part_master.kind || "part" : "part";
+  if (kind === "subassembly") return "SUB";
   if (kind !== "part") return "";
   const tag = tagOf(r.note);
   if (tag) return tag.startsWith("CUTTING") ? "CUTTING" : tag.startsWith("BENDING") ? "BENDING" : tag.startsWith("STEEL") ? "STEEL" : "";
@@ -34,8 +38,11 @@ export function cbLineOf(r) {
 
 // releases = แถวจาก getReleasesFull (ของโปรเจคเดียว) · logs = report_logs · line = "CUTTING" | "BENDING"
 // → { line, project, updated, sheets: [{ ro, date, days: [YYYY-MM-DD], rows: [{ no, code, req, len, wpm, kgPc, wTotal, byDay: { day: pcs }, pcs, kg, bal }], total }], summary: [...] }
-export function cutBendModel({ releases = [], logs = [], line = "CUTTING", project = {}, updated = "" } = {}) {
+// ops = [{ name, op_type }] (ตาราง operations) — ใช้กับสาย SUB (ขั้นประกอบใดก็ได้ที่ op_type = assembly) · ไม่ส่ง = ใช้ชื่อ "ประกอบ"
+export function cutBendModel({ releases = [], logs = [], line = "CUTTING", project = {}, updated = "", ops = null } = {}) {
   const L = CB_LINES[line] || CB_LINES.CUTTING;
+  const asmOps = L.opType && ops && ops.length ? new Set(ops.filter((o) => String(o.op_type || "").toLowerCase() === L.opType).map((o) => String(o.name || "").trim())) : null;
+  const opOk = (op) => (asmOps ? asmOps.has(op) : op === L.op);
   const rows = (releases || []).filter((r) => r && !r.mod_cancelled_at && Number(r.qty) > 0 && cbLineOf(r) === line);
   const byId = new Map(rows.map((r) => [r.id, r]));
   // ผลงานต่อแถว Release ต่อวัน (ขั้นตอนของสายงานนี้ · สแกนจบงานแล้ว)
@@ -44,7 +51,7 @@ export function cutBendModel({ releases = [], logs = [], line = "CUTTING", proje
   for (const l of logs || []) {
     if (!l) continue;
     const rid = l.release_id ?? l.rel_id; const op = String((l.operation && l.operation.name) ?? l.op_name ?? "").trim();
-    if (!byId.has(rid) || op !== L.op) continue;
+    if (!byId.has(rid) || !opOk(op)) continue;
     if (l.status && l.status !== "finished") continue;   // ยังทำไม่จบ (inprocess) ไม่นับ · สแกนออฟฟิศแบบเก่าไม่มีสถานะ = นับ
     const q = Number(l.quantity ?? l.qty) || 0; if (!q) continue;
     const d = thaiDay(l.scanned_at); if (!d) continue;
@@ -80,7 +87,7 @@ export function cutBendModel({ releases = [], logs = [], line = "CUTTING", proje
     const kgFin = r2(s.rows.reduce((a, x) => a + Math.min(x.pcs, x.req) * x.kgPc, 0));
     return { no: i + 1, ro: s.ro, date: s.date, parts: s.rows.length, req, fin, bal: fin - req, kgReq: s.total.wTotal, kgFin, pct: req ? Math.round((fin / req) * 1000) / 10 : 0, status: req && fin >= req ? "DONE" : fin ? "IN PROGRESS" : "NOT STARTED", last: s.days[s.days.length - 1] || "" };
   });
-  return { line, title: L.title, label: L.summary, file: L.file, project: { code: project.code || "", name: project.name || "" }, updated, sheets, summary };
+  return { line, title: L.title, label: L.summary, file: L.file, kg: L.kg !== false, project: { code: project.code || "", name: project.name || "" }, updated, sheets, summary };
 }
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -113,6 +120,7 @@ export function buildCutBendWorkbook(ExcelJS, model) {
   // ── 1 ชีตต่อ Release ──
   for (const s of model.sheets) {
     const w = wb.addWorksheet(sheetNameOfRo(s.ro, used), { views: [{ state: "frozen", xSplit: 2, ySplit: 5 }], pageSetup: { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
+    if (model.kg === false) { subSheet(w, s, model, box, bold); continue; }
     const D = s.days.length; const c0 = 7; const cTot = c0 + D * 2;   // คอลัมน์แรกของวัน · Total PCS.
     w.getCell("A1").value = `Project : ${model.project.name || model.project.code}`; w.getCell("A1").font = bold;
     w.getCell("A2").value = `${model.title} Rel. ${s.ro}`; w.getCell("A2").font = bold;
@@ -144,4 +152,29 @@ export function buildCutBendWorkbook(ExcelJS, model) {
     [cTot, cTot + 1, cTot + 2].forEach((c) => { w.getColumn(c).width = 11; });
   }
   return wb;
+}
+// ชีตซับ (แบบไฟล์ Sub Ass'y Line Daily Report): Item │ Part No. │ Length │ Qty │ วัน (ชุด) … │ Total │ Balance
+function subSheet(w, s, model, box, bold) {
+  const D = s.days.length; const c0 = 5; const cTot = c0 + D;
+  w.getCell("A1").value = `Project : ${model.project.name || model.project.code}`; w.getCell("A1").font = bold;
+  w.getCell("A2").value = `${model.title} Rel.${s.ro}`; w.getCell("A2").font = bold;
+  const h3 = w.getRow(3); ["Item", "Part No.", "Length", "Qty"].forEach((t, i) => { h3.getCell(i + 1).value = t; });
+  h3.getCell(cTot).value = "Total"; h3.getCell(cTot + 1).value = "Balance";
+  let i0 = 0; while (i0 < D) { const y = s.days[i0].slice(0, 4); let i1 = i0; while (i1 + 1 < D && s.days[i1 + 1].slice(0, 4) === y) i1++; h3.getCell(c0 + i0).value = Number(y); if (i1 > i0) w.mergeCells(3, c0 + i0, 3, c0 + i1); i0 = i1 + 1; }
+  s.days.forEach((d, i) => { w.getRow(4).getCell(c0 + i).value = dayLabel(d); });
+  for (const c of [1, 2, 3, 4, cTot, cTot + 1]) w.mergeCells(3, c, 4, c);
+  for (const r of [3, 4]) { w.getRow(r).font = bold; w.getRow(r).alignment = { horizontal: "center", vertical: "middle", wrapText: true }; }
+  let rr = 5;
+  for (const x of s.rows) {
+    const row = w.getRow(rr++); [x.no, x.code, x.len, x.req].forEach((v, i) => { row.getCell(i + 1).value = v ?? ""; });
+    s.days.forEach((d, i) => { if (x.byDay[d]) row.getCell(c0 + i).value = x.byDay[d]; });
+    row.getCell(cTot).value = x.pcs; row.getCell(cTot + 1).value = x.bal; if (x.bal < 0) row.getCell(cTot + 1).font = { color: { argb: "FFC00000" } };
+  }
+  const tr = w.getRow(rr); tr.getCell(2).value = "TOTAL"; tr.getCell(4).value = s.total.req;
+  s.days.forEach((d, i) => { tr.getCell(c0 + i).value = s.total.dayTot[d].pcs; });
+  tr.getCell(cTot).value = s.total.pcs; tr.getCell(cTot + 1).value = s.total.bal; tr.font = bold;
+  for (let r = 3; r <= rr; r++) for (let c = 1; c <= cTot + 1; c++) { const cell = w.getRow(r).getCell(c); cell.border = box; if (r >= 5 && c === 3) cell.numFmt = "#,##0.##"; else if (r >= 5 && c >= 4) cell.numFmt = "#,##0"; }
+  w.getColumn(1).width = 6; w.getColumn(2).width = 18; w.getColumn(3).width = 10; w.getColumn(4).width = 8;
+  for (let c = c0; c < cTot; c++) w.getColumn(c).width = 8;
+  w.getColumn(cTot).width = 9; w.getColumn(cTot + 1).width = 9;
 }

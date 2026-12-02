@@ -4,7 +4,7 @@ import { QRCodeSVG } from "qrcode.react";
 import {
   listRows, findPartByNo, insertRow, insertRows, updateRow, updateRows, deleteRow, deleteRows,
   deleteReleaseCascade, deleteProjectCascade, getProjectImpact,
-  findUnitByQr, getScanLogsBetween, getAssemblyLogsBetween, getReleasesFull,
+  findUnitByQr, getScanLogsBetween, getAssemblyLogsBetween, getReleasesFull, unitsOfReleases,
   setReleaseMdf, releaseMdf, listReleaseIdsOfOrder, recalcRecordWeights, countReleaseStationRecords, updatePartMaster,
   setMachineOps, getUnitStatsByReleaseIds, getReleaseOpProgress, getReleaseMachineProgress, getReleaseMaterialLengths, setReleaseMachineStatus, setReleaseMaterialLength, editScan, setReleaseMachineDone, supabase,
   getColumnPrefs, setColumnPref, setColumnPrefsBulk, clearColumnPref, clearColumnPrefs,
@@ -11593,7 +11593,85 @@ function TrendView({ filters }) {
 // ★ 2026-12-02 ผู้ใช้: "Daily Cutting & Bending" — รายงานรายวันงานตัด / งานพับ ต่อ Release จากการสแกน QR
 //   หน้าตาเดียวกับไฟล์ทำมือบน Y: (Machining / Bending Daily Report + Summary) · คำนวณที่ release/cutBendReport.js
 //   ช่วงข้อมูล = ตั้งแต่ปล่อย Release แรกของโปรเจค ถึงวันนี้ (รายงานเดิมสะสมทั้งงาน)
-function CutBendModal({ projects, allRels, initialProject = "", onClose }) {
+// ★ 2026-12-02 Build Sheet + Production Status ของแผง (แบบไฟล์ที่ส่ง ENCLOS ทุกสัปดาห์) — คำนวณที่ release/buildSheet.js
+//   แผน (ที่อยู่ทั้งหมด) · QR แผงที่ปล่อย · บันทึกจบงานประกอบ / ติดกระจก · ลิงก์ลงบั้ง · บั้งตามแผน (manifest) · ชิป / วันโหลด
+function BuildSheetModal({ projects, allRels, ops = [], initialProject = "", onClose }) {
+  const [lang] = useLang();
+  const L = (th, en) => (lang === "en" ? en : th);
+  const opts = useMemo(() => [...(projects || [])].sort((a, b) => String(a.code).localeCompare(String(b.code), "en", { numeric: true })), [projects]);
+  const [pid, setPid] = useState(initialProject || "");
+  const [busy, setBusy] = useState(""); const [err, setErr] = useState(""); const [res, setRes] = useState(null);
+  const proj = opts.find((p) => p.id === pid) || null;
+  async function build() {
+    if (!proj) return; setErr(""); setRes(null);
+    try {
+      setBusy(L("โหลดใบหลัก / QR แผง…", "Loading plans / panel QRs…"));
+      const core = await import("./release/buildSheet.js");
+      const rels = (allRels || []).filter((r) => r.part_master?.project_id === pid);
+      const panelRels = rels.filter((r) => r.part_master?.kind === "panel" && !r.mod_cancelled_at);
+      const [pl, units, bunks, shipDates] = await Promise.all([
+        realReleaseApi.listPlans(pid).catch(() => ({ plans: [] })), unitsOfReleases(panelRels.map((r) => r.id)),
+        bunkBoard(pid).catch(() => ({ bunks: [] })), getShipmentDates(pid).catch(() => ({}))]);
+      setBusy(L("โหลดการสแกน…", "Loading scans…"));
+      const first = rels.reduce((m, r) => (r.release_date && (!m || r.release_date < m) ? r.release_date : m), "");
+      const fromIso = new Date(new Date(first || Date.now()).getTime() - 864e5).toISOString(); const toIso = new Date().toISOString();
+      const uid = new Set(units.map((u) => u.id));
+      const [logs, links] = await Promise.all([getScanLogsBetween(fromIso, toIso), getAssemblyLogsBetween(fromIso, toIso)]);
+      const model = core.buildSheetModel({ plans: (pl && pl.plans) || [], releases: rels, units, logs: logs.filter((l) => uid.has(l.part_unit_id)), ops,
+        links: links.filter((l) => l.parent_kind === "package" && uid.has(l.child_unit_id)), bunks: (bunks && bunks.bunks) || [], shipDates: shipDates || {}, today: todayStr(), project: proj });
+      setRes(model);
+    } catch (e) { setErr(L("สร้างรายงานไม่สำเร็จ: ", "Couldn't build the report: ") + (e?.message || e)); }
+    finally { setBusy(""); }
+  }
+  async function download() {
+    if (!res) return; setBusy(L("กำลังสร้าง Excel…", "Building Excel…")); setErr("");
+    try {
+      const [core, mod] = await Promise.all([import("./release/buildSheet.js"), import("exceljs/dist/exceljs.min.js")]);
+      const ExcelJS = (mod && mod.Workbook) ? mod : (mod && mod.default && mod.default.Workbook) ? mod.default : mod.default || mod;
+      const buf = await core.buildBuildSheetWorkbook(ExcelJS, res).xlsx.writeBuffer();
+      const url = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+      const a = document.createElement("a"); a.href = url; a.download = `Build Sheet & Production Status ${String(res.project.code || "").replace(/[\\/:*?"<>|]+/g, "-")} ${res.today}.xlsx`;
+      document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 0);
+    } catch (e) { setErr(L("สร้าง Excel ไม่สำเร็จ: ", "Excel failed: ") + (e?.message || e)); }
+    finally { setBusy(""); }
+  }
+  const T = res ? res.status.reduce((a, s) => ({ req: a.req + s.req, rel: a.rel + s.rel, asm: a.asm + s.asm, glz: a.glz + s.glz, pack: a.pack + s.pack, ship: a.ship + s.ship }), { req: 0, rel: 0, asm: 0, glz: 0, pack: 0, ship: 0 }) : null;
+  const num = { textAlign: "right" };
+  return (
+    <Modal title="Build Sheet · Production Status" sub={L("สถานะแผงต่อที่อยู่ / ต่อชั้น จากการสแกน QR — แบบไฟล์ Build Sheet Report + Production Status Report ที่ส่ง ENCLOS", "Panel status per address / per level from QR scans — same layout as the Build Sheet + Production Status reports sent to ENCLOS")} onClose={onClose} locked={!!busy} wide>
+      <div className="label-el">{L("โปรเจค", "Project")}</div>
+      <div style={{ display: "flex", gap: 8, alignItems: "stretch", flexWrap: "wrap" }}>
+        <select className="input" value={pid} onChange={(e) => { setPid(e.target.value); setRes(null); }} data-testid="bs-project" style={{ flex: "1 1 260px", width: "auto", minWidth: 220 }} aria-label={L("โปรเจค", "Project")}>
+          <option value="">{L("— เลือกโปรเจค —", "— Choose a project —")}</option>
+          {opts.map((p) => <option key={p.id} value={p.id}>{p.code}{p.name ? ` · ${p.name}` : ""}</option>)}
+        </select>
+        <Btn variant="accent" onClick={build} disabled={!proj || !!busy} data-testid="bs-build" style={{ flex: "0 0 auto" }}>{busy && !res ? busy : L("สร้างรายงาน", "Build report")}</Btn>
+      </div>
+      {err ? <div className="mat-sub" style={{ color: "var(--danger)", marginTop: 8 }}>{err}</div> : null}
+      {res ? (
+        <div style={{ marginTop: 12 }} data-testid="bs-result">
+          {!res.rows.length ? <div className="mat-sub">{L("โปรเจคนี้ยังไม่มีแผง (ไม่มีที่อยู่แผงในใบหลัก / ล็อตที่ปล่อย)", "No panels in this project yet")}</div> : (<>
+            <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginBottom: 6 }}>
+              <span className="mat-sub">{L(`${nc(res.rows.length)} ที่อยู่ · ${nc(res.status.length)} ชั้น · ปล่อย ${nc(T.rel)} · ประกอบ ${nc(T.asm)} · กระจก ${nc(T.glz)} · ลงบั้ง ${nc(T.pack)} · ส่งแล้ว ${nc(T.ship)}`, `${res.rows.length} addresses · ${res.status.length} levels · released ${T.rel} · assembled ${T.asm} · glazed ${T.glz} · bunked ${T.pack} · shipped ${T.ship}`)}</span>
+              <Btn size="sm" variant="ghost" style={{ marginLeft: "auto" }} onClick={download} disabled={!!busy} data-testid="bs-dl"><Icon name="grid" size={14} /> {busy || L("ดาวน์โหลด Excel", "Download Excel")}</Btn>
+            </div>
+            <div className="table-wrap" style={{ maxHeight: 340, overflow: "auto" }}>
+              <table className="data-table">
+                <thead><tr><th>Level</th><th>Release</th><th style={num}>Req</th><th style={num}>Released</th><th style={num}>Ass&apos;d</th><th style={num}>Glazed</th><th style={num}>Packed</th><th style={num}>Shipped</th><th style={num}>Bal to Ship</th></tr></thead>
+                <tbody>{res.status.map((s) => (
+                  <tr key={s.floor}><td><b>{s.floor}</b></td><td className="mat-sub">{s.ros || "-"}</td><td style={num}>{nc(s.req)}</td><td style={num}>{nc(s.rel)}</td><td style={num}>{nc(s.asm)}</td><td style={num}>{nc(s.glz)}</td><td style={num}>{nc(s.pack)}</td><td style={num}>{nc(s.ship)}</td><td style={{ ...num, color: s.req - s.ship > 0 ? "var(--danger)" : undefined }}>{nc(s.req - s.ship)}</td></tr>))}</tbody>
+              </table>
+            </div>
+            <div className="mat-sub" style={{ marginTop: 6 }}>{L("ส่งแล้ว = ลงบั้งแล้ว และบั้งอยู่ในชิปที่ถึงวันโหลดแล้ว (แผนลงตู้) · NCR / หมายเหตุ ยังไม่มีในระบบ — คอลัมน์ว่างไว้ให้กรอก", "Shipped = bunked and the bunk's shipment load date has passed · NCR / comments are left blank")}</div>
+          </>)}
+        </div>) : null}
+      <div className="modal-actions"><Btn type="button" variant="ghost" onClick={onClose} disabled={!!busy}>{L("ปิด", "Close")}</Btn></div>
+    </Modal>
+  );
+}
+
+const CB_LINE_KEYS = ["CUTTING", "BENDING", "SUB"];   // ★ 2026-12-02 + Sub Ass'y Line Daily Report
+function CutBendModal({ projects, allRels, ops = [], initialProject = "", onClose }) {
   const [lang] = useLang();
   const L = (th, en) => (lang === "en" ? en : th);
   const opts = useMemo(() => [...(projects || [])].sort((a, b) => String(a.code).localeCompare(String(b.code), "en", { numeric: true })), [projects]);
@@ -11612,7 +11690,7 @@ function CutBendModal({ projects, allRels, initialProject = "", onClose }) {
       const ids = new Set(rels.map((r) => r.id));
       const logs = (await getScanLogsBetween(fromIso, new Date().toISOString())).filter((l) => ids.has(l.release_id ?? l.rel_id));
       const updated = todayStr();
-      const models = Object.fromEntries(["CUTTING", "BENDING"].map((line) => [line, core.cutBendModel({ releases: rels, logs, line, project: proj, updated })]));
+      const models = Object.fromEntries(CB_LINE_KEYS.map((line) => [line, core.cutBendModel({ releases: rels, logs, line, project: proj, updated, ops })]));
       setRes({ proj, models, logsN: logs.length });
     } catch (e) { setErr(L("สร้างรายงานไม่สำเร็จ: ", "Couldn't build the report: ") + (e?.message || e)); }
     finally { setBusy(""); }
@@ -11632,7 +11710,7 @@ function CutBendModal({ projects, allRels, initialProject = "", onClose }) {
   }
   const tot = (m) => m.summary.reduce((a, s) => ({ req: a.req + s.req, fin: a.fin + s.fin, done: a.done + (s.status === "DONE" ? 1 : 0) }), { req: 0, fin: 0, done: 0 });
   return (
-    <Modal title="Daily Cutting & Bending" sub={L("รายงานรายวันงานตัด / งานพับ ต่อ Release จากการสแกน QR — หน้าตาเดียวกับไฟล์ Machining / Bending Daily Report เดิม (+ ชีต Summary)", "Daily cutting / bending per release from QR scans — same layout as the manual Machining / Bending Daily Report (+ Summary sheet)")} onClose={onClose} locked={!!busy} wide>
+    <Modal title="Daily Cutting & Bending · Sub Ass'y" sub={L("รายงานรายวันงานตัด / งานพับ / ซับ ต่อ Release จากการสแกน QR — หน้าตาเดียวกับไฟล์ Machining / Bending / Sub Ass'y Line Daily Report เดิม (+ ชีต Summary)", "Daily cutting / bending / sub-assembly per release from QR scans — same layout as the manual daily reports (+ Summary sheet)")} onClose={onClose} locked={!!busy} wide>
       {/* ★ 2026-12-02 ผู้ใช้: "ตำแหน่งปุ่มเบี้ยว" — Field มีระยะล่าง 12px ปุ่มเลยลอยสูงกว่าช่องเลือก → ป้าย + แถวเดียวกัน (ช่องเลือกกับปุ่มสูงเท่ากัน) */}
       <div className="label-el">{L("โปรเจค", "Project")}</div>
       <div style={{ display: "flex", gap: 8, alignItems: "stretch", flexWrap: "wrap" }}>
@@ -11645,8 +11723,8 @@ function CutBendModal({ projects, allRels, initialProject = "", onClose }) {
       {err ? <div className="mat-sub" style={{ color: "var(--danger)", marginTop: 8 }}>{err}</div> : null}
       {res ? (
         <div style={{ marginTop: 12 }} data-testid="cb-result">
-          <div className="mat-sub" style={{ marginBottom: 6 }}>{L(`ใช้การสแกน ${nc(res.logsN)} รายการของ ${res.proj.code} (ตั้งแต่ปล่อย Release แรก ถึงวันนี้) · นับเฉพาะสแกนที่จบงานแล้วของขั้น "ตัด" / "พับ"`, `${res.logsN} scans of ${res.proj.code} (since the first release) · finished scans of the "cut" / "bend" steps only`)}</div>
-          {["CUTTING", "BENDING"].map((line) => {
+          <div className="mat-sub" style={{ marginBottom: 6 }}>{L(`ใช้การสแกน ${nc(res.logsN)} รายการของ ${res.proj.code} (ตั้งแต่ปล่อย Release แรก ถึงวันนี้) · นับเฉพาะสแกนที่จบงานแล้ว: งานตัด = ขั้น "ตัด" · งานพับ = ขั้น "พับ" · ซับ = ขั้นประกอบ`, `${res.logsN} scans of ${res.proj.code} (since the first release) · finished scans only: cutting = "cut" step · bending = "bend" step · sub = assembly step`)}</div>
+          {CB_LINE_KEYS.map((line) => {
             const m = res.models[line]; const t = tot(m);
             return (
               <div key={line} className="card" style={{ padding: 10, marginBottom: 8 }} data-testid={`cb-${line}`}>
@@ -11707,6 +11785,7 @@ function ReportPage({ goTo }) {
   // ── เลือกตารางก่อน export + สถานะระหว่างสร้างไฟล์ ──
   const [exportOpen, setExportOpen] = useState(false);
   const [cutBendOpen, setCutBendOpen] = useState(false);   // ★ 2026-12-02 Daily Cutting & Bending
+  const [buildSheetOpen, setBuildSheetOpen] = useState(false);   // ★ 2026-12-02 Build Sheet + Production Status
   const [exporting, setExporting] = useState(false);
   const [exportErr, setExportErr] = useState("");
   const [pick, setPick] = useState({ op: true, machine: true, cycle: true, part: true, daily: true });
@@ -11988,6 +12067,10 @@ function ReportPage({ goTo }) {
           <div className="page-sub">สรุปผลการสแกนตามช่วงเวลาและ Part ที่เลือก</div>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <Btn variant="ghost" onClick={() => setBuildSheetOpen(true)} disabled={!allRels} data-testid="bs-open"
+            title="สถานะแผงต่อที่อยู่ / ต่อชั้น (แบบไฟล์ Build Sheet + Production Status ที่ส่ง ENCLOS)">
+            <Icon name="box" size={15} /> Build Sheet · Status
+          </Btn>
           <Btn variant="ghost" onClick={() => setCutBendOpen(true)} disabled={!allRels} data-testid="cb-open"
             title="รายงานรายวันงานตัด / งานพับ ต่อ Release (แบบไฟล์ Machining / Bending Daily Report)">
             <Icon name="grid" size={15} /> Daily Cutting &amp; Bending
@@ -12001,7 +12084,8 @@ function ReportPage({ goTo }) {
         </div>
       </div>
 
-      {cutBendOpen && <CutBendModal projects={projects} allRels={allRels} initialProject={projectFilter} onClose={() => setCutBendOpen(false)} />}
+      {buildSheetOpen && <BuildSheetModal projects={projects} allRels={allRels} ops={operations} initialProject={projectFilter} onClose={() => setBuildSheetOpen(false)} />}
+      {cutBendOpen && <CutBendModal projects={projects} allRels={allRels} ops={operations} initialProject={projectFilter} onClose={() => setCutBendOpen(false)} />}
       {exportOpen && (
         <Modal title="เลือกตารางที่จะดาวน์โหลด" sub="ติ๊กเฉพาะตารางที่ต้องการ แล้วดาวน์โหลดเป็นไฟล์ Excel (.xlsx)"
           onClose={() => { if (!exporting) setExportOpen(false); }} locked={exporting}>

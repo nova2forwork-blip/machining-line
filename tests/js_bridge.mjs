@@ -19,19 +19,21 @@ fs.copyFileSync(path.join(src, "..", "packExport.js"), path.join(tmp, "packExpor
 fs.copyFileSync(path.join(src, "..", "packingForms.js"), path.join(tmp, "packingForms.mjs"));
 fs.copyFileSync(path.join(src, "..", "invTakeOff.js"), path.join(tmp, "invTakeOff.mjs"));
 fs.copyFileSync(path.join(src, "postPaint.js"), path.join(tmp, "postPaint.mjs"));
-fs.writeFileSync(path.join(tmp, "cutBendReport.mjs"), fs.readFileSync(path.join(src, "cutBendReport.js"), "utf8").replace(/"\.\/releaseCore\.js"/g, '"./releaseCore.mjs"'));   // ★ 2026-12-02 Daily Cutting & Bending (m: "cb")               // ★ 2026-12-01 DO Post Paint (m: "pp")       // take-off วัตถุดิบ → บันทึก Material (m: "to")     // ใบแพ็ก → ตารางแพ็กกิ้ง (m: "pf")
+fs.writeFileSync(path.join(tmp, "cutBendReport.mjs"), fs.readFileSync(path.join(src, "cutBendReport.js"), "utf8").replace(/"\.\/releaseCore\.js"/g, '"./releaseCore.mjs"'));   // ★ 2026-12-02 Daily Cutting & Bending (m: "cb")
+fs.writeFileSync(path.join(tmp, "buildSheet.mjs"), fs.readFileSync(path.join(src, "buildSheet.js"), "utf8").replace(/"\.\/releaseCore\.js"/g, '"./releaseCore.mjs"'));   // ★ 2026-12-02 Build Sheet + Production Status (m: "bs")               // ★ 2026-12-01 DO Post Paint (m: "pp")       // take-off วัตถุดิบ → บันทึก Material (m: "to")     // ใบแพ็ก → ตารางแพ็กกิ้ง (m: "pf")
 
 const mods = { core: await import(pathToFileURL(path.join(tmp, "releaseCore.mjs")).href), order: await import(pathToFileURL(path.join(tmp, "orderSheet.mjs")).href),
   cp: await import(pathToFileURL(path.join(tmp, "containerPlan.mjs")).href), px: await import(pathToFileURL(path.join(tmp, "packExport.mjs")).href),
   pf: await import(pathToFileURL(path.join(tmp, "packingForms.mjs")).href), lot: await import(pathToFileURL(path.join(tmp, "lotSheetExport.mjs")).href),
   plan: await import(pathToFileURL(path.join(tmp, "planningExport.mjs")).href), cap: await import(pathToFileURL(path.join(tmp, "capacity.mjs")).href),
-  to: await import(pathToFileURL(path.join(tmp, "invTakeOff.mjs")).href), pp: await import(pathToFileURL(path.join(tmp, "postPaint.mjs")).href), cb: await import(pathToFileURL(path.join(tmp, "cutBendReport.mjs")).href) };
+  to: await import(pathToFileURL(path.join(tmp, "invTakeOff.mjs")).href), pp: await import(pathToFileURL(path.join(tmp, "postPaint.mjs")).href), cb: await import(pathToFileURL(path.join(tmp, "cutBendReport.mjs")).href), bs: await import(pathToFileURL(path.join(tmp, "buildSheet.mjs")).href) };
 // ไฟล์ Excel แบบ planning: สร้างด้วย ExcelJS จริง แล้วคืน ชื่อชีต + ค่าในชีต (ทดสอบหน้าตาไฟล์ได้โดยไม่ต้องเปิด Excel)
 { const req = (await import("module")).createRequire(path.join(here, "..", "package.json"));   // โหลด exceljs เฉพาะตอนเรียก (โหลดทุกครั้ง = เทสช้าลง 7 เท่า)
   mods.plan = { ...mods.plan, workbookSheets: (args) => buildSheets(mods.plan.buildPlanningWorkbook(req("exceljs"), args)) };
   mods.pp = { ...mods.pp, workbookSheets: (args) => buildSheets(mods.pp.buildPostPaintWorkbook(req("exceljs"), args)) };
   mods.lot = { ...mods.lot, workbookSheets: (args) => buildSheets(mods.lot.buildLotWorkbook(req("exceljs"), args)) };
-  mods.cb = { ...mods.cb, workbookSheets: (model) => buildSheets(mods.cb.buildCutBendWorkbook(req("exceljs"), model)) }; }   // ★ 2026-12-01 Excel ใบปล่อย (ปุ่ม Excel ในหน้าตัวอย่าง)
+  mods.cb = { ...mods.cb, workbookSheets: (model) => buildSheets(mods.cb.buildCutBendWorkbook(req("exceljs"), model)) };
+  mods.bs = { ...mods.bs, workbookSheets: (model) => buildSheets(mods.bs.buildBuildSheetWorkbook(req("exceljs"), model)) }; }   // ★ 2026-12-01 Excel ใบปล่อย (ปุ่ม Excel ในหน้าตัวอย่าง)
 // ★ 2026-12-01 PDF จำลอง: items = [{ str, x, y (เส้นฐาน), size }] → readShopPdf (ทดสอบการอ่านตาราง BOM ในแบบโดยไม่ต้องมีไฟล์ PDF จริง)
 { const mul = (a, b) => [a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1], a[0] * b[2] + a[2] * b[3], a[1] * b[2] + a[3] * b[3], a[0] * b[4] + a[2] * b[5] + a[4], a[1] * b[4] + a[3] * b[5] + a[5]];
   const fake = (items) => ({ Util: { transform: mul }, getDocument: () => ({ promise: Promise.resolve({ destroy() {}, getPage: async () => ({ getViewport: () => ({ transform: [1, 0, 0, 1, 0, 0], scale: 1 }), getTextContent: async () => ({ items: items.map((i) => ({ str: i.str, width: i.w ?? i.str.length * (i.size || 6) * 0.5, transform: [i.size || 6, 0, 0, i.size || 6, i.x, i.y] })) }) }) }) }) });

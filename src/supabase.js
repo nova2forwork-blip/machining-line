@@ -2672,6 +2672,19 @@ export async function listScanSlow(fromIso, toIso) {
 }
 
 // รายงานประกอบ/แพ็ก — ลูกที่ประกอบเข้าเบอร์แม่ทั้งช่วง (เบอร์แม่/ลูก + ความยาว + น้ำหนัก + ชนิด)
+// ★ 2026-12-02 Build Sheet: QR ของแถว Release (id · release_id · unit_no · status) ทีละ 150 แถว Release (กัน URL ยาวเกิน) · แบ่งหน้า 1000
+export async function unitsOfReleases(releaseIds) {
+  const ids = [...new Set((releaseIds || []).filter(Boolean))]; const out = [];
+  for (let i = 0; i < ids.length; i += 150) {
+    const chunk = ids.slice(i, i + 150);
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await supabase.from("part_units").select("id, release_id, unit_no, status").in("release_id", chunk).order("id", { ascending: true }).range(from, from + 999);
+      if (error) { flagAuth(error); throw error; }
+      out.push(...(data || [])); if (!data || data.length < 1000) break;
+    }
+  }
+  return out;
+}
 export async function getAssemblyLogsBetween(fromIso, toIso) {
   const { data, error } = await rpcReport("report_assembly", { p_from: fromIso, p_to: toIso });
   if (error) {

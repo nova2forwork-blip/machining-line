@@ -47,9 +47,9 @@ LOGS = [
 
 @P
 def test_line_of_release_row(js):
-    """TC-CB-001 สายงาน: แท็ก "ใบ:" ก่อน · ไม่มีแท็ก = ตามรหัสเบอร์ · ซับ / กระจก ไม่อยู่ในรายงานตัด-พับ"""
+    """TC-CB-001 สายงาน: แท็ก "ใบ:" ก่อน · ไม่มีแท็ก = ตามรหัสเบอร์ · ซับ = สาย SUB (Sub Ass'y) · กระจก ไม่อยู่ในรายงาน"""
     got = [cb(js, "cbLineOf", r) for r in RELS]
-    assert got == ["CUTTING", "CUTTING", "BENDING", "CUTTING", "", "CUTTING", ""]
+    assert got == ["CUTTING", "CUTTING", "BENDING", "CUTTING", "SUB", "CUTTING", ""]
 
 
 @P
@@ -116,4 +116,39 @@ def test_accepts_table_style_log_keys(js):
     m = cb(js, "cutBendModel", {"releases": RELS, "logs": logs, "line": "CUTTING"})
     s = next(x for x in m["sheets"] if x["ro"] == "P-038")
     assert next(r for r in s["rows"] if r["code"] == "AN04-002A")["pcs"] == 10
+
+
+# ───────── Sub Ass'y Line Daily Report (Actual) — ผู้ใช้ 2026-12-02 "ต่อเลย" ─────────
+# ไฟล์จริง Sub Ass'y Report\Sub Ass'y  Line Daily Report (Actual).xlsx ชีต "P-038 (Anchor L2-7)":
+#   Item │ Part No. │ Length │ Qty │ 3-Jun … │ Total │ Balance — SAAN04-001 203.2 × 588 ทำ 40/90/90/90/90/90/98 → 588 · Balance 0
+SUB_LOGS = [log("r5", "ประกอบ", q, f"2025-06-{d:02d}T02:00:00Z") for d, q in [(3, 40), (4, 90), (5, 90), (6, 90), (7, 90), (9, 90), (10, 98)]] + [
+    log("r5", "ติดกระจก", 588, "2025-06-11T02:00:00Z"),                       # ติดกระจกไม่ใช่งานซับเสร็จ
+    log("r5", "ประกอบ", 5, "2025-06-11T02:00:00Z", status="inprocess")]
+OPS = [{"name": "ประกอบ", "op_type": "assembly"}, {"name": "ประกอบ-2", "op_type": "assembly"}, {"name": "ติดกระจก", "op_type": "glazing"}, {"name": "ตัด", "op_type": "machining"}]
+
+
+@P
+def test_sub_assembly_daily(js):
+    """TC-CB-007 สาย SUB: แถวซับ · นับบันทึกจบงานของขั้นประกอบ (op_type assembly) · ติดกระจก / ยังไม่จบ ไม่นับ"""
+    m = cb(js, "cutBendModel", {"releases": RELS, "logs": SUB_LOGS, "line": "SUB", "ops": OPS})
+    assert [s["ro"] for s in m["sheets"]] == ["P-038"] and m["kg"] is False
+    r = m["sheets"][0]["rows"][0]
+    assert (r["code"], r["len"], r["req"], r["pcs"], r["bal"]) == ("SAAN04-001", 203.2, 588, 588, 0)
+    assert list(r["byDay"].values()) == [40, 90, 90, 90, 90, 90, 98]
+    assert m["summary"][0]["status"] == "DONE"
+    # ขั้นประกอบชื่ออื่นที่เป็น op_type assembly ก็นับ
+    m2 = cb(js, "cutBendModel", {"releases": RELS, "logs": [log("r5", "ประกอบ-2", 3, "2025-06-03T02:00:00Z")], "line": "SUB", "ops": OPS})
+    assert m2["sheets"][0]["rows"][0]["pcs"] == 3
+
+
+@R
+def test_sub_workbook_layout(js):
+    """TC-CB-008 Excel สาย SUB: Item │ Part No. │ Length │ Qty │ วัน │ Total │ Balance (ไม่มีคอลัมน์ กก.)"""
+    m = cb(js, "cutBendModel", {"releases": RELS, "logs": SUB_LOGS, "line": "SUB", "ops": OPS, "project": {"name": "Barrington Plaza"}})
+    p = next(s for s in cb(js, "workbookSheets", m) if s["name"] == "P-038")
+    flat = [[v for v in r if v not in (None, "")] for r in p["rows"]]
+    assert flat[1] == ["Sub Assembly Rel.P-038"]
+    assert flat[2][:4] == ["Item", "Part No.", "Length", "Qty"] and flat[2][-2:] == ["Total", "Balance"]
+    assert "3-Jun" in flat[3] and "Kg." not in flat[3]
+    assert flat[4] == [1, "SAAN04-001", 203.2, 588, 40, 90, 90, 90, 90, 90, 98, 588, 0]
 

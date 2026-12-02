@@ -1,0 +1,94 @@
+r"""TC-BS — Build Sheet + Production Status ของแผง จากการสแกน QR (แทนไฟล์ทำมือที่ส่ง ENCLOS)
+
+ที่มาของผลที่คาด
+- ผู้ใช้ 2026-12-02: "ต่อเลย" หลัง Daily Cutting & Bending (เสนอ Build Sheet + Status เป็นงานถัดไป)
+- ไฟล์จริง Y:\A10035-US-Barrington Pacific\00. Weekly Report to ENCLOS\2026.11.30 ...\(BLDG B) Build Sheet Report.xlsx ชีต L01:
+  01-E-234 │ UA0123 │ B01 │ EAST │ BB-L01-C02 │ D │ 8 │ 1 │ 22-Jul-26 │ 23-Oct-26 │ 24-Oct-26 │ 29-Oct-26 │ #BB04
+- Production Status Report.xls ชีต Tower B: L2 │ P-165 │ UA │ 125 │ 125 │ 0 │ 119 │ 6 │ 119 │ 6 │ 119 │ 6 │ 119 │ 6
+"""
+import pytest
+
+P, B, R = pytest.mark.positive, pytest.mark.boundary, pytest.mark.regression
+
+
+def bs(js, fn, *args):
+    return js(fn, *args, m="bs")
+
+
+PLANS = [{"ro": "P-165", "status": "active", "units": [
+    {"addr": "01-E-234", "unit": "UA0123"}, {"addr": "01-E-235", "unit": "UA0124"}, {"addr": "01-E-236", "unit": "UA0125"},
+    {"addr": "02-E-264", "unit": "UA0238"}, {"addr": "02-E-265", "unit": "UA0239"}],
+    "mods": [{"items": [{"type": "addr", "code": "02-E-265"}]}]}]   # ยกเลิกที่อยู่ด้วย Modify
+RELEASES = [
+    {"id": "r1", "release_order": "P-165", "qty": 2, "note": "ที่อยู่: 01-E-234, 01-E-235", "part_master": {"part_no": "UA0123", "kind": "panel"}},
+    {"id": "r2", "release_order": "P-165", "qty": 1, "note": "ที่อยู่: 02-E-264", "part_master": {"part_no": "UA0238", "kind": "panel"}},
+    {"id": "r3", "release_order": "P-165", "qty": 5, "note": "ใบ: CUTTING", "part_master": {"part_no": "VE01-001 A", "kind": "part"}},
+]
+UNITS = [{"id": "u1", "release_id": "r1", "unit_no": 1}, {"id": "u2", "release_id": "r1", "unit_no": 2}, {"id": "u3", "release_id": "r2", "unit_no": 1}]
+OPS = [{"name": "แผง", "op_type": "panel"}, {"name": "ติดกระจก", "op_type": "glazing"}, {"name": "แพ็ก", "op_type": "packing"}]
+
+
+def lg(unit, op, at, status="finished"):
+    return {"part_unit_id": unit, "operation": {"name": op}, "scanned_at": at, "status": status, "quantity": 1}
+
+
+LOGS = [lg("u1", "แผง", "2026-07-22T03:00:00Z"), lg("u1", "ติดกระจก", "2026-10-23T03:00:00Z"), lg("u2", "แผง", "2026-07-24T03:00:00Z"),
+        lg("u2", "ติดกระจก", "2026-10-22T03:00:00Z", status="inprocess"), lg("u3", "แผง", "2026-07-31T03:00:00Z")]
+LINKS = [{"child_unit_id": "u1", "parent_no": "BB-L01-C02", "parent_kind": "package", "recorded_at": "2026-10-24T03:00:00Z"},
+         {"child_unit_id": "u3", "parent_no": "SUB-X", "parent_kind": "subassembly", "recorded_at": "2026-10-24T03:00:00Z"}]
+BUNKS = [{"part_no": "BB-L01-C02", "bunk_no": "BB-L01-C02", "manifest": [{"no": 4, "position": "D", "address_seq": "01-E-234", "unit_no": "UA0123", "install_seq": 8}, {"no": 1, "position": "A", "address_seq": "01-E-235", "unit_no": "UA0124"}],
+          "plan": {"shipment": "#BB04", "container_no": "CNTR-001"}}]
+ARGS = {"plans": PLANS, "releases": RELEASES, "units": UNITS, "logs": LOGS, "ops": OPS, "links": LINKS, "bunks": BUNKS, "shipDates": {"#BB04": "2026-10-29"}, "today": "2026-11-30", "project": {"name": "Barrington Plaza"}}
+
+
+@P
+def test_build_sheet_rows(js):
+    """TC-BS-001 ต่อที่อยู่: QR ↔ ที่อยู่ตามลำดับในหมายเหตุ · วันประกอบ / กระจก (จบงานแล้ว) / ลงบั้ง · บั้ง ตำแหน่ง ลำดับจาก manifest · ชิป + วันโหลด"""
+    m = bs(js, "buildSheetModel", ARGS)
+    r = {x["addr"]: x for x in m["rows"]}
+    assert set(r) == {"01-E-234", "01-E-235", "01-E-236", "02-E-264"}          # 02-E-265 ยกเลิกด้วย Modify
+    a = r["01-E-234"]
+    assert (a["unit"], a["floor"], a["elev"], a["bunk"], a["pos"], a["seq"], a["asm"], a["glz"], a["bunked"], a["shipment"], a["load"], a["shipped"]) == \
+        ("UA0123", "L1", "E", "BB-L01-C02", "D", 8, "2026-07-22", "2026-10-23", "2026-10-24", "#BB04", "2026-10-29", True)
+    b = r["01-E-235"]
+    assert (b["asm"], b["glz"], b["bunked"], b["bunk"], b["pos"], b["shipped"]) == ("2026-07-24", "", "", "BB-L01-C02", "A", False)   # กระจกยังไม่จบ · ยังไม่ลงบั้ง = บั้งตามแผน
+    assert r["01-E-236"]["released"] is False and r["02-E-264"]["bunked"] == ""   # ลิงก์เข้าซับไม่ใช่ลงบั้ง
+
+
+@P
+def test_production_status_per_floor(js):
+    """TC-BS-002 ต่อชั้น: ต้องผลิต / ปล่อย / ประกอบ / กระจก / แพ็ก / ส่ง + ยอดคงเหลือ (แบบ Production Status Report)"""
+    st = {s["floor"]: s for s in bs(js, "buildSheetModel", ARGS)["status"]}
+    assert [*st] == ["L1", "L2"]
+    l1 = st["L1"]
+    assert (l1["req"], l1["rel"], l1["balRel"], l1["asm"], l1["balAsm"], l1["glz"], l1["balGlz"], l1["pack"], l1["balPack"], l1["ship"], l1["balShip"]) == (3, 2, 1, 2, 0, 1, 1, 1, 0, 1, 0)
+    assert l1["ros"] == "P-165" and (st["L2"]["req"], st["L2"]["rel"], st["L2"]["asm"]) == (1, 1, 1)
+
+
+@B
+def test_not_shipped_before_load_date(js):
+    """TC-BS-003 วันโหลดยังไม่ถึง (วันนี้ก่อนวันโหลด) = ยังไม่นับว่าส่งแล้ว · ที่อยู่ "01-E-234" → ชั้น L1 ด้าน E"""
+    m = bs(js, "buildSheetModel", {**ARGS, "today": "2026-10-28"})
+    assert next(x for x in m["rows"] if x["addr"] == "01-E-234")["shipped"] is False
+    # ลงบั้งหลังวันโหลดของชิป (SIM-A10035: ลงบั้ง 1 ธ.ค. แต่ #BB04 โหลด 29 ต.ค.) = ไม่ได้ไปกับชิปนั้น
+    late = [{**l, "recorded_at": "2026-11-05T03:00:00Z"} if l["child_unit_id"] == "u1" else l for l in LINKS]
+    m2 = bs(js, "buildSheetModel", {**ARGS, "links": late})
+    assert next(x for x in m2["rows"] if x["addr"] == "01-E-234")["shipped"] is False
+    assert bs(js, "addrInfo", "09-LO-248") == {"floor": "L9", "elev": "LO"}
+    assert bs(js, "addrInfo", "P-178-UA2510A-1") == {"floor": "", "elev": ""}
+    assert bs(js, "addrInfo", "L1-PMU-01") == {"floor": "L1", "elev": ""}          # SIM-A10035 แผง PMU 873 ที่อยู่
+    # ลำดับในบั้ง (no) ไม่ใช่ลำดับติดตั้ง → ไม่มี install_seq = ว่าง
+    assert next(x for x in bs(js, "buildSheetModel", ARGS)["rows"] if x["addr"] == "01-E-235")["seq"] is None
+
+
+@R
+def test_workbook(js):
+    """TC-BS-004 Excel: ชีต Production Status + 1 ชีตต่อชั้น (L01 …) หัวคอลัมน์เดียวกับ Build Sheet เดิม"""
+    sheets = bs(js, "workbookSheets", bs(js, "buildSheetModel", ARGS))
+    assert [s["name"] for s in sheets] == ["Production Status", "L01", "L02"]
+    l1 = [[v for v in r if v not in (None, "")] for r in sheets[1]["rows"]]
+    assert l1[2][:4] == ["Address #", "Unit #", "Floor", "Elevation"] and l1[2][-3:] == ["Shipment Number", "NCR / Missing Material", "Comments"]
+    assert l1[3] == ["01-E-234", "UA0123", "L01", "E", "BB-L01-C02", "D", 8, 1, "22-Jul-26", "23-Oct-26", "24-Oct-26", "29-Oct-26", "#BB04"]
+    ps = [[v for v in r if v not in (None, "")] for r in sheets[0]["rows"]]
+    assert ps[2][:4] == ["Level / area", "Release", "Unit Code", "Qty of Unit Req"]
+    assert ps[3][:3] == ["L01", "P-165", "UA"] and ps[-1][0] == "TOTAL"
