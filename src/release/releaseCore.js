@@ -1269,7 +1269,7 @@ export const SHEETS = [
   { k: "เชื่อม", kind: "sub", label: "SUB-ASSEMBLY (เชื่อม)", tab: "SUB-ASSEMBLY (เชื่อม)", th: "ซับงานเชื่อม", aka: ["SUB-ASSEMBLY (งานเชื่อม)", "SUB A'ssy (เชื่อม)"], en: "SUB-ASSEMBLY (Welding)", thEn: "Welding sub-assembly" },
   { k: "ยิง", kind: "sub", label: "SUB-ASSEMBLY (ยิง)", tab: "SUB-ASSEMBLY (ยิง)", th: "ซับงานยิงประกอบ", aka: ["SUB A'ssy (ยิง)", "SUB-ASSEMBLY (งานยิงประกอบ)"], en: "SUB-ASSEMBLY (Fastening)", thEn: "Fastening sub-assembly" },
   { k: "Site Item", kind: "sub", label: "SUB-ASSEMBLY (Site Item)", tab: "SUB-ASSEMBLY (Site Item)", th: "ซับส่งไซต์ · Loose Parts (เบอร์ *)", aka: ["SUB-ASSEMBLY (Loose Parts)", "SUB A'ssy (Site Item)"], en: "SUB-ASSEMBLY (Site Item)", thEn: "Site items · loose parts (codes with *)" },
-  { k: "panel", kind: "panel", label: "ASSEMBLY (แผง)", tab: "ASSEMBLY (แผง)", th: "ประกอบแผง · 1 QR ต่อที่อยู่", en: "ASSEMBLY (Panels)", thEn: "Panel assembly · 1 QR per address" },
+  { k: "panel", kind: "panel", label: "ASSEMBLY (แผง)", tab: "ASSEMBLY (แผง)", th: "ประกอบแผง · 1 QR ต่อแผง", en: "ASSEMBLY (Panels)", thEn: "Panel assembly · 1 QR per panel" },
 ];
 // ชื่อใบ (จากหมายเหตุ "ใบ: …" ของแถวที่ปล่อย) → key ของใบ · รับทั้ง key / ชื่อปัจจุบัน / ชื่อเดิม (aka) · ไม่รู้จัก = คืนชื่อเดิม
 export function sheetKeyOf(name) {
