@@ -62,7 +62,8 @@ def test_qty_material_boxes_only_when_asked(js):
              "cols": [{"en": "NO.", "w": 1}, {"en": "CODE", "w": 3}, {"en": "QTY", "th": "จำนวน", "w": 1}, {"en": "QTY", "th": "สั่งตัดเพิ่ม", "w": 1, "edit": True}, {"en": "MATERIAL", "w": 2}, {"en": "REMARK", "w": 3, "edit": True}],
              "rows": [{"id": "MAT550-5001 A", "vals": [1, "MAT550-5001 A", 2, "", "AL01500A", ""]}, {"id": "SA1", "vals": [2, "SA1", 1, "", "SUB", ""]}, {"id": "K1", "kid": True, "vals": ["", "kid", 1, "", "AL1", ""]}]}]}
     plain = lot(js, "lotSheetsHtml", model, {"covers": False, "editable": True})
-    assert 'data-ed="qty"' not in plain and 'data-ed="mat"' not in plain
+    # ★ 2026-12-02 ผู้ใช้: "แพลนนิ่งปล่อยของจริง MT003480D … ให้แก้ในใบปล่อยได้เลย" → MATERIAL แก้ได้ทุกครั้งที่แก้ใบได้ (บันทึกเป็นการเปลี่ยนวัสดุ ไม่ผ่าน Modify)
+    assert 'data-ed="qty"' not in plain and plain.count('data-ed="mat"') == 1
     html = lot(js, "lotSheetsHtml", model, {"covers": False, "editable": True, "editQtyMat": True})
     assert html.count('data-ed="qty"') == 2                                   # MAT550-5001 A + SA1 (แถวลูกไม่มี)
     assert html.count('data-ed="mat"') == 1                                   # SA1 = SUB ไม่ใช่วัสดุ
