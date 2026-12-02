@@ -164,6 +164,16 @@ export function compareOrder(order, plan) {
   });
 }
 
+// ★ 2026-12-02 ผู้ใช้ (A10042 P-005): "ทำไมไม่บอก ขาด pdf แบบ" — พาร์ทในใบปะหน้าที่ยังไม่อยู่ในใบ เพราะซับยังไม่มีแบบ → บอกว่าขาดแบบซับเบอร์ไหน
+//   ชื่อเบอร์จริง: ซับ = "MSA" + ตัวพาร์ทหลักไม่มี M (MSAAT550-5001 ⊃ MAT550-5001 · SAHZ06-001 ⊃ HZ06-001) → ซับที่ลงท้ายด้วยเบอร์พาร์ท (ตัด M หน้า / Rev)
+//   ไม่เจอซับที่ชื่อตรง = null (ไม่เดา)
+export function subForPart(code, subs) {
+  const p = baseOf(code).replace(/^M(?=[A-Z])/, "");
+  if (!p || p.length < 4) return null;
+  for (const s of subs || []) { const b = baseOf(s); if (b !== baseOf(code) && /^M?SA/.test(b) && b.endsWith(p)) return s; }
+  return null;
+}
+
 // ★ 2026-11-17 ผู้ใช้: "ดูจากใบปะหน้าได้ไหม ว่ารอบไหนแผง รอบไหน sub รอบไหน part ให้เลือกให้เอง"
 //   ใบจริง: แผง = Description "MARKING DRAWING …" · ซับ = Description "ASSEMBLY" (เบอร์ MSA… / SA…) · ที่เหลือ = พาร์ท
 // ★ 2026-12-01 replay ใบจริง: ใบ Release ส่วนใหญ่เป็นใบสั่งวัตถุดิบ (A10035 120 / 202 ใบ) — "TAKE OFF EXTRUSION" · "GLASS TAKE OFF" · เบอร์ A10035-TW-INV-M05

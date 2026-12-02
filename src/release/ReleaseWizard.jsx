@@ -13,7 +13,7 @@ import { markingAsPanel, dwgRev,
   RELEASE_ORDER_RE, normalizeRO, roKey, inPlan, needOf, trimBom, lotRows, SHEETS, PART_DESTS, ruleDest, isPartSheet, TOTALS, cutMaterials, destLabel, CAT_DEST, loadPdfJs, readUnitsPdf, releasedOf, otherOf, makeCatOf, findLatest, newerRevOf, revLetter, expandUnits, mockQty } from "./releaseCore.js";
 import { SubKids, trailTo } from "./releaseUi.jsx";
 import DwgFinder from "./DwgFinder.jsx";   // ★ 2026-11-30 หาแบบที่ขาดจากโฟลเดอร์โปรเจค (แชร์ไดร์ฟ)
-import { readOrderFile, compareOrder, orderItemKind, orderKinds } from "./orderSheet.js";
+import { readOrderFile, compareOrder, orderItemKind, orderKinds, subForPart } from "./orderSheet.js";
 import "./release-wizard.css";
 import "./i18n-release.js";   // คำแปลอังกฤษของหน้า Release
 
@@ -1124,21 +1124,24 @@ function OrderChecklist({ order, orderCmp, orderHw, setOrderHw, onApply, hint, n
       </div>
       <table className="data-table rw-table rw-order-tbl">
         <thead><tr><th className="r">#</th><th>Part No.</th><th>Description</th><th className="r">ใบปะหน้า</th><th className="r">ในใบนี้</th><th>สถานะ</th><th title="สกรู / น็อต / ยาง ที่ไม่ผลิตเอง — ไม่มี QR ไปใบเบิก ACCESSORIES">อุปกรณ์?</th></tr></thead>
-        <tbody>{orderCmp.map((x, i) => (   // ★ 2026-11-17 ใบปะหน้ามีเบอร์ซ้ำได้ → key ใส่ลำดับด้วย (เดิม React เตือน key ซ้ำ)
-          <tr key={`${x.code}|${i}`} className={x.status === "missing" && !isHw(x.code) ? "rl-errrow" : x.status === "ok" || x.status === "mat" ? "" : "rw-picked-row"}>
+        <tbody>{orderCmp.map((x, i) => { const inSub = x.status === "missing" && !isHw(x.code) && !isMarking(x) ? subForPart(x.code, noBomSubs) : null; return (   // ★ 2026-11-17 ใบปะหน้ามีเบอร์ซ้ำได้ → key ใส่ลำดับด้วย (เดิม React เตือน key ซ้ำ)
+          <tr key={`${x.code}|${i}`} className={inSub ? "rw-picked-row" : x.status === "missing" && !isHw(x.code) ? "rl-errrow" : x.status === "ok" || x.status === "mat" ? "" : "rw-picked-row"}>
             <td className="r rw-muted">{x.item ?? ""}</td>
             <td className="rw-mono"><b>{x.code}</b></td>
             <td className="rw-desc">{x.d}{x.remark ? <span className="rw-muted"> · {x.remark}</span> : null}</td>
             <td className="r">{nlen(x.qty)}{x.unit ? <small className="rw-muted"> {x.unit}</small> : null}</td>
-            <td className="r">{x.status === "missing" || x.status === "mat" ? <span className="rw-muted">—</span> : nlen(x.have)}</td>
+            <td className="r">{inSub ? <span className="rw-muted" title="จำนวนมาจาก BOM ในแบบซับ × จำนวนซับ — ขึ้นเมื่อวาง PDF แบบซับแล้ว">รอแบบซับ</span> : x.status === "missing" || x.status === "mat" ? <span className="rw-muted">—</span> : nlen(x.have)}</td>
             <td>{x.status === "mat" ? <Pill tone="muted" title="ใบสั่งวัตถุดิบ (TAKE OFF / รหัส INV) — สั่งซื้อ / เบิกวัตถุดิบ ไม่ได้ปล่อยเป็น QR">วัตถุดิบ (take-off)</Pill>
               : x.status === "ok" && x.kind === "sub" && noBom(x.code) ? <Pill tone="warn" title="จำนวนตรงใบปะหน้า แต่ยังไม่มีแบบซับ (PDF / คลังของโปรเจค) — ยังไม่รู้ว่าในซับมีพาร์ทอะไร">ซับ · ยังไม่มีแบบ</Pill>
               : x.status === "ok" ? <Pill tone="ok">ครบ{x.kind === "hw" ? " · ใบเบิก" : x.kind === "panel" ? " · แผง" : x.kind === "sub" ? " · ซับ" : ""}</Pill>
-              : x.status === "missing" ? (isHw(x.code) ? <Pill tone="muted">อุปกรณ์ · ใบเบิก</Pill> : isMarking(x) ? <Pill tone="warn">แบบ MARKING = แผง</Pill> : <Pill tone="bad">ยังไม่อยู่ในใบ</Pill>)
+              : x.status === "missing" ? (isHw(x.code) ? <Pill tone="muted">อุปกรณ์ · ใบเบิก</Pill> : isMarking(x) ? <Pill tone="warn">แบบ MARKING = แผง</Pill>
+                : inSub ? <Pill tone="warn" title="พาร์ทนี้อยู่ในซับ แต่ยังไม่ได้วางแบบซับ — วาง PDF แบบซับในช่องด้านล่าง">{"ขาด PDF แบบซับ"} <b>{inSub}</b></Pill>
+                : <Pill tone="bad" title="ไม่อยู่ในแบบที่วาง และไม่มีในคลังของโปรเจค — วาง PDF แบบของเบอร์นี้ หรือติ๊ก “ไม่มี QR” ถ้าเป็นอุปกรณ์">ยังไม่อยู่ในใบ · ขาด PDF แบบ</Pill>)
               : <Pill tone="warn">{x.status === "more" ? "ในใบมากกว่า" : "ในใบน้อยกว่า"}</Pill>}</td>
             <td>{isMarking(x) && !isHw(x.code) ? (x.status === "missing" ? <span className="rw-muted" style={{ fontSize: 12 }} data-testid="order-marking-hint">{onApply ? "ลงที่ “ปล่อยแผง (มีที่อยู่)”" : "ใส่เป็น Unit ที่ขั้น ② Address & Unit"}</span> : null)
+              : inSub ? null
               : x.status === "missing" || isHw(x.code) ? <label className="rw-check"><input type="checkbox" checked={isHw(x.code)} onChange={(e) => tog(x.code, e.target.checked)} /> ไม่มี QR</label> : null}</td>
-          </tr>))}</tbody>
+          </tr>); })}</tbody>
       </table>
       {nMark ? <div className="rw-muted" style={{ fontSize: 12.5, marginTop: 6, lineHeight: 1.5 }} data-testid="order-marking-note">
         <b>แบบ MARKING {nMark} รายการ</b> = แผง (QR ต่อแผง) ไม่ใช่อุปกรณ์ — {onApply
