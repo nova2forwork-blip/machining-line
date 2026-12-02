@@ -66,9 +66,7 @@ const subTree = (plan, code) => { const bom = plan.bom || {}; const sk = findKey
 // คอลัมน์: { en, th, w, key? }  ·  groups = หัวรวมเหนือหลายคอลัมน์ [ก, ข, ชื่อ] (ตอนนี้ไม่มีชีตไหนใช้)
 //   2026-10-26: เอาคอลัมน์ว่าง PRODUCTION QTY ×3 / DATE ×3 ออก (user สั่ง)
 function columnsFor(sheet) {
-  // ★ 2026-12-02 ผู้ใช้: "ดูหน้า ใบปล่อย แผงเค้าไม่ใส่ address นะ" + รูปใบจริง (ASSEMBLY / GLAZING DIVISION: Item · Panel No · Qty · Remarks)
-  //   ใบจริงไม่มีที่อยู่ — 1 แถวต่อเบอร์แผง จำนวนรวม (MCW7-001 ×2) · ที่อยู่ (รวม MOCK-…) ยังอยู่ในระบบ / QR / หน้าล็อต แค่ไม่พิมพ์ในใบปล่อย
-  if (sheet.k === "panel") return { cols: [{ en: "NO.", th: "ลำดับ", w: 7 }, { en: "PANEL NO.", th: "หมายเลขแผง", w: 30 }, { en: "QTY", th: "จำนวน", w: 10 }, { en: "REMARK", th: "หมายเหตุ", w: 52 }] };
+  if (sheet.k === "panel") return { cols: [{ en: "NO.", th: "ลำดับ", w: 7 }, { en: "UNIT", th: "แผง", w: 22 }, { en: "ADDRESS", th: "ที่อยู่", w: 26 }, { en: "QTY", th: "จำนวน", w: 9 }, { en: "REMARK", th: "หมายเหตุ", w: 46 }] };
   if (sheet.kind === "sub") return { cols: [{ en: "ITEM", th: "", w: 7 }, { en: "CODE", th: "", w: 18 }, { en: "DESCRIPTION", th: "", w: 46 }, { en: "LENGTH (mm.)", th: "", w: 12 }, { en: "SUB QTY.", th: "", w: 9 }, { en: "QTY OF PART/SUB", th: "", w: 12, grey: true }, { en: "PART QTY.", th: "", w: 10 }, { en: "UOM", th: "", w: 8 }, { en: "Remark", th: "", w: 26 }] };
   if (sheet.k === "MAT") return { cols: [{ en: "NO.", th: "", w: 6 }, { en: "MATERIAL CODE", th: "", w: 22 }, { en: "MATERIAL DESCRIPTION", th: "", w: 40 }, { en: "LENGTH (mm.)", th: "", w: 12 }, { en: "PARTS / PCS", th: "", w: 14 }, { en: "REQUIRED QTY", th: "", w: 12 }, { en: "ACTUAL ISSUE", th: "", w: 12 }, { en: "OFFCUT ≥500", th: "", w: 11 }, { en: "REMARK", th: "", w: 30 }] };
   // วัตถุดิบของใบงานพับ / เหล็ก: ไม่ได้จัดชิ้นลงแผ่น / เส้น → บอก "กี่เบอร์ / กี่ชิ้น" ต่อรหัสวัตถุดิบ · จำนวนที่เบิกให้สโตร์กรอก
@@ -85,15 +83,16 @@ function rowsFor(sheet, lotRows, { plan, need }) {
   const modNote = (r) => (r.mod_cancelled_at ? T("ยกเลิก", "Cancelled") : r.mod_version ? T(`แก้ ${r.mod_version}`, `Rev ${r.mod_version}`) : "");
   if (sheet.k === "panel") {
     let n = 0; total = 0;
-    const sortedP = [...lotRows].sort((a, b) => String(a.code).localeCompare(String(b.code), "en", { numeric: true }));
-    for (const r of sortedP) {
+    for (const r of lotRows) {
       const addrs = addrsFromNote(r.note);
-      const qty = Number(r.qty) > 0 ? Number(r.qty) : Math.max(1, addrs.length);
-      const mk = addrs.some((a) => /^MOCK-[A-Z]+-\d+$/.test(a) || (plan.units || []).some((u) => u.mock && String(u.addr || "").trim().toUpperCase() === a));
-      out.push({ id: r.code, vals: [++n, r.code, qty, [mk ? "MOCKUP" : "", modNote(r)].filter(Boolean).join(" · ")], cancelled: !!r.mod_cancelled_at });
-      total += qty;
+      const list = addrs.length ? addrs : Array.from({ length: Math.max(1, Number(r.qty) || 1) }, () => "");
+      for (const a of list) {
+        const isMock = /^MOCK-[A-Z]+-\d+$/.test(a); const row = (plan.units || []).find((u) => String(u.addr || "").trim().toUpperCase() === a);
+        const mk = isMock || row?.mock;
+        out.push({ id: `${r.code}@${a || n}`, vals: [++n, r.code, a, 1, [mk ? "MOCKUP" : "", modNote(r)].filter(Boolean).join(" · ")], cancelled: !!r.mod_cancelled_at }); total += 1;
+      }
     }
-    return { out, total, totalAt: 3 };
+    return { out, total, totalAt: 4 };
   }
   const sorted = [...lotRows].sort((a, b) => String(a.code).localeCompare(String(b.code), "en", { numeric: true }));
   let n = 0;

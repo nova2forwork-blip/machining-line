@@ -291,7 +291,6 @@ const DICT = {
  "โครงแผง → ซับ → พาร์ท (ตามแบบ PDF)": "Panel structure → sub → part (per drawing PDF)",
  "แบบแผง ·": "Panel type ·",
  "ประกอบแผง · 1 QR ต่อที่อยู่": "Panel assembly · 1 QR per address",
- "ประกอบแผง · 1 QR ต่อแผง": "Panel assembly · 1 QR per panel",
  "ทั้งหมด": "All",
  "ทุกแบบแผง (": "All panel types (",
  "แสดงพาร์ทลูก (แบบ Excel)": "Show child parts (Excel style)",

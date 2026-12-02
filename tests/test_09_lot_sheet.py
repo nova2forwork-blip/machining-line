@@ -211,18 +211,3 @@ def test_new_panel_reports_length_mismatch_with_library_part(js):
     r = js("runChecks", [_PANEL_DOC], {"lib": lib, "ack": {}})[0]
     hit = [i for i in r["issues"] if i["key"].endswith("|l:MAL132-5001 A")]
     assert len(hit) == 1 and hit[0]["choice"] is True and "74.6" in hit[0]["msg"] and "75" in hit[0]["msg"]
-
-
-# ★ 2026-12-02 ผู้ใช้: "ดูหน้า ใบปล่อย แผงเค้าไม่ใส่ address นะ" + รูปใบจริง P-241 (Mock Up): Item · Panel No · Qty — MCW7-001 ×2 · MCW7-002 ×2 · ไม่มีที่อยู่
-PANEL_ROWS = [{"code": "MCW7-002", "qty": 2, "kind": "panel", "note": "ที่อยู่: MOCK-MU-2, MOCK-MU-4"},
-              {"code": "MCW7-001", "qty": 2, "kind": "panel", "note": "ที่อยู่: MOCK-MU-1, MOCK-MU-3"}]
-
-
-@R
-def test_panel_sheet_one_row_per_panel_no_address(js):
-    """ใบ ASSEMBLY (แผง): 1 แถวต่อเบอร์แผง เรียงเบอร์ · จำนวนรวม · ไม่มีคอลัมน์ / ค่าที่อยู่ (MOCK-…) · หมายเหตุ MOCKUP"""
-    sh = next(s for s in model(js, rows=PANEL_ROWS)["sheets"] if s["key"] == "panel")
-    assert [c["en"] for c in sh["cols"]] == ["NO.", "PANEL NO.", "QTY", "REMARK"]
-    assert [r["vals"] for r in sh["rows"]] == [[1, "MCW7-001", 2, "MOCKUP"], [2, "MCW7-002", 2, "MOCKUP"]]
-    assert sh["total"] == 4 and sh["totalAt"] == 3
-    assert "MOCK-" not in str(sh["rows"])
