@@ -1135,8 +1135,8 @@ function OrderChecklist({ order, orderCmp, orderHw, setOrderHw, onApply, hint, n
               : x.status === "ok" && x.kind === "sub" && noBom(x.code) ? <Pill tone="warn" title="จำนวนตรงใบปะหน้า แต่ยังไม่มีแบบซับ (PDF / คลังของโปรเจค) — ยังไม่รู้ว่าในซับมีพาร์ทอะไร">ซับ · ยังไม่มีแบบ</Pill>
               : x.status === "ok" ? <Pill tone="ok">ครบ{x.kind === "hw" ? " · ใบเบิก" : x.kind === "panel" ? " · แผง" : x.kind === "sub" ? " · ซับ" : ""}</Pill>
               : x.status === "missing" ? (isHw(x.code) ? <Pill tone="muted">อุปกรณ์ · ใบเบิก</Pill> : isMarking(x) ? <Pill tone="warn">แบบ MARKING = แผง</Pill>
-                : inSub ? <Pill tone="warn" title="พาร์ทนี้อยู่ในซับ แต่ยังไม่ได้วางแบบซับ — วาง PDF แบบซับในช่องด้านล่าง">{"ขาด PDF แบบซับ"} <b>{inSub}</b></Pill>
-                : <Pill tone="bad" title="ไม่อยู่ในแบบที่วาง และไม่มีในคลังของโปรเจค — วาง PDF แบบของเบอร์นี้ หรือติ๊ก “ไม่มี QR” ถ้าเป็นอุปกรณ์">ยังไม่อยู่ในใบ · ขาด PDF แบบ</Pill>)
+                : inSub ? <Pill tone="warn" title={`อยู่ในซับ ${inSub} — วาง PDF แบบซับนี้ในช่องด้านล่าง`}>ขาด PDF</Pill>
+                : <Pill tone="bad" title="ไม่อยู่ในแบบที่วาง และไม่มีในคลังของโปรเจค — วาง PDF แบบของเบอร์นี้ หรือติ๊ก “ไม่มี QR” ถ้าเป็นอุปกรณ์">ขาด PDF</Pill>)
               : <Pill tone="warn">{x.status === "more" ? "ในใบมากกว่า" : "ในใบน้อยกว่า"}</Pill>}</td>
             <td>{isMarking(x) && !isHw(x.code) ? (x.status === "missing" ? <span className="rw-muted" style={{ fontSize: 12 }} data-testid="order-marking-hint">{onApply ? "ลงที่ “ปล่อยแผง (มีที่อยู่)”" : "ใส่เป็น Unit ที่ขั้น ② Address & Unit"}</span> : null)
               : inSub ? null
