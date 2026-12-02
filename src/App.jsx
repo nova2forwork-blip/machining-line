@@ -11765,7 +11765,7 @@ function CutBendModal({ projects, allRels, ops = [], initialProject = "", onClos
                       <tbody>{m.summary.map((s) => (
                         <tr key={s.ro}><td>{s.no}</td><td><b>{s.roShow || s.ro}</b></td><td>{s.level || ""}</td><td className="mat-sub">{s.desc || ""}</td><td>{s.rev || ""}</td>
                           <td style={{ textAlign: "right" }}>{nc(s.req)}</td><td style={{ textAlign: "right" }}>{nc(s.fin)}</td>
-                          <td style={{ textAlign: "right", color: s.bal < 0 ? "var(--danger)" : undefined }}>{nc(s.bal)}</td><td style={{ textAlign: "right" }}>{s.req ? Math.round((s.fin / s.req) * 100) : 0}%</td>
+                          <td style={{ textAlign: "right", color: s.bal < 0 ? "var(--danger)" : undefined }}>{nc(s.bal)}</td><td style={{ textAlign: "right" }}>{!s.req ? "0%" : s.fin >= s.req ? "100%" : `${Math.floor((s.fin / s.req) * 1000) / 10}%`}</td>
                           <td>{s.status ? <b>{s.status}</b> : ""}</td></tr>))}</tbody>
                     </table>
                   </div>) : null}
