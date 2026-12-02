@@ -39,7 +39,7 @@ export function buildSheetModel({ plans = [], releases = [], units = [], logs = 
     if (!p || p.status === "cancelled") continue;
     const cancelled = new Set();
     for (const m of p.mods || []) for (const it of m.items || []) if (it.type === "addr") cancelled.add(AK(it.code));
-    for (const u of p.units || []) { if (!u || !u.addr) continue; const r = get(u.addr, u.unit); r.planned = true; if (cancelled.has(AK(u.addr))) r.cancelled = true; if (u.floor) r.floor = normFloor(u.floor); }
+    for (const u of p.units || []) { if (!u || !u.addr) continue; const r = get(u.addr, u.unit); r.planned = true; if (!r.planRo && p.ro) r.planRo = String(p.ro).trim(); if (cancelled.has(AK(u.addr))) r.cancelled = true; if (u.floor) r.floor = normFloor(u.floor); }
   }
   // 2) ปล่อยแล้ว: แถว Release แผง → ที่อยู่ตามลำดับ QR (unit_no 1 = ที่อยู่แรกในหมายเหตุ)
   const relById = new Map(); const addrOfUnit = new Map();
@@ -84,7 +84,8 @@ export function buildSheetModel({ plans = [], releases = [], units = [], logs = 
   const fm = new Map();
   for (const x of list) {
     const f = x.floor || "-"; const e = fm.get(f) || fm.set(f, { floor: f, ros: new Set(), units: new Set(), req: 0, rel: 0, asm: 0, glz: 0, pack: 0, ship: 0 }).get(f);
-    if (x.ro) e.ros.add(x.ro); if (x.unit) e.units.add(x.unit.replace(/[-\s]*\d.*$/, "") || x.unit);   // "UA0123" → UA · "PUA-1001" → PUA
+    // ★ 2026-12-02 ผู้ใช้ "เบอร์ไม่มี": ชั้นที่ยังไม่ปล่อย ช่อง Release ว่าง → ใช้เลขใบหลัก (แบบไฟล์เดิม เลข Release ขึ้นตั้งแต่ยังไม่ปล่อย)
+    if (x.ro || x.planRo) e.ros.add(x.ro || x.planRo); if (x.unit) e.units.add(x.unit.replace(/[-\s]*\d.*$/, "") || x.unit);   // "UA0123" → UA · "PUA-1001" → PUA
     e.req += 1; if (x.released) e.rel += 1; if (x.asm) e.asm += 1; if (x.glz) e.glz += 1; if (x.bunked) e.pack += 1; if (x.shipped) e.ship += 1;
   }
   const status = [...fm.values()].sort((a, b) => floorCmp(a.floor, b.floor)).map((e) => ({ floor: e.floor, ros: [...e.ros].sort().join(", "), unitCode: [...e.units].sort().join(", "), req: e.req, rel: e.rel, balRel: e.req - e.rel, asm: e.asm, balAsm: e.req - e.asm, glz: e.glz, balGlz: e.req - e.glz, pack: e.pack, balPack: e.req - e.pack, ship: e.ship, balShip: e.req - e.ship }));

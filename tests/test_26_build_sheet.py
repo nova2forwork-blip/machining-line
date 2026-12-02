@@ -93,3 +93,13 @@ def test_workbook(js):
     ps = [[v for v in r if v not in (None, "")] for r in sheets[0]["rows"]]
     assert ps[2][:4] == ["Level / area", "Release", "Unit Code", "Qty of Unit Req"]
     assert ps[3][:3] == ["L01", "P-165", "UA"] and ps[-1][0] == "TOTAL"
+
+
+@R
+def test_release_number_before_release(js):
+    """TC-BS-005 ผู้ใช้ "เบอร์ไม่มี": ชั้นที่ยังไม่ปล่อยเลย (ปล่อย 0) ช่อง Release = เลขใบหลัก ไม่ใช่ว่าง"""
+    plans = PLANS + [{"ro": "P-173", "status": "active", "units": [{"addr": "09-E-301", "unit": "UA0901"}, {"addr": "09-E-302", "unit": "UA0902"}]}]
+    st = {s["floor"]: s for s in bs(js, "buildSheetModel", {**ARGS, "plans": plans})["status"]}
+    assert (st["L9"]["ros"], st["L9"]["req"], st["L9"]["rel"]) == ("P-173", 2, 0)
+    assert st["L1"]["ros"] == "P-165"                                          # ปล่อยแล้ว = เลขล็อต
+
