@@ -232,3 +232,13 @@ def test_material_override_flows_to_job_and_material_sheets(js):
     assert row["vals"][5] == "AL01500D" and "AL01500A" in row["vals"][6]
     mat = next(s for s in m["sheets"] if s["key"] == "MAT")
     assert "AL01500D" in [r["vals"][1] for r in mat["rows"]]
+
+
+@R
+def test_job_sheet_material_falls_back_to_release_row(js):
+    """เบอร์ที่เพิ่มทีหลังจากแบบที่ไม่มี INV (BOM ของใบ inv ว่าง) → ช่อง MATERIAL ใช้วัสดุของแถว Release (Part ในระบบ) แทนช่องว่าง (P-241.1 MMT004-002 A)"""
+    nd = {**NEED, "parts": NEED_PARTS + [{"code": "MMT004-002 A", "qty": 1, "d": "", "l": 652, "inv": "", "dest": "CUTTING"}]}
+    rows = ROWS + [row("MMT004-002 A", 1, "MACHINING PART", material="MT004480D")]
+    m = js("buildLotModel", {"plan": PLAN, "need": nd, "lot": {"no": "P-241.1", "date": "2026-10-27", "rows": rows}, "userName": "ผู้ทดสอบ"}, m="lot")
+    mach = next(s for s in m["sheets"] if s["key"] == "CUTTING")
+    assert next(r for r in mach["rows"] if r["vals"][1] == "MMT004-002 A")["vals"][5] == "MT004480D"

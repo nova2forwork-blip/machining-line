@@ -111,7 +111,9 @@ function rowsFor(sheet, lotRows, { plan, need }) {
   for (const r of sorted) {
     const q = Number(r.qty) || 0;
     const p = need.parts.find((x) => NC(x.code) === NC(r.code)) || {};
-    out.push({ id: r.code, vals: [++n, r.code, q, "", p.rev || "", p.inv || "", [isStar(r.code) ? "LOOSE PARTS" : "", p.f || "", p.invOrig ? T(`เปลี่ยนวัสดุ (แบบ: ${p.invOrig})`, `Material changed (drawing: ${p.invOrig})`) : "", modNote(r)].filter(Boolean).join(" · ")], cancelled: !!r.mod_cancelled_at });
+    // ★ 2026-12-02 ผู้ใช้ (P-241.1): MMT004-002 A / 003 A ช่อง MATERIAL ว่าง — เพิ่มทีหลังจากแบบ MTG01-001 (ตาราง Site Item ไม่มี INV)
+    //   ใบเบิกวัตถุดิบ / ตารางล่างใช้วัสดุของ Part ในระบบ (MT004480D) แต่ใบงานอ่านแค่ BOM ของใบ → ใช้วัสดุของแถว Release เมื่อ BOM ไม่มี
+    out.push({ id: r.code, vals: [++n, r.code, q, "", p.rev || "", p.inv || r.material || "", [isStar(r.code) ? "LOOSE PARTS" : "", p.f || "", p.invOrig ? T(`เปลี่ยนวัสดุ (แบบ: ${p.invOrig})`, `Material changed (drawing: ${p.invOrig})`) : "", modNote(r)].filter(Boolean).join(" · ")], cancelled: !!r.mod_cancelled_at });
     total += q;
   }
   return { out, total, totalAt: 3 };
