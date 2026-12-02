@@ -107,6 +107,14 @@ export function readInvTakeOff(sheets, src = "") {
       const c = headerCols(rows[i] || []); if (c.inv != null && (c.wpm != null || c.paint != null)) { hi = i; col = c; break; }
       const s = sheetHeaderCols(rows[i], rows[i + 1]); if (s) { hi = i + 1; sc = s; }
     }
+    // ★ 2026-12-02 รายการ die ของ Center Stock (CENTRE STOCK\…\Standard Die (Center).xlsx): หัวตารางแยก 3 แถว
+    //   Items │ Inventory Code │ │ Supplier │ Length │ Alloy │ Weight  /  │ │ Descriptions │ Dies │ │ + │  /  │ │ │ No │ (mm) │ Temper │ (kg/m)
+    //   → รวมข้อความในคอลัมน์เดียวกันของ 3 แถว ("WEIGHT (KG/M)") · ลองหลังหาแบบแถวเดียวไม่เจอเท่านั้น (ไฟล์เดิมอ่านเหมือนเดิม)
+    for (let i = 0; i < Math.min(rows.length, 80) && hi < 0; i++) {
+      const rs = [rows[i] || [], rows[i + 1] || [], rows[i + 2] || []]; const w = Math.max(...rs.map((r) => r.length));
+      const c = headerCols(Array.from({ length: w }, (_, j) => rs.map((r) => T(r[j])).filter(Boolean).join(" ")));
+      if (c.inv != null && c.wpm != null) { hi = i + 2; col = c; }
+    }
     if (hi < 0) continue;
     let n = 0;
     if (sc) {
@@ -193,11 +201,12 @@ export function compareTakeOff(items, current) {
 //   CENTRE- / STOCK- = Center Stock ("CENTER") · ชื่อไฟล์ไม่บอก → หาในหัวไฟล์ 6 แถวแรก ("A10035-TW-INV-M40" มุมขวาบน) · ไม่เจอ = null
 export function takeOffCode(fileName, sheets) {
   const f = U(String(fileName || "").split(/[\/]/).pop());
-  if (/^(CENTRE|CENTER|STOCK)\b/.test(f)) return "CENTER";
+  if (/^(CENTRE|CENTER|STOCK)\b/.test(f) || /STANDARD\s*DIE|\(CENT(RE|ER)\)/.test(f)) return "CENTER";   // ★ 2026-12-02 Standard Die (Center).xlsx
   let m = /^([A-Z]\d{5})(?=[^0-9]|$)/.exec(f); if (m) return m[1];
   for (const sh of sheets || []) for (const r of (sh.rows || []).slice(0, 6)) for (const c of r || []) {
     m = /^([A-Z]\d{5})[-_ ]*(TW|US|AU|PMU|VMU)?[-_ ]*INV\b/.exec(U(c)); if (m) return m[1];
     if (/^(CENTRE|STOCK)[-_ ]*(TW[-_ ]*)?INV\b/.test(U(c))) return "CENTER";
+    if (/^\d*\s*CENT(RE|ER)\s+STOCK$|^MAT\s*CODE\s*:\s*STANDARD\s*DIE$/.test(U(c))) return "CENTER";
   }
   return null;
 }

@@ -270,3 +270,32 @@ def test_takeoff_target_project(js):
     assert to(js, "takeOffTarget", "CENTER", ps, "p1") == {"id": None, "cands": []}
     assert to(js, "takeOffTarget", "A10099", ps, "p1") == {"id": "", "cands": []}
     assert to(js, "takeOffTarget", None, ps, "p1") == {"id": "p1", "cands": []}
+
+
+# ───────────────────────── รายการ die ของ Center Stock (Standard Die (Center).xlsx) ─────────────────────────
+# ผู้ใช้ 2026-12-02 "ทำเลย" (หาน้ำหนัก INV ที่ยืม die โปรเจคอื่น) — Z:\Design\Project\CENTRE STOCK\Center Stock Update on 2026.03.13\Standard Die (Center).xlsx
+#   หัวตารางแยก 3 แถว · เดิมอ่านไม่ได้ (0 รายการ) · ไฟล์จริง 182 INV (A10009-E03620D 0.813 · A10005-E04670C 0.549 · A10017-E03620D 3.414)
+STD_DIE = [
+    ["PROJECT FINISH PROJECT", "", "", "", "", "", "", "WHTO1801-00007"],
+    ["MAT CODE: STANDARD DIE", "", "", "", "", "", "", "WHTI1801-00007"],
+    ["", "", "650 CENTER STOCK"],
+    ["", "", "", "", "", "", "", "SMU"],
+    ["Items", "Inventory Code", "", "Supplier", "Length", "Alloy", "Weight", "Stock 26/1/18"],
+    ["", "", "Descriptions", "Dies", "", "+", "", ""],
+    ["", "", "", "No", "(mm)", "Temper", "(kg/m)", ""],
+    ["1", "A10010-E05500C", "23.8x23.8x0.8 mm ALUM BOX", "S09214", 5000, "6063-T5", 0.195, ""],
+    ["9", "A10009-E03620D", "100x3 mmt ALUM FLAT BAR", "S04467", 6200, "6063-T5", 0.813, ""],
+    ["18", "A10017-E03620D", "210X6mm ALUM FLAT BAR", "S03009", 6200, "6061-T6", 3.414, ""],
+]
+
+
+@R
+def test_center_standard_die_list(js):
+    """TC-TO-020 Standard Die (Center).xlsx: หัว 3 แถว → อ่าน INV / Description / ความยาว / Weight/M · ไฟล์ไปที่ Center Stock"""
+    out = to(js, "readInvTakeOff", [{"name": "Stock", "rows": STD_DIE}], "Standard Die (Center).xlsx")
+    got = {i["inv"]: (i["desc"], i["len"], i["wpm"]) for i in out["items"]}
+    assert got == {"A10010-E05500C": ("23.8x23.8x0.8 mm ALUM BOX", 5000, 0.195), "A10009-E03620D": ("100x3 mmt ALUM FLAT BAR", 6200, 0.813),
+                   "A10017-E03620D": ("210X6mm ALUM FLAT BAR", 6200, 3.414)}
+    assert to(js, "takeOffCode", "Standard Die (Center).xlsx", []) == "CENTER"
+    assert to(js, "takeOffCode", "die list.xlsx", [{"name": "Stock", "rows": STD_DIE}]) == "CENTER"
+    assert to(js, "takeOffTarget", "CENTER", [])["id"] is None

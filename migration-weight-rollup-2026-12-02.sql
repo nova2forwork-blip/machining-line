@@ -7,7 +7,10 @@
 --   (1) แผง / ซับ: น้ำหนัก/ชิ้น = Σ (จำนวนต่อชุด × น้ำหนักพาร์ท) ไล่ลงซับซ้อนซับ (bom_components) · ไม่นับกระจก (GL…) · ไม่นับบั้ง
 --       ใส่ที่ part_master.unit_weight / releases.unit_weight (→ part_units ตาม trigger) เมื่อเป็น 0 หรือน้อยกว่าผลรวมใหม่
 --       (เติม Weight/M ของพาร์ทที่ขาดทีหลัง → แผงหนักขึ้นตาม) · น้ำหนักที่มากกว่าผลรวม (ตั้งเอง) ไม่แตะ
---   (2) INV มีรหัสโปรเจคนำหน้า (A10033-DA122350 = INV DA122350 ของ die โปรเจคอื่น) → ไม่เจอตรงตัว ลองตัด "Axxxxx-" ออก
+--   (2) หา Weight/M กว้างขึ้น (ผู้ใช้ 2026-12-02 "ทำเลย" — INV ที่ยืม die โปรเจคอื่นไม่มีใน take-off ของโปรเจคนี้):
+--       INV ตรงตัวในโปรเจคนี้ → Center Stock (นำเข้า CENTRE STOCK\…\Standard Die (Center).xlsx: A10009-E03620D 0.813)
+--       → INV เดียวกันต่างแค่รหัสสีท้าย (23BL01345B+B ↔ 23BL01345B+C) → INV ตรงตัวในโปรเจคอื่น
+--       แผ่น: INV มีรหัสโปรเจคนำหน้า (A10033-DA122350 = แผ่น DA122350) → ตัด "Axxxxx-" ออก (เฉพาะแผ่น · die ไม่ตัด: A10009-E03620D ≠ A10017-E03620D)
 --   (3) เบอร์มีดาว (Site Item: CA06-001 A*) ไม่มี INV / แผ่นคลี่ของตัวเอง → ใช้ของเบอร์ไม่มีดาว (ความยาวของตัวเอง)
 --   ตัวคิดย้ายไป _apply_material_weights_core(project, dry_run) — apply_material_weights(token, …) ตรวจสิทธิ์แล้วเรียกตัวนี้
 -- ════════════════════════════════════════════════════════════════════════════
@@ -26,18 +29,13 @@ begin
 
   drop table if exists _amw;
   create temp table _amw on commit drop as
-  with wpm as (
-    select upper(btrim(m.inv_code)) as k,
-           coalesce(max(m.weight_per_m) filter (where m.project_id = p_project_id), max(m.weight_per_m) filter (where m.project_id is null)) as w
+  with mats as (
+    -- ทุก Material ที่มีน้ำหนัก (ทุกโปรเจค + Center Stock) · b = INV ตัดรหัสสีท้าย (+B / ,F3) · own: 0 = โปรเจคนี้ · 1 = Center Stock · 2 = โปรเจคอื่น
+    select upper(btrim(m.inv_code)) as k, regexp_replace(upper(btrim(m.inv_code)), '[+,].*$', '') as b,
+           case when m.project_id = p_project_id then 0 when m.project_id is null then 1 else 2 end as own,
+           m.weight_per_m as wm, m.weight_per_m2 as ws
       from public.materials m
-     where (m.project_id = p_project_id or m.project_id is null) and m.weight_per_m > 0 and not public._mat_is_scrap(m.inv_code)
-     group by 1
-  ), wm2 as (
-    select upper(btrim(m.inv_code)) as k,
-           coalesce(max(m.weight_per_m2) filter (where m.project_id = p_project_id), max(m.weight_per_m2) filter (where m.project_id is null)) as w
-      from public.materials m
-     where (m.project_id = p_project_id or m.project_id is null) and m.weight_per_m2 > 0 and not public._mat_is_scrap(m.inv_code)
-     group by 1
+     where (m.weight_per_m > 0 or m.weight_per_m2 > 0) and not public._mat_is_scrap(m.inv_code)
   ), dev0 as (
     select upper(regexp_replace(e.k, '\s+', '', 'g')) as k,
            case when jsonb_typeof(e.v->0) = 'number' then (e.v->>0)::numeric end as bw,
@@ -76,12 +74,15 @@ begin
       left join dev d on d.k = p.key
       left join dev db on db.k = p.base_key and p.base_key <> p.key
   ), r2 as (
-    select r.*, coalesce(w.w, w2.w) as wm, coalesce(s.w, s2.w, s3.w) as ws
-      from r left join wpm w on w.k = r.inv
-             left join wpm w2 on w2.k = r.inv2 and r.inv2 <> r.inv
-             left join wm2 s on s.k = coalesce(nullif(r.inv, ''), nullif(r.binv, ''))
-             left join wm2 s2 on s2.k = r.inv2 and r.inv2 <> r.inv
-             left join wm2 s3 on s3.k = regexp_replace(coalesce(r.binv, ''), '^[A-Z][0-9]{5}-', '') and r.binv is not null
+    -- Weight/M: INV ตรงตัว (โปรเจคนี้ → Center Stock) → INV เดียวกันต่างแค่รหัสสี (23BL01345B+B ↔ +C) → INV ตรงตัวในโปรเจคอื่น (die เดียวกัน)
+    --   INV ของ die มีรหัสโปรเจคในตัว (A10009-E03620D ≠ A10017-E03620D) → ไม่ตัดรหัสโปรเจคออก
+    -- กก./ตร.ม. (แผ่น): INV / INV แผ่นคลี่ · ตัดรหัสโปรเจคนำหน้าได้ (A10033-DA122350 = แผ่น DA122350)
+    select r.*,
+           (select m.wm from mats m where m.wm > 0 and r.inv <> '' and (m.k = r.inv or m.b = regexp_replace(r.inv, '[+,].*$', ''))
+             order by m.own + case when m.k = r.inv then 0 else 2 end + case when m.own = 2 then 2 else 0 end, m.wm desc limit 1) as wm,
+           (select m.ws from mats m where m.ws > 0 and m.own < 2 and m.k in (nullif(r.inv, ''), nullif(r.binv, ''), nullif(r.inv2, ''), nullif(regexp_replace(coalesce(r.binv, ''), '^[A-Z][0-9]{5}-', ''), ''))
+             order by m.own, (m.k = r.inv) desc, m.ws desc limit 1) as ws
+      from r
   )
   select rid, pm_id, part_no, inv, len, uw,
          case when uw > 0 then uw

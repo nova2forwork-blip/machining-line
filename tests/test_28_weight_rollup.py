@@ -71,13 +71,13 @@ def _rel(db, pm, qty, length=None, w=0):
 @R
 def test_wr_010_panel_and_sub_weight_from_bom(db, actors, project, need_core):
     """แผง = 2 × พาร์ท A (2 กก./ม. × 1.5 ม. = 3) + 1 × ซับ (= 4 × พาร์ท B 0.5) + กระจก (ไม่นับ) = 8 กก.
-    · ใส่ part_master / แถว Release / QR · พาร์ท INV มีรหัสโปรเจคนำหน้า (A10033-…) ก็หาเจอ"""
-    a = _pm(db, project, "PYT-A1", "part", "A10033-PYTINV1", 1500)
+    · ใส่ part_master / แถว Release / QR · INV ต่างแค่รหัสสี (PYTINV1+B ↔ PYTINV1+C) ก็หาเจอ"""
+    a = _pm(db, project, "PYT-A1", "part", "PYTINV1+B", 1500)
     b = _pm(db, project, "PYT-B1", "part", "PYTINV2", 250)
     g = _pm(db, project, "GL1-PYT", "part", None, None, w=50)     # กระจก (มีน้ำหนักก็ไม่นับ)
     sub = _pm(db, project, "PYT-SA1", "subassembly")
     pan = _pm(db, project, "PYT-UA1", "panel")
-    db.execute("insert into materials(project_id, inv_code, weight_per_m) values(%s,'PYTINV1',2.0),(%s,'PYTINV2',2.0)", (project, project))
+    db.execute("insert into materials(project_id, inv_code, weight_per_m) values(%s,'PYTINV1+C',2.0),(%s,'PYTINV2',2.0)", (project, project))
     db.execute("insert into bom_components(parent_pm_id, child_pm_id, qty) values(%s,%s,4)", (sub, b))
     db.execute("insert into bom_components(parent_pm_id, child_pm_id, qty) values(%s,%s,2),(%s,%s,1),(%s,%s,1)", (pan, a, pan, sub, pan, g))
     r_a = _rel(db, a, 2, 1500)
@@ -122,3 +122,26 @@ def test_wr_012_star_code_uses_base_inv(db, actors, project, need_core):
     r = _rel(db, s, 1, 2000)
     one(db, "select public._apply_material_weights_core(%s,false)", (project,))
     assert float(one(db, "select unit_weight from releases where id=%s", (r,))) == 3.0
+
+
+@dbm
+@R
+def test_wr_013_borrowed_die_center_and_other_project(db, actors, project, need_core):
+    """die ที่ยืมโปรเจคอื่น (A10009-E03620D) ไม่มีในโปรเจคนี้ → Center Stock (Standard Die (Center).xlsx) · ไม่มีใน Center → INV เดียวกันในโปรเจคอื่น
+    · ไม่ตัดรหัสโปรเจคของ die (A10017-PYTDIE ≠ A10009-PYTDIE) · โปรเจคนี้มีค่าเอง = ใช้ของโปรเจคนี้ก่อน"""
+    other = one(db, "insert into projects(code,name) values(%s,'pytest other') returning id", (f"PYT-O{str(project)[:6]}",))
+    try:
+        d1 = _pm(db, project, "PYT-AL03", "part", "A10009-PYTDIE", 1000)    # → Center 0.813
+        d2 = _pm(db, project, "PYT-AL04", "part", "A10011-PYTDIE", 1000)    # → โปรเจคอื่น 1.25
+        d3 = _pm(db, project, "PYT-AL05", "part", "A10012-PYTDIE", 1000)    # ไม่มีที่ไหน (มีแค่ A10017-PYTDIE / PYTDIE) → 0
+        d4 = _pm(db, project, "PYT-AL06", "part", "A10013-PYTDIE", 1000)    # โปรเจคนี้ 2.0 · Center 9.9 → 2.0
+        rels = [_rel(db, x, 1, 1000) for x in (d1, d2, d3, d4)]
+        db.execute("insert into materials(project_id, inv_code, weight_per_m) values(null,'A10009-PYTDIE',0.813),(null,'A10017-PYTDIE',3.414),(null,'A10013-PYTDIE',9.9)")
+        db.execute("insert into materials(project_id, inv_code, weight_per_m) values(%s,'A10011-PYTDIE',1.25),(%s,'PYTDIE',7.0),(%s,'A10013-PYTDIE',2.0)", (other, project, project))
+        one(db, "select public._apply_material_weights_core(%s,false)", (project,))
+        got = [float(one(db, "select unit_weight from releases where id=%s", (r,))) for r in rels]
+        assert got == [0.813, 1.25, 0, 2.0]
+    finally:
+        db.execute("delete from materials where inv_code in ('A10009-PYTDIE','A10017-PYTDIE','A10013-PYTDIE') and project_id is null")
+        db.execute("delete from materials where project_id=%s", (other,))
+        db.execute("delete from projects where id=%s", (other,))
