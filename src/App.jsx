@@ -11688,9 +11688,10 @@ function CutBendModal({ projects, allRels, ops = [], initialProject = "", onClos
       const first = rels.reduce((m, r) => (r.release_date && (!m || r.release_date < m) ? r.release_date : m), "");
       const fromIso = new Date(new Date(first || Date.now()).getTime() - 864e5).toISOString();
       const ids = new Set(rels.map((r) => r.id));
-      const logs = (await getScanLogsBetween(fromIso, new Date().toISOString())).filter((l) => ids.has(l.release_id ?? l.rel_id));
-      const updated = todayStr();
-      const models = Object.fromEntries(CB_LINE_KEYS.map((line) => [line, core.cutBendModel({ releases: rels, logs, line, project: proj, updated, ops })]));
+      const [allLogs, pl] = await Promise.all([getScanLogsBetween(fromIso, new Date().toISOString()), realReleaseApi.listPlans(pid).catch(() => ({ plans: [] }))]);
+      const logs = allLogs.filter((l) => ids.has(l.release_id ?? l.rel_id));
+      const updated = todayStr(); const plans = (pl && pl.plans) || [];   // ใบหลัก → LEVEL / Description (โซนในใบปะหน้า) แบบไฟล์ Summary เดิม
+      const models = Object.fromEntries(CB_LINE_KEYS.map((line) => [line, core.cutBendModel({ releases: rels, logs, line, project: proj, updated, ops, plans })]));
       setRes({ proj, models, logsN: logs.length });
     } catch (e) { setErr(L("สร้างรายงานไม่สำเร็จ: ", "Couldn't build the report: ") + (e?.message || e)); }
     finally { setBusy(""); }
@@ -11708,9 +11709,24 @@ function CutBendModal({ projects, allRels, ops = [], initialProject = "", onClos
     } catch (e) { setErr(L("สร้าง Excel ไม่สำเร็จ: ", "Excel failed: ") + (e?.message || e)); }
     finally { setBusy(""); }
   }
+  // ★ 2026-12-02 ไฟล์ Summary แยก (แบบเดิม): ชีต "Machining & Bending" (2 ตารางในชีตเดียว) + ชีต "Sub Assembly"
+  async function downloadSummary() {
+    if (!res) return; setBusy(L("กำลังสร้าง Excel…", "Building Excel…")); setErr("");
+    try {
+      const [core, mod] = await Promise.all([import("./release/cutBendReport.js"), import("exceljs/dist/exceljs.min.js")]);
+      const ExcelJS = (mod && mod.Workbook) ? mod : (mod && mod.default && mod.default.Workbook) ? mod.default : mod.default || mod;
+      const has = (k) => res.models[k] && res.models[k].sheets.length ? res.models[k] : null;
+      const groups = [{ name: "Machining & Bending", models: [has("CUTTING"), has("BENDING")] }, { name: "Sub Assembly", models: [has("SUB")] }];
+      const buf = await core.buildCutBendSummaryWorkbook(ExcelJS, { project: res.proj, updated: res.models.CUTTING.updated, groups }).xlsx.writeBuffer();
+      const url = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+      const a = document.createElement("a"); a.href = url; a.download = `Summary Report (Machining Bending Sub Assy) ${String(res.proj.code || "").replace(/[\\/:*?"<>|]+/g, "-")} ${res.models.CUTTING.updated}.xlsx`;
+      document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 0);
+    } catch (e) { setErr(L("สร้าง Excel ไม่สำเร็จ: ", "Excel failed: ") + (e?.message || e)); }
+    finally { setBusy(""); }
+  }
   const tot = (m) => m.summary.reduce((a, s) => ({ req: a.req + s.req, fin: a.fin + s.fin, done: a.done + (s.status === "DONE" ? 1 : 0) }), { req: 0, fin: 0, done: 0 });
   return (
-    <Modal title="Daily Cutting & Bending · Sub Ass'y" sub={L("รายงานรายวันงานตัด / งานพับ / ซับ ต่อ Release จากการสแกน QR — หน้าตาเดียวกับไฟล์ Machining / Bending / Sub Ass'y Line Daily Report เดิม (+ ชีต Summary)", "Daily cutting / bending / sub-assembly per release from QR scans — same layout as the manual daily reports (+ Summary sheet)")} onClose={onClose} locked={!!busy} wide>
+    <Modal title="Daily Cutting & Bending · Sub Ass'y" sub={L("รายงานรายวันงานตัด / งานพับ / ซับ ต่อ Release จากการสแกน QR — หน้าตาเดียวกับไฟล์ Machining / Bending / Sub Ass'y Line Daily Report + Summary Report เดิม", "Daily cutting / bending / sub-assembly per release from QR scans — same layout as the manual daily + summary reports")} onClose={onClose} locked={!!busy} wide>
       {/* ★ 2026-12-02 ผู้ใช้: "ตำแหน่งปุ่มเบี้ยว" — Field มีระยะล่าง 12px ปุ่มเลยลอยสูงกว่าช่องเลือก → ป้าย + แถวเดียวกัน (ช่องเลือกกับปุ่มสูงเท่ากัน) */}
       <div className="label-el">{L("โปรเจค", "Project")}</div>
       <div style={{ display: "flex", gap: 8, alignItems: "stretch", flexWrap: "wrap" }}>
@@ -11723,6 +11739,10 @@ function CutBendModal({ projects, allRels, ops = [], initialProject = "", onClos
       {err ? <div className="mat-sub" style={{ color: "var(--danger)", marginTop: 8 }}>{err}</div> : null}
       {res ? (
         <div style={{ marginTop: 12 }} data-testid="cb-result">
+          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 8 }}>
+            <b>Summary Report</b><span className="mat-sub">{L("Machining & Bending (ชีตเดียว 2 ตาราง) · Sub Assembly — แบบไฟล์ Summary เดิม", "Machining & Bending (one sheet, two tables) · Sub Assembly")}</span>
+            <Btn size="sm" variant="ghost" style={{ marginLeft: "auto" }} onClick={downloadSummary} disabled={!!busy || !CB_LINE_KEYS.some((k) => res.models[k].sheets.length)} data-testid="cb-dl-summary"><Icon name="grid" size={14} /> {L("ดาวน์โหลด Summary", "Download Summary")}</Btn>
+          </div>
           <div className="mat-sub" style={{ marginBottom: 6 }}>{L(`ใช้การสแกน ${nc(res.logsN)} รายการของ ${res.proj.code} (ตั้งแต่ปล่อย Release แรก ถึงวันนี้) · นับเฉพาะสแกนที่จบงานแล้ว: งานตัด = ขั้น "ตัด" · งานพับ = ขั้น "พับ" · ซับ = ขั้นประกอบ`, `${res.logsN} scans of ${res.proj.code} (since the first release) · finished scans only: cutting = "cut" step · bending = "bend" step · sub = assembly step`)}</div>
           {CB_LINE_KEYS.map((line) => {
             const m = res.models[line]; const t = tot(m);
@@ -11736,11 +11756,13 @@ function CutBendModal({ projects, allRels, ops = [], initialProject = "", onClos
                 {m.sheets.length ? (
                   <div className="table-wrap" style={{ marginTop: 6, maxHeight: 220, overflow: "auto" }}>
                     <table className="data-table">
-                      <thead><tr><th>Release</th><th style={{ textAlign: "right" }}>Q'ty Required</th><th style={{ textAlign: "right" }}>Q'ty Finish</th><th style={{ textAlign: "right" }}>Balance</th><th style={{ textAlign: "right" }}>%</th><th>Status</th><th>{L("สแกนล่าสุด", "Last scan")}</th></tr></thead>
+                      {/* ★ 2026-12-02 คอลัมน์เดียวกับไฟล์ Summary เดิม: ITEM │ RELEASE │ LEVEL │ Description │ Rev. │ Required │ Finish │ Balance │ % │ Status */}
+                      <thead><tr><th>Item</th><th>Release</th><th>Level</th><th>Description</th><th>Rev.</th><th style={{ textAlign: "right" }}>Q&apos;ty Required (Pcs)</th><th style={{ textAlign: "right" }}>Q&apos;ty Finish (Pcs)</th><th style={{ textAlign: "right" }}>Balance (Pcs)</th><th style={{ textAlign: "right" }}>% Completion</th><th>Status</th></tr></thead>
                       <tbody>{m.summary.map((s) => (
-                        <tr key={s.ro}><td><b>{s.ro}</b></td><td style={{ textAlign: "right" }}>{nc(s.req)}</td><td style={{ textAlign: "right" }}>{nc(s.fin)}</td>
-                          <td style={{ textAlign: "right", color: s.bal < 0 ? "var(--danger)" : undefined }}>{nc(s.bal)}</td><td style={{ textAlign: "right" }}>{fmtDec(s.pct, 1)}</td>
-                          <td className="mat-sub">{s.status}</td><td className="mat-sub">{s.last || "-"}</td></tr>))}</tbody>
+                        <tr key={s.ro}><td>{s.no}</td><td><b>{s.roShow || s.ro}</b></td><td>{s.level || ""}</td><td className="mat-sub">{s.desc || ""}</td><td>{s.rev || ""}</td>
+                          <td style={{ textAlign: "right" }}>{nc(s.req)}</td><td style={{ textAlign: "right" }}>{nc(s.fin)}</td>
+                          <td style={{ textAlign: "right", color: s.bal < 0 ? "var(--danger)" : undefined }}>{nc(s.bal)}</td><td style={{ textAlign: "right" }}>{s.req ? Math.round((s.fin / s.req) * 100) : 0}%</td>
+                          <td>{s.status ? <b>{s.status}</b> : ""}</td></tr>))}</tbody>
                     </table>
                   </div>) : null}
               </div>);

@@ -80,7 +80,7 @@ def test_bending_and_summary(js):
     assert (s["ro"], s["req"], s["fin"], s["bal"], s["pct"], s["status"]) == ("P-074", 720, 720, 0, 100.0, "DONE")
     c = cb(js, "cutBendModel", {"releases": RELS, "logs": LOGS, "line": "CUTTING"})["summary"]
     m3 = next(x for x in c if x["ro"] == "M-003")
-    assert (m3["fin"], m3["bal"], m3["pct"], m3["status"]) == (0, -12, 0, "NOT STARTED")
+    assert (m3["fin"], m3["bal"], m3["pct"], m3["status"]) == (0, -12, 0, "")          # ไฟล์เดิม: ยังไม่ครบ = Status ว่าง
 
 
 @B
@@ -91,7 +91,7 @@ def test_over_scan_does_not_cover_other_parts(js):
     m = cb(js, "cutBendModel", {"releases": rels, "logs": logs, "line": "CUTTING"})
     assert [r["bal"] for r in m["sheets"][0]["rows"]] == [5, -5]
     s = m["summary"][0]
-    assert (s["req"], s["fin"], s["bal"], s["status"]) == (20, 15, -5, "IN PROGRESS")
+    assert (s["req"], s["fin"], s["bal"], s["status"]) == (20, 15, -5, "")
 
 
 @R
@@ -99,7 +99,7 @@ def test_workbook_layout(js):
     """TC-CB-005 Excel: ชีต Summary + ชีตต่อ Release · หัวตาราง / วัน "17-Jun" / Pcs Kg. / แถว TOTAL"""
     m = cb(js, "cutBendModel", {"releases": RELS, "logs": LOGS, "line": "CUTTING", "project": {"name": "Barrington Plaza"}, "updated": "2026-12-02"})
     sheets = cb(js, "workbookSheets", m)
-    assert [s["name"] for s in sheets][0] == "Summary" and {"P-038", "M-003"} <= {s["name"] for s in sheets}
+    assert {s["name"] for s in sheets} == {"P-038", "M-003"}                 # ไฟล์รายวันเดิมไม่มีชีตสรุป (สรุปอยู่ไฟล์ Summary แยก)
     p = next(s for s in sheets if s["name"] == "P-038")
     flat = [[v for v in r if v not in (None, "")] for r in p["rows"]]
     assert flat[0] == ["Project : Barrington Plaza"] and flat[1] == ["Machining Line : CUTTING Rel. P-038"]
@@ -151,4 +151,61 @@ def test_sub_workbook_layout(js):
     assert flat[2][:4] == ["Item", "Part No.", "Length", "Qty"] and flat[2][-2:] == ["Total", "Balance"]
     assert "3-Jun" in flat[3] and "Kg." not in flat[3]
     assert flat[4] == [1, "SAAN04-001", 203.2, 588, 40, 90, 90, 90, 90, 90, 98, 588, 0]
+
+
+# ───────── ให้เหมือนไฟล์ Summary เดิม — ผู้ใช้ 2026-12-02 "Daily Cutting & Bending · Sub Ass'y ดูตารางนี้ด้วย" ─────────
+# ไฟล์จริง Summary Cutting & Bending Report\Machining Sumary Report & Bending  Sumary Report.xlsx ชีต "Machining & Bending Tower B":
+#   ITEM │ RELEASE │ LEVEL │ Description │ Rev. │ Q'ty Required (Pcs) │ Q'ty Finish (Pcs) │ Balance (Pcs) │ % Completion │ Status
+#   P-184 │ L13 - L15 │ 558 Units │ │ 18769 │ 18,769 │ 0 │ 100% │ DONE   ·   (Bending) P-184 │ L13 - L15 │ 558 Units │ │ 2,660 │ 2,151 │ -509 │ 81% │ (ว่าง)
+PANEL_RELS = RELS + [
+    {"id": "p1", "release_order": "P-184", "qty": 2, "note": "ที่อยู่: 13-E-301, 15-W-320", "part_master": {"part_no": "UA1301", "kind": "panel"}},
+    {"id": "p2", "release_order": "P-184", "qty": 1, "note": "ที่อยู่: 14-N-310", "part_master": {"part_no": "UA1401", "kind": "panel"}},
+    rel("c1", "P-184", "VE01-139 A", 133, 3086.1, 7.66, "ใบ: CUTTING"),
+    rel("s9", "P-180", "AN04-002A", 6, 304.8, 3.58, "ใบ: CUTTING"),
+]
+PLANS = [{"ro": "P-180", "status": "active", "note": "Spare", "order": {"zone": "Care Package"}}, {"ro": "P-038", "status": "active", "order": {"zone": "ANCHORS L2-7"}}]
+
+
+@R
+def test_level_and_description_like_manual(js):
+    """TC-CB-009 LEVEL / Description: ใบแผง = ชั้นจากที่อยู่แผงในล็อต (L13 - L15) + "3 Units" · ใบอื่น = โซนในใบปะหน้า (ANCHORS L2-7 / Care Package)"""
+    m = cb(js, "cutBendModel", {"releases": PANEL_RELS, "logs": [], "line": "CUTTING", "plans": PLANS})
+    s = {x["ro"]: x for x in m["summary"]}
+    assert (s["P-184"]["level"], s["P-184"]["desc"]) == ("L13 - L15", "3 Units")
+    assert (s["P-038"]["level"], s["P-038"]["desc"]) == ("ANCHORS L2-7", "")
+    assert (s["P-180"]["level"], s["P-180"]["desc"]) == ("", "Care Package")
+    assert all(x["rev"] == "" for x in m["summary"])
+    names = {x["name"] for x in cb(js, "workbookSheets", m)}
+    assert "P-184 (3 Units L13 - L15)" in names and "P-180 (Care Package)" in names     # ชื่อชีตแบบ "P-038 (ANCHORS L2-7)"
+
+
+@R
+def test_summary_workbook_like_manual(js):
+    """TC-CB-010 ไฟล์ Summary: ชีต "Machining & Bending" ตาราง Machining ต่อด้วย Bending · หัวคอลัมน์เดียวกับไฟล์เดิม · % / DONE / TOTAL · ชีต Sub Assembly"""
+    cut = cb(js, "cutBendModel", {"releases": RELS, "logs": LOGS, "line": "CUTTING", "plans": PLANS})
+    bend = cb(js, "cutBendModel", {"releases": RELS, "logs": LOGS, "line": "BENDING", "plans": PLANS})
+    sub = cb(js, "cutBendModel", {"releases": RELS, "logs": SUB_LOGS, "line": "SUB", "ops": OPS})
+    wb = js("workbookSummary", {"project": {"name": "Barrington Plaza"}, "updated": "2026-11-30",
+                                "groups": [{"name": "Machining & Bending", "models": [cut, bend]}, {"name": "Sub Assembly", "models": [sub]}]}, m="cb")
+    assert [s["name"] for s in wb] == ["Machining & Bending", "Sub Assembly"]
+    flat = [[v for v in r if v not in (None, "")] for r in wb[0]["rows"]]
+    assert flat[0] == ["Project Barrington Plaza"] and flat[1] == ["UPDATE :", "30 Nov 2026"]
+    heads = [i for i, r in enumerate(flat) if r[:2] == ["ITEM", "RELEASE"]]
+    assert len(heads) == 2 and flat[heads[0] - 1] == ["Machining"] and flat[heads[1] - 1] == ["Bending"]
+    assert flat[heads[0]] == ["ITEM", "RELEASE", "LEVEL", "Description", "Rev.", "Q'ty Required (Pcs)", "Q'ty Finish (Pcs)", "Balance (Pcs)", "% Completion", "Status"]
+    p038 = next(r for r in flat if "P-038" in r)
+    assert p038[-5:] == [598, 598, 0, 1, "DONE"]
+    m003 = next(r for r in flat if "M-003" in r)
+    assert m003[-3:] == [0, -12, 0]                                           # ยังไม่ทำ: Balance ติดลบ · % 0 · Status ว่าง
+    assert any(r[:1] == ["TOTAL"] for r in flat)
+    sflat = [[v for v in r if v not in (None, "")] for r in wb[1]["rows"]]
+    assert ["Sub Assembly"] in sflat and any("SAAN04-001" in r or "P-038" in r for r in sflat)
+
+
+@R
+def test_release_with_level_in_parentheses(js):
+    """TC-CB-011 ข้อมูลจริงในเครื่อง (A10035-US) เลข Release = "P-184 (L13-L15)" → RELEASE "P-184" · LEVEL "L13 - L15" (แบบไฟล์ Summary เดิม)"""
+    rels = [rel("x1", "P-184 (L13-L15)", "VE01-139 A", 133, 3086.1, 7.66, "")]
+    s = cb(js, "cutBendModel", {"releases": rels, "logs": [], "line": "CUTTING"})["summary"][0]
+    assert (s["roShow"], s["level"], s["ro"]) == ("P-184", "L13 - L15", "P-184 (L13-L15)")
 

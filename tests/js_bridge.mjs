@@ -32,7 +32,7 @@ const mods = { core: await import(pathToFileURL(path.join(tmp, "releaseCore.mjs"
   mods.plan = { ...mods.plan, workbookSheets: (args) => buildSheets(mods.plan.buildPlanningWorkbook(req("exceljs"), args)) };
   mods.pp = { ...mods.pp, workbookSheets: (args) => buildSheets(mods.pp.buildPostPaintWorkbook(req("exceljs"), args)) };
   mods.lot = { ...mods.lot, workbookSheets: (args) => buildSheets(mods.lot.buildLotWorkbook(req("exceljs"), args)) };
-  mods.cb = { ...mods.cb, workbookSheets: (model) => buildSheets(mods.cb.buildCutBendWorkbook(req("exceljs"), model)) };
+  mods.cb = { ...mods.cb, workbookSheets: (model) => buildSheets(mods.cb.buildCutBendWorkbook(req("exceljs"), model)), workbookSummary: (args) => buildSheets(mods.cb.buildCutBendSummaryWorkbook(req("exceljs"), args)) };
   mods.bs = { ...mods.bs, workbookSheets: (model) => buildSheets(mods.bs.buildBuildSheetWorkbook(req("exceljs"), model)) }; }   // ★ 2026-12-01 Excel ใบปล่อย (ปุ่ม Excel ในหน้าตัวอย่าง)
 // ★ 2026-12-01 PDF จำลอง: items = [{ str, x, y (เส้นฐาน), size }] → readShopPdf (ทดสอบการอ่านตาราง BOM ในแบบโดยไม่ต้องมีไฟล์ PDF จริง)
 { const mul = (a, b) => [a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1], a[0] * b[2] + a[2] * b[3], a[1] * b[2] + a[3] * b[3], a[0] * b[4] + a[2] * b[5] + a[4], a[1] * b[4] + a[3] * b[5] + a[5]];
