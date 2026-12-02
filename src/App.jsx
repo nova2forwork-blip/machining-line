@@ -11590,6 +11590,89 @@ function TrendView({ filters }) {
   );
 }
 
+// ★ 2026-12-02 ผู้ใช้: "Daily Cutting & Bending" — รายงานรายวันงานตัด / งานพับ ต่อ Release จากการสแกน QR
+//   หน้าตาเดียวกับไฟล์ทำมือบน Y: (Machining / Bending Daily Report + Summary) · คำนวณที่ release/cutBendReport.js
+//   ช่วงข้อมูล = ตั้งแต่ปล่อย Release แรกของโปรเจค ถึงวันนี้ (รายงานเดิมสะสมทั้งงาน)
+function CutBendModal({ projects, allRels, initialProject = "", onClose }) {
+  const [lang] = useLang();
+  const L = (th, en) => (lang === "en" ? en : th);
+  const opts = useMemo(() => [...(projects || [])].sort((a, b) => String(a.code).localeCompare(String(b.code), "en", { numeric: true })), [projects]);
+  const [pid, setPid] = useState(initialProject || "");
+  const [busy, setBusy] = useState("");
+  const [err, setErr] = useState("");
+  const [res, setRes] = useState(null);   // { proj, models: { CUTTING, BENDING }, logsN }
+  const proj = opts.find((p) => p.id === pid) || null;
+  async function build() {
+    if (!proj) return; setBusy(L("กำลังโหลดการสแกน…", "Loading scans…")); setErr(""); setRes(null);
+    try {
+      const core = await import("./release/cutBendReport.js");
+      const rels = (allRels || []).filter((r) => r.part_master?.project_id === pid);
+      const first = rels.reduce((m, r) => (r.release_date && (!m || r.release_date < m) ? r.release_date : m), "");
+      const fromIso = new Date(new Date(first || Date.now()).getTime() - 864e5).toISOString();
+      const ids = new Set(rels.map((r) => r.id));
+      const logs = (await getScanLogsBetween(fromIso, new Date().toISOString())).filter((l) => ids.has(l.release_id ?? l.rel_id));
+      const updated = todayStr();
+      const models = Object.fromEntries(["CUTTING", "BENDING"].map((line) => [line, core.cutBendModel({ releases: rels, logs, line, project: proj, updated })]));
+      setRes({ proj, models, logsN: logs.length });
+    } catch (e) { setErr(L("สร้างรายงานไม่สำเร็จ: ", "Couldn't build the report: ") + (e?.message || e)); }
+    finally { setBusy(""); }
+  }
+  async function download(line) {
+    const m = res && res.models[line]; if (!m || !m.sheets.length) return;
+    setBusy(L("กำลังสร้าง Excel…", "Building Excel…")); setErr("");
+    try {
+      const [core, mod] = await Promise.all([import("./release/cutBendReport.js"), import("exceljs/dist/exceljs.min.js")]);
+      const ExcelJS = (mod && mod.Workbook) ? mod : (mod && mod.default && mod.default.Workbook) ? mod.default : mod.default || mod;
+      const buf = await core.buildCutBendWorkbook(ExcelJS, m).xlsx.writeBuffer();
+      const url = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+      const a = document.createElement("a"); a.href = url; a.download = `${m.file} ${String(res.proj.code || "").replace(/[\\/:*?"<>|]+/g, "-")} ${m.updated}.xlsx`;
+      document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 0);
+    } catch (e) { setErr(L("สร้าง Excel ไม่สำเร็จ: ", "Excel failed: ") + (e?.message || e)); }
+    finally { setBusy(""); }
+  }
+  const tot = (m) => m.summary.reduce((a, s) => ({ req: a.req + s.req, fin: a.fin + s.fin, done: a.done + (s.status === "DONE" ? 1 : 0) }), { req: 0, fin: 0, done: 0 });
+  return (
+    <Modal title="Daily Cutting & Bending" sub={L("รายงานรายวันงานตัด / งานพับ ต่อ Release จากการสแกน QR — หน้าตาเดียวกับไฟล์ Machining / Bending Daily Report เดิม (+ ชีต Summary)", "Daily cutting / bending per release from QR scans — same layout as the manual Machining / Bending Daily Report (+ Summary sheet)")} onClose={onClose} locked={!!busy} wide>
+      <div style={{ display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap" }}>
+        <Field label={L("โปรเจค", "Project")}>
+          <select className="input" value={pid} onChange={(e) => { setPid(e.target.value); setRes(null); }} data-testid="cb-project" style={{ minWidth: 260 }}>
+            <option value="">{L("— เลือกโปรเจค —", "— Choose a project —")}</option>
+            {opts.map((p) => <option key={p.id} value={p.id}>{p.code}{p.name ? ` · ${p.name}` : ""}</option>)}
+          </select>
+        </Field>
+        <Btn variant="accent" onClick={build} disabled={!proj || !!busy} data-testid="cb-build">{busy && !res ? busy : L("สร้างรายงาน", "Build report")}</Btn>
+      </div>
+      {err ? <div className="mat-sub" style={{ color: "var(--danger)", marginTop: 8 }}>{err}</div> : null}
+      {res ? (
+        <div style={{ marginTop: 12 }} data-testid="cb-result">
+          <div className="mat-sub" style={{ marginBottom: 6 }}>{L(`ใช้การสแกน ${nc(res.logsN)} รายการของ ${res.proj.code} (ตั้งแต่ปล่อย Release แรก ถึงวันนี้) · นับเฉพาะสแกนที่จบงานแล้วของขั้น "ตัด" / "พับ"`, `${res.logsN} scans of ${res.proj.code} (since the first release) · finished scans of the "cut" / "bend" steps only`)}</div>
+          {["CUTTING", "BENDING"].map((line) => {
+            const m = res.models[line]; const t = tot(m);
+            return (
+              <div key={line} className="card" style={{ padding: 10, marginBottom: 8 }} data-testid={`cb-${line}`}>
+                <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+                  <b>{m.file}</b>
+                  <span className="mat-sub">{m.sheets.length ? L(`${nc(m.sheets.length)} Release · ต้องทำ ${nc(t.req)} ชิ้น · ทำแล้ว ${nc(t.fin)} (${t.req ? fmtDec((t.fin / t.req) * 100, 1) : 0}%) · เสร็จครบ ${nc(t.done)} Release`, `${m.sheets.length} releases · required ${t.req} · finished ${t.fin} (${t.req ? fmtDec((t.fin / t.req) * 100, 1) : 0}%) · ${t.done} done`) : L("ไม่มีพาร์ทของสายงานนี้ในโปรเจคนี้", "No parts of this line in this project")}</span>
+                  <Btn size="sm" variant="ghost" style={{ marginLeft: "auto" }} onClick={() => download(line)} disabled={!m.sheets.length || !!busy} data-testid={`cb-dl-${line}`}><Icon name="grid" size={14} /> {L("ดาวน์โหลด Excel", "Download Excel")}</Btn>
+                </div>
+                {m.sheets.length ? (
+                  <div className="table-wrap" style={{ marginTop: 6, maxHeight: 220, overflow: "auto" }}>
+                    <table className="data-table">
+                      <thead><tr><th>Release</th><th style={{ textAlign: "right" }}>Q'ty Required</th><th style={{ textAlign: "right" }}>Q'ty Finish</th><th style={{ textAlign: "right" }}>Balance</th><th style={{ textAlign: "right" }}>%</th><th>Status</th><th>{L("สแกนล่าสุด", "Last scan")}</th></tr></thead>
+                      <tbody>{m.summary.map((s) => (
+                        <tr key={s.ro}><td><b>{s.ro}</b></td><td style={{ textAlign: "right" }}>{nc(s.req)}</td><td style={{ textAlign: "right" }}>{nc(s.fin)}</td>
+                          <td style={{ textAlign: "right", color: s.bal < 0 ? "var(--danger)" : undefined }}>{nc(s.bal)}</td><td style={{ textAlign: "right" }}>{fmtDec(s.pct, 1)}</td>
+                          <td className="mat-sub">{s.status}</td><td className="mat-sub">{s.last || "-"}</td></tr>))}</tbody>
+                    </table>
+                  </div>) : null}
+              </div>);
+          })}
+        </div>) : null}
+      <div className="modal-actions"><Btn type="button" variant="ghost" onClick={onClose} disabled={!!busy}>{L("ปิด", "Close")}</Btn></div>
+    </Modal>
+  );
+}
+
 function ReportPage({ goTo }) {
   const [lang] = useLang();
   // ── Flexible date filter: quick preset / specific month / custom from–to ──
@@ -11623,6 +11706,7 @@ function ReportPage({ goTo }) {
 
   // ── เลือกตารางก่อน export + สถานะระหว่างสร้างไฟล์ ──
   const [exportOpen, setExportOpen] = useState(false);
+  const [cutBendOpen, setCutBendOpen] = useState(false);   // ★ 2026-12-02 Daily Cutting & Bending
   const [exporting, setExporting] = useState(false);
   const [exportErr, setExportErr] = useState("");
   const [pick, setPick] = useState({ op: true, machine: true, cycle: true, part: true, daily: true });
@@ -11904,6 +11988,10 @@ function ReportPage({ goTo }) {
           <div className="page-sub">สรุปผลการสแกนตามช่วงเวลาและ Part ที่เลือก</div>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <Btn variant="ghost" onClick={() => setCutBendOpen(true)} disabled={!allRels} data-testid="cb-open"
+            title="รายงานรายวันงานตัด / งานพับ ต่อ Release (แบบไฟล์ Machining / Bending Daily Report)">
+            <Icon name="grid" size={15} /> Daily Cutting &amp; Bending
+          </Btn>
           {deptFilter === "machine" && view === "overview" && (
             <Btn variant="accent" onClick={() => { setExportErr(""); setExportOpen(true); }} disabled={filteredLogs.length === 0}
               title="เลือกตารางแล้วดาวน์โหลดเป็นไฟล์ Excel">
@@ -11913,6 +12001,7 @@ function ReportPage({ goTo }) {
         </div>
       </div>
 
+      {cutBendOpen && <CutBendModal projects={projects} allRels={allRels} initialProject={projectFilter} onClose={() => setCutBendOpen(false)} />}
       {exportOpen && (
         <Modal title="เลือกตารางที่จะดาวน์โหลด" sub="ติ๊กเฉพาะตารางที่ต้องการ แล้วดาวน์โหลดเป็นไฟล์ Excel (.xlsx)"
           onClose={() => { if (!exporting) setExportOpen(false); }} locked={exporting}>
