@@ -112,6 +112,7 @@ export function TotalsSection({ plan, need, rel, doneOf, leftOf, onPlanChange, o
   const flip = (set, setter) => (keys, on) => setter((cur) => { const n = new Set(cur); for (const k of keys) { if (on) n.add(k); else n.delete(k); } return n; });
   const tP = flip(pickP, setPickP), tS = flip(pickS, setPickS), tA = flip(pickA, setPickA);
   const nPick = pickP.size + pickS.size + pickA.size;
+  const pickQr = [...pickP].filter((c) => (need.parts || []).some((x) => x.code === c)), pickHw = [...pickP].filter((c) => (need.hw || []).some((x) => x.code === c) && !pickQr.includes(c));
   const clearPick = () => { setPickP(new Set()); setPickS(new Set()); setPickA(new Set()); };
   // ย้ายพาร์ทไปใบ CUTTING/BENDING/STEEL · ตั้งงานซับ (ติ๊กได้หลายงาน) — เก็บเป็น destOv / procOv ของแผน (ใช้ตอนปล่อยล็อต)
   const setDests = (codes, d) => onPlanChange && onPlanChange({ ...plan, destOv: { ...(plan.destOv || {}), ...Object.fromEntries(codes.map((c) => [c, d])) } });
@@ -332,7 +333,9 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
     all.sort((a, b) => ((order.has(a.cat) ? order.get(a.cat) : 999) - (order.has(b.cat) ? order.get(b.cat) : 999)) || ncmp(a.code, b.code));
     total = all.length; const vis = all.slice(0, Math.max(limit, 1200)); shown = vis.length;   // โชว์ทุกหมวดในหน้าเดียว (หัวหมวดเป็นแถวในตาราง)
     const live = all.filter((r) => !r.cancelled);
-    const pickable = (r) => r.qr && !r.cancelled && leftOf(r.code, r.qty) > 0;
+    // ★ 2026-12-02 ผู้ใช้ (P-242): "ลองปล่อยแล้ว รายการที่ 5 สกรูไม่ถูกปล่อยไปด้วย" — แถวอุปกรณ์ (ใบเบิก · ไม่มี QR) ไม่มีช่องติ๊ก
+    //   ปล่อยพาร์ทตรง (ไม่ได้ปล่อยแผง) สกรูของแผงเลยไม่เข้าล็อต → ติ๊กอุปกรณ์ได้ · "ปล่อยที่เลือก" ส่งไปเบิกในล็อต (ยอดที่เหลือ)
+    const pickable = (r) => !r.cancelled && (r.qr ? leftOf(r.code, r.qty) > 0 : r.k === "hw" && ((inf.get(r) || {}).left || 0) > 0);
     const catOpts = [...new Set([...groups, ...(setting ? [] : PART_CATS)])].filter((k) => k !== "SUB-ASSEMBLY PART" && k !== UNCAT);
     const byCat = new Map(); for (const r of all) byCat.set(r.cat, (byCat.get(r.cat) || 0) + 1);
     // ★ 2026-11-12 ผู้ใช้: "ทุกตารางให้ย้ายตำแหน่งได้ และเรียงได้" → XTable (ลาก ⠿ ย้ายคอลัมน์ · กดหัวเรียง)
@@ -344,7 +347,7 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
     const hasH = all.some((r) => Number(r.h) > 0), hasDev = all.some((r) => Number(r.bw) > 0);
     const P_ORDER = ["chk", "no", "code", "rev", "d", "l", ...(hasH ? ["h"] : []), ...(hasDev ? ["dev"] : []), "qty", "left", "done", "inv", "used", "cat", "rem"];
     const pCols = [
-      { k: "chk", h: <Chk keys={all.filter(pickable).map((r) => r.code)} set={pickP} tog={tP} label="เลือกทั้งหมดที่แสดง" />, th: { style: { width: 34 } }, td: (r) => <td>{r.qr ? <input type="checkbox" checked={pickP.has(r.code)} disabled={!pickable(r)} onChange={(e) => tP([r.code], e.target.checked)} aria-label={`เลือก ${r.code}`} /> : null}</td> },
+      { k: "chk", h: <Chk keys={all.filter(pickable).map((r) => r.code)} set={pickP} tog={tP} label="เลือกทั้งหมดที่แสดง" />, th: { style: { width: 34 } }, td: (r) => <td>{r.qr || r.k === "hw" ? <input type="checkbox" checked={pickP.has(r.code)} disabled={!pickable(r)} onChange={(e) => tP([r.code], e.target.checked)} aria-label={`เลือก ${r.code}`} /> : null}</td> },
       { k: "no", h: "NO.", tip: "ลำดับในตาราง", th: { className: "r" }, td: (r, i) => <td className="r rw-num">{i + 1}</td>, sort: (r) => idxP.get(r) },
       { k: "code", h: "CODE", tip: "เบอร์พาร์ท — กดที่ช่องเพื่อเปลี่ยนเบอร์ (บันทึกเป็น M)", sort: (r) => r.code, td: (r, i) => <td className="rw-mono">{E(K(r), "rc", "p" + i, <Code code={r.code} cancel={!!r.cancelled} added={/^จากแบบ /.test(String(r.added || "")) ? null : r.added} />)}{isStar(r.code) ? <> <Pill tone="warn">*</Pill></> : r.siteQty ? <> <Pill tone="warn" title={`${nf(r.siteQty)} ชิ้นในจำนวนนี้เป็น Site Item ส่งไซต์ · เพิ่ม${r.added ? " " + r.added : "จากแบบ"}`}>Site +{nf(r.siteQty)}</Pill></> : /^จากแบบ /.test(String(r.added || "")) ? <> <Pill tone="info" title={`เพิ่ม ${r.added}`}>+ เพิ่ม</Pill></> : null}</td>,
         foot: () => <td><b>รวม {nf(live.length)} เบอร์</b> <span className="small">· QR {nf(live.filter((r) => r.qr).length)} · ใบเบิก {nf(live.filter((r) => !r.qr).length)}{all.length - live.length ? <span className="rl-cxq"> · ยกเลิก {all.length - live.length}</span> : null}</span></td> },
@@ -621,12 +624,12 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
       {ed.canEdit && !ed.count && grp !== "bom" ? <div className="rt-note">คลิกช่องในตารางเพื่อแก้ (เบอร์ · รายละเอียด · ยาว · จำนวน{grp === "panel" ? " · ที่อยู่ · แบบแผง (ที่ยังไม่ปล่อย)" : grp === "mat" ? " · ความยาวเส้น" : ""}) · Enter = ตกลง · Esc = ยกเลิก · ที่แก้รวมที่แถบล่าง → บันทึกเป็น M หรือไม่นับ M · Ctrl+Z ย้อนได้</div> : null}
       {nPick ? (
         <div className="rt-pickbar" role="region" aria-label="รายการที่เลือกปล่อย">
-          <span><b>เลือก {nf(nPick)} รายการ</b> <small>{[pickP.size && `พาร์ท ${nf(pickP.size)}`, pickS.size && `ซับ ${nf(pickS.size)}`, pickA.size && `แผง ${nf(pickA.size)}`].filter(Boolean).join(" · ")} · ปล่อยยอดที่เหลือทั้งหมดของแต่ละเบอร์ · แผง/ซับดึงลูกมาด้วย</small></span>
-          {pickP.size && onPlanChange ? <label className="rt-bulk">ย้ายไปหมวด <select className="select" value="" onChange={(e) => { if (e.target.value) { setCats([...pickP], e.target.value); clearPick(); } }} aria-label="ย้ายพาร์ทที่เลือกไปหมวด"><option value="">เลือกหมวด…</option>{[...new Set([...partGroupsOf(plan), ...(plan.partMode === "setting" ? [] : PART_CATS)])].filter((k) => k !== "SUB-ASSEMBLY PART").map((k) => <option key={k} value={k}>{k}</option>)}</select></label> : null}
-          {pickP.size && onPlanChange ? <label className="rt-bulk">พาร์ทที่เลือก → ส่งไปใบ <select className="select" value="" onChange={(e) => { if (e.target.value) setDests([...pickP].filter((c) => !doneOf(c)), e.target.value); }} aria-label="ส่งพาร์ทที่เลือกไปใบ"><option value="">เลือกใบ…</option>{PART_DESTS.map((d) => <option key={d} value={d}>{destLabel(d)}</option>)}</select></label> : null}
+          <span><b>เลือก {nf(nPick)} รายการ</b> <small>{[pickQr.length && `พาร์ท ${nf(pickQr.length)}`, pickHw.length && `อุปกรณ์ ${nf(pickHw.length)} (ใบเบิก)`, pickS.size && `ซับ ${nf(pickS.size)}`, pickA.size && `แผง ${nf(pickA.size)}`].filter(Boolean).join(" · ")} · ปล่อยยอดที่เหลือทั้งหมดของแต่ละเบอร์ · แผง/ซับดึงลูกมาด้วย</small></span>
+          {pickQr.length && onPlanChange ? <label className="rt-bulk">ย้ายไปหมวด <select className="select" value="" onChange={(e) => { if (e.target.value) { setCats(pickQr, e.target.value); clearPick(); } }} aria-label="ย้ายพาร์ทที่เลือกไปหมวด"><option value="">เลือกหมวด…</option>{[...new Set([...partGroupsOf(plan), ...(plan.partMode === "setting" ? [] : PART_CATS)])].filter((k) => k !== "SUB-ASSEMBLY PART").map((k) => <option key={k} value={k}>{k}</option>)}</select></label> : null}
+          {pickQr.length && onPlanChange ? <label className="rt-bulk">พาร์ทที่เลือก → ส่งไปใบ <select className="select" value="" onChange={(e) => { if (e.target.value) setDests(pickQr.filter((c) => !doneOf(c)), e.target.value); }} aria-label="ส่งพาร์ทที่เลือกไปใบ"><option value="">เลือกใบ…</option>{PART_DESTS.map((d) => <option key={d} value={d}>{destLabel(d)}</option>)}</select></label> : null}
           {pickS.size && onPlanChange ? <label className="rt-bulk">ซับที่เลือก → <select className="select" value="" onChange={(e) => { const [m, k] = e.target.value.split("|"); if (k) setProcs([...pickS], (c) => (m === "add" ? [...c, k] : [k])); }} aria-label="ตั้งงานซับที่เลือก"><option value="">ตั้งงาน…</option>{PROCS.map((k) => <option key={"a" + k} value={`add|${k}`}>เพิ่มงาน {SUB_SHORT[k]}</option>)}{PROCS.map((k) => <option key={"o" + k} value={`set|${k}`}>เหลืองาน {SUB_SHORT[k]} อย่างเดียว</option>)}</select></label> : null}
           <button type="button" className="btn btn-ghost btn-sm" onClick={clearPick}>ล้าง</button>
-          <button type="button" className="btn btn-accent" onClick={() => onRelease && onRelease({ parts: [...pickP].filter((c) => need.parts.some((x) => x.code === c)), subs: [...pickS], addrs: [...pickA] }, clearPick)}>ปล่อยที่เลือก →</button>
+          <button type="button" className="btn btn-accent" onClick={() => onRelease && onRelease({ parts: pickQr, hw: pickHw, subs: [...pickS], addrs: [...pickA] }, clearPick)}>ปล่อยที่เลือก →</button>
         </div>) : null}
       {total > shown ? <div className="rt-more"><button type="button" className="btn btn-ghost btn-sm" onClick={() => setLimit((n) => n + PAGE)}>แสดงเพิ่ม ({nf(Math.min(PAGE, total - shown))})</button></div> : null}
         </>

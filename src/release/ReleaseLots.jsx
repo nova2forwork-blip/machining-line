@@ -644,7 +644,8 @@ function LotBuilder({ plan, need, rel, doneOf, leftOf, api, user, onPlanChange, 
     if (preset.addrs.length) toggleAddr(preset.addrs, true);
     for (const c of preset.subs) { const r = need.subs.find((x) => x.code === c); if (r) setQty("sub", c, r.qty, leftOf(c, r.qty), true); }
     for (const c of preset.parts) { const r = need.parts.find((x) => x.code === c); if (r) setQty("part", c, r.qty, leftOf(c, r.qty), true); }
-    const first = preset.addrs.length ? "panel" : preset.subs.length ? (need.subs.find((x) => x.code === preset.subs[0])?.procs[0] || "ยิง") : (need.parts.find((x) => x.code === preset.parts[0])?.dest || "CUTTING");
+    for (const c of preset.hw || []) { const h = hwList.find((x) => x.code === c); if (h) setHw(h, hwQ(h, hwLeft(h))); }   // ★ 2026-12-02 อุปกรณ์ที่ติ๊กในตาราง Total → เบิกในล็อตนี้ (ยอดที่เหลือ)
+    const first = preset.addrs.length ? "panel" : preset.subs.length ? (need.subs.find((x) => x.code === preset.subs[0])?.procs[0] || "ยิง") : preset.parts.length ? (need.parts.find((x) => x.code === preset.parts[0])?.dest || "CUTTING") : (preset.hw || []).length ? "__hw" : "CUTTING";
     setTab(first);
   }, []);   // eslint-disable-line react-hooks/exhaustive-deps
 
