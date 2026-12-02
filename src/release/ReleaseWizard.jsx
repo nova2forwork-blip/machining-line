@@ -953,7 +953,7 @@ function PdfStep({ onReloadLib, pdfs, setPdfs, checks, cv, units, useLib, setUse
       <div className="card rw-card">
         <SecHead title="อัพ PDF แบบแผง" sub="Release ลงแค่แบบแผง (UA…) — ซับ/พาร์ทที่แผงใช้ ระบบดึงจาก “ซับ / พาร์ท ของโปรเจค” ให้เอง · เบอร์ที่ปล่อยไว้แล้วใน Release อื่นจะถูกใช้เป็นลูก ไม่ปล่อยซ้ำ"
           right={<Help><ul><li><b>เทียบกับ BOM เดิมในระบบ:</b> จำนวน · ยาว · สูง · Finish · INV · Develop · มีใน PDF ไม่มีในระบบ · มีในระบบไม่มีใน PDF</li><li><b>เทียบ PDF กันเอง:</b> เบอร์เดียวกันคนละค่า (ใช้ค่าจากแบบของเบอร์นั้นเอง)</li><li><b>ในแบบเอง:</b> ไม่มีจำนวน · อ่านเบอร์ไม่ได้ · เบอร์ซ้ำ · ยาง HS ยาวกว่าซับ · M.D. &lt; LENGTH · STOCK ≠ INV · ชื่อไฟล์ ≠ เบอร์</li><li>ยาง/เทปต่าง ≤ 1.5 มม. = ปัดเศษ (ไม่นับเป็นผิด)</li><li>จุดที่ต่าง: เลือก "ใช้ตาม PDF" (ค่าเริ่ม) หรือ "ใช้ค่าเดิม" — ระบบจำว่าใครตัดสิน เมื่อไร</li></ul></Help>} />
-        <OrderChecklist order={order} orderCmp={orderCmp} orderHw={orderHw} setOrderHw={setOrderHw} hint="เทียบกับแผง / ซับ / พาร์ท / อุปกรณ์ ที่แตกจาก Address & Unit + แบบที่วาง" />
+        <OrderChecklist order={order} orderCmp={orderCmp} orderHw={orderHw} setOrderHw={setOrderHw} noBomSubs={(cv.subs || []).filter((s) => s.src === "none").map((s) => s.code)} hint="เทียบกับแผง / ซับ / พาร์ท / อุปกรณ์ ที่แตกจาก Address & Unit + แบบที่วาง" />
         <div className={`rw-drop ${drag ? "drag" : ""}`} role="button" tabIndex={0}
           onClick={() => fileRef.current?.click()} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileRef.current?.click(); } }}
           onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
@@ -1101,8 +1101,12 @@ function SumCard({ tone, title, big, children, wide }) {
 // ══ ④ ตรวจ + บันทึก ══
 // ★ 2026-11-10 เช็กลิสต์ "ตามใบปะหน้า" — ต่อรายการ: อยู่ในใบแล้วเท่าไหร่ / ยังขาด / ถือเป็นอุปกรณ์ (ไม่มี QR)
 //   onApply = โหมด items: เลือกเบอร์ตามใบปะหน้าให้ (เฉพาะที่มีในคลัง) · orderHw/setOrderHw = เบอร์ที่ติ๊กว่าเป็นอุปกรณ์ → ไปใบเบิก
-function OrderChecklist({ order, orderCmp, orderHw, setOrderHw, onApply, hint }) {
+// ★ 2026-12-02 ผู้ใช้ (A10042 P-005): "ลงครบแต่มันขึ้นแบบนี้" — วางแค่แบบแผง MTG01-5001 · ซับ MSAAT550-5001/5002/5004 ขึ้น "ครบ · ซับ" สีเขียว
+//   แต่ยังไม่มีแบบซับ (ไม่มี PDF / ไม่มีในคลัง) → ไม่รู้ว่าในซับมี MAT550-5001/5002/5004 → พาร์ทขึ้น "ยังไม่อยู่ในใบ" โดยไม่บอกเหตุ
+//   noBomSubs = ซับที่ยังไม่มีแบบ → ป้ายซับเป็นสีเหลือง "ซับ · ยังไม่มีแบบ" + บอกใต้ตารางว่าพาร์ทที่ขาดน่าจะอยู่ในซับเหล่านี้ ให้วาง PDF ซับ
+function OrderChecklist({ order, orderCmp, orderHw, setOrderHw, onApply, hint, noBomSubs = [] }) {
   if (!order) return null;
+  const noBom = (c) => noBomSubs.some((s) => NC(s) === NC(c));
   const miss = orderCmp.filter((x) => x.status === "missing").length, bad = orderCmp.filter((x) => x.status === "more" || x.status === "less").length;
   const isHw = (c) => orderHw.some((x) => NC(x) === NC(c));
   const tog = (c, on) => setOrderHw((xs) => (on ? [...xs.filter((x) => NC(x) !== NC(c)), c] : xs.filter((x) => NC(x) !== NC(c))));
@@ -1110,6 +1114,7 @@ function OrderChecklist({ order, orderCmp, orderHw, setOrderHw, onApply, hint })
   //   แบบ MARKING = แผง (มีที่อยู่ · QR ต่อแผง) ต้องลงที่ "ปล่อยแผง (มีที่อยู่)" → รายการนี้ติ๊กเป็นอุปกรณ์ไม่ได้ และบอกว่าต้องลงตรงไหน (ที่ติ๊กไว้แล้วยังเอาติ๊กออกได้)
   const isMarking = (x) => /MARKING\s*DRAW/i.test(String(x.d || ""));
   const nMark = orderCmp.filter((x) => x.status === "missing" && isMarking(x)).length;
+  const missPart = orderCmp.filter((x) => x.status === "missing" && !isHw(x.code) && !isMarking(x) && orderItemKind(x) === "part");
   return (
     <div className={`rw-order-check ${miss || bad ? "warn" : "ok"}`}>
       <div className="rw-order-h">
@@ -1127,6 +1132,7 @@ function OrderChecklist({ order, orderCmp, orderHw, setOrderHw, onApply, hint })
             <td className="r">{nlen(x.qty)}{x.unit ? <small className="rw-muted"> {x.unit}</small> : null}</td>
             <td className="r">{x.status === "missing" || x.status === "mat" ? <span className="rw-muted">—</span> : nlen(x.have)}</td>
             <td>{x.status === "mat" ? <Pill tone="muted" title="ใบสั่งวัตถุดิบ (TAKE OFF / รหัส INV) — สั่งซื้อ / เบิกวัตถุดิบ ไม่ได้ปล่อยเป็น QR">วัตถุดิบ (take-off)</Pill>
+              : x.status === "ok" && x.kind === "sub" && noBom(x.code) ? <Pill tone="warn" title="จำนวนตรงใบปะหน้า แต่ยังไม่มีแบบซับ (PDF / คลังของโปรเจค) — ยังไม่รู้ว่าในซับมีพาร์ทอะไร">ซับ · ยังไม่มีแบบ</Pill>
               : x.status === "ok" ? <Pill tone="ok">ครบ{x.kind === "hw" ? " · ใบเบิก" : x.kind === "panel" ? " · แผง" : x.kind === "sub" ? " · ซับ" : ""}</Pill>
               : x.status === "missing" ? (isHw(x.code) ? <Pill tone="muted">อุปกรณ์ · ใบเบิก</Pill> : isMarking(x) ? <Pill tone="warn">แบบ MARKING = แผง</Pill> : <Pill tone="bad">ยังไม่อยู่ในใบ</Pill>)
               : <Pill tone="warn">{x.status === "more" ? "ในใบมากกว่า" : "ในใบน้อยกว่า"}</Pill>}</td>
@@ -1138,6 +1144,9 @@ function OrderChecklist({ order, orderCmp, orderHw, setOrderHw, onApply, hint })
         <b>แบบ MARKING {nMark} รายการ</b> = แผง (QR ต่อแผง) ไม่ใช่อุปกรณ์ — {onApply
           ? <>ลงที่โหมด <b>“ปล่อยแผง (มีที่อยู่)”</b>: ขั้น ② ใส่ Address + Unit (เบอร์ MARKING เป็น Unit) → ขั้น ③ อัพ PDF แบบ MARKING</>
           : <>ยังไม่อยู่ในใบเพราะ <b>ขั้น ② Address & Unit ยังไม่มีแผงนี้</b> — กลับไปขั้น ② แล้วใส่เบอร์ MARKING เป็น Unit (มีปุ่ม “ใส่ให้” ตามใบปะหน้า) ซับ / พาร์ทของแผงจะตามมาเอง</>} · จำนวนใน BILL OF EXTRUSION จะคูณจำนวนแผงให้
+      </div> : null}
+      {missPart.length && noBomSubs.length ? <div className="rw-msg warn" style={{ fontSize: 12.5, marginTop: 6, lineHeight: 1.5 }} role="status" data-testid="order-nobom-note">
+        <b>{"พาร์ทที่ยังไม่อยู่ในใบ น่าจะอยู่ในซับที่ยังไม่มีแบบ"}</b>{": "}<span className="rw-mono">{noBomSubs.join(", ")}</span>{" — "}{"วาง PDF แบบซับเหล่านี้ในช่องด้านล่าง พาร์ทในซับจะเข้าใบเอง (ไม่ต้องติ๊ก “ไม่มี QR”)"}
       </div> : null}
     </div>);
 }
