@@ -211,3 +211,24 @@ def test_new_panel_reports_length_mismatch_with_library_part(js):
     r = js("runChecks", [_PANEL_DOC], {"lib": lib, "ack": {}})[0]
     hit = [i for i in r["issues"] if i["key"].endswith("|l:MAL132-5001 A")]
     assert len(hit) == 1 and hit[0]["choice"] is True and "74.6" in hit[0]["msg"] and "75" in hit[0]["msg"]
+
+
+# ★ 2026-12-02 ผู้ใช้: "ในแบบดีไซน์เป็น MT003480A แต่แพลนนิ่งปล่อยของจริง MT003480D เราแก้ได้ไหม ให้แก้ในใบปล่อยได้เลย"
+@P
+def test_material_cell_editable_without_modify(js):
+    """ช่อง MATERIAL ในใบงานแก้ได้ตรง (ช่องเหลือง data-ed=mat) แม้ไม่เปิดโหมดแก้จำนวน → Modify"""
+    html = js("lotSheetsHtml", model(js), {"editable": True, "editQtyMat": False}, m="lot")
+    assert 'data-ed="mat"' in html and 'data-ed="qty"' not in html
+
+
+@R
+def test_material_override_flows_to_job_and_material_sheets(js):
+    """plan.matOv (ที่บันทึกจากใบปล่อย) → ใบ MACHINING ช่อง MATERIAL = ตัวใหม่ · ใบวัตถุดิบงานตัดเบิกตัวใหม่ · หมายเหตุบอกวัสดุตามแบบ"""
+    plan = {**PLAN, "matOv": {"MAT550-5001 A": {"to": "AL01500D", "r": "แก้ในใบปล่อย P-005"}}}
+    nd = {**NEED, "parts": [({**p, "inv": "AL01500D", "invOrig": p["inv"]} if p["code"] == "MAT550-5001 A" else p) for p in NEED_PARTS]}
+    m = js("buildLotModel", {"plan": plan, "need": nd, "lot": {"no": "P-005", "date": "2026-11-03", "rows": ROWS}, "userName": "ผู้ทดสอบ"}, m="lot")
+    mach = next(s for s in m["sheets"] if s["key"] == "CUTTING")
+    row = next(r for r in mach["rows"] if r["vals"][1] == "MAT550-5001 A")
+    assert row["vals"][5] == "AL01500D" and "AL01500A" in row["vals"][6]
+    mat = next(s for s in m["sheets"] if s["key"] == "MAT")
+    assert "AL01500D" in [r["vals"][1] for r in mat["rows"]]

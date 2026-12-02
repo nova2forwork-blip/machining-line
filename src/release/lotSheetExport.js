@@ -462,7 +462,9 @@ export function lotSheetsHtml(model, { logoUrl = "", covers = true, editable = f
       const okRow = !r.kid && r.id != null && !r.cancelled && sh.kind !== "mat";
       const ea = sh.cols[i].edit && !r.kid && r.id != null ? edA({ ed: "cell", sheet: sh.key, row: r.id, col: i })
         : EDIT_QM && okRow && isQtyCol(sh.cols[i]) && typeof v === "number" ? edA({ ed: "qty", sheet: sh.key, row: r.id, col: i, orig: v })
-        : EDIT_QM && okRow && isMatCol(sh.cols[i]) && v !== "SUB" ? edA({ ed: "mat", sheet: sh.key, row: r.id, col: i, orig: v ?? "" }) : "";
+        // ★ 2026-12-02 ผู้ใช้: "ในแบบดีไซน์เป็น MT003480A แต่แพลนนิ่งปล่อยของจริง MT003480D … ให้แก้ในใบปล่อยได้เลย"
+        //   MATERIAL = ช่องสีเหลือง แก้แล้วบันทึกเลย (plan.matOv แบบเดียวกับช่อง MATERIAL หน้า Total · ไม่ต้องผ่าน Modify) · จำนวนยังไป Modify
+        : EDIT && okRow && isMatCol(sh.cols[i]) && v !== "SUB" ? edA({ ed: "mat", sheet: sh.key, row: r.id, col: i, orig: v ?? "" }) : "";
       return `<td class="${cls}"${r.kid && h === "CODE" ? ` style="padding-left:${6 + 12 * (r.lvl || 1)}px"` : ""}${ea}>${v === "" || v == null ? "" : fmtN(v)}</td>`;
     }).join("")}${"<td></td>".repeat(Math.max(0, W - r.vals.length))}</tr>`; }).join("");
     const totRow = sh.total != null && sh.rows.length ? `<tr class="t">${sh.cols.map((c, i) => `<td class="${i + 1 === sh.totalAt || (sh.total2 != null && i === sh.totalAt) ? "n" : i + 2 === sh.totalAt ? "lab" : ""}">${i + 1 === sh.totalAt ? fmtN(sh.total) : sh.total2 != null && i === sh.totalAt ? fmtN(sh.total2) : i + 2 === sh.totalAt ? T("รวม", "Total") : ""}</td>`).join("")}</tr>` : "";
@@ -494,7 +496,7 @@ tr.t td{font-weight:700;background:#e6e9ed;border-top:1.5px solid #000;padding:4
 *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 thead{display:table-header-group}tr{break-inside:avoid}
 ${COVER_CSS}
-@media screen{[data-ed]{background:#fff7cc!important;outline:1px dashed #d4a017;outline-offset:-1px;cursor:text;min-width:12mm}[data-ed]:hover{outline:1.5px solid #b7791f}[data-ed]:focus{outline:2px solid #2563eb;background:#fffbe6!important}[data-ed].chg{background:#ffe58a!important}[data-ed=qty],[data-ed=mat]{background:#ede9fe!important;outline-color:#7c5cff}[data-ed=qty].chg,[data-ed=mat].chg{background:#d9cffd!important}}
+@media screen{[data-ed]{background:#fff7cc!important;outline:1px dashed #d4a017;outline-offset:-1px;cursor:text;min-width:12mm}[data-ed]:hover{outline:1.5px solid #b7791f}[data-ed]:focus{outline:2px solid #2563eb;background:#fffbe6!important}[data-ed].chg{background:#ffe58a!important}[data-ed=qty]{background:#ede9fe!important;outline-color:#7c5cff}[data-ed=qty].chg,[data-ed=mat].chg{background:#d9cffd!important}}
 @media print{html,body{background:#fff}.pg{margin:0;box-shadow:none;width:auto!important;min-height:0!important;padding:0}}
 </style></head><body>${pages || `<p style='padding:20px'>${T("(ล็อตนี้ไม่มีรายการ)", "(this lot has no items)")}</p>`}${COVER_PAGES_JS}</body></html>`;
 }
