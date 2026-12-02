@@ -57,11 +57,12 @@ def test_build_sheet_rows(js):
 
 @P
 def test_production_status_per_floor(js):
-    """TC-BS-002 ต่อชั้น: ต้องผลิต / ปล่อย / ประกอบ / กระจก / แพ็ก / ส่ง + ยอดคงเหลือ (แบบ Production Status Report)"""
+    """TC-BS-002 ต่อชั้น: ต้องผลิต / ปล่อย / ประกอบ / กระจก / แพ็ก / ส่ง + ยอดคงเหลือ (แบบ Production Status Report)
+       Bal to … ทุกช่อง = ยอดต้องผลิต − ยอดของขั้นนั้น (ไฟล์จริง L5: Req 123 · Shipped 64 → Bal to Ship 59 · Glazed 117 → Bal to Glaze 6)"""
     st = {s["floor"]: s for s in bs(js, "buildSheetModel", ARGS)["status"]}
     assert [*st] == ["L1", "L2"]
     l1 = st["L1"]
-    assert (l1["req"], l1["rel"], l1["balRel"], l1["asm"], l1["balAsm"], l1["glz"], l1["balGlz"], l1["pack"], l1["balPack"], l1["ship"], l1["balShip"]) == (3, 2, 1, 2, 0, 1, 1, 1, 0, 1, 0)
+    assert (l1["req"], l1["rel"], l1["balRel"], l1["asm"], l1["balAsm"], l1["glz"], l1["balGlz"], l1["pack"], l1["balPack"], l1["ship"], l1["balShip"]) == (3, 2, 1, 2, 1, 1, 2, 1, 2, 1, 2)
     assert l1["ros"] == "P-165" and (st["L2"]["req"], st["L2"]["rel"], st["L2"]["asm"]) == (1, 1, 1)
 
 

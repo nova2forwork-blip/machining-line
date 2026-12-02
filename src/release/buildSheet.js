@@ -79,14 +79,15 @@ export function buildSheetModel({ plans = [], releases = [], units = [], logs = 
     if (!x.floor) x.floor = addrInfo(x.addr).floor; x.elev = addrInfo(x.addr).elev;
   }
   const list = [...rows.values()].filter((x) => !x.cancelled).sort((a, b) => floorCmp(a.floor, b.floor) || a.addr.localeCompare(b.addr, "en", { numeric: true }));
-  // ต่อชั้น (Production Status)
+  // ต่อชั้น (Production Status) — ★ 2026-12-02 ผู้ใช้ "ทำไมไม่เหมือนเดิม": Bal to … ทุกช่อง = ยอดต้องผลิต (Qty of Unit Req) − ยอดของขั้นนั้น
+  //   ตามไฟล์จริง Production Status Report Tower B L5: Req 123 · Ass'd 117 / Bal 6 · Glazed 117 / Bal 6 · Packed 117 / Bal 6 · Shipped 64 / Bal 59 (เดิมคิดเป็นขั้นก่อนหน้า − ขั้นนี้ ผิด)
   const fm = new Map();
   for (const x of list) {
     const f = x.floor || "-"; const e = fm.get(f) || fm.set(f, { floor: f, ros: new Set(), units: new Set(), req: 0, rel: 0, asm: 0, glz: 0, pack: 0, ship: 0 }).get(f);
     if (x.ro) e.ros.add(x.ro); if (x.unit) e.units.add(x.unit.replace(/[-\s]*\d.*$/, "") || x.unit);   // "UA0123" → UA · "PUA-1001" → PUA
     e.req += 1; if (x.released) e.rel += 1; if (x.asm) e.asm += 1; if (x.glz) e.glz += 1; if (x.bunked) e.pack += 1; if (x.shipped) e.ship += 1;
   }
-  const status = [...fm.values()].sort((a, b) => floorCmp(a.floor, b.floor)).map((e) => ({ floor: e.floor, ros: [...e.ros].sort().join(", "), unitCode: [...e.units].sort().join(", "), req: e.req, rel: e.rel, balRel: e.req - e.rel, asm: e.asm, balAsm: e.rel - e.asm, glz: e.glz, balGlz: e.asm - e.glz, pack: e.pack, balPack: e.glz - e.pack, ship: e.ship, balShip: e.pack - e.ship }));
+  const status = [...fm.values()].sort((a, b) => floorCmp(a.floor, b.floor)).map((e) => ({ floor: e.floor, ros: [...e.ros].sort().join(", "), unitCode: [...e.units].sort().join(", "), req: e.req, rel: e.rel, balRel: e.req - e.rel, asm: e.asm, balAsm: e.req - e.asm, glz: e.glz, balGlz: e.req - e.glz, pack: e.pack, balPack: e.req - e.pack, ship: e.ship, balShip: e.req - e.ship }));
   return { project: { code: project.code || "", name: project.name || "" }, today, rows: list, status };
 }
 
@@ -107,7 +108,7 @@ export function buildBuildSheetWorkbook(ExcelJS, model) {
   [12, 18, 10, 10, 10, 9, 10, 9, 10, 9, 10, 9, 10, 9].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
   let ri = 5; const T = { req: 0, rel: 0, asm: 0, glz: 0, pack: 0, ship: 0 };
   for (const s of model.status) { ws.getRow(ri++).values = [fl2(s.floor), s.ros, s.unitCode, s.req, s.rel, s.balRel, s.asm, s.balAsm, s.glz, s.balGlz, s.pack, s.balPack, s.ship, s.balShip]; for (const k of Object.keys(T)) T[k] += s[k]; }
-  ws.getRow(ri).values = ["TOTAL", "", "", T.req, T.rel, T.req - T.rel, T.asm, T.rel - T.asm, T.glz, T.asm - T.glz, T.pack, T.glz - T.pack, T.ship, T.pack - T.ship]; ws.getRow(ri).font = bold;
+  ws.getRow(ri).values = ["TOTAL", "", "", T.req, T.rel, T.req - T.rel, T.asm, T.req - T.asm, T.glz, T.req - T.glz, T.pack, T.req - T.pack, T.ship, T.req - T.ship]; ws.getRow(ri).font = bold;
   for (let r = 4; r <= ri; r++) for (let c = 1; c <= sh.length; c++) { const cell = ws.getRow(r).getCell(c); cell.border = box; if (r > 4 && c >= 4) cell.numFmt = "#,##0"; }
   // ── Build Sheet ต่อชั้น ──
   const cols = ["Address #", "Unit #", "Floor", "Elevation", "Bunk #", "Bunk Position", "Install Sequence", "Unit QTY", "Unit Assembly (Date)", "Unit Glazing (Date)", "Unit Bunked (Date)", "Load Date", "Shipment Number", "NCR / Missing Material", "Comments"];
