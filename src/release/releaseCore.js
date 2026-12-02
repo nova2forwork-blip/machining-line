@@ -1636,6 +1636,17 @@ export function makeCatOf(bom, catOv = {}, plan = null) {
   if (plan && plan.partMode === "setting") return (code, kind) => { const k = kindOf(code, kind); if (k === "sub") return "SUB-ASSEMBLY PART"; return catOv[code] || groupCatOf(plan.partGroups, code); };
   return (code, kind) => catOv[code] || ruleCat(code, kindOf(code, kind));
 }
+// ★ 2026-12-02 ผู้ใช้: "part แยกพับ กับ machine ได้เองได้ไหม หลังเห็นข้อมูลแล้ว แต่ยังให้แก้ได้เหมือนเดิม"
+//   กติกาตัวหน้าเบอร์ถูก 99.5% (เทียบรายงานทำมือ A10035 3,125 เบอร์) · ที่ผิดคือเบอร์ที่คนย้ายเอง (เช่น MI03-300 ตะแกรงกันนก → พับ)
+//   → ย้ายหมวดในใบไหน จำไว้ที่คลังของโปรเจค (แถว LIB catOv) · Release ใบต่อไปของโปรเจคได้หมวดนั้นเอง · ยังแก้ได้เหมือนเดิม
+//   oldOv / newOv = catOv ของใบก่อน / หลังแก้ · libOv = catOv ในคลัง · คืน catOv ใหม่ของคลัง (null = ไม่ต้องบันทึก)
+//   เรียนเฉพาะหมวดมาตรฐาน (หมวดที่ตั้งเองในโหมด Setting ไม่ใช่ของทั้งโปรเจค) · noDrop = ไม่ลบของในคลัง (ใบใหม่จากหน้าปล่อยงาน)
+export function learnCatPatch(oldOv = {}, newOv = {}, libOv = {}, { noDrop = false } = {}) {
+  const o = oldOv || {}, n = newOv || {}, out = { ...(libOv || {}) }; let changed = false;
+  for (const [c, v] of Object.entries(n)) { if (v === o[c] || !PART_CATS.includes(v) || out[c] === v) continue; out[c] = v; changed = true; }
+  if (!noDrop) for (const [c, v] of Object.entries(o)) { if (c in n || out[c] !== v) continue; delete out[c]; changed = true; }   // คืนตามกติกาเบอร์ในใบ = ลบที่เคยจำ (ถ้ายังเป็นค่าเดียวกัน)
+  return changed ? out : null;
+}
 // ยอดที่ต้องปล่อยทั้งใบของแผน + ใบงานต่อเบอร์
 //   + Modify ของ Release: plan.adj { code:{qty,ver} } · plan.cancel { code: ver } · plan.cancelAddr { addr: ver } · plan.extra [เบอร์เพิ่ม]
 //   แถวที่ถูกแก้: orig = ยอดเดิม (โชว์ขีดฆ่า) · modVer = M ล่าสุดที่แก้ · cancelled = ยกเลิกใน M ไหน · added = เพิ่มใน M ไหน

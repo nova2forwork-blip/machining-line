@@ -14,7 +14,7 @@ import {
   deleteReleaseCascade, countReleaseStationRecords, applyMaterialWeights,
 } from "../supabase.js";
 import { getSession } from "../auth.js";
-import { dwgRev, libPdfName, mergeLibPdfs, NC, findKey, mergeGluedTwins, QR_CATS, ruleCat, addrNote, projectContext, applyModToPlan, baseOf, findLatest, needOf, roKey, glassQrRows, readPdfFiles, buildBom, healDimB, fillStarFromBase } from "./releaseCore.js";
+import { dwgRev, libPdfName, mergeLibPdfs, NC, findKey, mergeGluedTwins, QR_CATS, ruleCat, addrNote, projectContext, applyModToPlan, baseOf, findLatest, needOf, roKey, glassQrRows, readPdfFiles, buildBom, healDimB, fillStarFromBase, learnCatPatch } from "./releaseCore.js";
 
 // ทำทีละ n งานพร้อมกัน (กันยิง RPC ถล่มทีเดียวหลายร้อยตัว)
 async function pool(items, n, fn, onTick) {
@@ -372,7 +372,8 @@ export async function listPlans(projectId = null) {
   // ★ 2026-11-09 projectCode = รหัสโปรเจคปัจจุบันจาก DB (ในแผนเป็นรหัสตอนสร้าง — เปลี่ยนรหัสโปรเจคแล้วล็อตไม่เข้าใบหลัก เห็นเลขเดียวกันสองแถว)
   // ★ 2026-11-12 R1: _at = updated_at ของแถวตอนโหลด — ติดไปกับใบ (และทุกสำเนาที่แก้ต่อจากใบนี้) · updatePlan ส่งกลับไปเทียบ ไม่ตรง = มีคนแก้ไปก่อน → ไม่บันทึกทับ
   const all = (data || []).map((r) => ({ ...(r.plan || {}), _at: r.updated_at || null, id: r.id, projectId: r.project_id, ro: r.release_order, status: r.status, by: (r.plan && r.plan.by) || r.created_by_name || "", ...(r.project_code ? { projectCode: r.project_code } : {}) }));
-  for (const p of all) { healDimB(p.bom); if (p.draft) healDimB(p.draft.bom); }   // ★ 2026-12-02 ใบก่อนแก้บั๊ก DIM.B: ค่าสูงปนในช่อง Finish → แยกกลับ
+  for (const p of all) { healDimB(p.bom); if (p.draft) healDimB(p.draft.bom); }
+  for (const p of all) if (p.id && p.kind !== "lib" && p.kind !== "draft") _catSeen.set(p.id, { ...(p.catOv || {}) });   // ★ 2026-12-02 หมวดของใบตอนโหลด → updatePlan เทียบว่าย้ายเบอร์ไหน   // ★ 2026-12-02 ใบก่อนแก้บั๊ก DIM.B: ค่าสูงปนในช่อง Finish → แยกกลับ
   // แถว LIB = คลังซับ/พาร์ทของโปรเจค (ไม่ใช่ Release) → แยกออก · แถว DRAFT = ร่าง "ปล่อยงานใหม่" ของผู้ใช้ (★ 2026-11-10) → แยกออก
   const isDraft = (p) => p.kind === "draft" || /^DRAFT:/i.test(String(p.ro));
   return { ok: true, plans: all.filter((p) => p.kind !== "lib" && String(p.ro).toUpperCase() !== "LIB" && !isDraft(p)), lib: all.find((p) => p.kind === "lib" || String(p.ro).toUpperCase() === "LIB") || null, drafts: all.filter(isDraft) };
@@ -442,7 +443,26 @@ export async function updatePlan(plan) {
   const { id, _at, ...body } = plan;
   const r = await planRpc(plan.projectId, plan.ro, body, id, _at || null);
   if (r && r.updated_at) { try { plan._at = r.updated_at; } catch (_) { /* frozen */ } }
+  if (id && _catSeen.has(id)) { const old = _catSeen.get(id); const now = { ...(plan.catOv || {}) }; _catSeen.set(id, now); if (JSON.stringify(old) !== JSON.stringify(now)) learnCats(plan, old); }
   return r;
+}
+// ★ 2026-12-02 ย้ายหมวดพาร์ทในใบ (ตัด ↔ พับ ↔ เหล็ก …) → จำไว้ในคลังของโปรเจค (แถว LIB catOv) ให้ Release ใบต่อไปแยกเอง
+//   ไม่รอ (ไม่ทำให้บันทึกใบช้า) · ทีละครั้งตามลำดับ (แก้ติดกันไม่ทับกันเอง) · พลาด / ไม่มีสิทธิ์ = ข้าม (ใบบันทึกแล้ว)
+const _catSeen = new Map();   // plan id → catOv ล่าสุดที่รู้
+let _learnQ = Promise.resolve();
+export function learnCats(plan, oldOv, opts = {}) {
+  if (!plan || !plan.projectId) return _learnQ;
+  _learnQ = _learnQ.then(async () => {
+    const { data, error } = await supabase.rpc("release_plan_list", { p_token: tok(), p_project_id: plan.projectId });
+    if (error) return;
+    const row = (data || []).find((x) => (x.plan && x.plan.kind === "lib") || String(x.release_order).toUpperCase() === "LIB");
+    const lib = (row && row.plan) || null;
+    const next = learnCatPatch(oldOv, plan.catOv, (lib && lib.catOv) || {}, opts); if (!next) return;
+    const body = lib ? { ...lib, catOv: next, updatedAt: new Date().toISOString() }
+      : { v: 1, kind: "lib", subItems: {}, projectCode: plan.projectCode || "", catOv: next, procOv: {}, destOv: {}, partMode: "auto", partGroups: [], by: plan.by || "", updatedAt: new Date().toISOString() };
+    await planRpc(plan.projectId, "LIB", body, (row && row.id) || null);
+  }).catch(() => { /* ข้าม */ });
+  return _learnQ;
 }
 // เช็คก่อนแก้ล็อต (Modify / ย้อน M): ใบในฐานข้อมูลยังเป็นรุ่นที่เปิดอยู่ไหม — ไม่ใช่ = หยุดก่อนแตะล็อต
 async function assertPlanFresh(plan) {
@@ -466,6 +486,8 @@ export async function savePlan({ plan, need, bomSave }, onProgress = () => {}, r
     const { id, ...body } = plan; void id;
     const r = await planRpc(projectId, plan.ro, body, null);
     st.saved = true; st.id = r.id;
+    if (r.id) _catSeen.set(r.id, { ...(plan.catOv || {}) });
+    learnCats(plan, {}, { noDrop: true });   // ★ 2026-12-02 หมวดที่ย้ายตอนปล่อยงานใหม่ → จำไว้ในคลังของโปรเจคด้วย
   }
   onProgress("อ่านเบอร์ในโปรเจค…");
   let pms = await listRows("part_master", { filters: { project_id: projectId }, strict: true });
