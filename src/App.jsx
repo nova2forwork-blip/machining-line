@@ -11633,14 +11633,14 @@ function CutBendModal({ projects, allRels, initialProject = "", onClose }) {
   const tot = (m) => m.summary.reduce((a, s) => ({ req: a.req + s.req, fin: a.fin + s.fin, done: a.done + (s.status === "DONE" ? 1 : 0) }), { req: 0, fin: 0, done: 0 });
   return (
     <Modal title="Daily Cutting & Bending" sub={L("รายงานรายวันงานตัด / งานพับ ต่อ Release จากการสแกน QR — หน้าตาเดียวกับไฟล์ Machining / Bending Daily Report เดิม (+ ชีต Summary)", "Daily cutting / bending per release from QR scans — same layout as the manual Machining / Bending Daily Report (+ Summary sheet)")} onClose={onClose} locked={!!busy} wide>
-      <div style={{ display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap" }}>
-        <Field label={L("โปรเจค", "Project")}>
-          <select className="input" value={pid} onChange={(e) => { setPid(e.target.value); setRes(null); }} data-testid="cb-project" style={{ minWidth: 260 }}>
-            <option value="">{L("— เลือกโปรเจค —", "— Choose a project —")}</option>
-            {opts.map((p) => <option key={p.id} value={p.id}>{p.code}{p.name ? ` · ${p.name}` : ""}</option>)}
-          </select>
-        </Field>
-        <Btn variant="accent" onClick={build} disabled={!proj || !!busy} data-testid="cb-build">{busy && !res ? busy : L("สร้างรายงาน", "Build report")}</Btn>
+      {/* ★ 2026-12-02 ผู้ใช้: "ตำแหน่งปุ่มเบี้ยว" — Field มีระยะล่าง 12px ปุ่มเลยลอยสูงกว่าช่องเลือก → ป้าย + แถวเดียวกัน (ช่องเลือกกับปุ่มสูงเท่ากัน) */}
+      <div className="label-el">{L("โปรเจค", "Project")}</div>
+      <div style={{ display: "flex", gap: 8, alignItems: "stretch", flexWrap: "wrap" }}>
+        <select className="input" value={pid} onChange={(e) => { setPid(e.target.value); setRes(null); }} data-testid="cb-project" style={{ flex: "1 1 260px", width: "auto", minWidth: 220 }} aria-label={L("โปรเจค", "Project")}>
+          <option value="">{L("— เลือกโปรเจค —", "— Choose a project —")}</option>
+          {opts.map((p) => <option key={p.id} value={p.id}>{p.code}{p.name ? ` · ${p.name}` : ""}</option>)}
+        </select>
+        <Btn variant="accent" onClick={build} disabled={!proj || !!busy} data-testid="cb-build" style={{ flex: "0 0 auto" }}>{busy && !res ? busy : L("สร้างรายงาน", "Build report")}</Btn>
       </div>
       {err ? <div className="mat-sub" style={{ color: "var(--danger)", marginTop: 8 }}>{err}</div> : null}
       {res ? (
