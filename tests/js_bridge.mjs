@@ -19,10 +19,11 @@ fs.copyFileSync(path.join(src, "..", "packExport.js"), path.join(tmp, "packExpor
 fs.copyFileSync(path.join(src, "..", "packingForms.js"), path.join(tmp, "packingForms.mjs"));
 fs.copyFileSync(path.join(src, "..", "invTakeOff.js"), path.join(tmp, "invTakeOff.mjs"));
 fs.copyFileSync(path.join(src, "postPaint.js"), path.join(tmp, "postPaint.mjs"));
+fs.copyFileSync(path.join(src, "..", "metrics.js"), path.join(tmp, "metrics.mjs"));   // ★ 2026-12-02 น้ำหนักในรายงานสแกน (m: "mt")
 fs.writeFileSync(path.join(tmp, "cutBendReport.mjs"), fs.readFileSync(path.join(src, "cutBendReport.js"), "utf8").replace(/"\.\/releaseCore\.js"/g, '"./releaseCore.mjs"'));   // ★ 2026-12-02 Daily Cutting & Bending (m: "cb")
 fs.writeFileSync(path.join(tmp, "buildSheet.mjs"), fs.readFileSync(path.join(src, "buildSheet.js"), "utf8").replace(/"\.\/releaseCore\.js"/g, '"./releaseCore.mjs"'));   // ★ 2026-12-02 Build Sheet + Production Status (m: "bs")               // ★ 2026-12-01 DO Post Paint (m: "pp")       // take-off วัตถุดิบ → บันทึก Material (m: "to")     // ใบแพ็ก → ตารางแพ็กกิ้ง (m: "pf")
 
-const mods = { core: await import(pathToFileURL(path.join(tmp, "releaseCore.mjs")).href), order: await import(pathToFileURL(path.join(tmp, "orderSheet.mjs")).href),
+const mods = { mt: await import(pathToFileURL(path.join(tmp, "metrics.mjs")).href), core: await import(pathToFileURL(path.join(tmp, "releaseCore.mjs")).href), order: await import(pathToFileURL(path.join(tmp, "orderSheet.mjs")).href),
   cp: await import(pathToFileURL(path.join(tmp, "containerPlan.mjs")).href), px: await import(pathToFileURL(path.join(tmp, "packExport.mjs")).href),
   pf: await import(pathToFileURL(path.join(tmp, "packingForms.mjs")).href), lot: await import(pathToFileURL(path.join(tmp, "lotSheetExport.mjs")).href),
   plan: await import(pathToFileURL(path.join(tmp, "planningExport.mjs")).href), cap: await import(pathToFileURL(path.join(tmp, "capacity.mjs")).href),

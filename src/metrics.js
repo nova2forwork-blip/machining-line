@@ -28,8 +28,27 @@ export function logWeight(l) {
     if (n !== 0 || qty <= 0) return n;
   }
   const pu = l?.part_unit;
-  const per = Number((Number(pu?.weight) > 0 ? pu.weight : null) ?? pu?.part_master?.unit_weight ?? 0) || 0;
+  const pm = logPart(l);
+  // ★ 2026-12-02 งานหน้าเครื่องแบบล็อต (ไม่มี QR รายชิ้น) → ใช้น้ำหนัก/ชิ้นของแถว Release / Part ที่แนบไว้ (withRelPart)
+  const per = Number((Number(pu?.weight) > 0 ? pu.weight : null) ?? (Number(pm?.unit_weight) > 0 ? pm.unit_weight : null) ?? l?.rel_unit_weight ?? 0) || 0;
   return per * qty;
+}
+// Part ของแถวสแกน: จาก QR (part_unit.part_master) · ไม่มี QR (งานล็อตหน้าเครื่อง) = Part ของแถว Release ที่แนบไว้
+export function logPart(l) { return l?.part_unit?.part_master || l?.part_master || null; }
+// ★ 2026-12-02 ผู้ใช้: "ทำมัยไม่มีน้ำหนัก" — แถวที่ไม่มี QR รายชิ้น report_logs ไม่ส่ง Part มา → ขึ้น "ไม่ระบุ" + 0 กก.
+//   แนบ Part + น้ำหนัก/ชิ้นของแถว Release (release_id) ให้ · rels = getReleasesFull() (มี part_master) · แถวที่มี QR ไม่แตะ
+export function withRelPart(logs, rels) {
+  if (!Array.isArray(logs) || !rels || !rels.length) return logs || [];
+  const by = new Map(); for (const r of rels) if (r && r.id != null) by.set(String(r.id), r);
+  let hit = false;
+  const out = logs.map((l) => {
+    if (!l || l.part_unit || l.part_master || l.release_id == null) return l;
+    const r = by.get(String(l.release_id)); if (!r || !r.part_master) return l;
+    hit = true;
+    const pw = Number(r.part_master.unit_weight) || 0, rw = Number(r.unit_weight) || 0;
+    return { ...l, part_master: { ...r.part_master, unit_weight: pw > 0 ? pw : rw }, rel_unit_weight: rw };
+  });
+  return hit ? out : logs;
 }
 // ชิ้นนี้ "ตั้งน้ำหนักแล้วแต่ฐานข้อมูลยังเก็บ 0" (แสดงผลถูกแล้ว แต่ยังควรกดเติมย้อนหลัง)
 export function logWeightNeedsBackfill(l) {
@@ -190,8 +209,8 @@ export function partOpMatrix(logs, opOrder, qtyByRelease = null, scopeByRelease 
   for (const l of logs || []) {
     const releaseId = l.release_id || l.part_unit?.release_id || null;   // จัดกลุ่มด้วย release_id (unique)
     const releaseOrder = l.release_order || "—";
-    const partNo   = l.part_unit?.part_master?.part_no   || "ไม่ระบุ";
-    const partName = l.part_unit?.part_master?.part_name || "";
+    const partNo   = logPart(l)?.part_no   || "ไม่ระบุ";
+    const partName = logPart(l)?.part_name || "";
     opNames.add(l.operation?.name || "ไม่ระบุ");
     const key = `${releaseId || releaseOrder}|${partNo}`;
     if (!byKeyLogs.has(key)) byKeyLogs.set(key, { releaseId, releaseOrder, partNo, partName, rows: [] });
@@ -358,7 +377,7 @@ export function missingWeightParts(logs) {
     if (q(l) <= 0) continue;
     const wt = logWeight(l);
     if (wt > 0) continue;
-    const partNo = l.part_unit?.part_master?.part_no || "ไม่ระบุ";
+    const partNo = logPart(l)?.part_no || "ไม่ระบุ";
     bad.set(partNo, (bad.get(partNo) || 0) + q(l));
   }
   return Array.from(bad.entries()).map(([partNo, pieces]) => ({ partNo, pieces }));

@@ -488,7 +488,7 @@ function UndoHint() {
 // เพื่อไม่ให้ไลบรารี xlsx (ก้อนใหญ่) ถูกโหลดตั้งแต่หน้า Login
 import {
   processedWeight, distinctUnitCount, machineOpMatrix, partOpMatrix, totalPieces,
-  machineDailyMatrix, missingWeightParts, logWeight, logWeightNeedsBackfill, } from "./metrics.js";
+  machineDailyMatrix, missingWeightParts, logWeight, logWeightNeedsBackfill, withRelPart, logPart, } from "./metrics.js";
 import Icon from "./icons.jsx";
 import { askConfirm, askChoice, ConfirmHost, NumInput, nc } from "./confirm.jsx";
 import { SimpleBarChart, SimpleLineChart } from "./svgcharts.jsx";
@@ -11218,8 +11218,8 @@ function groupCoTickScans(rows) {
   const mk = (l, qty) => ({
     key: (l.id || `${l.part_unit_id}-${l.scanned_at}`) + (qty > 0 ? "" : "-x"),
     time: l.scanned_at,
-    part_no: l.part_unit?.part_master?.part_no || "—",
-    part_name: l.part_unit?.part_master?.part_name || "—",
+    part_no: logPart(l)?.part_no || "—",
+    part_name: logPart(l)?.part_name || "—",
     release_order: l.release_order || "—",
     machine_code: l.machine?.code || l.machine?.name || "—",
     status: l.status, part_unit_id: l.part_unit_id,
@@ -11795,7 +11795,9 @@ function ReportPage({ goTo }) {
   const [relProj, setRelProj] = useState({});                // release_id → project_id (แม่นยำ ไม่ติดปัญหา part_no ซ้ำข้ามโปรเจค)
   const [allRels, setAllRels] = useState(null);             // releases ทั้งหมด (ส่งให้ Finished Part)
 
-  const [logs, setLogs] = useState([]);
+  const [rawLogs, setLogs] = useState([]);
+  // ★ 2026-12-02 สแกนแบบล็อต (ไม่มี QR รายชิ้น) → แนบ Part + น้ำหนัก/ชิ้นจากแถว Release (เดิมขึ้น "ไม่ระบุ" · 0 กก.)
+  const logs = useMemo(() => withRelPart(rawLogs, allRels), [rawLogs, allRels]);
   const [deptFilter, setDeptFilter] = useState("machine");   // "machine"/"assembly"/"packing" — แต่ละแผนกดูคนละแบบ
   // ★ 2026-12-01 ผู้ใช้: "ตอนเปลี่ยนหัวข้อใหญ่ หัวข้อเล็กไม่ตามด้วยบางอัน" → Finished Part เฉพาะ Release ของแผนกที่เลือก (เดิมโชว์ทุกแผนก)
   const deptRels = useMemo(() => (allRels ? allRels.filter((r) => deptOfKind(r.part_master?.kind) === deptFilter) : allRels), [allRels, deptFilter]);
@@ -11876,7 +11878,7 @@ function ReportPage({ goTo }) {
     );
     return logs.filter((l) => {
       if (projectFilter && logProjectId(l) !== projectFilter) return false;
-      if (partFilter && l.part_unit?.part_master?.part_no !== partFilter) return false;
+      if (partFilter && logPart(l)?.part_no !== partFilter) return false;
       if (releaseFilter && String(l.release_order || "") !== releaseFilter) return false;   // กรอง Release Order (ตรงตัว)
       if (deptFilter && deptOfLog(l) !== deptFilter) return false;
       return true;
@@ -11941,7 +11943,7 @@ function ReportPage({ goTo }) {
   }, [filteredLogs, opOrder, allRels]);
   const { processed, distinctUnits, matrix, partMatrix, chartData, dailyMatrix, noWeight, needBackfill, totalSeconds } = calc;
   // คีย์จับคู่ log → แถวในตาราง Part (ต้องตรงกับ partOpMatrix เป๊ะ) สำหรับ drill-down
-  const partKeyOf = (l) => `${(l.release_id || l.part_unit?.release_id) || (l.release_order || "—")}|${l.part_unit?.part_master?.part_no || "ไม่ระบุ"}`;
+  const partKeyOf = (l) => `${(l.release_id || l.part_unit?.release_id) || (l.release_order || "—")}|${logPart(l)?.part_no || "ไม่ระบุ"}`;
   // น้ำหนักเฉลี่ยต่อวันทำงาน = ปริมาณงานที่ประมวลผล (นับต่อขั้นตอน · co-tick เครื่องเดียวนับครั้งเดียวอยู่แล้ว) ÷ จำนวนวันที่มีงานจริง
   const activeDays = dailyMatrix.days.length;   // วันที่มีงานจริง (bucket เวลาไทย เหมือน 'เฉลี่ย/วัน' ในตารางด้านล่าง)
   const avgWeightPerDay = activeDays > 0 ? processed / activeDays : 0;
@@ -12533,8 +12535,8 @@ function MachineScanDetail({ machine, onBack, initialRange, backLabel }) {
         cur = {
           key: l.id || `${l.part_unit_id}-${l.scanned_at}`,
           time: l.scanned_at,
-          part_no: l.part_unit?.part_master?.part_no || "—",
-          part_name: l.part_unit?.part_master?.part_name || "—",
+          part_no: logPart(l)?.part_no || "—",
+          part_name: logPart(l)?.part_name || "—",
           release_order: l.release_order || "—", release_id: l.release_id,
           status: l.status, part_unit_id: l.part_unit_id,
           ops: op ? [op] : [], qty: qv, weight: logWeight(l), secs: Number(l.process_seconds) || 0, material_length_mm: l.material_length_mm != null ? Number(l.material_length_mm) : null,
@@ -12548,8 +12550,8 @@ function MachineScanDetail({ machine, onBack, initialRange, backLabel }) {
         out.push({
           key: (l.id || `${l.part_unit_id}-${l.scanned_at}`) + "-x",
           time: l.scanned_at,
-          part_no: l.part_unit?.part_master?.part_no || "—",
-          part_name: l.part_unit?.part_master?.part_name || "—",
+          part_no: logPart(l)?.part_no || "—",
+          part_name: logPart(l)?.part_name || "—",
           release_order: l.release_order || "—", release_id: l.release_id,
           status: l.status, part_unit_id: l.part_unit_id,
           ops: op ? [op] : [], qty: 0, weight: logWeight(l), secs: Number(l.process_seconds) || 0, material_length_mm: l.material_length_mm != null ? Number(l.material_length_mm) : null,
