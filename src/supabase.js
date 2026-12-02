@@ -2686,12 +2686,20 @@ export async function unitsOfReleases(releaseIds) {
   return out;
 }
 export async function getAssemblyLogsBetween(fromIso, toIso) {
-  const { data, error } = await rpcReport("report_assembly", { p_from: fromIso, p_to: toIso });
-  if (error) {
-    if (isMissingFnErr(error)) return [];
-    throw reportErr("report_assembly", error);
+  // ★ 2026-12-02 ทดสอบ Build Sheet บนหน้าจอ: โปรเจคที่ปล่อยใบแรกเกิน 400 วัน → "range_too_long: เลือกช่วงได้ไม่เกิน 400 วัน" (server จำกัดต่อครั้ง)
+  //   → ดึงทีละ ≤ 365 วันแล้วต่อกัน (แบบ getScanLogsBetween) · report_assembly ใช้ช่วง [from, to) ไม่มีแถวซ้ำที่ขอบ
+  const F = new Date(fromIso).getTime(), T = new Date(toIso).getTime(); const SPAN = 365 * 24 * 3600 * 1000;
+  const wins = []; if (isFinite(F) && isFinite(T) && T - F > SPAN) { for (let to = T; to > F; ) { const from = Math.max(F, to - SPAN); wins.push([new Date(from).toISOString(), new Date(to).toISOString()]); to = from; } } else wins.push([fromIso, toIso]);
+  let out = [];
+  for (const [f, t] of wins) {
+    const { data, error } = await rpcReport("report_assembly", { p_from: f, p_to: t });
+    if (error) {
+      if (isMissingFnErr(error)) return [];
+      throw reportErr("report_assembly", error);
+    }
+    out = out.concat(data || []);
   }
-  return data || [];
+  return out;
 }
 
 // ── หน้าเครื่อง (Machine Station) ────────────────────────────────────────

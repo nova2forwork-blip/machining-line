@@ -11607,7 +11607,8 @@ function BuildSheetModal({ projects, allRels, ops = [], initialProject = "", onC
     try {
       setBusy(L("โหลดใบหลัก / QR แผง…", "Loading plans / panel QRs…"));
       const core = await import("./release/buildSheet.js");
-      const rels = (allRels || []).filter((r) => r.part_master?.project_id === pid);
+      const fresh = await getReleasesFull().catch(() => null);   // ★ 2026-12-02 แถว Release ล่าสุด (ไม่ใช้ชุดที่โหลดไว้ตอนเปิดหน้า)
+      const rels = (fresh || allRels || []).filter((r) => r.part_master?.project_id === pid);
       const panelRels = rels.filter((r) => r.part_master?.kind === "panel" && !r.mod_cancelled_at);
       const [pl, units, bunks, shipDates] = await Promise.all([
         realReleaseApi.listPlans(pid).catch(() => ({ plans: [] })), unitsOfReleases(panelRels.map((r) => r.id)),
@@ -11684,7 +11685,10 @@ function CutBendModal({ projects, allRels, ops = [], initialProject = "", onClos
     if (!proj) return; setBusy(L("กำลังโหลดการสแกน…", "Loading scans…")); setErr(""); setRes(null);
     try {
       const core = await import("./release/cutBendReport.js");
-      const rels = (allRels || []).filter((r) => r.part_master?.project_id === pid);
+      // ★ 2026-12-02 ทดสอบใส่ข้อมูลแล้ว export: หน้ารายงานโหลด Release ครั้งเดียวตอนเปิด → แก้จำนวน / น้ำหนัก (Modify · เติมน้ำหนัก) หลังจากนั้นไม่ขึ้นในรายงาน
+      //   → โหลดแถว Release ล่าสุดทุกครั้งที่กดสร้างรายงาน (โหลดไม่ได้ = ใช้ชุดที่โหลดไว้ตอนเปิดหน้า)
+      const fresh = await getReleasesFull().catch(() => null);
+      const rels = (fresh || allRels || []).filter((r) => r.part_master?.project_id === pid);
       const first = rels.reduce((m, r) => (r.release_date && (!m || r.release_date < m) ? r.release_date : m), "");
       const fromIso = new Date(new Date(first || Date.now()).getTime() - 864e5).toISOString();
       const ids = new Set(rels.map((r) => r.id));
