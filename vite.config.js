@@ -19,6 +19,9 @@ devProxy["/realtime/v1"] = { target: LOCAL_SUPABASE, changeOrigin: true, ws: tru
 export default defineConfig(async ({ mode }) => ({
   plugins: [react(), ...(mode === "https" ? [(await import("@vitejs/plugin-basic-ssl")).default()] : [])],
   server: { proxy: devProxy },
+  // ★ 2026-12-02 ผู้ใช้: "ลองของจริง แล้วเครื่องอื่นใช้มันช้า" — dev server ส่งโค้ดดิบให้ทุกเครื่อง (App.jsx 6 MB ต่อการโหลด + React โหมด dev)
+  //   npm run lan = build แล้วเปิดตัวที่ build แล้ว (บีบอัด ~0.35 MB) ที่พอร์ตเดิม 5173 · ต่อ Supabase ในเครื่องผ่าน proxy เดียวกัน
+  preview: { proxy: devProxy },
   build: {
     rollupOptions: {
       output: {
