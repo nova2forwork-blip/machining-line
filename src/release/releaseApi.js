@@ -633,6 +633,25 @@ async function releasedNowOf(plan) {
   for (const r of data || []) { if (r.mod_cancelled_at || roKey(r.release_order).split(".")[0] !== base) continue; const k = (r.part_master.kind === "subassembly" ? "s|" : r.part_master.kind === "panel" ? "x|" : "p|") + NC(r.part_master.part_no); done.set(k, (done.get(k) || 0) + (Number(r.qty) || 0)); }
   return done;
 }
+// ★ 2026-12-03 ใบ Modify อ้างถึงหลายใบ: เบอร์เหล่านี้ปล่อย QR ไว้ใบไหน → Map(baseOf(เบอร์) → Set("P-2", …)) (ไม่นับแถวที่ Modify ยกเลิก)
+async function releasedRosOf(projectId, codes) {
+  const bases = [...new Set((codes || []).map(baseOf).filter((c) => c && !/[,()*%]/.test(c)))]; const out = new Map();
+  if (!projectId || !bases.length) return out;
+  const pm = [];
+  for (let i = 0; i < bases.length; i += 40) {
+    const { data, error } = await supabase.from("part_master").select("id, part_no").eq("project_id", projectId).or(bases.slice(i, i + 40).map((c) => `part_no.ilike.${c}*`).join(",")).limit(2000);
+    if (error) throw new Error("ตรวจใบที่ปล่อยไม่ได้: " + (error.message || error));
+    pm.push(...(data || []).filter((r) => bases.includes(baseOf(r.part_no))));
+  }
+  const byId = new Map(pm.map((r) => [r.id, baseOf(r.part_no)]));
+  const ids = [...byId.keys()];
+  for (let i = 0; i < ids.length; i += 150) {
+    const { data, error } = await supabase.from("releases").select("part_master_id, release_order, mod_cancelled_at, qty").in("part_master_id", ids.slice(i, i + 150)).limit(5000);
+    if (error) throw new Error("ตรวจใบที่ปล่อยไม่ได้: " + (error.message || error));
+    for (const r of data || []) { if (r.mod_cancelled_at || !(Number(r.qty) > 0)) continue; const b = byId.get(r.part_master_id); const ro = roKey(r.release_order).split(".")[0]; (out.get(b) || out.set(b, new Set()).get(b)).add(ro); }
+  }
+  return out;
+}
 export async function releaseLot({ plan, lotNo, date, userId, rows, append = false }, onProgress = () => {}) {
   if (!rows || !rows.length) throw new Error("ยังไม่ได้เลือกอะไร");
   onProgress(`ตรวจเลขล็อต ${lotNo}…`);
@@ -882,4 +901,4 @@ export async function libFinishes(projectId, codes, { read = false, onTick = () 
   return { fin: { ...fin, ...got }, missing: noPdf, noPdf, read: Object.keys(got).length };
 }
 
-export const realReleaseApi = { libFinishes, removePdfFiles, projectPdfPaths, syncModDate, weightIndex, showPdfTab, pdfFolderOf, siblingProjects, libPdfsWithFallback, checkUnrelease, unreleaseRows, moveReleasedSheet, syncReleasedRows, monthReleases, projectContext, loadBomLibrary, saveLibrary, getLibPdfUrl, downloadLibPdf, listStorage, signedUrls, orderExists, saveRelease, savePlan, updatePlan, deletePlan, listPlans, listDrafts, saveDraft, dropDraft, releaseLot, lotLimits, modifyRelease, undoModify, storeLibPdfs };
+export const realReleaseApi = { releasedRosOf, libFinishes, removePdfFiles, projectPdfPaths, syncModDate, weightIndex, showPdfTab, pdfFolderOf, siblingProjects, libPdfsWithFallback, checkUnrelease, unreleaseRows, moveReleasedSheet, syncReleasedRows, monthReleases, projectContext, loadBomLibrary, saveLibrary, getLibPdfUrl, downloadLibPdf, listStorage, signedUrls, orderExists, saveRelease, savePlan, updatePlan, deletePlan, listPlans, listDrafts, saveDraft, dropDraft, releaseLot, lotLimits, modifyRelease, undoModify, storeLibPdfs };

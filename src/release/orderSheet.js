@@ -5,7 +5,7 @@
 //   ใช้ในหน้า "ปล่อยงานใหม่": วางใบนี้ก่อน → ได้เลข Release / โปรเจค / รายการเบอร์ + จำนวนที่ต้องมีในใบ
 //   แล้วค่อยวางแบบ PDF ตามเดิม → ระบบเทียบว่าเบอร์ไหนมีแบบ/อยู่ในคลังแล้ว เบอร์ไหนยังขาด จำนวนตรงไหม
 // ══════════════════════════════════════════════════════════════════════════
-import { NC, baseOf, normalizeRO, loadPdfJs } from "./releaseCore.js";
+import { NC, baseOf, normalizeRO, loadPdfJs, modRefsOf } from "./releaseCore.js";
 
 const S = (v) => String(v ?? "").replace(/\s+/g, " ").trim();
 const roNum = (ro) => { const m = /P\s*-?\s*0*(\d+(?:\.\d+)?)/i.exec(String(ro || "")); return m ? Number(m[1]) : null; };
@@ -81,6 +81,8 @@ export function fromGrid(grid, fileName) {   // export ไว้ให้เท�
     const refs = [...new Set(out.items.flatMap((it) => [...`${it.d} ${it.remark}`.matchAll(/REF\.?\s*:?\s*(P\s*-\s*\d+)/gi)].map((m) => normalizeRO(m[1].replace(/\s+/g, "")))).filter(Boolean))];
     if (refs.length) out.refRo = refs.join(", ");
   }
+  // ★ 2026-12-03 อ้างถึงหลายใบ ("P-002,P-004,P-005 ,M-001") → refRos = ใบปล่อยงานทุกใบ · refMods = ใบ Modify เดิม
+  if (out.kind === "modify" && out.refRo) { const r = modRefsOf(out.refRo); if (r.ps.length > 1 || r.ms.length) { out.refRos = r.ps; out.refMods = r.ms; } }
   return out;
 }
 

@@ -94,7 +94,8 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
     setModify(true);
     if (onModifyReqUsed) onModifyReqUsed();
   }, [modifyReq]);   // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (inbox && inbox.files && inbox.files.length) { setInboxFiles(inbox.files); setModify(inbox.mode === "add" ? "add" : true); if (onInboxUsed) onInboxUsed(); } }, [inbox]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const [inboxOnly, setInboxOnly] = useState(null);   // ★ 2026-12-03 ใบ Modify หลายใบ: { only: [เบอร์ของใบนี้], split: "P-002: 3 เบอร์ · …" }
+  useEffect(() => { if (inbox && inbox.files && inbox.files.length) { setInboxFiles(inbox.files); setInboxOnly(inbox.only && inbox.only.length ? { only: inbox.only, split: inbox.split || "" } : null); setModify(inbox.mode === "add" ? "add" : true); if (onInboxUsed) onInboxUsed(); } }, [inbox]);   // eslint-disable-line react-hooks/exhaustive-deps
   // ★ 2026-11-10 ใบปะหน้า (plan.order) — เทียบกับของในใบ: แบบยังมาไม่ครบ → เตือน + ปุ่มเพิ่มรายการ
   const orderCmp = useMemo(() => (plan.order ? compareOrder(plan.order, need) : []), [plan.order, need]);
   const orderMiss = orderCmp.filter((x) => x.status === "missing"), orderDiff = orderCmp.filter((x) => x.status === "less" || x.status === "more");
@@ -544,7 +545,7 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
 
 
       {modify ? (
-        <ModifyDrawer plan={plan} need={need} rel={rel} api={api} user={user} onClose={() => { setModify(false); setInboxFiles(null); setInlineInit(null); }} addOnly={modify === "add"} initialFiles={inboxFiles} init={modify === true ? inlineInit : null} onConflict={onConflict}
+        <ModifyDrawer plan={plan} need={need} rel={rel} api={api} user={user} onClose={() => { setModify(false); setInboxFiles(null); setInboxOnly(null); setInlineInit(null); }} addOnly={modify === "add"} initialFiles={inboxFiles} only={inboxOnly} init={modify === true ? inlineInit : null} onConflict={onConflict}
           onSaved={async (np, mod) => { const ii = inlineInit; setModify(false); setInlineInit(null); if (onModified) await onModified(np, mod);
             // ★ 2026-12-01 เพิ่มจำนวนจากหน้าล็อต / ใบปล่อย → เปิดปล่อยเพิ่มเข้าล็อตเดิมให้เลย (ยอดที่เพิ่ม = ที่เหลือปล่อย)
             if (ii && ii.fromLot && ii.inc && ii.inc.length) { setPreset({ parts: ii.inc.filter((x) => x.kind === "part").map((x) => x.code), subs: ii.inc.filter((x) => x.kind === "sub").map((x) => x.code), addrs: [], lotNo: ii.fromLot }); setBuilder(true); } }}
@@ -852,7 +853,9 @@ function LotBuilder({ plan, need, rel, doneOf, leftOf, api, user, onPlanChange, 
 // ══ Modify Release (แผงด้านขวา) ══
 //   แก้ยอดต้องใช้ / ยกเลิกเบอร์ / ยกเลิกที่อยู่ (แผงที่ยังไม่ปล่อย) / เพิ่มเบอร์ใหม่ — 1 ครั้ง = 1 เลข M (M-001 …)
 //   ของที่ปล่อยไปแล้วเกินยอดใหม่ → ลด/ยกเลิกในล็อตให้เอง (ล็อตล่าสุดก่อน) ผ่าน Modify เดิมของระบบ · จำนวนเดิมขีดฆ่าไว้ · เบอร์ที่ยกเลิกเป็นสีแดง
-function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = false, onAdded = null, initialFiles = null, init = null, onConflict = null }) {
+function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = false, onAdded = null, initialFiles = null, init = null, onConflict = null, only = null }) {
+  // ★ 2026-12-03 only = ใบ Modify อ้างถึงหลายใบ แยกมาแล้ว → ใบนี้รับเฉพาะเบอร์ของใบนี้ (รายการในใบ + แบบที่วาง)
+  const onlyHas = (c) => !only || only.only.some((x) => NC(x) === NC(c) || baseOf(x) === baseOf(c));
   // ★ 2026-11-09 addOnly = "เพิ่มรายการ" — เพิ่มเบอร์/Site Item/อุปกรณ์ที่ยังไม่มีในใบ โดยไม่นับเป็น Modify (ไม่มีเลข M · ไม่ลงประวัติ Modify)
   // ★ 2026-11-12 S4: เปิดที่แท็บที่มีของที่แก้ (เดิม init.bchg = {} ก็ถือว่ามี → เปิดแท็บ "ซับ" ว่าง ผู้ใช้คิดว่าค่าหาย)
   const [sheetOpen, setSheetOpen] = useState(false);   // ★ 2026-11-17 ตารางใบ Modify ย่อไว้เมื่อครบทุกแถว
@@ -1012,7 +1015,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
     }
     const mod = {
       no, ver, date, by: user?.name || "", at: new Date().toISOString(), reason: reasonOut,
-      ...(sheet && sheet.kind === "modify" ? { sheet: { file: sheet.file, roRaw: sheet.roRaw, mVer: sheet.mVer, refRo: sheet.refRo, zone: sheet.zone, issuedBy: sheet.issuedBy, date: sheet.date, items: sheet.items } } : {}),
+      ...(sheet && sheet.kind === "modify" ? { sheet: { file: sheet.file, roRaw: sheet.roRaw, mVer: sheet.mVer, refRo: sheet.refRo, zone: sheet.zone, issuedBy: sheet.issuedBy, date: sheet.date, items: sheet.items, ...(sheet.part ? { part: sheet.part } : {}) } } : {}),
       bomEdits: edits,
       items: [
         ...ops.items.filter((it) => !(it.type === "qty" && it.before === it.after)).map((it) => (derivedSet.has(NC(it.code)) ? { ...it, derived: true } : it)),
@@ -1081,17 +1084,20 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
     setPdfMsg({ info: `กำลังอ่าน ${files.length} ไฟล์…` });
     const notes = []; let jump = null; const newAdds = []; const bAdds = []; const bChg = {}; const drops = {}; const foundL = [];
     // ใบปะหน้า Excel → อ่านเป็นใบปะหน้าเลย · PDF ที่ไม่ใช่แบบ (อ่านไม่ออก) → ลองอ่านเป็นใบปะหน้า
-    const applySheet = (o) => {
+    const applySheet = (o0) => {
+      const o = only && o0.kind === "modify" ? { ...o0, items: o0.items.filter((it) => onlyHas(it.code)), part: `ส่วนของ ${plan.ro} — ${only.split}` } : o0;
       setSheet(o);
       if (o.kind === "modify") {
         if (!addOnly) {
           if (o.mNo && !verRaw) setVerRaw(String(o.mNo));
           if (o.date) setDate(o.date);
-          if (!reason.trim()) setReason(`ตามใบ Modify ${o.roRaw || o.mVer}${o.items.length ? " — " + o.items.map((x) => x.code + (x.rev ? " REV." + x.rev : "")).join(", ") : ""}${o.note ? " · " + o.note : ""}`);
+          if (!reason.trim()) setReason(`ตามใบ Modify ${o.roRaw || o.mVer}${o.part ? ` (${o.part})` : ""}${o.items.length ? " — " + o.items.map((x) => x.code + (x.rev ? " REV." + x.rev : "")).join(", ") : ""}${o.note ? " · " + o.note : ""}`);
         }
         notes.push(`ใบ Modify ${o.roRaw || o.mVer}${o.refRo ? ` (อ้างถึง ${o.refRo})` : ""}: แบบที่แก้ ${o.items.length} รายการ — ${o.items.map((x) => x.code + (x.rev ? " REV." + x.rev : "")).join(", ")}${o.issuedBy ? ` · โดย ${o.issuedBy}` : ""}`);
+        if (o.part) notes.push(`แยกจากใบ ${o.roRaw || o.mVer}: ${o.part} — ใบนี้รับ ${o.items.length} เบอร์ (เบอร์ของใบอื่นไม่เอามา)`);
         const refNo = (String(o.refRo || "").match(/[PM]-\s*\d+(?:\.\d+)?/i) || [String(o.refRo || "")])[0].replace(/\s+/g, "");
-        if (o.refRo && roKey(refNo) !== roKey(plan.ro) && roKey(o.refRo) !== roKey(plan.ro)) notes.push(`⚠ ใบ Modify นี้อ้างถึง ${o.refRo} แต่กำลังแก้ Release ${plan.ro} — ตรวจว่าเปิดใบถูก`);
+        const inRefs = (o.refRos || []).some((r) => roKey(r) === roKey(String(plan.ro).split(".")[0]));
+        if (o.refRo && !inRefs && roKey(refNo) !== roKey(plan.ro) && roKey(o.refRo) !== roKey(plan.ro)) notes.push(`⚠ ใบ Modify นี้อ้างถึง ${o.refRo} แต่กำลังแก้ Release ${plan.ro} — ตรวจว่าเปิดใบถูก`);
         if (addOnly) notes.push(`นี่คือใบ Modify — ถ้าจะแก้ของเดิม (จำนวน/ยกเลิก/แบบ Rev ใหม่) ให้ใช้ ✎ Modify · หน้านี้ใช้เพิ่มรายการใหม่เท่านั้น`);
       } else {
         notes.push(`ใบปะหน้า ${o.roRaw || o.ro || o.file}: ${o.items.length} รายการ${o.zone ? ` · Zone ${o.zone}` : ""}`);
@@ -1105,6 +1111,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
       }
       const pdfs = files.filter((f) => /\.(pdf|csv)$/i.test(f.name));   // ★ 2026-12-01 BOM จาก CSV
       if (pdfs.length) all = await readPdfFiles(pdfs);
+      if (only) { const n0 = all.length; all = all.filter((d) => !d || !d.code || d.kind === "unknown" || onlyHas(d.code)); if (all.length < n0) notes.push(`ข้ามแบบของใบอื่น ${n0 - all.length} แผ่น (ใบนี้รับเฉพาะ ${only.only.length} เบอร์)`); }
       const rest = [];
       for (const d of all) {
         if (d.kind === "unknown" && d._file) { try { const o = await readOrderPdf(d._file); if (o.items.length) { applySheet(o); continue; } } catch { /* ไม่ใช่ใบปะหน้า */ } }

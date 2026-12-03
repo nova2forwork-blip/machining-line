@@ -1615,6 +1615,32 @@ export function planLeftOf(plan, releases) {
   const left = need.parts.filter(open).length + need.subs.filter(open).length + (live.length - addr);
   return { need, rel, addr, units: live.length, left };
 }
+// ★ 2026-12-03 ผู้ใช้: ใบ Modify อ้างถึงหลายใบ ("In Reference to … A10042- P-002,P-004,P-005 ,M-001") — วางครั้งเดียวที่หน้าปล่อยงาน
+//   แอปแยกเบอร์ตามใบที่ปล่อย QR ไว้ แล้วให้กดยืนยัน → เปิด Modify ทีละใบเฉพาะเบอร์ของใบนั้น (เลข M เดียวกัน)
+// เลขใบที่อ้างถึง → { ps: ["P-002", …] (ใบปล่อยงาน), ms: ["M-001", …] (ใบ Modify เดิม — ดูอย่างเดียว) }
+export function modRefsOf(raw) {
+  const ps = [], ms = [];
+  for (const m of String(raw || "").toUpperCase().matchAll(/(?:^|[^A-Z0-9])([PM])\s*-\s*0*(\d+)/g)) {
+    const k = `${m[1]}-${m[2].padStart(3, "0")}`; const arr = m[1] === "P" ? ps : ms; if (!arr.includes(k)) arr.push(k);
+  }
+  return { ps, ms };
+}
+// แยกรายการในใบ Modify ไปตามใบ: ① ใบที่ปล่อย QR ของเบอร์นั้นไว้ (released: Map baseOf(code) → Set ของเลขใบ เช่น "P-2")
+//   ② ยังไม่เคยปล่อย = ใบแรก (เลขน้อยสุด) ที่ BOM มีเบอร์นั้น · ③ ไม่เจอในใบที่อ้างถึงเลย = none (ให้ผู้ใช้เลือกเอง)
+//   คืน { groups: [{ plan, items }] (เรียงตามเลขใบ), none: [items] }
+export function splitModify(items, plans, released = null) {
+  const cands = [...(plans || [])].sort((a, b) => (Number((roKey(a.ro).match(/\d+/) || [0])[0]) - Number((roKey(b.ro).match(/\d+/) || [0])[0])));
+  const baseRo = (p) => roKey(p.ro).split(".")[0];
+  const inBom = (p, c) => { const b = baseOf(c); const bom = p.bom || {}; return ["panels", "subs", "parts"].some((k) => Object.keys(bom[k] || {}).some((x) => baseOf(x) === b)); };
+  const by = new Map(); const none = [];
+  for (const it of items || []) {
+    const rs = released && released.get(baseOf(it.code));
+    const p = (rs && cands.find((x) => rs.has(baseRo(x)))) || cands.find((x) => inBom(x, it.code));
+    if (!p) { none.push(it); continue; }
+    const e = by.get(p.id) || by.set(p.id, { plan: p, items: [] }).get(p.id); e.items.push(it);
+  }
+  return { groups: cands.filter((p) => by.has(p.id)).map((p) => by.get(p.id)), none };
+}
 // แตกลูกของแผง/ซับที่เลือก (ใช้ "เลือกแผง/ซับแล้วดึงลูกมาด้วย") → Map code→qty (ซับทุกชั้น + พาร์ท)
 export function explodeFrom(bom, panelQty, subQty) {
   const subs = new Map(), parts = new Map();
