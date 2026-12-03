@@ -8,7 +8,7 @@ import "./i18n-release.js";
 // ══════════════════════════════════════════════════════════════════════════
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useMatLens } from "./matLens.js";
-import { explodeLines, dwgRev, dwgAsOf, planDwgAsOf, readPdfFiles, revLetter, baseOf, otherOf, partGroupsOf, UNCAT, PART_CATS, QR_CATS, NC, ncmp, nf, nlen, findKey, isStar, SHEETS, TOTALS, MAT_SHEETS, PART_DESTS, PROCS, procList, cutMaterials, sheetMaterials, knownInvs, addrKey, KERF, destLabel, CAT_DEST, hwIssuedOf, floorKey, floorsOf, nextModNo, modVer } from "./releaseCore.js";
+import { explodeLines, dwgKey, dwgRev, dwgAsOf, planDwgAsOf, readPdfFiles, revLetter, baseOf, otherOf, partGroupsOf, UNCAT, PART_CATS, QR_CATS, NC, ncmp, nf, nlen, findKey, isStar, SHEETS, TOTALS, MAT_SHEETS, PART_DESTS, PROCS, procList, cutMaterials, sheetMaterials, knownInvs, addrKey, KERF, destLabel, CAT_DEST, hwIssuedOf, floorKey, floorsOf, nextModNo, modVer } from "./releaseCore.js";
 import { Pill, ModQty, Code, SUB_SHORT, PartGroupBar, MatEdit, LotTag } from "./releaseUi.jsx";
 import { getSession } from "../auth.js";
 import { askConfirm } from "../confirm.jsx";
@@ -69,6 +69,8 @@ export function TotalsSection({ plan, need, rel, doneOf, leftOf, onPlanChange, o
   // ★ 2026-11-17 ผู้ใช้: "สองอันนี้ แบบเป็น rev. A แล้ว" — REV. = Rev ของ "ไฟล์แบบที่เก็บอยู่ในคลังตอนนี้" (ตัวเดียวกับที่กดดูแบบแล้วเปิด)
   //   คลังเก็บ rev ไว้กับไฟล์ (ตั้งแต่ 2026-11-17) · ไฟล์ที่เก็บก่อนหน้านั้นยังไม่มี → อ่านจากไฟล์ทีละใบเบื้องหลัง แล้วจำไว้ในเครื่อง (localStorage) · ไม่มีไฟล์ = ใช้ Rev ที่จำไว้ในใบ
   const [dwgLib, setDwgLib] = useState(() => new Map());
+  const [dwgOk, setDwgOk] = useState(false);   // ★ 2026-12-03 โหลดรายการแบบในคลังเสร็จแล้ว (ใช้บอก "ขาด PDF" ที่ช่อง MATERIAL ว่าง)
+  const dwgKeys = useMemo(() => new Set([...dwgLib.keys()].map(dwgKey)), [dwgLib]);
   const nMods = (plan.mods || []).length;
   useEffect(() => {
     let off = false;
@@ -79,7 +81,7 @@ export function TotalsSection({ plan, need, rel, doneOf, leftOf, onPlanChange, o
         const m = new Map(); for (const c of new Set(all.map((x) => NC(x.code)))) { const x = dwgAsOf(mine, c, asOf, plan.ro) || dwgAsOf(theirs, c, asOf, plan.ro); if (x) m.set(c, { path: x.path, file: x.file, code: x.code, rev: x.rev }); }
         const ck = (x) => "mls.dwgrev|" + x.path;
         for (const x of m.values()) if (x.rev == null) { try { const v = localStorage.getItem(ck(x)); if (v != null) x.rev = v; } catch { /* ignore */ } }
-        if (off) return; setDwgLib(new Map(m));
+        if (off) return; setDwgLib(new Map(m)); setDwgOk(true);
         const inPlan = new Set([...Object.keys((plan.bom && plan.bom.parts) || {}), ...Object.keys((plan.bom && plan.bom.subs) || {}), ...((need && need.parts) || []).map((r) => r.code), ...((need && need.subs) || []).map((r) => r.code)].map((c) => NC(c)));
         const todo = [...m.entries()].filter(([k, x]) => x.rev == null && x.path && inPlan.has(k)).slice(0, 80);
         const byPath = new Map();
@@ -362,7 +364,9 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
       { k: "qty", h: "TOTAL QTY", tip: "จำนวนที่ต้องใช้ทั้งใบ (รวมทุกแผง / ทุกซับ)", th: { className: "r" }, sort: (r) => r.qty, td: (r, i) => <td className="r">{fq && !r.cancelled && !(r.u === "m." && r.mm) ? fqCell(r) : r.qr ? E({ ...r, kind: "part" }, "tq", "p" + i, <ModQty orig={r.orig} cur={r.qty} ver={r.modVer} cancel={!!r.cancelled} />) : <><b>{nlen(Math.round(r.qty * 100) / 100)}</b> <small className="rw-muted">{r.uom}</small></>}</td>,
         foot: () => <td className="r"><b>{nf(live.filter((r) => r.qr).reduce((a, p) => a + qOf(p), 0))}</b></td> },
       { k: "inv", h: "MATERIAL", tip: "รหัสวัตถุดิบ (INV) ที่ใช้ตัด — กดที่ช่องเพื่อเปลี่ยนวัสดุ · ตัวม่วง = เปลี่ยนจากแบบแล้ว", sort: (r) => r.inv, td: (r) => <td className="rt-inv">{r.qr ? <MatEdit cur={r.inv} orig={r.invOrig != null ? r.invOrig || "—" : ""} note={r.matNote} list={invList} withLen len={r.invOrig != null ? r.ml : ""} label={r.code}
-          onSave={setMatOv && !r.cancelled ? (v) => setMatOv([r.code], v) : null} onReset={resetMatOv ? () => resetMatOv([r.code]) : null} /> : <span className="rw-mono">{r.inv || <span className="rw-muted">—</span>}</span>}</td> },
+          onSave={setMatOv && !r.cancelled ? (v) => setMatOv([r.code], v) : null} onReset={resetMatOv ? () => resetMatOv([r.code]) : null} /> : <span className="rw-mono">{r.inv || <span className="rw-muted">—</span>}</span>}
+        {/* ★ 2026-12-03 ผู้ใช้: "ทำไมไม่มี material" (MAL531-5001 A) — วัสดุอ่านจากแบบ PDF ของเบอร์นั้น · ไม่มีแบบในคลัง = ไม่รู้วัสดุ → บอกเหตุผลที่ช่อง */}
+        {!r.inv && r.kind !== "subassembly" && r.kind !== "hw" && dwgOk && !dwgKeys.has(dwgKey(r.code)) ? <> <Pill tone="warn" title="ยังไม่มีแบบ PDF ของเบอร์นี้ในคลังโปรเจค — ระบบอ่านวัสดุจากแบบ จึงยังไม่รู้วัสดุ · อัปแบบที่หน้า “ซับ / พาร์ท ของโปรเจค” หรือกดช่องนี้เพื่อพิมพ์วัสดุเอง">ขาด PDF</Pill></> : null}</td> },
       { k: "used", h: "ใช้ในแผง", tip: "เบอร์นี้ใช้ในแบบแผงไหน กี่ชิ้นต่อแผง (— = ปล่อยตรง ไม่ได้อยู่ในแผง)", th: { title: "พาร์ทนี้อยู่ในแผงแบบไหน (ชิ้นรวมทุกแผงของแบบนั้น) — เอาเมาส์ชี้ดูซับที่อยู่" }, sort: (r) => { const e = usedIn.get(NC(r.code)); return e ? [...e.keys()].sort(ncmp)[0] : ""; }, td: (r) => <td className="rt-usedcell">{usedCell(r.code)}</td> },
       { k: "cat", h: "หมวด / ส่งไปใบ", tip: "หมวดงานของพาร์ท = ใบงานที่จะส่งไปทำ (MACHINING / BENDING / STEEL …) เปลี่ยนได้", th: { title: "เลือกหมวด = ส่งไปใบงานของหมวดนั้นเลย (MACHINING→CUTTING · BENDING · STEEL)" }, sort: (r) => r.cat, td: (r) => { const { done } = inf.get(r); return <td>{onPlanChange && !r.cancelled && (!done || (onMoveReleased && r.qr)) ? <ClickSelect value={r.cat} onChange={(v) => setCats([r.code], v)} label={`หมวด ${r.code}`} title={done ? "ปล่อยไปแล้ว — เปลี่ยนหมวดจะย้ายใบงานของที่ปล่อยแล้วด้วย (ถามยืนยัน)" : "กดเพื่อเปลี่ยนหมวด"} options={[...new Set([r.cat, ...catOpts])].map((k) => [k, k])} /> : <Pill tone="muted" title={done ? "ปล่อยไปแล้ว — ย้ายหมวดไม่ได้" : ""}>{r.cat}</Pill>}
           {!r.qr ? <div className="rw-muted small">ใบเบิก · ไม่มี QR</div>

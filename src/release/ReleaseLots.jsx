@@ -808,7 +808,7 @@ function LotBuilder({ plan, need, rel, doneOf, leftOf, api, user, onPlanChange, 
                       <td className="rl-desc"><span>{r.d}</span></td>
                       <td className="r rw-num">{r.l ? nlen(r.l) : ""}</td>
                       <td className="r"><ModQty orig={r.orig} cur={r.qty} ver={r.modVer} cancel={!!r.cancelled} /></td>
-                      {kind === "part" ? <td className="rw-mono rt-inv">{r.inv}</td> : <td className="rw-muted small">SET</td>}
+                      {kind === "part" ? <td className="rw-mono rt-inv">{r.inv || (pdfCodes && !pdfCodes.has(dwgKey(r.code)) ? <Pill tone="warn" title="ยังไม่มีแบบ PDF ของเบอร์นี้ในคลังโปรเจค — ระบบอ่านวัสดุจากแบบ จึงยังไม่รู้วัสดุ · อัปแบบที่หน้า “ซับ / พาร์ท ของโปรเจค” หรือใส่วัสดุที่แท็บ Total Part (ช่อง MATERIAL)">ขาด PDF</Pill> : null)}</td> : <td className="rw-muted small">SET</td>}
                       <td>{kind === "part" ? (
                         <select className="select rw-cellsel rl-dest" value={r.dest} onChange={(e) => setDest(r.code, e.target.value)} aria-label={`ส่ง ${r.code} ไป`}>
                           {PART_DESTS.map((d) => <option key={d} value={d}>{destLabel(d)}</option>)}
