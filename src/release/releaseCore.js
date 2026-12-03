@@ -968,12 +968,14 @@ export function coverage(units, bom, pdfs, catOf) {
     for (const it of items) {
       if ((it[4] || "") === "ยกเลิก") continue;
       const [k, c] = it;
-      if (k === "sub") { if (!subs.has(c)) { subs.set(c, from); const sk = findKey(bom.subs, c); if (sk) walk(bom.subs[sk].items || [], c); } }
+      if (k === "sub") { if (!subs.has(c)) { subs.set(c, from); const sk = findKey(bom.subs, c); if (sk) walk(subLines(bom.subs[sk]), c); } }
       else if (k === "part") { if (QR_CATS.has(catOf(c, "part")) && !parts.has(c)) parts.set(c, from); }
     }
   };
   for (const p of panels) { const pk = findKey(bom.panels, p.code); if (pk) walk(bom.panels[pk].items, p.code); }
-  const subL = [...subs].map(([c, from]) => { const s = bom.subs[findKey(bom.subs, c)]; return { code: c, from, src: pdfOf("sub", c) ? "pdf" : s && (s.items || []).length ? "lib" : "none" }; });
+  // ★ 2026-12-03 ทดสอบบนจอ (P-005): ซับที่ลงที่หน้า "ซับ / พาร์ท ของโปรเจค" มี BOM ใน full (LIB.subItems) · items ว่าง (ยังไม่มี bom_components)
+  //   เดิมดูแค่ items → ขึ้น "ขาด / ยังไม่มีแบบ" ทั้งที่มีแบบแล้ว (พาร์ทในซับเข้าใบครบ) → ใช้ subLines (items + full) เหมือนที่อื่น
+  const subL = [...subs].map(([c, from]) => { const s = bom.subs[findKey(bom.subs, c)]; return { code: c, from, src: pdfOf("sub", c) ? "pdf" : s && subLines(s).length ? "lib" : "none" }; });
   const partL = [...parts].map(([c, from]) => { const p = bom.parts[findKey(bom.parts, c)]; return { code: c, from, src: pdfOf("part", c) ? "pdf" : p && (p.m || p.binv || p.bm || p.lp) ? "lib" : "none" }; });   // ★ 2026-11-24 lp = มีแบบ PDF ของเบอร์นี้ในคลังของโปรเจคแล้ว (อัพไว้ก่อน / ทีหลังก็นับ)
   const need = new Set([...panels.map((x) => NC(x.code)), ...subL.map((x) => NC(x.code)), ...partL.map((x) => NC(x.code))]);
   const orphan = pdfs.filter((d) => d.kind !== "unknown" && !need.has(NC(d.code)));

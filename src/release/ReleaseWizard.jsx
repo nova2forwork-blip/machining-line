@@ -1103,7 +1103,8 @@ function SumCard({ tone, title, big, children, wide }) {
 //   onApply = โหมด items: เลือกเบอร์ตามใบปะหน้าให้ (เฉพาะที่มีในคลัง) · orderHw/setOrderHw = เบอร์ที่ติ๊กว่าเป็นอุปกรณ์ → ไปใบเบิก
 // ★ 2026-12-02 ผู้ใช้ (A10042 P-005): "ลงครบแต่มันขึ้นแบบนี้" — วางแค่แบบแผง MTG01-5001 · ซับ MSAAT550-5001/5002/5004 ขึ้น "ครบ · ซับ" สีเขียว
 //   แต่ยังไม่มีแบบซับ (ไม่มี PDF / ไม่มีในคลัง) → ไม่รู้ว่าในซับมี MAT550-5001/5002/5004 → พาร์ทขึ้น "ยังไม่อยู่ในใบ" โดยไม่บอกเหตุ
-//   noBomSubs = ซับที่ยังไม่มีแบบ → ป้ายซับเป็นสีเหลือง "ซับ · ยังไม่มีแบบ" + บอกใต้ตารางว่าพาร์ทที่ขาดน่าจะอยู่ในซับเหล่านี้ ให้วาง PDF ซับ
+//   noBomSubs = ซับที่ยังไม่มีแบบ → ป้ายซับเป็นสีเหลือง "ซับ · ยังไม่มีแบบ" + บอกใต้ตารางว่าพาร์ทที่ขาดน่าจะอยู่ในซับเหล่านี้
+//   ★ 2026-12-03 ทดสอบบนจอ: ขั้น ③ ข้ามแบบซับ/พาร์ท (Release ลงแค่แบบแผง) → บอกให้ลงที่หน้า "ซับ / พาร์ท ของโปรเจค" แล้วกด "โหลดใหม่" (เดิมบอกให้วางในช่องนี้ = ผิด)
 function OrderChecklist({ order, orderCmp, orderHw, setOrderHw, onApply, hint, noBomSubs = [] }) {
   if (!order) return null;
   const noBom = (c) => noBomSubs.some((s) => NC(s) === NC(c));
@@ -1135,7 +1136,7 @@ function OrderChecklist({ order, orderCmp, orderHw, setOrderHw, onApply, hint, n
               : x.status === "ok" && x.kind === "sub" && noBom(x.code) ? <Pill tone="warn" title="จำนวนตรงใบปะหน้า แต่ยังไม่มีแบบซับ (PDF / คลังของโปรเจค) — ยังไม่รู้ว่าในซับมีพาร์ทอะไร">ซับ · ยังไม่มีแบบ</Pill>
               : x.status === "ok" ? <Pill tone="ok">ครบ{x.kind === "hw" ? " · ใบเบิก" : x.kind === "panel" ? " · แผง" : x.kind === "sub" ? " · ซับ" : ""}</Pill>
               : x.status === "missing" ? (isHw(x.code) ? <Pill tone="muted">อุปกรณ์ · ใบเบิก</Pill> : isMarking(x) ? <Pill tone="warn">แบบ MARKING = แผง</Pill>
-                : inSub ? <Pill tone="warn" title={`อยู่ในซับ ${inSub} — วาง PDF แบบซับนี้ในช่องด้านล่าง`}>ขาด PDF</Pill>
+                : inSub ? <Pill tone="warn" title={`อยู่ในซับ ${inSub} — ลง PDF แบบซับนี้ที่หน้า “ซับ / พาร์ท ของโปรเจค” แล้วกด “โหลดใหม่”`}>ขาด PDF</Pill>
                 : <Pill tone="bad" title="ไม่อยู่ในแบบที่วาง และไม่มีในคลังของโปรเจค — วาง PDF แบบของเบอร์นี้ หรือติ๊ก “ไม่มี QR” ถ้าเป็นอุปกรณ์">ขาด PDF</Pill>)
               : <Pill tone="warn">{x.status === "more" ? "ในใบมากกว่า" : "ในใบน้อยกว่า"}</Pill>}</td>
             <td>{isMarking(x) && !isHw(x.code) ? (x.status === "missing" ? <span className="rw-muted" style={{ fontSize: 12 }} data-testid="order-marking-hint">{onApply ? "ลงที่ “ปล่อยแผง (มีที่อยู่)”" : "ใส่เป็น Unit ที่ขั้น ② Address & Unit"}</span> : null)
@@ -1149,7 +1150,7 @@ function OrderChecklist({ order, orderCmp, orderHw, setOrderHw, onApply, hint, n
           : <>ยังไม่อยู่ในใบเพราะ <b>ขั้น ② Address & Unit ยังไม่มีแผงนี้</b> — กลับไปขั้น ② แล้วใส่เบอร์ MARKING เป็น Unit (มีปุ่ม “ใส่ให้” ตามใบปะหน้า) ซับ / พาร์ทของแผงจะตามมาเอง</>} · จำนวนใน BILL OF EXTRUSION จะคูณจำนวนแผงให้
       </div> : null}
       {missPart.length && noBomSubs.length ? <div className="rw-msg warn" style={{ fontSize: 12.5, marginTop: 6, lineHeight: 1.5 }} role="status" data-testid="order-nobom-note">
-        <b>{"พาร์ทที่ยังไม่อยู่ในใบ น่าจะอยู่ในซับที่ยังไม่มีแบบ"}</b>{": "}<span className="rw-mono">{noBomSubs.join(", ")}</span>{" — "}{"วาง PDF แบบซับเหล่านี้ในช่องด้านล่าง พาร์ทในซับจะเข้าใบเอง (ไม่ต้องติ๊ก “ไม่มี QR”)"}
+        <b>{"พาร์ทที่ยังไม่อยู่ในใบ น่าจะอยู่ในซับที่ยังไม่มีแบบ"}</b>{": "}<span className="rw-mono">{noBomSubs.join(", ")}</span>{" — "}{"ลง PDF แบบซับเหล่านี้ที่หน้า “ซับ / พาร์ท ของโปรเจค” (หน้าโปรเจค → ปุ่ม “ซับ / พาร์ท ของโปรเจค”) แล้วกด “โหลดใหม่” ด้านล่าง พาร์ทในซับจะเข้าใบเอง (ไม่ต้องติ๊ก “ไม่มี QR”)"}
       </div> : null}
     </div>);
 }

@@ -9262,7 +9262,9 @@ function ReleasePlanPage({ view, setView, releases, plans = [], user, setPlans, 
   const [partSibs, setPartSibs] = useState([]);   // ★ 2026-11-18 แถวของเบอร์เดียวกันในล็อตอื่น (เบอร์เดียวปล่อยหลายล็อต) → สลับล็อตในหน้าต่างเดียวกัน
   const applyPlan = (p) => {
     // ★ R1: ย้อน/ทำซ้ำ (Ctrl+Z) = ใบรุ่นเก่า แต่ฐานข้อมูลเป็นรุ่นที่หน้านี้บันทึกล่าสุด → ใช้ _at ของใบที่แสดงอยู่ (ไม่ใช่ของรุ่นเก่า)
-    if (planRef.current && planRef.current.id === p.id && planRef.current._at) p = { ...p, _at: planRef.current._at };
+    // ★ 2026-12-03 ทดสอบบนจอ (P-242): ปล่อยล็อตที่มีอุปกรณ์ → หน้าต่างปล่อยล็อตบันทึกใบเอง (ได้ _at ใหม่) แล้วส่งมาที่นี่
+    //   เดิมทับด้วย _at เก่าของหน้านี้ → บันทึกซ้ำชนกันเอง ขึ้นแดง "ใบถูกแก้โดย … ไม่ได้บันทึกทับ" (ข้อมูลจริงบันทึกแล้ว) → ใช้ _at ที่ใหม่กว่า
+    if (planRef.current && planRef.current.id === p.id && planRef.current._at && !(p._at && String(p._at) > String(planRef.current._at))) p = { ...p, _at: planRef.current._at };
     // ★ 2026-11-12 ข้อ 8: modUndone (M ที่เคยถูกย้อน) มีแต่เพิ่ม — ย้อน/ทำซ้ำไปใบรุ่นก่อน (ที่ยังไม่มีบันทึกนั้น) ต้องไม่ทำให้หาย
     const keep = planRef.current?.modUndone || [];
     // ★ 2026-11-17 M ที่อยู่ใน mods ของใบนี้ (ใช้อยู่ / ทำซ้ำแล้ว) ไม่นับเป็น "ย้อนแล้ว"
