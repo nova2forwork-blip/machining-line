@@ -42,6 +42,16 @@ function usePlanState(plan, releases) {
 export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack, onPlanChange, onReleased, onModified, openBuilder = false, onPrintQr = null, onOpenLot = null, onDelete = null, inbox = null, onInboxUsed = null, onSheetMoved = null, onOpenPart = null, onConflict = null, renderPart = null, modifyReq = null, onModifyReqUsed = null }) {
   const { need, rel, doneOf, leftOf } = usePlanState(plan, releases);
   // ★ 2026-11-10 ปล่อยผิดใบ (งานพับไปอยู่ MACHINING PART) → ย้ายหมวดของเบอร์ที่ปล่อยแล้ว: แก้ "ใบ: …" ในแถวที่ปล่อย + หมวดในแผน (QR เดิมใช้ต่อ)
+  // ★ 2026-12-03 ล็อตที่มีแต่อุปกรณ์ (plan.lotHw — ไม่มีแถวใน releases) → ยกเลิกได้ (เดิมไม่มีปุ่ม ต้องแก้ข้อมูลเอง)
+  async function cancelHwLot(L) {
+    const k = Object.keys(plan.lotHw || {}).find((x) => roKey(x) === roKey(L.no)); if (!k) return;
+    const items = (plan.lotHw[k].items || []);
+    const ok = await askConfirm({ title: `ยกเลิกล็อต ${L.no}?`, message: [`ล็อตนี้มีแต่อุปกรณ์ (ไม่มี QR) ${items.length} รายการ:`, ...items.slice(0, 10).map((it) => `• ${it.code} × ${nf(Number(it.qty) || 0)} ${it.u || ""}`), items.length > 10 ? `… อีก ${items.length - 10}` : "", "", "ยอดอุปกรณ์จะกลับไปเป็น “ยังไม่เบิก” · เลขล็อตว่าง ใช้ใหม่ได้"].filter(Boolean).join("\n"), tone: "warn", confirmText: "ยกเลิกล็อต", cancelText: "ไม่ยกเลิก" });
+    if (!ok) return;
+    const lotHw = { ...(plan.lotHw || {}) }; delete lotHw[k];
+    if (open === L.no) setOpen(null);
+    onPlanChange({ ...plan, lotHw });
+  }
   async function moveReleased(codes, cat) {
     const set = new Set(codes.map(NC));
     const rows = rel.lots.flatMap((L) => L.rows.filter((r) => set.has(NC(r.code)) && r.kind !== "panel" && r.kind !== "subassembly" && !r.mod_cancelled_at).map((r) => ({ ...r, lot: L.no })));
@@ -444,7 +454,9 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
                 return xs.length ? <div className="rl-slot-sheets" title="ใบงานในล็อตนี้ (จำนวนเบอร์ต่อใบ) — กด เปิด เพื่อดูรายการของแต่ละใบ">{xs.map((s) => <Pill key={s.k} tone={s.kind === "sub" ? "sub" : s.kind === "panel" ? "panel" : "part"}>{s.kind === "sub" ? "SUB " + SUB_SHORT[s.k] : s.kind === "panel" ? "แผง" : s.label} {s.kind === "panel" ? L.panels : m.get(s.k)}</Pill>)}</div> : null; })()}
               <div className="rl-slot-btns">
                 <button type="button" className="btn btn-ghost btn-sm" onClick={() => (onOpenLot && !L.hwOnly ? onOpenLot(L.no) : setOpen(open === L.no ? null : L.no))}>เปิด</button>
-                {!L.hwOnly ? <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSheetPrev({ plan, need, lot: L, userName: user?.name || "" })}>พิมพ์ใบ</button> : null}
+                {/* ★ 2026-12-03 ผู้ใช้: "ลองปล่อยแล้ว มันไม่ขึ้นปุ่มต่างๆ" (ล็อตที่มีแต่อุปกรณ์) → พิมพ์ใบเบิก ACCESSORIES ได้ · ยกเลิกล็อตอุปกรณ์ได้ */}
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSheetPrev({ plan, need, lot: L, userName: user?.name || "" })}>{L.hwOnly ? "พิมพ์ใบเบิก" : "พิมพ์ใบ"}</button>
+                {L.hwOnly && onPlanChange ? <button type="button" className="btn btn-ghost btn-sm" onClick={() => cancelHwLot(L)} title="ยกเลิกการเบิกอุปกรณ์ของล็อตนี้ (ไม่มี QR) — ยอดอุปกรณ์กลับไปเป็นยังไม่เบิก">ยกเลิก</button> : null}
                 {onPrintQr && !L.hwOnly ? <button type="button" className="btn btn-ghost btn-sm" onClick={() => onPrintQr(L.rows.filter((r) => !r.mod_cancelled_at && r.id).map((r) => r.id))}>QR</button> : null}
                 {!L.hwOnly && api.moveReleasedSheet && L.rows.some((r) => !r.mod_cancelled_at) ? <button type="button" className="btn btn-ghost btn-sm" onClick={() => setFixLot(L.no)} title="ปล่อยผิดใบ: ย้ายไปใบอื่น หรือยกเลิกการปล่อยเพื่อปล่อยใหม่">⇄ ย้ายใบ / ยกเลิก</button> : null}
               </div>
