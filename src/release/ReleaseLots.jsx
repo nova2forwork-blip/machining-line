@@ -11,7 +11,7 @@ import { askConfirm } from "../confirm.jsx";
 import { getSession } from "../auth.js";
 import {
   NC, normalizeRO, ncmp, nf, nlen, inchToMm, suspectLen, staleReleasedRows, findKey, isStar, SHEETS, PART_DESTS, isPartSheet, TOTALS, PROCS, procList, needOf, releasedOf, nextLotNo, lotOf, lotRows, lotReadiness, dwgKey, explodeFrom, roKey,
-  otherOf, planLeftOf, bomGaps, pullBomFromPlans, modifyOps, modReviewRows, applyModToPlan, bomEditEffects, ruleDest, modVer, nextModNo, lotModMap, addrKey, addrsFromNote, lotMaterials, refreshBomFromLib, sheetKeyOf, markingAsPanel, fillInvFromReleased, ruleCat, QR_CATS, destLabel, readPdfFiles, findLatest, baseOf, hwIssuedOf, CAT_DEST, replayMods } from "./releaseCore.js";
+  otherOf, planLeftOf, markingCodesOf, bomGaps, pullBomFromPlans, modifyOps, modReviewRows, applyModToPlan, bomEditEffects, ruleDest, modVer, nextModNo, lotModMap, addrKey, addrsFromNote, lotMaterials, refreshBomFromLib, sheetKeyOf, markingAsPanel, fillInvFromReleased, ruleCat, QR_CATS, destLabel, readPdfFiles, findLatest, baseOf, hwIssuedOf, CAT_DEST, replayMods } from "./releaseCore.js";
 import { Pill, ModQty, Code, SUB_SHORT } from "./releaseUi.jsx";
 import { TotalsSection } from "./ReleaseTotals.jsx";
 import LotSheetPreview from "./LotSheetPreview.jsx";
@@ -253,7 +253,10 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
     return r.filled.length;
   };
   useEffect(() => { if ((gaps.panels.length || gaps.subs.length) && plans.length > 1) pullNow(true); }, [plan.id, plans.length]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const liveUnits = plan.units.filter((u) => !need.cancelledAddr[addrKey(u.addr)]);
+  const markCodes = useMemo(() => markingCodesOf(plan), [plan]);
+  const allLiveUnits = plan.units.filter((u) => !need.cancelledAddr[addrKey(u.addr)]);
+  const liveUnits = allLiveUnits.filter((u) => !markCodes.has(NC(u.unit)));   // แผง MARKING ไม่ต้องปล่อย — ไม่นับ
+  const nMarkUnits = allLiveUnits.length - liveUnits.length;
   const nUnits = liveUnits.length, addrDone = liveUnits.filter((u) => rel.addrLot.has(String(u.addr).toUpperCase())).length;
   const liveSubs = need.subs.filter((s) => !s.cancelled), liveParts = need.parts.filter((p) => !p.cancelled);
   const subDone = liveSubs.filter((s) => leftOf(s.code, s.qty) <= 0).length;
@@ -420,6 +423,7 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
           <div className="rl-sbox-h"><b>สถานะใบนี้</b></div>
           {[["แผง", addrDone, nUnits, "ที่อยู่ปล่อยแล้ว"], ["ซับ", subDone, liveSubs.length, "เบอร์ปล่อยครบ"], ["พาร์ท", partDone, liveParts.length, "เบอร์ปล่อยครบ"]].filter(([, , b]) => b > 0).map(([l, a, b, s2]) => (
             <div key={l} className="rl-sstat"><div className="rl-sstat-top"><span>{l} <small className="rw-muted">{s2}</small></span><b>{nf(a)} / {nf(b)}</b></div><div className="rl-bar"><i style={{ width: `${pct(a, b)}%` }} /></div></div>))}
+          {nMarkUnits ? <div className="rw-muted small" data-testid="marking-units" title="แบบเป็น MARKING DRAWING — ไม่ต้องปล่อยแผง (ไม่นับในยอดเหลือ) · ซับ / พาร์ทในแบบยังปล่อยตามปกติ">แผง MARKING {nf(nMarkUnits)} ที่ — ไม่ต้องปล่อย</div> : null}
           {madeBy && madeBy.t ? <div className="rl-sstat rl-sstat-made"><div className="rl-sstat-top"><span>ผลิตแล้ว <small className="rw-muted">ชิ้น · จากที่ปล่อย</small></span><b>{nf(madeBy.d)} / {nf(madeBy.t)}</b></div><div className="rl-bar"><i style={{ width: `${pct(madeBy.d, madeBy.t)}%` }} /></div><small className="rw-muted">{pct(madeBy.d, madeBy.t)}%</small></div> : null}
           {rel.lots.length ? <button type="button" className="rl-progbtn" onClick={() => setProgOpen(true)}>ดูความคืบหน้าทีละรายการ ›</button> : null}
           {suspects.length ? (

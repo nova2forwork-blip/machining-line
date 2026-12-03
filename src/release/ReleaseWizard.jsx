@@ -535,7 +535,7 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
       if (!ok) return;
     }
     const decisions = {}; for (const [k, v] of Object.entries(ack)) decisions[k] = { v, ...(ackMeta[k] || {}) };
-    const planObj = { ...draftPlan, ro: roNorm, createdAt: new Date().toISOString(), bom: trimBom(bom, plan), pdfs: pdfs.map((d) => ({ file: d.file, kind: d.kind, code: d.code })), decisions };
+    const planObj = { ...draftPlan, ro: roNorm, createdAt: new Date().toISOString(), bom: trimBom(bom, plan), pdfs: pdfs.map((d) => ({ file: d.file, kind: d.kind, code: d.code, ...(d.marking ? { marking: true } : {}) })), decisions };   // ★ 2026-12-03 marking = แผงไม่ต้องปล่อย
     const say = (msg) => setSaving((s) => ({ ...s, msg }));
     setSaving({ busy: true, msg: "เริ่มบันทึก…", err: "", errors: [], resume: saving.resume, done: null });
     try {

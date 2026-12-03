@@ -1599,9 +1599,12 @@ export function otherOf(rel, code) {
 }
 // ★ 2026-12-03 ผู้ใช้: "พาร์ทใช้ เบอร์ที่ปล่อยมาแล้ว มันควรจะไม่เหลือสิ" — ยอด "เหลือ N รายการ" ของใบ (รายการ Release / การ์ดใบงาน)
 //   คิดแบบเดียวกับแผงข้างในหน้าใบงาน: ไม่นับที่ยกเลิก · หักที่ปล่อยในใบนี้ + ที่ปล่อยไว้แล้วในใบอื่น (ใช้ของ P-xxx)
+// ★ 2026-12-03 ผู้ใช้: "อันนี้คือมาร์กกิ้ง ไม่จำเป็นต้องปล่อย" — แผงที่แบบเป็น MARKING DRAWING (plan.pdfs[].marking · เช่น MTG01-5001)
+//   ไม่นับเป็นแผงที่ต้องปล่อย (ยอด "เหลือ" / สถานะใบนี้) · ซับ / พาร์ทของแบบนั้นยังนับตามปกติ · จะปล่อยแผงก็ยังทำได้
+export const markingCodesOf = (plan) => new Set((plan && plan.pdfs || []).filter((d) => d && d.marking && d.code).map((d) => NC(d.code)));
 export function planLeftOf(plan, releases) {
-  const need = needOf(plan); const rel = releasedOf(releases, plan);
-  const live = (plan.units || []).filter((u) => !need.cancelledAddr[addrKey(u.addr)]);
+  const need = needOf(plan); const rel = releasedOf(releases, plan); const mk = markingCodesOf(plan);
+  const live = (plan.units || []).filter((u) => !need.cancelledAddr[addrKey(u.addr)] && !mk.has(NC(u.unit)));
   const addr = live.filter((u) => rel.addrLot.has(String(u.addr).toUpperCase())).length;
   const open = (x) => !x.cancelled && Math.round((x.qty - (rel.byCode.get(NC(x.code))?.qty || 0) - (otherOf(rel, x.code)?.qty || 0)) * 1000) / 1000 > 0;
   const left = need.parts.filter(open).length + need.subs.filter(open).length + (live.length - addr);
