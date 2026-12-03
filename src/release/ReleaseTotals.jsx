@@ -8,7 +8,7 @@ import "./i18n-release.js";
 // ══════════════════════════════════════════════════════════════════════════
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useMatLens } from "./matLens.js";
-import { dwgRev, dwgAsOf, planDwgAsOf, readPdfFiles, revLetter, baseOf, otherOf, partGroupsOf, UNCAT, PART_CATS, QR_CATS, NC, ncmp, nf, nlen, findKey, isStar, SHEETS, TOTALS, MAT_SHEETS, PART_DESTS, PROCS, procList, cutMaterials, sheetMaterials, knownInvs, addrKey, KERF, destLabel, CAT_DEST, hwIssuedOf, floorKey, floorsOf, nextModNo, modVer } from "./releaseCore.js";
+import { explodeLines, dwgRev, dwgAsOf, planDwgAsOf, readPdfFiles, revLetter, baseOf, otherOf, partGroupsOf, UNCAT, PART_CATS, QR_CATS, NC, ncmp, nf, nlen, findKey, isStar, SHEETS, TOTALS, MAT_SHEETS, PART_DESTS, PROCS, procList, cutMaterials, sheetMaterials, knownInvs, addrKey, KERF, destLabel, CAT_DEST, hwIssuedOf, floorKey, floorsOf, nextModNo, modVer } from "./releaseCore.js";
 import { Pill, ModQty, Code, SUB_SHORT, PartGroupBar, MatEdit, LotTag } from "./releaseUi.jsx";
 import { getSession } from "../auth.js";
 import { askConfirm } from "../confirm.jsx";
@@ -296,11 +296,14 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
   };
   const kidRows = (code, mult) => {
     const sk = findKey(plan.bom.subs, code); if (!sk) return [];
-    return (plan.bom.subs[sk].items || []).map((it, oi) => ({ it, oi })).filter(({ it }) => (it[4] || "") !== "ยกเลิก").map(({ it: [t, c, qq], oi }) => {
+    // ★ 2026-12-03 ผู้ใช้: "ตัว SUB มันไม่แสดงพวกสกรูกับยางเหมือน SUB ตัวล่าง" → ลูก = BOM ระบบ + สกรู / ยาง / กระจกจากแบบซับในคลัง (explodeLines เหมือนตาราง BOM / Total Mat.)
+    //   บรรทัดจากแบบ (oi ≥ จำนวน items) แก้ได้ — bomEdit ย้ายเข้า BOM ระบบตอนบันทึก
+    const nIt = (plan.bom.subs[sk].items || []).length;
+    return explodeLines(plan.bom.subs[sk]).map((it, oi) => ({ it, oi })).filter(({ it }) => (it[4] || "") !== "ยกเลิก").map(({ it: [t, c, qq], oi }) => {
       const pd = t === "sub" ? plan.bom.subs[findKey(plan.bom.subs, c)] || {} : plan.bom.parts[findKey(plan.bom.parts, c)] || {};
       const uom = t === "sub" ? "SET" : pd.k === "hw" ? pd.u || "pcs." : "pcs.";
       // ★ 2026-11-12 own = บรรทัดนี้ในรายการของซับ (แก้จำนวนต่อชุด / เบอร์ได้)
-      return { t, c, qq, d: pd.d || "", l: pd.l ?? null, uom, tot: mult * qq, own: { scope: "sub", owner: sk, oi }, kind: t === "sub" ? "sub" : pd.k === "hw" ? "hw" : "part", code: c, q: qq, f: pd.f || "" };
+      return { t, c, qq, d: pd.d || "", l: pd.l ?? null, uom, tot: mult * qq, own: { scope: "sub", owner: sk, oi, ...(oi >= nIt ? { fx: true } : {}) }, kind: t === "sub" ? "sub" : pd.k === "hw" ? "hw" : "part", code: c, q: qq, f: pd.f || "" };
     });
   };
 
