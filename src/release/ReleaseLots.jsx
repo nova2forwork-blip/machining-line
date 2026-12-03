@@ -430,13 +430,14 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
             </div>) : null}
           {stale.length && api.syncReleasedRows ? (
             <div className="rl-snote warn">
-              <b>แถวที่ปล่อยแล้ว {nf(stale.length)} แถว ยังเป็นค่าเดิม</b> — ความยาว {nf(stale.filter((x) => x.len).length)} · วัสดุ {nf(stale.filter((x) => x.mat).length)} แถว ไม่ตรงกับใบหลัก{stale.some((x) => x.w) ? <> · <b>น้ำหนัก/ชิ้นยังเป็น 0 อีก {nf(stale.filter((x) => x.w).length)} แถว</b> (ตอนนี้มี Weight/M แล้ว คิดให้ได้)</> : " (น้ำหนัก/ชิ้นจึงยังคิดจากค่าเดิม)"}
-              <div className="rl-snote-act"><button type="button" className="rw-link" disabled={!!syncBusy} onClick={syncReleased}>{syncBusy || "อัปเดตความยาว · วัสดุ · น้ำหนัก ›"}</button></div>
+              {/* ★ 2026-12-03 ผู้ใช้: "ทำให้สั้นๆ" */}
+              <b>ปล่อยแล้ว {nf(stale.length)} แถว ไม่ตรงใบหลัก</b> — {[["ความยาว", stale.filter((x) => x.len).length], ["วัสดุ", stale.filter((x) => x.mat).length], ["น้ำหนัก", stale.filter((x) => x.w).length]].filter(([, n]) => n).map(([l, n]) => `${l} ${nf(n)}`).join(" · ")}
+              <div className="rl-snote-act"><button type="button" className="rw-link" disabled={!!syncBusy} onClick={syncReleased} title="อัปเดตความยาว · วัสดุ · น้ำหนัก ของแถวที่ปล่อยแล้วให้ตรงใบหลัก">{syncBusy || "อัปเดต ›"}</button></div>
             </div>) : null}
           {noWpm.length ? (
             <div className="rl-snote warn" data-testid="no-wpm">
-              <b>น้ำหนัก/ชิ้นเป็น 0</b> — วัตถุดิบ {nf(noWpm.length)} รหัสยังไม่มี Weight/M: <span className="rw-mono">{noWpm.slice(0, 6).join(", ")}{noWpm.length > 6 ? " …" : ""}</span>
-              <div className="rw-muted small">กรอก Weight/M ที่เมนู “บันทึก Material” แล้วกลับมากด “อัปเดต … น้ำหนัก” ที่นี่ · รายงานน้ำหนักจะเป็น 0 จนกว่าจะเติม</div>
+              <b>ไม่มี Weight/M {nf(noWpm.length)} รหัส</b> — <span className="rw-mono">{noWpm.slice(0, 6).join(", ")}{noWpm.length > 6 ? " …" : ""}</span>
+              <div className="rw-muted small" title="น้ำหนัก/ชิ้นของวัตถุดิบเหล่านี้เป็น 0 จนกว่าจะกรอก Weight/M · กรอกแล้วกลับมากด อัปเดต">กรอกที่ “บันทึก Material”</div>
             </div>) : null}
           {(() => { const left = (nUnits - addrDone) + (liveSubs.length - subDone) + (liveParts.length - partDone); const tot = nUnits + liveSubs.length + liveParts.length;
             return !tot ? <div className="rw-muted small">ยังไม่มีของในใบ</div> : left > 0 ? <div className="rl-snote warn">ยังไม่ปล่อย {[nUnits - addrDone > 0 && `แผง ${nf(nUnits - addrDone)} ที่`, liveSubs.length - subDone > 0 && `ซับ ${nf(liveSubs.length - subDone)} เบอร์`, liveParts.length - partDone > 0 && `พาร์ท ${nf(liveParts.length - partDone)} เบอร์`].filter(Boolean).join(" · ")} <button type="button" className="rw-link" onClick={() => { setPreset(null); setBuilder(true); }}>ปล่อยต่อ →</button></div> : <div className="rl-snote ok">ปล่อยครบแล้ว</div>; })()}
