@@ -11,7 +11,7 @@ import { askConfirm } from "../confirm.jsx";
 import { getSession } from "../auth.js";
 import {
   NC, normalizeRO, ncmp, nf, nlen, inchToMm, suspectLen, staleReleasedRows, findKey, isStar, SHEETS, PART_DESTS, isPartSheet, TOTALS, PROCS, procList, needOf, releasedOf, nextLotNo, lotOf, lotRows, lotReadiness, dwgKey, explodeFrom, roKey,
-  otherOf, planLeftOf, markingCodesOf, bomGaps, pullBomFromPlans, modifyOps, modReviewRows, applyModToPlan, bomEditEffects, ruleDest, modVer, nextModNo, lotModMap, addrKey, addrsFromNote, lotMaterials, refreshBomFromLib, sheetKeyOf, markingAsPanel, fillInvFromReleased, ruleCat, QR_CATS, destLabel, readPdfFiles, findLatest, baseOf, hwIssuedOf, CAT_DEST, replayMods } from "./releaseCore.js";
+  otherOf, planLeftOf, markingCodesOf, splitModify, bomGaps, pullBomFromPlans, modifyOps, modReviewRows, applyModToPlan, bomEditEffects, ruleDest, modVer, nextModNo, lotModMap, addrKey, addrsFromNote, lotMaterials, refreshBomFromLib, sheetKeyOf, markingAsPanel, fillInvFromReleased, ruleCat, QR_CATS, destLabel, readPdfFiles, findLatest, baseOf, hwIssuedOf, CAT_DEST, replayMods } from "./releaseCore.js";
 import { Pill, ModQty, Code, SUB_SHORT } from "./releaseUi.jsx";
 import { TotalsSection } from "./ReleaseTotals.jsx";
 import LotSheetPreview from "./LotSheetPreview.jsx";
@@ -545,7 +545,7 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
 
 
       {modify ? (
-        <ModifyDrawer plan={plan} need={need} rel={rel} api={api} user={user} onClose={() => { setModify(false); setInboxFiles(null); setInboxOnly(null); setInlineInit(null); }} addOnly={modify === "add"} initialFiles={inboxFiles} only={inboxOnly} init={modify === true ? inlineInit : null} onConflict={onConflict}
+        <ModifyDrawer plan={plan} need={need} rel={rel} api={api} user={user} onClose={() => { setModify(false); setInboxFiles(null); setInboxOnly(null); setInlineInit(null); }} addOnly={modify === "add"} initialFiles={inboxFiles} only={inboxOnly} plans={plans} init={modify === true ? inlineInit : null} onConflict={onConflict}
           onSaved={async (np, mod) => { const ii = inlineInit; setModify(false); setInlineInit(null); if (onModified) await onModified(np, mod);
             // ★ 2026-12-01 เพิ่มจำนวนจากหน้าล็อต / ใบปล่อย → เปิดปล่อยเพิ่มเข้าล็อตเดิมให้เลย (ยอดที่เพิ่ม = ที่เหลือปล่อย)
             if (ii && ii.fromLot && ii.inc && ii.inc.length) { setPreset({ parts: ii.inc.filter((x) => x.kind === "part").map((x) => x.code), subs: ii.inc.filter((x) => x.kind === "sub").map((x) => x.code), addrs: [], lotNo: ii.fromLot }); setBuilder(true); } }}
@@ -853,9 +853,22 @@ function LotBuilder({ plan, need, rel, doneOf, leftOf, api, user, onPlanChange, 
 // ══ Modify Release (แผงด้านขวา) ══
 //   แก้ยอดต้องใช้ / ยกเลิกเบอร์ / ยกเลิกที่อยู่ (แผงที่ยังไม่ปล่อย) / เพิ่มเบอร์ใหม่ — 1 ครั้ง = 1 เลข M (M-001 …)
 //   ของที่ปล่อยไปแล้วเกินยอดใหม่ → ลด/ยกเลิกในล็อตให้เอง (ล็อตล่าสุดก่อน) ผ่าน Modify เดิมของระบบ · จำนวนเดิมขีดฆ่าไว้ · เบอร์ที่ยกเลิกเป็นสีแดง
-function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = false, onAdded = null, initialFiles = null, init = null, onConflict = null, only = null }) {
+function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = false, onAdded = null, initialFiles = null, init = null, onConflict = null, only = null, plans = [] }) {
   // ★ 2026-12-03 only = ใบ Modify อ้างถึงหลายใบ แยกมาแล้ว → ใบนี้รับเฉพาะเบอร์ของใบนี้ (รายการในใบ + แบบที่วาง)
-  const onlyHas = (c) => !only || only.only.some((x) => NC(x) === NC(c) || baseOf(x) === baseOf(c));
+  // ★ 2026-12-03 ผู้ใช้: "เข้าไปใน release อื่นๆ แล้ว วางModify ได้ด้วยไหม" — วางใบหลายใบที่หน้า Modify ของใบเดียว = แยกให้เหมือนกัน (autoOnly)
+  const autoOnly = useRef(null);
+  const onlyHas = (c) => { const o = only || autoOnly.current; return !o || o.only.some((x) => NC(x) === NC(c) || baseOf(x) === baseOf(c)); };
+  const scopeOf = async (o) => {
+    if (only || addOnly || !o || o.kind !== "modify" || !(o.refRos && o.refRos.length > 1)) return null;
+    const ro0 = (p) => roKey(String(p.ro).split(".")[0]);
+    if (!o.refRos.some((r) => roKey(r) === ro0(plan))) return null;   // ใบนี้ไม่อยู่ในที่อ้างถึง → เตือน "เปิดใบถูกไหม" ตามเดิม
+    const cands = (plans || []).filter((p) => p.id !== plan.id && p.projectId === plan.projectId && o.refRos.some((r) => roKey(r) === ro0(p)));
+    cands.push(plan);
+    let relRos = null; try { relRos = api.releasedRosOf ? await api.releasedRosOf(plan.projectId, o.items.map((i) => i.code)) : null; } catch { relRos = null; }
+    const sp = splitModify(o.items, cands, relRos);
+    const mine = sp.groups.find((g) => g.plan.id === plan.id);
+    return { only: (mine ? mine.items : []).map((i) => i.code), split: sp.groups.map((g) => `${g.plan.ro}: ${g.items.length} เบอร์`).join(" · "), others: sp.groups.filter((g) => g.plan.id !== plan.id), none: sp.none };
+  };
   // ★ 2026-11-09 addOnly = "เพิ่มรายการ" — เพิ่มเบอร์/Site Item/อุปกรณ์ที่ยังไม่มีในใบ โดยไม่นับเป็น Modify (ไม่มีเลข M · ไม่ลงประวัติ Modify)
   // ★ 2026-11-12 S4: เปิดที่แท็บที่มีของที่แก้ (เดิม init.bchg = {} ก็ถือว่ามี → เปิดแท็บ "ซับ" ว่าง ผู้ใช้คิดว่าค่าหาย)
   const [sheetOpen, setSheetOpen] = useState(false);   // ★ 2026-11-17 ตารางใบ Modify ย่อไว้เมื่อครบทุกแถว
@@ -1084,8 +1097,12 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
     setPdfMsg({ info: `กำลังอ่าน ${files.length} ไฟล์…` });
     const notes = []; let jump = null; const newAdds = []; const bAdds = []; const bChg = {}; const drops = {}; const foundL = [];
     // ใบปะหน้า Excel → อ่านเป็นใบปะหน้าเลย · PDF ที่ไม่ใช่แบบ (อ่านไม่ออก) → ลองอ่านเป็นใบปะหน้า
-    const applySheet = (o0) => {
-      const o = only && o0.kind === "modify" ? { ...o0, items: o0.items.filter((it) => onlyHas(it.code)), part: `ส่วนของ ${plan.ro} — ${only.split}` } : o0;
+    const applySheet = (o0, auto = null) => {
+      if (auto) autoOnly.current = auto;
+      const eff = only || auto;
+      const o = eff && o0.kind === "modify" ? { ...o0, items: o0.items.filter((it) => onlyHas(it.code)), part: `ส่วนของ ${plan.ro} — ${eff.split}` } : o0;
+      if (auto && auto.others.length) notes.push(`เบอร์ของใบอื่นใน ${o0.roRaw || o0.mVer}: ${auto.others.map((g) => `${g.plan.ro} (${g.items.map((i) => i.code).join(", ")})`).join(" · ")} — ไปเปิด Modify ที่ใบนั้น หรือวางใบนี้ที่หน้า ปล่อยงาน (Release) ให้แยกทีเดียว`);
+      if (auto && auto.none.length) notes.push(`⚠ ไม่พบในใบที่อ้างถึง: ${auto.none.map((i) => i.code).join(", ")}`);
       setSheet(o);
       if (o.kind === "modify") {
         if (!addOnly) {
@@ -1107,16 +1124,16 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
     let all = [];
     try {
       for (const f of files) {
-        if (/\.(xlsx?|xlsm)$/i.test(f.name)) { try { applySheet(await readOrderFile(f)); } catch (e) { notes.push(`อ่าน ${f.name} ไม่ได้: ${e?.message || e}`); } }
+        if (/\.(xlsx?|xlsm)$/i.test(f.name)) { try { const o = await readOrderFile(f); applySheet(o, await scopeOf(o)); } catch (e) { notes.push(`อ่าน ${f.name} ไม่ได้: ${e?.message || e}`); } }
       }
       const pdfs = files.filter((f) => /\.(pdf|csv)$/i.test(f.name));   // ★ 2026-12-01 BOM จาก CSV
       if (pdfs.length) all = await readPdfFiles(pdfs);
-      if (only) { const n0 = all.length; all = all.filter((d) => !d || !d.code || d.kind === "unknown" || onlyHas(d.code)); if (all.length < n0) notes.push(`ข้ามแบบของใบอื่น ${n0 - all.length} แผ่น (ใบนี้รับเฉพาะ ${only.only.length} เบอร์)`); }
-      const rest = [];
+      let rest = [];
       for (const d of all) {
-        if (d.kind === "unknown" && d._file) { try { const o = await readOrderPdf(d._file); if (o.items.length) { applySheet(o); continue; } } catch { /* ไม่ใช่ใบปะหน้า */ } }
+        if (d.kind === "unknown" && d._file) { try { const o = await readOrderPdf(d._file); if (o.items.length) { applySheet(o, await scopeOf(o)); continue; } } catch { /* ไม่ใช่ใบปะหน้า */ } }
         rest.push(d);
       }
+      { const eo = only || autoOnly.current; if (eo) { const n0 = rest.length; rest = rest.filter((d) => !d || !d.code || d.kind === "unknown" || onlyHas(d.code)); if (rest.length < n0) notes.push(`ข้ามแบบของใบอื่น ${n0 - rest.length} แผ่น (ใบนี้รับเฉพาะ ${eo.only.length} เบอร์)`); } }
       // ★ 2026-11-18 แบบ MARKING ที่เป็น "แผงของใบนี้" (เช่น MTG01-5001 · รายการลูกอยู่ใน BILL OF EXTRUSION) → เทียบเป็นแผงเหมือนตอนสร้างใบ
       //   (เดิม Modify มองเป็นแบบ Site Item เสมอ → เสนอ "เพิ่ม Site Item" ทั้งที่เป็นลูกของแผงอยู่แล้ว และไม่เทียบจำนวนลูกที่แบบแก้)
       all = markingAsPanel(rest, new Set([...Object.keys(plan.bom.panels || {}), ...(plan.units || []).map((u) => u.unit)].map(NC).filter(Boolean)), plan.bom);
@@ -1242,6 +1259,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
     if (autos.length) { decide(autos, false); const set = new Set(autos); setFound((l) => l.map((f, i) => (set.has(i) ? { ...f, dec: undefined, auto: false } : f))); }
     if (adds.some((a) => a.sheetQ)) setAdds((xs) => xs.map((a) => (a.sheetQ ? { ...a, qty: "", sheetQ: false, note: String(a.note || "").split(" · ").filter((t) => !/^จำนวน .* จาก(ใบ Modify|ใบปะหน้า)$/.test(t)).join(" · ") } : a)));
     if (/^ตามใบ Modify /.test(reason)) setReason("");
+    autoOnly.current = null;
     setSheet(null);
   };
   const sheetBad = !!sheet && sheetCmp.some((x) => (sheet.kind === "modify" ? !x.drop : x.status === "missing"));
