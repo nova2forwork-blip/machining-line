@@ -6,7 +6,7 @@ import {
   stationLogin, getSession, setSession, clearSession,
 } from "./auth.js";
 import {
-  findUnitByQr, findManualPartOptions, getMachineDay, recordMachineWork, lookupCancelledQr,
+  findUnitByQr, lastQrLookupOffline, findManualPartOptions, getMachineDay, recordMachineWork, lookupCancelledQr,
   onScanQueue, flushScanQueue, logoutSession, prefetchUnitsForOffline, prefetchAssemblyForOffline,
   rejectedQueueCount, onRejectedQueue, retryRejected, sessionHeartbeat, getMachineOps, reportDeadLetter,
   listRejected, clearRejected, getAssemblyState, recordAssembly, removeAssemblyChild,
@@ -523,14 +523,24 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
   const onBreak = hold && hold.kind === "break" ? hold : null;     // พักงานอยู่
   const [evPending, setEvPending] = useState(() => stationEventsPending(user.machine?.id || null));
   useEffect(() => onStationEvents(() => setEvPending(stationEventsPending(machine?.id || null))), [machine?.id]);
+  // ★ 2026-12-03 ต่อเน็ตกลับ / แจ้งหยุดที่ค้างส่งครบ → โหลด "รายงานวันนี้" ใหม่ (รวมรายการที่แจ้งตอนออฟไลน์)
+  const loadReportsRef = useRef(null);
+  useEffect(() => {
+    const again = () => setTimeout(() => { if (loadReportsRef.current) loadReportsRef.current(); }, 2500);
+    window.addEventListener("online", again);
+    const off = onStationEvents(() => { if (stationEventsPending(machine?.id || null) === 0) again(); });
+    return () => { window.removeEventListener("online", again); if (typeof off === "function") off(); };
+  }, [machine?.id]);
   const [reportBusy, setReportBusy] = useState(false);
   const [stnReports, setStnReports] = useState([]);     // รายการรายงานวันนี้ของเครื่องนี้ (โชว์ท้าย DAILY REPORT)
   // ดึงรายการ "รายงานวันนี้" ของเครื่องนี้ (ไม่โชว์ระยะเวลาหยุด) — เรียกตอนเข้า + หลังรายงาน/สแกน
   async function loadReports() {
     if (!machine?.id) return;
+    loadReportsRef.current = loadReports;
     const since = new Date(new Date().setHours(0, 0, 0, 0)).toISOString();   // ต้นวันนี้ (เวลาเครื่อง)
     try {
       const r = await listMachineReports(machine.id, since);
+      if (!r || r.ok === false) return;   // ★ 2026-12-03 ออฟไลน์ / โหลดพลาด = คงรายการเดิม (เดิมล้างเป็นว่าง → ต่อเน็ตแล้วหายจนรีเฟรช)
       const merged = [
         ...((r && r.downtime) || []).map((d) => ({ kind: "stop", reason: d.reason, at: d.at, open: d.open, key: "d" + d.id })),
         ...((r && r.slow) || []).map((s) => ({ kind: "slow", reason: s.reason, at: s.at, part_no: s.part_no, key: "s" + s.id })),
@@ -682,7 +692,9 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
       setRows(res.records || []);
       // ★ 2026-10-14: ออนไลน์แต่โหลดตารางจาก server ไม่สำเร็จ → โชว์ข้อมูลในเครื่อง + บอกให้รู้ (เดิมเงียบ)
       setLoadErr(res.stale
-        ? t("ตารางเป็นข้อมูลที่เก็บในเครื่อง — โหลดจากเซิร์ฟเวอร์ไม่สำเร็จ (งานที่ซิงค์แล้วอยู่ในระบบ) · ", "Showing on-device data — couldn't load from the server (synced work is safe) · ") + (res.error || "")
+        ? t("ตารางเป็นข้อมูลที่เก็บในเครื่อง — โหลดจากเซิร์ฟเวอร์ไม่สำเร็จ (งานที่ซิงค์แล้วอยู่ในระบบ) · ", "Showing on-device data — couldn't load from the server (synced work is safe) · ") + (/fetch|network|timeout|abort|failed/i.test(String(res.error || ""))   // ★ 2026-12-03 ไม่โชว์ "TypeError: Failed to fetch" ให้พนักงาน
+          ? t("ต่อเซิร์ฟเวอร์ไม่ได้ — งานใหม่เก็บในเครื่อง แล้วส่งเองเมื่อต่อได้", "can't reach the server — new work is kept on this device and sent when it reconnects")
+          : (res.error || ""))
         : "");
       // หมายเหตุ: ไม่ตั้ง op จาก machine_day ที่นี่ — เพราะ reload ทำงานหลังบันทึกทุกครั้ง
       //   ถ้าตั้งจะไปทับ "ขั้นตอนที่คนงานเลือกเอง" · การตั้ง default ทำที่ effect โหลด machineOps
@@ -1201,6 +1213,7 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
     const done = info.done, dup = info.dup || 0, lock = info.lock;
     setDupCount(dup);
     setProgress({ done, total: u.release?.qty ?? null, offline, noOp: !opId });
+    scanInfoRef.current = { done, total: u.release?.qty ?? null, offline };
     setStatusLock(lock);
     // เลือกสถานะเริ่มต้นให้เมื่อมีทางเดียว: เคย Finished → Finished · เคย In Process → In Process (Finished ปลดล็อกเมื่อครบ)
     if (lock.finishedExists) setStatus("finished");
@@ -1211,6 +1224,7 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
   }
   // ★ สแกน 2 รอบ: เพิ่ม "สแกนรอบแรก" ตอนเริ่มงานเท่านั้น — ที่เหลือเหมือนเดิมทุกอย่าง
   //   รอบ 1 = เริ่มจับเวลา · รอบ 2 = ขั้นตอนสแกนเดิม (ใส่จำนวน · สถานะ · OK) เวลาเดินจนกด OK
+  const scanInfoRef = useRef(null);   // ★ 2026-12-03 ยอดทำแล้ว / สั่ง ของสแกนล่าสุด (เตือนตั้งแต่เริ่มงานถ้าครบแล้ว)
   async function showScannedUnit(u, gen = jobGenRef.current) {
     if (gen !== jobGenRef.current) return false;   // ★ B23: สแกนนี้เริ่มก่อนกดยกเลิก → ทิ้ง
     // ★ 2026-10-10 ตรวจรอบ 2: พัก/เครื่องหยุดอยู่ แต่กล้องยังเปิดค้างใต้แผ่นบัง → ป้ายที่ผ่านหน้ากล้องเริ่มจับเวลาเอง (ช่วงพักถูกนับเป็นเวลาทำงาน)
@@ -1256,6 +1270,14 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
     startTsRef.current = t0; startTimer();   // ★ เริ่มจับเวลาตอนสแกนรอบ 1
     loadTypical(u);                          // ★ รอบ 13: เวลาปกติต่อชิ้นของเบอร์นี้ (ไว้เตือนตอนกด OK)
     setStep(STEP.REC);
+    // ★ 2026-12-03 ทดสอบหน้าเครื่อง: สแกนเบอร์ที่ทำครบแล้ว — เดิมเตือน "เกินจำนวนสั่ง" ตอนจบงาน (ทำไปแล้ว) → เตือนตั้งแต่เริ่ม
+    const si = scanInfoRef.current;
+    if (si && si.done != null && Number(si.total) > 0 && si.done >= Number(si.total)) {
+      errorBeep();
+      flash(t(`⚠ ${u.part_master?.part_no || "เบอร์นี้"} ทำครบแล้ว ${nc(si.done)} of ${nc(si.total)}${si.offline ? " (ประมาณ · ออฟไลน์)" : ""} — ถ้าทำเพิ่มจะเกินจำนวนสั่ง · สแกนผิดป้ายกด ยกเลิกงาน`,
+              `⚠ ${u.part_master?.part_no || "This part"} is already complete ${nc(si.done)} of ${nc(si.total)}${si.offline ? " (estimate · offline)" : ""} — more will exceed the order · wrong label? press CANCEL JOB`), "warn");
+      return true;
+    }
     flash(t("เริ่มจับเวลาแล้ว — ยกชิ้นงานขึ้นเครื่อง · ทำเสร็จแล้วกด SCAN สแกนอีกครั้ง",
             "Timer started — load the piece · when done press SCAN and scan again"), "ok");
     return true;
@@ -1303,8 +1325,12 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
               "This number is in several projects — type it below and pick the project"), "warn");
       return false;
     }
-    errorBeep(); flash("ไม่พบ QR/เบอร์พาร์ทนี้ในระบบ — สแกนใหม่ หรือพิมพ์ให้ถูกต้อง", "warn"); return false;
+    errorBeep(); flash(notFoundMsg("ไม่พบ QR/เบอร์พาร์ทนี้ในระบบ — สแกนใหม่ หรือพิมพ์ให้ถูกต้อง"), "warn"); return false;
   }
+  // ★ 2026-12-03 ทดสอบออฟไลน์: ค้นจากแคช (เน็ตหลุด / เซิร์ฟเวอร์ล่ม) แล้วไม่เจอ ≠ ไม่มีในระบบ → บอกให้ตรง
+  const notFoundMsg = (online) => (lastQrLookupOffline()
+    ? t("ออฟไลน์ — ยังไม่มีข้อมูลชิ้นนี้ในเครื่อง · ต่อเน็ตแล้วสแกนอีกครั้ง (ชิ้นนี้อาจมีในระบบ)", "Offline — this piece isn't stored on this device yet · reconnect and scan again (it may exist in the system)")
+    : online);
   const cancelledQrMsg = (cq) => t(
     `⛔ QR นี้ถูกยกเลิกใน ${fmtM(cq.version) || "Modify"} (${cq.why || "ยกเลิก"}${cq.part_no ? " · " + cq.part_no : ""}) — ไม่ต้องทำชิ้นนี้ · แยกออก · แจ้งออฟฟิศถ้าทำไปแล้ว`,
     `⛔ This QR was cancelled in ${fmtM(cq.version) || "Modify"} (${cq.why === "ลดจำนวน" ? "qty reduced" : "part cancelled"}${cq.part_no ? " · " + cq.part_no : ""}) — don't make it · set it aside · tell the office if already made`);
@@ -1322,7 +1348,7 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
     // 2) เป็นเบอร์พาร์ท → หาตัวเลือกระดับโปรเจค (findManualPartOptions ตัดโปรเจคปิดออกให้แล้ว)
     const opts = await findManualPartOptions(s, curOpId());
     setBusy(false);
-    if (!opts.length) { errorBeep(); flash("ไม่พบเบอร์พาร์ทนี้ในระบบ — สแกนใหม่ หรือพิมพ์ให้ถูกต้อง", "warn"); return { ok: false }; }
+    if (!opts.length) { errorBeep(); flash(notFoundMsg("ไม่พบเบอร์พาร์ทนี้ในระบบ — สแกนใหม่ หรือพิมพ์ให้ถูกต้อง"), "warn"); return { ok: false }; }
     if (opts.length === 1) { return { ok: await showScannedUnit(opts[0].unit, gen) }; }
     return { ok: false, choose: opts };   // หลายโปรเจค → ให้เลือก
   }
@@ -1484,6 +1510,10 @@ Is this a spare? If not, press "Don't save"`),
         operationId: primaryId,       // ★ ขั้นตอนหลัก — นับยอด/เวลา/น้ำหนักจริง
         clientId: clientIdMapRef.current[pk], // ★ คงเดิมตอน retry
         weight: qty * wpp,            // ★ ยอดน้ำหนักงานนี้ (ไว้บวกยอดรวมออฟไลน์)
+        // ★ 2026-12-03 แถวที่รอซิงค์ในตารางหน้าเครื่อง (เดิมขึ้น "- - - -" ไม่มีเบอร์ / Release)
+        view: { part_no: unit.part_master?.part_no || "", rel_no: unit.release?.release_order || "", mdf_no: unit.part_master?.mdf_no || "", rev: unit.part_master?.rev || "",
+          req: unit.release?.qty ?? null, length_mm: unit.release?.length_mm ?? unit.part_master?.default_length_mm ?? null, unit_weight: wpp || null,
+          inventory_code: unit.release?.material || unit.part_master?.inventory_code || unit.part_master?.material || "" },
       });
       if (!res || res.ok === false) {
         errorBeep();        // บันทึกผิดพลาด = เตือนครั้งเดียว
@@ -1812,7 +1842,9 @@ Add anyway?`),
     let u = null;
     try { u = await findUnitByQr(s); } catch { u = null; }
     setBusy(false);
-    if (!u) { errorBeep(); flash(t("ไม่พบ QR นี้ในระบบ", "QR not found"), "warn"); return false; }
+    // ★ 2026-12-03 แม่แบบของแถว Release (ออฟไลน์ ไม่มี QR นี้ในเครื่อง) ไม่มี id ของชิ้น → งานประกอบ / แพ็กต้องใช้ชิ้นจริง
+    if (u && u._fromTemplate) u = null;
+    if (!u) { errorBeep(); flash(notFoundMsg(t("ไม่พบ QR นี้ในระบบ", "QR not found")), "warn"); return false; }
 
     if (!asmParent) {
       if (u.part_master?.projects?.status === "closed") {

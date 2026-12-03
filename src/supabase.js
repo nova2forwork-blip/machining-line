@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import {
-  newClientId, cacheUnit, cacheUnitsBulk, getCachedUnit, uncacheUnit, uncacheUnitsBulk,
+  newClientId, cacheUnit, cacheUnitsBulk, getCachedUnitAny, cacheReleaseTemplates, uncacheUnit, uncacheUnitsBulk,
   setCachedProgress, getCachedProgress, setDaySnapshot, getDaySnapshot,
   setCachedAsmState, getCachedAsmState,
 } from "./offline.js";
@@ -429,17 +429,23 @@ const UNIT_SELECT = "*, part_master(*, projects(code, name, status)), release:re
 
 // หา part_unit จาก QR code ที่สแกนได้ (ใช้บ่อยในหน้าสแกน)
 // ออนไลน์ = ถามฐานข้อมูล + เก็บลงแคชไว้ใช้ออฟไลน์ · ออฟไลน์/เน็ตมีปัญหา = อ่านจากแคช
+// ★ 2026-12-03 ค้นครั้งล่าสุดใช้แคช (ออฟไลน์ / ต่อเซิร์ฟเวอร์ไม่ได้) → หน้าเครื่องบอก "ไม่มีข้อมูลในเครื่อง" แทน "ไม่พบในระบบ"
+let _lastQrFromCache = false;
+export const lastQrLookupOffline = () => _lastQrFromCache;
 export async function findUnitByQr(qrCode) {
   const qr = String(qrCode || "").trim();
+  _lastQrFromCache = false;
   if (!qr) return null;
   if (typeof navigator !== "undefined" && navigator.onLine === false) {
-    return await getCachedUnit(qr);                       // ออฟไลน์ → แคชอย่างเดียว
+    _lastQrFromCache = true;
+    return await getCachedUnitAny(qr);                    // ออฟไลน์ → แคช (QR ตรง · ไม่มี = แม่แบบของแถว Release)
   }
   const { data, error } = await supabase
     .from("part_units").select(UNIT_SELECT).eq("qr_code", qr).maybeSingle();
   if (error) {
     console.warn("findUnitByQr error", error);
-    return (await getCachedUnit(qr)) || null;             // เน็ตสะดุด → ลองแคช
+    _lastQrFromCache = true;
+    return (await getCachedUnitAny(qr)) || null;          // เน็ตสะดุด → ลองแคช
   }
   if (data) cacheUnit(data);                              // เก็บไว้ใช้ตอนเน็ตหลุด
   else uncacheUnit(qr);                                   // ★ Modify: QR ถูกยกเลิก/ลบแล้ว → เอาออกจากแคช (ออฟไลน์จะไม่สแกนผ่าน)
@@ -646,6 +652,21 @@ export async function prefetchUnitsForOffline(limit = 4000, { force = false } = 
       if (data.length < pageSize) break;
       from += pageSize;
     }
+    // ★ 2026-12-03 แม่แบบต่อแถว Release (1 ก้อน / แถว · ไม่ใช่ทุก QR) → สแกนออฟไลน์เจอทุกป้ายของงานที่ปล่อยใน 400 วัน
+    //   (เดิมเจอแค่ 4,000 QR ล่าสุด · งานที่ปล่อยนานกว่านั้นขึ้น "ไม่พบเบอร์พาร์ท") · ไม่เอาโปรเจคที่ปิดแล้ว / แถวที่ยกเลิก
+    try {
+      const since = new Date(Date.now() - 400 * 86400000).toISOString();
+      const PM = "id, project_id, part_no, part_name, material, unit_weight, routing, created_at, default_length_mm, mdf_no, rev, inventory_code, kind, projects(code, name, status)";
+      for (let f = 0; f < 30000; f += 1000) {
+        const { data, error } = await supabase.from("releases").select(`*, part_master(${PM})`)
+          .gte("release_date", since).is("mod_cancelled_at", null).order("release_date", { ascending: false }).order("id", { ascending: true }).range(f, f + 999);
+        if (error || !data || !data.length) break;
+        const tpls = data.filter((r) => r.part_master && !(r.part_master.projects && r.part_master.projects.status === "closed"))
+          .map(({ part_master, ...rel }) => ({ release_id: rel.id, part_master_id: rel.part_master_id, weight: rel.unit_weight ?? null, status: "released", part_master, release: rel }));
+        await cacheReleaseTemplates(tpls);
+        if (data.length < 1000) break;
+      }
+    } catch (e) { console.warn("prefetch release templates", e); }
     // ★ Modify: QR ที่ถูกยกเลิก (ลดจำนวน/ยกเลิก Part) → ลบออกจากแคช กันเครื่องออฟไลน์สแกนผ่าน
     try {
       const { data: gone, error: gErr } = await supabase.rpc("list_cancelled_qr", { p_limit: 5000 });
@@ -2106,7 +2127,7 @@ async function _flushScanQueue() {
         toRejected(item, data.reason);             // ลบ/แก้ฝั่งออฟฟิศ → rejected (ทั้ง machine/office)
       } else {
         // ★ 2026-10-14: ใส่แถวที่ซิงค์แล้วเข้า snapshot ตารางก่อน แล้วค่อยเอาออกจากคิว → ตารางหน้าเครื่องไม่หายระหว่างรอ machine_day
-        if (item.machineWork) { await mergeSyncedIntoSnapshot([syncedRowFor(item, data)]); syncedMw++; }
+        if (item.machineWork) { await mergeSyncedIntoSnapshot([syncedRowFor(item, data)]); syncedMw++; bumpCachedProgress(item.release_id, item.machineWork.p_operation_id, item.machineWork.p_quantity); }
         done.add(item.qid); _syncedQids.add(item.qid);   // ok / deduped = สำเร็จ
       }
       if (done.size >= 10) { try { commit(); } catch (e) { console.warn("flush commit failed", e); } }
@@ -2782,6 +2803,9 @@ async function offlineMachineDay() {
       process_seconds: Number(mw.p_process_seconds) || 0,
       weight: Number(it.weight) || 0,
       materials_length: mw.p_material_length, pending: true,   // ธง = ยังไม่ซิงค์
+      // ★ 2026-12-03 เบอร์ / Release / INV ของงานที่รอซิงค์ (เก็บมากับคิว) · ยอดสะสม = ไม่รู้ตอนออฟไลน์ (ว่าง)
+      ...(it.view ? { part_no: it.view.part_no, rel_no: it.view.rel_no, mdf_no: it.view.mdf_no, rev: it.view.rev, req: it.view.req,
+        length_mm: it.view.length_mm, weight: it.view.unit_weight ?? (Number(it.weight) || 0), inventory_code: it.view.inventory_code } : {}),
     });
   }
   return { ok: true, daily, records, offline: true };
@@ -2853,7 +2877,7 @@ export async function sessionHeartbeat() {
 // • p_recorded_at = เวลาจริงบนเครื่องตอนกดบันทึก → ซิงค์ทีหลัง 5 วันก็ยังได้วัน/เวลาที่ทำจริง
 // คืน { ok, reason?, message?, row?, daily? } หรือ { ok:true, queued:true }
 export async function recordMachineWork(
-  { qr, quantity, materialLengthMm, processSeconds, status, releaseId, clientId, recordedAt, operationId, weight },
+  { qr, quantity, materialLengthMm, processSeconds, status, releaseId, clientId, recordedAt, operationId, weight, view = null },
   { allowQueue = true } = {}
 ) {
   const payload = {
@@ -2877,7 +2901,7 @@ export async function recordMachineWork(
       //   (น้ำหนักคิดฝั่งเซิร์ฟเวอร์ = จำนวน × น้ำหนักต่อชิ้น · ออฟไลน์เก็บค่าที่คำนวณไว้ล่วงหน้ามาโชว์)
       const a = qRead();
       const { p_token: _omitToken, ...mwNoToken } = payload;   // ★ ไม่เก็บ token ลงคิว (ตอนซิงค์ใช้ token ของคนที่ล็อกอิน)
-      a.push({ machineWork: mwNoToken, release_id: releaseId || null, weight: Number(weight) || 0, qid: payload.p_client_id, ts: Date.now(), owner: owner || queueOwner() });
+      a.push({ machineWork: mwNoToken, release_id: releaseId || null, weight: Number(weight) || 0, qid: payload.p_client_id, ts: Date.now(), owner: owner || queueOwner(), ...(view ? { view } : {}) });
       // ★ ถ้าเขียนคิวไม่ได้ (ที่เก็บเต็ม/โหมดส่วนตัว) อย่าบอกว่าสำเร็จ — งานจะหายเงียบ
       if (!qWrite(a)) return { ok: false, reason: "storage_full", message: "ที่เก็บข้อมูลเต็ม — บันทึกไม่สำเร็จ" };
       return { ok: true, queued: true };
@@ -2891,11 +2915,18 @@ export async function recordMachineWork(
   if (allowQueue && data && data.ok === false && data.reason === "unauthorized") {
     const a = qRead();
     const { p_token: _omitToken, ...mwNoToken } = payload;
-    a.push({ machineWork: mwNoToken, release_id: releaseId || null, weight: Number(weight) || 0, qid: payload.p_client_id, ts: Date.now(), owner: owner || queueOwner() });
+    a.push({ machineWork: mwNoToken, release_id: releaseId || null, weight: Number(weight) || 0, qid: payload.p_client_id, ts: Date.now(), owner: owner || queueOwner(), ...(view ? { view } : {}) });
     if (qWrite(a)) {
       try { window.dispatchEvent(new Event("mls-session-expired")); } catch (_) { /* ignore */ }
       return { ok: true, queued: true, authExpired: true };
     }
   }
+  if (data && data.ok !== false) bumpCachedProgress(releaseId, payload.p_operation_id, payload.p_quantity);
   return data || { ok: false, reason: "error" };
+}
+// ★ 2026-12-03 ทดสอบหน้าเครื่อง: ยอด "ทำแล้ว" ที่เก็บในเครื่องอัปเดตตอนสแกนเท่านั้น (ก่อนบันทึก)
+//   → เซิร์ฟเวอร์ล่มหลังบันทึก ยอดในเครื่องยังเป็นค่าเก่า (ขึ้น 0 ทั้งที่ทำไป 1) · บันทึก / ซิงค์สำเร็จ = บวกเพิ่มในเครื่อง
+async function bumpCachedProgress(releaseId, operationId, qty) {
+  const n = Number(qty) || 0; if (!releaseId || !operationId || !(n > 0)) return;
+  try { const k = releaseId + "|" + operationId; await setCachedProgress(k, (await getCachedProgress(k)) + n); } catch { /* ไม่สำคัญพอจะทำให้บันทึกพัง */ }
 }

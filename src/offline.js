@@ -119,6 +119,37 @@ export function getCachedUnit(qr) {
   return tx(ST_UNITS, "readonly", (s) => s.get(String(qr).trim()));
 }
 
+// ── แม่แบบต่อแถว Release (2026-12-03 ทดสอบหน้าเครื่องออฟไลน์) ─────────────────────
+//   เดิมแคชแค่ 4,000 QR ล่าสุด → ชิ้นที่ปล่อยนานกว่านั้น สแกนออฟไลน์ขึ้น "ไม่พบเบอร์พาร์ทนี้ในระบบ" ทั้งที่มีจริง
+//   QR = "<เบอร์พาร์ท>-<6 ตัวแรกของ release id>-<ลำดับ>" → เก็บแม่แบบ 1 ก้อนต่อแถว Release (เบา) แล้วประกอบ unit จาก QR ได้ทุกลำดับ
+//   ซิงค์แล้วเซิร์ฟเวอร์หา QR จริงเอง (record_machine_work รับ p_qr) · QR ที่ถูกยกเลิก = เซิร์ฟเวอร์ปฏิเสธตอนซิงค์ (ไปคิวที่ถูกปฏิเสธ)
+const QR_RE = /^(.*\S)-([0-9A-F]{6})-(\d{1,6})$/i;
+const tplKey = (hex, partNo) => "tpl:" + String(hex).toUpperCase() + "|" + String(partNo || "").replace(/\s+/g, " ").trim().toUpperCase();
+export function parseUnitQr(qr) {
+  const m = QR_RE.exec(String(qr || "").trim()); if (!m) return null;
+  return { partNo: m[1], hex: m[2].toUpperCase(), seq: Number(m[3]) };
+}
+export function releaseTemplateKey(releaseId, partNo) { return tplKey(String(releaseId || "").replace(/-/g, "").slice(0, 6), partNo); }
+export function cacheReleaseTemplates(list) {
+  if (!Array.isArray(list) || !list.length) return Promise.resolve();
+  return openTx(ST_KV, "readwrite").then((t) => new Promise((resolve) => {
+    if (!t) return resolve();
+    try {
+      const s = t.objectStore(ST_KV);
+      for (const x of list) { const pn = x && x.part_master && x.part_master.part_no; if (x && x.release_id && pn) s.put(x, releaseTemplateKey(x.release_id, pn)); }
+      t.oncomplete = () => resolve(); t.onerror = () => resolve(); t.onabort = () => resolve();
+    } catch { resolve(); }
+  }));
+}
+// unit จากแคช: ตรง QR ก่อน · ไม่มี = ประกอบจากแม่แบบของแถว Release (ป้ายไหนก็ได้ของเบอร์นั้น)
+export async function getCachedUnitAny(qr) {
+  const hit = await getCachedUnit(qr); if (hit) return hit;
+  const p = parseUnitQr(qr); if (!p) return null;
+  const tpl = await tx(ST_KV, "readonly", (s) => s.get(tplKey(p.hex, p.partNo)));
+  if (!tpl) return null;
+  return { ...tpl, id: null, qr_code: String(qr).trim(), unit_no: p.seq, status: tpl.status || "released", _fromTemplate: true };
+}
+
 // ── Release progress snapshot (สำหรับ running number ออฟไลน์) ──────────────
 export function setCachedProgress(releaseId, done) {
   if (!releaseId) return Promise.resolve();

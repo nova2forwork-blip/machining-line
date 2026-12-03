@@ -586,6 +586,15 @@ function todayStr() { return localYmd(); }
 function daysAgoStr(n) { const d = new Date(); d.setDate(d.getDate() - n); return localYmd(d); }
 // ★ รอบ 11 (B3): แถบสถานะโหลดรายงาน — กำลังโหลด / โหลดไม่สำเร็จ (ไม่โชว์ "0" หลอกว่าไม่มีงาน)
 function LoadStateBanner({ state, onRetry }) {
+  // ★ 2026-12-03 ทดสอบเน็ตหลุด: ต่อเน็ตกลับแล้วรายงานยังค้าง "โหลดไม่สำเร็จ" จนกด ลองใหม่ → ลองใหม่ให้เองเมื่อเน็ตกลับมา
+  const hasErr = !!(state && state.error);
+  const retryRef = useRef(onRetry); retryRef.current = onRetry;
+  useEffect(() => {
+    if (!hasErr) return undefined;
+    const again = () => setTimeout(() => { if (retryRef.current) retryRef.current(); }, 1500);
+    window.addEventListener("online", again);
+    return () => window.removeEventListener("online", again);
+  }, [hasErr]);
   if (!state) return null;
   if (state.error) {
     return (
@@ -15520,7 +15529,7 @@ function ClearScansCard() {
         setPreview(await clearScansRelease(relId, { preview: true }));
       } else {
         if (!qr.trim()) { mlsToast("พิมพ์/สแกน QR ก่อน", "warn"); return; }
-        const u = await findUnitByQr(qr.trim());
+        const u0 = await findUnitByQr(qr.trim()); const u = u0 && !u0._fromTemplate ? u0 : null;   // ★ 2026-12-03 แม่แบบ (ออฟไลน์) ไม่มี id ของชิ้น
         if (!u) { setMsg({ ok: false, text: "ไม่พบ QR นี้ในระบบ" }); return; }
         setPreview({ ...(await clearScansUnit(u.id, { preview: true })), unit: u });
       }
