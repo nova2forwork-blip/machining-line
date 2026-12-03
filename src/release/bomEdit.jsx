@@ -11,7 +11,7 @@
 //     ua / uu = ที่อยู่ / แบบแผง ของแผงที่ยังไม่ปล่อย · mml = ความยาวเส้นของวัตถุดิบ (ทุกพาร์ทที่ใช้ INV นั้น)
 // ══════════════════════════════════════════════════════════════════════════
 import { useEffect, useMemo, useState } from "react";
-import { NC, nf, nlen, findKey, addrKey, needOf, nextModNo, modVer, explodeLines } from "./releaseCore.js";
+import { NC, nf, nlen, findKey, addrKey, needOf, nextModNo, modVer, explodeLines, fullRenSet, applyFullRen } from "./releaseCore.js";
 import { askConfirm } from "../confirm.jsx";
 import { useUndoState } from "../undo.js";
 
@@ -161,7 +161,8 @@ export function useBomEdit({ plan, rel = null, onSaveDirect = null, onModify = n
       const pk = owner + "|" + idx; if (promoted.has(pk)) return promoted.get(pk);
       const src = fxLine(owner, idx); if (!src) return null; const it = [src[0], src[1], src[2]]; o.items.push(it); promoted.set(pk, it); return it; };
     const setCode = (scope, owner, idx, from, to) => { const o = own(scope, owner); const it = itemAt(scope, owner, idx); if (!it) return;
-      if (isFx(scope, owner, idx)) o.full = (o.full || []).map((f) => (NC(f[1]) === NC(from) ? [f[0], to, ...f.slice(2)] : f));   // เบอร์เดิมใน full ไม่โผล่กลับมาเป็นบรรทัดแยก
+      // ซับ: เปลี่ยนเบอร์ในบรรทัดจากแบบ (full) ด้วย — เบอร์เดิมไม่โผล่กลับมาเป็นบรรทัดแยก (BOM / ใบเบิก) · จดไว้ใน fullRen → "อัปเดต BOM จากคลัง" ทีหลังยังเป็นเบอร์ใหม่
+      if (scope === "sub") { o.fullRen = fullRenSet(o.fullRen, from, to); if (!Object.keys(o.fullRen).length) delete o.fullRen; if ((o.full || []).some((f) => NC(f[1]) === NC(from))) o.full = applyFullRen(o.full, { [NC(from)]: to }); }
       if (it[0] === "sub") { if (!findKey(bom.subs, to)) { errs.push(`${to}: ยังไม่มี BOM ของซับนี้ในใบ — เปลี่ยนเป็นซับใหม่ทำผ่าน ✎ Modify (เพิ่มเบอร์ / วางแบบ)`); return; } }
       else if (!findKey(bom.parts, to)) { const src = bom.parts[findKey(bom.parts, from)] || {}; bom.parts[to] = { ...src }; }
       it[1] = to; };

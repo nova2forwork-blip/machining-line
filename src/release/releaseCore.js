@@ -2002,6 +2002,19 @@ export function lineUom(t, d, q) {
 //   • ซับ: ตั้ง full (ทุกบรรทัดจาก PDF) ตามคลัง · ซับที่ยังไม่มีลูก (items ว่าง) → ใช้ลูกจากคลัง · ซับลูกที่ยังไม่มีในแผน → เพิ่มจากคลัง
 //   • พาร์ท: เบอร์ที่ถูกอ้างแต่ยังไม่มี record → เพิ่มจากคลัง · record ที่ไม่มีรายละเอียด/หน่วย → เติม
 //   คืน { plan, changes:{ full:[ซับ], filled:[ซับ], addedSubs:[ซับ], parts:[พาร์ท] }, n }
+// ★ 2026-12-03 ผู้ใช้: "อัปเดต BOM จากคลัง แล้วเบอร์ที่เปลี่ยน (บันทึกตรง) ควรเป็นแบบที่แก้แล้ว"
+//   sub.fullRen = { [เบอร์เดิมตามแบบ (NC)]: เบอร์ใหม่ } — จดตอนเปลี่ยนเบอร์ในตาราง BOM · ใช้กับ full ที่มาจากคลังทุกครั้ง
+export function fullRenSet(ren, from, to) {
+  const out = {}; const f = NC(from);
+  for (const [k, v] of Object.entries(ren || {})) out[k] = NC(v) === f ? to : v;   // ต่อทอด: A→B แล้ว B→C = A→C
+  if (!Object.values(ren || {}).some((v) => NC(v) === f)) out[f] = to;
+  for (const [k, v] of Object.entries(out)) if (NC(v) === k) delete out[k];          // เปลี่ยนกลับเป็นเบอร์เดิม = ไม่ต้องจด
+  return out;
+}
+export function applyFullRen(full, ren) {
+  if (!Array.isArray(full) || !ren || !Object.keys(ren).length) return full;
+  return full.map((f) => { const to = ren[NC(f[1])]; return to ? [f[0], to, ...f.slice(2)] : f; });
+}
 export function refreshBomFromLib(plan, lib) {
   const bom = plan.bom || { panels: {}, subs: {}, parts: {} };
   const L = lib || { subs: {}, parts: {} };
@@ -2017,7 +2030,8 @@ export function refreshBomFromLib(plan, lib) {
     if (!sk) { if (!ls) continue; subs[lk] = { ...ls, items: (ls.items || []).map((i) => [...i]), full: ls.full ? ls.full.map((i) => [...i]) : undefined }; sk = lk; ch.addedSubs.push(lk); }
     else if (ls) {
       const cur = subs[sk]; let nx = cur;
-      if (ls.full && ls.full.length && !same(cur.full, ls.full)) { nx = { ...nx, full: ls.full.map((i) => [...i]) }; ch.full.push(sk); }
+      const lf = ls.full && ls.full.length ? applyFullRen(ls.full, cur.fullRen) : null;   // เบอร์ที่เปลี่ยนในใบนี้แล้ว คงเป็นเบอร์ใหม่
+      if (lf && !same(cur.full, lf)) { nx = { ...nx, full: lf.map((i) => [...i]) }; ch.full.push(sk); }
       if (!(cur.items || []).length && (ls.items || []).length) { nx = { ...nx, items: ls.items.map((i) => [...i]) }; ch.filled.push(sk); }
       if (!nx.d && ls.d) nx = { ...nx, d: ls.d };
       if (nx !== cur) subs[sk] = nx;
