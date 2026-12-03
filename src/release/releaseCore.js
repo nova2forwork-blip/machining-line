@@ -1750,8 +1750,39 @@ export function needOf(plan) {
 // ★ 2026-11-04 เปลี่ยนวัสดุ (วัสดุตามแบบไม่มี / หมด → ใช้ตัวอื่น) — เก็บกับแผน · ใบปล่อย / Total / วัสดุของล็อต ใช้ค่าใหม่
 //   plan.matOv[เบอร์พาร์ท]   = { to: INV ใหม่, ml?: ความยาวเส้น, r?: เหตุผล, at, by }   (พาร์ทงานตัด → วัตถุดิบ INV)
 //   plan.matSwap[เบอร์วัสดุ] = { to: เบอร์ใหม่, d?: รายละเอียดใหม่, r?, at, by }        (GLASS / ACCESSORIES / อื่นๆ → ใช้เบอร์อื่นแทน)
+// ★ 2026-12-03 ผู้ใช้: "material ให้เอาตัวล่าสุด … ทำไมขึ้นของเก่า ทั้งที่แบบเป็น rev A" — Modify ของใบอื่นในโปรเจคเดียวกัน
+//   (เช่น M-001 ของ P-002 เปลี่ยน MAL132-5001 A → A10031-AL39700D) = แบบเปลี่ยน → ใบอื่นที่ใช้เบอร์นั้น (P-005) ใช้วัสดุใหม่ด้วย
+//   plan._projMat[เบอร์] = matOv ล่าสุดจาก Modify ของใบอื่น (ไม่บันทึกลงใบ — planRpc ตัดออก) · ของใบนี้เองใหม่กว่า = ใช้ของใบนี้
+export function attachProjMat(plans) {
+  const byProj = new Map();
+  for (const p of plans || []) if (p && p.projectId) (byProj.get(p.projectId) || byProj.set(p.projectId, []).get(p.projectId)).push(p);
+  for (const list of byProj.values()) {
+    for (const plan of list) {
+      const parts = (plan.bom && plan.bom.parts) || {}; let out = null;
+      for (const o of list) {
+        if (o === plan || o.status === "cancelled" || !o.matOv) continue;
+        for (const [code, e] of Object.entries(o.matOv)) {
+          if (!e || !String(e.to || "").trim() || !/^Modify /.test(String(e.r || ""))) continue;
+          const k = findKey(parts, code); if (!k) continue;
+          const cur = out && out[k];
+          if (!cur || String(cur.at || "") < String(e.at || "")) (out = out || {})[k] = { to: e.to, ...(e.ml ? { ml: e.ml } : {}), r: `${e.r} · จากใบ ${o.ro}`, at: e.at || "", ...(e.by ? { by: e.by } : {}), from: o.ro };
+        }
+      }
+      if (out) plan._projMat = out; else if (plan._projMat) delete plan._projMat;
+    }
+  }
+  return plans;
+}
+// วัสดุที่เปลี่ยนของใบ (matOv ของใบนี้ + Modify ใบอื่นที่ใหม่กว่า) — ใช้แสดง / คิดยอด ไม่ใช้บันทึก
+export function effMatOv(plan) {
+  const own = (plan && plan.matOv) || {}, pm = plan && plan._projMat;
+  if (!pm) return own;
+  const out = { ...own };
+  for (const [k, o] of Object.entries(pm)) { const ok = findKey(out, k); const cur = ok ? out[ok] : null; if (!cur || !String(cur.to || "").trim() || String(cur.at || "") < String(o.at || "")) { if (ok) delete out[ok]; out[k] = o; } }
+  return out;
+}
 export function applyMatOv(p, plan) {
-  const ov = plan.matOv || {}, sw = plan.matSwap || {};
+  const ov = effMatOv(plan), sw = plan.matSwap || {};
   for (const r of p.parts) {
     const o = ov[r.code]; if (!o || !String(o.to || "").trim()) continue;
     r.invOrig = r.inv; r.inv = String(o.to).trim().toUpperCase(); r.matNote = o.r || "";

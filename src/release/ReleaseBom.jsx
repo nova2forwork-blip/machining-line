@@ -6,7 +6,7 @@
 //   เศษ: ไล่ตัดตามลำดับแผงในใบนี้ — เบอร์ MATERIAL (INV) ตรงกัน ใช้เศษที่เหลือ ≥ ความยาวที่ต้องตัด (+รอยตัด) ก่อนเปิดเส้นใหม่ · เศษ ≥ 500 มม. เก็บไว้ใช้ต่อ
 // ══════════════════════════════════════════════════════════════════════════
 import { Fragment, useMemo, useState } from "react";
-import { NC, ncmp, nf, nlen, findKey, stockLen, sheetStockOf, KERF, addrKey, destLabel, explodeLines, floorsOf, floorKey } from "./releaseCore.js";
+import { effMatOv, NC, ncmp, nf, nlen, findKey, stockLen, sheetStockOf, KERF, addrKey, destLabel, explodeLines, floorsOf, floorKey } from "./releaseCore.js";
 import { Pill, ModQty, SUB_SHORT, ModTag } from "./releaseUi.jsx";
 import { XTable } from "./xtable.jsx";
 
@@ -20,7 +20,7 @@ export function rowsOfType(plan, unit, root = null) {
   const pk = root ? unit : findKey(plan.bom.panels, unit); if (!pk) return [];
   const out = [];
   // ★ 2026-11-12 ผู้ใช้: "ให้ข้อมูลลิงก์กันถูกต้อง" → BOM ใช้ค่าที่มีผลจริงเหมือน Total Part / Total Mat.: วัสดุที่เปลี่ยน (matOv) · ความยาวที่ Modify เปลี่ยน (lenOv)
-  const mOv = (c) => { const k = findKey(plan.matOv || {}, c); const o = k ? plan.matOv[k] : null; return o && String(o.to || "").trim() ? o : null; };
+  const mOv = (c) => { const mo = effMatOv(plan); const k = findKey(mo, c); const o = k ? mo[k] : null; return o && String(o.to || "").trim() ? o : null; };
   const lOv = (c) => { const k = findKey(plan.lenOv || {}, c); const o = k ? plan.lenOv[k] : null; return o && Number(o.to) > 0 ? Number(o.to) : null; };
   // ★ 2026-11-12 แต่ละแถวรู้ว่าอยู่ในรายการของใคร (own = แผง/ซับเจ้าของ · oi = ลำดับในรายการ) — ใช้แก้จำนวนต่อชุดในตาราง BOM
   // ★ 2026-11-12 S3: ซับแตกบรรทัดแบบเดียวกับ Total Part / Total Mat (explodeLines = BOM ระบบ + สกรู/ยาง/กระจกที่มีแต่ใน PDF ซับ)

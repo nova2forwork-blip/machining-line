@@ -8187,7 +8187,7 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
         const byUnit = new Map(); for (const u of plan.units || []) { const k = core.NC(u.unit); if (!byUnit.has(k)) byUnit.set(k, []); byUnit.get(k).push(u.addr); }
         // matOv / lenOv = วัสดุ / ความยาวที่ใบหลักเปลี่ยน (Modify หรือ ✎ เปลี่ยนวัสดุ) — แถวที่ปล่อยไปก่อนหน้ายังเก็บค่าเดิม → หน้าล็อตโชว์ค่าเดิมขีดฆ่า → ค่าใหม่
         const ovMap = (o) => new Map(Object.entries(o || {}).map(([k, v]) => [core.NC(k), v]));
-        setPlanMods({ ro: plan.ro, mods: plan.mods || [], NC: core.NC, matOv: ovMap(plan.matOv), lenOv: ovMap(plan.lenOv) });   // ★ 2026-11-11 Modify ของใบหลัก → โชว์ในหน้าล็อตด้วย
+        setPlanMods({ ro: plan.ro, mods: plan.mods || [], NC: core.NC, matOv: ovMap(core.effMatOv(plan)), lenOv: ovMap(plan.lenOv) });   // ★ 2026-11-11 Modify ของใบหลัก → โชว์ในหน้าล็อตด้วย
         setOrigin({ of, addrsOf: (unit) => byUnit.get(core.NC(unit)) || [], ro: plan.ro });
       } catch { /* ไม่มีแผนแบบใหม่ / ยังไม่รัน SQL — ไม่แสดงคอลัมน์ */ }
     })();

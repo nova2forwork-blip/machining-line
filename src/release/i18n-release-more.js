@@ -4,6 +4,8 @@ import { registerI18n } from "../i18n-dom.js";
 
 const DICT = {
   // ── ข้อความบนจอ ──
+  "ไม่เก็บ": "Don't keep",
+  "แทนที่แบบ": "Replace drawing",
   "เหลือปล่อย": "Left to release",
   "(ปล่อยตรง)": "(released directly)",
   "ปล่อยไว้ที่": "Released in",
@@ -275,6 +277,21 @@ TPLS.push(
   ["ทั้งหมด {1} แผง · ปล่อยแล้ว {2}", "{1} panels in total · released {2}"],
   ["ตัดจากเศษ {1} ชิ้น · {2}", "Cut from offcuts: {1} pcs · {2}"],
   ["ตัดจากเศษ {1} ชิ้น — ตัวอย่างต้นทาง: {2}", "Cut from offcuts: {1} pcs — example source: {2}"],
+  ["แทนที่แบบ {1} — เลือกไฟล์ PDF ใหม่", "Replace drawing {1} — choose a new PDF file"],
+  ["เพิ่มแบบ {1} — ยังไม่มีแบบ PDF ในคลัง", "Add drawing {1} — no PDF drawing in the library yet"],
+  ["แทนที่แบบ {1}", "Replace drawing {1}"],
+  ["เพิ่มแบบ {1}", "Add drawing {1}"],
+  ["กำลังอ่านแบบ {1} …", "Reading drawing {1} …"],
+  ["แบบนี้ไม่ใช่ {1}?", "This drawing is not {1}?"],
+  ["เก็บเป็นแบบ {1}", "Keep as drawing {1}"],
+  ["แทนที่แบบ {1} Rev {2} เดิม?", "Replace drawing {1}, same Rev {2}?"],
+  ["แบบนี้ Rev {1} เก่ากว่าที่เก็บไว้ (Rev {2})", "This drawing Rev {1} is older than the stored one (Rev {2})"],
+  ["เพิ่มแบบ {1} Rev {2} ลงคลังแล้ว", "Drawing {1} Rev {2} added to the library"],
+  ["แทนที่แบบ {1} Rev {2} ลงคลังแล้ว", "Drawing {1} Rev {2} replaced in the library"],
+  ["ใช้วัสดุตามแบบ {1}?", "Use the drawing's material {1}?"],
+  ["คง {1}", "Keep {1}"],
+  ["เก็บแบบไม่ได้: {1}", "Could not store the drawing: {1}"],
+  ["{1} · จากใบ {2}", "{1} · from release {2}"],
   ["เบอร์นี้ถูกใช้ที่ไหน กี่ชิ้น — \"(ติดแผงตรง) × 4\" = ติดกับแผงโดยตรง ไม่ผ่านซับ รวม 4 ชิ้น", "Where this code is used and how many — \"(direct on panel) × 4\" = fixed directly to the panel, not through a sub, 4 pcs in total"],
 );
 

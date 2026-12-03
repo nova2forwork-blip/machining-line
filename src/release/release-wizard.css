@@ -1434,6 +1434,10 @@ tr.rl-flash > td { animation: rl-flash 1.5s ease-out; }
 .rt-rev { font-weight: 700; color: #c00000; text-align: center; }
 .rt-revbtn { border: 0; background: none; font: inherit; font-weight: 700; color: #c00000; cursor: pointer; padding: 2px 10px; border-radius: 6px; text-decoration: underline dotted; text-underline-offset: 3px; }
 .rt-revbtn:hover, .rt-revbtn:focus-visible { background: #fdecea; text-decoration: underline; }
+.rt-dwgput { border: 1px solid var(--line, #d0d5dd); background: var(--surface, #fff); color: var(--muted, #667085); font: inherit; font-size: 12px; line-height: 1; padding: 2px 5px; border-radius: 5px; cursor: pointer; margin-left: 2px; opacity: .55; }
+.rt-dwgput-new { color: #b54708; border-color: #f5b041; opacity: 1; }
+tr:hover .rt-dwgput, .rt-dwgput:focus-visible { opacity: 1; }
+.rt-dwgput:hover { background: #fff4e5; color: #b54708; }
 .rl-pp-flt { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0 0 8px; }
 .rl-pp-flt .btn { margin-left: auto; }
 .rl-pp-lotcell { white-space: nowrap; }

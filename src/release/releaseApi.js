@@ -14,7 +14,7 @@ import {
   deleteReleaseCascade, countReleaseStationRecords, applyMaterialWeights,
 } from "../supabase.js";
 import { getSession } from "../auth.js";
-import { dwgRev, libPdfName, mergeLibPdfs, NC, findKey, mergeGluedTwins, QR_CATS, ruleCat, addrNote, projectContext, applyModToPlan, baseOf, findLatest, needOf, roKey, glassQrRows, readPdfFiles, buildBom, healDimB, fillStarFromBase, learnCatPatch } from "./releaseCore.js";
+import { dwgRev, libPdfName, mergeLibPdfs, NC, findKey, mergeGluedTwins, QR_CATS, ruleCat, addrNote, projectContext, applyModToPlan, baseOf, findLatest, needOf, roKey, glassQrRows, readPdfFiles, buildBom, healDimB, fillStarFromBase, learnCatPatch, attachProjMat } from "./releaseCore.js";
 
 // ทำทีละ n งานพร้อมกัน (กันยิง RPC ถล่มทีเดียวหลายร้อยตัว)
 async function pool(items, n, fn, onTick) {
@@ -376,7 +376,8 @@ export async function listPlans(projectId = null) {
   for (const p of all) if (p.id && p.kind !== "lib" && p.kind !== "draft") _catSeen.set(p.id, { ...(p.catOv || {}) });   // ★ 2026-12-02 หมวดของใบตอนโหลด → updatePlan เทียบว่าย้ายเบอร์ไหน   // ★ 2026-12-02 ใบก่อนแก้บั๊ก DIM.B: ค่าสูงปนในช่อง Finish → แยกกลับ
   // แถว LIB = คลังซับ/พาร์ทของโปรเจค (ไม่ใช่ Release) → แยกออก · แถว DRAFT = ร่าง "ปล่อยงานใหม่" ของผู้ใช้ (★ 2026-11-10) → แยกออก
   const isDraft = (p) => p.kind === "draft" || /^DRAFT:/i.test(String(p.ro));
-  return { ok: true, plans: all.filter((p) => p.kind !== "lib" && String(p.ro).toUpperCase() !== "LIB" && !isDraft(p)), lib: all.find((p) => p.kind === "lib" || String(p.ro).toUpperCase() === "LIB") || null, drafts: all.filter(isDraft) };
+  const plans = attachProjMat(all.filter((p) => p.kind !== "lib" && String(p.ro).toUpperCase() !== "LIB" && !isDraft(p)));
+  return { ok: true, plans, lib: all.find((p) => p.kind === "lib" || String(p.ro).toUpperCase() === "LIB") || null, drafts: all.filter(isDraft) };
 }
 // ★ 2026-11-10 ร่าง "ปล่อยงานใหม่" เก็บบนเซิร์ฟเวอร์ด้วย (แถว release_plans · ro = "DRAFT:<employee id>" ต่อโปรเจค · plan.kind = "draft")
 //   → เปิดจากเครื่องอื่นแล้วกด "ทำต่อ" ได้ (เดิมอยู่แค่ localStorage ของเครื่องที่พิมพ์) · เก็บได้เมื่อเลือกโปรเจคแล้ว (แถวต้องมี project_id)
@@ -402,7 +403,8 @@ export async function dropDraft(id) {
   if (error) { if (missingFn(error)) return; throw error; }
   return data;
 }
-async function planRpc(projectId, ro, plan, id = null, baseAt = null) {
+async function planRpc(projectId, ro, plan0, id = null, baseAt = null) {
+  const { _projMat: _pm, ...plan } = plan0 || {};   // ★ 2026-12-03 วัสดุจาก Modify ใบอื่น (คิดตอนโหลด) — ไม่บันทึกลงใบ
   const args = { p_token: tok(), p_project_id: projectId, p_release_order: ro, p_plan: plan, p_id: id };
   let { data, error } = await supabase.rpc("release_plan_save", baseAt ? { ...args, p_base_at: baseAt } : args);
   // ฐานข้อมูลยังไม่ได้รัน migration-critical-fixes-2026-11-12.sql (ไม่มี p_base_at) → บันทึกแบบเดิม
