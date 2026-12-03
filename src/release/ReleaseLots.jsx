@@ -760,8 +760,8 @@ function LotBuilder({ plan, need, rel, doneOf, leftOf, api, user, onPlanChange, 
         <div className="rl-tools">
           <input className="input rw-search" style={{ marginTop: 0 }} placeholder={sheet.kind === "panel" ? "ค้นหาที่อยู่ / Unit" : "ค้นหาเบอร์ / description"} value={q} onChange={(e) => setQ(e.target.value)} />
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => selectAllVisible(true)} title="เลือกทุกรายการที่ยังไม่ปล่อยในหน้านี้">☑ เลือกหน้านี้</button>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => selectAllVisible(false)} title="เอาที่เลือกไว้ในหน้านี้ออก">☐ ล้างหน้านี้</button>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={selectEverything} title="เลือกทุกรายการที่ยังไม่ปล่อย ทุกใบงาน (ยังไม่ปล่อยจนกว่าจะกดปุ่มปล่อย)">☑ เลือกทุกใบ</button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => selectAllVisible(false)} title="เอาที่เลือกไว้ในหน้านี้ออก">☐ ยกเลิก</button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={selectEverything} title="เลือกทุกรายการที่ยังไม่ปล่อย ทุกใบงาน (ยังไม่ปล่อยจนกว่าจะกดปุ่มปล่อย)">☑ เลือกทั้งหมด</button>
           <label className="rw-check" title="ติ๊กแผง/ซับแล้วเลือกซับ/พาร์ทที่อยู่ข้างในให้ด้วย (เท่าที่ยังเหลือ)"><input type="checkbox" checked={pull} onChange={(e) => setPull(e.target.checked)} /> เลือกแผง/ซับแล้วดึงลูกมาด้วย</label>
         </div>
         <div className="rl-sheetnote"><b>{tab === "__none" ? "ซับยังไม่เลือกงาน" : tab === "__hw" ? "ACCESSORIES (อุปกรณ์ · ไม่มี QR)" : sheet.label}</b> <span className="rw-muted">— {tab === "__none" ? "ติ๊กงานอย่างน้อย 1 อย่าง ซับถึงจะอยู่ในใบงาน" : tab === "__hw" ? "สกรู / ยาง / ซิลิโคน เบิกเป็นล็อต (ไม่สร้าง QR) · ที่ติดแผง/ซับที่ปล่อยไปแล้วหักให้แล้ว · ออกในใบเบิก ACCESSORIES ของล็อตนี้" : sheet.th}</span></div>
