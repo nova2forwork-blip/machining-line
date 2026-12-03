@@ -5,6 +5,8 @@ import { registerI18n } from "../i18n-dom.js";
 const DICT = {
   // ── ข้อความบนจอ ──
   "📄 เพิ่ม / แทนที่แบบ (PDF)": "📄 Add / replace drawings (PDF)",
+  "✓ ดูแบบ": "✓ View",
+  "✓ = แบบแผงนี้มี BOM ในใบแล้ว (กดเพื่อดูแบบแผง) · \"ไม่มี BOM\" = ยังไม่ได้อัพแบบแผง": "✓ = this panel drawing has a BOM in the release (click to view the drawing) · \"No BOM\" = panel drawing not uploaded yet",
   "ไม่มีแบบที่ต้องเพิ่ม / แทนที่": "No drawing to add or replace",
   "กำลังอ่านแบบ …": "Reading drawings …",
   "เลือกไฟล์แบบ PDF ของพาร์ท / ซับ / แผง (หลายไฟล์ได้) — เบอร์ที่ยังไม่มีแบบ = เพิ่ม · Rev ใหม่กว่า = แทนที่ · วัสดุในแบบต่างจากใบ = เปลี่ยนตามแบบ": "Choose PDF drawings of parts / subs / panels (several allowed) — code with no drawing = added · newer Rev = replaced · drawing material differs = material changed to match",
@@ -289,6 +291,8 @@ TPLS.push(
   ["เก็บแบบ {1} ไฟล์ลงคลังแล้ว", "{1} drawing files stored in the library"],
   ["ตามแบบ {1} Rev {2}", "As per drawing {1} Rev {2}"],
   ["เก็บแบบไม่ได้: {1}", "Could not store the drawing: {1}"],
+  ["ดูแบบแผง {1} — กดเพื่อเปิด PDF ในแท็บใหม่", "View panel drawing {1} — click to open the PDF in a new tab"],
+  ["ดูแบบแผง {1}", "View panel drawing {1}"],
   ["จากใบ {1}: {2}", "From release {1}: {2}"],
   ["เบอร์นี้ถูกใช้ที่ไหน กี่ชิ้น — \"(ติดแผงตรง) × 4\" = ติดกับแผงโดยตรง ไม่ผ่านซับ รวม 4 ชิ้น", "Where this code is used and how many — \"(direct on panel) × 4\" = fixed directly to the panel, not through a sub, 4 pcs in total"],
 );

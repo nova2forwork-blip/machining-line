@@ -419,7 +419,7 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
     const P_ORDER = ["chk", "no", "code", "rev", "d", "l", ...(hasH ? ["h"] : []), ...(hasDev ? ["dev"] : []), "qty", "left", "done", "inv", "used", "cat", "rem"];
     const pCols = [
       { k: "chk", h: <Chk keys={all.filter(pickable).map((r) => r.code)} set={pickP} tog={tP} label="เลือกทั้งหมดที่แสดง" />, th: { style: { width: 34 } }, td: (r) => <td>{r.qr || r.k === "hw" ? <input type="checkbox" checked={pickP.has(r.code)} disabled={!pickable(r)} onChange={(e) => tP([r.code], e.target.checked)} aria-label={`เลือก ${r.code}`} /> : null}</td> },
-      { k: "no", h: "NO.", tip: "ลำดับในตาราง", th: { className: "r" }, td: (r, i) => <td className="r rw-num">{i + 1}</td>, sort: (r) => idxP.get(r) },
+      { k: "no", h: "NO.", tip: "ลำดับในตาราง", th: { className: "r", style: { width: 64 } }, td: (r, i) => <td className="r rw-num">{i + 1}</td>, sort: (r) => idxP.get(r) },
       { k: "code", h: "CODE", tip: "เบอร์พาร์ท — กดที่ช่องเพื่อเปลี่ยนเบอร์ (บันทึกเป็น M)", sort: (r) => r.code, td: (r, i) => <td className="rw-mono">{E(K(r), "rc", "p" + i, <Code code={r.code} cancel={!!r.cancelled} added={/^จากแบบ /.test(String(r.added || "")) ? null : r.added} />)}{isStar(r.code) ? <> <Pill tone="warn">*</Pill></> : r.siteQty ? <> <Pill tone="warn" title={`${nf(r.siteQty)} ชิ้นในจำนวนนี้เป็น Site Item ส่งไซต์ · เพิ่ม${r.added ? " " + r.added : "จากแบบ"}`}>Site +{nf(r.siteQty)}</Pill></> : /^จากแบบ /.test(String(r.added || "")) ? <> <Pill tone="info" title={`เพิ่ม ${r.added}`}>+ เพิ่ม</Pill></> : null}</td>,
         foot: () => <td><b>รวม {nf(live.length)} เบอร์</b> <span className="small">· QR {nf(live.filter((r) => r.qr).length)} · ใบเบิก {nf(live.filter((r) => !r.qr).length)}{all.length - live.length ? <span className="rl-cxq"> · ยกเลิก {all.length - live.length}</span> : null}</span></td> },
       { k: "rev", h: "REV.", tip: "Rev ของแบบที่เก็บอยู่ตอนนี้ (— = ยังไม่มี Rev) · กดเพื่อเปิดดูแบบ", th: { className: "c" }, sort: (r) => revOf(r, plan), td: (r) => <td className="c rt-rev">{r.qr !== false ? <RevBtn plan={plan} projectId={plan.projectId} code={r.code} rev={revOf(r, plan)} /> : (revOf(r, plan) || <span className="rw-muted">—</span>)}</td> },
@@ -485,7 +485,7 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
     const issueOf = (m) => { const v = matIssue[m.inv || "—"]?.n; return v === "" || v == null ? m.bars : Number(v); };
     const mkey = (m) => m.inv || "—";
     const mCols = [
-      { k: "no", h: "NO.", tip: "ลำดับในตาราง", th: { className: "r" }, sort: (m) => rows.indexOf(m), td: (m, i) => <td className="r rw-num">{i + 1}</td> },
+      { k: "no", h: "NO.", tip: "ลำดับในตาราง", th: { className: "r", style: { width: 64 } }, sort: (m) => rows.indexOf(m), td: (m, i) => <td className="r rw-num">{i + 1}</td> },
       { k: "inv", h: "MATERIAL CODE", tip: "รหัสวัตถุดิบ (INV) — กดที่ช่องเพื่อเปลี่ยนวัสดุของทุกพาร์ทที่ใช้ตัวนี้", sort: (m) => m.inv, td: (m) => { const codes = m.parts.map((p) => p.code); const ovd = codes.filter((c) => (plan.matOv || {})[c]);
           return <td><MatEdit cur={m.inv} orig={m.origs.length ? m.origs.join(", ") : ""} note={m.note} list={invList} withLen len={m.origs.length ? m.stock : ""} label={m.inv || "noinv"}
             onSave={setMatOv ? (v) => setMatOv(codes, v) : null} onReset={resetMatOv && ovd.length ? () => resetMatOv(ovd) : null} />{!m.inv ? <div><span className="rl-cxq small">ไม่มี INV</span></div> : null}</td>; },
@@ -513,7 +513,7 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
     total = rows.length; const vis = rows.slice(0, limit); shown = vis.length;
     const skey = (m) => m.inv || "—";
     const sCols = [
-      { k: "no", h: "NO.", tip: "ลำดับในตาราง", th: { className: "r" }, sort: (m) => rows.indexOf(m), td: (m, i) => <td className="r rw-num">{i + 1}</td> },
+      { k: "no", h: "NO.", tip: "ลำดับในตาราง", th: { className: "r", style: { width: 64 } }, sort: (m) => rows.indexOf(m), td: (m, i) => <td className="r rw-num">{i + 1}</td> },
       { k: "inv", h: "MATERIAL CODE", tip: "รหัสวัตถุดิบแผ่น (INV) จากแบบ — เปลี่ยนวัสดุทีละเบอร์ได้ที่ Total Part", sort: (m) => m.inv, td: (m) => <td className="rw-mono"><b>{m.inv || "—"}</b>{m.origs.length ? <div className="rw-muted small">เดิม {m.origs.join(", ")}</div> : null}{!m.inv ? <div><span className="rl-cxq small">ไม่มี INV</span></div> : null}</td>,
         foot: () => <td><b>รวม {nf(rows.length)} รายการ</b> <span className="rw-muted small">· พาร์ท {nf(rows.reduce((a, m) => a + m.parts.length, 0))} เบอร์</span></td> },
       { k: "d", h: "MATERIAL DESCRIPTION", tip: "รายละเอียดของพาร์ทที่ใช้แผ่นนี้มากที่สุด", sort: (m) => m.d, td: (m) => <td className="rl-desc"><span>{m.d}</span></td> },
@@ -537,7 +537,7 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
     const rows = glass.filter((g) => has(Q, g.code, g.d)); total = rows.length; const vis = rows.slice(0, limit); shown = vis.length;
     table = (
       <XTable id="rel-glass" className="data-table rw-table rt-table" rows={rows} limit={limit} rowKey={(g) => g.code} cols={[
-        { k: "no", h: "NO.", tip: "ลำดับในตาราง", th: { className: "r" }, sort: (g) => rows.indexOf(g), td: (g, i) => <td className="r rw-num">{i + 1}</td> },
+        { k: "no", h: "NO.", tip: "ลำดับในตาราง", th: { className: "r", style: { width: 64 } }, sort: (g) => rows.indexOf(g), td: (g, i) => <td className="r rw-num">{i + 1}</td> },
         { k: "code", h: "MATERIAL CODE", tip: "รหัสกระจก / แผ่น — กดเพื่อเปลี่ยนเป็นเบอร์อื่น", sort: (g) => g.code, td: (g) => <td>{swapCell(g, glass.map((x) => x.code))}</td>, foot: () => <td><b>รวม {nf(rows.length)} เบอร์</b></td> },
         { k: "d", h: "MATERIAL DESCRIPTION", tip: "รายละเอียด", sort: (g) => g.d, td: (g, i) => <td className="rl-desc">{E({ ...g, kind: "part" }, "d", "g" + i, <span>{g.d}</span>)}</td> },
         { k: "l", h: "LENGTH (mm.)", tip: "ความยาว / ความกว้างของแผ่น (มม.)", th: { className: "r" }, sort: (g) => g.l ?? -1, td: (g, i) => <td className="r rw-num">{E({ ...g, kind: "part" }, "l", "g" + i, nlen(g.l))}</td> },
@@ -548,7 +548,7 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
     const rows = hw.filter((h) => has(Q, h.code, h.d)); total = rows.length; const vis = rows.slice(0, limit); shown = vis.length;
     table = (
       <XTable id="rel-fix" className="data-table rw-table rt-table" rows={rows} limit={limit} rowKey={(h) => h.code} cols={[
-        { k: "no", h: "NO.", tip: "ลำดับในตาราง", th: { className: "r" }, sort: (h) => rows.indexOf(h), td: (h, i) => <td className="r rw-num">{i + 1}</td> },
+        { k: "no", h: "NO.", tip: "ลำดับในตาราง", th: { className: "r", style: { width: 64 } }, sort: (h) => rows.indexOf(h), td: (h, i) => <td className="r rw-num">{i + 1}</td> },
         { k: "code", h: "MATERIAL CODE", tip: "รหัสสกรู / ยาง / อุปกรณ์ (ไม่มี QR — ออกเป็นใบเบิก) · กดเพื่อเปลี่ยนเป็นเบอร์อื่น", sort: (h) => h.code, td: (h) => <td>{swapCell(h, hw.map((x) => x.code))}{isStar(h.code) ? <> <Pill tone="warn">*</Pill></> : null}</td>, foot: () => <td><b>รวม {nf(rows.length)} รายการ</b></td> },
         { k: "d", h: "MATERIAL DESCRIPTION", tip: "รายละเอียด", sort: (h) => h.d, td: (h, i) => <td className="rl-desc">{E({ ...h, kind: "hw" }, "d", "h" + i, <span>{h.d}</span>)}</td> },
         { k: "qty", h: "REQUIRED QTY", tip: "จำนวนที่ต้องใช้ทั้งใบ", th: { className: "r" }, sort: (h) => hwQty(h), td: (h) => <td className="r"><b>{h.u === "m." ? nlen(Math.round(hwQty(h) * 100) / 100) : nf(hwQty(h))}</b></td> },
@@ -558,7 +558,7 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
     const rows = other.filter((o) => has(Q, o.code, o.d, o.cat)); total = rows.length; const vis = rows.slice(0, limit); shown = vis.length;
     table = (
       <XTable id="rel-other" className="data-table rw-table rt-table" rows={rows} limit={limit} rowKey={(o) => o.code} cols={[
-        { k: "no", h: "NO.", tip: "ลำดับในตาราง", th: { className: "r" }, sort: (o) => rows.indexOf(o), td: (o, i) => <td className="r rw-num">{i + 1}</td> },
+        { k: "no", h: "NO.", tip: "ลำดับในตาราง", th: { className: "r", style: { width: 64 } }, sort: (o) => rows.indexOf(o), td: (o, i) => <td className="r rw-num">{i + 1}</td> },
         { k: "code", h: "CODE", tip: "รหัสของรายการ — กดเพื่อเปลี่ยนเป็นเบอร์อื่น", sort: (o) => o.code, td: (o) => <td>{swapCell(o, other.map((x) => x.code))}</td> },
         { k: "d", h: "DESCRIPTION", tip: "รายละเอียด", sort: (o) => o.d, td: (o, i) => <td className="rl-desc">{E({ ...o, kind: "part" }, "d", "o" + i, <span>{o.d}</span>)}</td> },
         { k: "cat", h: "CATEGORY", tip: "หมวดของรายการ", sort: (o) => o.cat, td: (o) => <td><Pill tone="muted">{o.cat}</Pill></td> },
@@ -572,7 +572,7 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
     const colSum = (f) => rows.reduce((a, [, e]) => a + (e.get(f) || 0), 0);
     table = (
       <XTable id="rel-floormx" className="data-table rw-table rt-table rt-floormx" rows={rows} rowKey={([k]) => k} cols={[
-        { k: "no", h: "NO.", tip: "ลำดับในตาราง", th: { className: "r" }, sort: (x) => rows.indexOf(x), td: (x, i) => <td className="r rw-num">{i + 1}</td> },
+        { k: "no", h: "NO.", tip: "ลำดับในตาราง", th: { className: "r", style: { width: 64 } }, sort: (x) => rows.indexOf(x), td: (x, i) => <td className="r rw-num">{i + 1}</td> },
         { k: "panel", h: "PANEL", tip: "แบบแผง — ตัวเลขแต่ละคอลัมน์ = จำนวนแผงของแบบนี้ในชั้นนั้น", sort: ([k]) => k, td: ([k]) => <td className="rw-mono"><b>{k}</b></td>, foot: () => <td><b>รวม {nf(rows.length)} แบบ</b></td> },
         ...cols.map((f) => ({ k: "f:" + (f || "-"), h: f || "ไม่ระบุชั้น", th: { className: "r" }, sort: ([, e]) => e.get(f) || 0, td: ([, e]) => <td className="r rw-num">{e.get(f) ? nf(e.get(f)) : ""}</td>, foot: () => <td className="r"><b>{nf(colSum(f))}</b></td> })),
         { k: "tot", h: "TOTAL", tip: "จำนวนแผงของแบบนี้รวมทุกชั้น", th: { className: "r" }, sort: ([, e]) => [...e.values()].reduce((a, b) => a + b, 0), td: ([, e]) => <td className="r"><b>{nf([...e.values()].reduce((a, b) => a + b, 0))}</b></td>, foot: () => <td className="r"><b>{nf(cols.reduce((a, f) => a + colSum(f), 0))}</b></td> },
@@ -585,12 +585,12 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
         trProps={(u) => { const a = addrKey(u.addr); return { className: need.cancelledAddr[a] ? "rl-cancelrow" : pickA.has(a) ? "rl-sel" : rel.addrLot.get(a) ? "rt-full" : "" }; }}
         cols={[
           { k: "chk", h: <Chk keys={vis.map((u) => addrKey(u.addr)).filter((a) => !rel.addrLot.has(a) && !need.cancelledAddr[a])} set={pickA} tog={tA} label="เลือกทั้งหน้า" />, th: { style: { width: 34 } }, td: (u) => { const a = addrKey(u.addr); return <td><input type="checkbox" checked={pickA.has(a)} disabled={!!rel.addrLot.get(a) || !!need.cancelledAddr[a]} onChange={(e) => tA([a], e.target.checked)} aria-label={`เลือก ${a}`} /></td>; } },
-          { k: "no", h: "NO.", tip: "ลำดับในตาราง", th: { className: "r" }, sort: (u) => rows.indexOf(u), td: (u, i) => <td className="r rw-num">{i + 1}</td> },
+          { k: "no", h: "NO.", tip: "ลำดับในตาราง", th: { className: "r", style: { width: 64 } }, sort: (u) => rows.indexOf(u), td: (u, i) => <td className="r rw-num">{i + 1}</td> },
           { k: "addr", h: "ADDRESS", tip: "ที่อยู่ของแผง (ตำแหน่งติดตั้ง) — 1 ที่อยู่ = 1 แผง = 1 QR", sort: (u) => u.addr, td: (u, i) => { const a = addrKey(u.addr); const cx = need.cancelledAddr[a]; return <td className="rw-mono">{E(U(u), "ua", "a" + i, <b className={cx ? "rl-cx" : ""}>{a}</b>)}{cx ? <> <Pill tone="bad">ยกเลิก {cx}</Pill></> : null}</td>; } },
           { k: "unit", h: "UNIT", tip: "แบบแผงที่ใช้กับที่อยู่นี้", sort: (u) => u.unit, td: (u, i) => <td className="rw-mono">{E(U(u), "uu", "a" + i, u.unit)}</td> },
           { k: "floor", h: "ชั้น", tip: "ชั้นของแผง (ใช้จัดกลุ่ม / สรุปตามชั้น) — พิมพ์แก้ได้", th: { style: { width: 110 } }, sort: (u) => floorKey(u), td: (u) => { const a = addrKey(u.addr); return <td>{onPlanChange ? <input key={a + "|" + floorKey(u)} className="input rw-cell rw-mono rt-floorin" defaultValue={floorKey(u)} placeholder="—" aria-label={`ชั้นของ ${a}`}
               onKeyDown={(e) => { if (e.key === "Enter") e.target.blur(); }} onBlur={(e) => { const v = e.target.value.trim().toUpperCase(); if (v !== floorKey(u)) setFloor([a], v); }} /> : <span className="rw-mono">{floorKey(u) || <span className="rw-muted">—</span>}</span>}</td>; } },
-          { k: "bom", h: "BOM", tip: "✓ = แบบแผงนี้มี BOM ในใบแล้ว · \"ไม่มี BOM\" = ยังไม่ได้อัพแบบแผง", sort: (u) => (findKey(plan.bom.panels, u.unit) ? 1 : 0), td: (u) => <td>{findKey(plan.bom.panels, u.unit) ? <Pill tone="ok">✓</Pill> : <Pill tone="warn">ไม่มี BOM</Pill>}</td> },
+          { k: "bom", h: "BOM", tip: "✓ = แบบแผงนี้มี BOM ในใบแล้ว (กดเพื่อดูแบบแผง) · \"ไม่มี BOM\" = ยังไม่ได้อัพแบบแผง", sort: (u) => (findKey(plan.bom.panels, u.unit) ? 1 : 0), td: (u) => <td>{findKey(plan.bom.panels, u.unit) ? <button type="button" className="rt-bombtn" title={`ดูแบบแผง ${u.unit} — กดเพื่อเปิด PDF ในแท็บใหม่`} aria-label={`ดูแบบแผง ${u.unit}`} onClick={(e) => { e.stopPropagation(); openDrawingOf(plan.projectId, u.unit, plan); }}><Pill tone="ok">✓ ดูแบบ</Pill></button> : <Pill tone="warn">ไม่มี BOM</Pill>}</td> },
           { k: "st", h: "สถานะ", tip: "ปล่อยแล้วในล็อตไหน / ยังไม่ปล่อย / ยกเลิก", sort: (u) => { const a = addrKey(u.addr); return rel.addrLot.get(a) || (need.cancelledAddr[a] ? "~ยกเลิก" : "~~ยังไม่ปล่อย"); }, td: (u) => { const a = addrKey(u.addr); const lot = rel.addrLot.get(a); const cx = need.cancelledAddr[a]; return <td>{lot ? <LotTag no={lot} /> : cx ? <span className="rl-cxq small">ยกเลิกแล้ว</span> : markCodes.has(NC(u.unit)) ? <span className="rw-muted small" title="แบบ MARKING — ไม่ต้องปล่อยแผง (ไม่นับในยอดเหลือ)">MARKING · ไม่ต้องปล่อย</span> : <span className="rw-muted small">ยังไม่ปล่อย</span>}</td>; } },
           { k: "mk", h: "MARKING", tip: "ติ๊ก = แบบแผงนี้เป็น MARKING ไม่ต้องปล่อยแผง (ไม่นับในยอดเหลือ) · ติ๊กแถวเดียว = ทุกที่อยู่ของแบบเดียวกัน · ซับ / พาร์ทในแบบยังปล่อยตามปกติ", th: { style: { width: 84 } }, sort: (u) => (markCodes.has(NC(u.unit)) ? 1 : 0), td: (u) => { const on = markCodes.has(NC(u.unit)); return <td style={{ textAlign: "center" }}><input type="checkbox" checked={on} disabled={!onPlanChange || !u.unit} onChange={(e) => setMarking(u.unit, e.target.checked)} aria-label={`MARKING ${u.unit}`} title={on ? `${u.unit} เป็น MARKING — กดเพื่อเอาออก (กลับไปนับเป็นแผงที่ต้องปล่อย)` : `ตั้ง ${u.unit} เป็น MARKING (ไม่ต้องปล่อยแผง)`} /></td>; } },
         ]} />);
