@@ -164,7 +164,24 @@ export default function ReleaseInbox({ plans = [], projects = [], api = null, us
       const prj = exF.length ? pick1(exF) : pc ? (pick1(projects.filter((p) => NC(p.code) === pc)) || (pf ? null : pick1(projects.filter((p) => NC(p.code).startsWith(pc + "-"))))) : null;
       list.push({ k, sheet: s, plan, choices: m.choices, project: prj, drawings: mine, missing: o.items.filter((i) => !mine.some((d) => sameCode(d.data.code, i.code))) });
     }
-    const loose = drawings.filter((d) => !used.has(keyOf(d)));
+    let loose = drawings.filter((d) => !used.has(keyOf(d)));
+    // ★ 2026-12-03 ผู้ใช้: "ตรงนี้ปล่อยแก้แบบธรรมดาได้ไหม" — แบบเฉย ๆ (ไม่มีใบ Modify): โปรเจคจากหัวแบบ → แบบละ 1 ใบ = ใบที่ปล่อย QR ไว้
+    //   (เดิม: 1 แบบ = งานในทุกใบที่ใช้ ทุกโปรเจคที่รหัสเดียวกัน — แบบ 3 แผ่นกลายเป็น 9 งาน · MAL132 ขึ้นทั้ง P-002 และ P-005)
+    { const byPrj = new Map(); const rest0 = [];
+      for (const d of loose) {
+        const pj = ["part", "sub", "panel"].includes(d.data.kind) ? projectOfDrawing(d.data, projects) : null;
+        const cands = pj ? (plans || []).filter((p) => NC(p.projectCode || "") === NC(pj.code) && plansUsing(d.data, [p]).length) : [];
+        if (!cands.length) { rest0.push(d); continue; }
+        const e = byPrj.get(pj.id) || byPrj.set(pj.id, { project: pj, drawings: [], cands: new Map() }).get(pj.id);
+        e.drawings.push(d); cands.forEach((p) => e.cands.set(p.id, p));
+      }
+      for (const e of byPrj.values()) {
+        const k = "dwg:" + e.project.id; const seen = new Set();
+        const items = e.drawings.filter((d) => { const c = NC(d.data.code); if (seen.has(c)) return false; seen.add(c); return true; }).map((d) => ({ code: d.data.code, rev: dwgRev(d.data) || "", kind: d.data.kind }));
+        const rm = relMap[k]; const cands = [...e.cands.values()];
+        list.push({ k, multi: true, loose: true, project: e.project, cands, missRefs: [], split: splitModify(items, cands, rm instanceof Map ? rm : null), rel: rm, drawings: e.drawings, codes: items.map((i) => i.code), anchor: e.drawings[0] });
+      }
+      loose = rest0; }
     if (loose.length) {
       // แบบที่ไม่มีใบกำกับ → จัดตาม Release ที่ใช้
       const by = new Map(); const none = [];
@@ -180,7 +197,7 @@ export default function ReleaseInbox({ plans = [], projects = [], api = null, us
     for (const j of jobs) {
       if (!j.multi || !j.cands.length || relMap[j.k] !== undefined || !api?.releasedRosOf) continue;
       setRelMap((x) => ({ ...x, [j.k]: "loading" }));
-      const codes = j.sheet.data.items.map((i) => i.code);
+      const codes = j.codes || j.sheet.data.items.map((i) => i.code);
       Promise.all([...new Set(j.cands.map((p) => p.projectId))].map((pid) => api.releasedRosOf(pid, codes)))
         .then((ms) => { const m = new Map(); for (const x of ms) for (const [c, set] of x) m.set(c, new Set([...(m.get(c) || []), ...set])); setRelMap((r) => ({ ...r, [j.k]: m })); })
         .catch((e) => setRelMap((r) => ({ ...r, [j.k]: { err: String(e?.message || e) } })));
@@ -193,6 +210,17 @@ export default function ReleaseInbox({ plans = [], projects = [], api = null, us
   const clear = () => { setDocs([]); setOpen(false); };
   const removeJob = (j) => { const names = new Set([...(j.sheet ? [keyOf(j.sheet)] : []), ...j.drawings.map((d) => keyOf(d))]); setDocs((old) => old.filter((x) => !names.has(keyOf(x)))); };
 
+  // เก็บแบบซับ/พาร์ทเข้าคลังโปรเจค (ใช้ทั้งงานแบบเดี่ยว ๆ และงานแบบที่แยกตามใบ)
+  const libCtl = (j) => (j.drawings.some((d) => d.data.kind === "sub" || d.data.kind === "part") && api?.saveLibrary ? (() => {
+                    const pid = libPick[j.k] ?? (j.project ? j.project.id : (j.plan ? j.plan.projectId : "")); const st = libMsg[j.k]; const nSP = j.drawings.filter((d) => d.data.kind === "sub" || d.data.kind === "part").length;
+                    return <>
+                      <select className="select" style={{ width: "auto", maxWidth: 260 }} value={pid || ""} onChange={(e) => setLibPick((o) => ({ ...o, [j.k]: e.target.value }))} aria-label="โปรเจคที่จะเก็บเข้าคลัง" disabled={!!st?.busy}>
+                        <option value="">— โปรเจค —</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.code} — {p.name}</option>)}
+                      </select>
+                      <button type="button" className={`btn btn-sm ${j.plan ? "btn-ghost" : "btn-accent"}`} disabled={!pid || !!st?.busy || !!st?.ok} onClick={() => saveToLibrary(j, pid)} title="บันทึกแบบซับ/พาร์ทลงคลัง “ซับ / พาร์ท ของโปรเจค” (เหมือนวางที่ขั้นเลือกซับ/พาร์ท) — Release ใหม่ดึงจากคลังนี้">
+                        {st?.busy ? st.busy : st?.ok ? "✓ เก็บแล้ว" : `เก็บเข้าคลังซับ/พาร์ท ${nSP} เบอร์${j.project && !libPick[j.k] ? ` · ${j.project.code} (จากในแบบ)` : ""}`}
+                      </button>
+                    </>; })() : null);
   return (
     <div className="card rw-card rw-inbox">
       <div className={`rw-drop ${drag ? "drag" : ""} ${open ? "rw-drop-sm" : ""}`} role="button" tabIndex={0}
@@ -210,30 +238,33 @@ export default function ReleaseInbox({ plans = [], projects = [], api = null, us
           {jobs.map((j) => {
             const o = j.sheet?.data;
             if (j.multi) {
-              const ok = !!j.sheet.splitOk; const G = j.split.groups; const sum = G.map((g) => `${g.plan.ro}: ${g.items.length} เบอร์`).join(" · ");
-              const filesFor = (g) => [...new Set([j.sheet.file, ...j.drawings.filter((d) => g.items.some((i) => sameCode(i.code, d.data.code))).map((d) => d.file)].filter((f) => f instanceof File))];
-              const saved = (g) => (g.plan.mods || []).some((m) => m && m.sheet && (m.sheet.roRaw || m.sheet.mVer) === (o.roRaw || o.mVer));
+              const host = j.sheet || j.anchor; const ok = !!host.splitOk; const G = j.split.groups; const sum = G.map((g) => `${g.plan.ro}: ${g.items.length} ${j.loose ? "แบบ" : "เบอร์"}`).join(" · ");
+              const filesFor = (g) => [...new Set([...(j.sheet ? [j.sheet.file] : []), ...j.drawings.filter((d) => g.items.some((i) => sameCode(i.code, d.data.code))).map((d) => d.file)].filter((f) => f instanceof File))];
+              const saved = (g) => !!o && (g.plan.mods || []).some((m) => m && m.sheet && (m.sheet.roRaw || m.sheet.mVer) === (o.roRaw || o.mVer));
               const hasDwg = (i) => j.drawings.some((d) => sameCode(d.data.code, i.code));
               return (
                 <div key={j.k} className={`rw-inbox-job ${G.length ? "" : "bad"}`} data-testid="mod-split">
-                  <div className="rw-inbox-job-h"><Pill tone="mod">ใบ Modify</Pill> <b>{o.roRaw || o.mVer}</b> <span className="rw-muted">อ้างถึง {o.refRos.join(", ")}{o.refMods?.length ? ` · ${o.refMods.join(", ")} (ใบ Modify เดิม — ดูอย่างเดียว)` : ""}{o.issuedBy ? ` · โดย ${o.issuedBy}` : ""}{o.date ? ` · ${o.date}` : ""}</span>
+                  <div className="rw-inbox-job-h">{o ? <><Pill tone="mod">ใบ Modify</Pill> <b>{o.roRaw || o.mVer}</b> <span className="rw-muted">อ้างถึง {o.refRos.join(", ")}{o.refMods?.length ? ` · ${o.refMods.join(", ")} (ใบ Modify เดิม — ดูอย่างเดียว)` : ""}{o.issuedBy ? ` · โดย ${o.issuedBy}` : ""}{o.date ? ` · ${o.date}` : ""}</span></>
+                    : <><Pill tone="muted">แบบ (ไม่มีใบ Modify)</Pill> <b>{j.codes.length} แบบ</b> <span className="rw-muted">โปรเจค {j.project.code} (จากหัวแบบ) · แบบละ 1 ใบ = ใบที่ปล่อย QR ไว้</span></>}
                     {G.length ? <span className="rw-ok">→ แยกเป็น {G.length} ใบ{[...new Set(G.map((g) => g.plan.projectCode).filter(Boolean))].length ? ` ของ ${[...new Set(G.map((g) => g.plan.projectCode).filter(Boolean))].join(", ")}` : ""}: {sum}</span> : <span className="rl-errtxt">→ ไม่พบ Release ที่อ้างถึงในระบบ</span>}</div>
                   {j.rel === "loading" ? <div className="rw-muted small">กำลังตรวจว่าแต่ละเบอร์ปล่อยไว้ใบไหน…</div> : j.rel && j.rel.err ? <div className="rw-muted small">ตรวจจากของที่ปล่อยไม่ได้ ({j.rel.err}) — แยกตาม BOM ของใบ (ใบเลขน้อยสุดที่มีเบอร์นั้น)</div> : null}
                   {j.missRefs.map((m) => <div key={m.ro} className="rw-inbox-job-b">{m.choices.length ? <><span className="rl-errtxt small">{m.ro} มีหลายโปรเจค — เลือก: </span>{m.choices.map((p) => <button key={p.id} type="button" className="btn btn-ghost btn-sm" onClick={() => setRoPick((x) => ({ ...x, [j.k + "|" + m.ro]: p.id }))}>{p.ro} · {p.projectCode || "?"}</button>)}</> : <span className="rl-errtxt small">ไม่พบ Release {m.ro}{o.projectFull || o.projectCode ? ` ของ ${o.projectFull || o.projectCode}` : ""} ในระบบ</span>}</div>)}
                   {G.map((g) => (
                     <div key={g.plan.id} className="rw-inbox-job-b rw-split-row">
-                      <b className="rw-mono">{g.plan.ro}</b> <span className="rw-muted small">{g.items.length} เบอร์:</span> {g.items.map((i) => <Pill key={i.code} tone={hasDwg(i) ? "ok" : "muted"} title={hasDwg(i) ? "วางแบบแล้ว" : "ยังไม่มีแบบ — เปิด Modify แล้ววางทีหลังได้"}>{i.code}{i.rev ? ` REV.${i.rev}` : ""}{hasDwg(i) ? " ✓" : ""}</Pill>)}
+                      <b className="rw-mono">{g.plan.ro}</b> <span className="rw-muted small">{g.items.length} {j.loose ? "แบบ" : "เบอร์"}:</span> {g.items.map((i) => <Pill key={i.code} tone={hasDwg(i) ? "ok" : "muted"} title={hasDwg(i) ? "วางแบบแล้ว" : "ยังไม่มีแบบ — เปิด Modify แล้ววางทีหลังได้"}>{i.code}{i.rev ? ` REV.${i.rev}` : ""}{hasDwg(i) ? " ✓" : ""}</Pill>)}
                       {ok ? <span className="rw-split-act">
-                        {saved(g) ? <Pill tone="ok">✓ บันทึก Modify แล้ว</Pill> : (j.sheet.opened || []).includes(g.plan.id) ? <Pill tone="info">เปิดแล้ว</Pill> : null}
-                        <button type="button" className={`btn btn-sm ${saved(g) ? "btn-ghost" : "btn-accent"}`} onClick={() => { markDoc(j.sheet, { opened: [...new Set([...(j.sheet.opened || []), g.plan.id])] }); onOpenModify(g.plan, filesFor(g), { only: g.items.map((i) => i.code), split: sum, others: G.filter((x) => x !== g).map((x) => ({ ro: x.plan.ro, codes: x.items.map((i) => i.code) })), none: j.split.none.map((i) => i.code) }); }}>✎ เปิด Modify {g.plan.ro} ({g.items.length} เบอร์)</button>
+                        {saved(g) ? <Pill tone="ok">✓ บันทึก Modify แล้ว</Pill> : (host.opened || []).includes(g.plan.id) ? <Pill tone="info">เปิดแล้ว</Pill> : null}
+                        <button type="button" className={`btn btn-sm ${saved(g) ? "btn-ghost" : "btn-accent"}`} onClick={() => { markDoc(host, { opened: [...new Set([...(host.opened || []), g.plan.id])] }); onOpenModify(g.plan, filesFor(g), { only: g.items.map((i) => i.code), split: sum, others: G.filter((x) => x !== g).map((x) => ({ ro: x.plan.ro, codes: x.items.map((i) => i.code) })), none: j.split.none.map((i) => i.code) }); }}>✎ เปิด Modify {g.plan.ro} ({g.items.length} {j.loose ? "แบบ" : "เบอร์"})</button>
                       </span> : null}
                     </div>))}
-                  {j.split.none.length ? <div className="rw-inbox-job-b"><span className="rl-errtxt small">ไม่พบใน {o.refRos.join(", ")} {j.split.none.length} เบอร์: </span>{j.split.none.map((i) => <Pill key={i.code} tone="bad">{i.code}</Pill>)} <span className="rw-muted small">— เปิด Modify ใบที่ถูกแล้ววางแบบเองได้</span></div> : null}
+                  {j.split.none.length ? <div className="rw-inbox-job-b"><span className="rl-errtxt small">ไม่พบใน {o ? o.refRos.join(", ") : "ใบของโปรเจคนี้"} {j.split.none.length} เบอร์: </span>{j.split.none.map((i) => <Pill key={i.code} tone="bad">{i.code}</Pill>)} <span className="rw-muted small">— เปิด Modify ใบที่ถูกแล้ววางแบบเองได้</span></div> : null}
                   <div className="rw-inbox-job-a">
-                    {G.length && !ok ? <button type="button" className="btn btn-accent btn-sm" data-testid="mod-split-ok" onClick={() => markDoc(j.sheet, { splitOk: true })}>✓ ยืนยันแยกเป็น {G.length} ใบ</button> : null}
-                    {ok ? <span className="rw-muted small">เลข {o.mVer || o.roRaw} เดียวกันทุกใบ · เปิดทีละใบ บันทึกแล้วกลับมาเปิดใบถัดไป</span> : null}
+                    {G.length && !ok ? <button type="button" className="btn btn-accent btn-sm" data-testid="mod-split-ok" onClick={() => markDoc(host, { splitOk: true })}>✓ ยืนยันแยกเป็น {G.length} ใบ</button> : null}
+                    {ok ? <span className="rw-muted small">{o ? `เลข ${o.mVer || o.roRaw} เดียวกันทุกใบ · ` : ""}เปิดทีละใบ บันทึกแล้วกลับมาเปิดใบถัดไป</span> : null}
+                    {j.loose ? libCtl(j) : null}
                     <button type="button" className="rw-link" onClick={() => removeJob(j)}>เอาออก</button>
                   </div>
+                  {libMsg[j.k]?.ok || libMsg[j.k]?.err ? <div className={`rw-msg ${libMsg[j.k].err ? "bad" : "ok"}`} style={{ marginTop: 6 }}>{libMsg[j.k].err || "✓ " + libMsg[j.k].ok}</div> : null}
                 </div>);
             }
             if (j.sheet?.type === "modify") return (
@@ -273,16 +304,7 @@ export default function ReleaseInbox({ plans = [], projects = [], api = null, us
                     <button type="button" className="btn btn-accent btn-sm" onClick={() => onOpenModify(j.plan, filesOf(j))}>✎ Modify {j.plan.ro} ด้วยแบบนี้ (แบบ Rev ใหม่)</button>
                     <button type="button" className="btn btn-ghost btn-sm" onClick={() => onAddItems(j.plan, filesOf(j))}>+ เพิ่มรายการใน {j.plan.ro}</button>
                   </> : null}
-                  {j.drawings.some((d) => d.data.kind === "sub" || d.data.kind === "part") && api?.saveLibrary ? (() => {
-                    const pid = libPick[j.k] ?? (j.project ? j.project.id : (j.plan ? j.plan.projectId : "")); const st = libMsg[j.k]; const nSP = j.drawings.filter((d) => d.data.kind === "sub" || d.data.kind === "part").length;
-                    return <>
-                      <select className="select" style={{ width: "auto", maxWidth: 260 }} value={pid || ""} onChange={(e) => setLibPick((o) => ({ ...o, [j.k]: e.target.value }))} aria-label="โปรเจคที่จะเก็บเข้าคลัง" disabled={!!st?.busy}>
-                        <option value="">— โปรเจค —</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.code} — {p.name}</option>)}
-                      </select>
-                      <button type="button" className={`btn btn-sm ${j.plan ? "btn-ghost" : "btn-accent"}`} disabled={!pid || !!st?.busy || !!st?.ok} onClick={() => saveToLibrary(j, pid)} title="บันทึกแบบซับ/พาร์ทลงคลัง “ซับ / พาร์ท ของโปรเจค” (เหมือนวางที่ขั้นเลือกซับ/พาร์ท) — Release ใหม่ดึงจากคลังนี้">
-                        {st?.busy ? st.busy : st?.ok ? "✓ เก็บแล้ว" : `เก็บเข้าคลังซับ/พาร์ท ${nSP} เบอร์${j.project && !libPick[j.k] ? ` · ${j.project.code} (จากในแบบ)` : ""}`}
-                      </button>
-                    </>; })() : null}
+                  {libCtl(j)}
                   {j.drawings.some((d) => d.data.kind === "panel") && !j.plan ? <span className="rw-muted small">แบบแผง → ใช้ตอน "ปล่อยงานใหม่" (วางใบปะหน้ามาด้วยจะสร้างให้เลย)</span> : null}
                   <button type="button" className="rw-link" onClick={() => removeJob(j)}>เอาออก</button>
                 </div>
