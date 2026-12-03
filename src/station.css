@@ -1228,3 +1228,14 @@ table.asw-tab th.c-len, table.asw-tab th.c-qty, table.asw-tab th.c-prog { text-a
 .stn-rep-close, .stn-rej-x, .stn-moved-x, .stn-cam-close { min-width: 44px; min-height: 44px; }
 /* ช่องความยาววัสดุ: ทั้งกรอบเป็นพื้นที่แตะ (เดิมแตะได้เฉพาะตัวช่องสูง 22 px) */
 label.stn-mat { display: block; cursor: text; }
+
+/* ★ 2026-12-03 ผู้ใช้: "ตอนกล้องขึ้นมา ปุ่มมันตกจอ" — แท็บเล็ตแนวนอนจอสูงกว่า 600 (1024×768 · 1280×800) ไม่เข้ากฎย่อกล้องด้านบน
+   → กล้องสี่เหลี่ยมจัตุรัสสูง 74vh (485 px ที่ 768) ดันแถว "พิมพ์ QR / ตกลง" + "✕ ปิด / ยกเลิก" ลงใต้ขอบจอ
+   → กล้องสูงตามที่เหลือของจอ (จอ − หัวหน้า / ตาราง ~360 px) · ช่องพิมพ์ QR กับปุ่มปิดอยู่แถวเดียวกัน */
+@media (orientation: landscape) and (min-height: 601px) {
+  .stn-work-area .stn-cam { aspect-ratio: auto; max-height: none; height: calc(100vh - 360px); height: calc(100dvh - 360px); min-height: 240px; width: min(96%, 720px); }
+  .stn-work-area .stn-cam-wrap { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px 12px; }
+  .stn-work-area .stn-cam-wrap > * { flex: 0 0 100%; }
+  .stn-work-area .stn-cam-wrap > .stn-cam-manual,
+  .stn-work-area .stn-cam-wrap > .stn-cam-cancel-row { flex: 0 0 auto; margin-top: 0; }
+}

@@ -4141,7 +4141,7 @@ function CameraScan({ onDecoded, onManualEntry, onPickUnit, busy, onClose, locke
   }
 
   return (
-    <div>
+    <div className="stn-cam-wrap">
       <div className="stn-cam"
         onTouchStart={camTouchStart} onTouchMove={camTouchMove} onTouchEnd={camTouchEnd} onClick={tapFocus}>
         {camOn ? (
