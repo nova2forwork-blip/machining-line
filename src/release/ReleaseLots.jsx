@@ -11,7 +11,7 @@ import { askConfirm } from "../confirm.jsx";
 import { getSession } from "../auth.js";
 import {
   NC, normalizeRO, ncmp, nf, nlen, inchToMm, suspectLen, staleReleasedRows, findKey, isStar, SHEETS, PART_DESTS, isPartSheet, TOTALS, PROCS, procList, needOf, releasedOf, nextLotNo, lotOf, lotRows, lotReadiness, dwgKey, explodeFrom, roKey,
-  otherOf, bomGaps, pullBomFromPlans, modifyOps, modReviewRows, applyModToPlan, bomEditEffects, ruleDest, modVer, nextModNo, lotModMap, addrKey, addrsFromNote, lotMaterials, refreshBomFromLib, sheetKeyOf, markingAsPanel, fillInvFromReleased, ruleCat, QR_CATS, destLabel, readPdfFiles, findLatest, baseOf, hwIssuedOf, CAT_DEST, replayMods } from "./releaseCore.js";
+  otherOf, planLeftOf, bomGaps, pullBomFromPlans, modifyOps, modReviewRows, applyModToPlan, bomEditEffects, ruleDest, modVer, nextModNo, lotModMap, addrKey, addrsFromNote, lotMaterials, refreshBomFromLib, sheetKeyOf, markingAsPanel, fillInvFromReleased, ruleCat, QR_CATS, destLabel, readPdfFiles, findLatest, baseOf, hwIssuedOf, CAT_DEST, replayMods } from "./releaseCore.js";
 import { Pill, ModQty, Code, SUB_SHORT } from "./releaseUi.jsx";
 import { TotalsSection } from "./ReleaseTotals.jsx";
 import LotSheetPreview from "./LotSheetPreview.jsx";
@@ -1884,10 +1884,7 @@ function ProgressPop({ plan, need, rel, prod, rowSheets, onClose, onOpenLot, ini
 
 export function ReleasePlansCard({ plans, releases, onOpen }) {
   const rows = useMemo(() => (plans || []).map((p) => {
-    const need = needOf(p); const rel = releasedOf(releases, p);
-    const live = p.units.filter((u) => !need.cancelledAddr[addrKey(u.addr)]);
-    const addr = live.filter((u) => rel.addrLot.has(String(u.addr).toUpperCase())).length;
-    const left = need.parts.filter((x) => (rel.byCode.get(NC(x.code))?.qty || 0) < x.qty).length + need.subs.filter((x) => (rel.byCode.get(NC(x.code))?.qty || 0) < x.qty).length + (live.length - addr);
+    const { need, rel, addr, left } = planLeftOf(p, releases);
     return { p, need, rel, addr, left };
   }).sort((a, b) => ncmp(b.p.ro, a.p.ro)), [plans, releases]);
   // ★ 2026-11-04 ผู้ใช้: "ปล่อยครบแล้วไม่ใช่หรอ" — การ์ดนี้แสดงเฉพาะที่ยังเหลือ · ที่ปล่อยครบพับไว้ (กดดูได้ · เปิดจากรายการ Release ปกติได้เหมือนเดิม)

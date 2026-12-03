@@ -9151,11 +9151,8 @@ function usePlanLeft(plans, releases) {
     const m = new Map(); if (!core || !releases) return m;
     for (const p of plans || []) {
       try {
-        const need = core.needOf(p); const rel = core.releasedOf(releases, p);
-        const live = (p.units || []).filter((u) => !need.cancelledAddr[core.addrKey(u.addr)]);
-        const addr = live.filter((u) => rel.addrLot.has(String(u.addr).toUpperCase())).length;
-        const left = need.parts.filter((x) => (rel.byCode.get(core.NC(x.code))?.qty || 0) < x.qty).length + need.subs.filter((x) => (rel.byCode.get(core.NC(x.code))?.qty || 0) < x.qty).length + (live.length - addr);
-        m.set(`${p.projectCode || ""}|${roNumOf(p.ro)}`, { left, addr, units: live.length });
+        const { left, addr, units } = core.planLeftOf(p, releases);
+        m.set(`${p.projectCode || ""}|${roNumOf(p.ro)}`, { left, addr, units });
       } catch { /* แผนเสีย — ไม่โชว์สถานะ */ }
     }
     return m;

@@ -1597,6 +1597,16 @@ export function fillInvFromReleased(need, rel, plan = null) {
 export function otherOf(rel, code) {
   const e = rel && rel.other && rel.other.get(NC(code)); return e && e.qty > 0 ? e : null;
 }
+// ★ 2026-12-03 ผู้ใช้: "พาร์ทใช้ เบอร์ที่ปล่อยมาแล้ว มันควรจะไม่เหลือสิ" — ยอด "เหลือ N รายการ" ของใบ (รายการ Release / การ์ดใบงาน)
+//   คิดแบบเดียวกับแผงข้างในหน้าใบงาน: ไม่นับที่ยกเลิก · หักที่ปล่อยในใบนี้ + ที่ปล่อยไว้แล้วในใบอื่น (ใช้ของ P-xxx)
+export function planLeftOf(plan, releases) {
+  const need = needOf(plan); const rel = releasedOf(releases, plan);
+  const live = (plan.units || []).filter((u) => !need.cancelledAddr[addrKey(u.addr)]);
+  const addr = live.filter((u) => rel.addrLot.has(String(u.addr).toUpperCase())).length;
+  const open = (x) => !x.cancelled && Math.round((x.qty - (rel.byCode.get(NC(x.code))?.qty || 0) - (otherOf(rel, x.code)?.qty || 0)) * 1000) / 1000 > 0;
+  const left = need.parts.filter(open).length + need.subs.filter(open).length + (live.length - addr);
+  return { need, rel, addr, units: live.length, left };
+}
 // แตกลูกของแผง/ซับที่เลือก (ใช้ "เลือกแผง/ซับแล้วดึงลูกมาด้วย") → Map code→qty (ซับทุกชั้น + พาร์ท)
 export function explodeFrom(bom, panelQty, subQty) {
   const subs = new Map(), parts = new Map();
