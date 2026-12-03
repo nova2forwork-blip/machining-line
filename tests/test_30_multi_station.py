@@ -197,3 +197,35 @@ def test_ms_004_stops_and_slow_reasons_all_machines(db, actors, project, station
     mine = {s["code"] for s in stations}
     assert len([d for d in rep["downtime"] if d.get("machine") in mine]) == N_ST
     assert len([s for s in rep["slow"] if s.get("machine") in mine]) == N_ST
+
+
+@R
+def test_ms_005_many_pieces_per_scan_all_machines(db, actors, project, stations, api):
+    """ใส่ทีละหลายชิ้น (ผู้ใช้ 2026-12-03: "ลอง ใส่ทีละหลายชิ้น หลายเครื่องรึยัง") — Release เดียว 1 เบอร์ ทุกเครื่องทำพร้อมกัน
+       · ออนไลน์: เครื่อง i บันทึก 1 ครั้ง จำนวน i+2 ชิ้น (สแกนป้ายเดียว = หลายชิ้น)
+       · กำลังทำ → เสร็จ: บันทึก "กำลังทำ" 3 ชิ้น แล้ว "เสร็จแล้ว" อีก 4 ชิ้น
+       · ออฟไลน์: คิวคนละ 2 รายการ × 5 ชิ้น ส่งพร้อมกันและส่งซ้ำ
+       → ยอดรวมตรงทุกชิ้น · น้ำหนัก = จำนวน × 2 กก. · ยอดสะสม (PROCESS) สุดท้าย = ผลรวมทั้งหมด · ยอดวันนี้แต่ละเครื่องตรง"""
+    qrs = _release(db, actors, project, "PYT-MS5", N_ST * 4)
+    online = [_work(s, qrs[i], qty=i + 2) for i, s in enumerate(stations)]
+    partial = [(_work(s, qrs[N_ST + i], status="inprocess", qty=3), _work(s, qrs[N_ST + i], qty=4)) for i, s in enumerate(stations)]
+    base = datetime.now(timezone.utc) - timedelta(hours=2)
+    offline = [_work(s, qrs[2 * N_ST + (i * 2 + k) % (2 * N_ST)], qty=5, at=(base + timedelta(seconds=30 * (i * 2 + k))).isoformat()) for i, s in enumerate(stations) for k in range(2)]
+    res = _par(lambda p: api("record_machine_work", p), online + [p for p, _ in partial] + offline + offline)
+    res += _par(lambda p: api("record_machine_work", p), [f for _, f in partial])
+    bad = [r for r in res if not r.get("ok")]
+    assert not bad, json.dumps(bad[:3], ensure_ascii=True)[:600]
+    exp = {s["machine"]: (i + 2) + 3 + 4 + 10 for i, s in enumerate(stations)}             # ต่อเครื่อง: ออนไลน์ + กำลังทำ + เสร็จ + ออฟไลน์ 2×5
+    total = sum(exp.values())
+    rows = q(db, "select r.machine_id::text, sum(r.quantity), sum(r.weight), count(*) from machine_records r join part_master m on m.id=r.part_master_id where m.project_id=%s and m.part_no='PYT-MS5' group by 1", (project,))
+    got = {mid: (int(qs), float(w), int(n)) for mid, qs, w, n in rows}
+    assert {k: v[0] for k, v in got.items()} == exp
+    assert all(abs(v[1] - v[0] * 2.0) < 1e-6 for v in got.values())                         # น้ำหนัก = ชิ้น × 2 กก.
+    assert all(v[2] == 5 for v in got.values())                                               # ต่อเครื่อง 5 รายการ (ออฟไลน์ส่งซ้ำไม่เพิ่ม)
+    days = _par(lambda st: api("machine_day", {"p_token": st["token"]}), stations)
+    cum_max = max(int(r["process_cum"]) for d in days for r in d["records"] if r["part_no"] == "PYT-MS5")
+    assert cum_max == total
+    today = {st["machine"]: d["daily"]["quantity"] for st, d in zip(stations, days)}
+    bkk = timezone(timedelta(hours=7))                                                        # งานออฟไลน์ (2 ชม. ก่อน) นับเป็นยอดวันนี้ถ้ายังเป็นวันเดียวกันตามเวลาไทย
+    same_day = base.astimezone(bkk).date() == datetime.now(bkk).date()
+    assert today == {k: v - (0 if same_day else 10) for k, v in exp.items()}

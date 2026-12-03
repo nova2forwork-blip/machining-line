@@ -3854,10 +3854,11 @@ function WorkArea({ step, elapsed, unit, progress, qty, setQty, status, setStatu
         })()}
         <div className="stn-qty-lbl">{t("จำนวน", "QUANTITY")}</div>
         <div className="stn-qty-stepper">
-          <button onClick={() => setQty(Math.max(0, qty - 1))}>−</button>
+          {/* ★ 2026-12-03 ทดสอบใส่ทีละหลายชิ้น: กด + 4 ครั้งติดกันเร็ว ๆ ได้แค่ 2 (คิดจากค่าเดิมของรอบวาด) → บวกจากค่าล่าสุดเสมอ */}
+          <button onClick={() => setQty((q) => Math.max(0, (Number(q) || 0) - 1))}>−</button>
           <NumInput strict inputMode="numeric" value={qty}
             onChange={(e) => setQty(Math.min(100000, Math.max(0, parseInt(e.target.value || "0", 10) || 0)))} />
-          <button onClick={() => setQty(Math.min(100000, qty + 1))}>+</button>
+          <button onClick={() => setQty((q) => Math.min(100000, (Number(q) || 0) + 1))}>+</button>
         </div>
         <div className={`stn-row-btns stn-status-row${!status ? " pick" : ""}`}>
           <button className={`stn-pill ${status === "inprocess" ? "sel-inp" : ""}`} disabled={inpDisabled}

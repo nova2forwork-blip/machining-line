@@ -2821,8 +2821,10 @@ function syncedRowFor(item, data) {
   if (!mw) return null;
   const sr = data && data.row;
   if (sr && typeof sr === "object") {
-    if (!(Number(sr.qty ?? mw.p_quantity) > 0)) return null;      // ขั้นตอนร่วม (co-tick จำนวน 0) ไม่ขึ้นเป็นแถว
-    return { row: sr, at: mw.p_recorded_at };
+    const q = Number(sr.qty ?? mw.p_quantity) || 0;
+    if (!(q > 0)) return null;      // ขั้นตอนร่วม (co-tick จำนวน 0) ไม่ขึ้นเป็นแถว
+    // ★ 2026-12-03 ทดสอบใส่ทีละหลายชิ้น: แถวจาก server ช่อง weight = น้ำหนัก "ต่อชิ้น" → ยอดน้ำหนักวันนี้ต้องใช้ จำนวน × ต่อชิ้น (เดิมบวกแค่ต่อชิ้น)
+    return { row: sr, at: mw.p_recorded_at, w: Number(item.weight) > 0 ? Number(item.weight) : q * (Number(sr.weight) || 0) };
   }
   if (!(Number(mw.p_quantity) > 0)) return null;
   return {
@@ -2847,14 +2849,14 @@ async function mergeSyncedIntoSnapshot(entries) {
     const ids = new Set(records.map((r) => r && r.id).filter(Boolean));
     const daily = { ...(snap.daily || { quantity: 0, weight: 0, process_seconds: 0 }) };
     let changed = false;
-    for (const { row, at } of list) {
+    for (const { row, at, w } of list) {
       if (row.id && ids.has(row.id)) continue;                     // มีใน snapshot แล้ว (server ส่งมาแล้ว) → ไม่ซ้ำ
       records.push(row); if (row.id) ids.add(row.id); changed = true;
       const isToday = !at || bkkDay(new Date(at)) === today;
       if (snap._day === today && isToday) {
         daily.quantity = (Number(daily.quantity) || 0) + (Number(row.qty) || 0);
         daily.process_seconds = (Number(daily.process_seconds) || 0) + (Number(row.process_seconds) || 0);
-        daily.weight = (Number(daily.weight) || 0) + (Number(row.weight) || 0);
+        daily.weight = (Number(daily.weight) || 0) + (w != null ? Number(w) || 0 : Number(row.weight) || 0);
       }
     }
     if (changed) await setDaySnapshot({ ...snap, ok: true, daily, records });
