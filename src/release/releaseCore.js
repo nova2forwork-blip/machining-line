@@ -1601,7 +1601,12 @@ export function otherOf(rel, code) {
 //   คิดแบบเดียวกับแผงข้างในหน้าใบงาน: ไม่นับที่ยกเลิก · หักที่ปล่อยในใบนี้ + ที่ปล่อยไว้แล้วในใบอื่น (ใช้ของ P-xxx)
 // ★ 2026-12-03 ผู้ใช้: "อันนี้คือมาร์กกิ้ง ไม่จำเป็นต้องปล่อย" — แผงที่แบบเป็น MARKING DRAWING (plan.pdfs[].marking · เช่น MTG01-5001)
 //   ไม่นับเป็นแผงที่ต้องปล่อย (ยอด "เหลือ" / สถานะใบนี้) · ซับ / พาร์ทของแบบนั้นยังนับตามปกติ · จะปล่อยแผงก็ยังทำได้
-export const markingCodesOf = (plan) => new Set((plan && plan.pdfs || []).filter((d) => d && d.marking && d.code).map((d) => NC(d.code)));
+// ★ 2026-12-03 ผู้ใช้: "ให้เลือกเองได้ไหม ว่าอันไหน marking แผง" — plan.markOv = { แบบแผง: true | false } (ติ๊กในแท็บ ASSEMBLY (แผง)) ทับค่าจากแบบ
+export const markingCodesOf = (plan) => {
+  const s = new Set((plan && plan.pdfs || []).filter((d) => d && d.marking && d.code).map((d) => NC(d.code)));
+  for (const [c, v] of Object.entries((plan && plan.markOv) || {})) { if (v) s.add(NC(c)); else s.delete(NC(c)); }
+  return s;
+};
 export function planLeftOf(plan, releases) {
   const need = needOf(plan); const rel = releasedOf(releases, plan); const mk = markingCodesOf(plan);
   const live = (plan.units || []).filter((u) => !need.cancelledAddr[addrKey(u.addr)] && !mk.has(NC(u.unit)));

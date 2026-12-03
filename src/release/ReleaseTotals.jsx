@@ -8,7 +8,7 @@ import "./i18n-release.js";
 // ══════════════════════════════════════════════════════════════════════════
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useMatLens } from "./matLens.js";
-import { explodeLines, dwgKey, dwgRev, dwgAsOf, planDwgAsOf, readPdfFiles, revLetter, baseOf, otherOf, partGroupsOf, UNCAT, PART_CATS, QR_CATS, NC, ncmp, nf, nlen, findKey, isStar, SHEETS, TOTALS, MAT_SHEETS, PART_DESTS, PROCS, procList, cutMaterials, sheetMaterials, knownInvs, addrKey, KERF, destLabel, CAT_DEST, hwIssuedOf, floorKey, floorsOf, nextModNo, modVer } from "./releaseCore.js";
+import { explodeLines, dwgKey, dwgRev, dwgAsOf, planDwgAsOf, readPdfFiles, revLetter, baseOf, otherOf, partGroupsOf, UNCAT, PART_CATS, QR_CATS, NC, ncmp, nf, nlen, findKey, isStar, SHEETS, TOTALS, MAT_SHEETS, PART_DESTS, PROCS, procList, cutMaterials, sheetMaterials, knownInvs, addrKey, KERF, destLabel, CAT_DEST, hwIssuedOf, floorKey, floorsOf, nextModNo, modVer, markingCodesOf } from "./releaseCore.js";
 import { Pill, ModQty, Code, SUB_SHORT, PartGroupBar, MatEdit, LotTag } from "./releaseUi.jsx";
 import { getSession } from "../auth.js";
 import { askConfirm } from "../confirm.jsx";
@@ -201,6 +201,8 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
   const inFloor = (code) => !fq || fq.has(NC(code));
   const qOf = (r) => (fq ? Math.round((fq.get(NC(r.code)) || 0) * 100) / 100 : r.qty);
   const fqCell = (r) => <><b>{nlen(qOf(r))}</b> <small className="rw-muted" title={`ชั้น ${floor || "ไม่ระบุ"} ใช้ ${nlen(qOf(r))} · ทั้งใบ ${nlen(r.qty)}`}>/ {nlen(r.qty)}</small></>;
+  const markCodes = useMemo(() => markingCodesOf(plan), [plan]);
+  const setMarking = (unit, on) => onPlanChange && onPlanChange({ ...plan, markOv: { ...(plan.markOv || {}), [NC(unit)]: !!on } });
   const setFloor = (keys, v) => { if (!onPlanChange) return; const ks = new Set(keys); const f = String(v || "").trim().toUpperCase();
     onPlanChange({ ...plan, units: units.map((u) => { if (!ks.has(addrKey(u.addr))) return u; const { floor: _f, ...rest } = u; return f ? { ...rest, floor: f } : rest; }) }); };
   // ★ 2026-11-11 แบบ B "ตารางเดียว แก้ในช่อง": เปิดโหมดแก้ → พิมพ์จำนวน / ความยาวในช่องได้เลย (เหมือน Excel)
@@ -525,7 +527,8 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
           { k: "floor", h: "ชั้น", tip: "ชั้นของแผง (ใช้จัดกลุ่ม / สรุปตามชั้น) — พิมพ์แก้ได้", th: { style: { width: 110 } }, sort: (u) => floorKey(u), td: (u) => { const a = addrKey(u.addr); return <td>{onPlanChange ? <input key={a + "|" + floorKey(u)} className="input rw-cell rw-mono rt-floorin" defaultValue={floorKey(u)} placeholder="—" aria-label={`ชั้นของ ${a}`}
               onKeyDown={(e) => { if (e.key === "Enter") e.target.blur(); }} onBlur={(e) => { const v = e.target.value.trim().toUpperCase(); if (v !== floorKey(u)) setFloor([a], v); }} /> : <span className="rw-mono">{floorKey(u) || <span className="rw-muted">—</span>}</span>}</td>; } },
           { k: "bom", h: "BOM", tip: "✓ = แบบแผงนี้มี BOM ในใบแล้ว · \"ไม่มี BOM\" = ยังไม่ได้อัพแบบแผง", sort: (u) => (findKey(plan.bom.panels, u.unit) ? 1 : 0), td: (u) => <td>{findKey(plan.bom.panels, u.unit) ? <Pill tone="ok">✓</Pill> : <Pill tone="warn">ไม่มี BOM</Pill>}</td> },
-          { k: "st", h: "สถานะ", tip: "ปล่อยแล้วในล็อตไหน / ยังไม่ปล่อย / ยกเลิก", sort: (u) => { const a = addrKey(u.addr); return rel.addrLot.get(a) || (need.cancelledAddr[a] ? "~ยกเลิก" : "~~ยังไม่ปล่อย"); }, td: (u) => { const a = addrKey(u.addr); const lot = rel.addrLot.get(a); const cx = need.cancelledAddr[a]; return <td>{lot ? <LotTag no={lot} /> : cx ? <span className="rl-cxq small">ยกเลิกแล้ว</span> : <span className="rw-muted small">ยังไม่ปล่อย</span>}</td>; } },
+          { k: "st", h: "สถานะ", tip: "ปล่อยแล้วในล็อตไหน / ยังไม่ปล่อย / ยกเลิก", sort: (u) => { const a = addrKey(u.addr); return rel.addrLot.get(a) || (need.cancelledAddr[a] ? "~ยกเลิก" : "~~ยังไม่ปล่อย"); }, td: (u) => { const a = addrKey(u.addr); const lot = rel.addrLot.get(a); const cx = need.cancelledAddr[a]; return <td>{lot ? <LotTag no={lot} /> : cx ? <span className="rl-cxq small">ยกเลิกแล้ว</span> : markCodes.has(NC(u.unit)) ? <span className="rw-muted small" title="แบบ MARKING — ไม่ต้องปล่อยแผง (ไม่นับในยอดเหลือ)">MARKING · ไม่ต้องปล่อย</span> : <span className="rw-muted small">ยังไม่ปล่อย</span>}</td>; } },
+          { k: "mk", h: "MARKING", tip: "ติ๊ก = แบบแผงนี้เป็น MARKING ไม่ต้องปล่อยแผง (ไม่นับในยอดเหลือ) · ติ๊กแถวเดียว = ทุกที่อยู่ของแบบเดียวกัน · ซับ / พาร์ทในแบบยังปล่อยตามปกติ", th: { style: { width: 84 } }, sort: (u) => (markCodes.has(NC(u.unit)) ? 1 : 0), td: (u) => { const on = markCodes.has(NC(u.unit)); return <td style={{ textAlign: "center" }}><input type="checkbox" checked={on} disabled={!onPlanChange || !u.unit} onChange={(e) => setMarking(u.unit, e.target.checked)} aria-label={`MARKING ${u.unit}`} title={on ? `${u.unit} เป็น MARKING — กดเพื่อเอาออก (กลับไปนับเป็นแผงที่ต้องปล่อย)` : `ตั้ง ${u.unit} เป็น MARKING (ไม่ต้องปล่อยแผง)`} /></td>; } },
         ]} />);
     foot = onPlanChange && rows.length ? (
       <form className="rt-floorset" onSubmit={(e) => { e.preventDefault(); const inp = e.target.elements.fl; setFloor(rows.map((u) => addrKey(u.addr)), inp.value); inp.value = ""; }}>
