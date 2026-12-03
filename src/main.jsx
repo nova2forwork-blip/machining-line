@@ -75,11 +75,14 @@ if (typeof window !== "undefined") {
     }
   };
   const looksStale = (msg) =>
-    /Minified React error #130|React error #130|Loading chunk|ChunkLoadError|Importing a module script failed|dynamically imported module|error loading dynamically/i.test(String(msg || ""));
+    /Minified React error #130|React error #130|Loading chunk|ChunkLoadError|Importing a module script failed|Unable to preload CSS|dynamically imported module|error loading dynamically/i.test(String(msg || ""));
   window.addEventListener("error", (ev) => {
     const msg = (ev && (ev.message || (ev.error && ev.error.message))) || "";
     if (looksStale(msg)) healOnce();
   });
+  // ★ 2026-12-03 ผู้ใช้ (อีกเครื่อง): "Unable to preload CSS for /assets/i18n-release-….css" — เว็บในเครื่อง (npm run lan) build ใหม่ระหว่างที่หน้าเปิดค้าง
+  //   ไฟล์ JS / CSS รุ่นเก่าถูกลบไปแล้ว → เปิดหน้าที่ยังไม่เคยโหลดพัง (ข้อความนี้ไม่เข้ากติกาเดิม) · Vite แจ้ง vite:preloadError → โหลดรุ่นใหม่เอง 1 ครั้ง
+  window.addEventListener("vite:preloadError", () => healOnce());
   window.addEventListener("unhandledrejection", (ev) => {
     const msg = (ev && ev.reason && (ev.reason.message || ev.reason)) || "";
     if (looksStale(msg)) healOnce();

@@ -17605,7 +17605,7 @@ class ErrorBoundary extends Component {
     this.setState({ stack: info?.componentStack || "" });
     // ถ้าเป็น error แบบ chunk ไม่ตรงเวอร์ชัน (deploy ใหม่ทับของเก่า) → กู้อัตโนมัติ 1 ครั้ง
     const msg = String(err?.message || err || "");
-    if (/#130|Loading chunk|ChunkLoadError|Importing a module script failed|dynamically imported/i.test(msg)) {
+    if (/#130|Loading chunk|ChunkLoadError|Importing a module script failed|Unable to preload CSS|dynamically imported/i.test(msg)) {
       let healed = false;
       try { healed = sessionStorage.getItem("mls-healed") === "1"; } catch { /* ignore */ }
       // ★ ออฟไลน์: ไม่ auto-heal (โหลดใหม่ตอนออฟไลน์ไม่ช่วย + เสี่ยงวน) → โชว์การ์ด crash ให้เลือกเอง
