@@ -1752,6 +1752,7 @@ export function needOf(plan) {
 //   plan.matSwap[เบอร์วัสดุ] = { to: เบอร์ใหม่, d?: รายละเอียดใหม่, r?, at, by }        (GLASS / ACCESSORIES / อื่นๆ → ใช้เบอร์อื่นแทน)
 // ★ 2026-12-03 ผู้ใช้: "material ให้เอาตัวล่าสุด … ทำไมขึ้นของเก่า ทั้งที่แบบเป็น rev A" — Modify ของใบอื่นในโปรเจคเดียวกัน
 //   (เช่น M-001 ของ P-002 เปลี่ยน MAL132-5001 A → A10031-AL39700D) = แบบเปลี่ยน → ใบอื่นที่ใช้เบอร์นั้น (P-005) ใช้วัสดุใหม่ด้วย
+//   ★ ผู้ใช้: "เอา m 001 ออก" — M ของใบอื่นไม่ขึ้นป้าย M ที่ช่องวัสดุ (r ขึ้นต้น "จากใบ P-002:" ไม่ใช่ "Modify") · ดูที่มาได้ที่คำอธิบาย
 //   plan._projMat[เบอร์] = matOv ล่าสุดจาก Modify ของใบอื่น (ไม่บันทึกลงใบ — planRpc ตัดออก) · ของใบนี้เองใหม่กว่า = ใช้ของใบนี้
 export function attachProjMat(plans) {
   const byProj = new Map();
@@ -1765,7 +1766,7 @@ export function attachProjMat(plans) {
           if (!e || !String(e.to || "").trim() || !/^Modify /.test(String(e.r || ""))) continue;
           const k = findKey(parts, code); if (!k) continue;
           const cur = out && out[k];
-          if (!cur || String(cur.at || "") < String(e.at || "")) (out = out || {})[k] = { to: e.to, ...(e.ml ? { ml: e.ml } : {}), r: `${e.r} · จากใบ ${o.ro}`, at: e.at || "", ...(e.by ? { by: e.by } : {}), from: o.ro };
+          if (!cur || String(cur.at || "") < String(e.at || "")) (out = out || {})[k] = { to: e.to, ...(e.ml ? { ml: e.ml } : {}), r: `จากใบ ${o.ro}: ${e.r}`, at: e.at || "", ...(e.by ? { by: e.by } : {}), from: o.ro };
         }
       }
       if (out) plan._projMat = out; else if (plan._projMat) delete plan._projMat;

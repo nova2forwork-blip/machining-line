@@ -28,7 +28,7 @@ def test_sibling_modify_applies(js):
     out = _attach(js, [p2, p5])
     eff = js("effMatOv", out[1])
     assert eff["MAL132-5001 A"]["to"] == NEW
-    assert "จากใบ P-002" in eff["MAL132-5001 A"]["r"]
+    assert eff["MAL132-5001 A"]["r"].startswith("จากใบ P-002:")   # ไม่ขึ้นต้น "Modify" = ไม่มีป้าย M-001 ของใบอื่น
     assert "MAT550-5001 A" not in eff
     assert "_projMat" not in out[0]   # P-002 ไม่มีใบอื่นเปลี่ยนให้
 

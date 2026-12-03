@@ -13,7 +13,7 @@ import {
   NC, normalizeRO, ncmp, nf, nlen, inchToMm, suspectLen, staleReleasedRows, findKey, isStar, SHEETS, PART_DESTS, isPartSheet, TOTALS, PROCS, procList, needOf, releasedOf, nextLotNo, lotOf, lotRows, lotReadiness, dwgKey, explodeFrom, roKey,
   otherOf, planLeftOf, markingCodesOf, splitModify, bomGaps, pullBomFromPlans, modifyOps, modReviewRows, applyModToPlan, bomEditEffects, ruleDest, modVer, nextModNo, lotModMap, addrKey, addrsFromNote, lotMaterials, refreshBomFromLib, sheetKeyOf, markingAsPanel, fillInvFromReleased, ruleCat, QR_CATS, destLabel, readPdfFiles, findLatest, baseOf, hwIssuedOf, CAT_DEST, replayMods } from "./releaseCore.js";
 import { Pill, ModQty, Code, SUB_SHORT } from "./releaseUi.jsx";
-import { TotalsSection } from "./ReleaseTotals.jsx";
+import { TotalsSection, DwgPutButton } from "./ReleaseTotals.jsx";
 import LotSheetPreview from "./LotSheetPreview.jsx";
 import { compareOrder, readOrderFile, readOrderPdf } from "./orderSheet.js";
 import DwgFinder from "./DwgFinder.jsx";
@@ -482,6 +482,7 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
               {plan.mods.length > 1 ? <button type="button" className="rw-link small" onClick={(e) => { e.stopPropagation(); setCmpOpen(new Set()); setModsOpen(true); }}>ประวัติทั้งหมด {plan.mods.length} ครั้ง</button> : null}
             </div>); })() : <div className="rw-muted small">ยังไม่เคย Modify</div>}
           <button type="button" className="rl-sadd" onClick={() => setModify("add")} title="เพิ่มเบอร์ / Site Item / อุปกรณ์ ที่ยังไม่มีในใบ — ไม่นับเป็น Modify">+ เพิ่มรายการ (ไม่นับ Modify)</button>
+          {plan.projectId ? <DwgPutButton plan={plan} onPlanChange={onPlanChange} /> : null}
         </div>
 
         <div className="rl-sother">
