@@ -1239,3 +1239,21 @@ label.stn-mat { display: block; cursor: text; }
   .stn-work-area .stn-cam-wrap > .stn-cam-manual,
   .stn-work-area .stn-cam-wrap > .stn-cam-cancel-row { flex: 0 0 auto; margin-top: 0; }
 }
+
+/* ★ 2026-12-03 ผู้ใช้: "หน้าเครื่อง ทั้งหมด จัดแถบนี้ให้สวย" — คอลัมน์ปุ่มขวา (แท็บเล็ตแนวนอน / คอม จอสูงกว่า 600)
+   เดิม space-evenly กระจายการ์ดเต็มความสูง → ช่องว่างใหญ่ไม่เท่ากัน ดูหลวม
+   ใหม่: บน = ยอด/นาฬิกา + ปุ่มหลัก ระยะเท่ากัน · ปุ่มสแกนใหญ่ขึ้น · ข้อความชิดซ้ายเหมือนกันทุกปุ่ม · "แจ้งปัญหา" ลงล่างติดปุ่มออก
+   (มือถือ / จอเตี้ย / แนวตั้งหมุนจอ ใช้กฎเดิมด้านบน) */
+@media (orientation: landscape) and (min-height: 601px) {
+  .stn-ctl-main { justify-content: flex-start; gap: 14px; }
+  .stn-ctl-main > .stn-quick-today { text-align: left; padding: 14px 16px; }
+  .stn-ctl-main > .stn-quick-today .val { margin-top: 2px; }
+  .stn-ctl-main > .stn-ctl-btn { min-height: 64px; border-radius: 16px; padding: 14px 16px; }
+  .stn-ctl-main > .stn-scan-cell { justify-content: center; gap: 6px; }
+  .stn-ctl-main > .stn-scan-cell:not(.stn-report) { min-height: 112px; flex: 1 1 auto; max-height: 460px; }
+  .stn-ctl-main > .stn-scan-cell .row1 span { font-size: 18px; font-weight: 700; letter-spacing: .01em; }
+  .stn-ctl-main > .stn-scan-cell .row1 svg { width: 26px; height: 26px; }
+  .stn-ctl-main > .stn-scan-cell .qty { text-align: left; font-size: 12.5px; text-transform: none; letter-spacing: 0; opacity: .9; }
+  .stn-ctl-main > .stn-report { margin-top: auto; min-height: 72px; }
+  .stn-ctl-main > .stn-ctl-btn:not(.stn-scan-cell) > span:first-child { font-size: 17px; font-weight: 700; }
+}
