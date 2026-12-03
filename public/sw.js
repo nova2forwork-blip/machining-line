@@ -20,6 +20,7 @@ const CACHE = "mls-shell-v3";   // ★ bump = activate จะลบแคชเ�
 const META = "/__mls-shell-meta";          // บันทึกว่า shell ในแคชคือเวอร์ชันไหน + ไฟล์ที่ใช้
 const NAV_TIMEOUT = 5000;                  // ms — มีหน้าในแคชแล้ว รอเน็ตไม่เกินนี้ (เน็ตโรงงานช้า/ค้าง)
 const MAX_ASSETS = 400;                    // กันวนไม่รู้จบถ้าแกะลิงก์ผิด
+const API_RE = /^\/(rest|auth|storage|functions|realtime|graphql)\/v1(\/|$)/;   // ข้อมูล Supabase (โดเมนเดียวกันตอนรันในโรงงาน)
 
 // ── หาไฟล์ใน /assets ที่ข้อความ (HTML/JS/CSS) อ้างถึง ──
 //    ต้องอยู่ในเครื่องหมายคำพูด/วงเล็บเต็มๆ เช่น "/assets/x.js" "assets/x.css" "./x.js" url(/assets/x.woff2)
@@ -138,7 +139,11 @@ self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches.keys().then((keys) =>
       Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))
-    ).then(() => self.clients.claim())
+    )
+      // ★ 2026-12-03 ล้างข้อมูล API ที่ sw รุ่นก่อนแคชไว้ (ตอนรันผ่าน npm run lan)
+      .then(() => caches.open(CACHE)).then((c) => c.keys().then((reqs) => Promise.all(reqs.filter((r) => API_RE.test(new URL(r.url).pathname)).map((r) => c.delete(r)))))
+      .catch(() => {})
+      .then(() => self.clients.claim())
   );
 });
 
@@ -149,6 +154,9 @@ self.addEventListener("fetch", (e) => {
   if (req.method !== "GET") return;                       // POST/PUT (RPC) = ปล่อยผ่าน
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;        // Supabase/ต่างโดเมน = ปล่อยผ่าน (ไม่แคช)
+  // ★ 2026-12-03 เว็บในโรงงาน (npm run lan) เรียก Supabase ผ่านโดเมนเดียวกัน (/rest/v1 · /auth/v1 …) → เดิมตกไป "ไฟล์อื่น"
+  //   = ส่งของในแคชก่อน (ข้อมูลช้าไป 1 รอบ: โหมดเครื่อง · หา QR · รายการ Release · รายงาน) + แคชบวมทุกคำค้น → ข้อมูล API ไม่แตะเลย
+  if (API_RE.test(url.pathname)) return;
   // คำขอตรวจเวอร์ชัน (/?_v=timestamp) มี query ไม่ซ้ำทุกครั้ง — ปล่อยผ่าน ไม่แคช
   // (ไม่งั้นสะสมเป็น entry ใหม่ทุก 5 นาที ไม่มีลบ = storage บวมบนจอเปิดทั้งวัน)
   if (url.search.includes("_v=")) return;
