@@ -95,7 +95,7 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
     if (onModifyReqUsed) onModifyReqUsed();
   }, [modifyReq]);   // eslint-disable-line react-hooks/exhaustive-deps
   const [inboxOnly, setInboxOnly] = useState(null);   // ★ 2026-12-03 ใบ Modify หลายใบ: { only: [เบอร์ของใบนี้], split: "P-002: 3 เบอร์ · …" }
-  useEffect(() => { if (inbox && inbox.files && inbox.files.length) { setInboxFiles(inbox.files); setInboxOnly(inbox.only && inbox.only.length ? { only: inbox.only, split: inbox.split || "" } : null); setModify(inbox.mode === "add" ? "add" : true); if (onInboxUsed) onInboxUsed(); } }, [inbox]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (inbox && inbox.files && inbox.files.length) { setInboxFiles(inbox.files); setInboxOnly(inbox.only && inbox.only.length ? { only: inbox.only, split: inbox.split || "", others: inbox.others || [], none: inbox.none || [] } : null); setModify(inbox.mode === "add" ? "add" : true); if (onInboxUsed) onInboxUsed(); } }, [inbox]);   // eslint-disable-line react-hooks/exhaustive-deps
   // ★ 2026-11-10 ใบปะหน้า (plan.order) — เทียบกับของในใบ: แบบยังมาไม่ครบ → เตือน + ปุ่มเพิ่มรายการ
   const orderCmp = useMemo(() => (plan.order ? compareOrder(plan.order, need) : []), [plan.order, need]);
   const orderMiss = orderCmp.filter((x) => x.status === "missing"), orderDiff = orderCmp.filter((x) => x.status === "less" || x.status === "more");
@@ -867,7 +867,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
     let relRos = null; try { relRos = api.releasedRosOf ? await api.releasedRosOf(plan.projectId, o.items.map((i) => i.code)) : null; } catch { relRos = null; }
     const sp = splitModify(o.items, cands, relRos);
     const mine = sp.groups.find((g) => g.plan.id === plan.id);
-    return { only: (mine ? mine.items : []).map((i) => i.code), split: sp.groups.map((g) => `${g.plan.ro}: ${g.items.length} เบอร์`).join(" · "), others: sp.groups.filter((g) => g.plan.id !== plan.id), none: sp.none };
+    return { only: (mine ? mine.items : []).map((i) => i.code), split: sp.groups.map((g) => `${g.plan.ro}: ${g.items.length} เบอร์`).join(" · "), others: sp.groups.filter((g) => g.plan.id !== plan.id).map((g) => ({ ro: g.plan.ro, codes: g.items.map((i) => i.code) })), none: sp.none.map((i) => i.code) };
   };
   // ★ 2026-11-09 addOnly = "เพิ่มรายการ" — เพิ่มเบอร์/Site Item/อุปกรณ์ที่ยังไม่มีในใบ โดยไม่นับเป็น Modify (ไม่มีเลข M · ไม่ลงประวัติ Modify)
   // ★ 2026-11-12 S4: เปิดที่แท็บที่มีของที่แก้ (เดิม init.bchg = {} ก็ถือว่ามี → เปิดแท็บ "ซับ" ว่าง ผู้ใช้คิดว่าค่าหาย)
@@ -1100,9 +1100,10 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
     const applySheet = (o0, auto = null) => {
       if (auto) autoOnly.current = auto;
       const eff = only || auto;
-      const o = eff && o0.kind === "modify" ? { ...o0, items: o0.items.filter((it) => onlyHas(it.code)), part: `ส่วนของ ${plan.ro} — ${eff.split}` } : o0;
-      if (auto && auto.others.length) notes.push(`เบอร์ของใบอื่นใน ${o0.roRaw || o0.mVer}: ${auto.others.map((g) => `${g.plan.ro} (${g.items.map((i) => i.code).join(", ")})`).join(" · ")} — ไปเปิด Modify ที่ใบนั้น หรือวางใบนี้ที่หน้า ปล่อยงาน (Release) ให้แยกทีเดียว`);
-      if (auto && auto.none.length) notes.push(`⚠ ไม่พบในใบที่อ้างถึง: ${auto.none.map((i) => i.code).join(", ")}`);
+      // ★ 2026-12-03 ผู้ใช้: "เบอร์ของใบอื่นใน ให้ขึ้นที่เบอร์อื่นได้ไหม" → เบอร์ของใบอื่นขึ้นเป็นแถวสีเทาในตารางใบ Modify ("ของใบ P-002") แทนข้อความยาว
+      const roOf = (c) => { const g = ((eff && eff.others) || []).find((x) => x.codes.some((y) => NC(y) === NC(c) || baseOf(y) === baseOf(c))); return g ? g.ro : ""; };
+      const o = eff && o0.kind === "modify" ? { ...o0, items: o0.items.filter((it) => onlyHas(it.code)), others: o0.items.filter((it) => !onlyHas(it.code)).map((it) => ({ ...it, ro: roOf(it.code) })), part: `ส่วนของ ${plan.ro} — ${eff.split}` } : o0;
+      if (o.others && o.others.length) notes.push(`เบอร์ของใบอื่น ${o.others.length} เบอร์ (แถวสีเทาในตารางใบ Modify) — Modify ที่ใบนั้น หรือวางใบนี้ที่หน้า ปล่อยงาน (Release) ให้แยกทีเดียว`);
       setSheet(o);
       if (o.kind === "modify") {
         if (!addOnly) {
@@ -1274,7 +1275,13 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
       </div>
       {sheetBad || sheetOpen ? <table className="data-table rw-table rw-order-tbl">
         <thead><tr><th className="r">#</th><th>Part No.</th><th>Description</th><th>{sheet.kind === "modify" ? "Remarks" : "จำนวน"}</th><th>ในใบ {plan.ro}</th><th>แบบที่วางรอบนี้</th></tr></thead>
-        <tbody>{sheetCmp.map((x, i) => (
+        <tbody>{[...sheetCmp, ...(sheet.others || []).map((x) => ({ ...x, other: true }))].sort((a, b) => (Number(a.item) || 0) - (Number(b.item) || 0)).map((x, i) => x.other ? (
+          <tr key={`o|${x.code}|${i}`} className="rl-otherrow" title={x.ro ? `เบอร์นี้ปล่อยไว้ที่ใบ ${x.ro} — Modify ที่ใบนั้น (ไม่แก้ในใบ ${plan.ro})` : `ไม่พบเบอร์นี้ในใบที่อ้างถึง`}>
+            <td className="r rw-muted">{x.item ?? ""}</td><td className="rw-mono rw-muted">{x.code}</td><td className="rw-desc rw-muted">{x.d}</td>
+            <td className="rw-muted">{x.remark || (x.rev ? "REV." + x.rev : "")}</td>
+            <td>{x.ro ? <Pill tone="muted">ของใบ {x.ro}</Pill> : <Pill tone="warn">ไม่พบในใบที่อ้างถึง</Pill>}</td>
+            <td className="rw-muted small">{x.ro ? `Modify ที่ใบ ${x.ro}` : "—"}</td>
+          </tr>) : (
           <tr key={`${x.code}|${i}`} className={(sheet.kind === "modify" ? !x.drop : x.status === "missing") ? "rl-errrow" : ""}>
             <td className="r rw-muted">{x.item ?? ""}</td><td className="rw-mono"><b>{x.code}</b></td><td className="rw-desc">{x.d}</td>
             <td>{sheet.kind === "modify" ? (x.remark || (x.rev ? "REV." + x.rev : "")) : <>{nlen(x.qty)}{x.unit ? <small className="rw-muted"> {x.unit}</small> : null}</>}</td>
