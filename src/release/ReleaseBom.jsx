@@ -27,7 +27,8 @@ export function rowsOfType(plan, unit, root = null) {
   //   เดิมเดินแค่ sub.items → BOM ขาดบางเบอร์ (A10044 P-007: 375SD 52 แทน 60 · 11 เบอร์ไม่มีแถว) · บรรทัดที่มาจาก PDF แก้ในตารางไม่ได้ (ไม่มีใน BOM ระบบ)
   const walk = (items, path, mult, seen, scope, owner, nOwn = (items || []).length) => {
     (items || []).forEach((it, oi) => {
-      const own = oi < nOwn ? { scope, owner, oi } : null;
+      // ★ 2026-12-03 ผู้ใช้: "ช่องข้างบนแก้ได้ แต่ตั้งแต่ช่องนี้ไม่ให้แก้" (สกรู / ยางในซับ ที่มาจากแบบในคลัง) → บรรทัดที่มีแต่ใน full ก็แก้ได้ (fx = ย้ายเข้า BOM ระบบตอนบันทึก — bomEdit.jsx)
+      const own = oi < nOwn ? { scope, owner, oi } : scope === "sub" ? { scope, owner, oi, fx: true } : null;
       const [t, c, qq] = it;
       const cx = (it[4] || "") === "ยกเลิก"; const ed = { cx, ver: it[5] || "", q0: it[6] != null && it[6] !== qq ? it[6] : null, to: cx ? it[7] || "" : "", add: it[8] === "add" };
       if (cx) {   // ลูกที่ถูก Modify ยกเลิก/แทนที่ — โชว์สีแดง ไม่นับยอด ไม่แตกต่อ

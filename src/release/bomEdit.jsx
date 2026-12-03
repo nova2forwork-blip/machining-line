@@ -11,7 +11,7 @@
 //     ua / uu = ที่อยู่ / แบบแผง ของแผงที่ยังไม่ปล่อย · mml = ความยาวเส้นของวัตถุดิบ (ทุกพาร์ทที่ใช้ INV นั้น)
 // ══════════════════════════════════════════════════════════════════════════
 import { useEffect, useMemo, useState } from "react";
-import { NC, nf, nlen, findKey, addrKey, needOf, nextModNo, modVer } from "./releaseCore.js";
+import { NC, nf, nlen, findKey, addrKey, needOf, nextModNo, modVer, explodeLines } from "./releaseCore.js";
 import { askConfirm } from "../confirm.jsx";
 import { useUndoState } from "../undo.js";
 
@@ -33,7 +33,11 @@ export function useBomEdit({ plan, rel = null, onSaveDirect = null, onModify = n
   const okey = (r) => (r.own ? `${r.own.scope}|${r.own.owner}|${r.own.oi}` : "");
   const akey = (r, f) => (f === "pd" ? `panel|${NC(r.unit)}` : `${r.kind === "sub" ? "sub" : "part"}|${NC(r.code)}`);
   const tkey = (r) => `${r.kind === "sub" ? "sub" : "part"}|${r.code}`;
-  const ownItem = (k) => { const [sc, ow, oi] = k.split("|"); const col = sc === "panel" ? plan.bom.panels : plan.bom.subs; const o = col[ow]; return o && o.items ? o.items[Number(oi)] : null; };
+  // ★ 2026-12-03 บรรทัดของซับที่มีแต่ใน full (สกรู / ยาง / กระจก จากแบบในคลัง — ไม่อยู่ใน BOM ระบบ) · ลำดับ = ลำดับใน explodeLines (items ก่อน แล้วตามด้วยบรรทัดจาก full)
+  //   ตอนบันทึก: ย้ายบรรทัดนั้นเข้า items ก่อน (ยอดไม่เปลี่ยน — บรรทัดใน items ชนะ full อยู่แล้ว) แล้วค่อยแก้จำนวน / เบอร์
+  const isFx = (scope, owner, idx) => { if (scope !== "sub") return false; const o = plan.bom.subs[owner]; return !!o && Number(idx) >= (o.items || []).length; };
+  const fxLine = (owner, idx) => explodeLines(plan.bom.subs[owner] || {})[Number(idx)] || null;
+  const ownItem = (k) => { const [sc, ow, oi] = k.split("|"); if (isFx(sc, ow, oi)) return fxLine(ow, oi); const col = sc === "panel" ? plan.bom.panels : plan.bom.subs; const o = col[ow]; return o && o.items ? o.items[Number(oi)] : null; };
   const attrOf = (ak) => { const i = ak.indexOf("|"); const kd = ak.slice(0, i), c = ak.slice(i + 1); const col = kd === "panel" ? plan.bom.panels : kd === "sub" ? plan.bom.subs : plan.bom.parts; const k = findKey(col, c); return { kd, k, e: k ? col[k] : null }; };
   // บรรทัดใน BOM ที่ใช้เบอร์นี้ (ใช้ตอนเปลี่ยนเบอร์ทั้งใบ)
   const occOf = (kind, code) => { const out = []; const t = kind === "sub" ? "sub" : "part";
@@ -151,7 +155,13 @@ export function useBomEdit({ plan, rel = null, onSaveDirect = null, onModify = n
     const errs = []; const cloned = new Set(); let adj = null; let units = null; let matOv = null;
     const own = (scope, owner) => { const col = scope === "panel" ? bom.panels : bom.subs; if (!col[owner]) return null; const ck = scope + "|" + owner; if (!cloned.has(ck)) { col[owner] = { ...col[owner], items: (col[owner].items || []).map((x) => [...x]) }; cloned.add(ck); } return col[owner]; };
     const ent = (kd, key) => { const col = kd === "panel" ? bom.panels : kd === "sub" ? bom.subs : bom.parts; const ck = "e|" + kd + "|" + key; if (!cloned.has(ck)) { col[key] = { ...col[key] }; cloned.add(ck); } return col[key]; };
-    const setCode = (scope, owner, idx, from, to) => { const o = own(scope, owner); const it = o && o.items[idx]; if (!it) return;
+    const promoted = new Map();
+    const itemAt = (scope, owner, idx) => { const o = own(scope, owner); if (!o) return null;
+      if (!isFx(scope, owner, idx)) return o.items[idx];
+      const pk = owner + "|" + idx; if (promoted.has(pk)) return promoted.get(pk);
+      const src = fxLine(owner, idx); if (!src) return null; const it = [src[0], src[1], src[2]]; o.items.push(it); promoted.set(pk, it); return it; };
+    const setCode = (scope, owner, idx, from, to) => { const o = own(scope, owner); const it = itemAt(scope, owner, idx); if (!it) return;
+      if (isFx(scope, owner, idx)) o.full = (o.full || []).map((f) => (NC(f[1]) === NC(from) ? [f[0], to, ...f.slice(2)] : f));   // เบอร์เดิมใน full ไม่โผล่กลับมาเป็นบรรทัดแยก
       if (it[0] === "sub") { if (!findKey(bom.subs, to)) { errs.push(`${to}: ยังไม่มี BOM ของซับนี้ในใบ — เปลี่ยนเป็นซับใหม่ทำผ่าน ✎ Modify (เพิ่มเบอร์ / วางแบบ)`); return; } }
       else if (!findKey(bom.parts, to)) { const src = bom.parts[findKey(bom.parts, from)] || {}; bom.parts[to] = { ...src }; }
       it[1] = to; };
@@ -173,7 +183,7 @@ export function useBomEdit({ plan, rel = null, onSaveDirect = null, onModify = n
         if (e.addr !== undefined) { const dup = units.some((x) => x !== u && addrKey(x.addr) === addrKey(e.addr)); if (dup) { errs.push(`ที่อยู่ ${e.addr} ซ้ำกับแผงอื่นในใบ`); continue; } u.addr = e.addr; }
         if (e.unitTo !== undefined) { if (!findKey(bom.panels, e.unitTo)) errs.push(`แบบแผง ${e.unitTo} ยังไม่มี BOM ในใบ — อัพแบบแผงก่อน`); else u.unit = e.unitTo; }
         continue; }
-      if (e.f === "q") { const o = own(e.scope, e.owner); const it = o && o.items[e.idx]; if (it) it[2] = e.to; }
+      if (e.f === "q") { const it = itemAt(e.scope, e.owner, e.idx); if (it) it[2] = e.to; }
       else if (e.f === "code") setCode(e.scope, e.owner, e.idx, e.from, e.to);
     }
     const np = { ...plan, bom, ...(adj ? { adj } : {}), ...(units ? { units } : {}), ...(matOv ? { matOv } : {}), bomFix: [...(plan.bomFix || []), { at: new Date().toISOString(), items: lst.map((e) => ({ what: e.f, code: e.code, ...(e.scope ? { scope: e.scope, owner: e.owner } : {}), from: e.from, to: e.to })) }] };
@@ -198,14 +208,27 @@ export function useBomEdit({ plan, rel = null, onSaveDirect = null, onModify = n
     if (!onModify || !list.length) return;
     // ไม่มีในใบ Modify → บันทึกตรงก่อน: รายละเอียด / FINISH / Rev / H / ความยาวเส้น / U.M. / รายละเอียดแผง / แผง (ที่อยู่ · แบบ)
     const direct = list.filter((e) => e.unit || (e.attr && !((e.f === "m" && e.kd === "part") || (e.f === "l" && !e.hw && e.kd !== "panel"))));
+    const rest = list.filter((e) => !direct.includes(e));
+    // บรรทัดของซับที่มีแต่ใน full → ย้ายเข้า BOM ระบบก่อน (ยอดเท่าเดิม) ใบ Modify จะได้ชี้บรรทัดได้ (ยกเลิก / แทนที่ / จำนวนใหม่ มีประวัติ M ตามปกติ)
+    const fxE = rest.filter((e) => e.scope && isFx(e.scope, e.owner, e.idx));
+    if (fxE.length && !onSaveDirect) { await askConfirm({ title: "บันทึกเป็น M ไม่ได้", message: `${[...new Set(fxE.map((e) => e.code))].join(", ")} มาจากแบบของซับในคลัง (ยังไม่อยู่ใน BOM ระบบ) — ต้องมีสิทธิ์บันทึกตรงก่อน`, tone: "warn", confirmText: "ตกลง", cancelText: "ปิด" }); return; }
     if (direct.length) {
       const ok = await askConfirm({ title: "บางอย่างไม่อยู่ใน Modify", message: [...direct.slice(0, 15).map((e) => lineOf(e)), "", `${[...new Set(direct.map((e) => FL[e.f]))].join(" / ")} ไม่มีในใบ Modify — จะบันทึกตรงไปก่อน (ไม่นับ M) แล้วเปิดหน้า ${modVer(nextModNo(plan))} สำหรับที่เหลือ`].join("\n"), tone: "warn", confirmText: "ตกลง ทำต่อ", cancelText: "กลับไปแก้" });
       if (!ok) return;
-      const { np, errs } = buildDirect(direct);
-      if (errs.length) { await askConfirm({ title: "บันทึกไม่ได้", message: errs.join("\n"), tone: "warn", confirmText: "ตกลง", cancelText: "ปิด" }); return; }
+    }
+    const idxMap = new Map();
+    if (direct.length || fxE.length) {
+      let np = plan;
+      if (direct.length) { const r = buildDirect(direct); if (r.errs.length) { await askConfirm({ title: "บันทึกไม่ได้", message: r.errs.join("\n"), tone: "warn", confirmText: "ตกลง", cancelText: "ปิด" }); return; } np = r.np; }
+      if (fxE.length) {
+        const subs = { ...np.bom.subs }; const cl = new Set();
+        for (const e of fxE) { const pk = e.owner + "|" + e.idx; if (idxMap.has(pk)) continue; const src = fxLine(e.owner, e.idx); if (!src || !subs[e.owner]) continue;
+          if (!cl.has(e.owner)) { subs[e.owner] = { ...subs[e.owner], items: (subs[e.owner].items || []).map((x) => [...x]) }; cl.add(e.owner); }
+          subs[e.owner].items.push([src[0], src[1], src[2]]); idxMap.set(pk, subs[e.owner].items.length - 1); }
+        np = { ...np, bom: { ...np.bom, subs } };
+      }
       if (onSaveDirect) { setBusy(true); try { await onSaveDirect(np); } finally { setBusy(false); } }
     }
-    const rest = list.filter((e) => !direct.includes(e));
     const chg = {}, bchg = {}, matChg = []; const adds = [];
     // เปลี่ยนเบอร์ของเบอร์ที่ปล่อยตรง ๆ → ยกเลิกเบอร์เดิม + เพิ่มเบอร์ใหม่ (ค่าเดิม) · เบอร์ใหม่ซ้ำกับที่มีในใบ = ไม่ให้
     const nd = rest.some((e) => e.rc && !e.occ.length) ? needOf(plan) : null;
@@ -226,7 +249,7 @@ export function useBomEdit({ plan, rel = null, onSaveDirect = null, onModify = n
       if (e.attr) { matChg.push({ id: `${NC(e.code)}|${e.f === "m" ? "mat" : "len"}`, code: e.code, kind: e.kd === "sub" ? "sub" : "part", field: e.f === "m" ? "mat" : "len", from: e.from === "" ? "—" : e.from, to: e.to, file: "", on: true }); continue; }
       if (e.tq) { chg[`${e.kind}|${e.code}`] = { type: "qty", qty: String(e.to) }; continue; }
       if (e.rc) { for (const o of e.occ) bchg[`${o.scope}|${o.owner}|${o.idx}`] = { type: "replace", newCode: e.to, qty: String(o.q) }; continue; }
-      const k = `${e.scope}|${e.owner}|${e.idx}`;
+      const k = `${e.scope}|${e.owner}|${idxMap.get(e.owner + "|" + e.idx) ?? e.idx}`;
       if (e.f === "code") bchg[k] = { type: "replace", newCode: e.to, qty: String(e.q ?? e.before) };
       else if (!bchg[k]) bchg[k] = { type: "qty", qty: String(e.to) };
     }
