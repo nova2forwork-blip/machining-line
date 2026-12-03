@@ -2921,7 +2921,13 @@ export async function recordMachineWork(
       return { ok: true, queued: true, authExpired: true };
     }
   }
-  if (data && data.ok !== false) bumpCachedProgress(releaseId, payload.p_operation_id, payload.p_quantity);
+  if (data && data.ok !== false) {
+    bumpCachedProgress(releaseId, payload.p_operation_id, payload.p_quantity);
+    // ★ 2026-12-03 ทดสอบ DR-001: snapshot ตารางวันนี้ (ใช้ตอนออฟไลน์) อัปเดตแค่ตอน machine_day โหลดสำเร็จ → บันทึกออนไลน์แล้วเน็ตหลุดทันที
+    //   ยอดวันนี้ตอนออฟไลน์ขาดงานที่เพิ่งบันทึก (ขึ้น 2 ชิ้น ทั้งที่ทำ 3) → ใส่แถวที่เพิ่งบันทึกเข้า snapshot ทันที (มีแล้ว = ข้าม)
+    const { p_token: _t, ...mw } = payload;
+    mergeSyncedIntoSnapshot([syncedRowFor({ machineWork: mw, qid: payload.p_client_id, weight: Number(weight) || 0 }, data)]);
+  }
   return data || { ok: false, reason: "error" };
 }
 // ★ 2026-12-03 ทดสอบหน้าเครื่อง: ยอด "ทำแล้ว" ที่เก็บในเครื่องอัปเดตตอนสแกนเท่านั้น (ก่อนบันทึก)
