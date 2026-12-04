@@ -123,7 +123,7 @@ export default function ReleaseInbox({ plans = [], projects = [], api = null, us
       let all = []; try { all = await readPdfFiles(pdfs, (n, of) => setBusy(`กำลังอ่าน PDF ${n}/${of}…`)); } catch (e) { out.push({ file: pdfs[0], type: "bad", note: "โหลดตัวอ่าน PDF ไม่ได้: " + (e?.message || e) }); }
       for (const d of all) {
         if (d.kind === "unknown" && d._file) { try { const o = await readOrderPdf(d._file); if (o.items.length) { out.push({ file: d._file, type: o.kind === "modify" ? "modify" : "order", data: o }); continue; } } catch { /* ไม่ใช่ใบปะหน้า */ } }
-        if (d.kind === "unknown") out.push({ file: d._file || { name: d.file }, type: "bad", note: "อ่านไม่ออก — ไม่ใช่แบบแผง/ซับ/พาร์ท และไม่ใช่ใบปะหน้า (ไฟล์สแกนยังไม่รองรับ)" });
+        if (d.kind === "unknown") out.push({ file: d._file || { name: d.file }, type: "bad", note: d.noText ? "ไฟล์สแกน (ภาพ ไม่มีตัวอักษร) — อ่านแบบ / Rev ไม่ได้ ใช้ PDF ที่ export จาก CAD" : "อ่านไม่ออก — ไม่ใช่แบบแผง/ซับ/พาร์ท และไม่ใช่ใบปะหน้า (ไฟล์สแกนยังไม่รองรับ)" });
         else out.push({ file: d._file || { name: d.file }, key: d.file, type: "drawing", data: d });   // key = ชื่อไฟล์ (+ › เบอร์ เมื่อแผ่นเดียวมีหลายเบอร์)
       }
     }

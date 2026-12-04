@@ -664,6 +664,7 @@ async function readShopPage(pdfjsLib, doc, pageNo, fileName) {
   out.code = out.code.replace(/[-_\s]+$/, "");
   // ★ 2026-12-01 แบบแผงเขียนเบอร์พ่วง Rev ("UA2092_A BILL OF MATERIALS" · Rev A) → เบอร์จริง = UA2092 (เดิมหาแบบ / ขนาดแผงไม่เจอ)
   { const rv = dwgRev(out); const m = /^(.+?)_([A-Z]{1,2})$/.exec(out.code); if (rv && m && m[2] === rv) { out.code = m[1]; if (out.title.BOM_OF) out.title.BOM_OF = out.title.BOM_OF.replace(/_[A-Z]{1,2}$/, ""); } }
+  if (!words.length) out.noText = true;   // ★ 2026-12-04 ไฟล์สแกน (ภาพล้วน ไม่มีตัวอักษร) — บอกผู้ใช้ให้ชัด ไม่ใช่แค่ "อ่านไม่ออก"
   return out;
 }
 
@@ -2374,6 +2375,23 @@ export const lotDwgAsOf = (releaseDate) => { const t = Date.parse(String(release
 // ชื่อไฟล์ในคลัง: <เบอร์>.pdf · มี Rev = <เบอร์>_rev<Rev>.pdf (Rev ใหม่ไม่ทับไฟล์ Rev เก่า)
 export const libPdfName = (code, rev) => { const s = (x) => String(x || "").trim().replace(/[^A-Za-z0-9._-]+/g, "_").slice(0, 120) || "x"; const r = String(rev || "").trim().toUpperCase(); return `${s(code)}${r && r !== "-" ? "_rev" + s(r) : ""}.pdf`; };
 // รวมรายการไฟล์ของคลัง: ตัวใหม่แทนตัวเดิมของเบอร์เดียวกัน · ตัวเดิมที่เป็นไฟล์อื่น (Rev อื่น) ย้ายไปประวัติ (pdfHist) ไม่ทิ้ง
+// ★ 2026-12-04 ผู้ใช้: "ลงแบบ แล้ว rev ไม่เปลี่ยนเป็นแบบใหม่" (A10042 M-005: แบบเป็นสแกน อ่านไม่ได้ · MAL132-5001 Rev.B เป็นของใบ P-002)
+//   Rev ตามใบ Modify (กระดาษที่ออกแบบสั่ง) ของทุกใบในโปรเจค → Map(เบอร์ → { rev, ver, ro, at, other })
+//   ใบล่าสุด (เวลา Modify) ชนะ · other = เบอร์อยู่ในใบ Modify แต่เป็นของใบอื่นที่ยังไม่ได้ Modify ตาม
+const revKey = (v) => { const t = String(v ?? "").trim().toUpperCase(); return t && t !== "-" && t !== "—" ? t : ""; };
+export const revNewer = (a, b) => revOrder(a) > revOrder(b);   // a ใหม่กว่า b ? ("" < A < B … < Z < AA · ตัวเลขเทียบเป็นตัวเลข)
+export function modSheetRevs(plans) {
+  const m = new Map();
+  const put = (code, rev, ver, ro, at, other) => { const k = NC(code), r = revKey(rev); if (!k || !r) return; const o = m.get(k); if (!o || at >= o.at) m.set(k, { rev: r, ver, ro, at, other }); };
+  for (const p of plans || []) for (const md of (p && p.mods) || []) {
+    const sh = md && md.sheet; if (!sh) continue; const at = Date.parse(md.at || "") || 0; const ver = sh.mVer || md.ver || "";
+    for (const it of sh.items || []) put(it.code, it.rev, ver, p.ro, at, false);
+    for (const it of sh.others || []) put(it.code, it.rev, ver, it.ro || "", at - 1, true);   // ใบอื่น: แพ้ Modify ของใบนั้นที่เวลาเดียวกัน
+  }
+  return m;
+}
+// เบอร์ในใบ ("MAL132-5001 A") ↔ เบอร์ในใบ Modify (มักไม่มีตัวอักษรท้าย "MAL132-5001") — ตัวอักษรท้ายเป็นส่วนของเบอร์ จึงลองตัดออกเมื่อไม่ตรงตัว
+export function sheetRevOf(map, code) { if (!map || !map.size) return null; const k = NC(code); return map.get(k) || map.get(k.replace(/\s+[A-Z]$/, "")) || null; }
 export function mergeLibPdfs(old, out) {
   const same = (a, b) => NC(a.code) === NC(b.code) && a.kind === b.kind;
   // ★ 2026-12-04 รอบเดียวกันมีเบอร์ซ้ำ (เช่น ไฟล์หลายหน้าถูกส่งซ้ำ) → เก็บรายการเดียว (ตัวหลังสุด)

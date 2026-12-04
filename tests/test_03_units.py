@@ -294,3 +294,37 @@ def test_elevation_text_parses(js):
     """TC-UNIT-071 ข้อความจากแบบรูปด้าน (มีหัว Unit / Address) วางเข้าตาราง Address & Unit ได้ถูกคอลัมน์ แม้แบบแผงไม่ใช่รูป UA####"""
     r = js("parseUnitsPaste", "Unit\tAddress\nUA-2003\t02-SOUTH-008\nMUA-601\tL1-PMU-01")
     assert [(x["unit"], x["addr"]) for x in r["rows"]] == [("UA-2003", "02-SOUTH-008"), ("MUA-601", "L1-PMU-01")]
+
+
+# ★ 2026-12-04 ผู้ใช้: "ลงแบบ แล้ว rev ไม่เปลี่ยนเป็นแบบใหม่" — A10042 M-005: แบบสแกนอ่านไม่ได้ · MAL132-5001 Rev.B อยู่ในส่วนของใบ P-002
+def _plans_m005():
+    return [
+        {"ro": "P-005", "mods": [{"at": "2026-12-04T08:50:04Z", "ver": "M-005", "sheet": {"mVer": "M-005",
+            "items": [{"code": "MAT550-5001", "rev": "A"}],
+            "others": [{"code": "MAL132-5001", "rev": "B", "ro": "P-002"}]}}]},
+        {"ro": "P-002", "mods": [{"at": "2026-12-02T07:25:45Z", "ver": "M-001", "sheet": {"mVer": "M-001", "items": [{"code": "MAL132-5001", "rev": "A"}]}}]},
+    ]
+
+
+@B
+def test_mod_sheet_rev_other_plan(js):
+    """TC-UNIT-102 เบอร์ของใบอื่นในใบ Modify ล่าสุด → Rev B + บอกว่ายังไม่ได้ Modify ที่ใบ P-002 · เบอร์ในใบมีตัวอักษรท้าย (MAL132-5001 A) ก็หาเจอ"""
+    r = js.steps([{"m": "core", "fn": "modSheetRevs", "args": [_plans_m005()]}, {"m": "core", "fn": "sheetRevOf", "args": [{"$ref": 0}, "MAL132-5001 A"]}])[1]
+    assert r["rev"] == "B" and r["other"] is True and r["ro"] == "P-002" and r["ver"] == "M-005"
+
+
+@B
+def test_mod_sheet_rev_applied_later_wins(js):
+    """TC-UNIT-103 Modify ที่ใบ P-002 ทีหลัง (Rev C) ชนะ · other = False"""
+    ps = _plans_m005(); ps[1]["mods"].append({"at": "2026-12-05T00:00:00Z", "ver": "M-006", "sheet": {"mVer": "M-006", "items": [{"code": "MAL132-5001", "rev": "C"}]}})
+    r = js.steps([{"m": "core", "fn": "modSheetRevs", "args": [ps]}, {"m": "core", "fn": "sheetRevOf", "args": [{"$ref": 0}, "MAL132-5001 A"]}])[1]
+    assert r["rev"] == "C" and r["other"] is False
+
+
+@B
+@pytest.mark.parametrize("tid,a,b,exp", [
+    ("TC-UNIT-104", "B", "A", True), ("TC-UNIT-105", "A", "A", False), ("TC-UNIT-106", "A", "", True),
+    ("TC-UNIT-107", "", "A", False), ("TC-UNIT-108", "AA", "Z", True), ("TC-UNIT-109", "-", "A", False),
+])
+def test_rev_newer(js, tid, a, b, exp):
+    assert js("revNewer", a, b) is exp, tid

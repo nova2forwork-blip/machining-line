@@ -1056,7 +1056,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
     }
     const mod = {
       no, ver, date, by: user?.name || "", at: new Date().toISOString(), reason: reasonOut,
-      ...(sheet && sheet.kind === "modify" ? { sheet: { file: sheet.file, roRaw: sheet.roRaw, mVer: sheet.mVer, refRo: sheet.refRo, zone: sheet.zone, issuedBy: sheet.issuedBy, date: sheet.date, items: sheet.items, ...(sheet.part ? { part: sheet.part } : {}) } } : {}),
+      ...(sheet && sheet.kind === "modify" ? { sheet: { file: sheet.file, roRaw: sheet.roRaw, mVer: sheet.mVer, refRo: sheet.refRo, zone: sheet.zone, issuedBy: sheet.issuedBy, date: sheet.date, items: sheet.items, ...(sheet.part ? { part: sheet.part } : {}), ...(sheet.others && sheet.others.length ? { others: sheet.others.map((x) => ({ code: x.code, rev: x.rev || "", ro: x.ro || "" })) } : {}) } } : {}),   // ★ 2026-12-04 others = เบอร์ของใบอื่นในใบ Modify นี้ (หน้า Release เตือน Rev ที่ยังไม่ได้ Modify ตาม)
       bomEdits: edits,
       items: [
         ...ops.items.filter((it) => !(it.type === "qty" && it.before === it.after)).map((it) => (derivedSet.has(NC(it.code)) ? { ...it, derived: true } : it)),
@@ -1250,7 +1250,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
         else foundL.push({ code: String(d.code).trim().toUpperCase(), what: "เบอร์ใหม่ (ไม่มีในใบ)", from: "—", to: "ใส่จำนวนที่แท็บเพิ่มเบอร์ใหม่", where: d.kind === "sub" ? "ซับ" : "พาร์ท", tone: "new" });
         newAdds.push({ kind: d.kind, code: String(d.code).trim().toUpperCase(), d: t.DESC || "", qty: old ? String(old.qty) : "", l: Number.isFinite(L) ? String(L) : "", inv: inv && inv !== "-" ? inv : "", dest: ruleDest(d.code), procs: "ยิง", fromPdf: true, note: old ? `รุ่นใหม่ของ ${old.code} — ใช้จำนวนเดิม ${nf(old.qty)} และยกเลิก ${old.code} ให้แล้ว (ไม่ใช้แทน: ลบแถวนี้ + เอายกเลิกออกที่แท็บพาร์ท)` : (d.kind === "sub" ? "ซับใหม่: สร้าง QR ซับ · ลูกของซับตั้งที่หน้า ซับ / พาร์ท ของโปรเจค" : "") });
       } else if (scope && !ok) { drops[NC(d.code)] = `${scope === "panel" ? "แบบแผง" : "ซับ"}นี้ไม่อยู่ในใบ`; notes.push(`${d.code}: ${scope === "panel" ? "แบบแผง" : "ซับ"}นี้ไม่อยู่ในใบ`); }
-      else notes.push(`อ่านไม่ออก: ${d.file}`);
+      else notes.push(d.noText ? `${d.file}: เป็นไฟล์สแกน (ภาพ ไม่มีตัวอักษร) — ระบบอ่านแบบ / Rev จากไฟล์นี้ไม่ได้ · Rev ใช้ตามใบ Modify · ถ้าจะเก็บแบบเข้าคลัง ใช้ PDF ที่ export จาก CAD` : `อ่านไม่ออก: ${d.file}`);
     }
     // ★ 2026-11-11 ผู้ใช้: "ตอน Modify ให้ถามก่อนว่าจะเอาแบบไหน หลังอัพ PDF" → จุดที่แบบต่างจากเดิม (วัสดุ · ความยาว · จำนวนลูก · ลูกถูกเอาออก · ลูกใหม่) ยังไม่ถูกใช้
     //   จนกว่าจะเลือกทีละจุดในตาราง "เทียบกับแบบ" ว่า ใช้ตามแบบ / คงเดิม (dec) · วางไฟล์เดิมซ้ำ = คงคำตอบเดิมไว้
