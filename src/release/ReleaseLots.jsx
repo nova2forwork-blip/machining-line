@@ -978,6 +978,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
   const askRow = (f) => !!f.act || (isMatRow(f) && matChg.some((x) => (x.id || `${NC(x.code)}|${x.field || "mat"}`) === `${NC(f.code)}|${f.what === "วัสดุ (INV)" ? "mat" : "len"}`));
   const undecided = addOnly ? 0 : found.filter((f) => askRow(f) && !f.dec).length;
   const nChange = realChanges.length + addrs.size + adds.length + edits.length + matOn.length;
+  const [sheet, setSheet] = useState(null);   // ★ 2026-12-04 ย้ายขึ้นมา (revOnly / blockers ใช้)
   // ★ 2026-12-04 ผู้ใช้ (A10042 M-005): ใบ Modify แก้แค่ Rev + แบบเป็นสแกน (ไม่มีจำนวน / ความยาวให้แก้) → บันทึกได้ = บันทึก Rev ตามใบ Modify
   //   (หน้า Release โชว์ Rev ตามใบ Modify · ล็อต / QR ไม่เปลี่ยน)
   const revOnly = !nChange && !!sheet && sheet.kind === "modify" && (sheet.items || []).some((it) => String(it.rev || "").trim());
@@ -1104,7 +1105,6 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
   const pdfRef = useRef(null);
   // ★ 2026-11-10 ใบปะหน้าของรอบนี้: ใบ Modify (FM(DE)-00 "Release for Modification" · M-060 อ้างถึง P-089 · รายการแบบที่แก้ UA2007 REV.A …)
   //   หรือใบปะหน้า Release (FM(DE)-03) ตอน "เพิ่มรายการ" — วางได้ในช่องเดียวกับแบบ (xls/xlsx/pdf) → เติมเลข M / วันที่ / เหตุผล + เช็กลิสต์ว่าแบบที่แก้มาครบไหม
-  const [sheet, setSheet] = useState(null);
   const [dropped, setDropped] = useState({});   // NC(code) → ข้อความสรุปจากแบบที่วาง (เช่น "จำนวนเปลี่ยน 2 · ลูกใหม่ 1")
   // ★ 2026-11-17 ผู้ใช้: "จำนวนมีอยู่แล้ว" (ช่อง Qty ของใบ Modify / ใบปะหน้า) → เบอร์ใหม่ที่ยังไม่มีจำนวน ใช้จำนวนจากใบให้เลย (แก้ได้)
   //   ทำครั้งเดียวต่อเบอร์ (sheetQ) — ลบจำนวนทิ้งเองแล้วไม่เติมกลับ · วางใบก่อนหรือหลังแบบก็ได้
