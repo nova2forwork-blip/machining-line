@@ -28,13 +28,18 @@ export function PartGroupBar({ mode, groups, catOv = {}, bom, counts, filter = "
   const setting = mode === "setting";
   const plan = { partMode: mode, partGroups: groups, catOv };
   const [newGrp, setNewGrp] = useState(""); const [newPre, setNewPre] = useState(""); const [editGrp, setEditGrp] = useState(null);
+  // ★ 2026-12-04 ผู้ใช้: "เวลากด setting ตั้งค่าต่างๆแล้ว สามารถย่อพวกนี้ได้ไหม" → ตั้งเสร็จแล้วย่อได้ (เหลือชื่อหมวด + จำนวน เหมือน Auto)
+  //   กด "✎ แก้หมวด" = เปิดตัวตั้ง (ตัวหน้า / ✎ × / หมวดใหม่ / คำอธิบาย) · จำไว้ในเครื่อง · เพิ่งกด Setting จาก Auto = เปิดให้เลย
+  const [edit, setEdit0] = useState(() => { try { return localStorage.getItem("mls.grpEdit") === "1"; } catch { return false; } });
+  const setEdit = (v) => { setEdit0(v); try { localStorage.setItem("mls.grpEdit", v ? "1" : "0"); } catch { /* ignore */ } if (!v) setEditGrp(null); };
+  const ed = setting && edit;
   const parsePre = (t) => [...new Set(String(t || "").split(/[\s,;/]+/).map((x) => x.trim().toUpperCase()).filter(Boolean))];
   const setMode = async (m) => {
     if ((m === "auto") === !setting) return;
     if (m === "auto") {
       if (Object.keys(catOv).length && !(await askConfirm({ title: "กลับไปแยกหมวดอัตโนมัติ?", message: "หมวดที่ตั้งเองจะถูกล้าง แล้วระบบแยกหมวดให้ใหม่ตามกติกาเบอร์ (เบอร์ที่มี * → SITE ITEM)", tone: "warn", confirmText: "Auto", cancelText: "กลับ" }))) return;
       onChange({ partMode: "auto", catOv: {}, destOv: {} }); onFilter && onFilter("ALL");
-    } else onChange({ partMode: "setting", partGroups: groups && groups.length ? groups.map((g) => (typeof g === "string" ? { name: g, prefixes: [] } : { prefixes: [], ...g })) : seedPartGroups(bom || { parts: {} }) });
+    } else { setEdit(true); onChange({ partMode: "setting", partGroups: groups && groups.length ? groups.map((g) => (typeof g === "string" ? { name: g, prefixes: [] } : { prefixes: [], ...g })) : seedPartGroups(bom || { parts: {} }) }); }
   };
   const addGroup = () => { const n = newGrp.trim().toUpperCase(); if (!n) return; if ((groups || []).some((g) => (g.name || g) === n)) { setNewGrp(""); return; } onChange({ partGroups: [...(groups || []), { name: n, prefixes: parsePre(newPre) }] }); setNewGrp(""); setNewPre(""); };
   const saveGroup = () => {
@@ -45,7 +50,7 @@ export function PartGroupBar({ mode, groups, catOv = {}, bom, counts, filter = "
   };
   const delGroup = (name) => { const nc = {}; for (const [c, v] of Object.entries(catOv)) if (v !== name) nc[c] = v; onChange({ partGroups: (groups || []).filter((g) => (g.name || g) !== name), catOv: nc }); if (filter === name && onFilter) onFilter("ALL"); };
   const total = [...(counts || new Map()).values()].reduce((a, b) => a + b, 0);
-  const names = [...new Set([...partGroupsOf(plan), ...(setting ? [UNCAT] : [...(counts || new Map()).keys()])])].filter((n) => n && n !== "SUB-ASSEMBLY PART" && (setting || (counts && counts.get(n))));
+  const names = [...new Set([...partGroupsOf(plan), ...(setting ? [UNCAT] : [...(counts || new Map()).keys()])])].filter((n) => n && n !== "SUB-ASSEMBLY PART" && (ed || (counts && counts.get(n))));
   return (
     <div className="rt-mode" role="group" aria-label="วิธีแยกหมวดของพาร์ท">
       <span className="rt-mode-lab">หมวดย่อย:</span>
@@ -53,6 +58,7 @@ export function PartGroupBar({ mode, groups, catOv = {}, bom, counts, filter = "
         <button type="button" className={`rt-mode-btn ${!setting ? "on" : ""}`} onClick={() => setMode("auto")} title="ระบบแยกหมวดให้เองตามกติกาเบอร์ · เบอร์ที่มี * ไปเป็น SITE ITEM">Auto</button>
         <button type="button" className={`rt-mode-btn ${setting ? "on" : ""}`} onClick={() => setMode("setting")} title="สร้างหมวดเอง + ตัวหน้าของเบอร์ · ไม่เข้าพวก = รอจัดเอง">Setting</button>
       </span>
+      {setting ? <button type="button" className={`rt-mode-btn rt-grp-edit ${ed ? "on" : ""}`} onClick={() => setEdit(!edit)} aria-expanded={ed} title={ed ? "ย่อตัวตั้งหมวด (เหลือชื่อหมวด + จำนวน)" : "เปิดตัวตั้งหมวด: แก้ชื่อ / ตัวหน้า / ลบ / เพิ่มหมวด"}>{ed ? "▴ ย่อ" : "✎ แก้หมวด"}</button> : null}
       <span className="rt-mode-sep" aria-hidden="true" />
       <span className="rt-groups">
         <button type="button" className={`rt-grp-chip tab ${filter === "ALL" ? "on" : ""}`} onClick={() => onFilter && onFilter("ALL")}><b>ทั้งหมด</b><small>{nf(total)}</small></button>
@@ -60,12 +66,12 @@ export function PartGroupBar({ mode, groups, catOv = {}, bom, counts, filter = "
           const g = (groups || []).find((x) => (x.name || x) === n); const pre = g && g.prefixes ? g.prefixes : []; const un = n === UNCAT;
           return (
             <span key={n} className={`rt-grp-chip tab ${filter === n ? "on" : ""} ${un ? "uncat" : !PART_CATS.includes(n) ? "custom" : ""}`} title={setting && pre.length ? `ตัวหน้า: ${pre.join(", ")}` : un ? "เบอร์ที่ไม่เข้าตัวหน้าของหมวดไหน — รอจัดเอง" : ""}>
-              <button type="button" className="rt-grp-name" onClick={() => onFilter && onFilter(filter === n ? "ALL" : n)}>{n}{setting && !un ? <em className="rt-grp-pre">{pre.length ? pre.join(" ") : "ไม่มีตัวหน้า"}</em> : null}</button>
+              <button type="button" className="rt-grp-name" onClick={() => onFilter && onFilter(filter === n ? "ALL" : n)}>{n}{ed && !un ? <em className="rt-grp-pre">{pre.length ? pre.join(" ") : "ไม่มีตัวหน้า"}</em> : null}</button>
               <small>{nf((counts && counts.get(n)) || 0)}</small>
-              {setting && !un ? <><button type="button" className="rt-grp-x" title="แก้ชื่อ / ตัวหน้า" onClick={() => setEditGrp({ old: n, name: n, pre: pre.join(", ") })} aria-label={`แก้หมวด ${n}`}>✎</button><button type="button" className="rt-grp-x" onClick={() => delGroup(n)} aria-label={`ลบหมวด ${n}`}>×</button></> : null}
+              {ed && !un ? <><button type="button" className="rt-grp-x" title="แก้ชื่อ / ตัวหน้า" onClick={() => setEditGrp({ old: n, name: n, pre: pre.join(", ") })} aria-label={`แก้หมวด ${n}`}>✎</button><button type="button" className="rt-grp-x" onClick={() => delGroup(n)} aria-label={`ลบหมวด ${n}`}>×</button></> : null}
             </span>); })}
       </span>
-      {setting ? (
+      {ed ? (
         <span className="rt-grp-form">
           {editGrp ? (
             <>
@@ -84,7 +90,7 @@ export function PartGroupBar({ mode, groups, catOv = {}, bom, counts, filter = "
             </>
           )}
         </span>) : null}
-      {hint && setting ? <span className="rw-muted small rt-mode-hint">{setting ? `ตั้งหมวดเอง: เบอร์ที่ขึ้นต้นด้วย "ตัวหน้า" ของหมวดไหนเข้าหมวดนั้นอัตโนมัติ (ตัวหน้ายาวสุดชนะ · * ชนะทุกตัว) · ไม่เข้าพวก = "${UNCAT}" รอจัดเอง (คอลัมน์ "หมวด" หรือค้นหา → ติ๊ก → ย้ายไปหมวด)` : "แยกตามกติกาเบอร์ · เบอร์ที่มี * = SITE ITEM"}</span> : null}
+      {hint && ed ? <span className="rw-muted small rt-mode-hint">{setting ? `ตั้งหมวดเอง: เบอร์ที่ขึ้นต้นด้วย "ตัวหน้า" ของหมวดไหนเข้าหมวดนั้นอัตโนมัติ (ตัวหน้ายาวสุดชนะ · * ชนะทุกตัว) · ไม่เข้าพวก = "${UNCAT}" รอจัดเอง (คอลัมน์ "หมวด" หรือค้นหา → ติ๊ก → ย้ายไปหมวด)` : "แยกตามกติกาเบอร์ · เบอร์ที่มี * = SITE ITEM"}</span> : null}
     </div>
   );
 }

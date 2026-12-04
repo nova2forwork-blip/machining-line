@@ -6,6 +6,10 @@ const DICT = {
   // ── ข้อความบนจอ ──
   "📄 เพิ่ม / แทนที่แบบ (PDF)": "📄 Add / replace drawings (PDF)",
   "✓ ดูแบบ": "✓ View",
+  "▴ ย่อ": "▴ Collapse",
+  "✎ แก้หมวด": "✎ Edit groups",
+  "ย่อตัวตั้งหมวด (เหลือชื่อหมวด + จำนวน)": "Collapse the group settings (names + counts only)",
+  "เปิดตัวตั้งหมวด: แก้ชื่อ / ตัวหน้า / ลบ / เพิ่มหมวด": "Open the group settings: rename / prefixes / delete / add",
   "✓ = แบบแผงนี้มี BOM ในใบแล้ว (กดเพื่อดูแบบแผง) · \"ไม่มี BOM\" = ยังไม่ได้อัพแบบแผง": "✓ = this panel drawing has a BOM in the release (click to view the drawing) · \"No BOM\" = panel drawing not uploaded yet",
   "ไม่มีแบบที่ต้องเพิ่ม / แทนที่": "No drawing to add or replace",
   "กำลังอ่านแบบ …": "Reading drawings …",
