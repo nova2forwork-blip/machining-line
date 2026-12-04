@@ -1482,3 +1482,4 @@ tr.rl-flash > td { animation: rl-flash 1.5s ease-out; }
 .rl-review-f { display: flex; justify-content: flex-end; gap: 8px; }
 .rl-review-bad td { background: rgba(220, 38, 38, .07); }
 .rl-review-warn td { background: rgba(217, 119, 6, .07); }
+.dt-menu .mi.rl-mi-danger { color: var(--bad, #b42318); }

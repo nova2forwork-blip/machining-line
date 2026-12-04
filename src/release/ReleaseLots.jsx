@@ -8,6 +8,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useUndoState, pushUndoGate } from "../undo.js";
 import Icon from "../icons.jsx";
 import { askConfirm } from "../confirm.jsx";
+import { useRowMenu } from "./RowMenu.jsx";
 import { getSession } from "../auth.js";
 import {
   NC, normalizeRO, ncmp, nf, nlen, inchToMm, suspectLen, staleReleasedRows, findKey, isStar, SHEETS, PART_DESTS, isPartSheet, TOTALS, PROCS, procList, needOf, releasedOf, nextLotNo, lotOf, lotRows, lotReadiness, dwgKey, explodeFrom, roKey,
@@ -898,6 +899,11 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
   const [bform, setBform] = useState({ kind: "part", code: "", qty: "", d: "" });
   const blankForm = { kind: "part", code: "", d: "", qty: "", l: "", inv: "", dest: "CUTTING", procs: "ยิง", u: "pcs." };
   const [form, setForm] = useState(blankForm);
+  // ★ 2026-12-04 ผู้ใช้: "ให้คลิกขวา เพิ่มแถว ได้ไหม" — คลิกขวาที่ตาราง → เพิ่มแถวว่าง (พิมพ์ในแถวได้เลย แบบ Excel) / แก้ / ยกเลิก / ลบแถว
+  const menu = useRowMenu();
+  const nid = () => "n" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const addBlank = (kind = "part", after = null) => { setTab("add"); setAdds((xs) => { const n = [...xs]; n.splice(after == null ? n.length : after + 1, 0, { ...blankForm, kind, _new: nid() }); return n; }); };
+  const addBlankKid = (scope, owner, after = null) => setBadds((xs) => { const n = [...xs]; n.splice(after == null ? n.length : after + 1, 0, { kind: "part", code: "", qty: "", d: "", scope, owner, _new: nid() }); return n; });
   const [reason, setReason] = useState(() => (init && init.reason) || "");
   const [date, setDate] = useState(todayYmd());
   const [verRaw, setVerRaw] = useState("");
@@ -938,7 +944,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
       else if (v.type === "qty" && String(v.qty).trim() !== "" && Number(v.qty) >= 0 && Number(v.qty) !== it[2]) out.push({ scope, owner, idx: Number(idx), type: "qty", kind: it[0], code: it[1], before: it[2], qty: Number(v.qty), orig });
       else if (v.type === "replace" && String(v.newCode || "").trim() && NC(v.newCode) !== NC(it[1])) out.push({ scope, owner, idx: Number(idx), type: "replace", kind: it[0], code: it[1], before: it[2], newCode: v.newCode.trim().toUpperCase(), qty: String(v.qty ?? "").trim() === "" ? it[2] : Number(v.qty) });
     }
-    for (const a of badds) out.push({ scope: a.scope, owner: a.owner, type: "add", kind: a.kind, code: a.code, qty: Number(a.qty), d: a.d, ...(a.u ? { u: a.u } : {}), before: 0 });
+    for (const a of badds) if (String(a.code || "").trim() && Number(a.qty) > 0) out.push({ scope: a.scope, owner: a.owner, type: "add", kind: a.kind, code: a.code, qty: Number(a.qty), d: a.d, ...(a.u ? { u: a.u } : {}), before: 0 });
     return out;
   }, [bchg, badds, plan]);                       // eslint-disable-line react-hooks/exhaustive-deps
   const bomFx = useMemo(() => (edits.length ? bomEditEffects(plan, edits) : { changes: [], adds: [] }), [plan, edits]);
@@ -964,15 +970,21 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
   const addErrs = adds.flatMap((a) => { const q = Number(a.qty), l = a.l === "" || a.l == null ? null : Number(a.l); const e = [];
     if (q > 0 && a.kind !== "hw" && !Number.isInteger(q)) e.push(`${a.code}: จำนวนต้องเป็นจำนวนเต็ม (ใส่ ${a.qty})`);
     if (q > 100000) e.push(`${a.code}: จำนวนมากเกินไป (${a.qty})`);
+    if (a._new && String(a.code || "").trim()) { const k = NC(a.code).replace(/\s+/g, ""); const same = (c) => NC(c).replace(/\s+/g, "") === k;
+      if (a.kind !== "hw" && need.parts.concat(need.subs).some((x) => same(x.code))) e.push(`${a.code}: มีในใบอยู่แล้ว — ใช้ “แก้จำนวน” แทน`);
+      else if (adds.filter((x) => same(x.code)).length > 1) e.push(`${a.code}: เพิ่มซ้ำ 2 แถว`); }
     if (a.kind !== "hw" && l != null && (!Number.isFinite(l) || l <= 0 || l > 30000)) e.push(`${a.code}: ความยาวต้องมากกว่า 0 และไม่เกิน 30,000 มม. (ใส่ ${a.l})`);
     return e; });
   const blockers = addOnly ? [
     !adds.length && "ยังไม่ได้เพิ่มอะไร",
+    adds.some((a) => !String(a.code || "").trim()) && `ใส่ Code อีก ${adds.filter((a) => !String(a.code || "").trim()).length} แถว (หรือลบแถวว่าง)`,
     adds.some((a) => !(Number(a.qty) > 0)) && `ใส่จำนวนเบอร์ใหม่ ${adds.filter((a) => !(Number(a.qty) > 0)).length} เบอร์`,
     ...addErrs,
   ].filter(Boolean) : [
     undecided > 0 && `เลือก "ใช้ตามแบบ" หรือ "คงเดิม" อีก ${undecided} จุด (แถวสีเหลือง)`,
     !nChange && !undecided && "ยังไม่ได้แก้อะไร",
+    adds.some((a) => !String(a.code || "").trim()) && `ใส่ Code อีก ${adds.filter((a) => !String(a.code || "").trim()).length} แถว (หรือลบแถวว่าง)`,
+    badds.some((a) => !String(a.code || "").trim() || !(Number(a.qty) > 0)) && `ลูกที่เพิ่มยังไม่ครบ ${badds.filter((a) => !String(a.code || "").trim() || !(Number(a.qty) > 0)).length} แถว (ใส่เบอร์ + จำนวน/ชุด หรือลบแถว)`,
     adds.some((a) => !(Number(a.qty) > 0)) && `ใส่จำนวนเบอร์ใหม่ ${adds.filter((a) => !(Number(a.qty) > 0)).length} เบอร์`,
     ...addErrs,
     verErr,
@@ -1353,13 +1365,18 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
                 const dOf = (t, c) => { const m = t === "sub" ? plan.bom.subs : plan.bom.parts; const k = findKey(m, c); return k ? m[k].d || "" : ""; };
                 return (
                   <>
-                    <table className="data-table rw-table">
+                    <table className="data-table rw-table" onContextMenu={menu.open(() => [{ icon: "＋", label: `เพิ่มลูกใหม่ใน ${ok}`, onClick: () => addBlankKid(bscope, ok) }])}>
                       <thead><tr><th>ชนิด</th><th>เบอร์ลูก</th><th>Description</th><th className="r">จำนวน/ชุด</th><th>การแก้</th><th>ค่าใหม่</th></tr></thead>
                       <tbody>{items.map((it, idx) => {
                         const k = `${bscope}|${ok}|${idx}`; const c = bchg[k] || {}; const cx = it[4] === "ยกเลิก"; const orig = it[6] != null ? it[6] : null;
                         const set = (patch) => setBchg((o) => { const nx = { ...(o[k] || {}), ...patch }; const r = { ...o }; if (!nx.type) delete r[k]; else r[k] = nx; return r; });
                         return (
-                          <tr key={idx} className={`${cx ? "rl-cancelrow" : ""} ${c.type ? "rl-sel" : ""}`}>
+                          <tr key={idx} className={`${cx ? "rl-cancelrow" : ""} ${c.type ? "rl-sel" : ""}`} onContextMenu={menu.open(() => [
+                            { icon: "＋", label: `เพิ่มลูกใหม่ใน ${ok}`, onClick: () => addBlankKid(bscope, ok) }, "-", { head: it[1] },
+                            { label: "แก้จำนวน", disabled: cx, onClick: () => set({ type: "qty", qty: c.qty ?? String(it[2]) }) },
+                            { label: "แก้เบอร์ (แทนด้วยเบอร์อื่น)", disabled: cx, onClick: () => set({ type: "replace" }) },
+                            { label: "ยกเลิกลูกนี้", danger: true, disabled: cx, onClick: () => set({ type: "cancel" }) },
+                            c.type ? { label: "ล้างการแก้ของแถวนี้", onClick: () => set({ type: undefined, qty: undefined, newCode: undefined }) } : null])}>
                             <td>{it[0] === "sub" ? "ซับ" : "พาร์ท"}</td>
                             <td className="rw-mono"><Code code={it[1]} cancel={cx || c.type === "cancel" || c.type === "replace"} added={it[8] === "add" ? it[5] : null} />{cx && it[7] ? <> → <b>{it[7]}</b></> : null}{cx && !it[7] ? <> <Pill tone="bad">ยกเลิก {it[5]}</Pill></> : null}</td>
                             <td className="rl-desc"><span>{dOf(it[0], it[1])}</span></td>
@@ -1371,8 +1388,23 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
                             <td>{c.type === "qty" ? <input className="input rw-cell rl-qty" type="number" min="0" step="any" value={c.qty ?? ""} onChange={(e) => set({ qty: e.target.value })} aria-label={`จำนวนใหม่ ${it[1]}`} />
                               : c.type === "replace" ? <span className="rl-addform"><input className="input rw-mono" placeholder="เบอร์ใหม่ *" value={c.newCode || ""} onChange={(e) => set({ newCode: e.target.value.toUpperCase() })} aria-label={`เบอร์ใหม่แทน ${it[1]}`} /><input className="input rw-cell rl-qty" type="number" min="0" step="any" placeholder={String(it[2])} value={c.qty ?? ""} onChange={(e) => set({ qty: e.target.value })} aria-label="จำนวนของเบอร์ใหม่" /></span>
                               : c.type === "cancel" ? <b className="rl-errtxt">ยกเลิก</b> : null}</td>
-                          </tr>); })}</tbody>
+                          </tr>); })}
+                        {badds.map((a, bi) => (a.scope !== bscope || NC(a.owner) !== NC(ok)) ? null : (() => {
+                          const up = (patch) => setBadds((xs) => xs.map((x, j) => (j === bi ? { ...x, ...patch } : x)));
+                          const bad = !String(a.code || "").trim() || !(Number(a.qty) > 0);
+                          return (
+                            <tr key={a._new || `b${bi}`} className={`rl-sel ${bad ? "rl-needqty" : ""}`} onContextMenu={menu.open(() => [
+                              { icon: "＋", label: "เพิ่มแถวใต้นี้", onClick: () => addBlankKid(bscope, ok, bi) }, "-",
+                              { icon: "×", label: "ลบแถวนี้", danger: true, onClick: () => setBadds((xs) => xs.filter((_, j) => j !== bi)) }])}>
+                              <td><select className="select rw-cellsel" value={a.kind} onChange={(e) => up({ kind: e.target.value })} aria-label="ชนิดลูก"><option value="part">พาร์ท</option><option value="sub">ซับ</option></select></td>
+                              <td className="rw-mono"><input className="input rw-cell rw-mono" placeholder="เบอร์ลูก *" value={a.code} autoFocus={!!a._new && !a.code} onChange={(e) => up({ code: e.target.value.toUpperCase() })} aria-label="เบอร์ลูกที่เพิ่ม" /> <Pill tone="mod">เพิ่ม {ver}</Pill></td>
+                              <td><input className="input rw-cell" placeholder="Description" value={a.d || ""} onChange={(e) => up({ d: e.target.value })} aria-label={`Description ${a.code || "ลูกใหม่"}`} /></td>
+                              <td className="r"><input className="input rw-cell rl-qty" type="number" min="0" step="any" placeholder="จำนวน *" value={a.qty} onChange={(e) => up({ qty: e.target.value })} aria-label={`จำนวน/ชุด ${a.code || "ลูกใหม่"}`} /></td>
+                              <td colSpan={2}><button type="button" className="rw-x" onClick={() => setBadds((xs) => xs.filter((_, j) => j !== bi))} aria-label={`เอา ${a.code || "แถวนี้"} ออก`}>×</button>{bad ? <span className="rw-muted small"> ใส่เบอร์ + จำนวน/ชุด</span> : null}</td>
+                            </tr>); })())}
+                      </tbody>
                     </table>
+                    <div className="rw-muted small" style={{ padding: "6px 10px 0" }}>คลิกขวาที่ตาราง = เพิ่มแถว / แก้ / ยกเลิก</div>
                     <div className="rl-addform" style={{ padding: 10 }}>
                       <b className="small">เพิ่มลูกใน {bowner}:</b>
                       <select className="select" value={bform.kind} onChange={(e) => setBform({ ...bform, kind: e.target.value })} aria-label="ชนิดลูก"><option value="part">พาร์ท</option><option value="sub">ซับ</option></select>
@@ -1383,10 +1415,10 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
                     </div>
                   </>);
               })() : <div className="rw-muted small" style={{ padding: 12 }}>เลือกซับหรือแบบแผงด้านบน แล้วแก้เบอร์ / จำนวนของลูกแต่ละตัวได้ · เพิ่มลูกใหม่ · ยกเลิกลูก</div>}
-              {badds.length ? (
+              {badds.some((a) => !(bowner && a.scope === bscope && NC(a.owner) === NC(findKey(bomCol(bscope), bowner) || bowner))) ? (
                 <table className="data-table rw-table">
                   <thead><tr><th>เพิ่มใน</th><th>ลูก</th><th className="r">จำนวน/ชุด</th><th /></tr></thead>
-                  <tbody>{badds.map((a, i) => <tr key={i}><td className="rw-mono">{a.scope === "panel" ? "แผง" : "ซับ"} {a.owner}</td><td className="rw-mono"><b>{a.code}</b> <Pill tone="mod">เพิ่ม {ver}</Pill></td><td className="r">{nf(Number(a.qty), 2)}</td><td><button type="button" className="rw-x" onClick={() => setBadds((x) => x.filter((_, j) => j !== i))} aria-label={`เอา ${a.code} ออก`}>×</button></td></tr>)}</tbody>
+                  <tbody>{badds.map((a, i) => (bowner && a.scope === bscope && NC(a.owner) === NC(findKey(bomCol(bscope), bowner) || bowner)) ? null : <tr key={i}><td className="rw-mono">{a.scope === "panel" ? "แผง" : "ซับ"} {a.owner}</td><td className="rw-mono"><b>{a.code}</b> <Pill tone="mod">เพิ่ม {ver}</Pill></td><td className="r">{nf(Number(a.qty), 2)}</td><td><button type="button" className="rw-x" onClick={() => setBadds((x) => x.filter((_, j) => j !== i))} aria-label={`เอา ${a.code} ออก`}>×</button></td></tr>)}</tbody>
                 </table>) : null}
               {edits.length ? (
                 <div className="rl-bomfx">
@@ -1400,6 +1432,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
     <>
       <div className="rl-back" onClick={tryClose} />
       <aside className="rl-drawer rm" role="dialog" aria-modal="true" aria-label={`Modify Release ${plan.ro}`}>
+        {menu.el}
         <div className="rl-dr-head">
           <div className="rl-dr-title">
             <h2>{addOnly ? `เพิ่มรายการ · Release ${plan.ro}` : `Modify Release ${plan.ro}`}</h2>
@@ -1431,7 +1464,12 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
                 const c = chg[key(tab, r.code)] || {}; const it = itemOf(r.code); const e = errOf(r.code); const done = relQty(r.code);
                 const active = c.type && !(c.type === "qty" && (String(c.qty).trim() === "" || Number(c.qty) === r.qty));
                 return (
-                  <tr key={r.code} className={`${e ? "rl-errrow" : active ? "rl-sel" : ""} ${r.cancelled ? "rl-cancelrow" : ""}`}>
+                  <tr key={r.code} className={`${e ? "rl-errrow" : active ? "rl-sel" : ""} ${r.cancelled ? "rl-cancelrow" : ""}`} onContextMenu={menu.open(() => [
+                    { icon: "＋", label: `เพิ่ม${tab === "sub" ? "ซับ" : "พาร์ท"}ใหม่ (เบอร์ที่ไม่มีในใบ)`, onClick: () => addBlank(tab === "sub" ? "sub" : "part") }, "-", { head: r.code },
+                    { label: "แก้จำนวน", disabled: !!r.cancelled, onClick: () => setRow(tab, r.code, { type: "qty", qty: c.qty ?? String(r.qty) }) },
+                    { label: "ยกเลิกเบอร์", danger: true, disabled: !!r.cancelled, onClick: () => setRow(tab, r.code, { type: "cancel" }) },
+                    tab === "sub" && r.hasBom && !r.cancelled ? { label: "แก้ลูกในซับนี้", onClick: () => { setBscope("sub"); setBowner(r.code); } } : null,
+                    c.type ? { label: "ล้างการแก้ของแถวนี้", onClick: () => setRow(tab, r.code, { type: undefined, qty: undefined }) } : null])}>
                     <td className="rw-mono"><Code code={r.code} cancel={!!r.cancelled || c.type === "cancel"} added={r.added} /></td>
                     <td className="rl-desc"><span>{r.d}</span></td>
                     <td className="r"><ModQty orig={r.orig} cur={r.qty} ver={r.modVer} cancel={!!r.cancelled} /></td>
@@ -1461,7 +1499,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
                 </tr>); })}</tbody>
             </table>
           ) : tab === "bom" ? bomEditorEl : (
-            <div className="rl-addbox">
+            <div className="rl-addbox" onContextMenu={menu.open(() => [{ head: "เพิ่มแถว" }, { icon: "＋", label: "พาร์ท", onClick: () => addBlank("part") }, { icon: "＋", label: "ซับ", onClick: () => addBlank("sub") }, { icon: "＋", label: "อุปกรณ์ (ไม่มี QR)", onClick: () => addBlank("hw") }])}>
               <div className="rl-addform">
                 <select className="select" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })} aria-label="ชนิด"><option value="part">พาร์ท</option><option value="sub">ซับ</option><option value="hw">อุปกรณ์ (ไม่มี QR)</option></select>
                 <input className="input rw-mono" placeholder="Code *" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })} aria-label="Code" />
@@ -1480,9 +1518,11 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
                 <table className="data-table rw-table">
                   <thead><tr><th>ชนิด</th><th>Code</th><th>Description</th><th className="r">จำนวน *</th><th className="r">ยาว (มม.)</th><th>INV</th><th>ใบงาน / หน่วย</th><th /></tr></thead>
                   <tbody>{adds.map((a, i) => { const up = (patch) => setAdds((xs) => xs.map((x, j) => (j === i ? { ...x, ...patch } : x))); const noQ = !(Number(a.qty) > 0); return (
-                    <tr key={a.code} className={noQ ? "rl-needqty" : ""}>
+                    <tr key={a._new || a.code} className={noQ || !String(a.code || "").trim() ? "rl-needqty" : ""} onContextMenu={menu.open(() => [
+                      { head: "เพิ่มแถวใต้นี้" }, { icon: "＋", label: "พาร์ท", onClick: () => addBlank("part", i) }, { icon: "＋", label: "ซับ", onClick: () => addBlank("sub", i) }, { icon: "＋", label: "อุปกรณ์ (ไม่มี QR)", onClick: () => addBlank("hw", i) }, "-",
+                      { icon: "×", label: `ลบแถว ${a.code || "นี้"}`, danger: true, onClick: () => setAdds((xs) => xs.filter((_, j) => j !== i)) }])}>
                       <td>{a.kind === "sub" ? "ซับ" : a.kind === "hw" ? <>อุปกรณ์ <small className="rw-muted">ไม่มี QR</small></> : a.cat === "SITE ITEM" ? <>พาร์ท <small className="rw-muted">SITE ITEM</small></> : "พาร์ท"}</td>
-                      <td className="rw-mono"><b>{a.code}</b> {addOnly ? <Pill tone="info">เพิ่มใหม่</Pill> : <Pill tone="mod">เพิ่ม {ver}</Pill>}{a.fromPdf ? <> <Pill tone="info">PDF</Pill></> : null}{a.note ? <div className="rw-muted small">{a.note}</div> : null}</td>
+                      <td className="rw-mono">{a._new ? <input className="input rw-cell rw-mono" placeholder="Code *" value={a.code} autoFocus={!a.code} onChange={(e) => up({ code: e.target.value.toUpperCase() })} aria-label="Code แถวใหม่" style={{ maxWidth: 190 }} /> : <b>{a.code}</b>} {addOnly ? <Pill tone="info">เพิ่มใหม่</Pill> : <Pill tone="mod">เพิ่ม {ver}</Pill>}{a.fromPdf ? <> <Pill tone="info">PDF</Pill></> : null}{a.note ? <div className="rw-muted small">{a.note}</div> : null}</td>
                       <td><input className="input rw-cell" value={a.d || ""} onChange={(e) => up({ d: e.target.value })} aria-label={`Description ${a.code}`} /></td>
                       <td className="r"><input className="input rw-cell rl-qty" type="number" min={a.kind === "hw" ? "0.01" : "1"} step={a.kind === "hw" ? "0.01" : "1"} placeholder="จำนวน" value={a.qty} onChange={(e) => up({ qty: e.target.value })} aria-label={`จำนวน ${a.code}`} autoFocus={a.fromPdf && noQ && i === adds.findIndex((x) => !(Number(x.qty) > 0))} /></td>
                       <td className="r">{a.kind !== "hw" ? <input className="input rw-cell rl-qty" type="number" min="0" value={a.l || ""} onChange={(e) => up({ l: e.target.value })} aria-label={`ความยาว ${a.code}`} /> : null}</td>
@@ -1495,6 +1535,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
                     </tr>); })}</tbody>
                 </table>
               ) : <div className="rw-muted small" style={{ padding: 12 }}>เบอร์ที่ไม่มีใน BOM เดิม (เช่นแบบ Rev ใหม่เพิ่มพาร์ท) — เพิ่มแล้วจะอยู่ในยอดคงเหลือ ปล่อยในล็อตถัดไป</div>}
+              <div className="rw-muted small" style={{ padding: "6px 12px" }}>คลิกขวาที่ตาราง = เพิ่มแถว (พิมพ์ในแถวได้เลย) / ลบแถว</div>
             </div>
           )}
         </div>
