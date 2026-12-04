@@ -191,6 +191,15 @@ export async function readShopPdfAll(pdfjsLib, data, fileName) {
 //   · หน้าที่มีตารางแต่ไม่มีเบอร์ (ตาราง BOM ต่อจากหน้าก่อน) = รวมเข้ากับแบบหน้าก่อน
 //   · เบอร์เดียวกันหลายหน้า (SHEET 1 OF 2 · 2 OF 2) = แบบเดียว · ตารางลูกต่อกัน (หน้าซ้ำทั้งตาราง = ไม่นับซ้ำ)
 //   ไม่มีหน้าไหนอ่านได้เลย = คืนหน้าแรกแบบเดิม (ให้หน้าจอเตือน "อ่านไม่ได้" เหมือนไฟล์หน้าเดียว)
+// แบบที่ตรงกับรายการในคลัง จากผลอ่านไฟล์ที่เก็บไว้ (ไฟล์หลายหน้า = หลายแบบ)
+//   เบอร์ตรง → ใช้ · ไม่ตรง: ไฟล์หน้าเดียว = แบบเดียวในไฟล์ (เหมือนเดิม) · ไฟล์หลายหน้า = แบบที่อยู่หน้าเดียวกับที่จำไว้ (ห้ามเดาแบบแรกของไฟล์)
+export function docOfFile(docs, code, page, kind) {
+  const all = docs || []; const L = kind ? all.filter((y) => y.kind === kind) : all;
+  const hit = L.find((y) => NC(y.code) === NC(code)); if (hit) return hit;
+  if (all.length <= 1) return L[0];
+  const pg = Number(page) || 1;
+  return L.find((y) => (y.page || 1) === pg || (y.pages || []).includes(pg));
+}
 const bomSig = (b) => JSON.stringify((b || []).map((r) => [r.code, r.qty, r.len, r.ht]));
 export function mergePdfPages(pages, nPages) {
   const out = []; const byKey = new Map();

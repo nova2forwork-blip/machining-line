@@ -8,7 +8,7 @@ import "./i18n-release.js";
 // ══════════════════════════════════════════════════════════════════════════
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useMatLens } from "./matLens.js";
-import { effMatOv, explodeLines, dwgKey, dwgRev, dwgAsOf, planDwgAsOf, readPdfFiles, revLetter, baseOf, otherOf, partGroupsOf, UNCAT, PART_CATS, QR_CATS, NC, ncmp, nf, nlen, findKey, isStar, SHEETS, TOTALS, MAT_SHEETS, PART_DESTS, PROCS, procList, cutMaterials, sheetMaterials, knownInvs, addrKey, KERF, destLabel, CAT_DEST, hwIssuedOf, floorKey, floorsOf, nextModNo, modVer, markingCodesOf } from "./releaseCore.js";
+import { effMatOv, explodeLines, dwgKey, dwgRev, dwgAsOf, planDwgAsOf, readPdfFiles, docOfFile, revLetter, baseOf, otherOf, partGroupsOf, UNCAT, PART_CATS, QR_CATS, NC, ncmp, nf, nlen, findKey, isStar, SHEETS, TOTALS, MAT_SHEETS, PART_DESTS, PROCS, procList, cutMaterials, sheetMaterials, knownInvs, addrKey, KERF, destLabel, CAT_DEST, hwIssuedOf, floorKey, floorsOf, nextModNo, modVer, markingCodesOf } from "./releaseCore.js";
 import { Pill, ModQty, Code, SUB_SHORT, PartGroupBar, MatEdit, LotTag } from "./releaseUi.jsx";
 import { getSession } from "../auth.js";
 import { askConfirm, askChoice } from "../confirm.jsx";
@@ -161,7 +161,7 @@ export function TotalsSection({ plan, need, rel, doneOf, leftOf, onPlanChange, o
           if (off) return;
           try {
             if (!byPath.has(x.path)) { const blob = await (await fetch(await getLibPdfUrl(x.path))).blob(); byPath.set(x.path, await readPdfFiles([new File([blob], String(x.file || "drawing.pdf").split(" › ")[0], { type: "application/pdf" })])); }
-            const docs = byPath.get(x.path) || []; const d = docs.find((y) => NC(y.code) === k) || docs[0];
+            const docs = byPath.get(x.path) || []; const d = docOfFile(docs, k, x.page);   // ★ 2026-12-04 ไฟล์หลายหน้า → แบบที่หน้าเดียวกัน (ไม่ใช่แบบแรกของไฟล์)
             const rv = d && d.kind !== "unknown" ? dwgRev(d) : null; if (rv == null) continue;
             try { localStorage.setItem(ck(x), rv); } catch { /* ignore */ }
             if (off) return; setDwgLib((old) => { const n = new Map(old); n.set(k, { ...x, rev: rv }); return n; });

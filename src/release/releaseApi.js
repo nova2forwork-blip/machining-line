@@ -15,7 +15,7 @@ import {
 } from "../supabase.js";
 import { getSession } from "../auth.js";
 import { getCachedPlans, putCachedPlans } from "./planCache.js";
-import { dwgRev, libPdfName, mergeLibPdfs, NC, findKey, mergeGluedTwins, QR_CATS, ruleCat, addrNote, projectContext, applyModToPlan, baseOf, findLatest, needOf, roKey, glassQrRows, readPdfFiles, buildBom, healDimB, fillStarFromBase, learnCatPatch, attachProjMat } from "./releaseCore.js";
+import { dwgRev, libPdfName, mergeLibPdfs, NC, findKey, mergeGluedTwins, QR_CATS, ruleCat, addrNote, projectContext, applyModToPlan, baseOf, findLatest, needOf, roKey, glassQrRows, readPdfFiles, docOfFile, buildBom, healDimB, fillStarFromBase, learnCatPatch, attachProjMat } from "./releaseCore.js";
 
 // ทำทีละ n งานพร้อมกัน (กันยิง RPC ถล่มทีเดียวหลายร้อยตัว)
 async function pool(items, n, fn, onTick) {
@@ -946,7 +946,7 @@ export async function libFinishes(projectId, codes, { read = false, onTick = () 
     if (!d) { noPdf.push(c); continue; }
     try {
       if (!byPath.has(d.path)) { const blob = await (await fetch(await getLibPdfUrl(d.path))).blob(); byPath.set(d.path, await readPdfFiles([new File([blob], String(d.file || "drawing.pdf").split(" › ")[0], { type: "application/pdf" })])); }
-      const docs = byPath.get(d.path) || []; const doc = docs.find((y) => y.kind === "part" && NC(y.code) === NC(c)) || docs.find((y) => y.kind === "part");
+      const docs = byPath.get(d.path) || []; const doc = docOfFile(docs, c, d.page, "part");   // ★ 2026-12-04 ไฟล์หลายหน้า → ไม่เดาแบบแรกของไฟล์
       const f = doc && doc.title && String(doc.title.FINISH || "").trim();
       if (f) got[c] = f; else noPdf.push(c);
     } catch (_) { noPdf.push(c); }
