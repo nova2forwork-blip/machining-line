@@ -1961,3 +1961,8 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: #92400e;
 .modal-grip-r { cursor: nwse-resize; }
 .modal-grip-l { cursor: nesw-resize; transform: scaleX(-1); }
 @media (max-width: 700px) { .modal-grip, .modal-tool { display: none; } }   /* จอมือถือ: หน้าต่างเต็มความกว้างอยู่แล้ว */
+
+/* ── 2026-12-04 หน้า Packing List: หน้าต่างเดิมฝังเป็นแท็บ (ModalInline) ── */
+.pl-tabs { margin: 4px 0 14px; }
+.modal.modal-inline { max-width: none; max-height: none; overflow: visible; box-shadow: none; --modal-h: calc(100vh - 150px); }
+.modal-inline [data-inline-hide] { display: none; }

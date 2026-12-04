@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback, useMemo, forwardRef, Component, Fragment, lazy, Suspense } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo, forwardRef, Component, Fragment, lazy, Suspense, createContext, useContext } from "react";
 import { createPortal } from "react-dom";
 import { QRCodeSVG } from "qrcode.react";
 import {
@@ -998,7 +998,11 @@ const StatCard = ({ label, value, icon, sub, unit }) => (
 //   หน้าต่างอยู่กลางจอ → ลากมุมแล้วขยายสองด้านเท่ากัน (มุมตามเมาส์) · ไม่เล็กกว่า 320×200 · ไม่เกินจอ
 const MODAL_MIN_W = 320, MODAL_MIN_H = 200;
 const modalSizeKey = (title) => (typeof title === "string" && title && title.length <= 60 ? "mls.modal." + title : null);
+// ★ 2026-12-04 หน้า Packing List: ใช้หน้าต่างเดิม (Build Sheet / แพ็กกิ้ง / แผนลงตู้) ฝังเป็นแท็บในหน้า
+//   ห่อด้วย <ModalInline.Provider value={true}> → Modal แสดงเป็นกล่องในหน้า ไม่มีฉากหลัง / ปุ่มปิด / Esc
+const ModalInline = createContext(false);
 function Modal({ title, sub, onClose, children, closeOnBackdrop = true, locked = false, wide = false }) {
+  const inline = useContext(ModalInline);
   const [shake, setShake] = useState(false);
   const boxRef = useRef(null);
   const sKey = modalSizeKey(title);
@@ -1008,13 +1012,15 @@ function Modal({ title, sub, onClose, children, closeOnBackdrop = true, locked =
   const keep = (v) => { setWin(v); try { if (sKey) { if (v.max || (v.w > 0 && v.h > 0)) localStorage.setItem(sKey, JSON.stringify(v)); else localStorage.removeItem(sKey); } } catch { /* เก็บไม่ได้ = ไม่จำ */ } };
 
   useEffect(() => {
+    if (inline) return undefined;
     function onKey(e) { if (e.key === "Escape" && !locked) onClose(); }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, locked]);
+  }, [onClose, locked, inline]);
 
   // ลงทะเบียน modal ในสแตก (สำหรับ Ctrl+Z: ย้อนได้เฉพาะฟอร์มในหน้าต่างนี้ ไม่ย้อนฟอร์มพื้นหลัง)
   useEffect(() => {
+    if (inline) return undefined;
     return pushUndoGate();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -1060,6 +1066,20 @@ function Modal({ title, sub, onClose, children, closeOnBackdrop = true, locked =
   const resetSize = () => keep({ w: 0, h: 0, max: false });
   const boxStyle = win.max ? { "--modal-h": "calc(100vh - 16px)" } : sized
     ? { width: Math.min(win.w, window.innerWidth - 36), height: Math.min(win.h, window.innerHeight - 36), maxWidth: "none", maxHeight: "none", "--modal-h": Math.min(win.h, window.innerHeight - 36) + "px" } : undefined;
+
+  if (inline) {
+    return (
+      <div ref={boxRef} className="modal modal-inline" data-modal-size="inline">
+        <div className="modal-head">
+          <div>
+            <div className="modal-title">{title}</div>
+            {sub && <div className="modal-sub">{sub}</div>}
+          </div>
+        </div>
+        {children}
+      </div>
+    );
+  }
 
   return (
     <div className={`modal-backdrop${win.max ? " modal-backdrop-max" : ""}`} onMouseDown={handleBackdropClick}>
@@ -1206,6 +1226,7 @@ const MENU = [
     { key: "labels", label: "พิมพ์ QR / ป้าย", icon: "qr" },
     { key: "report", label: "รายงานข้อมูลสแกน", icon: "chart" },
     { key: "verify", label: "ตรวจงานประกอบ", icon: "check" },
+    { key: "packing", label: "Packing List", icon: "pack" },   // ★ 2026-12-04 Build sheet · Packing List · Shipment Loading
   ] },
   { group: "สรุปภาพรวม", items: [
     { key: "daily", label: "รายงานสรุป", en: "Report", icon: "chart" },
@@ -1452,6 +1473,7 @@ function Shell({ user, onLogout }) {
           {tab === "release" && <ReleasePage key={"rel" + homeNonce} user={user} goTo={go} />}
           {tab === "labels" && <QrLabelsPage initialReleaseId={labelsPreselect} onConsumeInitial={() => setLabelsPreselect("")} />}
           {tab === "report" && <ReportPage goTo={go} />}
+          {tab === "packing" && <PackingListPage user={user} />}
           {tab === "verify" && <AssemblyVerifyPage key={"vf" + verifyNonce} initialFilter={verifyFilter} initialQr={verifyPreselect} onConsumeInitial={() => setVerifyPreselect("")} />}
           {tab === "daily" && <DailyReportPage />}
           {tab === "machines" && <MachinesSummaryPage />}
@@ -5123,7 +5145,7 @@ function ContainerPlanModal({ projects, initialProjectId = "", onClose }) {
         </div>
 
         <div className="modal-actions" style={{ marginTop: 14 }}>
-          <Btn type="button" variant="ghost" onClick={tryClose} disabled={busy}>ปิด</Btn>
+          <Btn type="button" variant="ghost" onClick={tryClose} disabled={busy} data-inline-hide>ปิด</Btn>
           <Btn type="button" variant="accent" onClick={save} disabled={busy || !dirty || state !== "ready"} data-testid="cp-save">
             {busy ? "กำลังทำงาน..." : dirty ? `บันทึก (${nc(rows.filter((r) => r._dirty).length + deleted.length + dateDirty.size)} รายการ)` : "บันทึกแล้ว"}
           </Btn>
@@ -5745,7 +5767,7 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
             {showDiff ? <div style={{ maxHeight: 120, overflow: "auto", marginTop: 4 }}>{changes.slice(0, 200).map((c, j) => <div key={j} style={{ color: "var(--muted)" }}>• {c.text}</div>)}{changes.length > 200 ? <div style={{ color: "var(--muted)" }}>… อีก {nc(changes.length - 200)} จุด</div> : null}</div> : null}
           </div>) : null}
         <div className="modal-actions pk-foot">
-          <Btn type="button" variant="ghost" onClick={tryClose} disabled={busy}>ปิด</Btn>
+          <Btn type="button" variant="ghost" onClick={tryClose} disabled={busy} data-inline-hide>ปิด</Btn>
           <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="เหตุผลของการแก้ (ต้องใส่ถ้าบันทึกเป็น Modify)" style={{ flex: "1 1 280px", minWidth: 220 }} disabled={busy || !dirty} data-testid="pt-reason" />
           <Btn type="button" variant="ghost" onClick={() => save("normal")} disabled={busy || !dirty || !ready} data-testid="pt-save" title="บันทึกเฉย ๆ ไม่เก็บเป็นประวัติ Modify">{busy ? "กำลังบันทึก..." : "บันทึกปกติ"}</Btn>
           <Btn type="button" variant="accent" onClick={() => save("modify")} disabled={busy || !dirty || !ready} data-testid="pt-save-mod" title="บันทึก + เก็บเลขที่ M · เหตุผล · สิ่งที่เปลี่ยน เป็นประวัติ">บันทึกเป็น Modify</Btn>
@@ -11740,7 +11762,7 @@ function BuildSheetModal({ projects, allRels, ops = [], initialProject = "", onC
             <div className="mat-sub" style={{ marginTop: 6 }}>{L("ส่งแล้ว = ลงบั้งแล้ว และบั้งอยู่ในชิปที่ถึงวันโหลดแล้ว (แผนลงตู้) · NCR / หมายเหตุ ยังไม่มีในระบบ — คอลัมน์ว่างไว้ให้กรอก", "Shipped = bunked and the bunk's shipment load date has passed · NCR / comments are left blank")}</div>
           </>)}
         </div>) : null}
-      <div className="modal-actions"><Btn type="button" variant="ghost" onClick={onClose} disabled={!!busy}>{L("ปิด", "Close")}</Btn></div>
+      <div className="modal-actions" data-inline-hide><Btn type="button" variant="ghost" onClick={onClose} disabled={!!busy}>{L("ปิด", "Close")}</Btn></div>
     </Modal>
   );
 }
@@ -11846,8 +11868,65 @@ function CutBendModal({ projects, allRels, ops = [], initialProject = "", onClos
               </div>);
           })}
         </div>) : null}
-      <div className="modal-actions"><Btn type="button" variant="ghost" onClick={onClose} disabled={!!busy}>{L("ปิด", "Close")}</Btn></div>
+      <div className="modal-actions" data-inline-hide><Btn type="button" variant="ghost" onClick={onClose} disabled={!!busy}>{L("ปิด", "Close")}</Btn></div>
     </Modal>
+  );
+}
+
+// ★ 2026-12-04 หน้า Packing List (เมนู ขั้นตอนงาน) — 3 แท็บ:
+//   Build sheet = สถานะแผงต่อที่อยู่ / ชั้น (BuildSheetModal) · Packing List = ตารางแพ็กกิ้ง กล่อง/บั้ง (PackingTableModal)
+//   · Shipment Loading = แผนลงตู้ บั้ง → ตู้ → Shipment (ContainerPlanModal)
+//   ใช้หน้าต่างเดิมทั้ง 3 ตัว ฝังในหน้าผ่าน ModalInline · แท็บที่เปิดแล้วค้างไว้ (สลับแท็บไม่เสียของที่กำลังแก้)
+const PL_TABS = ["build", "packing", "ship"];
+const PL_TAB_KEY = "mls.packingTab";
+function PackingListPage({ user }) {
+  const [lang] = useLang();
+  const L = (th, en) => (lang === "en" ? en : th);
+  const [tab, setTab] = useState(() => { try { const t = localStorage.getItem(PL_TAB_KEY); return PL_TABS.includes(t) ? t : "build"; } catch { return "build"; } });
+  const [seen, setSeen] = useState(() => new Set([tab]));
+  const [projects, setProjects] = useState(null);
+  const [ops, setOps] = useState([]);
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    listRows("projects", { order: "code" }).then((ps) => setProjects(ps || [])).catch((e) => { setProjects([]); setErr(String(e?.message || e)); });
+    listRows("operations").then((o) => setOps(o || [])).catch(() => setOps([]));
+  }, []);
+  function pick(t) {
+    setTab(t); setSeen((s) => (s.has(t) ? s : new Set([...s, t])));
+    try { localStorage.setItem(PL_TAB_KEY, t); } catch { /* จำไม่ได้ก็ไม่เป็นไร */ }
+  }
+  const noop = () => {};
+  const tabs = [
+    { k: "build", icon: "check", label: "Build sheet", hint: L("แผงแต่ละที่อยู่ ประกอบ / กระจก / ลงบั้ง / ขึ้นรถ วันไหน", "Per address: assembled / glazed / bunked / loaded dates") },
+    { k: "packing", icon: "pack", label: "Packing List", hint: L("กล่อง / บั้ง มีอะไรบ้าง · ลงใบแพ็ก PDF / Excel", "What is in each box / bunk · import packing sheets") },
+    { k: "ship", icon: "truck", label: "Shipment Loading", hint: L("บั้งไหนขึ้นตู้ไหน · Shipment ไหน · วันโหลด", "Which bunk goes in which container / shipment") },
+  ];
+  return (
+    <div className="pl-page">
+      <div className="page-head">
+        <div>
+          <div className="page-title">Packing List</div>
+          <div className="page-sub">{L("Build sheet · Packing List · Shipment Loading — ของแผง / บั้ง / ตู้ ตามโปรเจค", "Build sheet · Packing List · Shipment Loading — panels / bunks / containers per project")}</div>
+        </div>
+      </div>
+      <div className="mat-seg pl-tabs" role="tablist" data-testid="pl-tabs">
+        {tabs.map((t) => (
+          <button key={t.k} type="button" role="tab" aria-selected={tab === t.k} className={tab === t.k ? "on" : ""} title={t.hint} data-testid={"pl-tab-" + t.k} onClick={() => pick(t.k)}>
+            <Icon name={t.icon} size={14} /> {t.label}
+          </button>
+        ))}
+      </div>
+      {err ? <div style={{ color: "var(--danger-hi)", fontSize: 13, margin: "10px 0" }}>{L("โหลดรายชื่อโปรเจคไม่สำเร็จ: ", "Couldn't load projects: ") + err}</div> : null}
+      {projects === null ? <div className="muted" style={{ padding: 18 }}>{L("กำลังโหลด…", "Loading…")}</div> : (
+        <ModalInline.Provider value={true}>
+          <div className="pl-body">
+            {seen.has("build") && <div hidden={tab !== "build"}><BuildSheetModal projects={projects} allRels={null} ops={ops} onClose={noop} /></div>}
+            {seen.has("packing") && <div hidden={tab !== "packing"}><PackingTableModal user={user} projects={projects} onClose={noop} /></div>}
+            {seen.has("ship") && <div hidden={tab !== "ship"}><ContainerPlanModal projects={projects} onClose={noop} /></div>}
+          </div>
+        </ModalInline.Provider>
+      )}
+    </div>
   );
 }
 
