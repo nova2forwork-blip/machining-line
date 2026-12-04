@@ -649,7 +649,7 @@ export async function saveLibrary({ projectId, projectCode, bom, newCodes, catOv
   // ★ 2026-12-01 BOM จาก CSV ไม่มีแบบให้เปิดดู → ไม่เก็บลงที่เก็บไฟล์ / ไม่ลงรายการไฟล์แบบ
   pdfs = (pdfs || []).filter((x) => !/\.csv$/i.test(String((x && x.file) || "")));
   const upOnce = new Map(); for (const d of (pdfs || []).filter((x) => x._file)) { const k = libPdfPath(folder, d); if (!upOnce.has(k)) upOnce.set(k, []); upOnce.get(k).push(d); }
-  await pool([...upOnce.values()], 4, async (ds) => { const path = await uploadLibPdf(folder, ds[0]); for (const d of ds) d.path = path; }, (n, m) => onProgress(`เก็บไฟล์ PDF ${n}/${m}`)).then((errs) => errs.forEach((x) => upErrs.push(x)));
+  await pool([...upOnce.values()], 8, async (ds) => { const path = await uploadLibPdf(folder, ds[0]); for (const d of ds) d.path = path; }, (n, m) => onProgress(`เก็บไฟล์ PDF ${n}/${m}`)).then((errs) => errs.forEach((x) => upErrs.push(x)));
   const at = new Date().toISOString();   // ★ 2026-11-30 เวลาเก็บ (เปิดแบบตามเวลาของใบ / ล็อต)
   for (const d of pdfs || []) pdfsOut.push({ file: d.file, kind: d.kind, code: d.code, ...(d.path ? { path: d.path } : {}), ...(d.rev != null ? { rev: d.rev } : {}), at });   // ★ 2026-11-17 rev = Rev ของแบบที่เก็บ ("" = ยังไม่มี Rev)
   if (upErrs.length) { const m = String(upErrs[0].e?.message || upErrs[0].e || ""); st.errors.push(/bucket|not found|404/i.test(m) ? "ยังไม่ได้รัน migration-release-pdfs.sql — ไม่ได้เก็บตัวไฟล์ PDF (ข้อมูลที่อ่านได้บันทึกแล้ว)" : `เก็บไฟล์ PDF ไม่สำเร็จ ${upErrs.length} ไฟล์ (${m.slice(0, 80)})`); }
@@ -668,7 +668,7 @@ export async function storeLibPdfs({ projectId, projectCode, pdfs, ro = "" }, on
   const folder = await pdfFolderOf(projectId, projectCode);
   const upOnce = new Map(); for (const d of ds) { const k = libPdfPath(folder, d); if (!upOnce.has(k)) upOnce.set(k, []); upOnce.get(k).push(d); }
   const out = [];
-  const errs = await pool([...upOnce.values()], 4, async (g) => { const path = await uploadLibPdf(folder, g[0]); const at = new Date().toISOString(); for (const d of g) out.push({ file: d.file, kind: d.kind, code: d.code, path, rev: d.rev != null ? d.rev : dwgRev(d), at, ...(ro ? { ro } : {}) }); }, (n, m) => onProgress(`เก็บไฟล์แบบลงคลัง ${n}/${m}`));
+  const errs = await pool([...upOnce.values()], 8, async (g) => { const path = await uploadLibPdf(folder, g[0]); const at = new Date().toISOString(); for (const d of g) out.push({ file: d.file, kind: d.kind, code: d.code, path, rev: d.rev != null ? d.rev : dwgRev(d), at, ...(ro ? { ro } : {}) }); }, (n, m) => onProgress(`เก็บไฟล์แบบลงคลัง ${n}/${m}`));
   if (!out.length) { const m = errs.length ? String(errs[0].e?.message || errs[0].e || "") : ""; throw new Error(m || "เก็บไฟล์แบบไม่สำเร็จ"); }
   const old = (await listPlans(projectId)).lib;
   const { id: _i, projectId: _p, ro: _r, status: _s, ...keep } = old || {};

@@ -2,7 +2,7 @@
 //   กด → เลือกโฟลเดอร์ของโปรเจคในแชร์ไดร์ฟ (เหมือน "หาแบบที่ขาด") → ไล่แบบแผงที่ชื่อตรงกับแบบแผงในใบ → อ่าน UNIT DIM → โชว์ให้ตรวจ → ใช้ = เก็บใน BOM แผงของใบนี้
 //   ไม่แตะจำนวน / ล็อต / QR · ไม่มีการเขียนอะไรลงไดร์ฟ
 import { useRef, useState } from "react";
-import { NC, nf, findKey, readPdfFiles, dwgRev, isOldDwgPath, dwgFileBase, dwgNameMatches, dwgSig, pickDwg } from "./releaseCore.js";
+import { NC, nf, findKey, readPdfFilesBy, dwgRev, isOldDwgPath, dwgFileBase, dwgNameMatches, dwgSig, pickDwg } from "./releaseCore.js";
 
 const FAB_DIR = /fab[a-z]*cation\s*drawing/i;
 const pickerId = (code) => ("dwg-" + String(code || "x").replace(/[^A-Za-z0-9_-]+/g, "")).slice(0, 32);   // โฟลเดอร์เดียวกับ "หาแบบที่ขาด"
@@ -30,13 +30,17 @@ export default function PanelSizeFinder({ plan, onPlanChange, projectCode }) {
     const files = [];
     const walk = async (d, prefix) => { for await (const [name, h] of d.entries()) { if (isOldDwgPath(name)) continue; if (h.kind === "directory") await walk(h, prefix + name + "/"); else if (/\.pdf$/i.test(name)) files.push({ name, path: prefix + name, h }); } };
     try { await walk(root, ""); } catch (e) { setSt({ s: "err", msg: "อ่านโฟลเดอร์ไม่ได้: " + (e?.message || e) }); return; }
-    const out = []; let n = 0;
+    // ★ 2026-12-04 ผู้ใช้: "เร็วขึ้น 10 เท่า" — อ่านไฟล์ที่ชื่อตรงของทุกแผงพร้อมกันทีเดียว (เดิมอ่านทีละไฟล์) · ผลเหมือนเดิม
+    const byPath = new Map();
+    { const todo = [...new Map(missing.flatMap((code) => files.filter((f) => dwgNameMatches(f.name, code))).map((f) => [f.path, f])).values()];
+      const got = await Promise.all(todo.map(async (f) => { try { return await f.h.getFile(); } catch { return null; } }));
+      const ok = todo.map((f, i) => [f, got[i]]).filter(([, file]) => file);
+      const per = await readPdfFilesBy(ok.map(([, file]) => file), (n) => setSt({ s: "read", n, code: "" }));
+      ok.forEach(([f, file], i) => byPath.set(f.path, (per[i] || []).filter((d) => d.kind === "panel" || d.kind === "loose" || d.kind === "unknown").map((d) => ({ doc: d, cand: { path: f.path, mtime: file.lastModified, code: d.code, rev: dwgRev(d), tag: dwgFileBase(f.name).tag, sig: dwgSig(d) } })))); }
+    const out = [];
     for (const code of missing) {
       const hits = files.filter((f) => dwgNameMatches(f.name, code)); const cands = [];
-      for (const f of hits) {
-        setSt({ s: "read", n: ++n, code });
-        try { const file = await f.h.getFile(); for (const d of await readPdfFiles([file])) if (d.kind === "panel" || d.kind === "loose" || d.kind === "unknown") cands.push({ doc: d, cand: { path: f.path, mtime: file.lastModified, code: d.code, rev: dwgRev(d), tag: dwgFileBase(f.name).tag, sig: dwgSig(d) } }); } catch { /* ข้ามไฟล์ที่เปิดไม่ได้ */ }
-      }
+      for (const f of hits) for (const x of byPath.get(f.path) || []) cands.push(x);
       const sized = cands.filter((x) => x.doc.title && Number(x.doc.title.UNIT_W) > 0 && Number(x.doc.title.UNIT_H) > 0);
       const p = pickDwg(code, sized.map((x) => x.cand)); const best = p.best ? sized.find((x) => x.cand === p.best) : null;
       out.push({ code, w: best ? Number(best.doc.title.UNIT_W) : null, h: best ? Number(best.doc.title.UNIT_H) : null, path: best ? best.cand.path : "", files: hits.length, use: !!best });

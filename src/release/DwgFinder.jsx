@@ -6,7 +6,7 @@
 //   5) โชว์รายการให้ตรวจ → ยืนยัน = เก็บเข้า "ซับ / พาร์ท ของโปรเจค" (เหมือนอัพที่หน้านั้น) แล้วโหลดคลังใหม่
 //   ใช้ File System Access API (Chrome / Edge) · ไม่มีการเขียนอะไรลงไดร์ฟ
 import { useRef, useState } from "react";
-import { NC, ncmp, nf, findKey, findLatest, buildBom, makeCatOf, readPdfFiles, dwgRev, isOldDwgPath, dwgFileBase, dwgNameMatches, dwgSig, pickDwg, dwgChildCodes, pdfDocWarnings } from "./releaseCore.js";
+import { NC, ncmp, nf, findKey, findLatest, buildBom, makeCatOf, readPdfFiles, readPdfFilesBy, dwgRev, isOldDwgPath, dwgFileBase, dwgNameMatches, dwgSig, pickDwg, dwgChildCodes, pdfDocWarnings } from "./releaseCore.js";
 import { Pill } from "./releaseUi.jsx";
 
 const FAB_DIR = /fab[a-z]*cation\s*drawing/i;   // "11.Fabication Drawing" (สะกดตามไดร์ฟจริง) / "Fabrication Drawing"
@@ -53,8 +53,21 @@ export default function DwgFinder({ missing, lib, api, projectId, projectCode, u
     // 3) อ่านไฟล์ที่ชื่อตรง → เลือก · 4) เบอร์ลูกของซับที่เจอ หาต่อ
     const out = []; const seen = new Set(); let queue = missing.map((m) => ({ ...m, level: 0 })); let nRead = 0;
     const readCache = new Map();   // path → [{ doc, cand }]
+    // ★ 2026-12-04 ผู้ใช้: "เร็วขึ้น 10 เท่า" — อ่านไฟล์ที่ชื่อตรงของทั้งรอบพร้อมกันทีเดียว (เดิมอ่านทีละไฟล์) · ผลเหมือนเดิม
+    const readBatch = async (fs0) => {
+      const todo = [...new Map(fs0.filter((f) => !readCache.has(f.path)).map((f) => [f.path, f])).values()];
+      if (!todo.length || abort.current) return;
+      const got = await Promise.all(todo.map(async (f) => { try { return await f.h.getFile(); } catch { return null; } }));
+      const ok = todo.map((f, i) => [f, got[i]]).filter(([, file]) => file);
+      for (const [f, file] of todo.map((f, i) => [f, got[i]])) if (!file) readCache.set(f.path, []);
+      const base = nRead;
+      const per = await readPdfFilesBy(ok.map(([, file]) => file), (n) => setSt({ s: "read", n: base + n, code: "", files: files.length, dirs, old }));
+      nRead = base + ok.length;
+      ok.forEach(([f, file], i) => readCache.set(f.path, (per[i] || []).filter((d) => d.kind === "sub" || d.kind === "part").map((d) => ({ doc: d, cand: { path: f.path, mtime: file.lastModified, code: d.code, rev: dwgRev(d), tag: dwgFileBase(f.name).tag, sig: dwgSig(d) } }))));
+    };
     for (let round = 0; round < 4 && queue.length; round++) {
       const next = [];
+      { const seen2 = new Set(seen); await readBatch(queue.flatMap((m) => { const k = NC(m.code); if (seen2.has(k)) return []; seen2.add(k); return files.filter((f) => dwgNameMatches(f.name, m.code)); })); }
       for (const m of queue) {
         if (abort.current) break;
         const key = NC(m.code); if (seen.has(key)) continue; seen.add(key);

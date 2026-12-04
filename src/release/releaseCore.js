@@ -166,11 +166,65 @@ export function unitDimsOf(items) {
   }
   return w.length || h.length ? { w: w.length ? Math.max(...w) : null, h: h.length ? Math.max(...h) : null } : null;
 }
+// ★ 2026-12-04 ผู้ใช้: "อ่าน pdf ได้ทุกไฟล์ ไม่ว่าจะมีกี่แบบกี่หน้า ใน 1 ไฟล์" — ตัวอ่านแยกเป็นรายหน้า (readShopPage)
+//   readShopPdf = หน้าแรก (เหมือนเดิม · ชุดทดสอบ reader-check ใช้ตัวนี้) · readShopPdfAll = ทุกหน้า → แบบละรายการ (ดู mergePdfPages)
+const PDF_OPTS = { isEvalSupported: false, disableFontFace: true, useSystemFonts: false, stopAtErrors: false };
 export async function readShopPdf(pdfjsLib, data, fileName) {
-  const doc = await pdfjsLib.getDocument({ data, isEvalSupported: false }).promise;
-  const page = await doc.getPage(1);
+  const doc = await pdfjsLib.getDocument({ data, ...PDF_OPTS }).promise;
+  try { const d = await readShopPage(pdfjsLib, doc, 1, fileName); delete d._nameCode; return d; } finally { try { doc.destroy(); } catch { /* ignore */ } }
+}
+export async function readShopPdfAll(pdfjsLib, data, fileName) {
+  const doc = await pdfjsLib.getDocument({ data, ...PDF_OPTS }).promise;
+  try {
+    const n = doc.numPages || 1;
+    if (n <= 1) { const d = await readShopPage(pdfjsLib, doc, 1, fileName); delete d._nameCode; return [d]; }
+    const pages = [];
+    for (let p = 1; p <= n; p++) {
+      try { const d = await readShopPage(pdfjsLib, doc, p, fileName); d.page = p; pages.push(d); }
+      catch (e) { pages.push({ file: fileName, kind: "unknown", code: "", title: {}, bom: [], page: p, _nameCode: true, warn_read: [`อ่านหน้า ${p} ไม่ได้: ${e?.message || e}`] }); }
+    }
+    return mergePdfPages(pages, n);
+  } finally { try { doc.destroy(); } catch { /* ignore */ } }
+}
+// หลายหน้าในไฟล์เดียว → แบบละรายการ:
+//   · หน้าที่ไม่มีหัวกระดาษ/ตาราง (ปก · หมายเหตุ · รูปอย่างเดียว) = ข้าม
+//   · หน้าที่มีตารางแต่ไม่มีเบอร์ (ตาราง BOM ต่อจากหน้าก่อน) = รวมเข้ากับแบบหน้าก่อน
+//   · เบอร์เดียวกันหลายหน้า (SHEET 1 OF 2 · 2 OF 2) = แบบเดียว · ตารางลูกต่อกัน (หน้าซ้ำทั้งตาราง = ไม่นับซ้ำ)
+//   ไม่มีหน้าไหนอ่านได้เลย = คืนหน้าแรกแบบเดิม (ให้หน้าจอเตือน "อ่านไม่ได้" เหมือนไฟล์หน้าเดียว)
+const bomSig = (b) => JSON.stringify((b || []).map((r) => [r.code, r.qty, r.len, r.ht]));
+export function mergePdfPages(pages, nPages) {
+  const out = []; const byKey = new Map();
+  const add = (into, d) => {
+    if (d.bom && d.bom.length && bomSig(d.bom) !== bomSig(into.bom)) {
+      const have = new Set((into.bom || []).map((r) => bomSig([r])));
+      const extra = d.bom.filter((r) => !have.has(bomSig([r])));
+      into.bom = [...(into.bom || []), ...extra.map((r, i) => ({ ...r, item: (into.bom || []).length + i + 1 }))];
+      if (into.kind === "part" && into.bom.length) into.kind = "sub";
+    }
+    for (const k of ["site", "hw", "units"]) if (d[k] && d[k].length) into[k] = [...(into[k] || []), ...d[k]];
+    for (const [k, v] of Object.entries(d.title || {})) if (v != null && v !== "" && (into.title[k] == null || into.title[k] === "")) into.title[k] = v;
+    into.warn_read = [...(into.warn_read || []), ...(d.warn_read || []).map((w) => `หน้า ${d.page}: ${w}`)];
+    into.pages = [...(into.pages || [into.page]), d.page];
+  };
+  for (const d of pages) {
+    const empty = d.kind === "unknown" && d._nameCode && !(d.bom && d.bom.length);
+    if (empty) continue;
+    const prev = out[out.length - 1];
+    if (d._nameCode && prev) { add(prev, d); continue; }   // ตารางต่อจากหน้าก่อน (ไม่มีหัวกระดาษ)
+    const key = `${d.kind}|${String(d.code || "").toUpperCase()}`;
+    if (!d._nameCode && byKey.has(key)) { add(byKey.get(key), d); continue; }
+    const doc = { ...d, nPages };
+    out.push(doc); if (!d._nameCode) byKey.set(key, doc);
+  }
+  if (!out.length) { const d = { ...pages[0], nPages }; delete d.page; out.push(d); }
+  for (const d of out) { delete d._nameCode; if (d.pages && d.pages.length < 2) delete d.pages; }
+  return out;
+}
+async function readShopPage(pdfjsLib, doc, pageNo, fileName) {
+  const page = await doc.getPage(pageNo);
   const vp = page.getViewport({ scale: 1 });
   const tc = await page.getTextContent();
+  try { page.cleanup(); } catch { /* ignore */ }
   const words = [];
   const rawItems = [];   // ★ 2026-12-01 ข้อความทั้งก้อน + มุม (ขนาดแผง UNIT DIM)
   for (const it of tc.items) {
@@ -186,7 +240,6 @@ export async function readShopPdf(pdfjsLib, data, fileName) {
       i += part.length;
     }
   }
-  try { doc.destroy(); } catch { /* ignore */ }
   const num = (v) => { const n = parseFloat(String(v).replace(/,/g, "")); return isNaN(n) ? null : n; };
   const out = { file: fileName, title: {}, bom: [], warn_read: [] };
   { const ud = unitDimsOf(rawItems); if (ud) { if (ud.w) out.title.UNIT_W = ud.w; if (ud.h) out.title.UNIT_H = ud.h; } }
@@ -548,6 +601,7 @@ export async function readShopPdf(pdfjsLib, data, fileName) {
     const dw = words.find((w) => /^DWG$/i.test(w.text) && lineOf(w).some((x) => /^NO\.?:?$/i.test(x.text)));
     const dwgNo = dw ? (words.filter((w) => w.top > dw.top + 3 && w.top < dw.top + 24 && w.x0 >= dw.x0 - 10 && w.x0 < dw.x0 + 120).sort((a, b) => a.x0 - b.x0)[0] || {}).text : "";
     out.code = (dwgNo || out.title.BOM_OF || String(fileName).replace(/\.pdf$/i, "")).trim();
+    if (!dwgNo && !out.title.BOM_OF) out._nameCode = true;
     const tt = words.find((w) => /^DRAWING$/i.test(w.text) && lineOf(w).some((x) => /^TITLE:?$/i.test(x.text)));
     out.title.DESC = tt ? words.filter((w) => w.top > tt.top + 3 && w.top < tt.top + 52 && w.x0 >= tt.x0 - 45 && w.x0 < tt.x0 + 120).sort((a, b) => a.top - b.top || a.x0 - b.x0).map((w) => w.text).join(" ") : "";
     for (const r of out.site) if (r.qty == null) out.warn_read.push(`Site Item ${r.code}: ไม่มี COUNT`);
@@ -588,6 +642,7 @@ export async function readShopPdf(pdfjsLib, data, fileName) {
   }
   out.kind = /^UA\d/i.test(out.title.BOM_OF || "") || (!inv && !usHdr && out.bom.length) ? "panel" : out.bom.length ? "sub" : (inv || usHdr) ? "part" : oldKind || "unknown";
   out.code = (out.title["PART NO."] || out.title.BOM_OF || String(fileName).replace(/^.*?_?([A-Z]{2,}[\w-]*)\.pdf$/i, "$1")).trim();
+  if (!out.title["PART NO."] && !out.title.BOM_OF) out._nameCode = true;
   if (out.kind === "panel" && out.title.BOM_OF) out.code = out.title.BOM_OF;
   // ★ 2026-12-01 replay A10036: เบอร์ลงท้าย "-" (ช่อง Rev ว่างในกรอบชื่อแบบ เช่น "PUA-101-") = เบอร์เดียวกับ "PUA-101" ในใบ Release → ตัดขีดท้ายทิ้ง
   out.code = out.code.replace(/[-_\s]+$/, "");
@@ -702,25 +757,50 @@ export function pasteInvRows(text, libParts) {
   return out;
 }
 export const invLike = (v) => { const t = String(v ?? "").trim(); return t.length >= 5 && /\d/.test(t) && /[A-Z]/i.test(t) && /^[A-Z0-9][A-Z0-9+\-./_]*$/i.test(t) && !/^OFF/i.test(t); };
-export async function readPdfFiles(files, onEach) {
-  const pdfjsLib = await loadPdfJs();
-  const out = [];
-  for (const f of files) {
+export async function readPdfFiles(files, onEach) { return (await readPdfFilesBy(files, onEach)).flat(); }
+// เหมือน readPdfFiles แต่คืนผลแยกตามไฟล์ที่ส่งมา ([[doc…] ของไฟล์ 1, [doc…] ของไฟล์ 2, …]) — ใช้ตอนต้องรู้ว่าแบบมาจากไฟล์ไหน (หาแบบในแชร์ไดร์ฟ)
+export async function readPdfFilesBy(files, onEach) {
+  // ★ 2026-12-04 ผู้ใช้: "เร็วขึ้น 10 เท่า · อ่านได้ทุกไฟล์ ไม่ว่ากี่แบบกี่หน้า" — อ่านพร้อมกันหลายไฟล์ใน Web Worker (pdfPool.js)
+  //   + ทุกหน้าของไฟล์ (readShopPdfAll) + จำผลอ่านตามเนื้อไฟล์ (readCache.js) · worker ใช้ไม่ได้ = อ่านบนหน้าหลักแบบเดิม (ผลเหมือนกัน)
+  //   ลำดับผลลัพธ์ = ลำดับไฟล์ที่ส่งมา
+  let pool = null, rc = null;
+  try { pool = await import("./pdfPool.js"); } catch { pool = null; }
+  try { rc = await import("./readCache.js"); } catch { rc = null; }
+  let mainLib = null;
+  const onMain = async (buf, name) => { mainLib = mainLib || (await loadPdfJs()); return readShopPdfAll(mainLib, new Uint8Array(buf), name); };
+  const readOne = async (f) => {
+    if (/\.csv$/i.test(f.name)) { const d = readBomCsv(new TextDecoder("utf-8").decode(await f.arrayBuffer()), f.name); return [{ ...d, size: f.size, _file: f }]; }
+    let docs;
     try {
-      if (/\.csv$/i.test(f.name)) { const d = readBomCsv(new TextDecoder("utf-8").decode(await f.arrayBuffer()), f.name); out.push({ ...d, size: f.size, _file: f }); if (onEach) onEach(out.length, files.length); continue; }
-      const buf = new Uint8Array(await f.arrayBuffer());
-      const d = await readShopPdf(pdfjsLib, buf, f.name);
+      const buf = await f.arrayBuffer();
+      const key = rc && pool ? await rc.fileKey(buf, f.name, pool.READER_VER) : null;
+      docs = key ? await rc.getRead(key) : null;
+      if (!docs) {
+        if (pool && pool.poolSize() > 0) { try { docs = await pool.readInPool(buf, f.name); } catch (e) { if (String(e && e.message) !== "NO_WORKER") throw e; docs = await onMain(buf, f.name); } }
+        else docs = await onMain(buf, f.name);
+        if (key) rc.putRead(key, docs);   // ไม่ต้องรอ
+      }
+    } catch (e) {
+      return [{ file: f.name, kind: "unknown", code: f.name.replace(/\.pdf$/i, ""), title: {}, bom: [], warn_read: [`เปิดไฟล์ไม่ได้: ${e?.message || e}`], src: "upload" }];
+    }
+    const res = []; const multi = docs.length > 1;
+    for (const d0 of docs) {
+      const d = typeof structuredClone === "function" ? structuredClone(d0) : JSON.parse(JSON.stringify(d0));   // ผลจากที่จำ = สำเนาใหม่ทุกครั้ง (ผู้เรียกแก้ค่าได้ไม่กระทบกัน)
+      const fname = multi ? `${f.name} › ${d.code}` : f.name;
       if (d.kind === "part" && d.family && d.family.length > 1) {
         // แผ่นเดียวมีหลายเบอร์ (CA01-001 A…AP) → แตกเป็นคนละรายการ ใช้ไฟล์เดียวกัน (family = เบอร์ของแผ่น ใช้ตั้งชื่อไฟล์ตอนเก็บ)
         const famCode = (d.title["PART NO."] || d.code || "").replace(/\s+[A-Z]{1,2}$/, "") || d.code;
-        d.family.forEach((t, i) => out.push({ ...d, family: undefined, famOf: famCode, famN: d.family.length, famI: i, code: String(t["PART NO."]).trim(), file: `${f.name} › ${String(t["PART NO."]).trim()}`, title: { ...d.title, ...t }, src: "upload", size: f.size, _file: f }));
-      } else out.push({ ...d, src: "upload", size: f.size, _file: f });
-    } catch (e) {
-      out.push({ file: f.name, kind: "unknown", code: f.name.replace(/\.pdf$/i, ""), title: {}, bom: [], warn_read: [`เปิดไฟล์ไม่ได้: ${e?.message || e}`], src: "upload" });
+        d.family.forEach((t, i) => res.push({ ...d, family: undefined, famOf: famCode, famN: d.family.length, famI: i, code: String(t["PART NO."]).trim(), file: `${f.name} › ${String(t["PART NO."]).trim()}`, title: { ...d.title, ...t }, src: "upload", size: f.size, _file: f }));
+      } else res.push({ ...d, file: fname, src: "upload", size: f.size, _file: f });
     }
-    if (onEach) onEach(out.length, files.length);
-  }
-  return out;
+    return res;
+  };
+  const slots = new Array(files.length); let done = 0; let next = 0;
+  const par = Math.max(1, Math.min(files.length, pool && pool.poolSize() > 0 ? pool.poolSize() * 2 : 1));
+  await Promise.all(Array.from({ length: par }, async () => {
+    while (next < files.length) { const i = next++; slots[i] = await readOne(files[i]); done++; if (onEach) onEach(done, files.length); }
+  }));
+  return slots;
 }
 
 // ══ สร้าง BOM ที่ใช้จริง: (BOM เดิมในระบบ ถ้าเปิด) + ทับด้วย PDF · ยกเว้นจุดที่เลือก "ใช้ค่าเดิม" ══
