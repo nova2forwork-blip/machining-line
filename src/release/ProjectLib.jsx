@@ -72,7 +72,7 @@ export default function ProjectLib({ projectId, projectCode, api, user, onBack, 
   async function openPdf(code) {
     const e = pdfOf.get(NC(code)); if (!e || !api.getLibPdfUrl) return;
     const w = window.open("", "_blank");
-    try { const url = await api.getLibPdfUrl(e.path); if (api.showPdfTab) api.showPdfTab(w, url, code); else if (w) w.location.href = url; } catch (err) { setReading({ err: "เปิดไฟล์ PDF ไม่ได้: " + (err?.message || err) }); }
+    try { const url0 = await api.getLibPdfUrl(e.path); const url = api.pdfPageUrl ? api.pdfPageUrl(url0, e.page) : url0; if (api.showPdfTab) api.showPdfTab(w, url, code); else if (w) w.location.href = url; } catch (err) { setReading({ err: "เปิดไฟล์ PDF ไม่ได้: " + (err?.message || err) }); }
   }
   async function rereadStored() {
     const list = [...pdfOf.values()]; if (!list.length || !api.downloadLibPdf) return;
@@ -125,7 +125,7 @@ export default function ProjectLib({ projectId, projectCode, api, user, onBack, 
     if (!(await askConfirm({ title: "บันทึกซับ / พาร์ท ของโปรเจค?", message: [`ซับ ${nf(subs.length)} เบอร์ · พาร์ท ${nf(parts.length)} เบอร์`, nNew ? `PDF ใหม่ ${nNew} ไฟล์ → สร้าง/อัปเดตเบอร์ + BOM ซับในระบบ` : "ไม่มี PDF ใหม่ — บันทึกเฉพาะหมวด / งานซับ / ใบงาน", Object.keys(invEd).length ? `ตั้ง INV ใหม่ ${Object.keys(invEd).length} เบอร์ (Release เดิมกด "อัปเดต BOM จากคลัง" เพื่อดึงไปใช้ · INV ที่ใบนั้นมีอยู่แล้วไม่เปลี่ยน)` : "", "Release ที่สร้างใหม่จะดึงจากคลังนี้ · Release เดิมที่ยังไม่มี BOM จะดึงให้เมื่อเปิด"].join("\n"), tone: "warn", confirmText: "บันทึก", cancelText: "กลับ" }))) return;
     setSaving({ busy: true, msg: "เริ่มบันทึก…", err: "", done: null });
     try {
-      const r = await api.saveLibrary({ projectId, projectCode, bom: { panels: {}, subs: bom.subs, parts: bom.parts }, newCodes: new Set(pdfs.map((d) => NC(d.code))), catOv, procOv, destOv, partMode, partGroups, catOf, pdfs: pdfs.map((d) => ({ file: d.file, kind: d.kind, code: d.code, famOf: d.famOf, _file: d._file, rev: dwgRev(d) })), by: user?.name || "", invSet: invEd }, (m) => setSaving((s) => ({ ...s, msg: m })));
+      const r = await api.saveLibrary({ projectId, projectCode, bom: { panels: {}, subs: bom.subs, parts: bom.parts }, newCodes: new Set(pdfs.map((d) => NC(d.code))), catOv, procOv, destOv, partMode, partGroups, catOf, pdfs: pdfs.map((d) => ({ file: d.file, kind: d.kind, code: d.code, famOf: d.famOf, page: d.page, _file: d._file, rev: dwgRev(d) })), by: user?.name || "", invSet: invEd }, (m) => setSaving((s) => ({ ...s, msg: m })));
       setSaving({ busy: false, msg: "", err: "", done: true, errors: r?.errors || [] });
       setPdfs([]); setInvEd({});
       let reloadErr = "";

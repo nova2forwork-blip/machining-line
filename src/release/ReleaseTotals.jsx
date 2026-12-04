@@ -16,7 +16,7 @@ import { BomView, rowsOfType } from "./ReleaseBom.jsx";
 import { useBomEdit } from "./bomEdit.jsx";
 import { XTable } from "./xtable.jsx";
 import { useRowMenu } from "./RowMenu.jsx";
-import { libPdfsWithFallback, getLibPdfUrl, showPdfTab, storeLibPdfs } from "./releaseApi.js";
+import { libPdfsWithFallback, getLibPdfUrl, pdfPageUrl, showPdfTab, storeLibPdfs } from "./releaseApi.js";
 // ★ 2026-11-17 ผู้ใช้: "แบบไม่มี rev ทำไมถึงเป็น A" → REV. = ค่าช่อง REV. ที่อ่านจากแบบ (ช่อง "-" = ยังไม่มี Rev → โชว์ —)
 //   ไม่ใช้ตัวอักษรท้ายเบอร์ ("MFA183-5001 A" — A เป็นส่วนของ PART NO. ในแบบ ไม่ใช่ Rev)
 const cleanRev = (v) => { const t = String(v ?? "").trim().toUpperCase(); return t && t !== "-" && t !== "—" ? t : ""; };
@@ -38,7 +38,7 @@ async function openDrawingOf(projectId, code, plan = null) {
     const hit = byTime || pick(pdfs.filter((x) => !x.from)) || pick(pdfs);
     const newest = byTime ? dwgAsOf(all.filter((x) => x.from === byTime.from), code) : null;
     if (!hit) { if (w) w.close(); dwgToast(`ยังไม่มีไฟล์แบบของ ${code} ในคลังโปรเจค — วางแบบ PDF ที่หน้า “ซับ / พาร์ท ของโปรเจค” หรือตอน Modify`, "error"); return; }
-    const url = await getLibPdfUrl(hit.path);
+    const url = pdfPageUrl(await getLibPdfUrl(hit.path), hit.page);   // ★ 2026-12-04 แบบจากไฟล์หลายหน้า → เปิดตรงหน้า
     showPdfTab(w, url, hit.code);   // ชื่อแท็บ = เบอร์ (เดิมเป็นชื่อในไฟล์ PDF เช่น "Fab" ทุกแท็บ)
     const notes = [NC(hit.code) !== NC(code) ? `เปิดแบบ ${hit.code} — ไม่มีไฟล์ของ ${code} ตรงตัว` : "", hit.from ? `แบบจากตึกอื่นที่รหัสเดียวกัน (${hit.from})` : "",
       newest && newest.path !== hit.path ? `เปิดแบบ Rev ${hit.rev || "—"} ที่ใบนี้ใช้ — ในคลังมีแบบใหม่กว่า (Rev ${newest.rev || "—"})` : ""].filter(Boolean);

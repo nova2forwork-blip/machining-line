@@ -6528,7 +6528,7 @@ function PartProgressModal({ release, user, goTo, onClose, siblings = [], onPick
       const hit = byTime || pool.find((x) => relNC(x.code) === relNC(partNo)) || fam[0];
       const newestDwg = byTime ? relDwgAsOf(allPdfs.filter((x) => x.from === byTime.from), partNo) : null;
       if (!hit) { if (w) w.close(); setDwg({ s: "none", msg: `ยังไม่มีไฟล์แบบของ ${partNo} ในคลังโปรเจค` }); return; }
-      const url = await realReleaseApi.getLibPdfUrl(hit.path);
+      const url = realReleaseApi.pdfPageUrl(await realReleaseApi.getLibPdfUrl(hit.path), hit.page);   // ★ 2026-12-04 แบบจากไฟล์หลายหน้า → เปิดตรงหน้า
       realReleaseApi.showPdfTab(w, url, hit.code);
       const newer = relRev(hit.code) > relRev(partNo);
       const fromTxt = hit.from ? ` · แบบจากตึกอื่นที่รหัสเดียวกัน (${hit.from}) — ตึกนี้ยังไม่มีแบบนี้ในคลัง` : "";

@@ -784,14 +784,18 @@ export async function readPdfFilesBy(files, onEach) {
       return [{ file: f.name, kind: "unknown", code: f.name.replace(/\.pdf$/i, ""), title: {}, bom: [], warn_read: [`เปิดไฟล์ไม่ได้: ${e?.message || e}`], src: "upload" }];
     }
     const res = []; const multi = docs.length > 1;
+    // ★ 2026-12-04 ไฟล์หลายหน้า = หลายแบบ → เก็บไฟล์เดียว (famOf = ชื่อไฟล์ + รหัสเนื้อไฟล์ · กันไฟล์ชื่อซ้ำทับกัน) แต่ละแบบจำเลขหน้า (page) ไว้เปิดตรงหน้านั้น
+    //   (เดิมถ้าเก็บทีละเบอร์ = ไฟล์ทั้งก้อนซ้ำ N ชุด และเปิดดูแบบไหนก็เจอหน้า 1)
+    let multiOf = null;
+    if (multi) { let h = ""; try { const dg = new Uint8Array(await crypto.subtle.digest("SHA-256", await f.arrayBuffer())); for (const b of dg.slice(0, 4)) h += b.toString(16).padStart(2, "0"); } catch { h = String(f.size); } multiOf = `${f.name.replace(/\.pdf$/i, "")}~${h}`; }
     for (const d0 of docs) {
       const d = typeof structuredClone === "function" ? structuredClone(d0) : JSON.parse(JSON.stringify(d0));   // ผลจากที่จำ = สำเนาใหม่ทุกครั้ง (ผู้เรียกแก้ค่าได้ไม่กระทบกัน)
       const fname = multi ? `${f.name} › ${d.code}` : f.name;
       if (d.kind === "part" && d.family && d.family.length > 1) {
         // แผ่นเดียวมีหลายเบอร์ (CA01-001 A…AP) → แตกเป็นคนละรายการ ใช้ไฟล์เดียวกัน (family = เบอร์ของแผ่น ใช้ตั้งชื่อไฟล์ตอนเก็บ)
         const famCode = (d.title["PART NO."] || d.code || "").replace(/\s+[A-Z]{1,2}$/, "") || d.code;
-        d.family.forEach((t, i) => res.push({ ...d, family: undefined, famOf: famCode, famN: d.family.length, famI: i, code: String(t["PART NO."]).trim(), file: `${f.name} › ${String(t["PART NO."]).trim()}`, title: { ...d.title, ...t }, src: "upload", size: f.size, _file: f }));
-      } else res.push({ ...d, file: fname, src: "upload", size: f.size, _file: f });
+        d.family.forEach((t, i) => res.push({ ...d, family: undefined, famOf: multiOf || famCode, famN: d.family.length, famI: i, code: String(t["PART NO."]).trim(), file: `${f.name} › ${String(t["PART NO."]).trim()}`, title: { ...d.title, ...t }, src: "upload", size: f.size, _file: f }));
+      } else res.push({ ...d, ...(multiOf ? { famOf: multiOf } : {}), file: fname, src: "upload", size: f.size, _file: f });
     }
     return res;
   };
@@ -2372,7 +2376,7 @@ export function pdfDocWarnings(d, projectId = null) {
   if (d.kind === "unknown" || !String(t["PART NO."] || t.BOM_OF || "").trim() && d.kind !== "panel") { out.push({ lvl: "bad", msg: "อ่านเบอร์ในแบบไม่ได้ (ไม่มีข้อความ PART NO. ในไฟล์ — หัวกระดาษอาจเป็นเส้นวาด) — กรอกเอง" }); return out; }
   // เบอร์ในตาราง ≠ เบอร์ในกรอบชื่อแบบ (ยกเว้นแบบที่ต่อท้าย -01 / -02 ซึ่งเป็นปกติของแบบชุดนี้ และแผ่นหลายเบอร์)
   const tb = NC(t.TB_PART || ""), pn = NC(d.code || t["PART NO."] || "");
-  if (tb && pn && !d.famOf && !(d.family && d.family.length > 1)) {
+  if (tb && pn && !d.famN && !(d.family && d.family.length > 1)) {   // famN = แผ่นหลายเบอร์ (famOf อย่างเดียว = ไฟล์หลายหน้า ยังตรวจตามปกติ)
     const okTb = (c) => { const n = NC(c).replace(/\*$/, ""); return n === tb || baseOf(n) === tb || n.replace(/\s+/g, "") === tb.replace(/\s+/g, "") || (n.startsWith(tb) && /^-0\d( [A-Z])?$/.test(n.slice(tb.length))); };
     if (!okTb(pn)) out.push({ lvl: "warn", msg: `เบอร์ในตาราง "${d.code}" ไม่ตรงกับเบอร์ในกรอบชื่อแบบ "${t.TB_PART}" — ตรวจว่าเบอร์ไหนถูก` });
   }

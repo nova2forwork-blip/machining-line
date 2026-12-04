@@ -111,7 +111,7 @@ export default function DwgFinder({ missing, lib, api, projectId, projectCode, u
       const ov = (l && l.ov) || {}; const catOv = ov.catOv || {}, partMode = ov.partMode || "auto", partGroups = ov.partGroups || [];
       const catOf = makeCatOf(bom, catOv, { partMode, partGroups });
       const r = await api.saveLibrary({ projectId, projectCode, bom: { panels: {}, subs: bom.subs, parts: bom.parts }, newCodes: new Set(docs.map((d) => NC(d.code))), catOv, procOv: ov.procOv || {}, destOv: ov.destOv || {}, partMode, partGroups, catOf,
-        pdfs: docs.map((d) => ({ file: d.file, kind: d.kind, code: d.code, famOf: d.famOf, _file: d._file, rev: dwgRev(d) })), by: userName || "" }, (m) => setSt((s) => ({ ...s, msg: m })));
+        pdfs: docs.map((d) => ({ file: d.file, kind: d.kind, code: d.code, famOf: d.famOf, page: d.page, _file: d._file, rev: dwgRev(d) })), by: userName || "" }, (m) => setSt((s) => ({ ...s, msg: m })));
       setSt({ s: "done", n: docs.length, errors: (r && r.errors) || [] });
       if (onSaved) onSaved();
     } catch (e) { setSt((s) => ({ ...s, s: "review", saveErr: String(e?.message || e) })); }
