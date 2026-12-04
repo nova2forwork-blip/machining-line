@@ -15,6 +15,7 @@ import { askConfirm, askChoice } from "../confirm.jsx";
 import { BomView, rowsOfType } from "./ReleaseBom.jsx";
 import { useBomEdit } from "./bomEdit.jsx";
 import { XTable } from "./xtable.jsx";
+import { useRowMenu } from "./RowMenu.jsx";
 import { libPdfsWithFallback, getLibPdfUrl, showPdfTab, storeLibPdfs } from "./releaseApi.js";
 // ★ 2026-11-17 ผู้ใช้: "แบบไม่มี rev ทำไมถึงเป็น A" → REV. = ค่าช่อง REV. ที่อ่านจากแบบ (ช่อง "-" = ยังไม่มี Rev → โชว์ —)
 //   ไม่ใช้ตัวอักษรท้ายเบอร์ ("MFA183-5001 A" — A เป็นส่วนของ PART NO. ในแบบ ไม่ใช่ Rev)
@@ -375,6 +376,50 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
     });
   };
 
+  // ★ 2026-12-04 ผู้ใช้: "ตารางซับ กับพาร์ท ด้วย" (คลิกขวา เพิ่มแถว แบบ Excel — เหมือนตาราง BOM)
+  //   Total Part: เพิ่มพาร์ท / อุปกรณ์ใหม่ของใบ · Total Sub: เพิ่มซับใหม่ของใบ + เพิ่มลูกในซับ · แถวใหม่พิมพ์ในตารางได้เลย → บันทึกที่แถบล่าง (ไม่นับ M / เป็น M)
+  const menu = useRowMenu();
+  const canAdd = !!(ed.canEdit && ed.addDraft);
+  const drafts = ed.drafts || [];
+  const clickIn = (tr, sel) => { const b = tr && tr.querySelector(sel); return b ? () => b.click() : null; };
+  const cancelTop = (kind, code) => (onInlineModify ? () => onInlineModify({ chg: { [`${kind}|${code}`]: { type: "cancel" } }, bchg: {}, matChg: [] }) : null);
+  const topDraftMenu = (d, anchor) => [
+    { icon: "＋", label: "เพิ่มแถวใต้นี้", onClick: () => ed.addDraft({ top: true, tab: d.tab, kind: d.kind, kind0: d.kind0, kinds: d.kinds, cat: d.cat, dest: d.dest, procs: d.procs, anchor, code: "", q: "", d: "", l: "", inv: "" }) }, "-",
+    { icon: "×", label: "ลบแถวนี้", danger: true, onClick: () => ed.delDraft(d.id) }];
+  // แถวร่างแทรกต่อจากแถวที่คลิกขวา · ไม่เจอแถวนั้น (ค้นหา / เปลี่ยนหมวด) = ต่อท้ายตาราง
+  const withTop = (rows, tab, keyOf, mk) => {
+    const ds = drafts.filter((d) => d.top && d.tab === tab); if (!ds.length) return rows;
+    const by = new Map(); for (const d of ds) (by.get(d.anchor) || by.set(d.anchor, []).get(d.anchor)).push(d);
+    const out = []; const used = new Set();
+    for (const r of rows) { out.push(r); for (const d of by.get(keyOf(r)) || []) { out.push(mk(d, r)); used.add(d.id); } }
+    for (const d of ds) if (!used.has(d.id)) out.push(mk(d, null));
+    return out;
+  };
+  const draftTd = (c, d) => {
+    if (c.k === "code") return <td className="rw-mono bm-draft">{ed.draftCell(d, "code")}</td>;
+    if (c.k === "d") return <td className="rl-desc bm-draft">{ed.draftCell(d, "d")}</td>;
+    if (c.k === "l") return <td className="r bm-draft">{ed.draftCell(d, "l")}</td>;
+    if (c.k === "qty") return <td className="r bm-draft">{ed.draftCell(d, "q")}</td>;
+    if (c.k === "inv") return <td className="bm-draft">{ed.draftCell(d, "inv")}</td>;
+    if (c.k === "cat") return <td><Pill tone="muted">{d.kind === d.kind0 && d.cat ? d.cat : d.kind === "hw" ? "อุปกรณ์" : "ตามกติกา"}</Pill>{d.kind === "hw" ? <div className="rw-muted small">ใบเบิก · ไม่มี QR</div> : null}</td>;
+    if (c.k === "uom") return <td className="rw-muted small">{d.kind === "sub" ? "SET" : "pcs."}</td>;
+    if (c.k === "proc") return <td><Pill tone="sub">{SUB_SHORT[d.procs] || d.procs}</Pill> <small className="rw-muted">เปลี่ยนได้หลังบันทึก</small></td>;
+    return <td />;
+  };
+  const dCols = (cols) => cols.map((c) => ({ ...c, td: (r, i) => (r.draft ? draftTd(c, r.draft) : c.td(r, i)), ...(c.sort ? { sort: (r) => (r.draft ? (r.anc ? c.sort(r.anc) : "") : c.sort(r)) } : {}) }));
+  // ลูกใหม่ในซับ (แถวร่างใต้ซับ) — แสดงในตาราง Total Sub แบบแถวลูก
+  const kidDraftTd = (c, d) => (c.k === "code" ? <td className="rw-mono bm-draft"><span className="rt-kid-ic">└</span>{ed.draftCell(d, "code")}</td>
+    : c.k === "d" ? <td className="rl-desc bm-draft">{ed.draftCell(d, "d")}</td> : c.k === "per" ? <td className="r bm-draft">{ed.draftCell(d, "q")}</td>
+    : c.k === "uom" ? <td className="rw-muted small">{d.kind === "sub" ? "SET" : "pcs."}</td> : <td />);
+  const kidsWithDrafts = (s, list) => {
+    const sk = findKey(plan.bom.subs, s.code); const ds = sk ? drafts.filter((d) => !d.top && d.scope === "sub" && d.owner === sk) : [];
+    if (!ds.length) return list;
+    const out = []; const used = new Set();
+    for (const k of list) { out.push(k); for (const d of ds) if (d.anchor === `k|${sk}|${k.own.oi}`) { out.push({ draft: d }); used.add(d.id); } }
+    for (const d of ds) if (!used.has(d.id)) out.push({ draft: d });
+    return out;
+  };
+
   // ── ตาราง ──
   let table = null, shown = 0, total = 0, foot = null;
   if (grp === "bom") {
@@ -443,9 +488,23 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
         foot: () => <td className="r"><b>{nf(live.filter((r) => r.qr).reduce((a, p) => a + leftOf(p.code, p.qty), 0))}</b></td> },
       { k: "rem", h: "REMARK", tip: "Finish (ผิวงาน) / หมายเหตุของเบอร์", sort: (r) => r.f, td: (r, i) => <td className="rt-rem">{E(K(r), "f", "p" + i, r.f || "")}{r.rev ? <> · {E({ ...r, kind: "part" }, "rev", "p" + i, `Rev ${r.rev}`)}</> : null}</td> },
     ];
+    // คลิกขวาที่แถว → เพิ่มพาร์ท / อุปกรณ์ใหม่ (แถวใต้นี้ · หมวดเดียวกัน) · แก้จำนวนทั้งใบ · ยกเลิกเบอร์ (✎ Modify)
+    const partMenu = (r) => (e) => {
+      if (!canAdd) return null;
+      const kind = r.k === "hw" ? "hw" : "part";
+      const items = [{ icon: "＋", label: `เพิ่ม${kind === "hw" ? "อุปกรณ์" : "พาร์ท"}ใหม่ (แถวใต้นี้${r.cat && r.cat !== UNCAT ? ` · หมวด ${r.cat}` : ""})`,
+        onClick: () => ed.addDraft({ top: true, tab: "part", kind, kind0: kind, kinds: ["part", "hw"], cat: r.cat && r.cat !== UNCAT ? r.cat : "", dest: r.dest || "CUTTING", anchor: "p|" + r.code, code: "", q: "", d: "", l: "", inv: "" }) }];
+      if (r.cancelled) return items;
+      items.push("-", { head: r.code });
+      const tq = clickIn(e.currentTarget, '.bm-qbtn[aria-label^="จำนวนทั้งใบ "]'); if (tq) items.push({ label: "แก้จำนวนทั้งใบ", onClick: tq });
+      const cx = r.qr ? cancelTop("part", r.code) : null; if (cx) items.push({ label: "ยกเลิกเบอร์นี้ (เปิด ✎ Modify)", danger: true, onClick: cx });
+      return items;
+    };
+    const pRows = withTop(all, "part", (r) => "p|" + r.code, (d, anc) => ({ draft: d, anc, code: d.code, cat: anc ? anc.cat : d.cat, qr: d.kind !== "hw" }));
     table = (
-      <XTable id="rel-part" lock={1} className="data-table rw-table rt-table rt-allparts" cols={P_ORDER.map((k) => pCols.find((c) => c.k === k)).filter(Boolean)} rows={all} limit={Math.max(limit, 1200)} rowKey={(r, i) => r.code + i}
-        trProps={(r) => ({ className: r.cancelled ? "rl-cancelrow" : pickP.has(r.code) ? "rl-sel" : r.qr && inf.get(r).left <= 0 ? "rt-full" : "" })}
+      <XTable id="rel-part" lock={1} className="data-table rw-table rt-table rt-allparts" cols={dCols(P_ORDER.map((k) => pCols.find((c) => c.k === k)).filter(Boolean))} rows={pRows} limit={Math.max(limit, 1200) + drafts.length} rowKey={(r, i) => (r.draft ? "d" + r.draft.id : r.code + i)}
+        trProps={(r) => (r.draft ? { className: "bm-draftrow", onContextMenu: menu.open(() => (canAdd ? topDraftMenu(r.draft, r.draft.anchor) : null)) }
+          : { className: r.cancelled ? "rl-cancelrow" : pickP.has(r.code) ? "rl-sel" : r.qr && inf.get(r).left <= 0 ? "rt-full" : "", onContextMenu: menu.open(partMenu(r)) })}
         group={(r) => ({ key: r.cat, render: (n) => <tr key={"g" + r.cat} className="rt-grp"><td colSpan={n}><b>{r.cat || "ไม่มีหมวด"}</b> <span className="rw-muted small">{nf(byCat.get(r.cat))} เบอร์{!r.qr ? " · ใบเบิก · ไม่มี QR" : ""}</span>{r.cat === UNCAT ? <Pill tone="warn">รอจัดหมวด</Pill> : !PART_CATS.includes(r.cat) ? <Pill tone="mod">หมวดที่ตั้งเอง</Pill> : null}</td></tr> })} />);
   } else if (grp === "sub") {
     const rows = subs.filter(inSheet("sub", cur)).filter((s) => inFloor(s.code)).filter((s) => has(Q, s.code, s.d) || (kids && kidRows(s.code, 1).some((k) => has(Q, k.c, k.d))));
@@ -453,6 +512,28 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
     const all = cur === "ALL";
     const live = rows.filter((s) => !s.cancelled);
     const S = (x) => ({ ...x, kind: "sub" });
+    // คลิกขวา: ซับ → เพิ่มซับใหม่ / เพิ่มลูกในซับนี้ / แก้จำนวน / ยกเลิก · ลูก → เพิ่มลูกใหม่ (แถวใต้นี้) / แก้ต่อซับ / ยกเลิกลูก
+    const addKid = (sk, anchor) => { setKids(true); ed.addDraft({ scope: "sub", owner: sk, anchor, kind: "part" }); };
+    const subMenu = (s) => (e) => {
+      if (!canAdd) return null;
+      const items = [{ icon: "＋", label: "เพิ่มซับใหม่ (แถวใต้นี้)", onClick: () => ed.addDraft({ top: true, tab: "sub", kind: "sub", kind0: "sub", kinds: ["sub"], procs: (s.procs && s.procs[0]) || "ยิง", anchor: "s|" + s.code, code: "", q: "", d: "", l: "" }) }];
+      const sk = !s.cancelled ? findKey(plan.bom.subs, s.code) : null;
+      if (sk) items.push({ icon: "＋", label: `เพิ่มลูกใหม่ในซับ ${sk}`, onClick: () => addKid(sk, "s|" + sk) });
+      if (s.cancelled) return items;
+      items.push("-", { head: s.code });
+      const tq = clickIn(e.currentTarget, '.bm-qbtn[aria-label^="จำนวนทั้งใบ "]'); if (tq) items.push({ label: "แก้จำนวนทั้งใบ", onClick: tq });
+      const cx = cancelTop("sub", s.code); if (cx) items.push({ label: "ยกเลิกซับนี้ (เปิด ✎ Modify)", danger: true, onClick: cx });
+      return items;
+    };
+    const kidMenu = (k, s) => (e) => {
+      if (!canAdd || s.cancelled || !k.own) return null;
+      const sk = k.own.owner;
+      const items = [{ icon: "＋", label: `เพิ่มลูกใหม่ในซับ ${sk} (แถวใต้นี้)`, onClick: () => addKid(sk, `k|${sk}|${k.own.oi}`) }, "-", { head: k.c }];
+      const qb = clickIn(e.currentTarget, '.bm-qbtn[aria-label^="ต่อชุด "]'); if (qb) items.push({ label: "แก้จำนวนต่อซับ", onClick: qb });
+      if (ed.cancelLine && !k.own.fx) items.push({ label: "ยกเลิกลูกนี้ (เปิด ✎ Modify)", danger: true, onClick: () => ed.cancelLine(k) });
+      return items;
+    };
+    const sRows = withTop(rows, "sub", (r) => "s|" + r.code, (d, anc) => ({ draft: d, anc, code: d.code, procs: [d.procs] }));
     const sCols = [
       { k: "chk", h: <Chk keys={vis.filter((x) => !x.cancelled && leftOf(x.code, x.qty) > 0).map((x) => x.code)} set={pickS} tog={tS} label="เลือกทั้งหน้า" />, th: { style: { width: 34 } }, td: (s) => <td><input type="checkbox" checked={pickS.has(s.code)} disabled={s.cancelled || leftOf(s.code, s.qty) <= 0} onChange={(e) => tS([s.code], e.target.checked)} aria-label={`เลือก ${s.code}`} /></td> },
       { k: "no", h: "ITEM", tip: "ลำดับของซับในตาราง", th: { className: "r" }, sort: (s) => rows.indexOf(s), td: (s, i) => <td className="r rw-num">{i + 1}</td> },
@@ -476,9 +557,14 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
         foot: () => <td className="r"><b>{nf(live.reduce((a, s) => a + leftOf(s.code, s.qty), 0))}</b></td> },
     ];
     table = (
-      <XTable id={`rel-sub${kids ? "-k" : ""}`} lock={1} className="data-table rw-table rt-table" cols={sCols} rows={rows} limit={limit} rowKey={(s) => s.code}
-        trProps={(s) => ({ className: `rt-subrow ${s.cancelled ? "rl-cancelrow" : pickS.has(s.code) ? "rl-sel" : leftOf(s.code, s.qty) <= 0 ? "rt-full" : ""}` })}
-        kids={(s) => (kids ? kidRows(s.code, qOf(s)) : [])} kidTrProps={(k, s) => ({ className: `rt-kid ${s.cancelled ? "rl-cancelrow" : ""}` })} />);
+      <XTable id={`rel-sub${kids ? "-k" : ""}`} lock={1} className="data-table rw-table rt-table" cols={dCols(sCols).map((c) => (c.kid ? { ...c, kid: (k, s, j) => (k.draft ? kidDraftTd(c, k.draft) : c.kid(k, s, j)) } : c))} rows={sRows} limit={limit + drafts.length} rowKey={(s) => (s.draft ? "d" + s.draft.id : s.code)}
+        trProps={(s) => (s.draft ? { className: "bm-draftrow", onContextMenu: menu.open(() => (canAdd ? topDraftMenu(s.draft, s.draft.anchor) : null)) }
+          : { className: `rt-subrow ${s.cancelled ? "rl-cancelrow" : pickS.has(s.code) ? "rl-sel" : leftOf(s.code, s.qty) <= 0 ? "rt-full" : ""}`, onContextMenu: menu.open(subMenu(s)) })}
+        kids={(s) => (kids && !s.draft ? kidsWithDrafts(s, kidRows(s.code, qOf(s))) : [])}
+        kidTrProps={(k, s) => (k.draft ? { className: "rt-kid bm-draftrow", onContextMenu: menu.open(() => (canAdd ? [
+            { icon: "＋", label: "เพิ่มแถวใต้นี้", onClick: () => ed.addDraft({ scope: "sub", owner: k.draft.owner, anchor: k.draft.anchor, kind: "part" }) }, "-",
+            { icon: "×", label: "ลบแถวนี้", danger: true, onClick: () => ed.delDraft(k.draft.id) }] : null)) }
+          : { className: `rt-kid ${s.cancelled ? "rl-cancelrow" : ""}`, onContextMenu: menu.open(kidMenu(k, s)) })} />);
   } else if (grp === "mat" && cur === "MAT") {
     const rows = mats.filter((m) => has(Q, m.inv, m.d, ...m.parts.map((p) => p.code)));
     total = rows.length; const vis = rows.slice(0, limit); shown = vis.length;
@@ -710,6 +796,7 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
       )}
       </>)}
       {ed.barEl}
+      {menu.el}
     </div>
   );
 }

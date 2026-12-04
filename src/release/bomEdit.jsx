@@ -13,6 +13,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { NC, nf, nlen, findKey, addrKey, needOf, nextModNo, modVer, explodeLines, fullRenSet, applyFullRen } from "./releaseCore.js";
 import { askConfirm } from "../confirm.jsx";
+import { getSession } from "../auth.js";
 import { useUndoState } from "../undo.js";
 
 const EMPTY = { b: {}, a: {}, t: {}, c: {}, u: {}, m: {}, n: {} };   // n = ลูกใหม่ที่เพิ่มด้วยคลิกขวา (ยังไม่บันทึก)
@@ -20,7 +21,7 @@ const AF = { d: "d", l: "l", f: "f", m: "m", rev: "rev", h: "h", ml: "ml", um: "
 const NUMF = new Set(["q", "l", "h", "ml", "tq", "mml"]);
 const ITEM_F = new Set(["q", "code"]);
 export const FL = { q: "ต่อชุด", code: "เบอร์", d: "รายละเอียด", l: "ความยาว", f: "FINISH", m: "MATERIAL", rev: "Rev", h: "H", ml: "L วัตถุดิบ", um: "U.M.", u: "U.M.", pd: "รายละเอียดแผง",
-  tq: "จำนวนทั้งใบ", rc: "เปลี่ยนเบอร์", ua: "ที่อยู่", uu: "แบบแผง", mml: "ความยาวเส้น", nw: "เพิ่มลูก" };
+  tq: "จำนวนทั้งใบ", rc: "เปลี่ยนเบอร์", ua: "ที่อยู่", uu: "แบบแผง", mml: "ความยาวเส้น", nw: "เพิ่มลูก", nt: "เพิ่มเบอร์" };
 
 export function useBomEdit({ plan, rel = null, onSaveDirect = null, onModify = null }) {
   const canEdit = !!(onSaveDirect || onModify);
@@ -86,7 +87,23 @@ export function useBomEdit({ plan, rel = null, onSaveDirect = null, onModify = n
   const setDraft = (id, patch) => setS((s) => (s.n[id] ? { ...s, n: { ...s.n, [id]: { ...s.n[id], ...patch } } } : s));
   const delDraft = (id) => put("n", id, null, undefined);
   const drafts = Object.values(S.n || {});
-  const draftBad = (d) => !String(d.code || "").trim() ? "ใส่เบอร์" : !(Number(thaiNum(String(d.q ?? "")).replace(/,/g, "")) > 0) ? "ใส่จำนวน/ชุด" : Number(d.q) > 100000 ? "จำนวนมากเกินไป" : "";
+  // ★ 2026-12-04 ผู้ใช้: "ตารางซับ กับพาร์ท ด้วย" — แถวเบอร์ใหม่ของใบ (top) จากตาราง Total Part / Total Sub
+  //   บันทึกไม่นับ M = เพิ่มเข้า plan.extra (แบบเดียวกับปุ่ม "เพิ่มรายการ") · บันทึกเป็น M = ส่งไปแท็บเพิ่มเบอร์ของหน้า Modify
+  const numOf = (v) => Number(thaiNum(String(v ?? "")).replace(/,/g, ""));
+  const hasTop = drafts.some((d) => d.top);
+  const haveCodes = useMemo(() => { if (!hasTop) return null; const n = needOf(plan); const m = new Map();
+    for (const k of ["parts", "subs", "hw", "glass", "other"]) for (const x of n[k] || []) m.set(NC(x.code).replace(/\s+/g, ""), !!x.cancelled);
+    return m; }, [hasTop, plan]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const topDup = (d) => { const c = NC(String(d.code || "").trim()).replace(/\s+/g, ""); if (!c) return "";
+    if (haveCodes && haveCodes.has(c)) return haveCodes.get(c) ? "เบอร์นี้ถูกยกเลิกในใบแล้ว — เอาการยกเลิกออกที่ ✎ Modify" : "มีในใบแล้ว — แก้จำนวนทั้งใบของแถวนั้นแทน";
+    return drafts.some((x) => x.top && x.id !== d.id && NC(String(x.code || "").trim()).replace(/\s+/g, "") === c && x.id < d.id) ? "ซ้ำกับแถวใหม่อีกแถว" : ""; };
+  const draftBad = (d) => { if (!String(d.code || "").trim()) return "ใส่เบอร์";
+    const q = numOf(d.q); if (!(q > 0)) return d.top ? "ใส่จำนวนทั้งใบ" : "ใส่จำนวน/ชุด";
+    if (q > (d.top ? 10000000 : 100000)) return "จำนวนมากเกินไป";
+    if (d.top) { if (d.kind !== "hw" && !Number.isInteger(q)) return "จำนวนต้องเป็นจำนวนเต็ม";
+      if (String(d.l ?? "").trim() !== "" && !(numOf(d.l) > 0 && numOf(d.l) <= 30000)) return "ความยาวไม่ถูกต้อง";
+      return topDup(d); }
+    return ""; };
   const nBad = drafts.filter(draftBad).length;
   const setVal = (r, f, raw) => {
     const why = bad(f, raw);
@@ -149,11 +166,14 @@ export function useBomEdit({ plan, rel = null, onSaveDirect = null, onModify = n
     for (const [inv, v] of Object.entries(S.m)) for (const c of v.codes || []) { const k = findKey(plan.bom.parts, c); if (!k || attrSeen.has(`part|${k}|ml`)) continue; out.push({ attr: true, kd: "part", key: k, code: k, f: "ml", fld: "ml", from: plan.bom.parts[k].ml ?? v.from ?? "", to: v.to, inv }); }
     for (const [k, v] of Object.entries(S.t)) { const i = k.indexOf("|"); out.push({ tq: true, kind: k.slice(0, i), code: k.slice(i + 1), f: "tq", from: v.from, to: v.to, base: v.base }); }
     for (const [k, v] of Object.entries(S.c)) { const i = k.indexOf("|"); const kind = k.slice(0, i), code = k.slice(i + 1); out.push({ rc: true, kind, code, f: "rc", from: code, to: v, occ: occOf(kind, code) }); }
-    for (const d of Object.values(S.n || {})) if (!draftBad(d)) out.push({ nw: true, id: d.id, scope: d.scope, owner: d.owner, kind: d.kind, code: String(d.code).trim().toUpperCase(), q: Math.round(Number(thaiNum(String(d.q)).replace(/,/g, "")) * 1000) / 1000, d: d.d || "", f: "nw" });
+    for (const d of Object.values(S.n || {})) if (!draftBad(d) && d.top) { const l = String(d.l ?? "").trim() === "" ? null : numOf(d.l);
+      out.push({ nt: true, id: d.id, kind: d.kind, code: String(d.code).trim().toUpperCase(), q: Math.round(numOf(d.q) * 1000) / 1000, d: d.d || "", l, inv: String(d.inv || "").trim().toUpperCase(), ...(d.cat && d.kind === d.kind0 ? { cat: d.cat } : {}), dest: d.dest || "CUTTING", procs: d.procs || "ยิง", f: "nt" }); }
+    else if (!draftBad(d)) out.push({ nw: true, id: d.id, scope: d.scope, owner: d.owner, kind: d.kind, code: String(d.code).trim().toUpperCase(), q: Math.round(Number(thaiNum(String(d.q)).replace(/,/g, "")) * 1000) / 1000, d: d.d || "", f: "nw" });
     for (const [k, v] of Object.entries(S.u)) { const u = (plan.units || []).find((x) => addrKey(x.addr) === k); if (!u) continue; out.push({ unit: true, key: k, f: v.ua !== undefined ? "ua" : "uu", from: `${u.addr} · ${u.unit}`, to: `${v.ua ?? u.addr} · ${v.uu ?? u.unit}`, addr: v.ua, unitTo: v.uu, code: u.addr }); }
     return out;
   }, [S, plan.bom, plan.units]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const lineOf = (e) => (e.nw ? `เพิ่ม ${e.code} ×${nlen(e.q)} ใน${e.scope === "panel" ? "แผง" : "ซับ"} ${e.owner}` : e.attr ? `${e.code} ${FL[e.f]} ${fmtF(e.f, e.from)} → ${fmtF(e.f, e.to)}`
+  const KN = { part: "พาร์ท", sub: "ซับ", hw: "อุปกรณ์" };
+  const lineOf = (e) => (e.nt ? `เพิ่ม${KN[e.kind] || ""} ${e.code} ทั้งใบ ×${nlen(e.q)}` : e.nw ? `เพิ่ม ${e.code} ×${nlen(e.q)} ใน${e.scope === "panel" ? "แผง" : "ซับ"} ${e.owner}` : e.attr ? `${e.code} ${FL[e.f]} ${fmtF(e.f, e.from)} → ${fmtF(e.f, e.to)}`
     : e.tq ? `${e.code} ทั้งใบ ${nlen(e.from)} → ${nlen(e.to)}`
     : e.rc ? (e.occ.length ? `${e.from} → ${e.to} (${e.occ.length} บรรทัดใน BOM)` : `${e.from} → ${e.to} (ยกเลิกเบอร์เดิม + เพิ่มเบอร์ใหม่)`)
     : e.unit ? `แผง ${e.from} → ${e.to}`
@@ -162,7 +182,7 @@ export function useBomEdit({ plan, rel = null, onSaveDirect = null, onModify = n
   // แผนใหม่จากที่แก้ (ไม่ผ่าน Modify)
   const buildDirect = (lst) => {
     const bom = { ...plan.bom, panels: { ...plan.bom.panels }, subs: { ...plan.bom.subs }, parts: { ...plan.bom.parts } };
-    const errs = []; const cloned = new Set(); let adj = null; let units = null; let matOv = null;
+    const errs = []; const cloned = new Set(); let adj = null; let units = null; let matOv = null; let extra = null; let procOv = null;
     const own = (scope, owner) => { const col = scope === "panel" ? bom.panels : bom.subs; if (!col[owner]) return null; const ck = scope + "|" + owner; if (!cloned.has(ck)) { col[owner] = { ...col[owner], items: (col[owner].items || []).map((x) => [...x]) }; cloned.add(ck); } return col[owner]; };
     const ent = (kd, key) => { const col = kd === "panel" ? bom.panels : kd === "sub" ? bom.subs : bom.parts; const ck = "e|" + kd + "|" + key; if (!cloned.has(ck)) { col[key] = { ...col[key] }; cloned.add(ck); } return col[key]; };
     const promoted = new Map();
@@ -194,6 +214,12 @@ export function useBomEdit({ plan, rel = null, onSaveDirect = null, onModify = n
         if (e.addr !== undefined) { const dup = units.some((x) => x !== u && addrKey(x.addr) === addrKey(e.addr)); if (dup) { errs.push(`ที่อยู่ ${e.addr} ซ้ำกับแผงอื่นในใบ`); continue; } u.addr = e.addr; }
         if (e.unitTo !== undefined) { if (!findKey(bom.panels, e.unitTo)) errs.push(`แบบแผง ${e.unitTo} ยังไม่มี BOM ในใบ — อัพแบบแผงก่อน`); else u.unit = e.unitTo; }
         continue; }
+      if (e.nt) {
+        const u = (() => { try { const x = getSession() || {}; return x.name || x.full_name || x.code || ""; } catch { return ""; } })();
+        extra = extra || [...(plan.extra || [])];
+        extra.push({ kind: e.kind, code: e.code, qty: e.q, d: e.d, l: e.l, inv: e.inv, ...(e.kind === "hw" ? { u: "pcs." } : { dest: e.dest }), at: new Date().toISOString(), by: u, ...(e.cat ? { cat: e.cat } : {}) });
+        if (e.kind === "sub") procOv = { ...(procOv || plan.procOv || {}), [e.code]: e.procs };
+        continue; }
       if (e.nw) {
         const o = own(e.scope, e.owner); if (!o) { errs.push(`${e.code}: ไม่พบ${e.scope === "panel" ? "แผง" : "ซับ"} ${e.owner}`); continue; }
         if (o.items.some((x) => x[0] === (e.kind === "sub" ? "sub" : "part") && NC(x[1]) === NC(e.code) && (x[4] || "") !== "ยกเลิก")) { errs.push(`${e.code}: มีอยู่แล้วใน ${e.owner} — แก้ช่องต่อชุดของแถวนั้นแทน`); continue; }
@@ -203,7 +229,7 @@ export function useBomEdit({ plan, rel = null, onSaveDirect = null, onModify = n
       if (e.f === "q") { const it = itemAt(e.scope, e.owner, e.idx); if (it) it[2] = e.to; }
       else if (e.f === "code") setCode(e.scope, e.owner, e.idx, e.from, e.to);
     }
-    const np = { ...plan, bom, ...(adj ? { adj } : {}), ...(units ? { units } : {}), ...(matOv ? { matOv } : {}), bomFix: [...(plan.bomFix || []), { at: new Date().toISOString(), items: lst.map((e) => ({ what: e.f, code: e.code, ...(e.scope ? { scope: e.scope, owner: e.owner } : {}), from: e.from, to: e.to })) }] };
+    const np = { ...plan, bom, ...(adj ? { adj } : {}), ...(units ? { units } : {}), ...(matOv ? { matOv } : {}), ...(extra ? { extra } : {}), ...(procOv ? { procOv } : {}), bomFix: [...(plan.bomFix || []), { at: new Date().toISOString(), items: lst.map((e) => ({ what: e.f, code: e.code, ...(e.scope ? { scope: e.scope, owner: e.owner } : {}), from: e.from, to: e.to })) }] };
     return { np, errs };
   };
   const relQ = (c) => (rel && rel.byCode.get(NC(c)) ? rel.byCode.get(NC(c)).qty : 0);
@@ -211,7 +237,7 @@ export function useBomEdit({ plan, rel = null, onSaveDirect = null, onModify = n
     for (const key of ["subs", "parts"]) { for (const r1 of n1[key]) { const r0 = n0[key].find((x) => NC(x.code) === NC(r1.code)); const a = r0 ? r0.qty : 0; if (Math.abs(a - r1.qty) < 1e-9) continue; diff.push(`${r1.code} ${nlen(a)} → ${nlen(r1.qty)}`); if (r1.qty < relQ(r1.code)) low.push(`${r1.code} (ปล่อยแล้ว ${nf(relQ(r1.code))} · ยอดใหม่ ${nlen(r1.qty)})`); }
       for (const r0 of n0[key]) if (!n1[key].some((x) => NC(x.code) === NC(r0.code)) && r0.qty) { diff.push(`${r0.code} ${nlen(r0.qty)} → 0`); if (relQ(r0.code) > 0) low.push(`${r0.code} (ปล่อยแล้ว ${nf(relQ(r0.code))} · ยอดใหม่ 0)`); } }
     return { diff, low }; };
-  const badStop = async () => { if (!nBad) return false; await askConfirm({ title: "แถวที่เพิ่มยังไม่ครบ", message: drafts.filter(draftBad).map((d) => `• ${d.code || "(ยังไม่ใส่เบอร์)"} ใน ${d.owner}: ${draftBad(d)}`).join("\n") + "\n\nใส่ให้ครบ หรือคลิกขวาที่แถว → ลบแถวนี้", tone: "warn", confirmText: "ตกลง", cancelText: "ปิด" }); return true; };
+  const badStop = async () => { if (!nBad) return false; await askConfirm({ title: "แถวที่เพิ่มยังไม่ครบ", message: drafts.filter(draftBad).map((d) => `• ${d.code || "(ยังไม่ใส่เบอร์)"}${d.top ? "" : ` ใน ${d.owner}`}: ${draftBad(d)}`).join("\n") + "\n\nใส่ให้ครบ หรือคลิกขวาที่แถว → ลบแถวนี้", tone: "warn", confirmText: "ตกลง", cancelText: "ปิด" }); return true; };
   async function saveDirect() {
     if (!onSaveDirect || !list.length || busy) return;
     if (await badStop()) return;
@@ -257,6 +283,7 @@ export function useBomEdit({ plan, rel = null, onSaveDirect = null, onModify = n
       if (dup.length) { await askConfirm({ title: "เปลี่ยนเบอร์ไม่ได้", message: dup.map((e) => `${e.from} → ${e.to}: ${e.to} มีอยู่ในใบนี้แล้ว — แก้จำนวนของ ${e.to} แล้วยกเลิก ${e.from} แทน`).join("\n"), tone: "warn", confirmText: "ตกลง", cancelText: "ปิด" }); return; }
     }
     for (const e of rest) {
+      if (e.nt) { adds.push({ kind: e.kind, code: e.code, d: e.d, qty: String(e.q), l: e.l == null ? "" : String(e.l), inv: e.inv, dest: e.dest, procs: e.procs, u: "pcs.", ...(e.cat ? { cat: e.cat } : {}) }); continue; }
       if (e.nw) { badds.push({ scope: e.scope, owner: e.owner, kind: e.kind === "sub" ? "sub" : "part", code: e.code, qty: String(e.q), d: e.d }); continue; }
       if (e.rc && !e.occ.length) {
         const src = (e.kind === "sub" ? nd.subs : nd.parts).find((x) => NC(x.code) === NC(e.code)) || {};
@@ -301,13 +328,19 @@ export function useBomEdit({ plan, rel = null, onSaveDirect = null, onModify = n
   // ช่องของแถวใหม่ (ร่าง) — ReleaseBom วางในตารางแทนช่องปกติ
   const draftCell = (d, k) => {
     const bad = draftBad(d);
+    if (k === "code" && d.top) return <span className="bm-draft-code">{(d.kinds || []).length > 1 ? <select className="select rw-cellsel" value={d.kind} onChange={(e) => setDraft(d.id, { kind: e.target.value })} aria-label="ชนิดเบอร์ใหม่">{d.kinds.map((x) => <option key={x} value={x}>{KN[x]}</option>)}</select> : null}
+      <input className={`input bm-in ${bad && bad !== "ใส่เบอร์" && !/จำนวน|ความยาว/.test(bad) ? "bad" : ""}`} autoFocus={!d.code} value={d.code} placeholder="เบอร์ *" onChange={(e) => setDraft(d.id, { code: e.target.value.toUpperCase() })} aria-label={`เบอร์${KN[d.kind] || ""}ใหม่`} title={bad || ""} />
+      <span className="rw-pill mod" title={`${KN[d.kind] || ""}ใหม่ของใบนี้ — ยังไม่บันทึก${bad ? ` · ${bad}` : ""}`}>เพิ่ม</span>
+      <button type="button" className="rw-x" tabIndex={-1} onClick={() => delDraft(d.id)} aria-label={`ลบแถวใหม่ ${d.code || ""}`}>×</button></span>;
     if (k === "code") return <span className="bm-draft-code"><select className="select rw-cellsel" value={d.kind} onChange={(e) => setDraft(d.id, { kind: e.target.value })} aria-label="ชนิดลูกใหม่"><option value="part">พาร์ท</option><option value="sub">ซับ</option></select>
       <input className="input bm-in" autoFocus={!d.code} value={d.code} placeholder="เบอร์ *" onChange={(e) => setDraft(d.id, { code: e.target.value.toUpperCase() })} aria-label={`เบอร์ลูกใหม่ใน ${d.owner}`} />
       <span className="rw-pill mod" title={`ลูกใหม่ใน${d.scope === "panel" ? "แผง" : "ซับ"} ${d.owner} — ยังไม่บันทึก`}>เพิ่ม</span>
       <button type="button" className="rw-x" tabIndex={-1} onClick={() => delDraft(d.id)} aria-label={`ลบแถวใหม่ ${d.code || ""}`}>×</button></span>;
-    if (k === "d") return <input className="input bm-in" value={d.d} placeholder="Description" onChange={(e) => setDraft(d.id, { d: e.target.value })} aria-label={`Description ${d.code || "ลูกใหม่"}`} />;
-    if (k === "q") return <input className={`input bm-in num ${bad ? "bad" : ""}`} inputMode="decimal" value={d.q} placeholder="จำนวน *" onChange={(e) => setDraft(d.id, { q: e.target.value })} aria-label={`ต่อชุด ${d.code || "ลูกใหม่"}`} title={bad || ""} />;
+    if (k === "d") return <input className="input bm-in" value={d.d} placeholder="Description" onChange={(e) => setDraft(d.id, { d: e.target.value })} aria-label={`Description ${d.code || (d.top ? "เบอร์ใหม่" : "ลูกใหม่")}`} />;
+    if (k === "l") return <input className={`input bm-in num ${bad === "ความยาวไม่ถูกต้อง" ? "bad" : ""}`} inputMode="decimal" value={d.l ?? ""} placeholder="ยาว" onChange={(e) => setDraft(d.id, { l: e.target.value })} aria-label={`ความยาว ${d.code || "เบอร์ใหม่"}`} />;
+    if (k === "inv") return d.kind === "sub" ? null : <input className="input bm-in" value={d.inv ?? ""} placeholder="INV" onChange={(e) => setDraft(d.id, { inv: e.target.value.toUpperCase() })} aria-label={`วัสดุ ${d.code || "เบอร์ใหม่"}`} />;
+    if (k === "q") return <input className={`input bm-in num ${bad && /จำนวน/.test(bad) ? "bad" : ""}`} inputMode="decimal" value={d.q} placeholder={d.top ? "ทั้งใบ *" : "จำนวน *"} onChange={(e) => setDraft(d.id, { q: e.target.value })} aria-label={`${d.top ? "จำนวนทั้งใบ" : "ต่อชุด"} ${d.code || (d.top ? "เบอร์ใหม่" : "ลูกใหม่")}`} title={bad || ""} />;
     return null;
   };
-  return { canEdit, eCell, qCellOf, tableClick, barEl, count: list.length + nBad, clear, addDraft, delDraft, drafts, draftCell, cancelLine };
+  return { canEdit, eCell, qCellOf, tableClick, barEl, count: list.length + nBad, clear, addDraft, delDraft, drafts, draftCell, draftBad, cancelLine };
 }
