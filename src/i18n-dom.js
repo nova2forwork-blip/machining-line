@@ -185,7 +185,7 @@ const DICT = {
     "Search past releases, or press \"Add Release\" to release new work (paste from Excel) · tap a row to view progress, edit, or delete",
   "เลือกโหมดให้ตรงกับวิธีใช้งาน แล้วกด \"เริ่มสแกน\"": "Choose the mode that fits, then press \"Start scan\"",
   "ปล่อยงาน (Release)": "Release Production", "ตั้งค่า": "Setup", "รายงานข้อมูลสแกน": "Scan Report",
-  "สรุปภาพรวม": "Overview", "สรุปเครื่องจักร": "Machines Summary", "สรุป Part": "Parts Summary",
+  "สรุปภาพรวม": "Overview", "สรุปเครื่องจักร": "Machines Summary", "สรุป Part": "Parts Summary", "ค้นหา Part No. / ชื่อ Part": "Search Part No. / part name", "ค้นหา Part": "Search part", "แสดงทั้งหมด": "Show all",
   "ผู้ดูแลระบบ (Admin)": "Administrator",
   "จำนวน (นับต่อขั้นตอน)": "Count (per operation)", "จำนวนที่บันทึก · นับต่อขั้นตอน": "Recorded · per operation",
   "ยังไม่มี Release ในโปรเจคนี้": "No releases in this project",

@@ -326,7 +326,7 @@ function ReorderTh({ col, sort, drag, setDrag, onMove }) {
 // ตารางข้อมูลที่คอลัมน์ลากสลับได้ (ขับด้วย config: หัว+ค่าอยู่ด้วยกัน จึงไม่มีทางสลับผิดคู่)
 // columns: [{ key, header, sortKey?, thStyle?, tdStyle?, tdProps?(row,i,ctx), cell(row,i,ctx), dataLabel? }]
 // rowAfter(row, i, ctx) → เนื้อหาแถวเสริมใต้แถวนั้น (เช่น ตารางเครื่องจักรที่เปิดขยาย) · null = ไม่มี
-function DataTable({ id, columns, rows, rowKey, sort, sortAccessors, rowCtx, rowProps, rowAfter, wrapClass, tableClass, tableStyle, wrapStyle, empty, orderApiRef, defaultHidden }) {
+function DataTable({ id, columns, rows, rowKey, sort, sortAccessors, rowCtx, rowProps, rowAfter, wrapClass, tableClass, tableStyle, wrapStyle, empty, orderApiRef, defaultHidden, pageSize = 0 }) {
   const cols0 = (columns || []).filter(Boolean);
   const keys = cols0.map((c) => c.key);
   const { order, move, reset, drag, setDrag, hidden, toggleHide, showAll, resetAll } = useColOrder(id, keys, defaultHidden);
@@ -341,7 +341,10 @@ function DataTable({ id, columns, rows, rowKey, sort, sortAccessors, rowCtx, row
   const canHide = (k) => { const c = byKey[k]; return !(c && c.lockCol) && cols.length > 1; };
   const openMenuAt = (e) => { e.preventDefault(); e.stopPropagation(); setMenu({ x: e.clientX, y: e.clientY }); };
   const openMenuBtn = (e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.right - 210, y: r.bottom + 4 }); };
-  const data = (sort && sortAccessors) ? sort.sortRows(rows, sortAccessors) : (rows || []);
+  const dataAll = (sort && sortAccessors) ? sort.sortRows(rows, sortAccessors) : (rows || []);
+  // ★ 2026-12-04 pageSize = วาดทีละชุด (ตารางหลายพันแถว เช่น สรุป Part 14,000 เบอร์ วาดทีเดียว = จอค้าง ~1 วิ) · กด "แสดงเพิ่ม"
+  const [shownN, setShownN] = useState(pageSize || Infinity);
+  const data = pageSize && dataAll.length > shownN ? dataAll.slice(0, shownN) : dataAll;
   const [lang] = useLang();
   const wrapRef = useRef(null);
   const [showTableTop, setShowTableTop] = useState(false);
@@ -413,6 +416,12 @@ function DataTable({ id, columns, rows, rowKey, sort, sortAccessors, rowCtx, row
         </tbody>
       </table>
       </div>
+      {pageSize && dataAll.length > data.length ? (
+        <div className="dt-more">
+          <span className="muted">{lang === "en" ? `Showing ${nc(data.length)} of ${nc(dataAll.length)}` : `แสดง ${nc(data.length)} จาก ${nc(dataAll.length)} แถว`}</span>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShownN((n) => n + pageSize)}>{lang === "en" ? `Show ${nc(Math.min(pageSize, dataAll.length - data.length))} more` : `แสดงเพิ่ม ${nc(Math.min(pageSize, dataAll.length - data.length))}`}</button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShownN(Infinity)}>{lang === "en" ? "Show all" : "แสดงทั้งหมด"}</button>
+        </div>) : null}
       {menu && (
         <ColumnMenu at={menu} cols={allCols} hidden={hidden} canHide={canHide} lang={lang}
           onToggle={toggleHide} onShowAll={showAll}
@@ -14779,6 +14788,10 @@ function PartsSummaryPage() {
   const [rows, setRows] = useState([]);
   const [loaded, setLoaded] = useState(false);   // ★ 2026-10-10 ตรวจรอบ 3: ระหว่างโหลดอย่าขึ้น "ยังไม่มีข้อมูล"
   const sort = useTableSort();
+  // ★ 2026-12-04 14,000 เบอร์ → วาดทีละ 300 แถว + ช่องค้นหา (เดิมวาดทั้งหมด จอค้าง ~1 วิ)
+  const [q, setQ] = useState("");
+  const qn = q.trim().toLowerCase();
+  const shown = useMemo(() => (qn ? rows.filter((r) => String(r.part_no || "").toLowerCase().includes(qn) || String(r.part_name || "").toLowerCase().includes(qn)) : rows), [rows, qn]);
   // ★ รอบ 12 (B15): "เสร็จแล้ว" รวมงานหน้าเครื่อง (เดิมนับเฉพาะสแกนออฟฟิศ → Part ที่ทำหน้าเครื่องขึ้น 0) — ใช้ค่าที่มากกว่า เหมือนหน้า Projects
   useEffect(() => {
     let alive = true;
@@ -14800,8 +14813,9 @@ function PartsSummaryPage() {
           { k: "part_no", label: "Part No." }, { k: "part_name", label: "ชื่อ Part" },
           { k: "total", label: "ปล่อยงาน" }, { k: "finished", label: "เสร็จแล้ว" }, { k: "weight", label: "น้ำหนักวัสดุ" },
         ]} />
-        <DataTable id="parts-summary" wrapClass="table-wrap tall-scroll" tableClass="data-table responsive-cards"
-          rows={rows} rowKey={(r) => r.id} sort={sort}
+        <input className="input" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="ค้นหา Part No. / ชื่อ Part" aria-label="ค้นหา Part" style={{ maxWidth: 320, margin: "8px 0" }} />
+        <DataTable key={qn} id="parts-summary" wrapClass="table-wrap tall-scroll" tableClass="data-table responsive-cards" pageSize={300}
+          rows={shown} rowKey={(r) => r.id} sort={sort}
           sortAccessors={{
             part_no: (r) => r.part_no || "", part_name: (r) => r.part_name || "",
             total: (r) => Number(r.total) || 0, finished: (r) => Number(r.finished) || 0, weight: (r) => Number(r.weight) || 0,

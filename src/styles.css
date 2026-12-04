@@ -371,6 +371,7 @@ table.data-table tbody tr:hover { background: var(--surface-2); }
 }
 .dt-host .table-wrap.tall-scroll table.data-table th.dt-colth { z-index: 5; }   /* sticky ทั้งบน+ขวา อยู่เหนือหัวคอลัมน์อื่น */
 .dt-host table.data-table td.dt-colpad { width: 1%; padding: 0; }
+.dt-more { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 4px 0; font-size: 13px; }
 .dt-colbtn {
   position: relative; vertical-align: middle;
   width: 32px; height: 32px; border-radius: 9px; padding: 0;
