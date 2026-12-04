@@ -22,6 +22,7 @@ import {
   importBackupExtra, getPartStationProgress,
   getStationStatusList, appBuildId, reportSummary, setMachineScanMode, prefetchAllScanModes, getMultiSessionIds, setEmployeeMultiSession,
 } from "./supabase.js";
+import { pagePeek, pagePut, pageMerge } from "./pageCache.js";
 import { ROLE_LABELS, getSession, setSession, clearSession, appLogin, isAdmin, canManage } from "./auth.js";
 import { enterFullscreen } from "./fullscreen.js";
 import { printLabels, LABEL_PRESETS } from "./labels.js";
@@ -9566,7 +9567,11 @@ function ReleasePage({ user, goTo }) {
 
   const [relLoadErr, setRelLoadErr] = useState("");
   const load = useCallback(async () => {
-    setLoading(true); setRelLoadErr("");
+    // ★ 2026-12-04 กลับมาหน้านี้ = โชว์ชุดล่าสุดทันที (ไม่ขึ้นหมุนโหลด) แล้วโหลดใหม่เบื้องหลัง (pageCache)
+    const cached = pagePeek("rel:page");
+    if (cached && Array.isArray(cached.pj) && Array.isArray(cached.rl)) { setProjects(cached.pj); setRecent(cached.rl); setLoading(false); if (cached.stats && cached.stats.s) { setAllUnitStats(cached.stats.s); setAllOpProg(cached.stats.op); setStatsLoaded(true); } }
+    else setLoading(true);
+    setRelLoadErr("");
     // ★ 2026-10-10 ตรวจรอบ 3: getReleasesFull โยน error เมื่อโหลดหน้าใดหน้าหนึ่งไม่ได้ (เดิมคืนรายการครึ่งๆ เงียบๆ)
     //   → แจ้ง + ปุ่มลองใหม่ (เดิมถ้าโยน = หมุนโหลดค้าง)
     let releases;
@@ -9574,7 +9579,7 @@ function ReleasePage({ user, goTo }) {
       // ★ 2026-12-04 "เวลาโหลด release มันนาน" — โหลด 3 อย่างพร้อมกัน (เดิมต่อคิวกัน)
       // ★ 2026-12-04 "ความเร็วขึ้น 10 เท่า": Part ทุกโปรเจค (~14,000 แถว · ~5 MB) ใช้แค่ในป็อปอัปสร้างงาน → โหลดตอนเปิดป็อปอัป (ข้างล่าง)
       const [pj, rl] = await Promise.all([listRows("projects", { order: "code" }), getReleasesFull()]);
-      setProjects(pj); releases = rl;
+      setProjects(pj); releases = rl; pageMerge("rel:page", { pj, rl });
     } catch (e) { setRelLoadErr(String(e?.message || e)); setLoading(false); return; }
     setRecent(releases);
     setLoading(false);
@@ -9583,7 +9588,7 @@ function ReleasePage({ user, goTo }) {
       const ids = releases.map((r) => r.id);
       // โหลดทั้งสแกนออฟฟิศ + งานหน้าเครื่อง พร้อมกัน → คิด "เสร็จ" แบบ MAX(ออฟฟิศ, หน้าเครื่อง) ให้ตรงกับหน้ารายละเอียด
       Promise.all([getUnitStatsChunked(ids), getReleaseOpProgressFin(ids)])
-        .then(([s, op]) => { setAllUnitStats(s); setAllOpProg(op || {}); setStatsLoaded(true); })
+        .then(([s, op]) => { setAllUnitStats(s); setAllOpProg(op || {}); setStatsLoaded(true); pageMerge("rel:page", { stats: { s, op: op || {} } }); })
         .catch(() => setStatsLoaded(true));
     }
   }, []);
@@ -10081,7 +10086,10 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
   useEffect(() => {
     (async () => {
       // ★ 2026-12-04 โหลดพร้อมกัน แล้วตั้งค่าทีเดียว (เดิมทีละอย่าง → คิดตารางซ้ำ 3 รอบ)
+      // ★ 2026-12-04 กลับมาหน้านี้ = โชว์รายการชุดล่าสุดทันที แล้วโหลดใหม่เบื้องหลัง (pageCache)
+      const c = pagePeek("qr:lists"); if (c) { setReleases(c.rl); setParts(c.pm); setProjects(c.pj); }
       const [rl, pm, pj] = await Promise.all([listRows("releases", { order: "release_date", ascending: false }), listRows("part_master", { order: "part_no" }), listRows("projects", { order: "code" })]);
+      pagePut("qr:lists", { rl, pm, pj });
       setReleases(rl); setParts(pm); setProjects(pj);
     })();
   }, []);
@@ -11898,7 +11906,8 @@ function ReportPage({ goTo }) {
   // ใช้ release_id เพราะ 1 release ผูกโปรเจคเดียวชัดเจน — เลี่ยงปัญหา part_no ซ้ำข้ามโปรเจค (K)
   useEffect(() => {
     // ★ 2026-10-10 ตรวจรอบ 3: โหลดไม่สำเร็จ = แจ้ง (เดิม unhandled → dropdown โปรเจคว่างเงียบๆ)
-    getReleasesFull().catch((e) => { mlsToast("โหลดรายการ Release ไม่สำเร็จ — กดรีเฟรชหน้าอีกครั้ง: " + (e?.message || e), "error"); return []; }).then((rels) => {
+    // ★ 2026-12-04 กลับมาหน้านี้ = ใช้รายการ Release ชุดล่าสุด (ชุดเดียวกับหน้า Release) ทันที แล้วโหลดใหม่เบื้องหลัง
+    const apply = (rels) => {
       setAllRels(rels || []);   // ใช้ซ้ำใน Finished Part (ไม่ต้องโหลด releases ซ้ำ)
       const rp = {};
       const pmap = new Map();
@@ -11912,7 +11921,10 @@ function ReportPage({ goTo }) {
       }
       setRelProj(rp);
       setProjects(Array.from(pmap.values()));
-    });
+    };
+    const c = pagePeek("rel:page"); if (c && c.rl) apply(c.rl);
+    getReleasesFull().then((rels) => { pageMerge("rel:page", { rl: rels }); return rels; })
+      .catch((e) => { mlsToast("โหลดรายการ Release ไม่สำเร็จ — กดรีเฟรชหน้าอีกครั้ง: " + (e?.message || e), "error"); return c && c.rl ? c.rl : []; }).then(apply);
   }, []);
 
   // ★ รอบ 11: ช่วงเวลาคิดครั้งเดียวต่อการเปลี่ยนตัวเลือก (เดิมคิดใหม่ทุก render → "to = ตอนนี้" เปลี่ยนตลอด
