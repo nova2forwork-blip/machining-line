@@ -24,9 +24,29 @@ export function addrInfo(addr) {
   return { floor, elev };
 }
 // ชั้นแสดงผล 2 หลัก (ชื่อชีต L01 แบบไฟล์เดิม)
+// ★ 2026-12-04 ด้านแบบไฟล์จริง: E → EAST (ด้านอื่นเช่น LO คงเดิม)
+const ELEV_NAME = { N: "NORTH", S: "SOUTH", E: "EAST", W: "WEST" };
+export const elevName = (e) => ELEV_NAME[String(e || "").toUpperCase()] || String(e || "");
 export const fl2 = (f) => String(f || "").replace(/^L(\d)$/, "L0$1");
 const flNum = (f) => { const m = /^L(\d+)$/.exec(String(f || "")); return m ? Number(m[1]) : 1e6; };
 export const floorCmp = (a, b) => flNum(a) - flNum(b) || String(a).localeCompare(String(b));
+
+// ★ 2026-12-04 ผู้ใช้: Build Sheet เรียงตาม Bunk # (A→Z) แล้ว Bunk Position (A→Z) แบบไฟล์จริง
+//   แผงที่ยังไม่มีบั้ง ไปท้ายสุด เรียงตามชั้น → ที่อยู่
+const nat = (a, b) => String(a || "").localeCompare(String(b || ""), "en", { numeric: true, sensitivity: "base" });
+export function buildRowCmp(a, b) {
+  const ab = !!a.bunk, bb = !!b.bunk;
+  if (ab !== bb) return ab ? -1 : 1;
+  if (ab) { const c = nat(a.bunk, b.bunk) || nat(a.pos, b.pos); if (c) return c; }
+  return floorCmp(a.floor, b.floor) || nat(a.addr, b.addr);
+}
+// ช่องที่ยังไม่มีข้อมูลในระบบ (นับแผงที่ช่องนั้นว่าง) — บอกผู้ใช้ใต้ตาราง
+export function buildSheetGaps(rows = []) {
+  const n = rows.length; const g = [];
+  const miss = (k, f) => { const c = rows.filter(f).length; if (c) g.push({ key: k, count: c, all: c === n }); };
+  miss("elev", (x) => !x.elev); miss("bunk", (x) => !x.bunk); miss("pos", (x) => !x.pos); miss("seq", (x) => x.seq == null || x.seq === "");
+  return g;
+}
 
 // plans = ใบหลักของโปรเจค (units) · releases = แถว Release ของโปรเจค (getReleasesFull) · units = QR แผง [{ id, release_id, unit_no }]
 // logs = report_logs · ops = operations [{ name, op_type }] · links = report_assembly · bunks = bunk_board · shipDates = { "#BB04": "2026-10-29" }
@@ -78,7 +98,7 @@ export function buildSheetModel({ plans = [], releases = [], units = [], logs = 
     const sh = x.bunk ? shipOfBunk.get(NC(x.bunk)) : ""; if (sh) { x.shipment = sh; x.load = (shipDates || {})[sh] || ""; x.shipped = !!(x.load && x.bunked && x.bunked <= x.load && (!today || x.load <= today)); }   // ลงบั้งหลังวันโหลด = ไม่ได้ไปกับชิปนั้น
     if (!x.floor) x.floor = addrInfo(x.addr).floor; x.elev = addrInfo(x.addr).elev;
   }
-  const list = [...rows.values()].filter((x) => !x.cancelled).sort((a, b) => floorCmp(a.floor, b.floor) || a.addr.localeCompare(b.addr, "en", { numeric: true }));
+  const list = [...rows.values()].filter((x) => !x.cancelled).sort(buildRowCmp);
   // ต่อชั้น (Production Status) — ★ 2026-12-02 ผู้ใช้ "ทำไมไม่เหมือนเดิม": Bal to … ทุกช่อง = ยอดต้องผลิต (Qty of Unit Req) − ยอดของขั้นนั้น
   //   ตามไฟล์จริง Production Status Report Tower B L5: Req 123 · Ass'd 117 / Bal 6 · Glazed 117 / Bal 6 · Packed 117 / Bal 6 · Shipped 64 / Bal 59 (เดิมคิดเป็นขั้นก่อนหน้า − ขั้นนี้ ผิด)
   const fm = new Map();
@@ -128,7 +148,7 @@ export function buildBuildSheetWorkbook(ExcelJS, model) {
     [11, 9, 7, 9, 13, 8, 9, 6, 12, 12, 12, 11, 11, 14, 16].forEach((wd, i) => { w.getColumn(i + 1).width = wd; });
     let rr = 5;
     for (const x of xs) {
-      w.getRow(rr++).values = [x.addr, x.unit, fl2(x.floor), x.elev, x.bunk, x.pos, x.seq ?? "", 1, dmy(x.asm), dmy(x.glz), dmy(x.bunked), x.shipped ? dmy(x.load) : "", x.shipped ? x.shipment : (x.shipment ? `(${x.shipment})` : ""), "", x.released ? "" : "ยังไม่ปล่อย"];
+      w.getRow(rr++).values = [x.addr, x.unit, fl2(x.floor), elevName(x.elev), x.bunk, x.pos, x.seq ?? "", 1, dmy(x.asm), dmy(x.glz), dmy(x.bunked), x.shipped ? dmy(x.load) : "", x.shipped ? x.shipment : (x.shipment ? `(${x.shipment})` : ""), "", x.released ? "" : "ยังไม่ปล่อย"];
     }
     for (let r = 4; r < rr; r++) for (let c = 1; c <= cols.length; c++) w.getRow(r).getCell(c).border = box;
   }

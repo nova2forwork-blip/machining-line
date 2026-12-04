@@ -11691,15 +11691,21 @@ function TrendView({ filters }) {
 //   ช่วงข้อมูล = ตั้งแต่ปล่อย Release แรกของโปรเจค ถึงวันนี้ (รายงานเดิมสะสมทั้งงาน)
 // ★ 2026-12-02 Build Sheet + Production Status ของแผง (แบบไฟล์ที่ส่ง ENCLOS ทุกสัปดาห์) — คำนวณที่ release/buildSheet.js
 //   แผน (ที่อยู่ทั้งหมด) · QR แผงที่ปล่อย · บันทึกจบงานประกอบ / ติดกระจก · ลิงก์ลงบั้ง · บั้งตามแผน (manifest) · ชิป / วันโหลด
+const BS_PROJECT_KEY = "mls.bsProject";
 function BuildSheetModal({ projects, allRels, ops = [], initialProject = "", onClose }) {
   const [lang] = useLang();
   const L = (th, en) => (lang === "en" ? en : th);
   const opts = useMemo(() => [...(projects || [])].sort((a, b) => String(a.code).localeCompare(String(b.code), "en", { numeric: true })), [projects]);
-  const [pid, setPid] = useState(initialProject || "");
+  // ★ 2026-12-04 ผู้ใช้: "สร้างให้เอง … แสดงเป็นตารางเลย" → เลือกโปรเจคแล้วสร้างทันที (จำโปรเจคล่าสุดไว้) · ตาราง 1 แถว / ที่อยู่แผง
+  const [pid, setPid] = useState(() => { if (initialProject) return initialProject; try { const v = localStorage.getItem(BS_PROJECT_KEY) || ""; return (projects || []).some((p) => p.id === v) ? v : ""; } catch { return ""; } });
   const [busy, setBusy] = useState(""); const [err, setErr] = useState(""); const [res, setRes] = useState(null);
+  const [floorSel, setFloorSel] = useState("*"); const [gaps, setGaps] = useState([]); const [showStatus, setShowStatus] = useState(false);
+  const runRef = useRef(0);
   const proj = opts.find((p) => p.id === pid) || null;
+  useEffect(() => { setFloorSel("*"); if (proj) build(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [pid]);
   async function build() {
-    if (!proj) return; setErr(""); setRes(null);
+    if (!proj) return; const my = ++runRef.current; setErr(""); setRes(null);
+    try { localStorage.setItem(BS_PROJECT_KEY, pid); } catch { /* จำไม่ได้ก็ไม่เป็นไร */ }
     try {
       setBusy(L("โหลดใบหลัก / QR แผง…", "Loading plans / panel QRs…"));
       const core = await import("./release/buildSheet.js");
@@ -11716,9 +11722,9 @@ function BuildSheetModal({ projects, allRels, ops = [], initialProject = "", onC
       const [logs, links] = await Promise.all([getScanLogsBetween(fromIso, toIso), getAssemblyLogsBetween(fromIso, toIso)]);
       const model = core.buildSheetModel({ plans: (pl && pl.plans) || [], releases: rels, units, logs: logs.filter((l) => uid.has(l.part_unit_id)), ops,
         links: links.filter((l) => l.parent_kind === "package" && uid.has(l.child_unit_id)), bunks: (bunks && bunks.bunks) || [], shipDates: shipDates || {}, today: todayStr(), project: proj });
-      setRes(model);
-    } catch (e) { setErr(L("สร้างรายงานไม่สำเร็จ: ", "Couldn't build the report: ") + (e?.message || e)); }
-    finally { setBusy(""); }
+      if (my === runRef.current) { setRes(model); setGaps(core.buildSheetGaps(model.rows)); }
+    } catch (e) { if (my === runRef.current) setErr(L("สร้างรายงานไม่สำเร็จ: ", "Couldn't build the report: ") + (e?.message || e)); }
+    finally { if (my === runRef.current) setBusy(""); }
   }
   async function download() {
     if (!res) return; setBusy(L("กำลังสร้าง Excel…", "Building Excel…")); setErr("");
@@ -11734,32 +11740,66 @@ function BuildSheetModal({ projects, allRels, ops = [], initialProject = "", onC
   }
   const T = res ? res.status.reduce((a, s) => ({ req: a.req + s.req, rel: a.rel + s.rel, asm: a.asm + s.asm, glz: a.glz + s.glz, pack: a.pack + s.pack, ship: a.ship + s.ship }), { req: 0, rel: 0, asm: 0, glz: 0, pack: 0, ship: 0 }) : null;
   const num = { textAlign: "right" };
+  const fl = (f) => String(f || "").replace(/^L(\d)$/, "L0$1");
+  const MON3 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const dd = (d) => { const [y, m, x] = String(d || "").split("-").map(Number); return y && m ? `${String(x).padStart(2, "0")}-${MON3[m - 1]}-${String(y).slice(2)}` : ""; };
+  const floors = res ? [...new Set(res.rows.map((x) => x.floor || "-"))].sort((a, b) => { const n = (f) => { const m = /^L(\d+)$/.exec(f); return m ? Number(m[1]) : 1e6; }; return n(a) - n(b) || a.localeCompare(b); }) : [];
+  const shown = res ? res.rows.filter((x) => floorSel === "*" || (x.floor || "-") === floorSel) : [];
+  const GAP_TXT = { elev: "Elevation", bunk: "Bunk #", pos: "Bunk Position", seq: "Install Sequence" };
+  const GAP_WHY = { elev: L("อ่านจากที่อยู่ (เช่น 13-E-264 → EAST)", "read from the address (13-E-264 → EAST)"), bunk: L("มาจากตารางแพ็กกิ้ง / ลงบั้ง", "from the packing table / bunking scans"), pos: L("มาจากใบบั้ง (ตำแหน่ง A–D)", "from the bunk form (position A–D)"), seq: L("ระบบยังไม่มีลำดับติดตั้ง", "not stored in the app yet") };
+  const ELEV = { N: "NORTH", S: "SOUTH", E: "EAST", W: "WEST" };   // เหมือน buildSheet.elevName (ไฟล์นั้นโหลดทีหลัง)
   return (
-    <Modal title="Build Sheet · Production Status" sub={L("สถานะแผงต่อที่อยู่ / ต่อชั้น จากการสแกน QR — แบบไฟล์ Build Sheet Report + Production Status Report ที่ส่ง ENCLOS", "Panel status per address / per level from QR scans — same layout as the Build Sheet + Production Status reports sent to ENCLOS")} onClose={onClose} locked={!!busy} wide>
-      <div className="label-el">{L("โปรเจค", "Project")}</div>
+    <Modal title="Build Sheet" sub={L("1 แถว / ที่อยู่แผง — ระบบสร้างเองจากใบหลัก (ที่อยู่ / Unit) · ตารางแพ็กกิ้ง (บั้ง) · การสแกน QR (วันที่) · แผนลงตู้ (Shipment)", "One row per panel address — built from plans (address / unit), packing (bunk), QR scans (dates) and the container plan (shipment)")} onClose={onClose} locked={!!busy} wide>
       <div style={{ display: "flex", gap: 8, alignItems: "stretch", flexWrap: "wrap" }}>
-        <select className="input" value={pid} onChange={(e) => { setPid(e.target.value); setRes(null); }} data-testid="bs-project" style={{ flex: "1 1 260px", width: "auto", minWidth: 220 }} aria-label={L("โปรเจค", "Project")}>
+        <select className="input" value={pid} onChange={(e) => setPid(e.target.value)} data-testid="bs-project" style={{ flex: "1 1 260px", width: "auto", minWidth: 220 }} aria-label={L("โปรเจค", "Project")}>
           <option value="">{L("— เลือกโปรเจค —", "— Choose a project —")}</option>
           {opts.map((p) => <option key={p.id} value={p.id}>{p.code}{p.name ? ` · ${p.name}` : ""}</option>)}
         </select>
-        <Btn variant="accent" onClick={build} disabled={!proj || !!busy} data-testid="bs-build" style={{ flex: "0 0 auto" }}>{busy && !res ? busy : L("สร้างรายงาน", "Build report")}</Btn>
+        {res && floors.length > 1 ? (
+          <select className="input" value={floorSel} onChange={(e) => setFloorSel(e.target.value)} data-testid="bs-floor" style={{ flex: "0 0 auto", width: "auto" }} aria-label={L("ชั้น", "Level")}>
+            <option value="*">{L("ทุกชั้น", "All levels")}</option>
+            {floors.map((f) => <option key={f} value={f}>{f === "-" ? L("ไม่ระบุชั้น", "No level") : fl(f)}</option>)}
+          </select>) : null}
+        {proj ? <Btn variant="ghost" onClick={build} disabled={!!busy} data-testid="bs-build" title={L("โหลดข้อมูลล่าสุดใหม่", "Reload the latest data")} style={{ flex: "0 0 auto" }}><Icon name="refresh" size={14} /> {L("รีเฟรช", "Refresh")}</Btn> : null}
+        {res && res.rows.length ? <Btn variant="accent" onClick={download} disabled={!!busy} data-testid="bs-dl" style={{ flex: "0 0 auto" }}><Icon name="grid" size={14} /> {L("ดาวน์โหลด Excel", "Download Excel")}</Btn> : null}
       </div>
+      {busy ? <div className="mat-sub" style={{ marginTop: 10 }}>{busy}</div> : null}
       {err ? <div className="mat-sub" style={{ color: "var(--danger)", marginTop: 8 }}>{err}</div> : null}
+      {!proj && !busy ? <div className="mat-sub" style={{ marginTop: 10 }}>{L("เลือกโปรเจค แล้วระบบจะสร้าง Build Sheet ให้ทันที", "Choose a project — the build sheet is created right away")}</div> : null}
       {res ? (
         <div style={{ marginTop: 12 }} data-testid="bs-result">
           {!res.rows.length ? <div className="mat-sub">{L("โปรเจคนี้ยังไม่มีแผง (ไม่มีที่อยู่แผงในใบหลัก / ล็อตที่ปล่อย)", "No panels in this project yet")}</div> : (<>
-            <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginBottom: 6 }}>
-              <span className="mat-sub">{L(`${nc(res.rows.length)} ที่อยู่ · ${nc(res.status.length)} ชั้น · ปล่อย ${nc(T.rel)} · ประกอบ ${nc(T.asm)} · กระจก ${nc(T.glz)} · ลงบั้ง ${nc(T.pack)} · ส่งแล้ว ${nc(T.ship)}`, `${res.rows.length} addresses · ${res.status.length} levels · released ${T.rel} · assembled ${T.asm} · glazed ${T.glz} · bunked ${T.pack} · shipped ${T.ship}`)}</span>
-              <Btn size="sm" variant="ghost" style={{ marginLeft: "auto" }} onClick={download} disabled={!!busy} data-testid="bs-dl"><Icon name="grid" size={14} /> {busy || L("ดาวน์โหลด Excel", "Download Excel")}</Btn>
+            <div className="bs-head">
+              <div><b>{res.project.name || res.project.code}</b><div className="mat-sub">Build Sheet{floorSel !== "*" ? ` · ${floorSel === "-" ? L("ไม่ระบุชั้น", "No level") : fl(floorSel)}` : ""} · {dd(res.today)}</div></div>
+              <div className="bs-total" data-testid="bs-total"><span className="mat-sub">Unit QTY</span><b>{nc(shown.length)}</b></div>
             </div>
-            <div className="table-wrap" style={{ maxHeight: 340, overflow: "auto" }}>
-              <table className="data-table">
-                <thead><tr><th>Level</th><th>Release</th><th style={num}>Req</th><th style={num}>Released</th><th style={num}>Ass&apos;d</th><th style={num}>Glazed</th><th style={num}>Packed</th><th style={num}>Shipped</th><th style={num}>Bal to Ship</th></tr></thead>
-                <tbody>{res.status.map((s) => (
-                  <tr key={s.floor}><td><b>{s.floor}</b></td><td className="mat-sub">{s.ros || "-"}</td><td style={num}>{nc(s.req)}</td><td style={num}>{nc(s.rel)}</td><td style={num}>{nc(s.asm)}</td><td style={num}>{nc(s.glz)}</td><td style={num}>{nc(s.pack)}</td><td style={num}>{nc(s.ship)}</td><td style={{ ...num, color: s.req - s.ship > 0 ? "var(--danger)" : undefined }}>{nc(s.req - s.ship)}</td></tr>))}</tbody>
+            <div className="table-wrap" style={{ maxHeight: "calc(100vh - 360px)", minHeight: 220, overflow: "auto" }}>
+              <table className="data-table bs-table" data-testid="bs-table">
+                <thead><tr><th>Address #</th><th>Unit #</th><th>Floor</th><th>Elevation</th><th>Bunk #</th><th>Bunk Position</th><th style={num}>Install Sequence</th><th style={num}>Unit QTY</th>
+                  <th>Unit Assembly</th><th>Unit Glazing</th><th>Unit Bunked</th><th>Load Date</th><th>Shipment</th></tr></thead>
+                <tbody>{shown.map((x) => (
+                  <tr key={x.addr} className={x.released ? "" : "bs-unrel"} title={x.released ? undefined : L("ยังไม่ปล่อยงาน", "Not released yet")}>
+                    <td><b>{x.addr}</b></td><td>{x.unit}</td><td>{fl(x.floor)}</td><td>{ELEV[x.elev] || x.elev}</td><td>{x.bunk}</td><td>{x.pos}</td><td style={num}>{x.seq ?? ""}</td><td style={num}>1</td>
+                    <td>{dd(x.asm)}</td><td>{dd(x.glz)}</td><td>{dd(x.bunked)}</td><td>{x.shipped ? dd(x.load) : ""}</td><td>{x.shipped ? x.shipment : (x.shipment ? `(${x.shipment})` : "")}</td>
+                  </tr>))}</tbody>
               </table>
             </div>
-            <div className="mat-sub" style={{ marginTop: 6 }}>{L("ส่งแล้ว = ลงบั้งแล้ว และบั้งอยู่ในชิปที่ถึงวันโหลดแล้ว (แผนลงตู้) · NCR / หมายเหตุ ยังไม่มีในระบบ — คอลัมน์ว่างไว้ให้กรอก", "Shipped = bunked and the bunk's shipment load date has passed · NCR / comments are left blank")}</div>
+            {gaps.length ? (
+              <div className="bs-gaps" data-testid="bs-gaps">
+                <b>{L("ช่องที่ยังไม่มีข้อมูลในระบบ (เว้นว่างไว้):", "Columns the app has no data for yet (left blank):")}</b>
+                <ul>{gaps.map((g) => <li key={g.key}><b>{GAP_TXT[g.key]}</b> — {g.all ? L("ว่างทุกแถว", "blank in every row") : L(`ว่าง ${nc(g.count)} จาก ${nc(res.rows.length)} แถว`, `blank in ${g.count} of ${res.rows.length} rows`)} · {GAP_WHY[g.key]}</li>)}</ul>
+              </div>) : null}
+            <div className="mat-sub" style={{ marginTop: 6 }}>{L("เรียงตาม Bunk # → Bunk Position (แผงที่ยังไม่ลงบั้งอยู่ท้าย) · แถวจาง = ยังไม่ปล่อยงาน · Shipment ในวงเล็บ = อยู่ในแผนชิปแต่ยังไม่ถึงวันโหลด", "Sorted by Bunk # → Bunk Position (unbunked panels last) · faded = not released · shipment in brackets = planned, not loaded yet")}</div>
+            <button type="button" className="btn btn-ghost btn-sm" style={{ marginTop: 10 }} onClick={() => setShowStatus((v) => !v)} data-testid="bs-status-toggle">{showStatus ? "▾" : "▸"} {L("สรุปต่อชั้น (Production Status)", "Per-level summary (Production Status)")}</button>
+            {showStatus ? (
+              <div className="table-wrap" style={{ maxHeight: 300, overflow: "auto", marginTop: 6 }}>
+                <table className="data-table">
+                  <thead><tr><th>Level</th><th>Release</th><th style={num}>Req</th><th style={num}>Released</th><th style={num}>Ass&apos;d</th><th style={num}>Glazed</th><th style={num}>Packed</th><th style={num}>Shipped</th><th style={num}>Bal to Ship</th></tr></thead>
+                  <tbody>{res.status.map((s) => (
+                    <tr key={s.floor}><td><b>{fl(s.floor)}</b></td><td className="mat-sub">{s.ros || "-"}</td><td style={num}>{nc(s.req)}</td><td style={num}>{nc(s.rel)}</td><td style={num}>{nc(s.asm)}</td><td style={num}>{nc(s.glz)}</td><td style={num}>{nc(s.pack)}</td><td style={num}>{nc(s.ship)}</td><td style={{ ...num, color: s.req - s.ship > 0 ? "var(--danger)" : undefined }}>{nc(s.req - s.ship)}</td></tr>))}
+                    <tr style={{ fontWeight: 700 }}><td>TOTAL</td><td /><td style={num}>{nc(T.req)}</td><td style={num}>{nc(T.rel)}</td><td style={num}>{nc(T.asm)}</td><td style={num}>{nc(T.glz)}</td><td style={num}>{nc(T.pack)}</td><td style={num}>{nc(T.ship)}</td><td style={num}>{nc(T.req - T.ship)}</td></tr></tbody>
+                </table>
+              </div>) : null}
           </>)}
         </div>) : null}
       <div className="modal-actions" data-inline-hide><Btn type="button" variant="ghost" onClick={onClose} disabled={!!busy}>{L("ปิด", "Close")}</Btn></div>

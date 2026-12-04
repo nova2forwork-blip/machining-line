@@ -1966,3 +1966,11 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: #92400e;
 .pl-tabs { margin: 4px 0 14px; }
 .modal.modal-inline { max-width: none; max-height: none; overflow: visible; box-shadow: none; --modal-h: calc(100vh - 150px); }
 .modal-inline [data-inline-hide] { display: none; }
+/* Build Sheet ตาราง 1 แถว / ที่อยู่ */
+.bs-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; margin-bottom: 8px; }
+.bs-total { display: flex; flex-direction: column; align-items: flex-end; }
+.bs-total b { font-size: 22px; color: var(--danger-hi, #dc2626); line-height: 1.1; }
+.bs-table td, .bs-table th { white-space: nowrap; }
+.bs-table tr.bs-unrel td { color: var(--muted); }
+.bs-gaps { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border-soft); font-size: 12.5px; }
+.bs-gaps ul { margin: 6px 0 0 18px; padding: 0; }

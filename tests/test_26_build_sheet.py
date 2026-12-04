@@ -89,7 +89,8 @@ def test_workbook(js):
     assert [s["name"] for s in sheets] == ["Production Status", "L01", "L02"]
     l1 = [[v for v in r if v not in (None, "")] for r in sheets[1]["rows"]]
     assert l1[2][:4] == ["Address #", "Unit #", "Floor", "Elevation"] and l1[2][-3:] == ["Shipment Number", "NCR / Missing Material", "Comments"]
-    assert l1[3] == ["01-E-234", "UA0123", "L01", "E", "BB-L01-C02", "D", 8, 1, "22-Jul-26", "23-Oct-26", "24-Oct-26", "29-Oct-26", "#BB04"]
+    assert [r[0] for r in l1[3:5]] == ["01-E-235", "01-E-234"]          # ★ 2026-12-04 เรียง Bunk # → Bunk Position (A ก่อน D)
+    assert next(r for r in l1 if r[0] == "01-E-234") == ["01-E-234", "UA0123", "L01", "EAST", "BB-L01-C02", "D", 8, 1, "22-Jul-26", "23-Oct-26", "24-Oct-26", "29-Oct-26", "#BB04"]
     ps = [[v for v in r if v not in (None, "")] for r in sheets[0]["rows"]]
     assert ps[2][:4] == ["Level / area", "Release", "Unit Code", "Qty of Unit Req"]
     assert ps[3][:3] == ["L01", "P-165", "UA"] and ps[-1][0] == "TOTAL"
@@ -103,3 +104,26 @@ def test_release_number_before_release(js):
     assert (st["L9"]["ros"], st["L9"]["req"], st["L9"]["rel"]) == ("P-173", 2, 0)
     assert st["L1"]["ros"] == "P-165"                                          # ปล่อยแล้ว = เลขล็อต
 
+
+
+@R
+def test_sort_by_bunk_then_position(js):
+    """TC-BS-010 ผู้ใช้ 2026-12-04 "สร้างให้เอง … แสดงเป็นตารางเลย": เรียง Bunk # → Bunk Position แบบไฟล์จริง · ไม่มีบั้ง = ท้าย (ชั้น → ที่อยู่)"""
+    rows = [{"addr": "13-E-266", "floor": "L13", "bunk": "BB-L13-C04", "pos": "A"},
+            {"addr": "13-E-265", "floor": "L13", "bunk": "BB-L13-C03", "pos": "D"},
+            {"addr": "02-E-001", "floor": "L2", "bunk": "", "pos": ""},
+            {"addr": "13-E-264", "floor": "L13", "bunk": "BB-L13-C03", "pos": "C"},
+            {"addr": "01-E-009", "floor": "L1", "bunk": "", "pos": ""},
+            {"addr": "13-N-254", "floor": "L13", "bunk": "BB-L13-C10", "pos": "A"}]
+    got = [r["addr"] for r in bs(js, "sortRows", rows)]
+    assert got == ["13-E-264", "13-E-265", "13-E-266", "13-N-254", "01-E-009", "02-E-001"]   # C10 หลัง C04 (เรียงเลขแบบธรรมชาติ)
+
+
+@R
+def test_gaps_report_blank_columns(js):
+    """TC-BS-011 ช่องที่ระบบยังไม่มี → บอกผู้ใช้ว่าช่องไหนว่างกี่แถว (ลำดับติดตั้งยังไม่มีในระบบ = ว่างทุกแถว)"""
+    m = bs(js, "buildSheetModel", ARGS)
+    g = {x["key"]: x for x in bs(js, "buildSheetGaps", m["rows"])}
+    assert g["seq"]["count"] < len(m["rows"]) or g["seq"]["all"]
+    assert "elev" not in g                                       # ที่อยู่ 01-E-… อ่านด้านได้ทุกแถว
+    assert bs(js, "elevName", "E") == "EAST" and bs(js, "elevName", "LO") == "LO"
