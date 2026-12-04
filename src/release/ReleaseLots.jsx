@@ -672,8 +672,9 @@ function LotBuilder({ plan, need, rel, doneOf, leftOf, api, user, onPlanChange, 
   const lr = useMemo(() => lotRows(plan, need, sel, note), [plan, need, sel, note]);
   // ★ 2026-11-30 ผู้ใช้: "ข้อ 1" ตรวจความพร้อมก่อนปล่อย (lotReadiness) · เบอร์ที่มีไฟล์แบบในคลัง (โหลดไม่ได้ = ไม่ตรวจเรื่องไฟล์)
   const [pdfCodes, setPdfCodes] = useState(null);
-  useEffect(() => { let off = false; if (api?.libPdfsWithFallback && plan.projectId) api.libPdfsWithFallback(plan.projectId).then((ds) => { if (!off) setPdfCodes(new Set((ds || []).map((d) => dwgKey(d.code)))); }).catch(() => {}); return () => { off = true; }; }, [plan.projectId]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const ready = useMemo(() => lotReadiness(plan, need, sel, { pdfCodes, projectId: plan.projectId }), [plan, need, sel, pdfCodes]);
+  const [dwgs, setDwgs] = useState(null);   // ★ 2026-12-04 รวมไฟล์ Rev เก่า (hist) — ตรวจ "คลังมี Rev ใหม่กว่าที่ใบนี้ใช้"
+  useEffect(() => { let off = false; if (api?.libPdfsWithFallback && plan.projectId) api.libPdfsWithFallback(plan.projectId, { hist: true }).then((ds) => { if (off) return; setPdfCodes(new Set((ds || []).filter((d) => !d.hist).map((d) => dwgKey(d.code)))); setDwgs(ds || []); }).catch(() => {}); return () => { off = true; }; }, [plan.projectId]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const ready = useMemo(() => lotReadiness(plan, need, sel, { pdfCodes, projectId: plan.projectId, dwgs }), [plan, need, sel, pdfCodes, dwgs]);
   const [readyAck, setReadyAck] = useState(false);   // ติ๊ก "ตรวจแล้ว ปล่อยทั้งที่ยังไม่ครบ" → เรื่องที่หยุดไว้กลายเป็นคำเตือน (ถามยืนยันตอนปล่อย)
   const stops = ready.filter((r) => r.lvl === "stop");
   const nPanel = sel.addrs.size, nSub = sel.subs.size, nPart = sel.parts.size, nHw = selHw.size;

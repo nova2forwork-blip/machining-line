@@ -2194,6 +2194,7 @@ export function dwgFileBase(name) {
 }
 // ลำดับ Rev: ว่าง / "-" = 0 · A=1 … Z=26 · AA=27 … · ตัวเลข = ตามค่า
 export const revOrder = (r) => { const x = String(r ?? "").trim().toUpperCase(); if (!x || x === "-" || x === "—") return 0; if (/^\d+$/.test(x)) return Number(x); if (!/^[A-Z]{1,3}$/.test(x)) return 0; let v = 0; for (const ch of x) v = v * 26 + (ch.charCodeAt(0) - 64); return v; };
+const cleanRevTxt = (r) => { const x = String(r ?? "").trim().toUpperCase(); return x && x !== "-" && x !== "—" ? x : "—"; };
 // ไฟล์นี้น่าจะเป็นแบบของเบอร์ want ไหม (จากชื่อไฟล์) · want ไม่มีตัวอักษรท้าย = เทียบฐาน
 // ★ เบอร์ที่เขียนติดกัน "AP2-416A" (ใน BOM ของซับ) = "AP2-416 A" ในแบบ → ลองฐานที่ตัดตัวอักษรท้ายด้วย (ไฟล์ชื่อ AP2-416.pdf)
 const glued = (w) => { const m = /^(.*\d)([A-Z])$/.exec(NC(w).replace(/\*$/, "")); return m ? m[1] : null; };
@@ -2247,6 +2248,25 @@ export function planDwgAsOf(plan) {
   return ts.length ? Math.max(...ts) : null;
 }
 // เวลาปล่อยล็อต (releases.release_date เป็นวันที่) → สิ้นวันนั้น
+// ★ 2026-12-04 ผู้ใช้: "ข้อ 2" ตรวจก่อนปล่อย — เบอร์ที่คลังมีแบบ Rev ใหม่กว่าแบบที่ใบนี้ใช้อยู่
+//   ปล่อยล็อตวันนี้ → หน้าเครื่องเปิดแบบ ณ วันปล่อย = Rev ใหม่ · แต่ความยาว / วัสดุ / BOM ในใบยังเป็นของ Rev เดิม
+//   entries = รายการจาก libPdfsWithFallback({ hist: true }) (ของตึกนี้ก่อน · ของตึกอื่นมี from)
+//   คืน [{ code, used, latest, ro }] · Rev ที่ไม่รู้ (null — ไฟล์เก็บก่อนมีระบบ Rev) = ไม่ตัดสิน
+export function dwgNewerThanPlan(plan, entries, codes) {
+  const asOf = planDwgAsOf(plan);
+  const all = (entries || []).filter((e) => e && e.path);
+  const mine = all.filter((e) => !e.from), theirs = all.filter((e) => e.from);
+  const cur = (l, k) => l.filter((e) => !e.hist && dwgKey(e.code) === k).sort((a, b) => revOrder(b.rev) - revOrder(a.rev))[0] || null;
+  const out = [];
+  for (const c of new Set(codes || [])) {
+    const k = dwgKey(c);
+    const used = dwgAsOf(mine, c, asOf, plan && plan.ro) || dwgAsOf(theirs, c, asOf, plan && plan.ro);
+    const latest = cur(mine, k) || cur(theirs, k);
+    if (!used || !latest || used.path === latest.path || used.rev == null || latest.rev == null) continue;
+    if (revOrder(latest.rev) > revOrder(used.rev)) out.push({ code: c, used: used.rev, latest: latest.rev, ro: latest.ro || null });
+  }
+  return out.sort((a, b) => ncmp(a.code, b.code));
+}
 export const lotDwgAsOf = (releaseDate) => { const t = Date.parse(String(releaseDate || "").slice(0, 10) + "T23:59:59"); return Number.isFinite(t) ? t : null; };
 // ชื่อไฟล์ในคลัง: <เบอร์>.pdf · มี Rev = <เบอร์>_rev<Rev>.pdf (Rev ใหม่ไม่ทับไฟล์ Rev เก่า)
 export const libPdfName = (code, rev) => { const s = (x) => String(x || "").trim().replace(/[^A-Za-z0-9._-]+/g, "_").slice(0, 120) || "x"; const r = String(rev || "").trim().toUpperCase(); return `${s(code)}${r && r !== "-" ? "_rev" + s(r) : ""}.pdf`; };
@@ -2307,7 +2327,7 @@ export function pdfBatchWarnings(docs) {
 //   stop = ปล่อยไม่ได้จนกว่าจะแก้ หรือผู้ใช้ติ๊ก "ตรวจแล้ว ปล่อยทั้งที่ยังไม่ครบ" · warn = ควรดู (ถามยืนยันตอนกดปล่อย)
 //   ขอบเขต = ของในล็อตนี้: ที่อยู่ (แผง) ที่เลือก + ซับ/พาร์ทที่เลือก + ซับทุกชั้นที่อยู่ในแผง/ซับเหล่านั้น
 //   sel = { addrs: Set, subs: Map(code→qty), parts: Map(code→qty) } (เหมือน lotRows) · pdfCodes = Set(NC เบอร์ที่มีไฟล์แบบในคลัง) — null = ไม่ตรวจเรื่องไฟล์
-export function lotReadiness(plan, need, sel, { pdfCodes = null, projectId = null } = {}) {
+export function lotReadiness(plan, need, sel, { pdfCodes = null, projectId = null, dwgs = null } = {}) {
   const bom = plan.bom || {}; const out = [];
   const list = (a, n = 6) => a.slice(0, n).join(", ") + (a.length > n ? ` … (+${a.length - n})` : "");
   const selSubs = new Map([...(sel.subs || new Map())].filter(([, q]) => q > 0));
@@ -2338,6 +2358,12 @@ export function lotReadiness(plan, need, sel, { pdfCodes = null, projectId = nul
     const qr = [...lotParts.map((p) => p.code), ...[...selSubs.keys()]];
     const noPdf = [...new Set(qr)].filter((c) => !pdfCodes.has(dwgKey(c))).sort(ncmp);
     if (noPdf.length) out.push({ lvl: "warn", key: "noPdf", codes: noPdf, msg: `${noPdf.length} เบอร์ในล็อตนี้ยังไม่มีไฟล์แบบ PDF ในคลัง (หน้าเครื่องเปิดดูแบบไม่ได้): ${list(noPdf)}` });
+  }
+  // 5) ★ 2026-12-04 คลังมีแบบ Rev ใหม่กว่าที่ใบนี้ใช้ (อัพมากับใบอื่น / Modify ใบอื่น) → หน้าเครื่องเห็นแบบใหม่ แต่ค่าในใบเป็นของ Rev เดิม
+  if (dwgs) {
+    const qr = [...lotParts.map((p) => p.code), ...selSubs.keys()];
+    const newer = dwgNewerThanPlan(plan, dwgs, qr);
+    if (newer.length) out.push({ lvl: "warn", key: "dwgNewer", codes: newer.map((x) => x.code), msg: `${newer.length} เบอร์มีแบบ Rev ใหม่กว่าที่ใบนี้ใช้ — หน้าเครื่องจะเปิดเจอแบบใหม่ แต่ความยาว / วัสดุในใบยังเป็นของ Rev เดิม: ${list(newer.map((x) => `${x.code} (ใบใช้ Rev ${cleanRevTxt(x.used)} · คลังมี Rev ${cleanRevTxt(x.latest)}${x.ro ? ` จาก ${x.ro}` : ""})`), 4)} · Modify ใบนี้ตามแบบใหม่ก่อน หรือปล่อยถ้าตรวจแล้วค่าไม่เปลี่ยน` });
   }
   return out;
 }
