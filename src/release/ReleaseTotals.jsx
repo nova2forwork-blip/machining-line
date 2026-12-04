@@ -62,7 +62,7 @@ export function DwgPutButton({ plan, onPlanChange = null }) {
       const docs = (await readPdfFiles(files)).filter((d) => d && d.code && d.kind !== "csv");
       const all = await libPdfsWithFallback(plan.projectId, { hist: true }).catch(() => []);
       const asOf = planDwgAsOf(plan), mine = all.filter((x) => !x.from), theirs = all.filter((x) => x.from);
-      const add = [], rep = [], same = [], older = [], notIn = [], unread = files.filter((f) => !docs.some((d) => d._file === f)).map((f) => f.name);
+      const add = [], rep = [], same = [], sameDocs = [], older = [], notIn = [], unread = files.filter((f) => !docs.some((d) => d._file === f)).map((f) => f.name);
       const seen = new Set();
       for (const d of docs) {
         const w = where(d.code); if (!w) { notIn.push(d.code); continue; }
@@ -72,8 +72,17 @@ export function DwgPutButton({ plan, onPlanChange = null }) {
         const doc = { ...d, code: w.key, kind: w.kind, _w: w, _rev: nRev };
         if (!cur) add.push(doc);
         else if (nRev && (cur.rev == null || !oRev || nRev.localeCompare(oRev, undefined, { numeric: true }) > 0)) rep.push({ ...doc, _old: oRev });
-        else if (nRev === oRev) same.push(`${w.key} Rev ${nRev || "—"}`);
+        else if (nRev === oRev) sameDocs.push({ ...doc, _old: oRev, _same: true });
         else older.push(`${w.key} Rev ${nRev || "—"} (มี Rev ${oRev})`);
+      }
+      // ★ 2026-12-04 ผู้ใช้: ไฟล์เดิมทำ PDF ผิด จะเอาตัวใหม่ (Rev เดียวกัน) มาแทน — เดิมข้ามเงียบ → ถามก่อน: แทนที่ไฟล์เดิม / ข้าม
+      if (sameDocs.length) {
+        setBusy("");
+        const ok = await askChoice({ title: `มีแบบ Rev เดียวกันอยู่แล้ว ${sameDocs.length} ไฟล์`, tone: "warn",
+          message: "แทนที่ไฟล์เดิมด้วยไฟล์ที่เลือกไหม? (ใช้เมื่อไฟล์เดิมผิด เช่น ทำ PDF ผิด — Rev ไม่เปลี่ยน · วัสดุในแบบต่างจากใบ = เปลี่ยนตามแบบ)",
+          list: sameDocs.map((d) => `${d.code} Rev ${d._rev || "—"} ← ${d.file || d._file?.name || ""}`),
+          choices: [{ value: true, label: "แทนที่ไฟล์เดิม", primary: true }, { value: false, label: "ข้าม" }], cancelText: false });
+        if (ok) rep.push(...sameDocs); else same.push(...sameDocs.map((d) => `${d.code} Rev ${d._rev || "—"}`));
       }
       const store = [...add, ...rep];
       if (store.length) await storeLibPdfs({ projectId: plan.projectId, projectCode: plan.projectCode, pdfs: store.map(({ _w, _rev, _old, ...x }) => x), ro: plan.ro }, (m) => setBusy(String(m || "")));   // eslint-disable-line no-unused-vars
@@ -94,7 +103,7 @@ export function DwgPutButton({ plan, onPlanChange = null }) {
       if (store.length) try { window.dispatchEvent(new CustomEvent("mls-dwglib")); } catch { /* ignore */ }
       setBusy("");
       const L = (t, xs) => (xs.length ? [`${t} ${xs.length}: ${xs.slice(0, 8).join(", ")}${xs.length > 8 ? " …" : ""}`] : []);
-      const lines = [...L("✚ เพิ่มแบบ", add.map((d) => `${d.code} Rev ${d._rev || "—"}`)), ...L("⇄ แทนที่แบบ", rep.map((d) => `${d.code} Rev ${d._old || "—"} → ${d._rev || "—"}`)),
+      const lines = [...L("✚ เพิ่มแบบ", add.map((d) => `${d.code} Rev ${d._rev || "—"}`)), ...L("⇄ แทนที่แบบ", rep.map((d) => (d._same ? `${d.code} Rev ${d._rev || "—"} (ไฟล์ใหม่ Rev เดิม)` : `${d.code} Rev ${d._old || "—"} → ${d._rev || "—"}`))),
         ...(matOv && onPlanChange ? L("เปลี่ยนวัสดุตามแบบ", mats) : []),
         ...L("ข้าม (มีแบบ Rev นี้อยู่แล้ว)", same), ...L("ข้าม (Rev เก่ากว่าที่มี)", older), ...L("ข้าม (ไม่ใช่เบอร์ของใบนี้)", [...new Set(notIn)]), ...L("อ่านเบอร์ไม่ได้", unread)];
       await askChoice({ title: store.length ? `เก็บแบบ ${store.length} ไฟล์ลงคลังแล้ว` : "ไม่มีแบบที่ต้องเพิ่ม / แทนที่", list: lines.length ? lines : ["—"], tone: store.length ? "info" : "warn", choices: [{ value: true, label: "ตกลง", primary: true }], cancelText: false });
@@ -106,7 +115,7 @@ export function DwgPutButton({ plan, onPlanChange = null }) {
     inp.onchange = () => { const fs = [...(inp.files || [])]; if (fs.length) run(fs); };
     inp.click();
   };
-  return <button type="button" className="rl-sadd" onClick={pick} disabled={!!busy || !plan.projectId} title="เลือกไฟล์แบบ PDF ของพาร์ท / ซับ / แผง (หลายไฟล์ได้) — เบอร์ที่ยังไม่มีแบบ = เพิ่ม · Rev ใหม่กว่า = แทนที่ · วัสดุในแบบต่างจากใบ = เปลี่ยนตามแบบ">{busy || "📄 เพิ่ม / แทนที่แบบ (PDF)"}</button>;
+  return <button type="button" className="rl-sadd" onClick={pick} disabled={!!busy || !plan.projectId} title="เลือกไฟล์แบบ PDF ของพาร์ท / ซับ / แผง (หลายไฟล์ได้) — เบอร์ที่ยังไม่มีแบบ = เพิ่ม · Rev ใหม่กว่า = แทนที่ · Rev เดิม = ถามก่อนแทนที่ไฟล์ · วัสดุในแบบต่างจากใบ = เปลี่ยนตามแบบ">{busy || "📄 เพิ่ม / แทนที่แบบ (PDF)"}</button>;
 }
 
 const PAGE = 300;
