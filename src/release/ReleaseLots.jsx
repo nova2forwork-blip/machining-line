@@ -11,7 +11,7 @@ import { askConfirm } from "../confirm.jsx";
 import { useRowMenu } from "./RowMenu.jsx";
 import { getSession } from "../auth.js";
 import {
-  NC, normalizeRO, ncmp, nf, nlen, inchToMm, suspectLen, staleReleasedRows, findKey, isStar, SHEETS, PART_DESTS, isPartSheet, TOTALS, PROCS, procList, needOf, releasedOf, nextLotNo, lotOf, lotRows, lotReadiness, dwgKey, explodeFrom, roKey,
+  NC, normalizeRO, ncmp, nf, nlen, inchToMm, suspectLen, lenFromNewReader, staleReleasedRows, findKey, isStar, SHEETS, PART_DESTS, isPartSheet, TOTALS, PROCS, procList, needOf, releasedOf, nextLotNo, lotOf, lotRows, lotReadiness, dwgKey, explodeFrom, roKey,
   otherOf, planLeftOf, markingCodesOf, splitModify, bomGaps, pullBomFromPlans, modifyOps, modReviewRows, applyModToPlan, bomEditEffects, ruleDest, modVer, nextModNo, lotModMap, addrKey, addrsFromNote, lotMaterials, refreshBomFromLib, sheetKeyOf, markingAsPanel, fillInvFromReleased, ruleCat, QR_CATS, destLabel, readPdfFiles, findLatest, baseOf, hwIssuedOf, CAT_DEST, replayMods } from "./releaseCore.js";
 import { Pill, ModQty, Code, SUB_SHORT } from "./releaseUi.jsx";
 import { TotalsSection, DwgPutButton } from "./ReleaseTotals.jsx";
@@ -103,7 +103,12 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
   const [cmpOpen, setCmpOpen] = useState(() => new Set());
   const [modsOpen, setModsOpen] = useState(false);
   // ★ 2026-11-11 (1) ความยาวน่าสงสัย (เลขฟุตที่อ่านผิดเป็นมม.) → เตือน + พาไปวางแบบแก้ · (2) แถวที่ปล่อยแล้วยังเป็นค่าเดิม → ปุ่มอัปเดตความยาว / น้ำหนัก / วัสดุ
-  const suspects = useMemo(() => [...need.parts.filter((x) => x.qr !== false), ...need.subs].filter((x) => !x.cancelled && suspectLen(x.l)).map((x) => ({ code: x.code, l: x.l })), [need]);
+  // ★ 2026-12-04 เบอร์ที่คลังมีแบบจากตัวอ่านใหม่ (lenFromNewReader) = ความยาวตามแบบจริง ไม่เตือน
+  const [libOk, setLibOk] = useState(() => new Set());
+  useEffect(() => { let off = false; if (!api.libPdfsWithFallback || !plan.projectId) return undefined;
+    api.libPdfsWithFallback(plan.projectId).then((xs) => { if (!off) setLibOk(new Set((xs || []).filter(lenFromNewReader).map((x) => NC(x.code)))); }).catch(() => {});
+    return () => { off = true; }; }, [plan.projectId]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const suspects = useMemo(() => [...need.parts.filter((x) => x.qr !== false), ...need.subs].filter((x) => !x.cancelled && suspectLen(x.l) && !libOk.has(NC(x.code))).map((x) => ({ code: x.code, l: x.l })), [need, libOk]);
   // ★ 2026-11-18 sim-test S1: น้ำหนัก/ชิ้น = 0 เพราะตอนปล่อยล็อตวัตถุดิบยังไม่มี Weight/M — กรอก W/M ที่ "บันทึก Material" ทีหลังแล้วไม่มีทางเติมย้อนหลัง
   //   → แถวพาร์ทที่ปล่อยแล้ว น้ำหนักยังเป็น 0 แต่ตอนนี้คิดน้ำหนักได้ (มี W/M + ความยาว) ให้เข้ารายการ "อัปเดต" ด้วย
   const [wOf, setWOf] = useState(null); const [wTick, setWTick] = useState(0);

@@ -236,6 +236,19 @@ def test_suspect_len(js, tid, v, exp):
     assert js("suspectLen", v) is exp, tid
 
 
+@B
+@pytest.mark.parametrize("tid,e,exp", [
+    ("TC-UNIT-092", {"path": "P/part/A.pdf", "at": "2026-12-01T10:40:58.195Z"}, True),   # เก็บหลังแก้ตัวอ่านฟุต-นิ้ว
+    ("TC-UNIT-093", {"path": "P/part/A.pdf", "at": "2026-11-05T00:00:00Z"}, False),     # ก่อนแก้ = ยังต้องตรวจ
+    ("TC-UNIT-094", {"path": "P/part/A.pdf"}, False),                                   # ไม่รู้เวลาเก็บ
+    ("TC-UNIT-095", {"at": "2026-12-01T00:00:00Z"}, False),                             # ไม่มีไฟล์แบบ
+    ("TC-UNIT-096", None, False),
+])
+def test_len_from_new_reader(js, tid, e, exp):
+    """ผู้ใช้ 4/12/2026: เบอร์ที่มีแบบจากตัวอ่านใหม่ = ความยาวตามแบบจริง ไม่เตือน 'ความยาวน่าสงสัย' ในคลัง / หน้า Release"""
+    assert js("lenFromNewReader", e) is exp, tid
+
+
 @R
 @pytest.mark.parametrize("unit,odd", [
     ("FT01-01-01", False), ("FT06-015KP", False), ("MUA-601", False), ("PUA-101", False), ("AMU-201", False), ("CW-VMU-001", False), ("UA0901", False), ("UA-2001", False),   # ★ 2026-12-01 แผงจริง 9 โปรเจค
