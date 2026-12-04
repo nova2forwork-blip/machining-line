@@ -12007,7 +12007,6 @@ function ReportPage({ goTo }) {
   // ── เลือกตารางก่อน export + สถานะระหว่างสร้างไฟล์ ──
   const [exportOpen, setExportOpen] = useState(false);
   const [cutBendOpen, setCutBendOpen] = useState(false);   // ★ 2026-12-02 Daily Cutting & Bending
-  const [buildSheetOpen, setBuildSheetOpen] = useState(false);   // ★ 2026-12-02 Build Sheet + Production Status
   const [exporting, setExporting] = useState(false);
   const [exportErr, setExportErr] = useState("");
   const [pick, setPick] = useState({ op: true, machine: true, cycle: true, part: true, daily: true });
@@ -12295,10 +12294,7 @@ function ReportPage({ goTo }) {
           <div className="page-sub">สรุปผลการสแกนตามช่วงเวลาและ Part ที่เลือก</div>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <Btn variant="ghost" onClick={() => setBuildSheetOpen(true)} disabled={!allRels} data-testid="bs-open"
-            title="สถานะแผงต่อที่อยู่ / ต่อชั้น (แบบไฟล์ Build Sheet + Production Status ที่ส่ง ENCLOS)">
-            <Icon name="box" size={15} /> Build Sheet · Status
-          </Btn>
+          {/* ★ 2026-12-04 ผู้ใช้: เอาปุ่ม "Build Sheet · Status" ออก — ย้ายไปแท็บ Build sheet ในหน้า Packing List แล้ว */}
           <Btn variant="ghost" onClick={() => setCutBendOpen(true)} disabled={!allRels} data-testid="cb-open"
             title="รายงานรายวันงานตัด / งานพับ ต่อ Release (แบบไฟล์ Machining / Bending Daily Report)">
             <Icon name="grid" size={15} /> Daily Cutting &amp; Bending
@@ -12312,7 +12308,6 @@ function ReportPage({ goTo }) {
         </div>
       </div>
 
-      {buildSheetOpen && <BuildSheetModal projects={projects} allRels={allRels} ops={operations} initialProject={projectFilter} onClose={() => setBuildSheetOpen(false)} />}
       {cutBendOpen && <CutBendModal projects={projects} allRels={allRels} ops={operations} initialProject={projectFilter} onClose={() => setCutBendOpen(false)} />}
       {exportOpen && (
         <Modal title="เลือกตารางที่จะดาวน์โหลด" sub="ติ๊กเฉพาะตารางที่ต้องการ แล้วดาวน์โหลดเป็นไฟล์ Excel (.xlsx)"
