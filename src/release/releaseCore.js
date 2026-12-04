@@ -796,9 +796,12 @@ export async function readPdfFilesBy(files, onEach) {
     return res;
   };
   const slots = new Array(files.length); let done = 0; let next = 0;
+  // แจ้งความคืบหน้าไม่เกิน ~6 ครั้ง/วินาที — หน้าที่มีตารางใหญ่วาดใหม่ทุกไฟล์ = ช้ากว่าตัวอ่านเอง (วัดจริง: 299 ไฟล์ที่จำไว้ 1.5 วินาที หมดไปกับการวาดหน้าจอ)
+  let lastTick = 0;
+  const tick = () => { if (!onEach) return; const now = Date.now(); if (done === files.length || now - lastTick >= 150) { lastTick = now; onEach(done, files.length); } };
   const par = Math.max(1, Math.min(files.length, pool && pool.poolSize() > 0 ? pool.poolSize() * 2 : 1));
   await Promise.all(Array.from({ length: par }, async () => {
-    while (next < files.length) { const i = next++; slots[i] = await readOne(files[i]); done++; if (onEach) onEach(done, files.length); }
+    while (next < files.length) { const i = next++; slots[i] = await readOne(files[i]); done++; tick(); }
   }));
   return slots;
 }
