@@ -978,6 +978,9 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
   const askRow = (f) => !!f.act || (isMatRow(f) && matChg.some((x) => (x.id || `${NC(x.code)}|${x.field || "mat"}`) === `${NC(f.code)}|${f.what === "วัสดุ (INV)" ? "mat" : "len"}`));
   const undecided = addOnly ? 0 : found.filter((f) => askRow(f) && !f.dec).length;
   const nChange = realChanges.length + addrs.size + adds.length + edits.length + matOn.length;
+  // ★ 2026-12-04 ผู้ใช้ (A10042 M-005): ใบ Modify แก้แค่ Rev + แบบเป็นสแกน (ไม่มีจำนวน / ความยาวให้แก้) → บันทึกได้ = บันทึก Rev ตามใบ Modify
+  //   (หน้า Release โชว์ Rev ตามใบ Modify · ล็อต / QR ไม่เปลี่ยน)
+  const revOnly = !nChange && !!sheet && sheet.kind === "modify" && (sheet.items || []).some((it) => String(it.rev || "").trim());
   dirtyRef.current = nChange > 0 || !!reason.trim() || found.length > 0;
   const formErr = !form.code.trim() ? "" : (form.kind !== "hw" && need.parts.concat(need.subs).some((x) => NC(x.code).replace(/\s+/g, "") === NC(form.code).replace(/\s+/g, ""))) || adds.some((a) => NC(a.code).replace(/\s+/g, "") === NC(form.code).replace(/\s+/g, "")) ? "เบอร์นี้มีอยู่แล้ว — ใช้ “แก้จำนวน” แทน" : !(Number(form.qty) > 0) ? "ใส่จำนวน" : "";
   // ★ 2026-11-18 sim-test S3: เบอร์ใหม่รับจำนวนทศนิยม (2.5) / ความยาวติดลบ (−5) / 1e9 แล้วบันทึกลงจริง → กันไว้ก่อนบันทึก
@@ -996,7 +999,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
     ...addErrs,
   ].filter(Boolean) : [
     undecided > 0 && `เลือก "ใช้ตามแบบ" หรือ "คงเดิม" อีก ${undecided} จุด (แถวสีเหลือง)`,
-    !nChange && !undecided && "ยังไม่ได้แก้อะไร",
+    !nChange && !undecided && !revOnly && "ยังไม่ได้แก้อะไร",
     adds.some((a) => !String(a.code || "").trim()) && `ใส่ Code อีก ${adds.filter((a) => !String(a.code || "").trim()).length} แถว (หรือลบแถวว่าง)`,
     badds.some((a) => !String(a.code || "").trim() || !(Number(a.qty) > 0)) && `ลูกที่เพิ่มยังไม่ครบ ${badds.filter((a) => !String(a.code || "").trim() || !(Number(a.qty) > 0)).length} แถว (ใส่เบอร์ + จำนวน/ชุด หรือลบแถว)`,
     adds.some((a) => !(Number(a.qty) > 0)) && `ใส่จำนวนเบอร์ใหม่ ${adds.filter((a) => !(Number(a.qty) > 0)).length} เบอร์`,
@@ -1076,6 +1079,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
         addrs.size && `• ยกเลิกที่อยู่แผง ${addrs.size} ที่ (ยังไม่ได้ปล่อย)`,
         edits.length && `• แก้ BOM ลูกใน${[...new Set(edits.map((e) => (e.scope === "panel" ? "แผง " : "ซับ ") + e.owner))].join(", ")} — ${edits.length} จุด (ผลต่อยอดต้องใช้ทั้งใบ ${derivedSet.size} เบอร์)`,
         adds.length && `• เพิ่มเบอร์ใหม่ ${adds.length} เบอร์ (ปล่อยในล็อตถัดไป)`,
+        revOnly && `• บันทึก Rev ตามใบ Modify ${sheet.roRaw || sheet.mVer || ""}: ${sheet.items.filter((it) => String(it.rev || "").trim()).map((it) => `${it.code} Rev ${String(it.rev).trim()}`).join(" · ")} — ไม่แก้จำนวน / ความยาว / ล็อต (QR เดิมใช้ต่อ)`,
         matOn.length && `• เปลี่ยนตามแบบ ${matOn.length} จุด: ${matOn.map((x) => `${x.code} ${x.field === "len" ? "ยาว" : "วัสดุ"} ${x.from ?? "—"} → ${x.to}`).join(" · ")} (ใบปล่อย / ใบเบิกวัสดุใช้ค่าใหม่ · ล็อตที่ตัดไปแล้วไม่เปลี่ยน)`,
         lotTouched.length && `• แก้ในล็อต: ${lotTouched.map((x) => `${x.lot} (ยกเลิก QR ${nf(x.qr)} ใบ)`).join(" · ")} — QR ที่ยกเลิกเก็บเป็นหลักฐาน`,
         `\nเหตุผล: ${reasonOut}`,
