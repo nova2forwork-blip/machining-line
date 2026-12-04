@@ -127,3 +127,20 @@ def test_gaps_report_blank_columns(js):
     assert g["seq"]["count"] < len(m["rows"]) or g["seq"]["all"]
     assert "elev" not in g                                       # ที่อยู่ 01-E-… อ่านด้านได้ทุกแถว
     assert bs(js, "elevName", "E") == "EAST" and bs(js, "elevName", "LO") == "LO"
+
+
+@R
+def test_suffix_letters_kept(js):
+    """TC-BS-012 ผู้ใช้ 2026-12-04 "ABCD หายไปไหน": ไฟล์จริงชั้น L15 ที่อยู่ / Unit / บั้ง มีตัวอักษรท้าย (15-N-261A · UA1531A · BB-L15-C01A)
+    → ระบบต้องเก็บตัวอักษรไว้ครบ ไม่ตัดทิ้ง · Bunk Position มาจากใบบั้ง · เรียง Bunk # → Position แบบไฟล์จริง"""
+    args = {"plans": [{"ro": "P-300", "status": "active", "units": [
+                {"addr": "15-N-261B", "unit": "UA1531B"}, {"addr": "15-N-261A", "unit": "UA1531A"}, {"addr": "15-N-262A", "unit": "UA1532A"}]}],
+            "releases": [{"id": "r9", "release_order": "P-300", "qty": 3, "note": "ที่อยู่: 15-N-261A, 15-N-261B, 15-N-262A", "part_master": {"part_no": "UA1531A", "kind": "panel"}}],
+            "bunks": [{"part_no": "BB-L15-C01A", "bunk_no": "BB-L15-C01A", "manifest": [{"address_seq": "15-N-261A", "position": "A"}, {"address_seq": "15-N-262A", "position": "B"}]},
+                      {"part_no": "BB-L15-C01B", "bunk_no": "BB-L15-C01B", "manifest": [{"address_seq": "15-N-261B", "position": "A"}]}],
+            "today": "2026-12-04", "project": {"code": "T"}}
+    rows = bs(js, "buildSheetModel", args)["rows"]
+    got = [(x["addr"], x["unit"], x["floor"], x["elev"], x["bunk"], x["pos"]) for x in rows]
+    assert got == [("15-N-261A", "UA1531A", "L15", "N", "BB-L15-C01A", "A"),
+                   ("15-N-262A", "UA1532A", "L15", "N", "BB-L15-C01A", "B"),
+                   ("15-N-261B", "UA1531B", "L15", "N", "BB-L15-C01B", "A")]

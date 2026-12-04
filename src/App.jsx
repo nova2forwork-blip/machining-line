@@ -11746,7 +11746,7 @@ function BuildSheetModal({ projects, allRels, ops = [], initialProject = "", onC
   const floors = res ? [...new Set(res.rows.map((x) => x.floor || "-"))].sort((a, b) => { const n = (f) => { const m = /^L(\d+)$/.exec(f); return m ? Number(m[1]) : 1e6; }; return n(a) - n(b) || a.localeCompare(b); }) : [];
   const shown = res ? res.rows.filter((x) => floorSel === "*" || (x.floor || "-") === floorSel) : [];
   const GAP_TXT = { elev: "Elevation", bunk: "Bunk #", pos: "Bunk Position", seq: "Install Sequence" };
-  const GAP_WHY = { elev: L("อ่านจากที่อยู่ (เช่น 13-E-264 → EAST)", "read from the address (13-E-264 → EAST)"), bunk: L("มาจากตารางแพ็กกิ้ง / ลงบั้ง", "from the packing table / bunking scans"), pos: L("มาจากใบบั้ง (ตำแหน่ง A–D)", "from the bunk form (position A–D)"), seq: L("ระบบยังไม่มีลำดับติดตั้ง", "not stored in the app yet") };
+  const GAP_WHY = { elev: L("อ่านจากที่อยู่ (เช่น 13-E-264 → EAST)", "read from the address (13-E-264 → EAST)"), bunk: L("ยังไม่ได้จัดบั้ง — ลงใบบั้ง / ใบแพ็กที่แท็บ Packing List (BUNK NO.) หรือสแกนแผงลงบั้งที่หน้าเครื่อง", "no bunks yet — import the bunk / packing sheets in the Packing List tab or scan panels into bunks"), pos: L("ตำแหน่ง A–D มากับใบบั้ง (Pack Unit: Bunk Position) — มาพร้อม Bunk #", "position A–D comes with the bunk sheet (Pack Unit: Bunk Position)"), seq: L("ระบบยังไม่มีลำดับติดตั้ง", "not stored in the app yet") };
   const ELEV = { N: "NORTH", S: "SOUTH", E: "EAST", W: "WEST" };   // เหมือน buildSheet.elevName (ไฟล์นั้นโหลดทีหลัง)
   return (
     <Modal title="Build Sheet" sub={L("1 แถว / ที่อยู่แผง — ระบบสร้างเองจากใบหลัก (ที่อยู่ / Unit) · ตารางแพ็กกิ้ง (บั้ง) · การสแกน QR (วันที่) · แผนลงตู้ (Shipment)", "One row per panel address — built from plans (address / unit), packing (bunk), QR scans (dates) and the container plan (shipment)")} onClose={onClose} locked={!!busy} wide>
@@ -11770,7 +11770,8 @@ function BuildSheetModal({ projects, allRels, ops = [], initialProject = "", onC
         <div style={{ marginTop: 12 }} data-testid="bs-result">
           {!res.rows.length ? <div className="mat-sub">{L("โปรเจคนี้ยังไม่มีแผง (ไม่มีที่อยู่แผงในใบหลัก / ล็อตที่ปล่อย)", "No panels in this project yet")}</div> : (<>
             <div className="bs-head">
-              <div><b>{res.project.name || res.project.code}</b><div className="mat-sub">Build Sheet{floorSel !== "*" ? ` · ${floorSel === "-" ? L("ไม่ระบุชั้น", "No level") : fl(floorSel)}` : ""} · {dd(res.today)}</div></div>
+              <div><b>{res.project.name || res.project.code}</b><div className="mat-sub">Build Sheet{floorSel !== "*" ? ` · ${floorSel === "-" ? L("ไม่ระบุชั้น", "No level") : fl(floorSel)}` : ""} · {dd(res.today)}</div>
+                <div className="mat-sub" data-testid="bs-floors">{L("ชั้นที่มีในระบบ (จากใบหลัก / ล็อตที่ปล่อย): ", "Levels in the app (from plans / released lots): ")}{floors.map((f) => (f === "-" ? L("ไม่ระบุ", "none") : fl(f))).join(", ")}</div></div>
               <div className="bs-total" data-testid="bs-total"><span className="mat-sub">Unit QTY</span><b>{nc(shown.length)}</b></div>
             </div>
             <div className="table-wrap" style={{ maxHeight: "calc(100vh - 360px)", minHeight: 220, overflow: "auto" }}>
