@@ -30,6 +30,7 @@ export const GO_LIVE_FILES = [
   "migration-weight-rollup-2026-12-02.sql",
   "migration-station-fixes-2026-12-03.sql",
   "migration-marking-flag-2026-12-03.sql",
+  "migration-plan-by-ro-2026-12-04.sql",
 ];
 
 const root = new URL("..", import.meta.url);

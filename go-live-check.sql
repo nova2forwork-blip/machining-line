@@ -1,6 +1,6 @@
 -- go-live-check.sql — ตรวจหลังรัน go-live-all.sql (อ่านอย่างเดียว ไม่แก้อะไร)
 -- สร้างจากการซ้อมรันบนสำเนาโครงสร้างเว็บจริง (schema 15 ต.ค.) + go-live-all.sql แล้วดูว่ามีอะไรเพิ่ม/เปลี่ยน
--- ผลที่ถูก: แถวเดียว "✓ ครบ 123/123"  · ถ้ามีแถว ✗ = ยังไม่ได้รัน หรือรันไม่ครบ (บอกชื่อไว้)
+-- ผลที่ถูก: แถวเดียว "✓ ครบ 124/124"  · ถ้ามีแถว ✗ = ยังไม่ได้รัน หรือรันไม่ครบ (บอกชื่อไว้)
 --   fn  = ฟังก์ชัน (เทียบเนื้อโค้ดด้วย md5 — "เวอร์ชันเก่า" = มีแต่ยังไม่ใช่ตัวล่าสุด)
 --   gone_fn = ฟังก์ชันเก่าที่ต้องถูกลบแล้ว (ถ้ายังอยู่ เรียกแบบเดิมจะชนกัน 2 ตัว)
 with expect(kind, name, h) as (values
@@ -94,6 +94,7 @@ with expect(kind, name, h) as (values
   ('fn', 'record_machine_work(p_token text, p_qr text, p_quantity integer, p_material_length numeric, p_process_seconds integer, p_status text, p_client_id uuid, p_recorded_at timestamp with time zone, p_operation_id uuid)', 'c3122dd07241d2373432b946b7a7ab4b'),
   ('fn', 'release_op_progress(p_release_ids uuid[])', '2312a1eb6d2e6b7048fad9e49a526ce9'),
   ('fn', 'release_plan_list(p_token uuid, p_project_id uuid)', '746dfe03a52aa34b46b56ac9dff99afd'),
+  ('fn', 'release_plan_list_ro(p_token uuid, p_release_order text)', '83828c7d95e0bb7868ff231c2664a639'),
   ('fn', 'release_plan_save(p_token uuid, p_project_id uuid, p_release_order text, p_plan jsonb, p_id uuid, p_base_at timestamp with time zone)', 'dee242188ff2bae7c117bcf035a1554d'),
   ('fn', 'release_plan_set_status(p_token uuid, p_id uuid, p_status text, p_keep_lots boolean)', 'afffd3e4d88bf803eb0d8aab23cd352f'),
   ('fn', 'release_set_label_scope(p_token uuid, p_scopes jsonb)', '78a782a539bac5430957646b3629779d'),

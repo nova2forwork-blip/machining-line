@@ -9565,8 +9565,9 @@ function ReleasePage({ user, goTo }) {
     let releases;
     try {
       // ★ 2026-12-04 "เวลาโหลด release มันนาน" — โหลด 3 อย่างพร้อมกัน (เดิมต่อคิวกัน)
-      const [pj, pm, rl] = await Promise.all([listRows("projects", { order: "code" }), listRows("part_master", { order: "part_no" }), getReleasesFull()]);
-      setProjects(pj); setParts(pm); releases = rl;
+      // ★ 2026-12-04 "ความเร็วขึ้น 10 เท่า": Part ทุกโปรเจค (~14,000 แถว · ~5 MB) ใช้แค่ในป็อปอัปสร้างงาน → โหลดตอนเปิดป็อปอัป (ข้างล่าง)
+      const [pj, rl] = await Promise.all([listRows("projects", { order: "code" }), getReleasesFull()]);
+      setProjects(pj); releases = rl;
     } catch (e) { setRelLoadErr(String(e?.message || e)); setLoading(false); return; }
     setRecent(releases);
     setLoading(false);
@@ -9580,6 +9581,12 @@ function ReleasePage({ user, goTo }) {
     }
   }, []);
   useEffect(() => { load(); }, [load]);
+  // ★ 2026-12-04 Part ทั้งหมด (~5 MB) โหลดเฉพาะตอนเปิดป็อปอัปสร้างงาน (ล่าสุดทุกครั้ง) — เดิมโหลดทุกครั้งที่เข้าหน้า Release
+  //   ป็อปอัปเพิ่ม / นำเข้า ใช้ Part เดิมเติมค่า (น้ำหนัก / ขั้นตอน) → เปิดเมื่อโหลดเสร็จแล้ว (ระหว่างนั้นขึ้น "กำลังโหลดรายการ Part")
+  const [partsOk, setPartsOk] = useState(false);
+  const loadParts = useCallback(() => listRows("part_master", { order: "part_no" }).then((pm) => { setParts(pm || []); setPartsOk(true); }).catch(() => setPartsOk(true)), []);
+  useEffect(() => { if (createOpen) loadParts(); }, [createOpen, loadParts]);
+  const needParts = (createOpen === "add" || createOpen === "import") && !partsOk;
 
   // แยกแผนกที่ระดับ release (แท็บแผนก = คนละรายการ) → จัดกลุ่ม "ทั้งใบ" → ตัวกรองอื่นใช้เลือกว่า "ใบไหนแสดง"
   //   ★ รอบ 11 (A4): เดิมกรองทีละ release ก่อนจัดกลุ่ม → ค้น AN04-001 แล้วกดเข้า P-009 เห็นแค่ 1 เบอร์
@@ -9775,7 +9782,8 @@ function ReleasePage({ user, goTo }) {
           ]} />
       </Card>
 
-      <ReleaseCreateModals open={createOpen} onClose={() => { setCreateOpen(null); setBunkFiles(null); }} onSwitch={setCreateOpen} user={user} projects={projects} parts={parts} bunkFiles={bunkFiles}
+      {needParts ? <div className="loading-overlay" role="status" style={{ position: "fixed", inset: 0, display: "grid", placeItems: "center", background: "rgba(0,0,0,.25)", zIndex: 1000 }}><div className="card" style={{ padding: "16px 22px" }}>กำลังโหลดรายการ Part …</div></div> : null}
+      <ReleaseCreateModals open={needParts ? null : createOpen} onClose={() => { setCreateOpen(null); setBunkFiles(null); }} onSwitch={setCreateOpen} user={user} projects={projects} parts={parts} bunkFiles={bunkFiles}
         onNeedProject={() => setShowNewProject(true)} onDone={(dept) => { if (dept) setDeptFilter(dept); return load(); }} />
 
       {showNewProject && (
@@ -9805,6 +9813,7 @@ function ReleasePage({ user, goTo }) {
 //   · ยังไม่ได้รัน migration-finished-pieces.sql → ใช้ค่าประมาณจาก release_op_progress (ขั้นตอนที่มีชิ้นเสร็จมากสุด)
 //   ยอดสะสมทั้งหมด (ไม่ขึ้นกับช่วงเวลา) · กรองตาม โปรเจค / Part / Release Order ของหน้า Report
 const ASM_KINDS = new Set(["subassembly", "panel", "package"]);   // ★ 2026-12-01 Finished Part แถวที่ตรวจที่หน้า ตรวจงานประกอบ / แพ็ก ได้
+const FIN_CACHE = new Map();   // ids ของ Release ที่คิด → { t, v } (ยอด Finished ที่คิดแล้ว)
 function FinishedPartSection({ releases: relsIn, projectFilter = "", partFilter = "", releaseFilter = "", goTo = null, from = null, to = null, rangeLabel = "" }) {
   const [lang] = useLang();
   const canCheck = !!goTo && canOpenTab(getSession(), "verify");
@@ -9818,11 +9827,18 @@ function FinishedPartSection({ releases: relsIn, projectFilter = "", partFilter 
   // ★ รอบ 11 (B7): ผู้เรียกส่ง releases มา (แม้ยังเป็น null = กำลังโหลด) → รอของผู้เรียก ไม่โหลดซ้ำเอง
   //   (เดิมหน้า Report โหลด releases ทั้งหมด 2 รอบ แล้วคิดยอด Finished ของทุก release ซ้ำ 2–3 ครั้ง)
   useEffect(() => { if (relsIn === undefined) getReleasesFull().then(setRels).catch(() => setRels([])); }, [relsIn]);
+  // ★ 2026-12-04 "ความเร็วขึ้น 10 เท่า": เลือกโปรเจค / เลขใบแล้ว → คิดยอดเฉพาะ Release ชุดนั้น (เดิมคิดทุก Release ทุกครั้ง ~9,000 แถว)
+  //   ยอดที่คิดแล้วเก็บไว้ 2 นาที (สลับแท็บ / สลับตัวกรองกลับมา = ไม่โหลดใหม่)
+  const relsF = useMemo(() => (rels ? rels.filter((r) => (!projectFilter || r.part_master?.project_id === projectFilter) && (!releaseFilter || String(r.release_order || "-") === releaseFilter)) : null), [rels, projectFilter, releaseFilter]);
   useEffect(() => {
+    const rels = relsF;
     if (!rels) return;
     let alive = true;
-    setProg(null); setErr("");
+    setErr("");
     const ids = rels.map((r) => r.id).filter(Boolean);
+    const ck = ids.join(","); const hit = FIN_CACHE.get(ck);
+    if (hit && Date.now() - hit.t < 120000) { setProg(hit.v); return () => { alive = false; }; }
+    setProg(null);
     const CH = 400;   // แบ่งก้อน ids กัน body RPC ใหญ่เกิน (ที่ 10 ปี releases หลายพัน)
     const chunks = [];
     for (let i = 0; i < ids.length; i += CH) chunks.push(ids.slice(i, i + CH));
@@ -9845,15 +9861,18 @@ function FinishedPartSection({ releases: relsIn, projectFilter = "", partFilter 
       // 2) ชิ้นที่สแกนจากสำนักงานแบบเดิม
       const us = await Promise.all(chunks.map((c) => getUnitStatsByReleaseIds(c)));
       us.forEach((x) => Object.assign(unitStats, x || {}));
-      if (alive) setProg({ fin, opProg, unitStats, needSql });
+      const v = { fin, opProg, unitStats, needSql };
+      if (FIN_CACHE.size > 20) FIN_CACHE.clear();
+      FIN_CACHE.set(ck, { t: Date.now(), v });
+      if (alive) setProg(v);
     })().catch((e) => { if (alive) { setErr(String(e?.message || e)); setProg({ fin: {}, opProg: {}, unitStats: {}, needSql: false }); } });
     return () => { alive = false; };
-  }, [rels]);
+  }, [relsF]);
 
   const allRows = useMemo(() => {
-    if (!rels || !prog) return [];
+    if (!relsF || !prog) return [];
     const out = [];
-    for (const r of rels) {
+    for (const r of relsF) {
       const qty = Number(r.qty) || 0;
       const f = prog.fin[r.id];
       let station = 0, machines = [], ops = [], lastAt = null;
@@ -9890,7 +9909,7 @@ function FinishedPartSection({ releases: relsIn, projectFilter = "", partFilter 
     }
     out.sort((a, b) => String(b.lastAt || b.date || "").localeCompare(String(a.lastAt || a.date || "")));   // เสร็จล่าสุดก่อน
     return out;
-  }, [rels, prog]);
+  }, [relsF, prog]);
   // ★ 2026-11-11 ช่วงเวลาด้านบนเคยไม่มีผลกับแท็บนี้เลย (ยอดสะสมทั้งหมด) ทั้งที่แถบช่วงเวลายังโชว์อยู่ → มีสวิตช์:
   //   "ทั้งหมด (สะสม)" = เหมือนเดิม · "เสร็จในช่วงที่เลือก" = เฉพาะแถวที่เสร็จล่าสุดอยู่ในช่วงเวลาด้านบน (จำนวนชิ้นของแถวยังเป็นยอดสะสมของ Release นั้น)
   const [finScope, setFinScope] = useState(() => { try { return localStorage.getItem("mls-fin-scope") === "range" ? "range" : "all"; } catch { return "all"; } });
@@ -11863,7 +11882,9 @@ function ReportPage({ goTo }) {
   const [exportErr, setExportErr] = useState("");
   const [pick, setPick] = useState({ op: true, machine: true, cycle: true, part: true, daily: true });
 
-  useEffect(() => { listRows("part_master", { order: "part_no" }).then(setParts); }, []);
+  // ★ 2026-12-04 "ความเร็วขึ้น 10 เท่า": ตัวกรอง Part = เบอร์ที่มี Release (จากรายการ Release ที่โหลดอยู่แล้ว) — ไม่โหลด Part ทุกเบอร์ (~14,000 แถว · ~5 MB) แยกอีกรอบ
+  useEffect(() => { if (!allRels) return; const m = new Map(); for (const r of allRels) { const pm = r.part_master; if (!pm || !pm.part_no) continue; const k = pm.project_id + "|" + pm.part_no; if (!m.has(k)) m.set(k, { project_id: pm.project_id, part_no: pm.part_no, part_name: pm.part_name || "" }); }
+    setParts([...m.values()].sort((a, b) => String(a.part_no).localeCompare(String(b.part_no)))); }, [allRels]);
   useEffect(() => { listRows("operations").then(setOperations).catch(() => setOperations([])); }, []);
 
   // โหลด releases ครั้งเดียว → map release→โปรเจค (สำหรับกรอง log) + รายชื่อโปรเจค (สำหรับ dropdown)
@@ -14440,7 +14461,8 @@ function ProjectReleasesView({ project, user, goTo, onBack }) {
   const [showNewProject, setShowNewProject] = useState(false);
   const loadLists = useCallback(async () => {
     try {
-      const [projects, parts] = await Promise.all([listRows("projects", { order: "code" }), listRows("part_master", { order: "part_no" })]);
+      // ★ 2026-12-04 "ความเร็วขึ้น 10 เท่า": หน้าโปรเจค = Part ของโปรเจคนี้เท่านั้น (เดิมโหลดทุกโปรเจค ~14,000 แถว) · บันทึกเลือก Part เดิมที่ฐานข้อมูลอยู่แล้ว (ไม่สร้างซ้ำ)
+      const [projects, parts] = await Promise.all([listRows("projects", { order: "code" }), listRows("part_master", { filters: { project_id: project.id }, order: "part_no" })]);
       setLists({ projects: projects || [], parts: parts || [] });
     } catch (e) { setLists({ projects: [project], parts: [] }); mlsToast("โหลดรายการโปรเจค / Part สำหรับสร้างงานไม่สำเร็จ: " + (e?.message || e), "warning"); }
   }, [project]);

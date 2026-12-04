@@ -400,6 +400,11 @@ export async function listPlans(projectId = null) {
 const draftRo = (userId) => `DRAFT:${userId}`;
 export async function listDrafts(userId) {
   if (!userId) return [];
+  // ★ 2026-12-04 ความเร็ว: ดึงเฉพาะร่างของผู้ใช้ (migration-plan-by-ro-2026-12-04.sql) · ยังไม่ได้รัน = ดึงทุกใบแบบเดิม
+  const { data, error } = await supabase.rpc("release_plan_list_ro", { p_token: tok(), p_release_order: draftRo(userId) });
+  if (!error) return (data || []).map((x) => ({ ...(x.plan || {}), id: x.id, projectId: x.project_id, ro: x.release_order, status: x.status }))
+    .filter((d) => d.status !== "cancelled").map((d) => ({ ...d.draft, serverId: d.id, projectId: d.projectId }));
+  if (!missingFn(error)) throw error;
   const r = await listPlans(null); if (!r.ok) return [];
   return (r.drafts || []).filter((d) => String(d.ro).toUpperCase() === draftRo(userId).toUpperCase() && d.status !== "cancelled").map((d) => ({ ...d.draft, serverId: d.id, projectId: d.projectId }));
 }
