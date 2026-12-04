@@ -322,6 +322,17 @@ def test_mod_sheet_rev_applied_later_wins(js):
 
 
 @B
+def test_mod_sheet_rev_owner_beats_later_other(js):
+    """TC-UNIT-110 ใบ Modify เดียวกัน: Modify ที่ P-002 (09:24) แล้วค่อย P-004 (09:25 มีเบอร์ของ P-002 เป็นแถวใบอื่น) → ยังเป็นของ P-002 · other = False"""
+    ps = _plans_m005()
+    ps[1]["mods"].append({"at": "2026-12-04T09:24:14Z", "ver": "M-005", "sheet": {"mVer": "M-005", "items": [{"code": "MAL132-5001", "rev": "B"}]}})
+    ps.append({"ro": "P-004", "mods": [{"at": "2026-12-04T09:25:37Z", "ver": "M-005", "sheet": {"mVer": "M-005",
+        "items": [{"code": "MAT551-5001", "rev": "A"}], "others": [{"code": "MAL132-5001", "rev": "B", "ro": "P-002"}]}}]})
+    r = js.steps([{"m": "core", "fn": "modSheetRevs", "args": [ps]}, {"m": "core", "fn": "sheetRevOf", "args": [{"$ref": 0}, "MAL132-5001 A"]}])[1]
+    assert r["rev"] == "B" and r["other"] is False and r["ro"] == "P-002"
+
+
+@B
 @pytest.mark.parametrize("tid,a,b,exp", [
     ("TC-UNIT-104", "B", "A", True), ("TC-UNIT-105", "A", "A", False), ("TC-UNIT-106", "A", "", True),
     ("TC-UNIT-107", "", "A", False), ("TC-UNIT-108", "AA", "Z", True), ("TC-UNIT-109", "-", "A", False),

@@ -2382,7 +2382,9 @@ const revKey = (v) => { const t = String(v ?? "").trim().toUpperCase(); return t
 export const revNewer = (a, b) => revOrder(a) > revOrder(b);   // a ใหม่กว่า b ? ("" < A < B … < Z < AA · ตัวเลขเทียบเป็นตัวเลข)
 export function modSheetRevs(plans) {
   const m = new Map();
-  const put = (code, rev, ver, ro, at, other) => { const k = NC(code), r = revKey(rev); if (!k || !r) return; const o = m.get(k); if (!o || at >= o.at) m.set(k, { rev: r, ver, ro, at, other }); };
+  // ใบ Modify เดียวกัน: รายการของใบเจ้าของ ชนะแถว "ใบอื่น" เสมอ (ไม่ว่าบันทึกใบไหนก่อน — เช่น Modify P-002 แล้วค่อย P-004 ซึ่งมีเบอร์ของ P-002 ติดมาเป็นแถวใบอื่น)
+  const wins = (n, o) => (n.ver && n.ver === o.ver && n.other !== o.other) ? !n.other : n.at >= o.at;
+  const put = (code, rev, ver, ro, at, other) => { const k = NC(code), r = revKey(rev); if (!k || !r) return; const o = m.get(k); const n = { rev: r, ver, ro, at, other }; if (!o || wins(n, o)) m.set(k, n); };
   for (const p of plans || []) for (const md of (p && p.mods) || []) {
     const sh = md && md.sheet; if (!sh) continue; const at = Date.parse(md.at || "") || 0; const ver = sh.mVer || md.ver || "";
     for (const it of sh.items || []) put(it.code, it.rev, ver, p.ro, at, false);
