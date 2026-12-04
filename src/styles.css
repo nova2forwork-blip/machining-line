@@ -371,6 +371,10 @@ table.data-table tbody tr:hover { background: var(--surface-2); }
 }
 .dt-host .table-wrap.tall-scroll table.data-table th.dt-colth { z-index: 5; }   /* sticky ทั้งบน+ขวา อยู่เหนือหัวคอลัมน์อื่น */
 .dt-host table.data-table td.dt-colpad { width: 1%; padding: 0; }
+/* ★ 2026-12-04 fit: คอลัมน์กว้างเท่าเนื้อหา (ไม่มีช่องโหว่กลางตาราง) · .dt-grow รับที่ว่าง · ไม่มี grow = ที่ว่างไปท้ายตาราง */
+.dt-host table.data-table.dt-fit > thead > tr > th:not(.dt-colth), .dt-host table.data-table.dt-fit > tbody > tr > td:not(.dt-colpad) { width: 1%; white-space: nowrap; }
+.dt-host table.data-table.dt-fit > thead > tr > th.dt-grow, .dt-host table.data-table.dt-fit > tbody > tr > td.dt-grow { width: auto; }
+.dt-host table.data-table.dt-fit.dt-fit-pad td.dt-colpad, .dt-host table.data-table.dt-fit.dt-fit-pad th.dt-colth { width: auto; }
 .dt-more { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 4px 0; font-size: 13px; }
 .dt-colbtn {
   position: relative; vertical-align: middle;

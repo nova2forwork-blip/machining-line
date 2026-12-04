@@ -309,7 +309,7 @@ function ReorderTh({ col, sort, drag, setDrag, onMove }) {
     transition: "box-shadow .08s",
   };
   return (
-    <th data-colkey={col.key} style={thStyle}
+    <th data-colkey={col.key} style={thStyle} className={col.grow ? "dt-grow" : undefined}
         onClick={col.sortKey ? () => sort.toggle(col.sortKey) : undefined}
         title={col.title || (lang === "en"
           ? (col.sortKey ? "Click to sort · drag ⠿ to move the column" : "Drag ⠿ to move the column") + " · right-click = choose columns"
@@ -326,7 +326,7 @@ function ReorderTh({ col, sort, drag, setDrag, onMove }) {
 // ตารางข้อมูลที่คอลัมน์ลากสลับได้ (ขับด้วย config: หัว+ค่าอยู่ด้วยกัน จึงไม่มีทางสลับผิดคู่)
 // columns: [{ key, header, sortKey?, thStyle?, tdStyle?, tdProps?(row,i,ctx), cell(row,i,ctx), dataLabel? }]
 // rowAfter(row, i, ctx) → เนื้อหาแถวเสริมใต้แถวนั้น (เช่น ตารางเครื่องจักรที่เปิดขยาย) · null = ไม่มี
-function DataTable({ id, columns, rows, rowKey, sort, sortAccessors, rowCtx, rowProps, rowAfter, wrapClass, tableClass, tableStyle, wrapStyle, empty, orderApiRef, defaultHidden, pageSize = 0 }) {
+function DataTable({ id, columns, rows, rowKey, sort, sortAccessors, rowCtx, rowProps, rowAfter, wrapClass, tableClass, tableStyle, wrapStyle, empty, orderApiRef, defaultHidden, pageSize = 0, fit = false }) {
   const cols0 = (columns || []).filter(Boolean);
   const keys = cols0.map((c) => c.key);
   const { order, move, reset, drag, setDrag, hidden, toggleHide, showAll, resetAll } = useColOrder(id, keys, defaultHidden);
@@ -360,7 +360,8 @@ function DataTable({ id, columns, rows, rowKey, sort, sortAccessors, rowCtx, row
   return (
     <div className="dt-host" style={{ position: "relative", paddingBottom: canScrollV ? 42 : undefined }}>
       <div ref={wrapRef} onScroll={onWrapScroll} className={wrapClass || "table-wrap"} style={wrapStyle}>
-      <table className={tableClass || "data-table"} style={tableStyle}>
+      {/* ★ 2026-12-04 fit = คอลัมน์กว้างเท่าเนื้อหา · คอลัมน์ grow (เช่นชื่อ Part) รับที่ว่าง · ซ่อน grow ไว้ = ที่ว่างไปอยู่ท้ายตาราง (ไม่เป็นช่องโหว่กลางตาราง) */}
+      <table className={(tableClass || "data-table") + (fit ? " dt-fit" + (cols.some((c) => c.grow) ? "" : " dt-fit-pad") : "")} style={tableStyle}>
         <thead>
           <tr onContextMenu={openMenuAt}>
             {cols.map((c) => <ReorderTh key={c.key} col={c} sort={sort} drag={drag} setDrag={setDrag} onMove={move} />)}
@@ -398,7 +399,7 @@ function DataTable({ id, columns, rows, rowKey, sort, sortAccessors, rowCtx, row
                   return (
                     <td key={c.key}
                         data-label={c.dataLabel != null ? c.dataLabel : (typeof c.header === "string" ? c.header : "")}
-                        style={{ ...(c.align ? { textAlign: c.align } : {}), ...(c.tdStyle || {}), ...(tstyle || {}) }} {...(trest || {})}>
+                        style={{ ...(c.align ? { textAlign: c.align } : {}), ...(c.tdStyle || {}), ...(tstyle || {}) }} {...(trest || {})} className={c.grow ? ["dt-grow", trest && trest.className].filter(Boolean).join(" ") : (trest && trest.className) || undefined}>
                       {c.cell ? c.cell(row, i, ctx) : null}
                     </td>
                   );
@@ -12404,7 +12405,7 @@ function ReportPage({ goTo }) {
         {partMatrix.parts.length === 0 ? (
           <div style={{ color: "var(--muted)", fontSize: 13, padding: "8px 2px" }}>{lang === "en" ? "No scans in this period" : "ยังไม่มีการสแกนในช่วงเวลานี้"}</div>
         ) : (
-          <DataTable id="report-part-op" wrapClass="table-wrap tall-scroll" tableClass="data-table"
+          <DataTable id="report-part-op" wrapClass="table-wrap tall-scroll" tableClass="data-table" fit
             rows={partMatrix.parts} rowKey={(p) => `${p.releaseOrder} ${p.partNo}`} sort={sortP} sortAccessors={partAcc}
             rowProps={(p) => ({
               className: "release-row", style: { cursor: "pointer" },
@@ -12421,7 +12422,7 @@ function ReportPage({ goTo }) {
               //   (Part No. / ชื่อ Part รับที่ว่าง — ซ่อนชื่อ Part ไว้ก็ยังเหลือช่องว่างก้อนเดียวหลัง Part No.) · คอลัมน์สรุปกว้างคงที่ชิดขวา · หน่วยอยู่ที่หัวคอลัมน์ ไม่ซ้ำในทุกช่อง (เดิมทุกคอลัมน์ยืดเท่า ๆ กัน ช่องว่างกระจายไม่เป็นระเบียบ)
               { key: "release", header: "Release", sortKey: "release", thStyle: { width: "1%" }, tdStyle: { width: "1%", fontFamily: "var(--font-mono)", fontWeight: 600, fontSize: 12.5, whiteSpace: "nowrap", paddingRight: 22 }, cell: (p) => p.releaseOrder },
               { key: "part_no", header: "Part No.", sortKey: "part_no", tdStyle: { fontFamily: "var(--font-mono)", fontWeight: 600, fontSize: 12.5, whiteSpace: "nowrap", paddingRight: 22 }, cell: (p) => p.partNo },
-              { key: "part_name", header: "ชื่อ Part", sortKey: "part_name", tdStyle: { color: "var(--muted)", fontSize: 12.5, whiteSpace: "nowrap" }, cell: (p) => p.partName },
+              { key: "part_name", header: "ชื่อ Part", sortKey: "part_name", grow: true, tdStyle: { color: "var(--muted)", fontSize: 12.5, whiteSpace: "nowrap" }, cell: (p) => p.partName },
               ...partMatrix.opNames.map((op) => ({
                 key: `op:${op}`, header: opLabel(op, lang), sortKey: `op:${op}`, align: "center", thStyle: { width: 84, textAlign: "center" }, tdStyle: { width: 84, fontVariantNumeric: "tabular-nums" },
                 cell: (p) => { const cell = p.ops[op]; return cell ? cell.count.toLocaleString() : <span style={{ color: "#c3cfca" }}>–</span>; },
