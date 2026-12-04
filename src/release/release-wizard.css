@@ -1373,8 +1373,12 @@ tr.rl-ask > td { background: #fff8e1 !important; }
 table.xt th { user-select: none; }
 table.xt th[draggable="true"] { cursor: grab; }
 table.xt .xt-h { display: inline-flex; align-items: center; gap: 4px; justify-content: center; }
-table.xt .xt-grip { color: #a3ada8; font-size: 12px; cursor: grab; opacity: .55; }
-table.xt th:hover .xt-grip { opacity: 1; }
+table.xt .xt-grip { color: #a3ada8; font-size: 11px; cursor: grab; opacity: 0; transition: opacity .12s; }   /* ★ 2026-12-04 โชว์เฉพาะตอนชี้หัวตาราง */
+table.xt th:hover .xt-grip { opacity: .85; }
+table.xt .xt-sort:not(.on) i { opacity: 0; transition: opacity .12s; }
+table.xt th:hover .xt-sort i { opacity: 1; }
+@media (hover: none) { table.xt .xt-grip { opacity: .45; } table.xt .xt-sort:not(.on) i { opacity: .5; } }
+table.xt { font-variant-numeric: tabular-nums; }
 table.xt .xt-sort { font: inherit; font-weight: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 3px; text-transform: inherit; letter-spacing: inherit; }
 table.xt .xt-sort i { font-style: normal; font-size: 10px; color: #8a978f; }
 table.xt .xt-sort.on i { color: #0b7a55; }

@@ -315,11 +315,11 @@ function ReorderTh({ col, sort, drag, setDrag, onMove }) {
         title={col.title || (lang === "en"
           ? (col.sortKey ? "Click to sort · drag ⠿ to move the column" : "Drag ⠿ to move the column") + " · right-click = choose columns"
           : (col.sortKey ? "กดเพื่อเรียง · ลากที่จับ ⠿ เพื่อย้ายคอลัมน์" : "ลากที่จับ ⠿ เพื่อย้ายคอลัมน์") + " · คลิกขวา = เลือกคอลัมน์")}>
-      <span style={{ display: "inline-flex", alignItems: "center", gap: 4, whiteSpace: "nowrap" }}>
+      <span className="dt-th-in">
         <span onPointerDown={grab} onClick={(e) => e.stopPropagation()} title={lang === "en" ? "Drag to move the column" : "ลากเพื่อย้ายคอลัมน์"}
-              style={{ cursor: "grab", opacity: 0.4, touchAction: "none", padding: "0 2px", fontSize: 12, lineHeight: 1, letterSpacing: -2 }}>⠿</span>
+              className="dt-grip">⠿</span>
         {col.header}
-        {col.sortKey && <span style={{ marginLeft: 3, fontSize: 11, opacity: active ? 1 : 0.5 }}>{active ? (sort.dir === "asc" ? "▲" : "▼") : "↕"}</span>}
+        {col.sortKey && <span className={"dt-sort-ic" + (active ? " on" : "")}>{active ? (sort.dir === "asc" ? "▲" : "▼") : "↕"}</span>}
       </span>
     </th>
   );
@@ -6477,18 +6477,13 @@ function ProgressBar({ pct, finished, total }) {
   if (!complete && width >= 100) width = 99;   // ยังไม่ครบ อย่าเพิ่งเต็มแถบ
   // ป้าย %: มีความคืบหน้าจริงแต่ปัดแล้วเป็น 0% (เช่น 71/18,769) → โชว์ทศนิยม/“<0.1%” กันเข้าใจผิดว่ายังไม่เริ่ม
   const label = pctLabel(rawPct, complete);
-  const color = complete ? "var(--success)" : width > 0 ? "var(--accent-dk)" : "var(--border)";
+  const color = complete ? "var(--success)" : width > 0 ? "var(--accent-dk)" : "var(--muted-2)";
+  // ★ 2026-12-04 "ตารางออกแบบให้สวย": แถบ + % + (เสร็จ/ทั้งหมด) ชิดกันเป็นก้อนเดียว (สไตล์ .pbar ใน styles.css)
   return (
-    <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-      <div style={{ flex: "0 0 90px", width: 90, height: 7, background: "var(--surface-2)", borderRadius: 99, overflow: "hidden", border: "1px solid var(--border)" }}>
-        <div style={{ width: `${width}%`, height: "100%", background: color, borderRadius: 99, transition: "width .4s ease" }} />
-      </div>
-      <span style={{ fontSize: 12, fontWeight: 600, color, whiteSpace: "nowrap", minWidth: 44, textAlign: "right" }}>
-        {label}
-      </span>
-      <span style={{ fontSize: 12, color: "var(--muted)", whiteSpace: "nowrap" }}>
-        ({nc(finished)}/{nc(total)})
-      </span>
+    <div className={"pbar" + (complete ? " done" : width > 0 ? " go" : " zero")}>
+      <div className="pbar-track"><div className="pbar-fill" style={{ width: `${width}%` }} /></div>
+      <span className="pbar-pct" style={{ color }}>{label}</span>
+      {hasFT ? <span className="pbar-n">{nc(finished)}/{nc(total)}</span> : null}
     </div>
   );
 }
