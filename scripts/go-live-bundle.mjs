@@ -1,0 +1,49 @@
+// รวม migration ที่ต้องรันตอนขึ้นจริง เป็นไฟล์เดียว go-live-all.sql (ทั้งหมดอยู่ใน transaction เดียว:
+// ไฟล์ไหนพัง = ย้อนทั้งหมด ฐานข้อมูลไม่ค้างครึ่งๆ กลางๆ)
+//   ใช้: node scripts/go-live-bundle.mjs   → ได้ go-live-all.sql ที่ root ของ repo
+//   ลำดับในรายการ = ลำดับที่ต้องรัน (ไฟล์หลังเขียนทับฟังก์ชันของไฟล์ก่อน — ห้ามสลับ)
+//   ⚠ ไม่มี migration-add-constraints.sql: เว็บจริงรันไปแล้ว (รันซ้ำจะสร้าง policy allow_all คืน)
+import { readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+
+export const GO_LIVE_FILES = [
+  "migration-release-plans.sql",
+  "migration-release-pdfs.sql",
+  "migration-glazing-optype.sql",
+  "migration-label-scope.sql",
+  "migration-delete-project-fix.sql",
+  "migration-critical-fixes-2026-11-12.sql",
+  "migration-office-rights-2026-11-12.sql",
+  "migration-floor-fixes-2026-11-17.sql",
+  "migration-sim-fixes-2026-11-18.sql",
+  "migration-ro-key-2026-11-18.sql",
+  "migration-operator-rights-2026-11-18.sql",
+  "migration-wrong-station-2026-11-18.sql",
+  "migration-login-probe-2026-11-19.sql",
+  "migration-container-plan-2026-11-23.sql",
+  "migration-bunk-edit-2026-11-23.sql",
+  "migration-packing-table-2026-11-23.sql",
+  "migration-pdf-delete-2026-11-24.sql",
+  "migration-sheet-width-2026-11-30.sql",
+  "migration-capacity-backlog-2026-12-01.sql",
+  "migration-material-paint-2026-12-01.sql",
+  "migration-weight-rollup-2026-12-02.sql",
+  "migration-station-fixes-2026-12-03.sql",
+  "migration-marking-flag-2026-12-03.sql",
+];
+
+const root = new URL("..", import.meta.url);
+const parts = GO_LIVE_FILES.map((f, i) => {
+  const sql = readFileSync(new URL(f, root), "utf8").replace(/^﻿/, "");
+  if (/^\s*(begin|commit|rollback)\s*;/im.test(sql)) throw new Error(`${f}: มี begin/commit ในไฟล์ — รวมใน transaction เดียวไม่ได้`);
+  const h = createHash("md5").update(sql).digest("hex").slice(0, 8);
+  return `\n-- ═══ ${String(i + 1).padStart(2, "0")}/${GO_LIVE_FILES.length}  ${f}  (md5 ${h}) ═══\n${sql.trimEnd()}\n;\n`;
+});
+
+const out =
+  `-- go-live-all.sql — สร้างอัตโนมัติจาก scripts/go-live-bundle.mjs (ห้ามแก้ไฟล์นี้ตรงๆ)\n` +
+  `-- รวม ${GO_LIVE_FILES.length} ไฟล์ · รันครั้งเดียวใน Supabase › SQL Editor · ไฟล์ไหนพัง = ย้อนทั้งหมด\n` +
+  `-- รันเสร็จแล้ว → รัน go-live-check.sql ต้องได้ "ครบ" ทุกแถว\n` +
+  `begin;\n` + parts.join("") + `\ncommit;\n`;
+writeFileSync(new URL("go-live-all.sql", root), out);
+console.log(`go-live-all.sql: ${GO_LIVE_FILES.length} files, ${out.length} chars`);

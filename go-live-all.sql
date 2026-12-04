@@ -1,0 +1,2886 @@
+-- go-live-all.sql — สร้างอัตโนมัติจาก scripts/go-live-bundle.mjs (ห้ามแก้ไฟล์นี้ตรงๆ)
+-- รวม 23 ไฟล์ · รันครั้งเดียวใน Supabase › SQL Editor · ไฟล์ไหนพัง = ย้อนทั้งหมด
+-- รันเสร็จแล้ว → รัน go-live-check.sql ต้องได้ "ครบ" ทุกแถว
+begin;
+
+-- ═══ 01/23  migration-release-plans.sql  (md5 3628624b) ═══
+-- ══════════════════════════════════════════════════════════════════════════
+-- migration-release-plans.sql — ปล่อยงานแบบใหม่: แผน Release + ปล่อยเป็นล็อต (2026-10-13)
+--   รัน 1 ครั้งใน Supabase SQL Editor · รันซ้ำได้ (idempotent)
+--
+--   แผน Release (เช่น P-142) = หัวใบ + Address & Unit + BOM จาก PDF + งานของซับ / ใบงานของพาร์ท
+--   ล็อต (P-142.1 / P-142.2 / … หรือ P-142 เอง) = แถวใน releases เดิม (release_order = เลขล็อต) — ไม่แตะตารางเดิม
+--   ยอดคงเหลือ = ต้องใช้ (จากแผน) − ที่ปล่อยแล้ว (releases ของเลขล็อตในแผนนี้) — คิดที่หน้าเว็บ
+--   อ่าน/เขียนผ่าน RPC เท่านั้น (ต้องมี token · สิทธิ์ office ขึ้นไป) — anon อ่านตารางตรงไม่ได้
+-- ══════════════════════════════════════════════════════════════════════════
+
+create table if not exists public.release_plans (
+  id            uuid primary key default gen_random_uuid(),
+  project_id    uuid not null references public.projects(id) on delete cascade,
+  release_order text not null,
+  plan          jsonb not null default '{}'::jsonb,
+  status        text not null default 'active' check (status in ('active', 'closed', 'cancelled')),
+  created_by    uuid references public.employees(id) on delete set null,
+  created_at    timestamptz not null default now(),
+  updated_by    uuid references public.employees(id) on delete set null,
+  updated_at    timestamptz not null default now()
+);
+-- 1 โปรเจค 1 เลข Release (ไม่สนตัวพิมพ์/ช่องว่าง) — นับเฉพาะใบที่ยังไม่ลบ
+--   ★ 2026-11-09 ลบใบหลัก (status = cancelled) แล้วต้องใช้เลขเดิมลงใหม่ได้ → เปลี่ยนเป็น partial index
+drop index if exists public.release_plans_project_ro_uniq;
+create unique index if not exists release_plans_project_ro_live_uniq
+  on public.release_plans (project_id, upper(btrim(release_order)))
+  where status <> 'cancelled';
+
+alter table public.release_plans enable row level security;
+revoke all on public.release_plans from anon;
+revoke all on public.release_plans from authenticated;
+
+-- บันทึกแผนใหม่ (p_id = null) หรือแก้แผนเดิม (p_id) → { ok, id } | { ok:false, reason }
+create or replace function public.release_plan_save(
+  p_token uuid, p_project_id uuid, p_release_order text, p_plan jsonb, p_id uuid default null
+) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_emp uuid;
+  v_id  uuid;
+  v_ro  text := btrim(coalesce(p_release_order, ''));
+begin
+  perform public._require(p_token, 'office');
+  select s.employee_id into v_emp from public.sessions s where s.token = p_token limit 1;
+  if p_project_id is null or v_ro = '' then
+    return jsonb_build_object('ok', false, 'reason', 'bad_input');
+  end if;
+  if p_id is null then
+    if exists (select 1 from public.release_plans
+               where project_id = p_project_id and upper(btrim(release_order)) = upper(v_ro)
+                 and status <> 'cancelled') then
+      return jsonb_build_object('ok', false, 'reason', 'duplicate');
+    end if;
+    insert into public.release_plans (project_id, release_order, plan, created_by, updated_by)
+    values (p_project_id, v_ro, coalesce(p_plan, '{}'::jsonb), v_emp, v_emp)
+    returning id into v_id;
+  else
+    update public.release_plans
+       set plan = coalesce(p_plan, plan), updated_by = v_emp, updated_at = now()
+     where id = p_id and project_id = p_project_id
+    returning id into v_id;
+    if v_id is null then
+      return jsonb_build_object('ok', false, 'reason', 'not_found');
+    end if;
+  end if;
+  return jsonb_build_object('ok', true, 'id', v_id);
+end $$;
+
+-- รายการแผน (ทั้งหมด หรือเฉพาะโปรเจค) — ไม่รวมที่ยกเลิก
+create or replace function public.release_plan_list(p_token uuid, p_project_id uuid default null)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform public._require(p_token, 'office');
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+             'id', p.id, 'project_id', p.project_id, 'release_order', p.release_order, 'status', p.status,
+             'plan', p.plan, 'created_at', p.created_at, 'updated_at', p.updated_at, 'created_by_name', e.name,
+             'project_code', pr.code)   -- ★ 2026-11-09 รหัสโปรเจคปัจจุบัน (ในแผนเก็บรหัสตอนสร้าง — เปลี่ยนรหัสโปรเจคแล้วล็อตหลุดจากใบหลัก)
+           order by p.created_at desc)
+      from public.release_plans p
+      left join public.employees e on e.id = p.created_by
+      left join public.projects pr on pr.id = p.project_id
+     where (p_project_id is null or p.project_id = p_project_id)
+       and p.status <> 'cancelled'
+  ), '[]'::jsonb);
+end $$;
+
+-- ปิด / ยกเลิก (= ลบ) แผน
+--   ★ 2026-11-09 ลบ (cancelled): ถ้ายังมีล็อตของเลขนี้ในตาราง releases (P-002 / P-002.1 / … โปรเจคเดียวกัน)
+--   ต้องส่ง p_keep_lots = true (ผู้ใช้ยืนยันแล้วว่าเก็บล็อตไว้ — ล็อต/QR ไม่ถูกลบ แสดงเป็น Release แบบไม่มีใบหลัก)
+--   ใบที่ลบแล้วไม่โชว์ในรายการ · ไม่มีล็อตเหลือ = เลขนี้ใช้ลงใหม่ได้
+drop function if exists public.release_plan_set_status(uuid, uuid, text);
+create or replace function public.release_plan_set_status(p_token uuid, p_id uuid, p_status text, p_keep_lots boolean default false)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_emp uuid;
+  v_prj uuid;
+  v_num text;
+begin
+  perform public._require(p_token, 'office');
+  if p_status not in ('active', 'closed', 'cancelled') then
+    return jsonb_build_object('ok', false, 'reason', 'bad_status');
+  end if;
+  select s.employee_id into v_emp from public.sessions s where s.token = p_token limit 1;
+  if p_status = 'cancelled' then
+    select p.project_id, substring(upper(btrim(p.release_order)) from '^P\s*-?\s*0*([0-9]+)')
+      into v_prj, v_num
+      from public.release_plans p where p.id = p_id;
+    if v_prj is null then return jsonb_build_object('ok', false, 'reason', 'not_found'); end if;
+    if not coalesce(p_keep_lots, false) and v_num is not null and exists (
+         select 1 from public.releases r
+           join public.part_master pm on pm.id = r.part_master_id
+          where pm.project_id = v_prj
+            and substring(upper(btrim(coalesce(r.release_order, ''))) from '^P\s*-?\s*0*([0-9]+)') = v_num) then
+      return jsonb_build_object('ok', false, 'reason', 'has_lots');
+    end if;
+  end if;
+  update public.release_plans set status = p_status, updated_by = v_emp, updated_at = now() where id = p_id;
+  if not found then return jsonb_build_object('ok', false, 'reason', 'not_found'); end if;
+  return jsonb_build_object('ok', true);
+end $$;
+
+grant execute on function public.release_plan_save(uuid, uuid, text, jsonb, uuid) to anon, authenticated;
+grant execute on function public.release_plan_list(uuid, uuid) to anon, authenticated;
+grant execute on function public.release_plan_set_status(uuid, uuid, text, boolean) to anon, authenticated;
+
+-- ตรวจหลังรัน:
+--   select count(*) from public.release_plans;                       -- 0 (ตารางพร้อม)
+--   select has_table_privilege('anon', 'public.release_plans', 'select');  -- false (อ่านผ่าน RPC เท่านั้น)
+;
+
+-- ═══ 02/23  migration-release-pdfs.sql  (md5 dda8d4be) ═══
+-- ═══════════════════════════════════════════════════════════════════════
+-- เก็บตัวไฟล์ PDF แบบซับ/พาร์ท ของโปรเจค (หน้า "ซับ / พาร์ท ของโปรเจค")
+--   ที่เก็บไฟล์ = Storage bucket "release-pdfs" (ไม่เปิดสาธารณะ — เปิดดูผ่านลิงก์ชั่วคราว 10 นาที)
+--   รันซ้ำได้ (idempotent)
+--   ⚠ ทดลอง: รันที่ Studio ของ local (http://127.0.0.1:54323) เท่านั้น · ขึ้นจริงค่อยรันที่ Supabase จริง
+-- ═══════════════════════════════════════════════════════════════════════
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('release-pdfs', 'release-pdfs', false, 20971520, array['application/pdf'])
+on conflict (id) do update
+  set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists release_pdfs_select on storage.objects;
+create policy release_pdfs_select on storage.objects for select to anon, authenticated
+  using (bucket_id = 'release-pdfs');
+
+drop policy if exists release_pdfs_insert on storage.objects;
+create policy release_pdfs_insert on storage.objects for insert to anon, authenticated
+  with check (bucket_id = 'release-pdfs');
+
+drop policy if exists release_pdfs_update on storage.objects;
+create policy release_pdfs_update on storage.objects for update to anon, authenticated
+  using (bucket_id = 'release-pdfs') with check (bucket_id = 'release-pdfs');
+;
+
+-- ═══ 03/23  migration-glazing-optype.sql  (md5 7bd04951) ═══
+-- ════════════════════════════════════════════════════════════════════
+-- migration-glazing-optype.sql  (2026-10-26)
+-- แก้ "บันทึกไม่สำเร็จ: bad_type" ตอนติ๊กขั้นตอน "ติดกระจก" ที่ ตั้งค่า → เครื่อง/สถานี
+--
+-- สาเหตุ: ฟังก์ชัน create_operation / set_operation_type (จาก migration-op-type-fix.sql)
+--   มีรายชื่อประเภทงานที่ยอมรับ (allow-list) ซึ่งทำไว้ก่อนมีหน้าติดกระจก → ไม่รู้จัก 'glazing'
+-- วิธีแก้: อ่านโค้ดฟังก์ชันจริงจากฐานข้อมูล แล้วเติมประเภทที่ขาดลงในรายชื่อนั้น
+--   ('glazing' + ถ้าขาด: 'panel', 'pack_panel', 'pack_site') — ไม่แตะส่วนอื่นของฟังก์ชัน
+--
+-- รันซ้ำได้ (ครบแล้ว = ไม่ทำอะไร) · รันใน Supabase › SQL Editor (ในเครื่อง: http://127.0.0.1:54323)
+-- ถ้าหารายชื่อในฟังก์ชันไม่เจอ จะหยุดพร้อมข้อความ — ไม่เปลี่ยนอะไร
+-- ════════════════════════════════════════════════════════════════════
+do $mig$
+declare
+  want   text[] := array['machining','assembly','panel','packing','pack_panel','pack_site','glazing'];
+  f      record;
+  def    text;
+  m      text[];
+  whole  text;
+  inner_ text;
+  addl   text;
+  w      text;
+  found_ boolean;
+  n_fix  int := 0;
+  n_fn   int := 0;
+begin
+  for f in
+    select p.oid, p.proname
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname in ('create_operation', 'set_operation_type')
+  loop
+    n_fn := n_fn + 1;
+    def := pg_get_functiondef(f.oid);
+    found_ := false;
+    -- หา "รายการข้อความในวงเล็บ" ที่มี 'machining' หรือ 'assembly' เช่น in ('machining','assembly',…) หรือ array['machining',…]
+    for m in
+      select regexp_matches(def, '([\(\[]\s*''[a-z_]+''(?:\s*,\s*''[a-z_]+'')+\s*[\)\]])', 'g')
+    loop
+      whole := m[1];
+      if whole !~ '''(machining|assembly)''' then continue; end if;
+      found_ := true;
+      addl := '';
+      foreach w in array want loop
+        if position('''' || w || '''' in whole) = 0 then addl := addl || ', ''' || w || ''''; end if;
+      end loop;
+      if addl <> '' then
+        inner_ := regexp_replace(whole, '\s*([\)\]])$', addl || '\1');
+        def := replace(def, whole, inner_);
+      end if;
+    end loop;
+    if not found_ then
+      -- รูปแบบอื่น (เช่น regex ~ '^(machining|assembly|…)$')
+      if def ~ '\(machining\|' or def ~ '\|machining\)' or def ~ '\|machining\|' then
+        foreach w in array want loop
+          if def !~ ('[(|]' || w || '[|)]') then
+            def := regexp_replace(def, '\(machining\|', '(machining|' || w || '|');
+          end if;
+        end loop;
+        found_ := true;
+      end if;
+    end if;
+    if not found_ then
+      raise exception 'ไม่พบรายชื่อประเภทงานในฟังก์ชัน %(). ส่งผลของ: select pg_get_functiondef(''public.%''::regproc); มาให้ดู', f.proname, f.proname;
+    end if;
+    if def <> pg_get_functiondef(f.oid) then
+      execute def;
+      n_fix := n_fix + 1;
+      raise notice 'แก้ % แล้ว (เพิ่มประเภทที่ขาด)', f.proname;
+    else
+      raise notice '% รู้จักครบทุกประเภทอยู่แล้ว', f.proname;
+    end if;
+  end loop;
+  if n_fn = 0 then
+    raise notice 'ไม่มีฟังก์ชัน create_operation / set_operation_type — ข้าม (ระบบนี้อาจไม่ได้ตรวจประเภทงาน)';
+  end if;
+  raise notice 'เสร็จ · แก้ % ฟังก์ชัน', n_fix;
+end
+$mig$;
+
+notify pgrst, 'reload schema';
+
+-- ตรวจ: ควรเห็น glazing ในทั้งสองฟังก์ชัน (true)
+select p.proname, pg_get_functiondef(p.oid) like '%''glazing''%' or pg_get_functiondef(p.oid) like '%|glazing%' as knows_glazing
+from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+where n.nspname = 'public' and p.proname in ('create_operation', 'set_operation_type');
+;
+
+-- ═══ 04/23  migration-label-scope.sql  (md5 bdafa326) ═══
+-- ═══════════════════════════════════════════════════════════════════════
+-- ชนิดป้าย QR ของแต่ละ Release (หน้า "พิมพ์ QR / ป้าย")
+--   releases.label_scope = 'unit' (ป้ายรายชิ้น 1 OF N — 1 ใบแทน 1 ชิ้น)
+--                        | 'lot'  (ป้ายรวมล็อต — ใบเดียวแทนทั้งล็อต)
+--                        | null   (ยังไม่เคยพิมพ์หลังติดตั้งส่วนนี้ → แอปเดาจากจำนวนป้ายที่ถูกสแกนเหมือนเดิม)
+--   บันทึกตอนกด "พิมพ์" — เปิดหน้าใหม่ก็จำได้ทุกเครื่อง + ใช้ตัดยอด "เสร็จ / สแปร์" ต่อป้ายได้แม่นขึ้น
+--   รันซ้ำได้ (idempotent) · ไม่แตะข้อมูลเดิม (เพิ่มคอลัมน์ว่าง 1 คอลัมน์ + ฟังก์ชัน 1 ตัว)
+--   ⚠ ทดลอง: รันที่ Studio ของ local (http://127.0.0.1:54323) ก่อน · ขึ้นจริงค่อยรันที่ Supabase จริง
+-- ═══════════════════════════════════════════════════════════════════════
+alter table public.releases add column if not exists label_scope text;
+
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'releases_label_scope_chk') then
+    alter table public.releases add constraint releases_label_scope_chk check (label_scope is null or label_scope in ('unit', 'lot'));
+  end if;
+end $$;
+
+-- p_scopes = { "<release_id>": "unit" | "lot", ... } · สิทธิ์เดียวกับการปล่อยงาน (office ขึ้นไป)
+create or replace function public.release_set_label_scope(p_token uuid, p_scopes jsonb)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_n int := 0;
+begin
+  perform public._require(p_token, 'office');
+  if p_scopes is null or jsonb_typeof(p_scopes) <> 'object' then
+    return jsonb_build_object('ok', false, 'reason', 'bad_input');
+  end if;
+  update public.releases r
+     set label_scope = e.value
+    from jsonb_each_text(p_scopes) e
+   where r.id::text = e.key
+     and e.value in ('unit', 'lot')
+     and r.label_scope is distinct from e.value;
+  get diagnostics v_n = row_count;
+  return jsonb_build_object('ok', true, 'updated', v_n);
+end $$;
+
+grant execute on function public.release_set_label_scope(uuid, jsonb) to anon, authenticated;
+;
+
+-- ═══ 05/23  migration-delete-project-fix.sql  (md5 d92f2c75) ═══
+-- ═══════════════════════════════════════════════════════════════════════
+-- ★ 2026-11-12 แก้ "ลบโปรเจคไม่ได้"
+--   อาการ: กด ลบโปรเจคนี้ → ลบไม่สำเร็จ: update or delete on table "part_master" violates foreign key
+--          constraint "bom_components_child_pm_id_fkey" on table "bom_components"
+--   สาเหตุ: authz_delete_project ลบ Part ของโปรเจคโดยไม่ลบของที่อ้างถึง Part / QR พวกนั้นก่อน
+--     • bom_components.child_pm_id  (ลูกใน BOM ของซับ/แผง)        ON DELETE RESTRICT
+--     • assembly_links.child_unit_id (QR ลูกที่ประกอบเข้าแผงแล้ว)   ON DELETE RESTRICT
+--     • machine_records.(part_master_id | part_unit_id | release_id) (งานหน้าเครื่อง) NO ACTION
+--   แก้: ลบตามลำดับลูก → แม่ ให้ครบ (ผู้ใช้ยืนยันด้วยการพิมพ์รหัสโปรเจคแล้ว และกล่องยืนยันบอกจำนวนงานหน้าเครื่องแล้ว)
+--     • Part ของโปรเจคนี้ไปเป็นลูกใน BOM ของ "โปรเจคอื่น" → ไม่ลบ หยุดพร้อมบอกเบอร์ (กัน BOM ของโปรเจคอื่นเสีย)
+--   รันซ้ำได้ (CREATE OR REPLACE)
+--   ⚠ ทดลอง: รันที่ Studio ของ local (http://127.0.0.1:54323) ก่อน · ขึ้นจริงค่อยรันที่ Supabase จริง
+-- ═══════════════════════════════════════════════════════════════════════
+create or replace function public.authz_delete_project(p_token uuid, p_project_id uuid) returns void
+  language plpgsql security definer
+  set search_path to 'public'
+  set statement_timeout to '20s'
+as $$
+declare v_parts uuid[]; v_rel uuid[]; v_units uuid[]; v_cross text;
+begin
+  perform public._require(p_token, 'admin');
+  select array_agg(id) into v_parts from public.part_master where project_id = p_project_id;
+  if v_parts is not null then
+    -- Part ของโปรเจคนี้ถูกใช้เป็นลูกใน BOM ของ Part โปรเจคอื่น → หยุด (ไม่แตะ BOM ของโปรเจคอื่น)
+    select string_agg(distinct c.part_no || ' (ใน ' || p.part_no || ')', ', ') into v_cross
+      from public.bom_components b
+      join public.part_master c on c.id = b.child_pm_id
+      join public.part_master p on p.id = b.parent_pm_id
+     where b.child_pm_id = any(v_parts) and not (b.parent_pm_id = any(v_parts));
+    if v_cross is not null then
+      raise exception 'ลบโปรเจคไม่ได้ — Part ของโปรเจคนี้เป็นลูกใน BOM ของโปรเจคอื่น: %', v_cross using errcode = 'P0001';
+    end if;
+
+    select array_agg(id) into v_rel from public.releases where part_master_id = any(v_parts);
+    select array_agg(id) into v_units from public.part_units
+     where part_master_id = any(v_parts) or (v_rel is not null and release_id = any(v_rel));
+
+    -- งานหน้าเครื่อง (ไม่มี cascade)
+    delete from public.machine_records
+     where part_master_id = any(v_parts)
+        or (v_rel is not null and release_id = any(v_rel))
+        or (v_units is not null and part_unit_id = any(v_units));
+
+    if v_units is not null then
+      delete from public.assembly_links where child_unit_id = any(v_units) or parent_unit_id = any(v_units);
+      delete from public.scan_logs where part_unit_id = any(v_units);
+      delete from public.part_units where id = any(v_units);
+    end if;
+    if v_rel is not null then
+      delete from public.releases where id = any(v_rel);
+    end if;
+
+    -- BOM ของโปรเจคนี้ (แม่หรือลูกเป็น Part ของโปรเจคนี้ — เช็คข้างบนแล้วว่าไม่มีของโปรเจคอื่น)
+    delete from public.bom_components where parent_pm_id = any(v_parts) or child_pm_id = any(v_parts);
+    delete from public.part_master where id = any(v_parts);
+  end if;
+  delete from public.projects where id = p_project_id;
+end $$;
+;
+
+-- ═══ 06/23  migration-critical-fixes-2026-11-12.sql  (md5 f9659d3a) ═══
+-- ══ 2026-11-12 แก้ปัญหาร้ายแรงจากการทดสอบจำลอง (R1 R3 R4) ══
+-- รันใน Supabase (SQL editor) ได้ซ้ำหลายครั้ง · ไม่ลบข้อมูล
+--
+-- R3  แก้หัวเอกสารล็อต (วันที่ / เลข RO) บันทึกไม่ได้ — "invalid input syntax for type uuid"
+--     _mls_require_office() คืน void แต่ถูกเอาไปใส่ตัวแปร uuid → ใช้ perform แทน
+-- R4  น้ำหนักวัสดุหน้า "โปรเจค" / "สรุป Part" เกินจริง — เบอร์ที่ยังไม่มีชิ้นงาน (QR) ถูกนับ unit_weight 1 ครั้ง (LEFT JOIN แถวว่าง)
+--     → นับเฉพาะชิ้นงานที่มีจริง
+-- R1  สองคนแก้ใบหลักเดียวกัน คนบันทึกทีหลังทับงานอีกคนเงียบ ๆ (และได้เลข M ซ้ำ)
+--     → release_plan_save รับ p_base_at (updated_at ที่ client เห็นตอนโหลด) · ไม่ตรงกับในฐานข้อมูล = ไม่บันทึก คืน reason 'conflict'
+--     · ไม่ส่ง p_base_at = ทำงานแบบเดิม (ร่าง / คลังซับ-พาร์ท / client เก่า) · คืน updated_at ใหม่ทุกครั้ง
+
+-- ── R3 ──
+create or replace function public.authz_update_release_header(p_token text, p_release_ids uuid[], p_release_order text, p_release_date timestamp with time zone, p_mdf_no text)
+ returns jsonb
+ language plpgsql
+ security definer
+ set search_path to 'public'
+as $function$
+declare v_rel int := 0; v_pm int := 0;
+begin
+  perform public._mls_require_office(p_token::text);   -- ไม่ใช่ office / admin → raise
+
+  if p_release_ids is null or array_length(p_release_ids, 1) is null then
+    return jsonb_build_object('ok', false, 'reason', 'no_ids');
+  end if;
+
+  update public.releases
+     set release_order = p_release_order,
+         release_date  = coalesce(p_release_date, release_date)
+   where id = any(p_release_ids);
+  get diagnostics v_rel = row_count;
+
+  if p_mdf_no is not null and exists (
+        select 1 from information_schema.columns
+         where table_schema = 'public' and table_name = 'part_master' and column_name = 'mdf_no'
+     ) then
+    update public.part_master
+       set mdf_no = p_mdf_no
+     where id in (select part_master_id from public.releases where id = any(p_release_ids));
+    get diagnostics v_pm = row_count;
+  end if;
+
+  return jsonb_build_object('ok', true, 'releases', v_rel, 'parts', v_pm);
+end $function$;
+
+-- ── R4 ──
+create or replace function public.project_summary()
+ returns table(id uuid, code text, name text, total bigint, finished bigint, weight numeric)
+ language sql
+ stable security definer
+ set search_path to 'public'
+ set statement_timeout to '20s'
+as $function$
+  select p.id, p.code, p.name,
+         count(pu.id) as total,
+         count(pu.id) filter (where pu.status = 'finished') as finished,
+         coalesce(sum(coalesce(pu.weight, pm.unit_weight, 0)) filter (where pu.id is not null), 0) as weight
+  from public.projects p
+  left join public.part_master pm on pm.project_id = p.id
+  left join public.part_units  pu on pu.part_master_id = pm.id
+  group by p.id, p.code, p.name
+  order by p.code;
+$function$;
+
+create or replace function public.part_summary()
+ returns table(id uuid, part_no text, part_name text, total bigint, finished bigint, weight numeric)
+ language sql
+ stable security definer
+ set search_path to 'public'
+ set statement_timeout to '20s'
+as $function$
+  select pm.id, pm.part_no, pm.part_name,
+         count(pu.id) as total,
+         count(pu.id) filter (where pu.status = 'finished') as finished,
+         coalesce(sum(coalesce(pu.weight, pm.unit_weight, 0)) filter (where pu.id is not null), 0) as weight
+  from public.part_master pm
+  left join public.part_units pu on pu.part_master_id = pm.id
+  group by pm.id, pm.part_no, pm.part_name
+  order by count(pu.id) desc;
+$function$;
+
+-- ── R1 ──
+drop function if exists public.release_plan_save(uuid, uuid, text, jsonb, uuid);
+create or replace function public.release_plan_save(p_token uuid, p_project_id uuid, p_release_order text, p_plan jsonb, p_id uuid default null, p_base_at timestamptz default null)
+ returns jsonb
+ language plpgsql
+ security definer
+ set search_path to 'public'
+as $function$
+declare
+  v_emp uuid;
+  v_id  uuid;
+  v_at  timestamptz;
+  v_cur timestamptz;
+  v_by  text;
+  v_ro  text := btrim(coalesce(p_release_order, ''));
+begin
+  perform public._require(p_token, 'office');
+  select s.employee_id into v_emp from public.sessions s where s.token = p_token limit 1;
+  if p_project_id is null or v_ro = '' then
+    return jsonb_build_object('ok', false, 'reason', 'bad_input');
+  end if;
+  if p_id is null then
+    if exists (select 1 from public.release_plans
+               where project_id = p_project_id and upper(btrim(release_order)) = upper(v_ro)
+                 and status <> 'cancelled') then
+      return jsonb_build_object('ok', false, 'reason', 'duplicate');
+    end if;
+    insert into public.release_plans (project_id, release_order, plan, created_by, updated_by)
+    values (p_project_id, v_ro, coalesce(p_plan, '{}'::jsonb), v_emp, v_emp)
+    returning id, updated_at into v_id, v_at;
+  else
+    -- ล็อกแถวไว้ก่อนเทียบ (สองคนกดพร้อมกัน = คนที่สองรอแล้วเจอ conflict)
+    select rp.updated_at, e.name into v_cur, v_by
+      from public.release_plans rp left join public.employees e on e.id = rp.updated_by
+     where rp.id = p_id and rp.project_id = p_project_id
+       for update of rp;
+    if not found then
+      return jsonb_build_object('ok', false, 'reason', 'not_found');
+    end if;
+    if p_base_at is not null and v_cur is distinct from p_base_at then
+      return jsonb_build_object('ok', false, 'reason', 'conflict', 'updated_at', v_cur, 'updated_by_name', v_by);
+    end if;
+    update public.release_plans
+       set plan = coalesce(p_plan, plan), updated_by = v_emp, updated_at = clock_timestamp()
+     where id = p_id
+    returning id, updated_at into v_id, v_at;
+  end if;
+  return jsonb_build_object('ok', true, 'id', v_id, 'updated_at', v_at);
+end $function$;
+grant execute on function public.release_plan_save(uuid, uuid, text, jsonb, uuid, timestamptz) to anon, authenticated;
+;
+
+-- ═══ 07/23  migration-office-rights-2026-11-12.sql  (md5 8096de12) ═══
+-- ══ 2026-11-12 สิทธิ์ office (ผู้ใช้: "ให้สิทธิ์ทุกอย่างในการแก้ เพิ่ม ลด แต่ห้ามลบทั้ง release กับโปรเจค") ══
+-- รันใน Supabase (SQL editor) ได้ซ้ำหลายครั้ง · ไม่ลบข้อมูล
+--
+--  1) projects: office แก้ได้ (รหัส / ชื่อ / ปิด-เปิดโปรเจค) — เดิม admin · ลบโปรเจคยังเป็น admin (authz_delete_project)
+--  2) authz_audit_record: office บันทึกประวัติการกระทำของตัวเองได้ (เดิม admin → office แก้ Material แล้ว audit หาย / 400 ใน console)
+--  3) authz_delete_release (ยกเลิกการปล่อย / ลบเบอร์ในล็อต): office ทำได้ทีละบางเบอร์ ·
+--     ลบแถวสุดท้ายของล็อต (= ลบทั้ง Release) → เฉพาะ admin
+--  4) release_plan_set_status: ลบใบหลัก (status = cancelled) → เฉพาะ admin · ร่าง "ปล่อยงานใหม่" (DRAFT:) / คลัง (LIB) office ยังลบได้
+
+-- ── 1 ──
+create or replace function public._perm(p_tbl text, p_act text)
+ returns text
+ language plpgsql
+ stable security definer
+ set search_path to 'public'
+as $function$
+    declare r text := public._perm_base(p_tbl, p_act);
+    begin
+      -- ★ office-release-rights (2026-10-08): ตารางของ Release ที่ยังเป็น admin → ให้ office (ไม่แตะการลบ)
+      -- ★ 2026-11-12: + projects:update (แก้รหัส / ชื่อ / สถานะโปรเจค)
+      if r = 'admin' and (p_tbl || ':' || p_act) = any ('{part_master:update,projects:update}'::text[]) then return 'office'; end if;
+      return r;
+    end $function$;
+
+-- ── 2 ──
+create or replace function public.authz_audit_record(p_token text, p_action text, p_entity text default null, p_entity_id text default null, p_detail jsonb default null)
+ returns jsonb
+ language plpgsql
+ security definer
+ set search_path to 'public'
+as $function$
+declare v_emp public.employees;
+begin
+  perform public._mls_require_office(p_token);   -- office / supervisor / admin
+  v_emp := public._mls_session_employee(p_token);
+  insert into public.audit_log (actor_id, actor_code, actor_name, action, entity, entity_id, detail)
+  values (v_emp.id, v_emp.code, v_emp.name, p_action, p_entity, p_entity_id, p_detail);
+  return jsonb_build_object('ok', true);
+end $function$;
+
+-- ── 3 ──
+create or replace function public.authz_delete_release(p_token uuid, p_release_id uuid)
+ returns void
+ language plpgsql
+ security definer
+ set search_path to 'public'
+ set statement_timeout to '20s'
+as $function$
+declare v_ids uuid[]; v_role text;
+begin
+  v_role := public._require(p_token, 'supervisor');
+  if public._rank(v_role) < public._rank('admin') and not exists (
+      select 1
+        from public.releases r
+        join public.part_master p  on p.id = r.part_master_id
+        join public.part_master p2 on p2.project_id = p.project_id
+        join public.releases r2    on r2.part_master_id = p2.id
+       where r.id = p_release_id and r2.id <> r.id
+         and upper(btrim(coalesce(r2.release_order, ''))) = upper(btrim(coalesce(r.release_order, '')))
+         and r2.mod_cancelled_at is null) then
+    raise exception 'forbidden: ลบทั้งล็อต (ไม่เหลือเบอร์ไหน) ได้เฉพาะแอดมิน — ยกเลิกได้ทีละบางเบอร์';
+  end if;
+  select array_agg(id) into v_ids from public.part_units where release_id = p_release_id;
+  if v_ids is not null then
+    delete from public.scan_logs where part_unit_id = any(v_ids);
+    delete from public.part_units where id = any(v_ids);
+  end if;
+  delete from public.releases where id = p_release_id;
+end $function$;
+
+-- ── 4 ──
+create or replace function public.release_plan_set_status(p_token uuid, p_id uuid, p_status text, p_keep_lots boolean default false)
+ returns jsonb
+ language plpgsql
+ security definer
+ set search_path to 'public'
+as $function$
+declare
+  v_emp  uuid;
+  v_prj  uuid;
+  v_num  text;
+  v_ro   text;
+  v_kind text;
+  v_role text;
+begin
+  v_role := public._require(p_token, 'office');
+  if p_status not in ('active', 'closed', 'cancelled') then
+    return jsonb_build_object('ok', false, 'reason', 'bad_status');
+  end if;
+  select s.employee_id into v_emp from public.sessions s where s.token = p_token limit 1;
+  if p_status = 'cancelled' then
+    select p.project_id, substring(upper(btrim(p.release_order)) from '^P\s*-?\s*0*([0-9]+)'), upper(btrim(p.release_order)), coalesce(p.plan->>'kind', '')
+      into v_prj, v_num, v_ro, v_kind
+      from public.release_plans p where p.id = p_id;
+    if v_prj is null then return jsonb_build_object('ok', false, 'reason', 'not_found'); end if;
+    -- ★ 2026-11-12 ลบใบหลัก (Release) = แอดมินเท่านั้น · ร่าง (DRAFT:) / คลัง (LIB) ยังลบได้ตามเดิม
+    if public._rank(v_role) < public._rank('admin') and v_kind not in ('draft', 'lib') and v_ro not like 'DRAFT:%' and v_ro <> 'LIB' then
+      return jsonb_build_object('ok', false, 'reason', 'admin_only');
+    end if;
+    if not coalesce(p_keep_lots, false) and v_num is not null and exists (
+         select 1 from public.releases r
+           join public.part_master pm on pm.id = r.part_master_id
+          where pm.project_id = v_prj
+            and substring(upper(btrim(coalesce(r.release_order, ''))) from '^P\s*-?\s*0*([0-9]+)') = v_num) then
+      return jsonb_build_object('ok', false, 'reason', 'has_lots');
+    end if;
+  end if;
+  update public.release_plans set status = p_status, updated_by = v_emp, updated_at = now() where id = p_id;
+  if not found then return jsonb_build_object('ok', false, 'reason', 'not_found'); end if;
+  return jsonb_build_object('ok', true);
+end $function$;
+;
+
+-- ═══ 08/23  migration-floor-fixes-2026-11-17.sql  (md5 0942f83e) ═══
+-- ══ 2026-11-17 แก้ปัญหาร้ายแรงจากการทดสอบหน้าเครื่อง (SIM4) ══
+-- รันใน Supabase (SQL editor) ได้ซ้ำหลายครั้ง · ไม่ลบข้อมูล
+--
+-- F1  เปลี่ยนรหัสผ่านตัวเองไม่ได้ — "function crypt(text, text) does not exist"
+--     change_my_password ตั้ง search_path = public อย่างเดียว แต่ crypt / gen_salt / digest อยู่ใน schema extensions
+-- F2  หน้าแผง / ประกอบ / แพ็ก บันทึก assembly_links โดยไม่ใส่ child_pm_id (เบอร์ของลูก)
+--     → get_assembly_state (หน้า "ตรวจงานประกอบ") จับคู่ด้วย child_pm_id ไม่เจอ → ขึ้น "ยังไม่สแกน" ทั้งที่ใส่ลูกแล้ว
+--     แก้ที่ตาราง (trigger) — ทุกทางที่ insert ลูกเข้าแม่ได้ child_pm_id จากชิ้นลูกเอง + เติมแถวเก่าที่ว่าง
+
+-- ── F1 ──
+alter function public.change_my_password(text, text, text) set search_path = public, extensions;
+
+-- ── F2 ──
+create or replace function public._assembly_links_fill_pm()
+ returns trigger
+ language plpgsql
+ set search_path to 'public'
+as $function$
+begin
+  if new.child_pm_id is null and new.child_unit_id is not null then
+    select pu.part_master_id into new.child_pm_id from public.part_units pu where pu.id = new.child_unit_id;
+  end if;
+  return new;
+end $function$;
+
+drop trigger if exists trg_assembly_links_fill_pm on public.assembly_links;
+create trigger trg_assembly_links_fill_pm
+  before insert or update of child_unit_id on public.assembly_links
+  for each row execute function public._assembly_links_fill_pm();
+
+-- แถวเก่าที่บันทึกไปแล้วโดยไม่มี child_pm_id
+update public.assembly_links l
+   set child_pm_id = pu.part_master_id
+  from public.part_units pu
+ where pu.id = l.child_unit_id and l.child_pm_id is null;
+
+-- ── F9 ──  บัญชีค้าง session (ปิดเบราว์เซอร์ / แท็บเล็ตรีสตาร์ท โดยไม่กดออก) → "กำลังใช้งานอยู่ที่เครื่องอื่น" ต้องรอ 3 นาที
+--   ปุ่ม "ใช้เครื่องนี้แทน" ที่หน้าล็อกอิน: ล็อกอินด้วยรหัสผ่านตามปกติ แล้วเรียกฟังก์ชันนี้ด้วย token ใหม่ → ตัด session อื่นของบัญชีเดียวกัน
+--   (ต้องรู้รหัสผ่านอยู่แล้ว · เครื่องเดิมถูกตัด (superseded) ส่งงานค้างได้แล้วเด้งออกเอง) · ค่าเริ่มยังเป็น "เครื่องที่เข้าก่อนได้ใช้"
+create or replace function public.session_takeover(p_token uuid)
+ returns jsonb
+ language plpgsql
+ security definer
+ set search_path to 'public'
+as $function$
+declare v_emp uuid; n int;
+begin
+  select s.employee_id into v_emp from public.sessions s where s.token = p_token and s.expires_at > now();
+  if v_emp is null then return jsonb_build_object('ok', false, 'reason', 'unauthorized'); end if;
+  -- ไม่ลบ: ตั้ง superseded_at แบบเดียวกับ _mls_single_session / authz_force_logout → เครื่องเดิมยังส่งงานที่ค้างคิว (ออฟไลน์) ได้ แล้วขึ้น "ถูกใช้ที่เครื่องอื่น"
+  update public.sessions set superseded_at = now()
+   where employee_id = v_emp and token <> p_token and superseded_at is null;
+  get diagnostics n = row_count;
+  return jsonb_build_object('ok', true, 'removed', n);
+end $function$;
+grant execute on function public.session_takeover(uuid) to anon, authenticated;
+
+-- ── ลำดับขั้นตอนของพาร์ท = ตามลำดับที่สแกนจริง (ผู้ใช้ 2026-11-17: "ขั้นตอนของแต่ละพาร์ท คนงานจะรู้เอง ให้เรียงตามลำดับการสแกน") ──
+--   release_op_progress: เพิ่ม first_at (เวลาที่ขั้นตอนนี้ถูกสแกนครั้งแรกของ release นั้น) + เรียงตาม first_at (เดิมเรียงตาม seq ที่ตั้งไว้)
+--   ตัวเลข done / finished คิดเหมือนเดิมทุกอย่าง
+create or replace function public.release_op_progress(p_release_ids uuid[])
+ returns jsonb
+ language sql
+ stable security definer
+ set search_path to 'public'
+ set statement_timeout to '20s'
+as $function$
+  with umo as (
+    select mr.release_id, mr.part_unit_id, mr.machine_id, mr.operation_id,
+           sum(coalesce(mr.quantity, 0))::int as q,
+           bool_or(mr.status = 'finished')    as f
+    from public.machine_records mr
+    where coalesce(mr.release_id, mr.part_master_id) = any(p_release_ids)
+      and mr.release_id = any(p_release_ids)
+      and mr.part_unit_id is not null
+      and mr.quantity > 0
+    group by mr.release_id, mr.part_unit_id, mr.machine_id, mr.operation_id
+  ),
+  umw as (
+    select umo.*, bool_or(f) over (partition by release_id, part_unit_id, machine_id) as mfin
+    from umo
+  ),
+  uo as (                                          -- ★ v4 ต่อ (release, ป้าย, ขั้นตอน): รวมข้ามเครื่อง
+    select release_id, part_unit_id, operation_id,
+           sum(q)::int as q,
+           sum(case when mfin then q else 0 end)::int as fq
+    from umw
+    group by release_id, part_unit_id, operation_id
+  ),
+  pu as (
+    select release_id, part_unit_id, max(q)::int as qty, max(fq)::int as finq
+    from uo
+    group by release_id, part_unit_id
+  ),
+  pu_ops as (
+    select mr.release_id, mr.part_unit_id, mr.operation_id, min(mr.recorded_at) as first_at
+    from public.machine_records mr
+    where coalesce(mr.release_id, mr.part_master_id) = any(p_release_ids)
+      and mr.release_id = any(p_release_ids)
+      and mr.part_unit_id is not null
+      and mr.operation_id is not null
+    group by mr.release_id, mr.part_unit_id, mr.operation_id
+  ),
+  base as (
+    select po.release_id, po.operation_id,
+           sum(pu.qty)::int  as done,
+           sum(pu.finq)::int as finished,
+           min(po.first_at)  as first_at
+    from pu_ops po
+    join pu on pu.release_id = po.release_id and pu.part_unit_id = po.part_unit_id
+    group by po.release_id, po.operation_id
+  )
+  select coalesce(jsonb_object_agg(rid, ops), '{}'::jsonb) from (
+    select b.release_id as rid,
+      jsonb_agg(jsonb_build_object(
+        'op',       coalesce(op.name, 'ไม่ระบุ'),
+        'seq',      coalesce(op.seq, 999),
+        'done',     b.done,
+        'finished', b.finished,
+        'first_at', b.first_at
+      ) order by b.first_at nulls last, coalesce(op.seq, 999), op.name) as ops
+    from base b
+    left join public.operations op on op.id = b.operation_id
+    group by b.release_id
+  ) x;
+$function$;
+;
+
+-- ═══ 09/23  migration-sim-fixes-2026-11-18.sql  (md5 ef305762) ═══
+-- ══════════════════════════════════════════════════════════════════════════
+-- migration-sim-fixes-2026-11-18.sql — จากรอบทดสอบจำลองฝั่ง office 18/11/2026
+-- รันซ้ำได้ (create or replace / drop if exists) · ไม่แก้ข้อมูลเดิม
+--
+-- 1) create_release_batch_checked — ปล่อยล็อตแบบตรวจยอดในฐานข้อมูล (กันสองหน้าต่างปล่อยเบอร์เดียวกันพร้อมกันจนเกินยอดต้องใช้)
+--    หน้าจอตรวจให้อยู่แล้วก่อนสร้างล็อต แต่ยังมีช่องว่างระหว่าง "ตรวจ" กับ "สร้าง" → ฟังก์ชันนี้ล็อกต่อใบ (advisory lock)
+--    แล้วตรวจ + สร้างใน transaction เดียว · โค้ดหน้าจอเรียกตัวนี้ ถ้ายังไม่ได้รัน migration จะถอยไปใช้ create_release_batch เดิม
+-- 2) rel_units_follow — แก้น้ำหนัก/ชิ้น หรือความยาว ของแถวปล่อย (releases) แล้ว QR ทุกดวงของแถวนั้น (part_units) ตามด้วย
+--    (เดิม: กด "อัปเดตความยาว · วัสดุ · น้ำหนัก" แก้แค่ releases — น้ำหนักบน QR ยังเป็นค่าเดิม / 0)
+-- ══════════════════════════════════════════════════════════════════════════
+
+-- ── 1) ปล่อยล็อตแบบตรวจยอด ───────────────────────────────────────────────
+--   p_plan_ro = เลขใบหลัก (เช่น P-002) · ล็อตของใบ = P-002 และ P-002.x
+--   p_limits  = [{ "code": "MAL132-5001 A", "max": 8 }, …] ยอดต้องใช้ทั้งใบของเบอร์ที่กำลังจะปล่อย (ไม่ใส่เบอร์ไหน = ไม่ตรวจเบอร์นั้น)
+create or replace function public.create_release_batch_checked(
+  p_token uuid, p_project_id uuid, p_release_order text, p_release_date timestamptz,
+  p_released_by uuid, p_make_qr boolean, p_rows jsonb, p_plan_ro text, p_limits jsonb
+) returns jsonb
+language plpgsql
+security definer
+set search_path to 'public'
+set statement_timeout to '20s'
+as $function$
+declare
+  l jsonb; v_code text; v_max numeric; v_had numeric; v_new numeric;
+  v_base text := upper(btrim(coalesce(p_plan_ro, '')));
+  v_over text := '';
+begin
+  perform public._require(p_token, 'operator');
+  if v_base <> '' and p_limits is not null and jsonb_typeof(p_limits) = 'array' then
+    -- ล็อกต่อ (โปรเจค, ใบหลัก) จนจบ transaction → คนที่สองรอ แล้วเห็นยอดที่คนแรกเพิ่งปล่อย
+    perform pg_advisory_xact_lock(hashtextextended('rellot:' || p_project_id::text || ':' || v_base, 0));
+    for l in select * from jsonb_array_elements(p_limits) loop
+      v_code := lower(btrim(coalesce(l->>'code', ''))); v_max := nullif(l->>'max', '')::numeric;
+      if v_code = '' or v_max is null then continue; end if;
+      select coalesce(sum(r.qty), 0) into v_had
+        from public.releases r join public.part_master m on m.id = r.part_master_id
+       where m.project_id = p_project_id and lower(btrim(m.part_no)) = v_code
+         and r.mod_cancelled_at is null
+         and (upper(btrim(r.release_order)) = v_base or left(upper(btrim(r.release_order)), length(v_base) + 1) = v_base || '.');
+      select coalesce(sum(coalesce((x->>'qty')::int, 0)), 0) into v_new
+        from jsonb_array_elements(p_rows) x where lower(btrim(coalesce(x->>'code', ''))) = v_code;
+      if v_new > 0 and v_had + v_new > v_max then
+        v_over := v_over || (l->>'code') || ' (ต้องใช้ ' || trim(to_char(v_max, 'FM999999990.##')) || ' · ปล่อยแล้ว ' || trim(to_char(v_had, 'FM999999990.##')) || ' · จะปล่อยอีก ' || trim(to_char(v_new, 'FM999999990.##')) || '); ';
+      end if;
+    end loop;
+    if v_over <> '' then raise exception 'over_release: %', v_over using errcode = 'P0001'; end if;
+  end if;
+  return public.create_release_batch(p_token, p_project_id, p_release_order, p_release_date, p_released_by, p_make_qr, p_rows);
+end $function$;
+
+revoke all on function public.create_release_batch_checked(uuid, uuid, text, timestamptz, uuid, boolean, jsonb, text, jsonb) from public;
+grant execute on function public.create_release_batch_checked(uuid, uuid, text, timestamptz, uuid, boolean, jsonb, text, jsonb) to anon, authenticated, service_role;
+
+-- ── 2) น้ำหนัก / ความยาวของ QR ตามแถวปล่อย ───────────────────────────────
+create or replace function public._rel_units_follow() returns trigger
+language plpgsql
+security definer
+set search_path to 'public'
+as $function$
+begin
+  if new.unit_weight is distinct from old.unit_weight then
+    update public.part_units set weight = new.unit_weight where release_id = new.id and weight is distinct from new.unit_weight;
+  end if;
+  if new.length_mm is distinct from old.length_mm then
+    update public.part_units set length_mm = new.length_mm where release_id = new.id and length_mm is distinct from new.length_mm;
+  end if;
+  return new;
+end $function$;
+
+drop trigger if exists rel_units_follow on public.releases;
+create trigger rel_units_follow after update of unit_weight, length_mm on public.releases
+  for each row execute function public._rel_units_follow();
+
+notify pgrst, 'reload schema';
+;
+
+-- ═══ 10/23  migration-ro-key-2026-11-18.sql  (md5 3c306f21) ═══
+-- ══════════════════════════════════════════════════════════════════════════
+-- migration-ro-key-2026-11-18.sql — จากชุดทดสอบ pytest (TC-DB-033) 18/11/2026
+-- รันซ้ำได้ (create or replace) · ไม่แก้ข้อมูลเดิม
+--
+-- release_plan_save เดิมเทียบเลขใบซ้ำแบบ "ตัวสะกดตรงกัน" → มีใบ P-009 แล้วยังสร้าง P-9 ได้อีกใบ
+-- หน้าจอเทียบแบบ "เลขเดียวกัน" อยู่แล้ว (releaseOrderKey ใน supabase.js · roKey ใน releaseCore.js)
+-- → ให้ฐานข้อมูลใช้กติกาเดียวกัน: P-9 = P-09 = P-009 · ส่วนท้าย "(…)" ต้องตรงกัน · ไม่ใช่เลขใบ (DRAFT:… / LIB) = ตัดช่องว่างแล้วเทียบตรงตัว
+-- ══════════════════════════════════════════════════════════════════════════
+
+-- กุญแจเทียบเลขใบ (ต้องให้ผลเหมือน releaseOrderKey / roKey ฝั่งหน้าจอ)
+create or replace function public._ro_key(p_raw text) returns text
+language plpgsql
+immutable
+set search_path to 'public'
+as $function$
+declare
+  s text := upper(btrim(coalesce(p_raw, '')));
+  m text[];
+begin
+  m := regexp_match(s, '^P\s*-?\s*0*(\d+)(?:\.0*(\d+))?\s*(\(.*\))?$');
+  if m is null then return regexp_replace(s, '\s+', '', 'g'); end if;
+  return 'P-' || (m[1]::numeric)::text
+      || coalesce('.' || (m[2]::numeric)::text, '')
+      || coalesce(regexp_replace(m[3], '\s+', '', 'g'), '');
+end $function$;
+
+create or replace function public.release_plan_save(
+  p_token uuid, p_project_id uuid, p_release_order text, p_plan jsonb,
+  p_id uuid default null, p_base_at timestamptz default null
+) returns jsonb
+language plpgsql
+security definer
+set search_path to 'public'
+as $function$
+declare
+  v_emp uuid;
+  v_id  uuid;
+  v_at  timestamptz;
+  v_cur timestamptz;
+  v_by  text;
+  v_ro  text := btrim(coalesce(p_release_order, ''));
+begin
+  perform public._require(p_token, 'office');
+  select s.employee_id into v_emp from public.sessions s where s.token = p_token limit 1;
+  if p_project_id is null or v_ro = '' then
+    return jsonb_build_object('ok', false, 'reason', 'bad_input');
+  end if;
+  if p_id is null then
+    -- ล็อกต่อ (โปรเจค, เลขใบ) จนจบ transaction → สองคนสร้างใบเลขเดียวกันพร้อมกัน คนที่สองรอแล้วเจอ duplicate
+    perform pg_advisory_xact_lock(hashtextextended('relplan:' || p_project_id::text || ':' || public._ro_key(v_ro), 0));
+    if exists (select 1 from public.release_plans
+               where project_id = p_project_id and public._ro_key(release_order) = public._ro_key(v_ro)
+                 and status <> 'cancelled') then
+      return jsonb_build_object('ok', false, 'reason', 'duplicate');
+    end if;
+    insert into public.release_plans (project_id, release_order, plan, created_by, updated_by)
+    values (p_project_id, v_ro, coalesce(p_plan, '{}'::jsonb), v_emp, v_emp)
+    returning id, updated_at into v_id, v_at;
+  else
+    -- ล็อกแถวไว้ก่อนเทียบ (สองคนกดพร้อมกัน = คนที่สองรอแล้วเจอ conflict)
+    select rp.updated_at, e.name into v_cur, v_by
+      from public.release_plans rp left join public.employees e on e.id = rp.updated_by
+     where rp.id = p_id and rp.project_id = p_project_id
+       for update of rp;
+    if not found then
+      return jsonb_build_object('ok', false, 'reason', 'not_found');
+    end if;
+    if p_base_at is not null and v_cur is distinct from p_base_at then
+      return jsonb_build_object('ok', false, 'reason', 'conflict', 'updated_at', v_cur, 'updated_by_name', v_by);
+    end if;
+    update public.release_plans
+       set plan = coalesce(p_plan, plan), updated_by = v_emp, updated_at = clock_timestamp()
+     where id = p_id
+    returning id, updated_at into v_id, v_at;
+  end if;
+  return jsonb_build_object('ok', true, 'id', v_id, 'updated_at', v_at);
+end $function$;
+
+notify pgrst, 'reload schema';
+;
+
+-- ═══ 11/23  migration-operator-rights-2026-11-18.sql  (md5 0a66892f) ═══
+-- ══════════════════════════════════════════════════════════════════════════
+-- migration-operator-rights-2026-11-18.sql — จากรอบทดสอบจำลองฝั่งหน้าเครื่อง (SIM4) 18/11/2026
+-- รันซ้ำได้ (create or replace) · ไม่แก้ข้อมูลเดิม
+--
+-- เดิม: บัญชีพนักงานหน้าเครื่อง (operator) เรียกฐานข้อมูลตรง ๆ แล้วสร้างโปรเจค / เบอร์ / Release / QR ได้
+--       (หน้าจอซ่อนเมนูไว้ แต่ฐานข้อมูลตั้งสิทธิ์ขั้นต่ำของการ "เพิ่ม" 4 ตารางนี้ และฟังก์ชันปล่อยงาน ไว้ที่ operator)
+-- ตอนนี้: การเพิ่ม projects / part_master / releases / part_units และการปล่อยงาน (create_release_batch · _checked)
+--       ต้องเป็นระดับ supervisor ขึ้นไป (office = ระดับเดียวกับ supervisor · admin) — หน้าเครื่องไม่ได้ใช้ทางเหล่านี้
+--       (หน้าเครื่องบันทึกงานผ่านฟังก์ชันของสถานีเอง ซึ่งไม่เปลี่ยน)
+-- ══════════════════════════════════════════════════════════════════════════
+
+create or replace function public._perm(p_tbl text, p_act text)
+ returns text
+ language plpgsql
+ stable security definer
+ set search_path to 'public'
+as $function$
+    declare r text := public._perm_base(p_tbl, p_act);
+    begin
+      -- ★ office-release-rights (2026-10-08): ตารางของ Release ที่ยังเป็น admin → ให้ office (ไม่แตะการลบ)
+      -- ★ 2026-11-12: + projects:update (แก้รหัส / ชื่อ / สถานะโปรเจค)
+      if r = 'admin' and (p_tbl || ':' || p_act) = any ('{part_master:update,projects:update}'::text[]) then return 'office'; end if;
+      -- ★ 2026-11-18: สร้างโปรเจค / เบอร์ / แถวปล่อย / QR = งานของออฟฟิศ ไม่ใช่หน้าเครื่อง
+      if r = 'operator' and p_act = 'insert' and p_tbl = any ('{projects,part_master,releases,part_units}'::text[]) then return 'supervisor'; end if;
+      return r;
+    end $function$;
+
+create or replace function public.create_release_batch(
+  p_token uuid, p_project_id uuid, p_release_order text, p_release_date timestamptz,
+  p_released_by uuid, p_make_qr boolean, p_rows jsonb
+) returns jsonb
+language plpgsql
+security definer
+set search_path to 'public'
+set statement_timeout to '20s'
+as $function$
+declare
+  r jsonb; v_code text; v_qty int; v_uw numeric; v_len numeric;
+  v_part_id uuid; v_release_id uuid; v_suffix text; v_part_no text;
+  releases_created int := 0; parts_created int := 0; units_created int := 0;
+begin
+  perform public._require(p_token, 'supervisor');   -- ★ 2026-11-18 เดิม 'operator'
+  for r in select * from jsonb_array_elements(p_rows) loop
+    v_code := trim(r->>'code'); v_qty := coalesce((r->>'qty')::int, 0);
+    if v_code = '' or v_qty <= 0 then continue; end if;
+    v_uw := nullif(r->>'unit_weight','')::numeric; v_len := nullif(r->>'length_mm','')::numeric;
+
+    select id into v_part_id from public.part_master
+      where project_id = p_project_id and lower(trim(part_no)) = lower(v_code) limit 1;
+    if v_part_id is null then
+      insert into public.part_master (project_id, part_no, part_name, material, unit_weight, default_length_mm, routing)
+      values (p_project_id, v_code, v_code, nullif(r->>'material',''), coalesce(v_uw,0), v_len, coalesce(r->'routing','[]'::jsonb))
+      returning id into v_part_id;
+      parts_created := parts_created + 1;
+    end if;
+
+    insert into public.releases (part_master_id, qty, unit_weight, length_mm, released_by, note, release_order, release_date)
+    values (v_part_id, v_qty, v_uw, v_len, p_released_by, nullif(r->>'remark',''), nullif(p_release_order,''), coalesce(p_release_date, now()))
+    returning id into v_release_id;
+    releases_created := releases_created + 1;
+
+    if p_make_qr then
+      v_suffix := upper(substr(v_release_id::text, 1, 6));
+      select part_no into v_part_no from public.part_master where id = v_part_id;
+      insert into public.part_units (release_id, part_master_id, unit_no, qr_code, status, weight, length_mm)
+      select v_release_id, v_part_id, g, v_part_no || '-' || v_suffix || '-' || lpad(g::text, 4, '0'), 'released', v_uw, v_len
+      from generate_series(1, v_qty) as g;
+      units_created := units_created + v_qty;
+    end if;
+  end loop;
+  return jsonb_build_object('releasesCreated', releases_created, 'partsCreated', parts_created, 'unitsCreated', units_created);
+end $function$;
+
+create or replace function public.create_release_batch_checked(
+  p_token uuid, p_project_id uuid, p_release_order text, p_release_date timestamptz,
+  p_released_by uuid, p_make_qr boolean, p_rows jsonb, p_plan_ro text, p_limits jsonb
+) returns jsonb
+language plpgsql
+security definer
+set search_path to 'public'
+set statement_timeout to '20s'
+as $function$
+declare
+  l jsonb; v_code text; v_max numeric; v_had numeric; v_new numeric;
+  v_base text := upper(btrim(coalesce(p_plan_ro, '')));
+  v_over text := '';
+begin
+  perform public._require(p_token, 'supervisor');   -- ★ 2026-11-18 เดิม 'operator'
+  if v_base <> '' and p_limits is not null and jsonb_typeof(p_limits) = 'array' then
+    -- ล็อกต่อ (โปรเจค, ใบหลัก) จนจบ transaction → คนที่สองรอ แล้วเห็นยอดที่คนแรกเพิ่งปล่อย
+    perform pg_advisory_xact_lock(hashtextextended('rellot:' || p_project_id::text || ':' || v_base, 0));
+    for l in select * from jsonb_array_elements(p_limits) loop
+      v_code := lower(btrim(coalesce(l->>'code', ''))); v_max := nullif(l->>'max', '')::numeric;
+      if v_code = '' or v_max is null then continue; end if;
+      select coalesce(sum(r.qty), 0) into v_had
+        from public.releases r join public.part_master m on m.id = r.part_master_id
+       where m.project_id = p_project_id and lower(btrim(m.part_no)) = v_code
+         and r.mod_cancelled_at is null
+         and (upper(btrim(r.release_order)) = v_base or left(upper(btrim(r.release_order)), length(v_base) + 1) = v_base || '.');
+      select coalesce(sum(coalesce((x->>'qty')::int, 0)), 0) into v_new
+        from jsonb_array_elements(p_rows) x where lower(btrim(coalesce(x->>'code', ''))) = v_code;
+      if v_new > 0 and v_had + v_new > v_max then
+        v_over := v_over || (l->>'code') || ' (ต้องใช้ ' || trim(to_char(v_max, 'FM999999990.##')) || ' · ปล่อยแล้ว ' || trim(to_char(v_had, 'FM999999990.##')) || ' · จะปล่อยอีก ' || trim(to_char(v_new, 'FM999999990.##')) || '); ';
+      end if;
+    end loop;
+    if v_over <> '' then raise exception 'over_release: %', v_over using errcode = 'P0001'; end if;
+  end if;
+  return public.create_release_batch(p_token, p_project_id, p_release_order, p_release_date, p_released_by, p_make_qr, p_rows);
+end $function$;
+
+notify pgrst, 'reload schema';
+;
+
+-- ═══ 12/23  migration-wrong-station-2026-11-18.sql  (md5 13788fd9) ═══
+-- ══════════════════════════════════════════════════════════════════════════
+-- migration-wrong-station-2026-11-18.sql — จากรอบทดสอบจำลองฝั่งหน้าเครื่อง (SIM4) 18/11/2026 · ผู้ใช้: "ข้อ 3: กัน"
+-- รันซ้ำได้ (create or replace) · ไม่แก้ข้อมูลเดิม
+--
+-- record_machine_work: เพิ่มการกัน "แผง / แพ็ก บนเครื่องงานตัด-เจาะ" → คืน { ok:false, reason:'wrong_station' }
+--   ส่วนอื่นของฟังก์ชันเหมือนเดิมทุกบรรทัด (คัดจากฐานข้อมูลหลังรัน migration ก่อนหน้าครบ)
+-- ══════════════════════════════════════════════════════════════════════════
+
+CREATE OR REPLACE FUNCTION public.record_machine_work(p_token text, p_qr text, p_quantity integer, p_material_length numeric, p_process_seconds integer, p_status text, p_client_id uuid DEFAULT NULL::uuid, p_recorded_at timestamp with time zone DEFAULT NULL::timestamp with time zone, p_operation_id uuid DEFAULT NULL::uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_emp   public.employees;
+  v_unit  public.part_units;
+  v_pm    public.part_master;
+  v_rel   public.releases;
+  v_cq    public.release_cancelled_qr;
+  v_wpp   numeric;
+  v_id    uuid;
+  v_op    uuid;
+  v_has_caps boolean;
+  v_when  timestamptz := coalesce(p_recorded_at, now());
+  v_daily jsonb;
+  v_row   jsonb;
+  v_process_cum numeric;
+  v_lock_key   text;
+  v_today date;
+begin
+  -- กันเวลาเครื่องผิด: อนาคตเกิน 5 นาที หรืออดีตเกิน 30 วัน = เชื่อไม่ได้ → ใช้ now()
+  if v_when > now() + interval '5 minutes' or v_when < now() - interval '30 days' then
+    v_when := now();
+  end if;
+  v_today := (v_when at time zone 'Asia/Bangkok')::date;
+  v_emp := public._mls_session_employee(p_token);
+  if v_emp.id is null then return jsonb_build_object('ok', false, 'reason', 'unauthorized'); end if;
+  if v_emp.machine_id is null then return jsonb_build_object('ok', false, 'reason', 'no_machine'); end if;
+
+  -- ยอมรับจำนวน 0 (ขั้นตอนที่ติ๊กร่วม co-tick) · ยังกัน null และจำนวนติดลบ
+  if p_quantity is null or p_quantity < 0 then return jsonb_build_object('ok', false, 'reason', 'bad_quantity'); end if;
+  if p_status not in ('finished','inprocess') then return jsonb_build_object('ok', false, 'reason', 'bad_status'); end if;
+
+  -- เลือกขั้นตอนที่จะบันทึก
+  if p_operation_id is not null then
+    select exists(select 1 from public.machine_operations where machine_id = v_emp.machine_id) into v_has_caps;
+    if v_has_caps then
+      perform 1 from public.machine_operations
+        where machine_id = v_emp.machine_id and operation_id = p_operation_id;
+      if not found then return jsonb_build_object('ok', false, 'reason', 'machine_cannot'); end if;
+    end if;
+    v_op := p_operation_id;
+  else
+    v_op := v_emp.operation_id;
+  end if;
+
+  -- กันข้อมูลซ้ำ (idempotency) — งานที่บันทึกไปแล้ว ยังซิงค์ซ้ำได้
+  if p_client_id is not null then
+    perform 1 from public.machine_records where client_id = p_client_id limit 1;
+    if found then return jsonb_build_object('ok', true, 'deduped', true); end if;
+  end if;
+
+  select * into v_unit from public.part_units where qr_code = btrim(p_qr) limit 1;
+  if v_unit.id is null then
+    -- ★ M1: QR ที่ถูกยกเลิกใน Modify → บอกให้ชัด (คิวออฟไลน์เข้า "งานค้างซิงค์" พร้อมเหตุผลนี้)
+    select * into v_cq from public.release_cancelled_qr where qr_code = btrim(p_qr);
+    if v_cq.qr_code is not null then
+      return jsonb_build_object('ok', false, 'reason', 'qr_cancelled', 'version', v_cq.version, 'part_no', v_cq.part_no,
+                                'message', format('QR นี้ถูกยกเลิกใน %s (%s) — ไม่ต้องทำชิ้นนี้ · แจ้งออฟฟิศถ้าทำไปแล้ว', v_cq.version, v_cq.why));
+    end if;
+    return jsonb_build_object('ok', false, 'reason', 'not_found');
+  end if;
+  select * into v_pm from public.part_master where id = v_unit.part_master_id;
+
+  -- กันบันทึกเข้าโปรเจกต์ที่ "ปิดแล้ว"
+  if exists (select 1 from public.projects pj where pj.id = v_pm.project_id and pj.status = 'closed') then
+    return jsonb_build_object('ok', false, 'reason', 'project_closed');
+  end if;
+
+  -- ★ 2026-11-18 sim-test SIM4: แผง / แพ็ก บันทึกที่เครื่องงานตัด-เจาะ (ขั้นตอนชนิด machining) ไม่ได้ — ต้องทำที่สเตชันแผง / แพ็ก
+  --   (เดิมสแกน QR แผงบนเครื่องตัดแล้วบันทึกเป็นงาน "ตัด" ได้ ยอดปนกับสเตชันแผง) · พาร์ท / ซับ ไม่เปลี่ยน
+  if coalesce(v_pm.kind, 'part') in ('panel', 'package')
+     and exists (select 1 from public.operations o where o.id = v_op and coalesce(o.op_type, 'machining') = 'machining') then
+    return jsonb_build_object('ok', false, 'reason', 'wrong_station', 'part_no', v_pm.part_no, 'kind', v_pm.kind,
+                              'message', format('%s เป็น%s — บันทึกที่เครื่องนี้ไม่ได้ · ใช้สเตชัน%s', v_pm.part_no,
+                                                case v_pm.kind when 'panel' then 'แผง' else 'แพ็ก' end, case v_pm.kind when 'panel' then 'แผง' else 'แพ็ก' end));
+  end if;
+
+  -- ★ M2: Part ถูกยกเลิกใน Modify → ไม่รับงานเพิ่ม
+  select * into v_rel from public.releases where id = v_unit.release_id;
+  if v_rel.mod_cancelled_at is not null then
+    return jsonb_build_object('ok', false, 'reason', 'release_cancelled', 'version', v_rel.mod_version, 'part_no', v_pm.part_no,
+                              'message', format('%s ถูกยกเลิกใน %s — หยุดทำ · บันทึกไม่ได้', v_pm.part_no, coalesce(v_rel.mod_version, 'Modify')));
+  end if;
+
+  -- advisory lock ต่อ (release + ขั้นตอน) — สแกนงานเดียวกันเข้าคิวทีละเครื่อง
+  v_lock_key := coalesce(v_unit.release_id, v_unit.part_master_id)::text || ':' || coalesce(v_op::text, '');
+  perform pg_advisory_xact_lock(hashtextextended(v_lock_key, 0));
+
+  v_wpp := coalesce(v_unit.weight, v_pm.unit_weight, 0);
+
+  insert into public.machine_records(
+    machine_id, operation_id, part_master_id, release_id, part_unit_id,
+    quantity, material_length_mm, weight, process_seconds, status, employee_id,
+    client_id, recorded_at
+  ) values (
+    v_emp.machine_id, v_op, v_unit.part_master_id, v_unit.release_id, v_unit.id,
+    p_quantity, p_material_length, round(p_quantity * v_wpp, 3), coalesce(p_process_seconds,0), p_status, v_emp.id,
+    p_client_id, v_when
+  )
+  on conflict (client_id) where client_id is not null do nothing
+  returning id into v_id;
+
+  if v_id is null then return jsonb_build_object('ok', true, 'deduped', true); end if;
+
+  select jsonb_build_object(
+           'quantity',        coalesce(sum(quantity), 0),
+           'weight',          coalesce(sum(weight), 0),
+           'process_seconds', coalesce(sum(process_seconds), 0))
+    into v_daily
+  from public.machine_records
+  where machine_id = v_emp.machine_id
+    and (recorded_at at time zone 'Asia/Bangkok')::date = v_today;
+
+  select coalesce(sum(quantity), 0) into v_process_cum
+  from public.machine_records
+  where coalesce(release_id, part_master_id) = coalesce(v_unit.release_id, v_unit.part_master_id)
+    and operation_id = v_op
+    and recorded_at <= v_when;
+
+  with rows as (
+    select mr.*,
+           row_number() over (order by mr.recorded_at) as item,
+           coalesce(mr.snap_part_no, pm.part_no) as part_no,          -- ★ M3: ค่าที่แช่แข็งไว้ตอนบันทึก
+           coalesce(mr.snap_mdf_no, pm.mdf_no)   as mdf_no,
+           pm.rev,
+           coalesce(mr.snap_inv, pm.material, pm.inventory_code) as inventory_code,
+           pm.unit_weight,
+           coalesce(pu.length_mm, pm.default_length_mm) as part_length_mm,
+           op.seq as op_seq, rel.release_order,
+           coalesce(mr.snap_req, rel.qty) as req
+    from public.machine_records mr
+    left join public.part_master pm on pm.id = mr.part_master_id
+    left join public.part_units  pu on pu.id = mr.part_unit_id
+    left join public.operations  op on op.id = mr.operation_id
+    left join public.releases    rel on rel.id = mr.release_id
+    where mr.machine_id = v_emp.machine_id
+      and (mr.recorded_at at time zone 'Asia/Bangkok')::date = v_today
+  )
+  select jsonb_build_object(
+           'id', id, 'item', item, 'mdf_no', mdf_no, 'rel_no', release_order,
+           'part_no', part_no, 'rev', rev, 'qty', quantity, 'req', req,
+           'process_cum', v_process_cum,
+           'balance', case when req is not null then v_process_cum - req else null end,
+           'length_mm', part_length_mm, 'weight', unit_weight,
+           'materials_length', material_length_mm, 'inventory_code', inventory_code,
+           'process_seconds', process_seconds, 'status', status, 'status_seq', op_seq)
+    into v_row
+  from rows where id = v_id;
+
+  return jsonb_build_object('ok', true, 'row', v_row, 'daily', v_daily);
+end;
+$function$;
+
+notify pgrst, 'reload schema';
+;
+
+-- ═══ 13/23  migration-login-probe-2026-11-19.sql  (md5 36439c24) ═══
+-- ══════════════════════════════════════════════════════════════════════════
+-- migration-login-probe-2026-11-19.sql — จากรอบทดสอบจำลองฝั่งหน้าเครื่อง รอบ 2 (SIM4) 19/11/2026
+-- รันซ้ำได้ (create or replace) · ไม่แก้ข้อมูลเดิม
+--
+-- เดิม: หน้าล็อกอินถาม session_probe(รหัสพนักงาน) "ก่อน" ตรวจรหัสผ่าน → ใครก็รู้ได้ว่ารหัสพนักงานนี้มีจริง
+--       และออนไลน์ล่าสุดเมื่อไร โดยไม่ต้องรู้รหัสผ่าน · การลองรหัสผ่านช่วงที่บัญชีมีคนใช้อยู่ไม่ถูกนับเข้าตัวล็อก
+-- ตอนนี้:
+--   1) session_probe_auth(รหัส, รหัสผ่าน) — ตรวจรหัสผ่านก่อน (ไม่สร้าง session · ไม่เตะเครื่องเดิม) ถูกแล้วจึงบอกว่ามีเครื่องอื่นใช้อยู่ไหม
+--      รหัสผิด = นับเข้าตัวล็อกเหมือน verify_login (8 ครั้ง / 15 นาที → รอ 5 นาที) และไม่บอกอะไรเกี่ยวกับบัญชี
+--   2) session_probe(รหัส) ตัวเดิม — ตอบ "ไม่มีใครใช้" เสมอ (ไม่เผยสถานะบัญชีอีก)
+--      แอปรุ่นเก่าที่ยังค้างในเครื่องจึงไม่บล็อกล็อกอินซ้อนจนกว่าจะอัปเดต (การตัด session เดิมตอนล็อกอินใหม่ยังทำงานตามปกติ)
+-- ══════════════════════════════════════════════════════════════════════════
+
+create or replace function public.session_probe_auth(p_code text, p_password text)
+ returns jsonb
+ language plpgsql
+ security definer
+ set search_path to 'public', 'extensions'
+as $function$
+declare
+  v_code text := lower(btrim(coalesce(p_code, '')));
+  v_lock timestamptz;
+  emp    public.employees;
+  ok     boolean := false;
+  v_seen timestamptz;
+begin
+  select la.locked_until into v_lock from public.login_attempts la where la.code = v_code;
+  if v_lock is not null and v_lock > now() then
+    raise exception 'too_many_attempts: ลองรหัสผิดหลายครั้ง — รอ % นาที', greatest(1, ceil(extract(epoch from (v_lock - now())) / 60))::int;
+  end if;
+
+  select * into emp from public.employees where employees.code = btrim(p_code) and employees.active = true limit 1;
+  if found then
+    if emp.password_hash like '$2%' then
+      ok := (emp.password_hash = crypt(p_password, emp.password_hash));
+    else
+      ok := (emp.password_hash = encode(digest(p_password, 'sha256'), 'hex'));
+    end if;
+  end if;
+  if not ok then
+    perform public._login_note(v_code, false);          -- นับครั้งที่ผิด (รหัสพนักงานไม่มี / ปิดใช้ / รหัสผ่านผิด ตอบเหมือนกัน)
+    return jsonb_build_object('ok', true, 'auth', false);
+  end if;
+
+  if coalesce(emp.multi_session, false) then
+    return jsonb_build_object('ok', true, 'auth', true, 'held', false);
+  end if;
+  select s.last_seen into v_seen
+    from public.sessions s
+   where s.employee_id = emp.id
+     and s.superseded_at is null
+     and coalesce(s.last_seen, now()) > now() - interval '3 minutes'
+     and coalesce(s.expires_at, now() + interval '1 hour') > now()
+   order by s.last_seen desc nulls last
+   limit 1;
+  if found then
+    return jsonb_build_object('ok', true, 'auth', true, 'held', true, 'last_seen', v_seen);
+  end if;
+  return jsonb_build_object('ok', true, 'auth', true, 'held', false);
+end $function$;
+
+revoke all on function public.session_probe_auth(text, text) from public;
+grant execute on function public.session_probe_auth(text, text) to anon, authenticated, service_role;
+
+-- ตัวเดิม (ไม่ต้องใช้รหัสผ่าน): ไม่เผยสถานะบัญชีอีก
+create or replace function public.session_probe(p_code text)
+ returns jsonb
+ language sql
+ stable security definer
+ set search_path to 'public'
+as $function$
+  select jsonb_build_object('ok', true, 'held', false);
+$function$;
+
+notify pgrst, 'reload schema';
+;
+
+-- ═══ 14/23  migration-container-plan-2026-11-23.sql  (md5 a0922915) ═══
+-- ══════════════════════════════════════════════════════════════════════════
+-- migration-container-plan-2026-11-23.sql — แผนลงตู้ (Container loading plan) 23/11/2026
+--   รัน 1 ครั้งใน Supabase SQL Editor · รันซ้ำได้ · ไม่แตะตาราง / ข้อมูลเดิม
+--
+--   1 แถว = บั้ง 1 บั้ง (หรือของ 1 อย่างที่ลงตู้) อยู่ตู้ไหน shipment ไหน ตำแหน่งไหน
+--   ผูกกับบั้งในระบบด้วย "เลขบั้ง" (part_master.part_no ของโปรเจคเดียวกัน · kind = package) — ลงแผนก่อนมีบั้งในระบบได้
+--   อ่าน / เขียนผ่าน RPC เท่านั้น (ต้องมี token · สิทธิ์ office ขึ้นไป) — anon อ่านตารางตรงไม่ได้
+-- ══════════════════════════════════════════════════════════════════════════
+
+create table if not exists public.container_plan (
+  id           uuid primary key default gen_random_uuid(),
+  project_id   uuid not null references public.projects(id) on delete cascade,
+  shipment     text not null default '',
+  container_no text not null default '',
+  bunk_no      text not null check (btrim(bunk_no) <> '' and length(bunk_no) <= 60),
+  row_no       integer check (row_no between 1 and 99),
+  col_no       integer check (col_no between 1 and 99),
+  len_mm       numeric check (len_mm > 0 and len_mm <= 30000),
+  w_mm         numeric check (w_mm > 0 and w_mm <= 30000),
+  note         text,
+  updated_by   uuid references public.employees(id) on delete set null,
+  updated_at   timestamptz not null default now()
+);
+-- 1 โปรเจค: เลขบั้งเดียวอยู่ได้ตู้เดียว (ไม่สนตัวพิมพ์ / ช่องว่าง)
+create unique index if not exists container_plan_project_bunk_uniq
+  on public.container_plan (project_id, upper(regexp_replace(bunk_no, '\s+', '', 'g')));
+create index if not exists container_plan_project_idx on public.container_plan (project_id, shipment, container_no);
+
+alter table public.container_plan enable row level security;
+revoke all on public.container_plan from anon;
+revoke all on public.container_plan from authenticated;
+
+-- รายการแผนลงตู้ของโปรเจค + สถานะบั้งในระบบ (มีบั้งไหม · แพ็กแล้วกี่ยูนิตจากกี่ยูนิต)
+create or replace function public.container_plan_list(p_token uuid, p_project_id uuid)
+returns jsonb
+language plpgsql security definer set search_path to 'public' as $function$
+begin
+  perform public._require(p_token, 'office');
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+             'id', c.id, 'shipment', c.shipment, 'container_no', c.container_no, 'bunk_no', c.bunk_no,
+             'row_no', c.row_no, 'col_no', c.col_no, 'len_mm', c.len_mm, 'w_mm', c.w_mm, 'note', c.note,
+             'updated_at', c.updated_at, 'updated_by_name', e.name,
+             'bunk', b.info)
+           order by c.shipment, c.container_no, c.row_no nulls last, c.col_no nulls last, c.bunk_no)
+      from public.container_plan c
+      left join public.employees e on e.id = c.updated_by
+      left join lateral (
+        select jsonb_build_object(
+                 'pm_id', pm.id, 'kind', pm.kind,
+                 'units', case when jsonb_typeof(pm.pkg_manifest) = 'array' then jsonb_array_length(pm.pkg_manifest) else null end,
+                 'packed', (select coalesce(sum(greatest(al.qty, 1)), 0)
+                              from public.part_units pu join public.assembly_links al on al.parent_unit_id = pu.id
+                             where pu.part_master_id = pm.id),
+                 'qr', (select pu.qr_code from public.part_units pu where pu.part_master_id = pm.id order by pu.unit_no limit 1),
+                 'status', (select pu.status from public.part_units pu where pu.part_master_id = pm.id order by pu.unit_no limit 1)
+               ) as info
+          from public.part_master pm
+         where pm.project_id = c.project_id
+           and upper(regexp_replace(pm.part_no, '\s+', '', 'g')) = upper(regexp_replace(c.bunk_no, '\s+', '', 'g'))
+         order by (pm.kind = 'package') desc
+         limit 1
+      ) b on true
+     where c.project_id = p_project_id
+  ), '[]'::jsonb);
+end $function$;
+
+-- บันทึกแผนลงตู้: p_rows = [{ id?, shipment, container_no, bunk_no, row_no, col_no, len_mm, w_mm, note }] · p_delete = [id…]
+--   แถวมี id = แก้แถวนั้น · ไม่มี id = เพิ่ม (เลขบั้งมีอยู่แล้วในโปรเจค = แก้แถวเดิม)
+--   ผิดพลาดแถวเดียว = ไม่บันทึกทั้งชุด → { ok:false, reason, bunk }
+create or replace function public.container_plan_save(p_token uuid, p_project_id uuid, p_rows jsonb, p_delete jsonb default '[]'::jsonb)
+returns jsonb
+language plpgsql security definer set search_path to 'public' as $function$
+declare
+  v_emp uuid;
+  r     jsonb;
+  v_id  uuid;
+  v_bunk text;
+  v_n   integer := 0;
+  v_del integer := 0;
+  v_num text;
+begin
+  perform public._require(p_token, 'office');
+  select s.employee_id into v_emp from public.sessions s where s.token = p_token limit 1;
+  if p_project_id is null or not exists (select 1 from public.projects where id = p_project_id) then
+    return jsonb_build_object('ok', false, 'reason', 'bad_project');
+  end if;
+  if jsonb_typeof(coalesce(p_rows, '[]'::jsonb)) <> 'array' or jsonb_typeof(coalesce(p_delete, '[]'::jsonb)) <> 'array' then
+    return jsonb_build_object('ok', false, 'reason', 'bad_input');
+  end if;
+  if jsonb_array_length(coalesce(p_rows, '[]'::jsonb)) > 5000 then
+    return jsonb_build_object('ok', false, 'reason', 'too_many');
+  end if;
+
+  delete from public.container_plan c
+   where c.project_id = p_project_id
+     and c.id in (select (x #>> '{}')::uuid from jsonb_array_elements(coalesce(p_delete, '[]'::jsonb)) x);
+  get diagnostics v_del = row_count;
+
+  for r in select * from jsonb_array_elements(coalesce(p_rows, '[]'::jsonb)) loop
+    v_bunk := upper(btrim(coalesce(r->>'bunk_no', '')));
+    if v_bunk = '' or length(v_bunk) > 60 then
+      raise exception 'cp_bad_bunk:%', v_bunk;
+    end if;
+    -- ตัวเลข: ค่าว่าง = null · ไม่ใช่ตัวเลข / นอกช่วง = ไม่บันทึกทั้งชุด
+    foreach v_num in array array['row_no', 'col_no', 'len_mm', 'w_mm'] loop
+      if coalesce(btrim(r->>v_num), '') <> '' and (r->>v_num) !~ '^\d+(\.\d+)?$' then
+        raise exception 'cp_bad_number:%', v_bunk;
+      end if;
+    end loop;
+    v_id := nullif(r->>'id', '')::uuid;
+    begin
+      if v_id is not null then
+        update public.container_plan c
+           set shipment = btrim(coalesce(r->>'shipment', '')), container_no = upper(btrim(coalesce(r->>'container_no', ''))), bunk_no = v_bunk,
+               row_no = nullif(btrim(r->>'row_no'), '')::numeric::integer, col_no = nullif(btrim(r->>'col_no'), '')::numeric::integer,
+               len_mm = nullif(btrim(r->>'len_mm'), '')::numeric, w_mm = nullif(btrim(r->>'w_mm'), '')::numeric,
+               note = nullif(btrim(coalesce(r->>'note', '')), ''), updated_by = v_emp, updated_at = now()
+         where c.id = v_id and c.project_id = p_project_id;
+        if not found then raise exception 'cp_not_found:%', v_bunk; end if;
+      else
+        insert into public.container_plan (project_id, shipment, container_no, bunk_no, row_no, col_no, len_mm, w_mm, note, updated_by)
+        values (p_project_id, btrim(coalesce(r->>'shipment', '')), upper(btrim(coalesce(r->>'container_no', ''))), v_bunk,
+                nullif(btrim(r->>'row_no'), '')::numeric::integer, nullif(btrim(r->>'col_no'), '')::numeric::integer,
+                nullif(btrim(r->>'len_mm'), '')::numeric, nullif(btrim(r->>'w_mm'), '')::numeric,
+                nullif(btrim(coalesce(r->>'note', '')), ''), v_emp)
+        on conflict (project_id, upper(regexp_replace(bunk_no, '\s+', '', 'g'))) do update
+           set shipment = excluded.shipment, container_no = excluded.container_no, row_no = excluded.row_no, col_no = excluded.col_no,
+               len_mm = excluded.len_mm, w_mm = excluded.w_mm, note = excluded.note, updated_by = excluded.updated_by, updated_at = now();
+      end if;
+    exception
+      when unique_violation then raise exception 'cp_duplicate:%', v_bunk;
+      when check_violation then raise exception 'cp_bad_number:%', v_bunk;
+    end;
+    v_n := v_n + 1;
+  end loop;
+  return jsonb_build_object('ok', true, 'saved', v_n, 'deleted', v_del);
+exception
+  when raise_exception then
+    -- ข้อผิดพลาดของเราเอง (cp_…) → ย้อนทั้งชุด แล้วตอบ ok:false · อย่างอื่น (เช่น forbidden) ส่งต่อ
+    if sqlerrm like 'cp\_%' then
+      return jsonb_build_object('ok', false, 'reason', split_part(substr(sqlerrm, 4), ':', 1), 'bunk', split_part(sqlerrm, ':', 2));
+    end if;
+    raise;
+end $function$;
+
+revoke all on function public.container_plan_list(uuid, uuid) from public;
+revoke all on function public.container_plan_save(uuid, uuid, jsonb, jsonb) from public;
+grant execute on function public.container_plan_list(uuid, uuid) to anon, authenticated, service_role;
+grant execute on function public.container_plan_save(uuid, uuid, jsonb, jsonb) to anon, authenticated, service_role;
+
+-- ══════════════════════════════════════════════════════════════════════════
+-- วันที่ของแต่ละชิป (ผู้ใช้ 23/11/2026: "ในแต่ละชิปมีวันที่ด้วย") — 1 แถว = 1 ชิปของโปรเจค
+-- ══════════════════════════════════════════════════════════════════════════
+create table if not exists public.container_shipment (
+  project_id uuid not null references public.projects(id) on delete cascade,
+  shipment   text not null check (btrim(shipment) <> '' and length(shipment) <= 40),
+  load_date  date not null,
+  updated_by uuid references public.employees(id) on delete set null,
+  updated_at timestamptz not null default now(),
+  primary key (project_id, shipment)
+);
+alter table public.container_shipment enable row level security;
+revoke all on public.container_shipment from anon;
+revoke all on public.container_shipment from authenticated;
+
+-- อ่าน: { "#BB06": "2026-11-14", … }
+create or replace function public.shipment_dates_get(p_token uuid, p_project_id uuid)
+returns jsonb
+language plpgsql security definer set search_path to 'public' as $function$
+begin
+  perform public._require(p_token, 'office');
+  return coalesce((select jsonb_object_agg(c.shipment, to_char(c.load_date, 'YYYY-MM-DD')) from public.container_shipment c where c.project_id = p_project_id), '{}'::jsonb);
+end $function$;
+
+-- เขียน: p_dates = { "#BB06": "2026-11-14", "#BB07": "" }  (ค่าว่าง / null = ลบวันที่ของชิปนั้น) · วันที่ผิดรูปแบบ = ไม่บันทึกทั้งชุด
+create or replace function public.shipment_dates_set(p_token uuid, p_project_id uuid, p_dates jsonb)
+returns jsonb
+language plpgsql security definer set search_path to 'public' as $function$
+declare
+  v_emp uuid; k text; v text; v_n integer := 0; v_d date;
+begin
+  perform public._require(p_token, 'office');
+  select s.employee_id into v_emp from public.sessions s where s.token = p_token limit 1;
+  if p_project_id is null or not exists (select 1 from public.projects where id = p_project_id) then
+    return jsonb_build_object('ok', false, 'reason', 'bad_project');
+  end if;
+  if jsonb_typeof(coalesce(p_dates, 'null'::jsonb)) <> 'object' then
+    return jsonb_build_object('ok', false, 'reason', 'bad_input');
+  end if;
+  -- ตรวจทุกค่าก่อน (ผิดค่าเดียว = ไม่เขียนอะไรเลย)
+  for k, v in select key, value from jsonb_each_text(p_dates) loop
+    if btrim(k) = '' or length(k) > 40 then return jsonb_build_object('ok', false, 'reason', 'bad_shipment', 'shipment', k); end if;
+    if coalesce(btrim(v), '') <> '' then
+      if v !~ '^\d{4}-\d{2}-\d{2}$' then return jsonb_build_object('ok', false, 'reason', 'bad_date', 'shipment', k); end if;
+      begin v_d := v::date; exception when others then return jsonb_build_object('ok', false, 'reason', 'bad_date', 'shipment', k); end;
+      if v_d < date '2000-01-01' or v_d > date '2100-12-31' then return jsonb_build_object('ok', false, 'reason', 'bad_date', 'shipment', k); end if;
+    end if;
+  end loop;
+  for k, v in select key, value from jsonb_each_text(p_dates) loop
+    if coalesce(btrim(v), '') = '' then
+      delete from public.container_shipment where project_id = p_project_id and shipment = btrim(k);
+    else
+      insert into public.container_shipment (project_id, shipment, load_date, updated_by) values (p_project_id, btrim(k), v::date, v_emp)
+      on conflict (project_id, shipment) do update set load_date = excluded.load_date, updated_by = excluded.updated_by, updated_at = now();
+    end if;
+    v_n := v_n + 1;
+  end loop;
+  return jsonb_build_object('ok', true, 'saved', v_n);
+end $function$;
+
+revoke all on function public.shipment_dates_get(uuid, uuid) from public;
+revoke all on function public.shipment_dates_set(uuid, uuid, jsonb) from public;
+grant execute on function public.shipment_dates_get(uuid, uuid) to anon, authenticated, service_role;
+grant execute on function public.shipment_dates_set(uuid, uuid, jsonb) to anon, authenticated, service_role;
+;
+
+-- ═══ 15/23  migration-bunk-edit-2026-11-23.sql  (md5 52834e2d) ═══
+-- ══════════════════════════════════════════════════════════════════════════
+-- migration-bunk-edit-2026-11-23.sql — ออฟฟิศย้ายแผงข้ามบั้งได้เอง (23/11/2026)
+--   รัน 1 ครั้งใน Supabase SQL Editor · รันซ้ำได้ (create or replace) · ไม่แก้ข้อมูลเดิม
+--   ต้องรัน migration-container-plan-2026-11-23.sql ก่อน (ใช้ตาราง container_plan)
+--
+--   ผู้ใช้: "บั้งมีการแก้บ่อยมาก อยากให้ออฟฟิศแก้ง่าย ๆ ย้ายแผงไปแพ็กนี้ ย้ายแผง / บั้ง ไปชิปอื่น"
+--   bunk_board       = บั้งทั้งหมดของโปรเจค + รายการแผงในบั้ง (ใบบั้ง) + ที่สแกนแพ็กแล้ว + ตู้ / shipment
+--   bunk_move_units  = ย้ายแผงจากบั้งหนึ่งไปอีกบั้ง ในครั้งเดียว (ใบบั้ง + BOM + ยอดรวม ของทั้งสองบั้ง) — พลาดจุดเดียว = ไม่เปลี่ยนอะไรเลย
+-- ══════════════════════════════════════════════════════════════════════════
+
+create or replace function public.bunk_board(p_token uuid, p_project_id uuid)
+returns jsonb
+language plpgsql security definer set search_path to 'public' as $function$
+begin
+  perform public._require(p_token, 'office');
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+             'pm_id', pm.id, 'part_no', pm.part_no,
+             'bunk_no', coalesce(nullif(btrim(pm.pkg_meta->>'bunk_no'), ''), pm.part_no),
+             'meta', coalesce(pm.pkg_meta, '{}'::jsonb),
+             'manifest', case when jsonb_typeof(pm.pkg_manifest) = 'array' then pm.pkg_manifest else '[]'::jsonb end,
+             'qr', u.qr_code, 'status', u.status,
+             'packed', coalesce((
+                select jsonb_agg(jsonb_build_object('part_no', x.part_no, 'qty', x.qty) order by x.part_no)
+                  from (select cpm.part_no, sum(greatest(al.qty, 1))::int as qty
+                          from public.part_units pu
+                          join public.assembly_links al on al.parent_unit_id = pu.id
+                          join public.part_units cu on cu.id = al.child_unit_id
+                          join public.part_master cpm on cpm.id = cu.part_master_id
+                         where pu.part_master_id = pm.id
+                         group by cpm.part_no) x), '[]'::jsonb),
+             'plan', (select jsonb_build_object('id', c.id, 'shipment', c.shipment, 'container_no', c.container_no, 'row_no', c.row_no, 'col_no', c.col_no, 'len_mm', c.len_mm, 'w_mm', c.w_mm, 'note', c.note)
+                        from public.container_plan c
+                       where c.project_id = pm.project_id
+                         and upper(regexp_replace(c.bunk_no, '\s+', '', 'g')) = upper(regexp_replace(coalesce(nullif(btrim(pm.pkg_meta->>'bunk_no'), ''), pm.part_no), '\s+', '', 'g'))
+                       limit 1))
+           order by pm.part_no)
+      from public.part_master pm
+      left join lateral (select pu.qr_code, pu.status from public.part_units pu where pu.part_master_id = pm.id order by pu.unit_no limit 1) u on true
+     where pm.project_id = p_project_id and pm.kind = 'package'
+  ), '[]'::jsonb);
+end $function$;
+
+-- ย้ายแผง: p_moves = [{ "idx": ลำดับในใบบั้งต้นทาง (เริ่ม 0), "unit_no": "UA0315" }, …]
+--   unit_no ต้องตรงกับแถวที่ idx (กันหน้าจอค้างข้อมูลเก่า → stale)
+--   แผงที่สแกนแพ็กเข้าบั้งต้นทางไปแล้ว ย้ายไม่ได้จนกว่าจะเอาออกที่หน้าเครื่อง (→ packed)
+create or replace function public.bunk_move_units(p_token uuid, p_project_id uuid, p_from uuid, p_to uuid, p_moves jsonb)
+returns jsonb
+language plpgsql security definer set search_path to 'public' as $function$
+declare
+  v_from public.part_master; v_to public.part_master;
+  v_src jsonb; v_dst jsonb; v_keep jsonb := '[]'::jsonb; v_moved jsonb := '[]'::jsonb;
+  v_idx int[]; v_el jsonb; v_i int; v_m jsonb; v_pos text; v_unit text; v_need int; v_got int; v_pm uuid; v_seq int;
+  v_target public.part_master; v_man jsonb;
+begin
+  perform public._require(p_token, 'office');
+  if p_from is null or p_to is null or p_from = p_to or jsonb_typeof(coalesce(p_moves, 'null'::jsonb)) <> 'array' or jsonb_array_length(p_moves) = 0 then
+    return jsonb_build_object('ok', false, 'reason', 'bad_input');
+  end if;
+  -- ล็อกทั้งสองบั้งตามลำดับ id (สองคนย้ายสวนกันไม่ค้าง)
+  perform 1 from public.part_master where id in (p_from, p_to) order by id for update;
+  select * into v_from from public.part_master where id = p_from;
+  select * into v_to from public.part_master where id = p_to;
+  if v_from.id is null or v_to.id is null or v_from.project_id is distinct from p_project_id or v_to.project_id is distinct from p_project_id then
+    return jsonb_build_object('ok', false, 'reason', 'not_found');
+  end if;
+  if v_from.kind <> 'package' or v_to.kind <> 'package' then
+    return jsonb_build_object('ok', false, 'reason', 'not_bunk');
+  end if;
+  v_src := case when jsonb_typeof(v_from.pkg_manifest) = 'array' then v_from.pkg_manifest else '[]'::jsonb end;
+  v_dst := case when jsonb_typeof(v_to.pkg_manifest) = 'array' then v_to.pkg_manifest else '[]'::jsonb end;
+
+  -- ตรวจรายการที่ขอย้าย
+  for v_m in select * from jsonb_array_elements(p_moves) loop
+    if coalesce(v_m->>'idx', '') !~ '^\d+$' then return jsonb_build_object('ok', false, 'reason', 'bad_input'); end if;
+    v_i := (v_m->>'idx')::int;
+    if v_i >= jsonb_array_length(v_src) or upper(btrim(coalesce(v_src->v_i->>'unit_no', ''))) <> upper(btrim(coalesce(v_m->>'unit_no', ''))) then
+      return jsonb_build_object('ok', false, 'reason', 'stale', 'unit', v_m->>'unit_no');
+    end if;
+    if v_i = any(coalesce(v_idx, '{}')) then return jsonb_build_object('ok', false, 'reason', 'bad_input'); end if;
+    v_idx := coalesce(v_idx, '{}') || v_i;
+  end loop;
+
+  -- แยกแถว: อยู่ต่อ / ย้าย · แถวที่ย้าย ตำแหน่งในบั้ง (A/B/C…) ชนกับของบั้งปลายทาง = ล้างตำแหน่ง ให้ออฟฟิศกำหนดใหม่
+  for v_i in 0 .. jsonb_array_length(v_src) - 1 loop
+    v_el := v_src->v_i;
+    if v_i = any(v_idx) then
+      v_pos := upper(btrim(coalesce(v_el->>'position', '')));
+      if v_pos <> '' and exists (select 1 from jsonb_array_elements(v_dst || v_moved) d where upper(btrim(coalesce(d->>'position', ''))) = v_pos) then
+        v_el := v_el || jsonb_build_object('position', '');
+      end if;
+      v_moved := v_moved || jsonb_build_array(v_el);
+    else
+      v_keep := v_keep || jsonb_build_array(v_el);
+    end if;
+  end loop;
+
+  -- แผงที่แพ็กเข้าบั้งต้นทางแล้ว: หลังย้าย จำนวนที่ต้องใส่ต้องไม่น้อยกว่าที่สแกนไปแล้ว
+  for v_unit in select distinct upper(btrim(coalesce(d->>'unit_no', ''))) from jsonb_array_elements(v_moved) d loop
+    select coalesce(sum(greatest(coalesce(nullif(d->>'qty', '')::numeric, 1), 1)), 0)::int into v_need
+      from jsonb_array_elements(v_keep) d where upper(btrim(coalesce(d->>'unit_no', ''))) = v_unit;
+    select coalesce(sum(greatest(al.qty, 1)), 0)::int into v_got
+      from public.part_units pu
+      join public.assembly_links al on al.parent_unit_id = pu.id
+      join public.part_units cu on cu.id = al.child_unit_id
+      join public.part_master cpm on cpm.id = cu.part_master_id
+     where pu.part_master_id = p_from and upper(btrim(cpm.part_no)) = v_unit;
+    if v_got > v_need then
+      return jsonb_build_object('ok', false, 'reason', 'packed', 'unit', v_unit, 'packed', v_got);
+    end if;
+  end loop;
+
+  v_dst := v_dst || v_moved;
+  -- เขียนใบบั้ง + BOM + ยอดรวม ของทั้งสองบั้ง
+  for v_i in 1 .. 2 loop
+    if v_i = 1 then v_target := v_from; v_man := v_keep; else v_target := v_to; v_man := v_dst; end if;
+    -- เรียงเลขลำดับ (no) ใหม่ 1..n
+    select coalesce(jsonb_agg(d.el || jsonb_build_object('no', d.ord) order by d.ord), '[]'::jsonb) into v_man
+      from jsonb_array_elements(v_man) with ordinality as d(el, ord);
+    delete from public.bom_components where parent_pm_id = v_target.id;
+    v_seq := 0;
+    for v_unit, v_need in
+      select upper(btrim(coalesce(d->>'unit_no', ''))), sum(greatest(coalesce(nullif(d->>'qty', '')::numeric, 1), 1))::int
+        from jsonb_array_elements(v_man) d where btrim(coalesce(d->>'unit_no', '')) <> '' group by 1 order by 1
+    loop
+      select pm.id into v_pm from public.part_master pm
+       where pm.project_id = p_project_id and upper(btrim(pm.part_no)) = v_unit and pm.id <> v_target.id
+       order by (pm.kind <> 'package') desc limit 1;
+      if v_pm is null then raise exception 'bm_unit_not_found:%', v_unit; end if;
+      v_seq := v_seq + 1;
+      insert into public.bom_components (parent_pm_id, child_pm_id, qty, seq) values (v_target.id, v_pm, greatest(v_need, 1), v_seq);
+    end loop;
+    update public.part_master
+       set pkg_manifest = v_man,
+           pkg_meta = coalesce(pkg_meta, '{}'::jsonb) || jsonb_build_object(
+             'total_qty', (select coalesce(sum(greatest(coalesce(nullif(d->>'qty', '')::numeric, 1), 1)), 0) from jsonb_array_elements(v_man) d),
+             'total_weight', (select coalesce(sum(case when (d->>'weight') ~ '^-?\d+(\.\d+)?$' then (d->>'weight')::numeric else 0 end), 0) from jsonb_array_elements(v_man) d),
+             'total_sqm', (select coalesce(sum(case when (d->>'sqm') ~ '^-?\d+(\.\d+)?$' then (d->>'sqm')::numeric else 0 end), 0) from jsonb_array_elements(v_man) d))
+     where id = v_target.id;
+  end loop;
+  return jsonb_build_object('ok', true, 'moved', jsonb_array_length(v_moved), 'from_left', jsonb_array_length(v_keep), 'to_total', jsonb_array_length(v_dst));
+exception
+  when raise_exception then
+    if sqlerrm like 'bm\_%' then
+      return jsonb_build_object('ok', false, 'reason', split_part(substr(sqlerrm, 4), ':', 1), 'unit', split_part(sqlerrm, ':', 2));
+    end if;
+    raise;
+end $function$;
+
+revoke all on function public.bunk_board(uuid, uuid) from public;
+revoke all on function public.bunk_move_units(uuid, uuid, uuid, uuid, jsonb) from public;
+grant execute on function public.bunk_board(uuid, uuid) to anon, authenticated, service_role;
+grant execute on function public.bunk_move_units(uuid, uuid, uuid, uuid, jsonb) to anon, authenticated, service_role;
+;
+
+-- ═══ 16/23  migration-packing-table-2026-11-23.sql  (md5 c5e9ca2a) ═══
+-- ══════════════════════════════════════════════════════════════════════════
+-- migration-packing-table-2026-11-23.sql — ตารางแพ็กกิ้ง (ลงข้อมูลแพ็กคล้ายหน้าปล่อยงาน) 23/11/2026
+--   รัน 1 ครั้งใน Supabase SQL Editor · รันซ้ำได้ · ไม่แก้ข้อมูลเดิม
+--   ต้องรัน migration-container-plan-2026-11-23.sql และ migration-bunk-edit-2026-11-23.sql ก่อน
+--
+--   ผู้ใช้: "ให้ลงไฟล์ pdf หรือ excel แล้วจะได้ตารางแพ็กกิ้งมา ให้แก้ตารางได้ แล้วเลือกว่าจะแก้เป็น modify หรือแก้ธรรมดา"
+--   packing_box  = กล่อง / บั้ง 1 ใบ + รายการของข้างใน (items) — ของที่ไม่ใช่แผง (anchor, gasket, louvre …) ก็ลงได้
+--   packing_mod  = บันทึก Modify (เลขที่ M · เหตุผล · สิ่งที่เปลี่ยน · ใคร · เมื่อไร) — เพิ่มอย่างเดียว ไม่มีทางแก้ / ลบผ่านระบบ
+--   กล่องที่ "เป็นบั้งของหน้าเครื่อง" (มี package เลขเดียวกันในโปรเจค) ใช้ใบบั้งของหน้าเครื่องเป็นตัวจริงตัวเดียว:
+--     อ่าน = รายการจากใบบั้ง · บันทึก = เขียนใบบั้ง + BOM ให้ด้วย (แผงที่สแกนแพ็กแล้วเอาออกไม่ได้ · เบอร์ต้องมีในโปรเจค)
+--   ชิป / ตู้ ของกล่อง เก็บที่ container_plan (ตารางเดียวกับหน้าแผนลงตู้)
+-- ══════════════════════════════════════════════════════════════════════════
+
+create table if not exists public.packing_box (
+  id         uuid primary key default gen_random_uuid(),
+  project_id uuid not null references public.projects(id) on delete cascade,
+  box_no     text not null check (btrim(box_no) <> '' and length(box_no) <= 60),
+  kind       text not null default 'loose' check (kind in ('panel', 'loose')),
+  title      text not null default '',
+  location   text not null default '',
+  level      text not null default '',
+  items      jsonb not null default '[]'::jsonb,
+  updated_by uuid references public.employees(id) on delete set null,
+  updated_at timestamptz not null default now()
+);
+create unique index if not exists packing_box_project_no_uniq on public.packing_box (project_id, upper(regexp_replace(box_no, '\s+', '', 'g')));
+
+create table if not exists public.packing_mod (
+  id         uuid primary key default gen_random_uuid(),
+  project_id uuid not null references public.projects(id) on delete cascade,
+  mod_no     integer not null,
+  reason     text not null,
+  changes    jsonb not null default '[]'::jsonb,
+  created_by uuid references public.employees(id) on delete set null,
+  created_at timestamptz not null default now(),
+  unique (project_id, mod_no)
+);
+
+alter table public.packing_box enable row level security;
+alter table public.packing_mod enable row level security;
+revoke all on public.packing_box from anon;
+revoke all on public.packing_box from authenticated;
+revoke all on public.packing_mod from anon;
+revoke all on public.packing_mod from authenticated;
+
+-- ใบบั้งของหน้าเครื่อง (pkg_manifest) → รายการในตารางแพ็กกิ้ง
+create or replace function public._pk_items_of_manifest(p_manifest jsonb) returns jsonb
+language sql immutable set search_path to 'public' as $function$
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'item', upper(btrim(coalesce(m->>'unit_no', ''))), 'desc', coalesce(m->>'description', ''), 'pos', upper(btrim(coalesce(m->>'position', ''))),
+           'addr', coalesce(m->>'address_seq', ''), 'len', null, 'w', m->'width', 'h', m->'height', 'unit', '',
+           'qty', greatest(coalesce(nullif(m->>'qty', '')::numeric, 1), 1), 'wt', m->'weight') order by ord), '[]'::jsonb)
+    from jsonb_array_elements(case when jsonb_typeof(p_manifest) = 'array' then p_manifest else '[]'::jsonb end) with ordinality as t(m, ord);
+$function$;
+
+-- เขียนใบบั้ง + BOM + ยอดรวม ของบั้งหน้าเครื่อง จากรายการในตารางแพ็กกิ้ง · คืน null = สำเร็จ · ไม่งั้นคืน 'เหตุผล:เบอร์'
+create or replace function public._pk_apply_to_bunk(p_project_id uuid, p_pm uuid, p_items jsonb) returns text
+language plpgsql security definer set search_path to 'public' as $function$
+declare
+  v_man jsonb; v_unit text; v_need int; v_got int; v_pm uuid; v_seq int := 0;
+begin
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'no', ord, 'unit_no', upper(btrim(coalesce(i->>'item', ''))), 'position', upper(btrim(coalesce(i->>'pos', ''))), 'address_seq', coalesce(i->>'addr', ''),
+           'description', coalesce(i->>'desc', ''), 'width', i->'w', 'height', i->'h',
+           'sqm', case when (i->>'w') ~ '^\d+(\.\d+)?$' and (i->>'h') ~ '^\d+(\.\d+)?$' then round((i->>'w')::numeric * (i->>'h')::numeric / 1000000, 4) else null end,
+           'qty', greatest(coalesce(nullif(i->>'qty', '')::numeric, 1), 1), 'weight', i->'wt') order by ord), '[]'::jsonb)
+    into v_man
+    from jsonb_array_elements(coalesce(p_items, '[]'::jsonb)) with ordinality as t(i, ord);
+  -- ของที่สแกนแพ็กเข้าบั้งแล้ว ต้องยังอยู่ในใบบั้ง (จำนวนไม่น้อยกว่าที่สแกน)
+  for v_unit, v_got in
+    select upper(btrim(cpm.part_no)), sum(greatest(al.qty, 1))::int
+      from public.part_units pu join public.assembly_links al on al.parent_unit_id = pu.id
+      join public.part_units cu on cu.id = al.child_unit_id join public.part_master cpm on cpm.id = cu.part_master_id
+     where pu.part_master_id = p_pm group by 1
+  loop
+    select coalesce(sum((d->>'qty')::numeric), 0)::int into v_need from jsonb_array_elements(v_man) d where d->>'unit_no' = v_unit;
+    if v_got > v_need then return 'packed:' || v_unit; end if;
+  end loop;
+  delete from public.bom_components where parent_pm_id = p_pm;
+  for v_unit, v_need in
+    select d->>'unit_no', sum((d->>'qty')::numeric)::int from jsonb_array_elements(v_man) d where d->>'unit_no' <> '' group by 1 order by 1
+  loop
+    select pm.id into v_pm from public.part_master pm
+     where pm.project_id = p_project_id and upper(btrim(pm.part_no)) = v_unit and pm.id <> p_pm order by (pm.kind <> 'package') desc limit 1;
+    if v_pm is null then return 'unit_not_found:' || v_unit; end if;
+    v_seq := v_seq + 1;
+    insert into public.bom_components (parent_pm_id, child_pm_id, qty, seq) values (p_pm, v_pm, greatest(v_need, 1), v_seq);
+  end loop;
+  update public.part_master
+     set pkg_manifest = v_man,
+         pkg_meta = coalesce(pkg_meta, '{}'::jsonb) || jsonb_build_object(
+           'total_qty', (select coalesce(sum((d->>'qty')::numeric), 0) from jsonb_array_elements(v_man) d),
+           'total_weight', (select coalesce(sum(case when (d->>'weight') ~ '^-?\d+(\.\d+)?$' then (d->>'weight')::numeric else 0 end), 0) from jsonb_array_elements(v_man) d),
+           'total_sqm', (select coalesce(sum(case when (d->>'sqm') ~ '^-?\d+(\.\d+)?$' then (d->>'sqm')::numeric else 0 end), 0) from jsonb_array_elements(v_man) d))
+   where id = p_pm;
+  return null;
+end $function$;
+revoke all on function public._pk_apply_to_bunk(uuid, uuid, jsonb) from public, anon, authenticated;
+
+-- อ่านตารางแพ็กกิ้งของโปรเจค → { boxes: […], dates: {…}, mods: […] }
+create or replace function public.packing_list(p_token uuid, p_project_id uuid)
+returns jsonb
+language plpgsql security definer set search_path to 'public' as $function$
+declare v_boxes jsonb; v_mods jsonb; v_dates jsonb;
+begin
+  perform public._require(p_token, 'office');
+  with pk as (   -- บั้งของหน้าเครื่อง
+    select pm.id as pm_id, coalesce(nullif(btrim(pm.pkg_meta->>'bunk_no'), ''), pm.part_no) as no, pm.pkg_manifest, pm.pkg_meta,
+           (select coalesce(sum(greatest(al.qty, 1)), 0)::int from public.part_units pu join public.assembly_links al on al.parent_unit_id = pu.id where pu.part_master_id = pm.id) as packed,
+           -- ★ 2026-12-01 วันที่บั้งแพ็กเสร็จ (หน้าเครื่องปิดบั้ง = บันทึก finished) — ใช้ในรายงานสถานะบั้ง (ช่อง ARTCLAD Warehouse)
+           (select min(mr.recorded_at) from public.part_units pu join public.machine_records mr on mr.part_unit_id = pu.id
+             where pu.part_master_id = pm.id and mr.status = 'finished') as packed_at
+      from public.part_master pm where pm.project_id = p_project_id and pm.kind = 'package'
+  ), bx as (
+    select b.id, b.box_no, b.kind, b.title, b.location, b.level, b.updated_at, pk.pm_id, pk.packed, pk.packed_at,
+           case when pk.pm_id is not null then public._pk_items_of_manifest(pk.pkg_manifest) else b.items end as items
+      from public.packing_box b
+      left join pk on upper(regexp_replace(pk.no, '\s+', '', 'g')) = upper(regexp_replace(b.box_no, '\s+', '', 'g'))
+     where b.project_id = p_project_id
+    union all
+    select null, pk.no, 'panel', '', coalesce(pk.pkg_meta->>'elevation', ''), coalesce(pk.pkg_meta->>'level', ''), null, pk.pm_id, pk.packed, pk.packed_at,
+           public._pk_items_of_manifest(pk.pkg_manifest)
+      from pk
+     where not exists (select 1 from public.packing_box b where b.project_id = p_project_id
+                         and upper(regexp_replace(b.box_no, '\s+', '', 'g')) = upper(regexp_replace(pk.no, '\s+', '', 'g')))
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'id', bx.id, 'at', bx.updated_at, 'box_no', bx.box_no, 'kind', bx.kind, 'title', bx.title, 'location', bx.location, 'level', bx.level, 'items', bx.items,
+           'has_bunk', bx.pm_id is not null, 'packed', coalesce(bx.packed, 0), 'packed_at', bx.packed_at,
+           'ship', coalesce(c.shipment, ''), 'cntr', coalesce(c.container_no, '')) order by bx.box_no), '[]'::jsonb)
+    into v_boxes
+    from bx
+    left join public.container_plan c on c.project_id = p_project_id
+          and upper(regexp_replace(c.bunk_no, '\s+', '', 'g')) = upper(regexp_replace(bx.box_no, '\s+', '', 'g'));
+  select coalesce(jsonb_agg(jsonb_build_object('mod_no', m.mod_no, 'reason', m.reason, 'changes', m.changes, 'at', m.created_at, 'by', e.name) order by m.mod_no desc), '[]'::jsonb)
+    into v_mods from public.packing_mod m left join public.employees e on e.id = m.created_by where m.project_id = p_project_id;
+  select coalesce(jsonb_object_agg(s.shipment, to_char(s.load_date, 'YYYY-MM-DD')), '{}'::jsonb) into v_dates from public.container_shipment s where s.project_id = p_project_id;
+  return jsonb_build_object('boxes', v_boxes, 'mods', v_mods, 'dates', v_dates);
+end $function$;
+
+-- บันทึกตารางแพ็กกิ้ง
+--   p_boxes  = [{ id?, box_no, kind, title, location, level, ship, cntr, items: [{ item, desc, pos, addr, len, w, h, unit, qty, wt }] }]  (เฉพาะกล่องที่เปลี่ยน)
+--   p_delete = [id…]   ·   p_mode = 'normal' | 'modify'   ·   modify ต้องมีเหตุผล และเก็บ p_changes ([{ type, box, text }]) เป็นบันทึก M ถัดไป
+--   กล่องที่มี id ส่ง "at" (updated_at ตอนโหลด) มาด้วยได้ — ถ้ามีคนแก้กล่องนั้นไปก่อน = conflict
+--   ผิดจุดเดียว = ไม่บันทึกอะไรเลย → { ok:false, reason, box, unit }
+create or replace function public.packing_save(p_token uuid, p_project_id uuid, p_boxes jsonb, p_delete jsonb, p_mode text, p_reason text, p_changes jsonb)
+returns jsonb
+language plpgsql security definer set search_path to 'public' as $function$
+declare
+  v_emp uuid; b jsonb; i jsonb; v_no text; v_id uuid; v_kind text; v_pm uuid; v_err text; v_n int := 0; v_del int := 0; v_mod int; v_f text;
+  v_ship text; v_cntr text; v_at timestamptz;
+begin
+  perform public._require(p_token, 'office');
+  select s.employee_id into v_emp from public.sessions s where s.token = p_token limit 1;
+  if p_project_id is null or not exists (select 1 from public.projects where id = p_project_id) then return jsonb_build_object('ok', false, 'reason', 'bad_project'); end if;
+  if jsonb_typeof(coalesce(p_boxes, '[]'::jsonb)) <> 'array' or jsonb_typeof(coalesce(p_delete, '[]'::jsonb)) <> 'array' or coalesce(p_mode, '') not in ('normal', 'modify') then
+    return jsonb_build_object('ok', false, 'reason', 'bad_input');
+  end if;
+  if p_mode = 'modify' and btrim(coalesce(p_reason, '')) = '' then return jsonb_build_object('ok', false, 'reason', 'need_reason'); end if;
+  if jsonb_array_length(coalesce(p_boxes, '[]'::jsonb)) > 3000 then return jsonb_build_object('ok', false, 'reason', 'too_many'); end if;
+
+  -- ลบกล่อง (แถวของตารางนี้ + ที่อยู่ชิป / ตู้ของกล่องนั้น) — บั้งของหน้าเครื่องไม่ถูกลบ
+  delete from public.container_plan c using public.packing_box x
+   where x.project_id = p_project_id and x.id in (select (d #>> '{}')::uuid from jsonb_array_elements(coalesce(p_delete, '[]'::jsonb)) d)
+     and c.project_id = p_project_id and upper(regexp_replace(c.bunk_no, '\s+', '', 'g')) = upper(regexp_replace(x.box_no, '\s+', '', 'g'));
+  delete from public.packing_box x where x.project_id = p_project_id and x.id in (select (d #>> '{}')::uuid from jsonb_array_elements(coalesce(p_delete, '[]'::jsonb)) d);
+  get diagnostics v_del = row_count;
+
+  for b in select * from jsonb_array_elements(coalesce(p_boxes, '[]'::jsonb)) loop
+    v_no := upper(btrim(coalesce(b->>'box_no', '')));
+    if v_no = '' or length(v_no) > 60 then raise exception 'pk_bad_box:%', v_no; end if;
+    v_kind := case when b->>'kind' = 'panel' then 'panel' else 'loose' end;
+    if jsonb_typeof(coalesce(b->'items', '[]'::jsonb)) <> 'array' or jsonb_array_length(coalesce(b->'items', '[]'::jsonb)) > 2000 then raise exception 'pk_bad_items:%', v_no; end if;
+    for i in select * from jsonb_array_elements(coalesce(b->'items', '[]'::jsonb)) loop
+      if btrim(coalesce(i->>'item', '')) = '' then raise exception 'pk_bad_item:%', v_no; end if;
+      if coalesce(i->>'qty', '') !~ '^\d+(\.\d+)?$' or (i->>'qty')::numeric <= 0 or (i->>'qty')::numeric > 1000000 then raise exception 'pk_bad_qty:%:%', v_no, upper(btrim(i->>'item')); end if;
+      foreach v_f in array array['len', 'w', 'h', 'wt'] loop
+        if coalesce(i->>v_f, '') <> '' and ((i->>v_f) !~ '^\d+(\.\d+)?$' or (i->>v_f)::numeric > 1000000) then raise exception 'pk_bad_number:%:%', v_no, upper(btrim(i->>'item')); end if;
+      end loop;
+    end loop;
+    v_id := nullif(b->>'id', '')::uuid;
+    begin
+      if v_id is not null then
+        -- ★ สองคนเปิดตารางพร้อมกัน: กล่องนี้ถูกแก้หลังจากที่ผู้ส่งโหลดมา ("at" ไม่ตรง) → ไม่บันทึกทับ (ล็อกแถวก่อนเทียบ)
+        select x.updated_at into v_at from public.packing_box x where x.id = v_id and x.project_id = p_project_id for update;
+        if not found then raise exception 'pk_not_found:%', v_no; end if;
+        if coalesce(b->>'at', '') <> '' and v_at is distinct from (b->>'at')::timestamptz then raise exception 'pk_conflict:%', v_no; end if;
+        update public.packing_box x set box_no = v_no, kind = v_kind, title = btrim(coalesce(b->>'title', '')), location = btrim(coalesce(b->>'location', '')),
+               level = btrim(coalesce(b->>'level', '')), items = coalesce(b->'items', '[]'::jsonb), updated_by = v_emp, updated_at = now()
+         where x.id = v_id and x.project_id = p_project_id;
+        if not found then raise exception 'pk_not_found:%', v_no; end if;
+      else
+        insert into public.packing_box (project_id, box_no, kind, title, location, level, items, updated_by)
+        values (p_project_id, v_no, v_kind, btrim(coalesce(b->>'title', '')), btrim(coalesce(b->>'location', '')), btrim(coalesce(b->>'level', '')), coalesce(b->'items', '[]'::jsonb), v_emp)
+        on conflict (project_id, upper(regexp_replace(box_no, '\s+', '', 'g'))) do update
+           set kind = excluded.kind, title = excluded.title, location = excluded.location, level = excluded.level, items = excluded.items, updated_by = excluded.updated_by, updated_at = now();
+      end if;
+    exception when unique_violation then raise exception 'pk_duplicate:%', v_no;
+    end;
+    -- ชิป / ตู้ → container_plan (ตู้เปลี่ยน = ตำแหน่งแถว / ช่องเดิมใช้ไม่ได้แล้ว · ขนาดบั้งคงเดิม)
+    v_ship := btrim(coalesce(b->>'ship', '')); v_cntr := upper(btrim(coalesce(b->>'cntr', '')));
+    insert into public.container_plan (project_id, shipment, container_no, bunk_no, updated_by) values (p_project_id, v_ship, v_cntr, v_no, v_emp)
+    on conflict (project_id, upper(regexp_replace(bunk_no, '\s+', '', 'g'))) do update
+       set shipment = excluded.shipment,
+           row_no = case when public.container_plan.container_no = excluded.container_no then public.container_plan.row_no else null end,
+           col_no = case when public.container_plan.container_no = excluded.container_no then public.container_plan.col_no else null end,
+           container_no = excluded.container_no, updated_by = excluded.updated_by, updated_at = now();
+    -- กล่องนี้เป็นบั้งของหน้าเครื่อง → เขียนใบบั้ง + BOM ให้ตรงกัน
+    select pm.id into v_pm from public.part_master pm
+     where pm.project_id = p_project_id and pm.kind = 'package'
+       and upper(regexp_replace(coalesce(nullif(btrim(pm.pkg_meta->>'bunk_no'), ''), pm.part_no), '\s+', '', 'g')) = upper(regexp_replace(v_no, '\s+', '', 'g'))
+     limit 1;
+    if v_pm is not null then
+      v_err := public._pk_apply_to_bunk(p_project_id, v_pm, coalesce(b->'items', '[]'::jsonb));
+      if v_err is not null then raise exception 'pk_%:%', split_part(v_err, ':', 1), v_no || ':' || split_part(v_err, ':', 2); end if;
+    end if;
+    v_n := v_n + 1;
+  end loop;
+
+  if p_mode = 'modify' then
+    perform pg_advisory_xact_lock(hashtextextended('packmod:' || p_project_id::text, 0));
+    select coalesce(max(mod_no), 0) + 1 into v_mod from public.packing_mod where project_id = p_project_id;
+    insert into public.packing_mod (project_id, mod_no, reason, changes, created_by)
+    values (p_project_id, v_mod, btrim(p_reason), case when jsonb_typeof(coalesce(p_changes, '[]'::jsonb)) = 'array' then coalesce(p_changes, '[]'::jsonb) else '[]'::jsonb end, v_emp);
+  end if;
+  return jsonb_build_object('ok', true, 'saved', v_n, 'deleted', v_del, 'mod_no', v_mod);
+exception
+  when raise_exception then
+    if sqlerrm like 'pk\_%' then
+      return jsonb_build_object('ok', false, 'reason', split_part(substr(sqlerrm, 4), ':', 1), 'box', split_part(sqlerrm, ':', 2), 'unit', split_part(sqlerrm, ':', 3));
+    end if;
+    raise;
+end $function$;
+
+revoke all on function public.packing_list(uuid, uuid) from public;
+revoke all on function public.packing_save(uuid, uuid, jsonb, jsonb, text, text, jsonb) from public;
+grant execute on function public.packing_list(uuid, uuid) to anon, authenticated, service_role;
+grant execute on function public.packing_save(uuid, uuid, jsonb, jsonb, text, text, jsonb) to anon, authenticated, service_role;
+;
+
+-- ═══ 17/23  migration-pdf-delete-2026-11-24.sql  (md5 e4a300d2) ═══
+-- ═══════════════════════════════════════════════════════════════════════
+-- 2026-11-24 ลบไฟล์ PDF แบบ (bucket "release-pdfs") ได้จากแอป
+--   ผู้ใช้: "ตอนลบ release หรือตอนลบ project pdf ไม่ลบด้วย" — เดิม bucket นี้มีสิทธิ์ ดู / เพิ่ม / แก้ แต่ไม่มีสิทธิ์ลบ
+--   → ลบโปรเจค = ลบไฟล์ PDF ของโปรเจค · ลบใบ Release (ไม่มีล็อตเหลือ) = ลบไฟล์ของเบอร์ที่ใบนั้นใช้ใบเดียว
+--   ระดับสิทธิ์เท่ากับ เพิ่ม / แก้ ที่มีอยู่เดิม (anon, authenticated) · รันซ้ำได้
+-- ═══════════════════════════════════════════════════════════════════════
+drop policy if exists release_pdfs_delete on storage.objects;
+create policy release_pdfs_delete on storage.objects for delete to anon, authenticated
+  using (bucket_id = 'release-pdfs');
+;
+
+-- ═══ 18/23  migration-sheet-width-2026-11-30.sql  (md5 46ca29ff) ═══
+-- ★ 2026-11-30 ขนาดแผ่นวัตถุดิบ (งานพับ) — หน้า บันทึก Material มีช่อง "กว้าง/แผ่น (มม.)"
+--   ใช้คู่กับ length_mm (= ยาว/แผ่น) · Total Mat. › วัตถุดิบงานพับ (แผ่น) จัดแผ่นคลี่ (DEVELOP SIZE) ลงแผ่นขนาดนี้
+--   ไม่กรอก = อ่านจากรหัส INV (เช่น DA122350 = 1220 × 3500)
+--   รันซ้ำได้ (idempotent)
+
+alter table public.materials add column if not exists width_mm numeric;
+
+-- รายการ: เพิ่ม width_mm ในผลลัพธ์
+create or replace function public.materials_list(p_project_id uuid default null::uuid)
+ returns jsonb
+ language sql
+ stable security definer
+ set search_path to 'public'
+as $function$
+  with m as (
+    select * from public.materials where project_id is null or project_id = p_project_id
+  ),
+  used as (
+    select upper(btrim(pm.material)) as k, pm.project_id, count(*)::int as n
+    from public.part_master pm
+    where pm.material is not null and btrim(pm.material) <> ''
+      and upper(btrim(pm.material)) in (select upper(btrim(inv_code)) from m)
+    group by 1, 2
+  ),
+  r as (
+    select m.id, m.project_id, m.inv_code, m.description, m.weight_per_m, m.length_mm, m.width_mm, m.qty, m.note, m.source, m.source_ref,
+           m.created_at, m.updated_at,
+           (select coalesce(e.name, e.code) from public.employees e where e.id = coalesce(m.updated_by, m.created_by)) as by_name,
+           coalesce((select sum(u.n) from used u where u.k = upper(btrim(m.inv_code))
+                      and (m.project_id is null or u.project_id = m.project_id)), 0)::int as used_parts,
+           (select count(distinct u.project_id) from used u where u.k = upper(btrim(m.inv_code)))::int as used_projects
+    from m
+  )
+  select jsonb_build_object(
+    'project', coalesce((select jsonb_agg(to_jsonb(r) order by upper(btrim(r.inv_code))) from r where r.project_id is not null), '[]'::jsonb),
+    'center',  coalesce((select jsonb_agg(to_jsonb(r) order by upper(btrim(r.inv_code))) from r where r.project_id is null), '[]'::jsonb),
+    'counts',  coalesce((select jsonb_object_agg(coalesce(c.project_id::text, 'center'), c.n)
+                          from (select project_id, count(*)::int as n from public.materials group by project_id) c), '{}'::jsonb)
+  );
+$function$;
+
+-- บันทึก 1 รายการ: เพิ่ม p_width (null = ไม่แตะค่าเดิมตอนแก้ · '' = ล้าง)
+drop function if exists public.material_save(text, uuid, uuid, text, text, text, text, text, text);
+create or replace function public.material_save(p_token text, p_id uuid, p_project_id uuid, p_inv text, p_wpm text default null::text, p_len text default null::text,
+  p_qty text default null::text, p_note text default null::text, p_desc text default null::text, p_width text default null::text)
+ returns jsonb
+ language plpgsql
+ security definer
+ set search_path to 'public'
+as $function$
+declare
+  v_emp public.employees;
+  v_row public.materials;
+  v_inv text := btrim(coalesce(p_inv, ''));
+  v_wpm numeric := public._mat_num(p_wpm);
+  v_len numeric := public._mat_num(p_len);
+  v_qty numeric := public._mat_num(p_qty);
+  v_wid numeric := public._mat_num(p_width);
+  v_scope uuid;
+  v_dup uuid;
+begin
+  v_emp := public._mls_session_employee(p_token);
+  if v_emp.id is null then return jsonb_build_object('ok', false, 'reason', 'unauthorized'); end if;
+  if v_emp.role not in ('admin', 'office', 'supervisor') then return jsonb_build_object('ok', false, 'reason', 'forbidden'); end if;
+  if v_inv = '' then return jsonb_build_object('ok', false, 'reason', 'bad_inv'); end if;
+  if public._mat_is_scrap(v_inv) then v_wpm := null; end if;   -- ★ เศษ: ไม่เก็บน้ำหนัก
+  if v_wpm = 'NaN'::numeric or v_len = 'NaN'::numeric or v_qty = 'NaN'::numeric or v_wid = 'NaN'::numeric
+     or v_wpm < 0 or v_len < 0 or v_qty < 0 or v_wid < 0 or (v_qty is not null and v_qty <> trunc(v_qty)) then
+    return jsonb_build_object('ok', false, 'reason', 'bad_number');
+  end if;
+
+  if p_id is not null then
+    select * into v_row from public.materials where id = p_id for update;
+    if v_row.id is null then return jsonb_build_object('ok', false, 'reason', 'not_found'); end if;
+    v_scope := v_row.project_id;
+  else
+    v_scope := p_project_id;
+    if v_scope is not null and not exists (select 1 from public.projects where id = v_scope) then
+      return jsonb_build_object('ok', false, 'reason', 'no_project');
+    end if;
+  end if;
+
+  select id into v_dup from public.materials
+   where coalesce(project_id, '00000000-0000-0000-0000-000000000000'::uuid) = coalesce(v_scope, '00000000-0000-0000-0000-000000000000'::uuid)
+     and upper(btrim(inv_code)) = upper(v_inv)
+     and (p_id is null or id <> p_id)
+   limit 1;
+  if v_dup is not null then return jsonb_build_object('ok', false, 'reason', 'duplicate', 'id', v_dup); end if;
+
+  if p_id is null then
+    insert into public.materials (project_id, inv_code, description, weight_per_m, length_mm, width_mm, qty, note, source, created_by, updated_by)
+    values (v_scope, v_inv, nullif(btrim(coalesce(p_desc, '')), ''), v_wpm, v_len, v_wid, v_qty::int,
+            nullif(btrim(coalesce(p_note, '')), ''), 'manual', v_emp.id, v_emp.id)
+    returning * into v_row;
+  else
+    update public.materials set
+      inv_code = v_inv, weight_per_m = v_wpm, length_mm = v_len, qty = v_qty::int,
+      width_mm = case when p_width is null then width_mm else v_wid end,
+      note = nullif(btrim(coalesce(p_note, '')), ''),
+      description = case when p_desc is null then description else nullif(btrim(p_desc), '') end,
+      updated_by = v_emp.id, updated_at = now()
+    where id = p_id
+    returning * into v_row;
+  end if;
+  return jsonb_build_object('ok', true, 'row', to_jsonb(v_row));
+exception when unique_violation then
+  return jsonb_build_object('ok', false, 'reason', 'duplicate');
+end; $function$;
+grant execute on function public.material_save(text, uuid, uuid, text, text, text, text, text, text, text) to anon, authenticated, service_role;
+
+-- เพิ่ม/แก้หลายรายการ (วางจาก Excel): รับ "width" ในแต่ละรายการ
+create or replace function public.materials_upsert_many(p_token text, p_project_id uuid, p_items jsonb, p_on_dup text default 'skip'::text)
+ returns jsonb
+ language plpgsql
+ security definer
+ set search_path to 'public'
+ set statement_timeout to '20s'
+as $function$
+declare
+  v_emp public.employees;
+  v_it jsonb;
+  v_inv text; v_k text;
+  v_wpm numeric; v_len numeric; v_qty numeric; v_wid numeric; v_note text; v_desc text;
+  v_seen text[] := '{}';
+  v_ex public.materials;
+  v_added int := 0; v_updated int := 0;
+  v_skipped jsonb := '[]'::jsonb;
+  v_upd_inv jsonb := '[]'::jsonb;
+begin
+  v_emp := public._mls_session_employee(p_token);
+  if v_emp.id is null then return jsonb_build_object('ok', false, 'reason', 'unauthorized'); end if;
+  if v_emp.role not in ('admin', 'office', 'supervisor') then return jsonb_build_object('ok', false, 'reason', 'forbidden'); end if;
+  if p_project_id is not null and not exists (select 1 from public.projects where id = p_project_id) then
+    return jsonb_build_object('ok', false, 'reason', 'no_project');
+  end if;
+  if jsonb_typeof(p_items) <> 'array' then return jsonb_build_object('ok', false, 'reason', 'bad_items'); end if;
+
+  for v_it in select * from jsonb_array_elements(p_items) loop
+    v_inv := btrim(coalesce(v_it->>'inv', ''));
+    if v_inv = '' then v_skipped := v_skipped || jsonb_build_object('inv', '', 'reason', 'bad_inv'); continue; end if;
+    v_k := upper(v_inv);
+    v_wpm := case when public._mat_is_scrap(v_inv) then null else public._mat_num(v_it->>'wpm') end;   -- ★ เศษ: ไม่เก็บน้ำหนัก
+    v_len := public._mat_num(v_it->>'len'); v_qty := public._mat_num(v_it->>'qty'); v_wid := public._mat_num(v_it->>'width');
+    v_note := nullif(btrim(coalesce(v_it->>'note', '')), '');
+    v_desc := nullif(btrim(coalesce(v_it->>'desc', '')), '');
+    if v_wpm = 'NaN'::numeric or v_len = 'NaN'::numeric or v_qty = 'NaN'::numeric or v_wid = 'NaN'::numeric
+       or v_wpm < 0 or v_len < 0 or v_qty < 0 or v_wid < 0 or (v_qty is not null and v_qty <> trunc(v_qty)) then
+      v_skipped := v_skipped || jsonb_build_object('inv', v_inv, 'reason', 'bad_number'); continue;
+    end if;
+    if v_k = any(v_seen) then v_skipped := v_skipped || jsonb_build_object('inv', v_inv, 'reason', 'dup_in_list'); continue; end if;
+    v_seen := v_seen || v_k;
+
+    select * into v_ex from public.materials
+     where coalesce(project_id, '00000000-0000-0000-0000-000000000000'::uuid) = coalesce(p_project_id, '00000000-0000-0000-0000-000000000000'::uuid)
+       and upper(btrim(inv_code)) = v_k
+     for update;
+    if v_ex.id is not null then
+      if p_on_dup = 'update' then
+        update public.materials set
+          weight_per_m = case when public._mat_is_scrap(inv_code) then null else coalesce(v_wpm, weight_per_m) end,
+          length_mm = coalesce(v_len, length_mm), width_mm = coalesce(v_wid, width_mm),
+          qty = coalesce(v_qty::int, qty), note = coalesce(v_note, note),
+          description = coalesce(v_desc, description),
+          updated_by = v_emp.id, updated_at = now()
+         where id = v_ex.id;
+        v_updated := v_updated + 1;
+        v_upd_inv := v_upd_inv || to_jsonb(v_ex.inv_code);
+      else
+        v_skipped := v_skipped || jsonb_build_object('inv', v_inv, 'reason', 'exists');
+      end if;
+      v_ex := null;
+      continue;
+    end if;
+    insert into public.materials (project_id, inv_code, description, weight_per_m, length_mm, width_mm, qty, note, source, created_by, updated_by)
+    values (p_project_id, v_inv, v_desc, v_wpm, v_len, v_wid, v_qty::int, v_note, 'manual', v_emp.id, v_emp.id)
+    on conflict do nothing;
+    if found then v_added := v_added + 1;
+    else v_skipped := v_skipped || jsonb_build_object('inv', v_inv, 'reason', 'exists'); end if;
+  end loop;
+  return jsonb_build_object('ok', true, 'added', v_added, 'updated', v_updated, 'skipped', v_skipped, 'updated_inv', v_upd_inv);
+end; $function$;
+
+notify pgrst, 'reload schema';
+;
+
+-- ═══ 19/23  migration-capacity-backlog-2026-12-01.sql  (md5 5bd0c91b) ═══
+-- ★ 2026-12-01 กำลังการผลิต: (1) งานค้างต่อแผนก · (2) [เอาออกแล้ว] · (3) ตารางเมตรงานประกอบ / แพ็ก (capacity_area)
+-- (1) งานค้างต่อแผนก เทียบกับกำลังการผลิต (หน้า รายงานข้อมูลสแกน › กำลังการผลิต)
+--   งานค้าง = ของที่ปล่อยแล้ว (releases ที่ยังไม่ถูกยกเลิก) − ที่สแกนทำแล้วในขั้นของแผนกนั้น (ไม่เกินยอดปล่อยของแต่ละแถว)
+--   แผนก (ตรงกับหน้า กำลังการผลิต):
+--     op:ตัด   = พาร์ทใบ CUTTING (ใบเก่าไม่มี "ใบ:" = ตัด) · ทำแล้ว = สแกนขั้น "ตัด"
+--     op:พับ   = พาร์ทใบ BENDING · ทำแล้ว = สแกนขั้น "พับ"
+--     sub      = ซับ (subassembly) · ทำแล้ว = สแกนขั้นชนิด assembly
+--     panel    = แผง · ทำแล้ว = สแกนขั้นชนิด panel
+--     pack     = แผงที่ต้องแพ็ก (ยอดแผง) · ทำแล้ว = สแกนขั้นแพ็ก (packing / pack_panel)
+--   ไม่นับ: กระจก / อุปกรณ์ / ใบอื่น ๆ (ไม่ได้ผลิตในไลน์)
+--   ตัวกรอง (p_filters): project_id · release_order (ขึ้นต้นด้วย = รวมล็อต P-089.1 …) · part_no
+--   รันซ้ำได้ (idempotent)
+
+create or replace function public.capacity_backlog(p_token text, p_filters jsonb default '{}'::jsonb)
+ returns jsonb
+ language plpgsql
+ stable security definer
+ set search_path to 'public'
+ set statement_timeout to '20s'
+as $function$
+declare
+  v_emp public.employees;
+  v_f jsonb := coalesce(p_filters, '{}'::jsonb);
+  v_proj uuid;
+  v_rel  text := nullif(upper(btrim(coalesce(v_f->>'release_order', ''))), '');
+  v_part text := nullif(btrim(coalesce(v_f->>'part_no', '')), '');
+  v_rows jsonb;
+begin
+  v_emp := public._mls_session_employee(p_token);
+  if v_emp.id is null then return jsonb_build_object('ok', false, 'reason', 'unauthorized'); end if;
+  begin v_proj := nullif(v_f->>'project_id', '')::uuid; exception when others then return jsonb_build_object('ok', false, 'reason', 'bad_input'); end;
+
+  with rel as (
+    select r.id, r.qty, pm.kind, coalesce(r.note, '') as note, coalesce(pm.routing, '[]'::jsonb) as routing
+      from public.releases r
+      join public.part_master pm on pm.id = r.part_master_id
+     where r.mod_cancelled_at is null and r.qty > 0
+       and (v_proj is null or pm.project_id = v_proj)
+       and (v_rel is null or upper(r.release_order) = v_rel or upper(r.release_order) like v_rel || '.%')
+       and (v_part is null or pm.part_no = v_part)
+  ),
+  -- แถวปล่อย → แผนก (แผงนับ 2 แผนก: ประกอบแผง + แพ็ก)
+  rd as (
+    select id, qty, case when kind = 'panel' then 'panel'
+                         when kind = 'subassembly' then 'sub'
+                         when note ~* 'ใบ:\s*BENDING' then 'op:พับ'
+                         when note ~* 'ใบ:\s*CUTTING' then 'op:ตัด'
+                         -- ใบเก่าที่ไม่มี "ใบ: …" = งานตัด (เหมือนใบปล่อยของล็อต) เว้นแต่ขั้นงานของเบอร์มีแต่ "พับ"
+                         when kind = 'part' and note !~* 'ใบ:' then case when routing ? 'พับ' and not routing ? 'ตัด' then 'op:พับ' else 'op:ตัด' end
+                         else null end as dept
+      from rel
+    union all
+    select id, qty, 'pack' from rel where kind = 'panel'
+  ),
+  -- ผลงานสแกนต่อแถวปล่อย ต่อแผนก (เครื่องจักร + สแกน QR)
+  done_src as (
+    select coalesce(mr.release_id, pu.release_id) as rid, o.name, o.op_type, coalesce(mr.quantity, 0) as q
+      from public.machine_records mr
+      left join public.part_units pu on pu.id = mr.part_unit_id
+      join public.operations o on o.id = mr.operation_id
+     where coalesce(mr.release_id, pu.release_id) in (select id from rel) and coalesce(mr.quantity, 0) > 0
+    union all
+    select pu.release_id, o.name, o.op_type, 1
+      from public.scan_logs sl
+      join public.part_units pu on pu.id = sl.part_unit_id
+      join public.operations o on o.id = sl.operation_id
+     where pu.release_id in (select id from rel)
+    union all
+    -- ★ แพ็กเป็นบั้ง: หน้าเครื่องบันทึกบั้ง 1 รายการ · แผงที่ใส่อยู่ใน assembly_links → แผงที่อยู่ในบั้งแล้ว = แพ็กแล้ว
+    select cu.release_id, 'แพ็ก', 'packing', coalesce(l.qty, 1)
+      from public.assembly_links l
+      join public.part_units pp on pp.id = l.parent_unit_id
+      join public.part_master ppm on ppm.id = pp.part_master_id and ppm.kind = 'package'
+      join public.part_units cu on cu.id = l.child_unit_id
+     where cu.release_id in (select id from rel)
+  ),
+  done as (
+    select rid, case when op_type = 'assembly' then 'sub' when op_type = 'panel' then 'panel'
+                     when op_type in ('packing', 'pack_panel', 'pack_site') then 'pack'
+                     when name = 'ตัด' then 'op:ตัด' when name = 'พับ' then 'op:พับ' else null end as dept,
+           sum(q)::bigint as q
+      from done_src group by 1, 2
+  ),
+  per as (
+    select rd.dept, rd.qty, least(coalesce(d.q, 0), rd.qty) as fin
+      from rd left join done d on d.rid = rd.id and d.dept = rd.dept
+     where rd.dept is not null
+  )
+  select coalesce(jsonb_agg(jsonb_build_object('key', dept, 'released', released, 'done', fin, 'rows', n) order by dept), '[]'::jsonb)
+    into v_rows
+    from (select dept, sum(qty)::bigint as released, sum(fin)::bigint as fin, count(*)::int as n from per group by dept) x;
+  return jsonb_build_object('ok', true, 'rows', v_rows);
+end; $function$;
+
+grant execute on function public.capacity_backlog(text, jsonb) to anon, authenticated;
+
+-- (3) ★ 2026-12-01 ผู้ใช้: "เอามาจาก แบบ" — ตารางเมตรงานประกอบแผง / แพ็ก ต่อวัน
+--   ขนาดแผง (มม.) อ่านจากแบบแผง ("UNIT DIM. WIDTH / HEIGHT") เก็บใน release_plans.plan → bom → panels → <แบบ> → w / h
+--   แผงที่สแกน (ขั้นชนิด panel / packing) → ตร.ม. = w × h ÷ 1,000,000 ของแบบนั้น (ในโปรเจคเดียวกัน · หลายใบมีแบบเดียวกัน = ใช้ค่ามากสุด)
+--   คืนรายวัน ต่อขั้นตอน: m2 · n (ชิ้นที่สแกน) · n_sized (ชิ้นที่รู้ขนาด) — แผงที่ยังไม่มีขนาดในแบบ ไม่นับตารางเมตร
+create or replace function public.capacity_area(p_token text, p_from timestamptz, p_to timestamptz, p_filters jsonb default '{}'::jsonb)
+ returns jsonb
+ language plpgsql
+ stable security definer
+ set search_path to 'public'
+ set statement_timeout to '20s'
+as $function$
+declare
+  v_emp public.employees;
+  v_f jsonb := coalesce(p_filters, '{}'::jsonb);
+  v_proj uuid;
+  v_rel  text := nullif(upper(btrim(coalesce(v_f->>'release_order', ''))), '');
+  v_rows jsonb;
+begin
+  v_emp := public._mls_session_employee(p_token);
+  if v_emp.id is null then return jsonb_build_object('ok', false, 'reason', 'unauthorized'); end if;
+  if p_from is null or p_to is null or p_to <= p_from or p_to - p_from > interval '400 days' then return jsonb_build_object('ok', false, 'reason', 'bad_range'); end if;
+  begin v_proj := nullif(v_f->>'project_id', '')::uuid; exception when others then return jsonb_build_object('ok', false, 'reason', 'bad_input'); end;
+
+  with area as (
+    select rp.project_id, upper(btrim(e.key)) as code,
+           max(nullif(e.value->>'w', '')::numeric * nullif(e.value->>'h', '')::numeric) / 1e6 as m2
+      from public.release_plans rp, jsonb_each(coalesce(rp.plan->'bom'->'panels', '{}'::jsonb)) e
+     where rp.status <> 'cancelled' and jsonb_typeof(e.value) = 'object'
+       and coalesce(e.value->>'w', '') <> '' and coalesce(e.value->>'h', '') <> ''
+     group by 1, 2
+  ),
+  src as (
+    select mr.recorded_at as at, mr.operation_id, coalesce(mr.quantity, 0) as q, pm.project_id, pm.part_no, rel.release_order, pm.kind
+      from public.machine_records mr
+      left join public.part_units pu on pu.id = mr.part_unit_id
+      left join public.releases rel on rel.id = coalesce(mr.release_id, pu.release_id)
+      left join public.part_master pm on pm.id = coalesce(mr.part_master_id, pu.part_master_id)
+     where mr.recorded_at >= p_from and mr.recorded_at <= p_to and coalesce(mr.quantity, 0) > 0
+    union all
+    select sl.scanned_at, sl.operation_id, 1, pm.project_id, pm.part_no, rel.release_order, pm.kind
+      from public.scan_logs sl
+      left join public.part_units pu on pu.id = sl.part_unit_id
+      left join public.releases rel on rel.id = pu.release_id
+      left join public.part_master pm on pm.id = pu.part_master_id
+     where sl.scanned_at >= p_from and sl.scanned_at <= p_to
+    union all
+    -- ★ แพ็กเป็นบั้ง: นับแผงที่ใส่บั้ง (assembly_links · เวลาที่ใส่) แทนตัวบั้ง · ขั้นตอน = ขั้นแพ็กที่บันทึกบั้งนั้น
+    select l.recorded_at, po.op_id, coalesce(l.qty, 1), cpm.project_id, cpm.part_no, crel.release_order, cpm.kind
+      from public.assembly_links l
+      join public.part_units pp on pp.id = l.parent_unit_id
+      join public.part_master ppm on ppm.id = pp.part_master_id and ppm.kind = 'package'
+      join public.part_units cu on cu.id = l.child_unit_id
+      join public.part_master cpm on cpm.id = cu.part_master_id and cpm.kind = 'panel'
+      left join public.releases crel on crel.id = cu.release_id
+      cross join lateral (select coalesce(
+          (select mr.operation_id from public.machine_records mr join public.operations o2 on o2.id = mr.operation_id and o2.op_type in ('packing', 'pack_panel', 'pack_site')
+            where mr.part_unit_id = l.parent_unit_id order by mr.recorded_at desc limit 1),
+          (select o3.id from public.operations o3 where o3.op_type = 'packing' order by o3.name limit 1)) as op_id) po
+     where l.recorded_at >= p_from and l.recorded_at <= p_to
+  ),
+  f as (
+    select (s.at at time zone 'Asia/Bangkok')::date as d, s.operation_id, s.q, a.m2
+      from src s
+      join public.operations o on o.id = s.operation_id and o.op_type in ('panel', 'packing', 'pack_panel', 'pack_site')
+      left join area a on a.project_id = s.project_id and a.code = upper(btrim(s.part_no))
+     where (v_proj is null or s.project_id = v_proj)
+       and not (o.op_type in ('packing', 'pack_panel', 'pack_site') and coalesce(s.kind, '') = 'package')   -- ตัวบั้งเอง (แผงในบั้งนับจากลิงก์แล้ว)
+       and (v_rel is null or upper(s.release_order) = v_rel or upper(s.release_order) like v_rel || '.%')
+  )
+  select coalesce(jsonb_agg(jsonb_build_object('b', d, 'k', operation_id, 'm2', round(m2, 3), 'n', n, 'n_sized', ns) order by d), '[]'::jsonb)
+    into v_rows
+    from (select d, operation_id, sum(q * coalesce(m2, 0)) as m2, sum(q)::bigint as n, sum(case when m2 is not null then q else 0 end)::bigint as ns from f group by 1, 2) x;
+  return jsonb_build_object('ok', true, 'rows', v_rows);
+end; $function$;
+
+grant execute on function public.capacity_area(text, timestamptz, timestamptz, jsonb) to anon, authenticated;
+;
+
+-- ═══ 20/23  migration-material-paint-2026-12-01.sql  (md5 d52ac6ef) ═══
+-- ════════════════════════════════════════════════════════════════════════════
+-- migration-material-paint-2026-12-01.sql — บันทึก Material: Painting Perimeter (พื้นที่พ่นสี) + นำเข้าจาก take-off
+--   รัน 1 ครั้งใน Supabase SQL Editor · รันซ้ำได้ · ไม่แก้ข้อมูลเดิม · ต้องรัน migration-sheet-width-2026-11-30.sql ก่อน
+--   ผู้ใช้ 2026-12-01: "บันทึก Material น้ำหนัก ความยาว พื้นที่พ่นสี ได้ที่ take off ของโปรเจค"
+--     ไฟล์ <โปรเจค>\5.Material Take Off\Alum Extrusion\<code>-TW-INV-Mxx.xls: Inventory Code │ Weight (Kg/m) │ Painting Perimeter (mm) │ Order Length (mm)
+--   materials.paint_m2m = พื้นที่พ่นสีต่อเมตร (ตร.ม./ม.) = Painting Perimeter เป็นเมตร (ไฟล์จริง 941 / 942 แถวเขียนเป็นเมตร เช่น 0.106 แม้หัวเขียน (mm))
+--   พื้นที่พ่นสี / เส้น (ตร.ม.) = paint_m2m × ความยาว ÷ 1000 · รวม = × จำนวนเส้น
+--   materials_upsert_many รับ paint + src ('takeoff') + ref (ชื่อไฟล์) · material_save รับ p_paint
+--   ★ 2026-12-01 ผู้ใช้: "น้ำหนัก แผ่น ชีสมาไหม" → วัสดุแผ่น (Alum Panel / Galvanized … take-off: TYPE │ Width │ Length │ TOTAL │ AREA (M2) │ WEIGHT(KG))
+--     materials.weight_per_m2 = น้ำหนักต่อ ตร.ม. ของแผ่น (= WEIGHT ÷ AREA) · ชิ้นงานพับ น้ำหนัก/ชิ้น = แผ่นคลี่ (DEVELOP SIZE) กว้าง × ยาว ÷ 1,000,000 × กก./ตร.ม.
+--     material_save รับ p_wpm2 · materials_upsert_many รับ wpm2 · apply_material_weights คิดชิ้นงานพับด้วย (ขนาดแผ่นคลี่จากแถว LIB ของ release_plans: plan->'dev')
+--   ★ 2026-12-01 ผู้ใช้: "DO Post Paint ทำเลย" + "สีมาจาก take off"
+--     materials.finish = รหัสสีของ INV (ช่อง Finish (Color) ใน take-off: A / B / C / D / XA / F1 …)
+--     project_finishes = ตาราง Colour Code Legend ของโปรเจค (A = (F2) 2-COAT VALSPAR WHITE … · C = ZINC CHROMATE · D = MILL FINISH)
+--       mode = วิธีคิดในใบ DO Post Paint: 'kg' (Chromate คิดน้ำหนัก) · 'area' (พ่นสี คิดพื้นที่) · 'skip' (ไม่ส่งพ่น เช่น MILL FINISH) · null = เดาจากคำอธิบาย
+--     finishes_list(project) · finishes_save(token, project, items[{code, desc, mode}]) — ออฟฟิศ / หัวหน้า / แอดมิน
+-- ════════════════════════════════════════════════════════════════════════════
+
+alter table public.materials add column if not exists paint_m2m numeric;
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'materials_paint_ok' and conrelid = 'public.materials'::regclass) then
+    alter table public.materials add constraint materials_paint_ok check (paint_m2m is null or paint_m2m >= 0);
+  end if;
+end $$;
+alter table public.materials add column if not exists weight_per_m2 numeric;   -- ★ 2026-12-01 กก. / ตร.ม. (วัสดุแผ่น)
+alter table public.materials add column if not exists finish text;             -- ★ 2026-12-01 รหัสสีของ INV จาก take-off (Finish (Color))
+create table if not exists public.project_finishes (
+  project_id uuid not null references public.projects(id) on delete cascade,
+  code text not null,
+  description text,
+  mode text check (mode is null or mode in ('kg', 'area', 'skip')),
+  source text,
+  updated_by uuid,
+  updated_at timestamptz not null default now(),
+  primary key (project_id, code)
+);
+alter table public.project_finishes enable row level security;   -- อ่าน / เขียนผ่านฟังก์ชันเท่านั้น
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'materials_wpm2_ok' and conrelid = 'public.materials'::regclass) then
+    alter table public.materials add constraint materials_wpm2_ok check (weight_per_m2 is null or weight_per_m2 >= 0);
+  end if;
+end $$;
+
+-- material_save เพิ่ม p_paint (ลบตัวเดิม 10 ตัวแปรก่อน — ไม่งั้นเรียกแบบเดิมจะชนกัน 2 ตัว)
+drop function if exists public.material_save(text, uuid, uuid, text, text, text, text, text, text, text);
+drop function if exists public.material_save(text, uuid, uuid, text, text, text, text, text, text, text, text);   -- ★ ตัว 11 ตัวแปร (p_paint) ของไฟล์นี้รอบแรก
+
+CREATE OR REPLACE FUNCTION public.material_save(p_token text, p_id uuid, p_project_id uuid, p_inv text, p_wpm text DEFAULT NULL::text, p_len text DEFAULT NULL::text, p_qty text DEFAULT NULL::text, p_note text DEFAULT NULL::text, p_desc text DEFAULT NULL::text, p_width text DEFAULT NULL::text, p_paint text DEFAULT NULL::text, p_wpm2 text DEFAULT NULL::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_emp public.employees;
+  v_row public.materials;
+  v_inv text := btrim(coalesce(p_inv, ''));
+  v_wpm numeric := public._mat_num(p_wpm);
+  v_len numeric := public._mat_num(p_len);
+  v_qty numeric := public._mat_num(p_qty);
+  v_wid numeric := public._mat_num(p_width);
+  v_paint numeric := public._mat_num(p_paint);   -- ★ 2026-12-01 พื้นที่พ่นสี (ตร.ม. / ม.)
+  v_wpm2 numeric := public._mat_num(p_wpm2);     -- ★ 2026-12-01 กก. / ตร.ม. (วัสดุแผ่น)
+  v_scope uuid;
+  v_dup uuid;
+begin
+  v_emp := public._mls_session_employee(p_token);
+  if v_emp.id is null then return jsonb_build_object('ok', false, 'reason', 'unauthorized'); end if;
+  if v_emp.role not in ('admin', 'office', 'supervisor') then return jsonb_build_object('ok', false, 'reason', 'forbidden'); end if;
+  if v_inv = '' then return jsonb_build_object('ok', false, 'reason', 'bad_inv'); end if;
+  if public._mat_is_scrap(v_inv) then v_wpm := null; v_wpm2 := null; end if;   -- ★ เศษ: ไม่เก็บน้ำหนัก
+  if v_wpm = 'NaN'::numeric or v_len = 'NaN'::numeric or v_qty = 'NaN'::numeric or v_wid = 'NaN'::numeric
+     or v_paint = 'NaN'::numeric or v_paint < 0 or v_wpm2 = 'NaN'::numeric or v_wpm2 < 0
+     or v_wpm < 0 or v_len < 0 or v_qty < 0 or v_wid < 0 or (v_qty is not null and v_qty <> trunc(v_qty)) then
+    return jsonb_build_object('ok', false, 'reason', 'bad_number');
+  end if;
+
+  if p_id is not null then
+    select * into v_row from public.materials where id = p_id for update;
+    if v_row.id is null then return jsonb_build_object('ok', false, 'reason', 'not_found'); end if;
+    v_scope := v_row.project_id;
+  else
+    v_scope := p_project_id;
+    if v_scope is not null and not exists (select 1 from public.projects where id = v_scope) then
+      return jsonb_build_object('ok', false, 'reason', 'no_project');
+    end if;
+  end if;
+
+  select id into v_dup from public.materials
+   where coalesce(project_id, '00000000-0000-0000-0000-000000000000'::uuid) = coalesce(v_scope, '00000000-0000-0000-0000-000000000000'::uuid)
+     and upper(btrim(inv_code)) = upper(v_inv)
+     and (p_id is null or id <> p_id)
+   limit 1;
+  if v_dup is not null then return jsonb_build_object('ok', false, 'reason', 'duplicate', 'id', v_dup); end if;
+
+  if p_id is null then
+    insert into public.materials (project_id, inv_code, description, weight_per_m, length_mm, width_mm, paint_m2m, weight_per_m2, qty, note, source, created_by, updated_by)
+    values (v_scope, v_inv, nullif(btrim(coalesce(p_desc, '')), ''), v_wpm, v_len, v_wid, v_paint, v_wpm2, v_qty::int,
+            nullif(btrim(coalesce(p_note, '')), ''), 'manual', v_emp.id, v_emp.id)
+    returning * into v_row;
+  else
+    update public.materials set
+      inv_code = v_inv, weight_per_m = v_wpm, length_mm = v_len, qty = v_qty::int,
+      width_mm = case when p_width is null then width_mm else v_wid end,
+      paint_m2m = case when p_paint is null then paint_m2m else v_paint end,
+      weight_per_m2 = case when p_wpm2 is null then weight_per_m2 else v_wpm2 end,
+      note = nullif(btrim(coalesce(p_note, '')), ''),
+      description = case when p_desc is null then description else nullif(btrim(p_desc), '') end,
+      updated_by = v_emp.id, updated_at = now()
+    where id = p_id
+    returning * into v_row;
+  end if;
+  return jsonb_build_object('ok', true, 'row', to_jsonb(v_row));
+exception when unique_violation then
+  return jsonb_build_object('ok', false, 'reason', 'duplicate');
+end; $function$;
+
+CREATE OR REPLACE FUNCTION public.materials_list(p_project_id uuid DEFAULT NULL::uuid)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  with m as (
+    select * from public.materials where project_id is null or project_id = p_project_id
+  ),
+  used as (
+    select upper(btrim(pm.material)) as k, pm.project_id, count(*)::int as n
+    from public.part_master pm
+    where pm.material is not null and btrim(pm.material) <> ''
+      and upper(btrim(pm.material)) in (select upper(btrim(inv_code)) from m)
+    group by 1, 2
+  ),
+  r as (
+    select m.id, m.project_id, m.inv_code, m.description, m.weight_per_m, m.length_mm, m.width_mm, m.paint_m2m, m.weight_per_m2, m.finish, m.qty, m.note, m.source, m.source_ref,
+           m.created_at, m.updated_at,
+           (select coalesce(e.name, e.code) from public.employees e where e.id = coalesce(m.updated_by, m.created_by)) as by_name,
+           coalesce((select sum(u.n) from used u where u.k = upper(btrim(m.inv_code))
+                      and (m.project_id is null or u.project_id = m.project_id)), 0)::int as used_parts,
+           (select count(distinct u.project_id) from used u where u.k = upper(btrim(m.inv_code)))::int as used_projects
+    from m
+  )
+  select jsonb_build_object(
+    'project', coalesce((select jsonb_agg(to_jsonb(r) order by upper(btrim(r.inv_code))) from r where r.project_id is not null), '[]'::jsonb),
+    'center',  coalesce((select jsonb_agg(to_jsonb(r) order by upper(btrim(r.inv_code))) from r where r.project_id is null), '[]'::jsonb),
+    'counts',  coalesce((select jsonb_object_agg(coalesce(c.project_id::text, 'center'), c.n)
+                          from (select project_id, count(*)::int as n from public.materials group by project_id) c), '{}'::jsonb)
+  );
+$function$;
+
+CREATE OR REPLACE FUNCTION public.materials_upsert_many(p_token text, p_project_id uuid, p_items jsonb, p_on_dup text DEFAULT 'skip'::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+ SET statement_timeout TO '20s'
+AS $function$
+declare
+  v_emp public.employees;
+  v_it jsonb;
+  v_inv text; v_k text;
+  v_wpm numeric; v_len numeric; v_qty numeric; v_wid numeric; v_note text; v_desc text;
+  v_paint numeric; v_src text; v_ref text; v_wpm2 numeric; v_fin text;
+  v_seen text[] := '{}';
+  v_ex public.materials;
+  v_added int := 0; v_updated int := 0;
+  v_skipped jsonb := '[]'::jsonb;
+  v_upd_inv jsonb := '[]'::jsonb;
+begin
+  v_emp := public._mls_session_employee(p_token);
+  if v_emp.id is null then return jsonb_build_object('ok', false, 'reason', 'unauthorized'); end if;
+  if v_emp.role not in ('admin', 'office', 'supervisor') then return jsonb_build_object('ok', false, 'reason', 'forbidden'); end if;
+  if p_project_id is not null and not exists (select 1 from public.projects where id = p_project_id) then
+    return jsonb_build_object('ok', false, 'reason', 'no_project');
+  end if;
+  if jsonb_typeof(p_items) <> 'array' then return jsonb_build_object('ok', false, 'reason', 'bad_items'); end if;
+
+  for v_it in select * from jsonb_array_elements(p_items) loop
+    v_inv := btrim(coalesce(v_it->>'inv', ''));
+    if v_inv = '' then v_skipped := v_skipped || jsonb_build_object('inv', '', 'reason', 'bad_inv'); continue; end if;
+    v_k := upper(v_inv);
+    v_wpm := case when public._mat_is_scrap(v_inv) then null else public._mat_num(v_it->>'wpm') end;   -- ★ เศษ: ไม่เก็บน้ำหนัก
+    v_len := public._mat_num(v_it->>'len'); v_qty := public._mat_num(v_it->>'qty'); v_wid := public._mat_num(v_it->>'width');
+    v_paint := public._mat_num(v_it->>'paint');   -- ★ 2026-12-01 พื้นที่พ่นสี ตร.ม. ต่อเมตร (Painting Perimeter จาก take-off)
+    v_wpm2 := case when public._mat_is_scrap(v_inv) then null else public._mat_num(v_it->>'wpm2') end;   -- ★ 2026-12-01 กก./ตร.ม. (แผ่น)
+    v_fin := nullif(left(btrim(coalesce(v_it->>'fin', '')), 20), '');   -- ★ 2026-12-01 รหัสสีของ INV (take-off)
+    v_src := case when v_it->>'src' = 'takeoff' then 'takeoff' else 'manual' end; v_ref := nullif(left(btrim(coalesce(v_it->>'ref', '')), 120), '');
+    v_note := nullif(btrim(coalesce(v_it->>'note', '')), '');
+    v_desc := nullif(btrim(coalesce(v_it->>'desc', '')), '');
+    if v_wpm = 'NaN'::numeric or v_len = 'NaN'::numeric or v_qty = 'NaN'::numeric or v_wid = 'NaN'::numeric
+       or v_paint = 'NaN'::numeric or v_paint < 0 or v_wpm2 = 'NaN'::numeric or v_wpm2 < 0
+       or v_wpm < 0 or v_len < 0 or v_qty < 0 or v_wid < 0 or (v_qty is not null and v_qty <> trunc(v_qty)) then
+      v_skipped := v_skipped || jsonb_build_object('inv', v_inv, 'reason', 'bad_number'); continue;
+    end if;
+    if v_k = any(v_seen) then v_skipped := v_skipped || jsonb_build_object('inv', v_inv, 'reason', 'dup_in_list'); continue; end if;
+    v_seen := v_seen || v_k;
+
+    select * into v_ex from public.materials
+     where coalesce(project_id, '00000000-0000-0000-0000-000000000000'::uuid) = coalesce(p_project_id, '00000000-0000-0000-0000-000000000000'::uuid)
+       and upper(btrim(inv_code)) = v_k
+     for update;
+    if v_ex.id is not null then
+      if p_on_dup = 'update' then
+        update public.materials set
+          weight_per_m = case when public._mat_is_scrap(inv_code) then null else coalesce(v_wpm, weight_per_m) end,
+          length_mm = coalesce(v_len, length_mm), width_mm = coalesce(v_wid, width_mm), paint_m2m = coalesce(v_paint, paint_m2m),
+          weight_per_m2 = case when public._mat_is_scrap(inv_code) then null else coalesce(v_wpm2, weight_per_m2) end,
+          finish = coalesce(v_fin, finish),
+          qty = coalesce(v_qty::int, qty), note = coalesce(v_note, note),
+          description = coalesce(v_desc, description),
+          updated_by = v_emp.id, updated_at = now()
+         where id = v_ex.id;
+        v_updated := v_updated + 1;
+        v_upd_inv := v_upd_inv || to_jsonb(v_ex.inv_code);
+      else
+        v_skipped := v_skipped || jsonb_build_object('inv', v_inv, 'reason', 'exists');
+      end if;
+      v_ex := null;
+      continue;
+    end if;
+    insert into public.materials (project_id, inv_code, description, weight_per_m, length_mm, width_mm, paint_m2m, weight_per_m2, finish, qty, note, source, source_ref, created_by, updated_by)
+    values (p_project_id, v_inv, v_desc, v_wpm, v_len, v_wid, v_paint, v_wpm2, v_fin, v_qty::int, v_note, v_src, v_ref, v_emp.id, v_emp.id)
+    on conflict do nothing;
+    if found then v_added := v_added + 1;
+    else v_skipped := v_skipped || jsonb_build_object('inv', v_inv, 'reason', 'exists'); end if;
+  end loop;
+  return jsonb_build_object('ok', true, 'added', v_added, 'updated', v_updated, 'skipped', v_skipped, 'updated_inv', v_upd_inv);
+end; $function$;
+
+revoke all on function public.material_save(text, uuid, uuid, text, text, text, text, text, text, text, text, text) from public;
+grant execute on function public.material_save(text, uuid, uuid, text, text, text, text, text, text, text, text, text) to anon, authenticated;
+
+-- ════════════════════════════════════════════════════════════════════════════
+-- ★ 2026-12-01 ผู้ใช้: "น้ำหนักเพิ่มที่หลัง release ได้ไหม"
+--   ปล่อยงานตอน INV ยังไม่มี Weight/M = น้ำหนัก/ชิ้นเป็น 0 ทั้งแถว Release · QR ทุกชิ้น (part_units.weight) · part_master.unit_weight
+--   รายงาน / กำลังการผลิต (report_summary_t) อ่านน้ำหนักจาก part_units / part_master (ไม่ใช่ releases) → ปุ่มเดิมในหน้า Release (แก้แค่ releases) รายงานยังเป็น 0
+--   apply_material_weights: กรอก Weight/M ทีหลัง (หรือนำเข้าจาก take-off) → คิดน้ำหนัก/ชิ้น = Weight/M × ความยาว ÷ 1000
+--     แล้วใส่ให้ครบ: releases.unit_weight (ที่เป็น 0) · part_units.weight (ที่เป็น 0) · part_master.unit_weight (ที่เป็น 0)
+--     ไม่ทับน้ำหนักที่มีอยู่แล้ว · Weight/M ของโปรเจคก่อน ไม่มีค่อยใช้ Center Stock · เศษ (OFF CUT) ข้าม
+--     งานที่สแกนไปแล้ว: บันทึกหน้าเครื่องที่น้ำหนักเป็น 0 รายงานคิดจากน้ำหนักชิ้นที่เติมนี้ให้เอง
+--   ★ ชิ้นงานพับจากแผ่น: น้ำหนัก/ชิ้น = แผ่นคลี่ (DEVELOP SIZE ในแถว LIB: plan->'dev' = [กว้าง, ยาว, INV แผ่น]) ÷ 1,000,000 × กก./ตร.ม. (weight_per_m2)
+--     มีทั้งคู่ → ใช้แบบแผ่น · ไม่มี → Weight/M × ความยาว เหมือนเดิม
+--   p_dry_run = true → นับอย่างเดียว (ไม่แก้)
+-- ════════════════════════════════════════════════════════════════════════════
+create or replace function public.apply_material_weights(p_token text, p_project_id uuid, p_dry_run boolean default true)
+ returns jsonb
+ language plpgsql
+ security definer
+ set search_path to 'public'
+ set statement_timeout to '60s'
+as $function$
+declare
+  v_emp public.employees; v_rel int := 0; v_units int := 0; v_parts int := 0; v_rows jsonb; v_miss jsonb;
+begin
+  v_emp := public._mls_session_employee(p_token);
+  if v_emp.id is null then return jsonb_build_object('ok', false, 'reason', 'unauthorized'); end if;
+  if v_emp.role not in ('admin', 'office', 'supervisor') then return jsonb_build_object('ok', false, 'reason', 'forbidden'); end if;
+  if p_project_id is null then return jsonb_build_object('ok', false, 'reason', 'bad_input'); end if;
+
+  create temp table _amw on commit drop as
+  with wpm as (
+    select upper(btrim(m.inv_code)) as k,
+           coalesce(max(m.weight_per_m) filter (where m.project_id = p_project_id), max(m.weight_per_m) filter (where m.project_id is null)) as w
+      from public.materials m
+     where (m.project_id = p_project_id or m.project_id is null) and m.weight_per_m > 0 and not public._mat_is_scrap(m.inv_code)
+     group by 1
+  ), wm2 as (
+    select upper(btrim(m.inv_code)) as k,
+           coalesce(max(m.weight_per_m2) filter (where m.project_id = p_project_id), max(m.weight_per_m2) filter (where m.project_id is null)) as w
+      from public.materials m
+     where (m.project_id = p_project_id or m.project_id is null) and m.weight_per_m2 > 0 and not public._mat_is_scrap(m.inv_code)
+     group by 1
+  ), dev0 as (
+    -- แผ่นคลี่จากแถว LIB (plan->'dev' = [กว้าง, ยาว, INV แผ่น]) — ลำดับ 0
+    select upper(regexp_replace(e.k, '\s+', '', 'g')) as k,
+           case when jsonb_typeof(e.v->0) = 'number' then (e.v->>0)::numeric end as bw,
+           case when jsonb_typeof(e.v->1) = 'number' then (e.v->>1)::numeric end as bh,
+           upper(btrim(coalesce(e.v->>2, ''))) as binv, 0 as pri, rp.updated_at
+      from public.release_plans rp, jsonb_each(case when jsonb_typeof(rp.plan->'dev') = 'object' then rp.plan->'dev' else '{}'::jsonb end) e(k, v)
+     where rp.project_id = p_project_id and rp.release_order = 'LIB' and jsonb_typeof(e.v) = 'array'
+    union all
+    -- ★ 2026-12-01 ทดสอบจริง: ใบที่สร้างก่อน 30/11 มีแผ่นคลี่ใน BOM ของใบ (plan->'bom'->'parts'->เบอร์ = { bw, bh, binv }) แต่ไม่มีในแถว LIB → น้ำหนักเป็น 0 — ลำดับ 1
+    select upper(regexp_replace(e.k, '\s+', '', 'g')),
+           case when jsonb_typeof(e.v->'bw') = 'number' then (e.v->>'bw')::numeric end,
+           case when jsonb_typeof(e.v->'bh') = 'number' then (e.v->>'bh')::numeric end,
+           upper(btrim(coalesce(e.v->>'binv', ''))), 1, rp.updated_at
+      from public.release_plans rp, jsonb_each(case when jsonb_typeof(rp.plan->'bom'->'parts') = 'object' then rp.plan->'bom'->'parts' else '{}'::jsonb end) e(k, v)
+     where rp.project_id = p_project_id and rp.release_order <> 'LIB' and coalesce(rp.status, 'active') <> 'cancelled' and jsonb_typeof(e.v) = 'object' and e.v ? 'bw'
+  ), dev as (
+    select distinct on (k) k, bw, bh, binv from dev0 where bw > 0 and bh > 0 order by k, pri, updated_at desc nulls last
+  ), r as (
+    select r.id as rid, pm.id as pm_id, pm.part_no, upper(btrim(coalesce(pm.material, ''))) as inv,
+           coalesce(nullif(r.length_mm, 0), nullif(pm.default_length_mm, 0)) as len, coalesce(r.unit_weight, 0) as uw,
+           d.bw, d.bh, d.binv
+      from public.releases r join public.part_master pm on pm.id = r.part_master_id
+      left join dev d on d.k = upper(regexp_replace(pm.part_no, '\s+', '', 'g'))
+     where pm.project_id = p_project_id and pm.kind = 'part' and r.mod_cancelled_at is null
+  )
+  select r.rid, r.pm_id, r.part_no, r.inv, r.len, r.uw,
+         case when r.uw > 0 then r.uw
+              when s.w is not null and r.bw > 0 and r.bh > 0 then round(r.bw * r.bh / 1000000.0 * s.w, 4)   -- ชิ้นงานพับ (แผ่นคลี่)
+              when w.w is not null and r.len > 0 then round(w.w * r.len / 1000.0, 4) end as nw,
+         (w.w is not null or s.w is not null) as has_w
+    from r left join wpm w on w.k = r.inv
+           left join wm2 s on s.k = coalesce(nullif(r.inv, ''), nullif(r.binv, ''));
+
+  select count(*) into v_rel from _amw where uw = 0 and nw > 0;
+  select count(*) into v_units from public.part_units pu join _amw a on a.rid = pu.release_id where a.nw > 0 and coalesce(pu.weight, 0) = 0;
+  select count(distinct pm.id) into v_parts from public.part_master pm join _amw a on a.pm_id = pm.id where a.nw > 0 and coalesce(pm.unit_weight, 0) = 0;
+  select coalesce(jsonb_agg(distinct inv), '[]'::jsonb) into v_miss from (select inv from _amw where uw = 0 and nw is null and inv <> '' limit 400) x;
+
+  if not coalesce(p_dry_run, true) then
+    update public.releases r set unit_weight = a.nw from _amw a where a.rid = r.id and a.uw = 0 and a.nw > 0;
+    update public.part_units pu set weight = a.nw from _amw a where a.rid = pu.release_id and a.nw > 0 and coalesce(pu.weight, 0) = 0;
+    update public.part_master pm set unit_weight = x.nw
+      from (select distinct on (pm_id) pm_id, nw from _amw where nw > 0 order by pm_id, len desc nulls last) x
+     where x.pm_id = pm.id and coalesce(pm.unit_weight, 0) = 0;
+  end if;
+  return jsonb_build_object('ok', true, 'dry_run', coalesce(p_dry_run, true), 'releases', v_rel, 'units', v_units, 'parts', v_parts, 'missing_inv', v_miss);
+end; $function$;
+revoke all on function public.apply_material_weights(text, uuid, boolean) from public;
+grant execute on function public.apply_material_weights(text, uuid, boolean) to anon, authenticated;
+
+-- ════════════════════════════════════════════════════════════════════════════
+-- ★ 2026-12-01 Colour Code Legend ของโปรเจค (จาก take-off) — ใช้ในใบ DO Post Paint (สีที่พ่น · Chromate / พ่นสี / ไม่ส่ง)
+-- ════════════════════════════════════════════════════════════════════════════
+create or replace function public.finishes_list(p_project_id uuid)
+ returns jsonb
+ language sql
+ stable security definer
+ set search_path to 'public'
+as $function$
+  select coalesce(jsonb_agg(jsonb_build_object('code', f.code, 'desc', f.description, 'mode', f.mode, 'source', f.source, 'updated_at', f.updated_at) order by f.code), '[]'::jsonb)
+    from public.project_finishes f where f.project_id = p_project_id;
+$function$;
+
+-- items: [{ code, desc, mode, source }] · desc ว่าง = ไม่แตะคำอธิบายเดิม (กันไฟล์ที่ legend ว่างลบของเดิม) · mode '' = ล้าง (กลับไปเดาเอง)
+create or replace function public.finishes_save(p_token text, p_project_id uuid, p_items jsonb)
+ returns jsonb
+ language plpgsql
+ security definer
+ set search_path to 'public'
+as $function$
+declare v_emp public.employees; v_it jsonb; v_code text; v_mode text; v_n int := 0;
+begin
+  v_emp := public._mls_session_employee(p_token);
+  if v_emp.id is null then return jsonb_build_object('ok', false, 'reason', 'unauthorized'); end if;
+  if v_emp.role not in ('admin', 'office', 'supervisor') then return jsonb_build_object('ok', false, 'reason', 'forbidden'); end if;
+  if p_project_id is null or not exists (select 1 from public.projects where id = p_project_id) then return jsonb_build_object('ok', false, 'reason', 'no_project'); end if;
+  if jsonb_typeof(p_items) <> 'array' then return jsonb_build_object('ok', false, 'reason', 'bad_items'); end if;
+  for v_it in select * from jsonb_array_elements(p_items) loop
+    v_code := upper(btrim(coalesce(v_it->>'code', '')));
+    if v_code = '' or length(v_code) > 20 then continue; end if;
+    v_mode := nullif(btrim(coalesce(v_it->>'mode', '')), '');
+    if v_mode is not null and v_mode not in ('kg', 'area', 'skip') then return jsonb_build_object('ok', false, 'reason', 'bad_mode', 'code', v_code); end if;
+    insert into public.project_finishes (project_id, code, description, mode, source, updated_by)
+    values (p_project_id, v_code, nullif(left(btrim(coalesce(v_it->>'desc', '')), 300), ''), v_mode, nullif(left(btrim(coalesce(v_it->>'source', '')), 120), ''), v_emp.id)
+    on conflict (project_id, code) do update set
+      description = coalesce(excluded.description, project_finishes.description),
+      mode = case when v_it ? 'mode' then excluded.mode else project_finishes.mode end,
+      source = coalesce(excluded.source, project_finishes.source),
+      updated_by = v_emp.id, updated_at = now();
+    v_n := v_n + 1;
+  end loop;
+  return jsonb_build_object('ok', true, 'saved', v_n);
+end; $function$;
+revoke all on function public.finishes_save(text, uuid, jsonb) from public;
+grant execute on function public.finishes_save(text, uuid, jsonb) to anon, authenticated;
+grant execute on function public.finishes_list(uuid) to anon, authenticated;
+;
+
+-- ═══ 21/23  migration-weight-rollup-2026-12-02.sql  (md5 e19ecf5b) ═══
+-- ════════════════════════════════════════════════════════════════════════════
+-- migration-weight-rollup-2026-12-02.sql — น้ำหนักของแผง / ซับ = ผลรวมน้ำหนักลูกใน BOM · หา INV ได้กว้างขึ้น
+--   รัน 1 ครั้งใน Supabase SQL Editor · รันซ้ำได้ · ต้องรัน migration-material-paint-2026-12-01.sql ก่อน
+--   ผู้ใช้ 2026-12-02: "ทำมัยไม่มีน้ำหนักทั้งที่ take off มีน้ำหนักทุกตัว" (รายงานสแกน: UA2008 / UA0914 … SAHZ06-001 … = 0 กก.)
+--   เดิม apply_material_weights คิดเฉพาะพาร์ท (Weight/M × ความยาว · แผ่นคลี่ × กก./ตร.ม.) → แผง / ซับ ไม่เคยมีน้ำหนัก (0 ทุกตัว)
+--   ตอนนี้:
+--   (1) แผง / ซับ: น้ำหนัก/ชิ้น = Σ (จำนวนต่อชุด × น้ำหนักพาร์ท) ไล่ลงซับซ้อนซับ (bom_components) · ไม่นับกระจก (GL…) · ไม่นับบั้ง
+--       ใส่ที่ part_master.unit_weight / releases.unit_weight (→ part_units ตาม trigger) เมื่อเป็น 0 หรือน้อยกว่าผลรวมใหม่
+--       (เติม Weight/M ของพาร์ทที่ขาดทีหลัง → แผงหนักขึ้นตาม) · น้ำหนักที่มากกว่าผลรวม (ตั้งเอง) ไม่แตะ
+--   (2) หา Weight/M กว้างขึ้น (ผู้ใช้ 2026-12-02 "ทำเลย" — INV ที่ยืม die โปรเจคอื่นไม่มีใน take-off ของโปรเจคนี้):
+--       INV ตรงตัวในโปรเจคนี้ → Center Stock (นำเข้า CENTRE STOCK\…\Standard Die (Center).xlsx: A10009-E03620D 0.813)
+--       → INV เดียวกันต่างแค่รหัสสีท้าย (23BL01345B+B ↔ 23BL01345B+C) → INV ตรงตัวในโปรเจคอื่น
+--       แผ่น: INV มีรหัสโปรเจคนำหน้า (A10033-DA122350 = แผ่น DA122350) → ตัด "Axxxxx-" ออก (เฉพาะแผ่น · die ไม่ตัด: A10009-E03620D ≠ A10017-E03620D)
+--   (3) เบอร์มีดาว (Site Item: CA06-001 A*) ไม่มี INV / แผ่นคลี่ของตัวเอง → ใช้ของเบอร์ไม่มีดาว (ความยาวของตัวเอง)
+--   ตัวคิดย้ายไป _apply_material_weights_core(project, dry_run) — apply_material_weights(token, …) ตรวจสิทธิ์แล้วเรียกตัวนี้
+-- ════════════════════════════════════════════════════════════════════════════
+
+create or replace function public._apply_material_weights_core(p_project_id uuid, p_dry_run boolean default true)
+ returns jsonb
+ language plpgsql
+ security definer
+ set search_path to 'public'
+ set statement_timeout to '60s'
+as $function$
+declare
+  v_rel int := 0; v_units int := 0; v_parts int := 0; v_miss jsonb; v_asm int := 0; v_asm_rel int := 0; v_partial int := 0;
+begin
+  if p_project_id is null then return jsonb_build_object('ok', false, 'reason', 'bad_input'); end if;
+
+  drop table if exists _amw;
+  create temp table _amw on commit drop as
+  with mats as (
+    -- ทุก Material ที่มีน้ำหนัก (ทุกโปรเจค + Center Stock) · b = INV ตัดรหัสสีท้าย (+B / ,F3) · own: 0 = โปรเจคนี้ · 1 = Center Stock · 2 = โปรเจคอื่น
+    select upper(btrim(m.inv_code)) as k, regexp_replace(upper(btrim(m.inv_code)), '[+,].*$', '') as b,
+           case when m.project_id = p_project_id then 0 when m.project_id is null then 1 else 2 end as own,
+           m.weight_per_m as wm, m.weight_per_m2 as ws
+      from public.materials m
+     where (m.weight_per_m > 0 or m.weight_per_m2 > 0) and not public._mat_is_scrap(m.inv_code)
+  ), dev0 as (
+    select upper(regexp_replace(e.k, '\s+', '', 'g')) as k,
+           case when jsonb_typeof(e.v->0) = 'number' then (e.v->>0)::numeric end as bw,
+           case when jsonb_typeof(e.v->1) = 'number' then (e.v->>1)::numeric end as bh,
+           upper(btrim(coalesce(e.v->>2, ''))) as binv, 0 as pri, rp.updated_at
+      from public.release_plans rp, jsonb_each(case when jsonb_typeof(rp.plan->'dev') = 'object' then rp.plan->'dev' else '{}'::jsonb end) e(k, v)
+     where rp.project_id = p_project_id and rp.release_order = 'LIB' and jsonb_typeof(e.v) = 'array'
+    union all
+    select upper(regexp_replace(e.k, '\s+', '', 'g')),
+           case when jsonb_typeof(e.v->'bw') = 'number' then (e.v->>'bw')::numeric end,
+           case when jsonb_typeof(e.v->'bh') = 'number' then (e.v->>'bh')::numeric end,
+           upper(btrim(coalesce(e.v->>'binv', ''))), 1, rp.updated_at
+      from public.release_plans rp, jsonb_each(case when jsonb_typeof(rp.plan->'bom'->'parts') = 'object' then rp.plan->'bom'->'parts' else '{}'::jsonb end) e(k, v)
+     where rp.project_id = p_project_id and rp.release_order <> 'LIB' and coalesce(rp.status, 'active') <> 'cancelled' and jsonb_typeof(e.v) = 'object' and e.v ? 'bw'
+  ), dev as (
+    select distinct on (k) k, bw, bh, binv from dev0 where bw > 0 and bh > 0 order by k, pri, updated_at desc nulls last
+  ), pm0 as (
+    -- (3) เบอร์มีดาว → เบอร์ไม่มีดาวในโปรเจคเดียวกัน (INV / แผ่นคลี่)
+    select pm.id, pm.part_no, pm.default_length_mm,
+           upper(regexp_replace(pm.part_no, '\s+', '', 'g')) as key,
+           upper(regexp_replace(regexp_replace(btrim(pm.part_no), '\*+$', ''), '\s+', '', 'g')) as base_key,
+           upper(btrim(coalesce(nullif(btrim(pm.material), ''), b.material, ''))) as inv
+      from public.part_master pm
+      left join lateral (
+        select nullif(btrim(b.material), '') as material from public.part_master b
+         where pm.part_no like '%*' and b.project_id = pm.project_id and b.kind = 'part' and b.id <> pm.id
+           and upper(regexp_replace(b.part_no, '\s+', '', 'g')) = upper(regexp_replace(regexp_replace(btrim(pm.part_no), '\*+$', ''), '\s+', '', 'g'))
+         limit 1) b on true
+     where pm.project_id = p_project_id and pm.kind = 'part'
+  ), r as (
+    select r.id as rid, p.id as pm_id, p.part_no, p.inv,
+           regexp_replace(p.inv, '^[A-Z][0-9]{5}-', '') as inv2,                                   -- (2) ตัดรหัสโปรเจคนำหน้า
+           coalesce(nullif(r.length_mm, 0), nullif(p.default_length_mm, 0)) as len, coalesce(r.unit_weight, 0) as uw,
+           coalesce(d.bw, db.bw) as bw, coalesce(d.bh, db.bh) as bh, coalesce(d.binv, db.binv) as binv
+      from pm0 p left join public.releases r on r.part_master_id = p.id and r.mod_cancelled_at is null   -- พาร์ทที่ยังไม่ปล่อย (อยู่แค่ใน BOM) ก็คิด (rid ว่าง)
+      left join dev d on d.k = p.key
+      left join dev db on db.k = p.base_key and p.base_key <> p.key
+  ), r2 as (
+    -- Weight/M: INV ตรงตัว (โปรเจคนี้ → Center Stock) → INV เดียวกันต่างแค่รหัสสี (23BL01345B+B ↔ +C) → INV ตรงตัวในโปรเจคอื่น (die เดียวกัน)
+    --   INV ของ die มีรหัสโปรเจคในตัว (A10009-E03620D ≠ A10017-E03620D) → ไม่ตัดรหัสโปรเจคออก
+    -- กก./ตร.ม. (แผ่น): INV / INV แผ่นคลี่ · ตัดรหัสโปรเจคนำหน้าได้ (A10033-DA122350 = แผ่น DA122350)
+    select r.*,
+           (select m.wm from mats m where m.wm > 0 and r.inv <> '' and (m.k = r.inv or m.b = regexp_replace(r.inv, '[+,].*$', ''))
+             order by m.own + case when m.k = r.inv then 0 else 2 end + case when m.own = 2 then 2 else 0 end, m.wm desc limit 1) as wm,
+           (select m.ws from mats m where m.ws > 0 and m.own < 2 and m.k in (nullif(r.inv, ''), nullif(r.binv, ''), nullif(r.inv2, ''), nullif(regexp_replace(coalesce(r.binv, ''), '^[A-Z][0-9]{5}-', ''), ''))
+             order by m.own, (m.k = r.inv) desc, m.ws desc limit 1) as ws
+      from r
+  )
+  select rid, pm_id, part_no, inv, len, uw,
+         case when uw > 0 then uw
+              when ws is not null and bw > 0 and bh > 0 then round(bw * bh / 1000000.0 * ws, 4)   -- ชิ้นงานพับ (แผ่นคลี่)
+              when wm is not null and len > 0 then round(wm * len / 1000.0, 4) end as nw,
+         (wm is not null or ws is not null) as has_w
+    from r2;
+
+  select count(*) into v_rel from _amw where rid is not null and uw = 0 and nw > 0;
+  select count(*) into v_units from public.part_units pu join _amw a on a.rid = pu.release_id where a.nw > 0 and coalesce(pu.weight, 0) = 0;
+  select count(distinct pm.id) into v_parts from public.part_master pm join _amw a on a.pm_id = pm.id where a.nw > 0 and coalesce(pm.unit_weight, 0) = 0;
+  select coalesce(jsonb_agg(distinct inv), '[]'::jsonb) into v_miss from (select inv from _amw where uw = 0 and nw is null and inv <> '' limit 400) x;
+
+  if not coalesce(p_dry_run, true) then
+    update public.releases r set unit_weight = a.nw from _amw a where a.rid = r.id and a.uw = 0 and a.nw > 0;
+    update public.part_units pu set weight = a.nw from _amw a where a.rid = pu.release_id and a.nw > 0 and coalesce(pu.weight, 0) = 0;
+    update public.part_master pm set unit_weight = x.nw
+      from (select distinct on (pm_id) pm_id, nw from _amw where nw > 0 order by pm_id, len desc nulls last) x
+     where x.pm_id = pm.id and coalesce(pm.unit_weight, 0) = 0;
+  end if;
+
+  -- (1) แผง / ซับ = Σ ลูกใน BOM (ไล่ซับซ้อนซับ) · ลูกปลายทาง = พาร์ท (ไม่ใช่กระจก GL…) หรือซับที่ไม่มี BOM (ใช้น้ำหนักที่ตั้งไว้)
+  --     พาร์ทที่ยังไม่มีน้ำหนักในฐานข้อมูล (dry run) ใช้ค่าที่คิดได้รอบนี้
+  drop table if exists _amw_asm;
+  create temp table _amw_asm on commit drop as
+  with recursive x(root, child, q, depth) as (
+    select b.parent_pm_id, b.child_pm_id, b.qty::numeric, 1
+      from public.bom_components b join public.part_master par on par.id = b.parent_pm_id
+     where par.project_id = p_project_id and par.kind in ('subassembly', 'panel')
+    union all
+    select x.root, b.child_pm_id, x.q * b.qty, x.depth + 1
+      from x join public.part_master c on c.id = x.child and c.kind = 'subassembly'
+      join public.bom_components b on b.parent_pm_id = x.child
+     where x.depth < 8
+  ), leaf as (
+    select x.root, x.q, c.id, c.kind,
+           coalesce(nullif(c.unit_weight, 0), (select max(a.nw) from _amw a where a.pm_id = c.id), 0) as w
+      from x join public.part_master c on c.id = x.child
+     where (c.kind = 'part' and upper(btrim(c.part_no)) !~ '^GL')
+        or (c.kind = 'subassembly' and not exists (select 1 from public.bom_components b2 where b2.parent_pm_id = c.id))
+  )
+  select root as pm_id, round(sum(q * w), 4) as w, bool_or(w = 0) as partial from leaf group by root;
+
+  select count(*) into v_asm from _amw_asm a join public.part_master pm on pm.id = a.pm_id where a.w > 0 and coalesce(pm.unit_weight, 0) < a.w - 0.0005;
+  select count(*) into v_asm_rel from _amw_asm a join public.releases r on r.part_master_id = a.pm_id where a.w > 0 and r.mod_cancelled_at is null and coalesce(r.unit_weight, 0) < a.w - 0.0005;
+  select count(*) into v_partial from _amw_asm where partial;
+
+  if not coalesce(p_dry_run, true) then
+    update public.part_master pm set unit_weight = a.w from _amw_asm a where a.pm_id = pm.id and a.w > 0 and coalesce(pm.unit_weight, 0) < a.w - 0.0005;
+    update public.releases r set unit_weight = a.w from _amw_asm a where a.pm_id = r.part_master_id and a.w > 0 and r.mod_cancelled_at is null and coalesce(r.unit_weight, 0) < a.w - 0.0005;   -- part_units ตาม trigger rel_units_follow
+    update public.part_units pu set weight = a.w from _amw_asm a where a.pm_id = pu.part_master_id and a.w > 0 and coalesce(pu.weight, 0) = 0;
+  end if;
+
+  return jsonb_build_object('ok', true, 'dry_run', coalesce(p_dry_run, true), 'releases', v_rel, 'units', v_units, 'parts', v_parts, 'missing_inv', v_miss,
+                            'assemblies', v_asm, 'assembly_releases', v_asm_rel, 'assemblies_partial', v_partial);
+end; $function$;
+revoke all on function public._apply_material_weights_core(uuid, boolean) from public, anon, authenticated;
+
+create or replace function public.apply_material_weights(p_token text, p_project_id uuid, p_dry_run boolean default true)
+ returns jsonb
+ language plpgsql
+ security definer
+ set search_path to 'public'
+ set statement_timeout to '60s'
+as $function$
+declare v_emp public.employees;
+begin
+  v_emp := public._mls_session_employee(p_token);
+  if v_emp.id is null then return jsonb_build_object('ok', false, 'reason', 'unauthorized'); end if;
+  if v_emp.role not in ('admin', 'office', 'supervisor') then return jsonb_build_object('ok', false, 'reason', 'forbidden'); end if;
+  return public._apply_material_weights_core(p_project_id, p_dry_run);
+end; $function$;
+revoke all on function public.apply_material_weights(text, uuid, boolean) from public;
+grant execute on function public.apply_material_weights(text, uuid, boolean) to anon, authenticated;
+;
+
+-- ═══ 22/23  migration-station-fixes-2026-12-03.sql  (md5 d5473df3) ═══
+-- migration-station-fixes-2026-12-03.sql
+-- ★ 2026-12-03 ทดสอบหน้าเครื่อง (tablet): ตารางหน้าเครื่องช่อง INVENTORY CODE ขึ้น "-" หลังรีเฟรช
+--   machine_day คืน part_master.inventory_code (ว่างในงานส่วนใหญ่) · วัสดุจริงอยู่ที่ machine_records.snap_inv (ตอนบันทึก) / part_master.material
+--   → คืน snap_inv ก่อน · ไม่มี = inventory_code · ไม่มี = material  (ไม่เปลี่ยนรูปแบบผลลัพธ์ · รันซ้ำได้)
+CREATE OR REPLACE FUNCTION public.machine_day(p_token text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_emp   public.employees;
+  v_today date := (now() at time zone 'Asia/Bangkok')::date;
+  v_week  timestamptz := ((v_today - 6)::timestamp at time zone 'Asia/Bangkok');  -- ★ 7 วันล่าสุด: วันนี้ + 6 วันก่อน (เที่ยงคืนเวลาไทย)
+  v_daily jsonb;
+  v_recs  jsonb;
+begin
+  v_emp := public._mls_session_employee(p_token);
+  if v_emp.id is null then return jsonb_build_object('ok', false, 'reason', 'unauthorized'); end if;
+  if v_emp.machine_id is null then return jsonb_build_object('ok', false, 'reason', 'no_machine'); end if;
+
+  -- ยอดรวมประจำวันของเครื่องนี้ (วันนี้ · เวลาไทย)
+  select jsonb_build_object(
+           'quantity',        coalesce(sum(mr.quantity), 0),
+           'weight',          coalesce(sum(mr.weight), 0),
+           'process_seconds', coalesce(sum(mr.process_seconds), 0)
+         )
+    into v_daily
+  from public.machine_records mr
+  where mr.machine_id = v_emp.machine_id
+    and mr.recorded_at >= (v_today::timestamp at time zone 'Asia/Bangkok')
+    and mr.recorded_at <  ((v_today + 1)::timestamp at time zone 'Asia/Bangkok');
+
+  with wk as (                     -- แถวของเครื่องนี้ในสัปดาห์นี้ (ไม่รวมขั้นตอนร่วมจำนวน 0)
+    select mr.*
+    from public.machine_records mr
+    where mr.machine_id = v_emp.machine_id
+      and mr.recorded_at >= v_week
+      and mr.quantity > 0
+  ),
+  keys as (                        -- กลุ่มที่ต้องคิดยอดสะสม
+    select distinct coalesce(wk.release_id, wk.part_master_id) as k, wk.operation_id
+    from wk
+  ),
+  cum as (                         -- ยอดสะสม "ทุกเครื่อง ทุกวัน" ถึงเวลาของแต่ละแถว (range = นับแถวเวลาเท่ากันด้วย = <=)
+    select m2.id,
+           sum(m2.quantity) over (
+             partition by coalesce(m2.release_id, m2.part_master_id), m2.operation_id
+             order by m2.recorded_at
+             range between unbounded preceding and current row
+           ) as process_cum
+    from public.machine_records m2
+    join keys on coalesce(m2.release_id, m2.part_master_id) = keys.k
+             and m2.operation_id is not distinct from keys.operation_id
+  ),
+  rows as (
+    select wk.*,
+           row_number() over (order by wk.recorded_at) as item,
+           to_char(wk.recorded_at at time zone 'Asia/Bangkok', 'MM.DD') as day,
+           pm.part_no, pm.mdf_no, pm.rev, pm.unit_weight,
+           coalesce(nullif(wk.snap_inv, ''), nullif(pm.inventory_code, ''), nullif(pm.material, '')) as inv_show,   -- ★ 2026-12-03 INV จริง (snapshot ตอนบันทึก → INV → วัสดุ)
+           coalesce(pu.length_mm, pm.default_length_mm) as part_length_mm,
+           op.seq as op_seq,
+           rel.release_order, rel.qty as req,
+           c.process_cum
+    from wk
+    left join cum                 c   on c.id   = wk.id
+    left join public.part_master  pm  on pm.id  = wk.part_master_id
+    left join public.part_units   pu  on pu.id  = wk.part_unit_id
+    left join public.operations   op  on op.id  = wk.operation_id
+    left join public.releases     rel on rel.id = wk.release_id
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'id', id, 'item', item, 'day', day, 'mdf_no', mdf_no, 'rel_no', release_order,
+           'part_no', part_no, 'rev', rev, 'qty', quantity, 'req', req,
+           'process_cum', process_cum,
+           'balance', case when req is not null then process_cum - req else null end,
+           'length_mm', part_length_mm,               -- LENGTH[mm] = ความยาวชิ้นงาน
+           'weight', unit_weight,                      -- WEIGHT[kg] = น้ำหนัก/ชิ้น
+           'materials_length', material_length_mm,     -- MATERIALS LENGTH = ความยาววัสดุที่ป้อน
+           'inventory_code', inv_show,
+           'process_seconds', process_seconds,
+           'status', status, 'status_seq', op_seq
+         ) order by item), '[]'::jsonb)
+    into v_recs
+  from rows;
+
+  return jsonb_build_object(
+    'ok', true,
+    'machine', jsonb_build_object('id', v_emp.machine_id),
+    'daily', coalesce(v_daily, jsonb_build_object('quantity',0,'weight',0,'process_seconds',0)),
+    'records', v_recs
+  );
+end;
+$function$;
+;
+
+-- ═══ 23/23  migration-marking-flag-2026-12-03.sql  (md5 961b6991) ═══
+-- 2026-12-03 ผู้ใช้: "อันนี้คือมาร์กกิ้ง ไม่จำเป็นต้องปล่อย"
+-- แผงที่แบบเป็น MARKING DRAWING (เบอร์ MTG… ที่ลงเป็นแบบแผงของใบ) → ใส่ marking: true ใน plan.pdfs
+-- แอปจะไม่นับแผงนี้เป็น "ยังไม่ปล่อย" (ใบที่สร้างใหม่ใส่ธงให้เองตอนบันทึก) · รันซ้ำได้
+update release_plans rp
+set plan = jsonb_set(rp.plan, '{pdfs}', (
+  select jsonb_agg(case when d->>'kind' = 'panel' and d->>'code' ilike 'MTG%' then d || '{"marking": true}'::jsonb else d end order by i)
+  from jsonb_array_elements(rp.plan->'pdfs') with ordinality as t(d, i)))
+where jsonb_typeof(rp.plan->'pdfs') = 'array'
+  and exists (select 1 from jsonb_array_elements(rp.plan->'pdfs') d where d->>'kind' = 'panel' and d->>'code' ilike 'MTG%' and coalesce((d->>'marking')::boolean, false) = false);
+;
+
+commit;
