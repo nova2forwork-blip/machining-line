@@ -1483,3 +1483,10 @@ tr.rl-flash > td { animation: rl-flash 1.5s ease-out; }
 .rl-review-bad td { background: rgba(220, 38, 38, .07); }
 .rl-review-warn td { background: rgba(217, 119, 6, .07); }
 .dt-menu .mi.rl-mi-danger { color: var(--bad, #b42318); }
+/* ★ 2026-12-04 แถวลูกใหม่ (คลิกขวา → เพิ่มลูก) ในตาราง BOM */
+.bm-draftrow > td { background: color-mix(in srgb, var(--accent, #1f9d6b) 8%, transparent); }
+.bm-draft-code { display: inline-flex; align-items: center; gap: 4px; }
+.bm-draft-code .select { width: auto; min-width: 74px; padding: 2px 4px; }
+.bm-draft .bm-in { min-width: 110px; }
+.bm-draft .bm-in.num { min-width: 70px; width: 80px; text-align: right; }
+.bm-draft .bm-in.bad { border-color: var(--bad, #b42318); }

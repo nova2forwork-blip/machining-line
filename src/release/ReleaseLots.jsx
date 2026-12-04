@@ -879,7 +879,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
   const [tab, setTab] = useState(() => {
     if (addOnly) return "add";
     if (!init) return "part";
-    if (init.bchg && Object.keys(init.bchg).length) return init.bscope === "panel" ? "bom" : "sub";
+    if ((init.bchg && Object.keys(init.bchg).length) || (init.badds && init.badds.length)) return init.bscope === "panel" ? "bom" : "sub";
     const kinds = [...Object.keys(init.chg || {}).map((k) => k.split("|")[0]), ...(init.matChg || []).map((x) => x.kind || "part")];
     return kinds.length && kinds.every((k) => k === "sub") ? "sub" : "part";
   });
@@ -895,7 +895,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
   const [bscope, setBscope] = useState((init && init.bscope) || "sub");          // แก้ BOM ลูกของ: ซับ / แผง
   const [bowner, setBowner] = useState((init && init.bowner) || "");
   const [bchg, setBchg] = useUndoState(() => (init && init.bchg) || {}, { label: "Modify: BOM ลูก", coalesceMs: 800 });                 // "scope|owner|idx" → { type:"qty"|"cancel"|"replace", qty, newCode }
-  const [badds, setBadds] = useUndoState([], { label: "Modify: เพิ่มลูกใน BOM", coalesceMs: 800 });               // ลูกที่เพิ่มเข้า BOM ซับ/แผง
+  const [badds, setBadds] = useUndoState(() => (init && init.badds) || [], { label: "Modify: เพิ่มลูกใน BOM", coalesceMs: 800 });               // ลูกที่เพิ่มเข้า BOM ซับ/แผง
   const [bform, setBform] = useState({ kind: "part", code: "", qty: "", d: "" });
   const blankForm = { kind: "part", code: "", d: "", qty: "", l: "", inv: "", dest: "CUTTING", procs: "ยิง", u: "pcs." };
   const [form, setForm] = useState(blankForm);

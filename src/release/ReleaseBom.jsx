@@ -9,6 +9,7 @@ import { Fragment, useMemo, useState } from "react";
 import { effMatOv, NC, ncmp, nf, nlen, findKey, stockLen, sheetStockOf, KERF, addrKey, destLabel, explodeLines, floorsOf, floorKey } from "./releaseCore.js";
 import { Pill, ModQty, SUB_SHORT, ModTag } from "./releaseUi.jsx";
 import { XTable } from "./xtable.jsx";
+import { useRowMenu } from "./RowMenu.jsx";
 
 const PAGE = 300;
 const MIN_OFFCUT = 500;
@@ -85,6 +86,50 @@ export function BomView({ plan, need, ed }) {
   //   ค่าที่คำนวณเอง (WAST · MATERIAL LENGTH · SUM · จำนวนแผง) แก้ไม่ได้ · รายละเอียด / ยาว / FINISH / MATERIAL เป็นของเบอร์ (แก้ที่เดียวมีผลทุกแผง)
   // ★ 2026-11-12 ตัวแก้ย้ายไปไว้ที่ bomEdit.jsx (ใช้ร่วมกับทุกตารางในของในใบ · แถบบันทึกอยู่ที่ TotalsSection)
   const { canEdit, eCell } = ed;
+  // ★ 2026-12-04 ผู้ใช้: "ให้คลิกขวา เพิ่มแถว ได้ไหม" (ตาราง BOM) — คลิกขวาที่แถว → เพิ่มลูกใหม่ (แถวว่างต่อจากแถวนั้น พิมพ์ได้เลย) / แก้ต่อชุด / ยกเลิกลูก
+  const menu = useRowMenu();
+  const subKeyOf = (r) => (r.kind === "sub" && !r.cx ? findKey(plan.bom.subs, r.code) : null);
+  const rowMenu = (r, unit, anchor) => (e) => {
+    if (!canEdit || !ed.addDraft) return null;
+    if (r.draft) { const d = r.draft; return [
+      { icon: "＋", label: "เพิ่มแถวใต้นี้", onClick: () => ed.addDraft({ scope: d.scope, owner: d.owner, anchor, path: d.path, depth: d.depth }) }, "-",
+      { icon: "×", label: "ลบแถวนี้", danger: true, onClick: () => ed.delDraft(d.id) }]; }
+    const tr = e.currentTarget;
+    const o = r.own && (r.own.scope === "panel" || r.own.scope === "sub") ? r.own : null;
+    const sk = subKeyOf(r);
+    const items = [];
+    if (o) items.push({ icon: "＋", label: `เพิ่มลูกใหม่ใน${o.scope === "panel" ? "แผง" : "ซับ"} ${o.owner} (แถวใต้นี้)`, onClick: () => ed.addDraft({ scope: o.scope, owner: o.owner, anchor, path: r.path, depth: r.depth }) });
+    if (sk) items.push({ icon: "＋", label: `เพิ่มลูกใหม่ในซับ ${sk}`, onClick: () => ed.addDraft({ scope: "sub", owner: sk, anchor, path: [...r.path, r.code], depth: r.depth + 1 }) });
+    if (!items.length) return null;
+    if (o && !r.cx) {
+      items.push("-", { head: r.code });
+      const qb = tr && tr.querySelector('.bm-qbtn[aria-label^="ต่อชุด "]');
+      if (qb) items.push({ label: "แก้จำนวนต่อชุด", onClick: () => qb.click() });
+      if (ed.cancelLine && !o.fx) items.push({ label: "ยกเลิกลูกนี้ (เปิด ✎ Modify)", danger: true, onClick: () => ed.cancelLine(r) });
+    }
+    return items;
+  };
+  // แถวร่าง (ลูกใหม่ที่ยังไม่บันทึก) แทรกต่อจากแถวที่คลิกขวา · ไม่เจอแถวนั้น (ค้นหา / เปลี่ยนแบบแผง) = ต่อท้ายของแผงเดียวกัน
+  const withDrafts = (rows, unitOf) => {
+    if (!ed.drafts || !ed.drafts.length) return rows;
+    const by = new Map(); for (const d of ed.drafts) (by.get(d.anchor) || by.set(d.anchor, []).get(d.anchor)).push(d);
+    const mk = (d, u) => ({ draft: d, i: "d" + d.id, unit: u, pdesc: "", n: 0, path: d.path || [], depth: d.depth || 0, kind: d.kind, code: d.code, d: d.d, q: 0, per: 0, sum: 0, l: null, h: null, f: "", m: "", rev: "" });
+    const out = []; const used = new Set();
+    for (const r of rows) { out.push(r); const k = `${unitOf(r)}#${r.i}`; for (const d of by.get(k) || []) { out.push(mk(d, unitOf(r))); used.add(d.id); } }
+    for (const d of ed.drafts) if (!used.has(d.id) && String(d.anchor || "").split("#")[0] && rows.some((r) => unitOf(r) === String(d.anchor).split("#")[0])) out.push(mk(d, String(d.anchor).split("#")[0]));
+    return out;
+  };
+  const draftCols = (cols) => cols.map((c) => ({ ...c, td: (r, i) => {
+    if (!r.draft) return c.td(r, i);
+    const d = r.draft;
+    if (c.k === "code") return <td className="mono code kid bm-draft" style={c.pad ? { paddingLeft: 8 + (d.depth || 0) * 18 + 22 } : undefined}>{ed.draftCell(d, "code")}</td>;
+    if (c.k === "d") return <td className="desc bm-draft">{ed.draftCell(d, "d")}</td>;
+    if (c.k === "q") return <td className="r bm-draft">{ed.draftCell(d, "q")}</td>;
+    if (c.k === "unit") return <td className="pn rw-muted">{r.unit}</td>;
+    if (c.k === "s1") return <td className="mono rw-muted">{d.path?.[0] || ""}</td>;
+    if (c.k === "s2") return <td className="mono rw-muted">{d.path?.[1] || ""}</td>;
+    if (c.k === "um" || c.k === "pum") return <td className="rw-muted">{c.k === "pum" ? "" : d.kind === "sub" ? "SET" : "PCS"}</td>;
+    return <td />; } }));
   const qCell = (r, unitN) => eCell(r, "q", unitN, r.cx ? <span className="rl-cxq">{nlen(r.q)}</span> : r.q0 != null ? <ModQty orig={r.q0} cur={r.q} ver={r.ver} /> : nlen(r.q));
   // ★ 2026-11-12 ผู้ใช้: "ให้เป็นดรอปเลือกหรือพิมพ์เลือก · แสดงทั้งหมดก่อน · ตารางชิดขอบ" → ไม่มีรายการด้านซ้าย · เริ่มที่ทุกแบบแผง
   const [sel, setSel] = useState("__ALL__");   // "__ALL__" = ทุกแบบ
@@ -288,9 +333,9 @@ export function BomView({ plan, need, ed }) {
     body = (
       <div className="bm-tree table-wrap rt-tw">
         {vis.length ? (
-        <XTable id="bom-tree" sortOn={false} className="rt-xl bm-treet" rows={vis} rowKey={(r) => r.i} tableProps={{ onClick: ed.tableClick }}
-          trProps={(r) => ({ className: `${r.kind === "sub" ? "sub" : ""} ${r.depth || r.kind === "sub" ? (r.depth % 2 ? "g2" : "g1") : ""} ${r.cx ? "cx" : ""}` })}
-          cols={[
+        <XTable id="bom-tree" sortOn={false} className="rt-xl bm-treet" rows={withDrafts(vis, () => cur.unit)} rowKey={(r) => r.i} tableProps={{ onClick: ed.tableClick }}
+          trProps={(r) => ({ className: r.draft ? "bm-draftrow" : `${r.kind === "sub" ? "sub" : ""} ${r.depth || r.kind === "sub" ? (r.depth % 2 ? "g2" : "g1") : ""} ${r.cx ? "cx" : ""}`, onContextMenu: menu.open(rowMenu(r, cur.unit, `${cur.unit}#${r.draft ? r.draft.anchor.split("#")[1] : r.i}`)) })}
+          cols={draftCols([
             { k: "code", h: "เบอร์", tip: "เบอร์พาร์ท / ซับ", td: (r, i) => { const { key, shut, sub, u } = T(r, i); return <td className={`mono code ${sub ? "sub" : r.depth ? "kid" : ""}`} style={{ paddingLeft: 8 + r.depth * 18 + (sub ? 0 : 22) }}>
                 {sub ? <button type="button" className="bm-tg" onClick={() => tg(key)} aria-expanded={!shut} aria-label={`${shut ? "ขยาย" : "พับ"} ${r.code}`}>{shut ? "▸" : "▾"}</button> : null}
                 {eCell(r, "code", u, <span className={r.cx ? "rl-cx" : ""}>{r.code}</span>)} {sub ? <Pill tone="sub">{r.depth ? "ซับ 2" : "ซับ 1"}</Pill> : r.kind === "hw" ? <Pill tone="muted">สกรู/ยาง</Pill> : null}{tag(r)}</td>; } },
@@ -302,7 +347,7 @@ export function BomView({ plan, need, ed }) {
             { k: "q", h: "ต่อชุด", tip: "จำนวนชิ้นนี้ต่อแผง 1 ชุด (หรือต่อซับ 1 ตัว ถ้าเป็นลูกในซับ)", th: { className: "r" }, td: (r, i) => <td className="r">{qCell(r, T(r, i).u)}</td> },
             { k: "sum", h: `รวม (× ${nf(cur.n)} ${uw(cur)})`, tip: "จำนวนรวม = จำนวนต่อชุด × จำนวนแผง (หรือจำนวนชุดของซับที่ปล่อยตรง) ของแบบนี้", th: { className: "r" }, td: (r) => <td className="r"><b>{r.cx ? "0" : nlen(Math.round(r.per * cur.n * 1000) / 1000)}</b></td> },
             { k: "um", h: "หน่วย", tip: "หน่วยนับ (pcs. / m.)", td: (r) => <td>{r.kind === "sub" ? "SET" : String(r.uom || "pcs.").replace(/\.$/, "").toUpperCase()}</td> },
-          ]} />) : <div className="rw-muted small rt-empty">ไม่พบรายการ</div>}
+          ].map((c) => (c.k === "code" ? { ...c, pad: true } : c)))} />) : <div className="rw-muted small rt-empty">ไม่พบรายการ</div>}
       </div>);
   } else if (v === "merge") {
     const rows = merged.filter((e) => has(Q, e.code, e.d, e.m, ...e.uses.keys())).sort((a, b) => (a.kind === b.kind ? 0 : a.kind === "sub" ? -1 : b.kind === "sub" ? 1 : 0));
@@ -335,11 +380,11 @@ export function BomView({ plan, need, ed }) {
     const s1 = (r) => r.path[0] || (r.kind === "sub" && !r.depth ? r.code : ""), s2 = (r) => r.path[1] || (r.kind === "sub" && r.depth === 1 ? r.code : "");
     body = (
       <div className="table-wrap rw-tw rt-tw">
-        <XTable id={`bom-full${wasteOn ? "-w" : ""}`} className="rt-xl" rows={rows} limit={limit} rowKey={(r, i) => r.unit + r.i + "-" + i} tableProps={{ onClick: ed.tableClick }}
-          trProps={(r, i, sorted) => ({ className: `${sorted ? "" : shade[i]} ${r.kind === "sub" ? "sub" : ""} ${r.cx ? "cx" : ""}` })}
+        <XTable id={`bom-full${wasteOn ? "-w" : ""}`} className="rt-xl" rows={withDrafts(rows, (r) => r.unit)} limit={limit + ((ed.drafts || []).length)} rowKey={(r, i) => r.unit + r.i + "-" + i} tableProps={{ onClick: ed.tableClick }}
+          trProps={(r, i, sorted) => ({ className: r.draft ? "bm-draftrow" : `${sorted ? "" : shade[rIdx.get(r)] || ""} ${r.kind === "sub" ? "sub" : ""} ${r.cx ? "cx" : ""}`, onContextMenu: menu.open(rowMenu(r, r.unit, r.draft ? r.draft.anchor : `${r.unit}#${r.i}`)) })}
           group={(r) => ({ key: r.unit, render: (n) => <tr key={"pg" + r.unit} className="xl-pgap"><td colSpan={n}><b>{r.unit}</b><span>{r.pdesc}</span><small>{nf(r.n)} {uw(model.types.get(r.unit))}</small></td></tr> })}
           note={(sorted) => <>{nf(rows.length)} บรรทัด · SUB = ซับ (โค้ดเขียวตัวหนา) · โค้ดเขียว = ลูกในซับ · <span className="xl-off">OFF</span> = ตัดจากเศษ{wasteOn ? "" : " (กด \"การคำนวณเศษ\" ด้านบนเพื่อดูรายละเอียด)"} · Sum = Quantity × ซับชั้นบน × จำนวนแผง{sorted ? " · กำลังเรียงอยู่ — กดหัวเดิมจนครบ 3 ครั้งเพื่อกลับลำดับแผง" : ""}</>}
-          cols={[
+          cols={draftCols([
             { k: "unit", h: "Panel", tip: "แบบแผง (เลขแบบของแผง)", sort: (r) => r.unit, td: (r) => <td className="pn">{r.unit}</td> },
             { k: "pd", h: "Panel Description", tip: "รายละเอียดของแบบแผง", sort: (r) => r.pdesc, td: (r) => <td className="pd">{(model.types.get(r.unit) || {}).pick ? r.pdesc : eCell(r, "pd", U(r), r.pdesc)}</td> },
             { k: "n", h: "Panel Qty", tip: "จำนวนแผงของแบบนี้ในใบ", th: { className: "r" }, sort: (r) => r.n, td: (r) => <td className="r">{nf(r.n)}</td> },
@@ -362,7 +407,7 @@ export function BomView({ plan, need, ed }) {
             ...(wasteOn ? [{ k: "src", h: "ที่มา", tip: "ชิ้นนี้ตัดจากไหน: เส้นเต็ม หรือเศษของแถวไหน", td: (r) => { const f = cutFlow(r.cut); return <td className="bm-flow">
                 {r.cut?.fresh ? <div className="small">เส้นเต็ม{r.cut.fresh > 1 ? ` ×${nf(r.cut.fresh)}` : ""}</div> : null}
                 {f.from.length ? <div className="small rt-waste">เศษจาก {f.from.join(", ")}</div> : null}</td>; } }] : []),
-          ]} />
+          ])} />
       </div>);
   }
 
@@ -372,6 +417,7 @@ export function BomView({ plan, need, ed }) {
 
   return (
     <div className="bm list-off">
+      {menu.el}
       <section className="bm-main-pane">
         {(() => {
           const ALLTXT = "ทุกแบบแผง"; const curTxt = ALL ? ALLTXT : cur?.unit || "";
@@ -427,7 +473,7 @@ export function BomView({ plan, need, ed }) {
             <div className="rt-note bm-note">เศษ: ไล่ตัดตามลำดับแผงในใบนี้ · MATERIAL (INV) ตรงกัน ใช้เศษที่เหลือพอ (ยาว + รอยตัด {KERF} มม.) ก่อนเปิดเส้นใหม่ · เศษ ≥ {MIN_OFFCUT} มม. เก็บไว้ใช้ต่อ — เป็นการคำนวณเบื้องต้น ไม่ได้ตัดสต็อกจริง</div>
             {v !== "merge" && (Object.keys(plan.adj || {}).length || Object.keys(plan.cancel || {}).length) ? <div className="rw-muted small bm-edhint">ยอดในตารางนี้ = ตามแบบ (ต่อชุด × แผง) · ยอดที่แก้ทั้งใบ {nf(Object.keys(plan.adj || {}).length + Object.keys(plan.cancel || {}).length)} เบอร์ (M / ไม่นับ M) ดูที่มุมมอง <b>รวมเบอร์</b> (ทุกแบบแผง) หรือ Total Part</div> : null}
             {v === "merge" ? <div className="rw-muted small bm-edhint">มุมมองนี้ดูอย่างเดียว — แก้ได้ที่ <b>ตารางเต็ม</b> / <b>โครงสร้าง</b> · “รวมในแผง” ไม่นับรายการที่เพิ่มทีหลัง / Site Item (ยอดทั้งใบดูที่ Total Part) · “เส้นใหม่” นับไล่ตามลำดับแผง จำนวนเส้นเบิกจริงดูที่ Total Mat.</div> : null}
-            {canEdit && v !== "merge" && !ed.count ? <div className="rw-muted small bm-edhint">{v === "table" ? <>คลิกช่องเพื่อแก้: <b>Description (แผง) · Rev · Code · Description · L · H · Finish · Material · L (ความยาวเส้น) · Quantity · U.M. (สกรู/ยาง)</b> · ที่แก้ไม่ได้: Panel / Quantity แผง (มาจากแท็บ ASSEMBLY) · SUB-01 / SUB-02 (โครงสร้าง — ✎ Modify) · Sum / Wast (คำนวณเอง) · กดหัวคอลัมน์เพื่อเรียง</> : <>คลิกช่องเพื่อแก้: <b>เบอร์ · รายละเอียด · ยาว · MATERIAL · ต่อชุด</b> (FINISH แก้ที่ตารางเต็ม)</>} · Enter = ตกลง · Esc = ยกเลิก · ข้อมูลของเบอร์ (รายละเอียด / ยาว / FINISH / MATERIAL) แก้ที่เดียวมีผลทุกแผง · เพิ่ม / ยกเลิกลูก ทำที่ ✎ Modify ใหม่ → แท็บ BOM</div> : null}
+            {canEdit && v !== "merge" && !ed.count ? <div className="rw-muted small bm-edhint">{v === "table" ? <>คลิกช่องเพื่อแก้: <b>Description (แผง) · Rev · Code · Description · L · H · Finish · Material · L (ความยาวเส้น) · Quantity · U.M. (สกรู/ยาง)</b> · ที่แก้ไม่ได้: Panel / Quantity แผง (มาจากแท็บ ASSEMBLY) · SUB-01 / SUB-02 (โครงสร้าง — ✎ Modify) · Sum / Wast (คำนวณเอง) · กดหัวคอลัมน์เพื่อเรียง</> : <>คลิกช่องเพื่อแก้: <b>เบอร์ · รายละเอียด · ยาว · MATERIAL · ต่อชุด</b> (FINISH แก้ที่ตารางเต็ม)</>} · Enter = ตกลง · Esc = ยกเลิก · ข้อมูลของเบอร์ (รายละเอียด / ยาว / FINISH / MATERIAL) แก้ที่เดียวมีผลทุกแผง · <b>คลิกขวาที่แถว</b> = เพิ่มลูกใหม่ (พิมพ์ในแถวได้เลย) / แก้ต่อชุด / ยกเลิกลูก</div> : null}
 
           </>
         ) : <div className="rw-muted small rt-empty">ยังไม่มีแผงในใบนี้</div>}

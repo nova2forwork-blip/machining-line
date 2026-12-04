@@ -15,12 +15,12 @@ import { NC, nf, nlen, findKey, addrKey, needOf, nextModNo, modVer, explodeLines
 import { askConfirm } from "../confirm.jsx";
 import { useUndoState } from "../undo.js";
 
-const EMPTY = { b: {}, a: {}, t: {}, c: {}, u: {}, m: {} };
+const EMPTY = { b: {}, a: {}, t: {}, c: {}, u: {}, m: {}, n: {} };   // n = ลูกใหม่ที่เพิ่มด้วยคลิกขวา (ยังไม่บันทึก)
 const AF = { d: "d", l: "l", f: "f", m: "m", rev: "rev", h: "h", ml: "ml", um: "u", pd: "d" };
 const NUMF = new Set(["q", "l", "h", "ml", "tq", "mml"]);
 const ITEM_F = new Set(["q", "code"]);
 export const FL = { q: "ต่อชุด", code: "เบอร์", d: "รายละเอียด", l: "ความยาว", f: "FINISH", m: "MATERIAL", rev: "Rev", h: "H", ml: "L วัตถุดิบ", um: "U.M.", u: "U.M.", pd: "รายละเอียดแผง",
-  tq: "จำนวนทั้งใบ", rc: "เปลี่ยนเบอร์", ua: "ที่อยู่", uu: "แบบแผง", mml: "ความยาวเส้น" };
+  tq: "จำนวนทั้งใบ", rc: "เปลี่ยนเบอร์", ua: "ที่อยู่", uu: "แบบแผง", mml: "ความยาวเส้น", nw: "เพิ่มลูก" };
 
 export function useBomEdit({ plan, rel = null, onSaveDirect = null, onModify = null }) {
   const canEdit = !!(onSaveDirect || onModify);
@@ -79,6 +79,15 @@ export function useBomEdit({ plan, rel = null, onSaveDirect = null, onModify = n
     else { const nx = { ...(sec[k] || {}) }; if (v === undefined) delete nx[fk]; else nx[fk] = v; if (Object.keys(nx).length) sec[k] = nx; else delete sec[k]; }
     return { ...s, [part]: sec };
   });
+  // ★ 2026-12-04 ผู้ใช้: "ให้คลิกขวา เพิ่มแถว ได้ไหม" (ตาราง BOM) — แถวลูกใหม่ในแผง / ซับ พิมพ์ในตารางได้เลย
+  //   anchor = แถวที่คลิกขวา (โชว์แถวใหม่ต่อจากแถวนั้น) · บันทึกไม่นับ M = เพิ่มเข้า BOM ตรง ๆ · บันทึกเป็น M = ส่งไปหน้า Modify (เพิ่มลูกใน BOM)
+  const nid = () => "n" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const addDraft = (d) => { const id = nid(); put("n", id, null, { kind: "part", code: "", q: "", d: "", ...d, id }); return id; };
+  const setDraft = (id, patch) => setS((s) => (s.n[id] ? { ...s, n: { ...s.n, [id]: { ...s.n[id], ...patch } } } : s));
+  const delDraft = (id) => put("n", id, null, undefined);
+  const drafts = Object.values(S.n || {});
+  const draftBad = (d) => !String(d.code || "").trim() ? "ใส่เบอร์" : !(Number(thaiNum(String(d.q ?? "")).replace(/,/g, "")) > 0) ? "ใส่จำนวน/ชุด" : Number(d.q) > 100000 ? "จำนวนมากเกินไป" : "";
+  const nBad = drafts.filter(draftBad).length;
   const setVal = (r, f, raw) => {
     const why = bad(f, raw);
     if (why) { try { window.dispatchEvent(new CustomEvent("mls-toast", { detail: { text: `ไม่ได้ใส่ — ${why}`, tone: "error" } })); } catch { /* ignore */ } return; }   // ค่าผิด = คงที่แก้ค้างไว้เดิม
@@ -140,10 +149,11 @@ export function useBomEdit({ plan, rel = null, onSaveDirect = null, onModify = n
     for (const [inv, v] of Object.entries(S.m)) for (const c of v.codes || []) { const k = findKey(plan.bom.parts, c); if (!k || attrSeen.has(`part|${k}|ml`)) continue; out.push({ attr: true, kd: "part", key: k, code: k, f: "ml", fld: "ml", from: plan.bom.parts[k].ml ?? v.from ?? "", to: v.to, inv }); }
     for (const [k, v] of Object.entries(S.t)) { const i = k.indexOf("|"); out.push({ tq: true, kind: k.slice(0, i), code: k.slice(i + 1), f: "tq", from: v.from, to: v.to, base: v.base }); }
     for (const [k, v] of Object.entries(S.c)) { const i = k.indexOf("|"); const kind = k.slice(0, i), code = k.slice(i + 1); out.push({ rc: true, kind, code, f: "rc", from: code, to: v, occ: occOf(kind, code) }); }
+    for (const d of Object.values(S.n || {})) if (!draftBad(d)) out.push({ nw: true, id: d.id, scope: d.scope, owner: d.owner, kind: d.kind, code: String(d.code).trim().toUpperCase(), q: Math.round(Number(thaiNum(String(d.q)).replace(/,/g, "")) * 1000) / 1000, d: d.d || "", f: "nw" });
     for (const [k, v] of Object.entries(S.u)) { const u = (plan.units || []).find((x) => addrKey(x.addr) === k); if (!u) continue; out.push({ unit: true, key: k, f: v.ua !== undefined ? "ua" : "uu", from: `${u.addr} · ${u.unit}`, to: `${v.ua ?? u.addr} · ${v.uu ?? u.unit}`, addr: v.ua, unitTo: v.uu, code: u.addr }); }
     return out;
   }, [S, plan.bom, plan.units]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const lineOf = (e) => (e.attr ? `${e.code} ${FL[e.f]} ${fmtF(e.f, e.from)} → ${fmtF(e.f, e.to)}`
+  const lineOf = (e) => (e.nw ? `เพิ่ม ${e.code} ×${nlen(e.q)} ใน${e.scope === "panel" ? "แผง" : "ซับ"} ${e.owner}` : e.attr ? `${e.code} ${FL[e.f]} ${fmtF(e.f, e.from)} → ${fmtF(e.f, e.to)}`
     : e.tq ? `${e.code} ทั้งใบ ${nlen(e.from)} → ${nlen(e.to)}`
     : e.rc ? (e.occ.length ? `${e.from} → ${e.to} (${e.occ.length} บรรทัดใน BOM)` : `${e.from} → ${e.to} (ยกเลิกเบอร์เดิม + เพิ่มเบอร์ใหม่)`)
     : e.unit ? `แผง ${e.from} → ${e.to}`
@@ -184,6 +194,12 @@ export function useBomEdit({ plan, rel = null, onSaveDirect = null, onModify = n
         if (e.addr !== undefined) { const dup = units.some((x) => x !== u && addrKey(x.addr) === addrKey(e.addr)); if (dup) { errs.push(`ที่อยู่ ${e.addr} ซ้ำกับแผงอื่นในใบ`); continue; } u.addr = e.addr; }
         if (e.unitTo !== undefined) { if (!findKey(bom.panels, e.unitTo)) errs.push(`แบบแผง ${e.unitTo} ยังไม่มี BOM ในใบ — อัพแบบแผงก่อน`); else u.unit = e.unitTo; }
         continue; }
+      if (e.nw) {
+        const o = own(e.scope, e.owner); if (!o) { errs.push(`${e.code}: ไม่พบ${e.scope === "panel" ? "แผง" : "ซับ"} ${e.owner}`); continue; }
+        if (o.items.some((x) => x[0] === (e.kind === "sub" ? "sub" : "part") && NC(x[1]) === NC(e.code) && (x[4] || "") !== "ยกเลิก")) { errs.push(`${e.code}: มีอยู่แล้วใน ${e.owner} — แก้ช่องต่อชุดของแถวนั้นแทน`); continue; }
+        if (e.kind === "sub") { if (!findKey(bom.subs, e.code)) { errs.push(`${e.code}: ยังไม่มี BOM ของซับนี้ในใบ — เพิ่มซับใหม่ทำผ่าน ✎ Modify (วางแบบซับ)`); continue; } }
+        else if (!findKey(bom.parts, e.code)) bom.parts[e.code] = { d: e.d || "", l: null, m: "", k: "part" };
+        o.items.push([e.kind === "sub" ? "sub" : "part", e.code, e.q]); continue; }
       if (e.f === "q") { const it = itemAt(e.scope, e.owner, e.idx); if (it) it[2] = e.to; }
       else if (e.f === "code") setCode(e.scope, e.owner, e.idx, e.from, e.to);
     }
@@ -195,8 +211,10 @@ export function useBomEdit({ plan, rel = null, onSaveDirect = null, onModify = n
     for (const key of ["subs", "parts"]) { for (const r1 of n1[key]) { const r0 = n0[key].find((x) => NC(x.code) === NC(r1.code)); const a = r0 ? r0.qty : 0; if (Math.abs(a - r1.qty) < 1e-9) continue; diff.push(`${r1.code} ${nlen(a)} → ${nlen(r1.qty)}`); if (r1.qty < relQ(r1.code)) low.push(`${r1.code} (ปล่อยแล้ว ${nf(relQ(r1.code))} · ยอดใหม่ ${nlen(r1.qty)})`); }
       for (const r0 of n0[key]) if (!n1[key].some((x) => NC(x.code) === NC(r0.code)) && r0.qty) { diff.push(`${r0.code} ${nlen(r0.qty)} → 0`); if (relQ(r0.code) > 0) low.push(`${r0.code} (ปล่อยแล้ว ${nf(relQ(r0.code))} · ยอดใหม่ 0)`); } }
     return { diff, low }; };
+  const badStop = async () => { if (!nBad) return false; await askConfirm({ title: "แถวที่เพิ่มยังไม่ครบ", message: drafts.filter(draftBad).map((d) => `• ${d.code || "(ยังไม่ใส่เบอร์)"} ใน ${d.owner}: ${draftBad(d)}`).join("\n") + "\n\nใส่ให้ครบ หรือคลิกขวาที่แถว → ลบแถวนี้", tone: "warn", confirmText: "ตกลง", cancelText: "ปิด" }); return true; };
   async function saveDirect() {
     if (!onSaveDirect || !list.length || busy) return;
+    if (await badStop()) return;
     const { np, errs } = buildDirect(list); const { diff, low } = needDiff(np);
     const relTouched = list.filter((e) => e.attr && (e.f === "m" || e.f === "l" || e.f === "ml") && relQ(e.code) > 0).map((e) => e.code);
     if (errs.length || low.length) { await askConfirm({ title: "บันทึกแบบไม่นับ Modify ไม่ได้", message: [...errs, ...(low.length ? ["ยอดใหม่ต่ำกว่าที่ปล่อยไปแล้ว:", ...low] : []), "", low.length || errs.some((x) => /ต้องบันทึกเป็น M/.test(x)) ? `ใช้ "บันทึกเป็น ${modVer(nextModNo(plan))}" แทน — ระบบจะลด/ยกเลิกในล็อตให้และเก็บประวัติ` : "แก้ค่าที่ผิดก่อน แล้วบันทึกใหม่"].join("\n"), tone: "warn", confirmText: "ตกลง", cancelText: "ปิด" }); return; }
@@ -207,6 +225,7 @@ export function useBomEdit({ plan, rel = null, onSaveDirect = null, onModify = n
   }
   async function saveAsM() {
     if (!onModify || !list.length) return;
+    if (await badStop()) return;
     // ไม่มีในใบ Modify → บันทึกตรงก่อน: รายละเอียด / FINISH / Rev / H / ความยาวเส้น / U.M. / รายละเอียดแผง / แผง (ที่อยู่ · แบบ)
     const direct = list.filter((e) => e.unit || (e.attr && !((e.f === "m" && e.kd === "part") || (e.f === "l" && !e.hw && e.kd !== "panel"))));
     const rest = list.filter((e) => !direct.includes(e));
@@ -230,7 +249,7 @@ export function useBomEdit({ plan, rel = null, onSaveDirect = null, onModify = n
       }
       if (onSaveDirect) { setBusy(true); try { await onSaveDirect(np); } finally { setBusy(false); } }
     }
-    const chg = {}, bchg = {}, matChg = []; const adds = [];
+    const chg = {}, bchg = {}, matChg = []; const adds = []; const badds = [];
     // เปลี่ยนเบอร์ของเบอร์ที่ปล่อยตรง ๆ → ยกเลิกเบอร์เดิม + เพิ่มเบอร์ใหม่ (ค่าเดิม) · เบอร์ใหม่ซ้ำกับที่มีในใบ = ไม่ให้
     const nd = rest.some((e) => e.rc && !e.occ.length) ? needOf(plan) : null;
     if (nd) {
@@ -238,6 +257,7 @@ export function useBomEdit({ plan, rel = null, onSaveDirect = null, onModify = n
       if (dup.length) { await askConfirm({ title: "เปลี่ยนเบอร์ไม่ได้", message: dup.map((e) => `${e.from} → ${e.to}: ${e.to} มีอยู่ในใบนี้แล้ว — แก้จำนวนของ ${e.to} แล้วยกเลิก ${e.from} แทน`).join("\n"), tone: "warn", confirmText: "ตกลง", cancelText: "ปิด" }); return; }
     }
     for (const e of rest) {
+      if (e.nw) { badds.push({ scope: e.scope, owner: e.owner, kind: e.kind === "sub" ? "sub" : "part", code: e.code, qty: String(e.q), d: e.d }); continue; }
       if (e.rc && !e.occ.length) {
         const src = (e.kind === "sub" ? nd.subs : nd.parts).find((x) => NC(x.code) === NC(e.code)) || {};
         const tqE = rest.find((x) => x.tq && x.kind === e.kind && NC(x.code) === NC(e.code));
@@ -255,26 +275,39 @@ export function useBomEdit({ plan, rel = null, onSaveDirect = null, onModify = n
       else if (!bchg[k]) bchg[k] = { type: "qty", qty: String(e.to) };
     }
     clear();
-    if (!Object.keys(chg).length && !Object.keys(bchg).length && !matChg.length && !adds.length) return;
-    const firstB = Object.keys(bchg)[0];
-    onModify({ chg, bchg, matChg, ...(adds.length ? { adds } : {}), ...(firstB ? { bscope: firstB.split("|")[0], bowner: firstB.split("|")[1] } : {}) });
+    if (!Object.keys(chg).length && !Object.keys(bchg).length && !matChg.length && !adds.length && !badds.length) return;
+    const firstB = Object.keys(bchg)[0] || (badds[0] ? `${badds[0].scope}|${badds[0].owner}` : null);
+    onModify({ chg, bchg, matChg, ...(adds.length ? { adds } : {}), ...(badds.length ? { badds } : {}), ...(firstB ? { bscope: firstB.split("|")[0], bowner: firstB.split("|")[1] } : {}) });
   }
   // ★ 2026-11-12 R8: มีที่แก้ค้าง (ยังไม่กดบันทึก) แล้วรีเฟรช / ปิดแท็บ → เบราว์เซอร์ถามก่อน (เดิมหายเงียบ)
-  const dirty = list.length > 0;
+  const dirty = list.length > 0 || nBad > 0;
   useEffect(() => {
     if (!dirty) return undefined;
     const leave = (e) => { e.preventDefault(); e.returnValue = ""; return ""; };
     window.addEventListener("beforeunload", leave);
     return () => window.removeEventListener("beforeunload", leave);
   }, [dirty]);
-  const barEl = list.length ? (
+  const barEl = list.length || nBad ? (
     <div className="rt-pickbar rt-edbar" role="region" aria-label="ที่แก้ค้างไว้">
-      <span><b>แก้ {nf(list.length)} จุด · ยังไม่ได้บันทึก</b>
+      <span><b>แก้ {nf(list.length)} จุด · ยังไม่ได้บันทึก</b>{nBad ? <b className="rl-errtxt"> · แถวที่เพิ่มยังไม่ครบ {nf(nBad)} แถว</b> : null}
         <small>{list.slice(0, 3).map(lineOf).join(" · ")}{list.length > 3 ? ` · อีก ${list.length - 3}` : ""} · Ctrl+Z = ย้อนทีละช่อง</small></span>
       <button type="button" className="btn btn-ghost btn-sm" onClick={clear}>ยกเลิกที่แก้</button>
       {onSaveDirect ? <button type="button" className="btn btn-sm bm-nom" disabled={busy} onClick={saveDirect} title="บันทึกตรง ๆ — ไม่มีเลข M · ไม่ลงประวัติ Modify · Ctrl+Z ย้อนได้">{busy ? "กำลังบันทึก…" : "บันทึก (ไม่นับ Modify)"}</button> : null}
       {onModify ? <button type="button" className="btn btn-accent" disabled={busy} onClick={saveAsM}>บันทึกเป็น {modVer(nextModNo(plan))} →</button> : null}
     </div>) : null;
   const qCellOf = (r, uniq, shown) => eCell(r, "q", uniq, shown);
-  return { canEdit, eCell, qCellOf, tableClick, barEl, count: list.length, clear };
+  // ยกเลิกลูก 1 บรรทัด → เปิด Modify (ยกเลิกต้องมีเลข M — ลดในล็อตที่ปล่อยแล้วให้)
+  const cancelLine = onModify ? (r) => onModify({ chg: {}, bchg: { [okey(r)]: { type: "cancel" } }, matChg: [], bscope: r.own.scope, bowner: r.own.owner }) : null;
+  // ช่องของแถวใหม่ (ร่าง) — ReleaseBom วางในตารางแทนช่องปกติ
+  const draftCell = (d, k) => {
+    const bad = draftBad(d);
+    if (k === "code") return <span className="bm-draft-code"><select className="select rw-cellsel" value={d.kind} onChange={(e) => setDraft(d.id, { kind: e.target.value })} aria-label="ชนิดลูกใหม่"><option value="part">พาร์ท</option><option value="sub">ซับ</option></select>
+      <input className="input bm-in" autoFocus={!d.code} value={d.code} placeholder="เบอร์ *" onChange={(e) => setDraft(d.id, { code: e.target.value.toUpperCase() })} aria-label={`เบอร์ลูกใหม่ใน ${d.owner}`} />
+      <span className="rw-pill mod" title={`ลูกใหม่ใน${d.scope === "panel" ? "แผง" : "ซับ"} ${d.owner} — ยังไม่บันทึก`}>เพิ่ม</span>
+      <button type="button" className="rw-x" tabIndex={-1} onClick={() => delDraft(d.id)} aria-label={`ลบแถวใหม่ ${d.code || ""}`}>×</button></span>;
+    if (k === "d") return <input className="input bm-in" value={d.d} placeholder="Description" onChange={(e) => setDraft(d.id, { d: e.target.value })} aria-label={`Description ${d.code || "ลูกใหม่"}`} />;
+    if (k === "q") return <input className={`input bm-in num ${bad ? "bad" : ""}`} inputMode="decimal" value={d.q} placeholder="จำนวน *" onChange={(e) => setDraft(d.id, { q: e.target.value })} aria-label={`ต่อชุด ${d.code || "ลูกใหม่"}`} title={bad || ""} />;
+    return null;
+  };
+  return { canEdit, eCell, qCellOf, tableClick, barEl, count: list.length + nBad, clear, addDraft, delDraft, drafts, draftCell, cancelLine };
 }
