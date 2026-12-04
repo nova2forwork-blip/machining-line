@@ -128,6 +128,9 @@ export function inchToMm(v) {
 //   (e.at ≥ 11/11/2569) = ความยาวมาจากตัวอ่านใหม่แล้ว → ไม่ต้องเตือนในคลัง / หน้า Release (ตอนอัปแบบยังเตือนให้ดูทีละไฟล์เหมือนเดิม)
 const FT_FIX_AT = Date.parse("2026-11-11T00:00:00+07:00");
 export const lenFromNewReader = (e) => { const t = e && e.path && e.at ? Date.parse(e.at) : NaN; return Number.isFinite(t) && t >= FT_FIX_AT; };
+// ★ 2026-12-04 ผู้ใช้: "ต่อเลย" — เบอร์ที่ไม่มีแบบให้ตัวอ่านเทียบ (แบบ AU / ไม่มีไฟล์) → คนเปิดแบบดูแล้วกด "ยืนยันความยาว"
+//   เก็บในแถว LIB: lenOk = { เบอร์: ความยาวที่ยืนยัน } · ความยาวเปลี่ยนภายหลัง = ยืนยันเดิมไม่นับ (เตือนใหม่)
+export const lenConfirmed = (lenOk, code, l) => { if (!lenOk) return false; const k = Object.keys(lenOk).find((x) => NC(x) === NC(code)); return k != null && Number(lenOk[k]) === Number(l); };
 export const suspectLen = (l) => { const n = Number(l); return Number.isFinite(n) && n >= 1 && n <= 40 && Math.abs(n - Math.round(n)) < 1e-9; };
 // ★ 2026-11-11 แถวที่ปล่อยแล้วซึ่งยังเก็บความยาว / วัสดุ "ค่าเดิม" ไม่ตรงกับใบหลัก (หลัง Modify / เปลี่ยนวัสดุ / แก้ความยาวที่อ่านผิด)
 //   คืน [{ id, lot, code, kind, qty, len:{from,to}|null, mat:{from,to}|null, toLen, toInv }] — พาร์ท: ความยาว + วัสดุ · ซับ: ความยาว

@@ -101,7 +101,7 @@ async function loadBomLibraryOne(projectId, onlyCodes = null, onTick, skipPanels
     if (errs.length) throw new Error(`อ่าน BOM ไม่ได้ ${errs.length} เบอร์ (${errs.slice(0, 3).map((x) => x.item.part_no).join(", ")}${errs[0].e?.message ? ` — ${errs[0].e.message}` : ""})`);
   }
   // หมวด / งานซับ / ใบงาน ที่ office ตั้งไว้ที่ "ซับ / พาร์ท ของโปรเจค" (แถว LIB ใน release_plans)
-  try { const r = await listPlans(projectId); if (r.lib) { lib.ov = { catOv: r.lib.catOv || {}, procOv: r.lib.procOv || {}, destOv: r.lib.destOv || {}, partMode: r.lib.partMode || "auto", partGroups: r.lib.partGroups || [] }; lib.libId = r.lib.id; lib.pdfs = r.lib.pdfs || []; lib._pid = projectId; await healPartsFromLibPdfs(lib, pms); delete lib._pid; await healSubsFromLibPdfs(lib, pms, projectId, r.lib); for (const [c, its] of Object.entries(r.lib.subItems || {})) { const sk = Object.keys(lib.subs).find((x) => NC(x) === NC(c)); if (sk) lib.subs[sk].full = its; } for (const [c, k] of Object.entries(r.lib.kinds || {})) { const pk = Object.keys(lib.parts).find((x) => NC(x) === NC(c)); if (pk && k === "hw") lib.parts[pk].k = "hw"; } for (const [c, un] of Object.entries(r.lib.units || {})) { const pk = Object.keys(lib.parts).find((x) => NC(x) === NC(c)); if (pk && un) { if (un.u) lib.parts[pk].u = un.u; if (un.mm) lib.parts[pk].mm = 1; } }
+  try { const r = await listPlans(projectId); if (r.lib) { lib.ov = { catOv: r.lib.catOv || {}, procOv: r.lib.procOv || {}, destOv: r.lib.destOv || {}, partMode: r.lib.partMode || "auto", partGroups: r.lib.partGroups || [] }; lib.libId = r.lib.id; lib.pdfs = r.lib.pdfs || []; lib.lenOk = r.lib.lenOk || {}; lib._pid = projectId; await healPartsFromLibPdfs(lib, pms); delete lib._pid; await healSubsFromLibPdfs(lib, pms, projectId, r.lib); for (const [c, its] of Object.entries(r.lib.subItems || {})) { const sk = Object.keys(lib.subs).find((x) => NC(x) === NC(c)); if (sk) lib.subs[sk].full = its; } for (const [c, k] of Object.entries(r.lib.kinds || {})) { const pk = Object.keys(lib.parts).find((x) => NC(x) === NC(c)); if (pk && k === "hw") lib.parts[pk].k = "hw"; } for (const [c, un] of Object.entries(r.lib.units || {})) { const pk = Object.keys(lib.parts).find((x) => NC(x) === NC(c)); if (pk && un) { if (un.u) lib.parts[pk].u = un.u; if (un.mm) lib.parts[pk].mm = 1; } }
       // ★ 2026-11-30 DEVELOP SIZE (แผ่นคลี่) จากแบบพาร์ท — part_master ไม่มีช่องนี้ → เก็บในแถว LIB (dev) · เดิมไม่ไหลเข้า Release ที่ดึงจากคลัง (คำนวณแผ่นไม่ได้)
       // ★ 2026-12-01 FINISH จากหัวกระดาษแบบพาร์ท (สีสุดท้าย) — part_master ไม่มีช่องนี้ → เก็บในแถว LIB (fin) · ชนะช่อง FINISH ในตารางของแผง / ซับ
       for (const [c, f] of Object.entries(r.lib.fin || {})) { const pk = Object.keys(lib.parts).find((x) => NC(x) === NC(c)); if (pk && f) { lib.parts[pk].f = String(f); lib.parts[pk].ff = 1; } }
@@ -657,7 +657,7 @@ export async function saveLibrary({ projectId, projectCode, bom, newCodes, catOv
   if (upErrs.length) { const m = String(upErrs[0].e?.message || upErrs[0].e || ""); st.errors.push(/bucket|not found|404/i.test(m) ? "ยังไม่ได้รัน migration-release-pdfs.sql — ไม่ได้เก็บตัวไฟล์ PDF (ข้อมูลที่อ่านได้บันทึกแล้ว)" : `เก็บไฟล์ PDF ไม่สำเร็จ ${upErrs.length} ไฟล์ (${m.slice(0, 80)})`); }
   const subItems = { ...(old?.subItems || {}) };
   for (const c of subCodes) { if (newCodes && !newCodes.has(NC(c))) continue; subItems[c] = (bom.subs[c].items || []).filter((it) => (it[4] || "") !== "ยกเลิก").map((it) => [it[0], it[1], it[2]]); }
-  const body = { v: 1, kind: "lib", subItems, projectCode, catOv, procOv, destOv, partMode: partMode || "auto", partGroups: partGroups || [], kinds: { ...(old?.kinds || {}), ...hwKinds }, units: { ...(old?.units || {}), ...hwUnits }, dev: { ...(old?.dev || {}), ...devs }, fin: { ...(old?.fin || {}), ...fins }, ...mergeLibPdfs(old, pdfsOut), by, updatedAt: new Date().toISOString() };
+  const body = { v: 1, kind: "lib", subItems, projectCode, catOv, procOv, destOv, partMode: partMode || "auto", partGroups: partGroups || [], kinds: { ...(old?.kinds || {}), ...hwKinds }, units: { ...(old?.units || {}), ...hwUnits }, dev: { ...(old?.dev || {}), ...devs }, fin: { ...(old?.fin || {}), ...fins }, ...(old?.lenOk ? { lenOk: old.lenOk } : {}), ...mergeLibPdfs(old, pdfsOut), by, updatedAt: new Date().toISOString() };
   await planRpc(projectId, "LIB", body, old ? old.id : null);
   return st;
 }
@@ -933,6 +933,15 @@ export async function unreleaseRows(rows, onProgress = () => {}) {
 // ★ 2026-12-01 ผู้ใช้: สีอ่านจาก "FINISH:" ในหัวกระดาษแบบพาร์ท (DO Post Paint)
 //   fin ในแถว LIB = FINISH ของแบบพาร์ทที่เคยอ่าน · เบอร์ที่ยังไม่มี + read = เปิดไฟล์แบบที่เก็บในคลัง อ่าน FINISH: แล้วจำไว้ในแถว LIB
 //   → { fin: { เบอร์: "F5" }, missing: [เบอร์ที่ยังไม่รู้], noPdf: [ไม่มีไฟล์แบบในคลัง / อ่านไม่ได้], read: จำนวนที่อ่านได้รอบนี้ }
+// ★ 2026-12-04 ยืนยันความยาว (คนเทียบกับแบบแล้ว) → แถว LIB.lenOk · items = { เบอร์: ความยาว } · null = ยกเลิกการยืนยัน
+export async function confirmLens(projectId, items) {
+  const r = await listPlans(projectId); const lib = r && r.lib; if (!lib) throw new Error("โปรเจคนี้ยังไม่มีคลังซับ / พาร์ท");
+  const { _at, id, projectId: _pid, ro: _ro, status: _st, ...body } = lib;   // eslint-disable-line no-unused-vars
+  const lenOk = { ...(lib.lenOk || {}) };
+  for (const [c, l] of Object.entries(items || {})) { for (const k of Object.keys(lenOk)) if (NC(k) === NC(c)) delete lenOk[k]; if (l != null) lenOk[c] = Number(l); }
+  await planRpc(projectId, "LIB", { ...body, lenOk }, lib.id, lib._at);
+  return lenOk;
+}
 export async function libFinishes(projectId, codes, { read = false, onTick = () => {} } = {}) {
   const r = await listPlans(projectId); const lib = r && r.lib;
   const fin = { ...((lib && lib.fin) || {}) }; const finKey = new Map(Object.keys(fin).map((k) => [NC(k), k]));
@@ -958,4 +967,4 @@ export async function libFinishes(projectId, codes, { read = false, onTick = () 
   return { fin: { ...fin, ...got }, missing: noPdf, noPdf, read: Object.keys(got).length };
 }
 
-export const realReleaseApi = { pdfPageUrl, releasedRosOf, libFinishes, removePdfFiles, projectPdfPaths, syncModDate, weightIndex, showPdfTab, pdfFolderOf, siblingProjects, libPdfsWithFallback, checkUnrelease, unreleaseRows, moveReleasedSheet, syncReleasedRows, monthReleases, projectContext, loadBomLibrary, saveLibrary, getLibPdfUrl, downloadLibPdf, listStorage, signedUrls, orderExists, saveRelease, savePlan, updatePlan, deletePlan, listPlans, listDrafts, saveDraft, dropDraft, releaseLot, lotLimits, modifyRelease, undoModify, storeLibPdfs };
+export const realReleaseApi = { confirmLens, pdfPageUrl, releasedRosOf, libFinishes, removePdfFiles, projectPdfPaths, syncModDate, weightIndex, showPdfTab, pdfFolderOf, siblingProjects, libPdfsWithFallback, checkUnrelease, unreleaseRows, moveReleasedSheet, syncReleasedRows, monthReleases, projectContext, loadBomLibrary, saveLibrary, getLibPdfUrl, downloadLibPdf, listStorage, signedUrls, orderExists, saveRelease, savePlan, updatePlan, deletePlan, listPlans, listDrafts, saveDraft, dropDraft, releaseLot, lotLimits, modifyRelease, undoModify, storeLibPdfs };

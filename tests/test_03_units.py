@@ -249,6 +249,19 @@ def test_len_from_new_reader(js, tid, e, exp):
     assert js("lenFromNewReader", e) is exp, tid
 
 
+@B
+@pytest.mark.parametrize("tid,lenOk,code,l,exp", [
+    ("TC-UNIT-097", {"E08-1001-01": 30}, "E08-1001-01", 30, True),     # คนยืนยันแล้ว
+    ("TC-UNIT-098", {"e08-1001-01": 30}, "E08-1001-01 ", 30, True),    # เบอร์ตัวเล็ก / ช่องว่าง = เบอร์เดียวกัน
+    ("TC-UNIT-099", {"E08-1001-01": 30}, "E08-1001-01", 31, False),    # ความยาวเปลี่ยนภายหลัง = เตือนใหม่
+    ("TC-UNIT-100", {"E08-1001-01": 30}, "E09-1001-01", 29, False),
+    ("TC-UNIT-101", None, "E08-1001-01", 30, False),
+])
+def test_len_confirmed(js, tid, lenOk, code, l, exp):
+    """ผู้ใช้ 4/12/2026: ปุ่ม '✓ ถูกแล้ว' ของความยาวน่าสงสัย — ยืนยันผูกกับความยาวที่เห็นตอนกด"""
+    assert js("lenConfirmed", lenOk, code, l) is exp, tid
+
+
 @R
 @pytest.mark.parametrize("unit,odd", [
     ("FT01-01-01", False), ("FT06-015KP", False), ("MUA-601", False), ("PUA-101", False), ("AMU-201", False), ("CW-VMU-001", False), ("UA0901", False), ("UA-2001", False),   # ★ 2026-12-01 แผงจริง 9 โปรเจค

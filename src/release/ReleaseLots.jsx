@@ -11,7 +11,7 @@ import { askConfirm } from "../confirm.jsx";
 import { useRowMenu } from "./RowMenu.jsx";
 import { getSession } from "../auth.js";
 import {
-  NC, normalizeRO, ncmp, nf, nlen, inchToMm, suspectLen, lenFromNewReader, staleReleasedRows, findKey, isStar, SHEETS, PART_DESTS, isPartSheet, TOTALS, PROCS, procList, needOf, releasedOf, nextLotNo, lotOf, lotRows, lotReadiness, dwgKey, explodeFrom, roKey,
+  NC, normalizeRO, ncmp, nf, nlen, inchToMm, suspectLen, lenFromNewReader, lenConfirmed, staleReleasedRows, findKey, isStar, SHEETS, PART_DESTS, isPartSheet, TOTALS, PROCS, procList, needOf, releasedOf, nextLotNo, lotOf, lotRows, lotReadiness, dwgKey, explodeFrom, roKey,
   otherOf, planLeftOf, markingCodesOf, splitModify, bomGaps, pullBomFromPlans, modifyOps, modReviewRows, applyModToPlan, bomEditEffects, ruleDest, modVer, nextModNo, lotModMap, addrKey, addrsFromNote, lotMaterials, refreshBomFromLib, sheetKeyOf, markingAsPanel, fillInvFromReleased, ruleCat, QR_CATS, destLabel, readPdfFiles, findLatest, baseOf, hwIssuedOf, CAT_DEST, replayMods } from "./releaseCore.js";
 import { Pill, ModQty, Code, SUB_SHORT } from "./releaseUi.jsx";
 import { TotalsSection, DwgPutButton } from "./ReleaseTotals.jsx";
@@ -105,10 +105,19 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
   // ★ 2026-11-11 (1) ความยาวน่าสงสัย (เลขฟุตที่อ่านผิดเป็นมม.) → เตือน + พาไปวางแบบแก้ · (2) แถวที่ปล่อยแล้วยังเป็นค่าเดิม → ปุ่มอัปเดตความยาว / น้ำหนัก / วัสดุ
   // ★ 2026-12-04 เบอร์ที่คลังมีแบบจากตัวอ่านใหม่ (lenFromNewReader) = ความยาวตามแบบจริง ไม่เตือน
   const [libOk, setLibOk] = useState(() => new Set());
+  const [lenOk, setLenOk] = useState(null);   // ★ 2026-12-04 ความยาวที่คนยืนยันแล้ว (แถว LIB.lenOk)
+  const [lenBusy, setLenBusy] = useState("");
   useEffect(() => { let off = false; if (!api.libPdfsWithFallback || !plan.projectId) return undefined;
     api.libPdfsWithFallback(plan.projectId).then((xs) => { if (!off) setLibOk(new Set((xs || []).filter(lenFromNewReader).map((x) => NC(x.code)))); }).catch(() => {});
+    if (api.listPlans) api.listPlans(plan.projectId).then((r) => { if (!off) setLenOk((r && r.lib && r.lib.lenOk) || {}); }).catch(() => {});
     return () => { off = true; }; }, [plan.projectId]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const suspects = useMemo(() => [...need.parts.filter((x) => x.qr !== false), ...need.subs].filter((x) => !x.cancelled && suspectLen(x.l) && !libOk.has(NC(x.code))).map((x) => ({ code: x.code, l: x.l })), [need, libOk]);
+  const suspects = useMemo(() => [...need.parts.filter((x) => x.qr !== false), ...need.subs].filter((x) => !x.cancelled && suspectLen(x.l) && !libOk.has(NC(x.code)) && !lenConfirmed(lenOk, x.code, x.l)).map((x) => ({ code: x.code, l: x.l })), [need, libOk, lenOk]);
+  async function okLen(x) {
+    setLenBusy(x.code);
+    try { setLenOk(await api.confirmLens(plan.projectId, { [x.code]: x.l })); }
+    catch (e) { try { window.dispatchEvent(new CustomEvent("mls-toast", { detail: { text: "ยืนยันความยาวไม่สำเร็จ: " + (e?.message || e), tone: "error" } })); } catch { /* ignore */ } }
+    finally { setLenBusy(""); }
+  }
   // ★ 2026-11-18 sim-test S1: น้ำหนัก/ชิ้น = 0 เพราะตอนปล่อยล็อตวัตถุดิบยังไม่มี Weight/M — กรอก W/M ที่ "บันทึก Material" ทีหลังแล้วไม่มีทางเติมย้อนหลัง
   //   → แถวพาร์ทที่ปล่อยแล้ว น้ำหนักยังเป็น 0 แต่ตอนนี้คิดน้ำหนักได้ (มี W/M + ความยาว) ให้เข้ารายการ "อัปเดต" ด้วย
   const [wOf, setWOf] = useState(null); const [wTick, setWTick] = useState(0);
@@ -437,7 +446,7 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
             <div className="rl-snote warn">
               <b>ความยาวน่าสงสัย {nf(suspects.length)} เบอร์</b> — เป็นเลขจำนวนเต็มน้อย ๆ อาจเป็น "จำนวนฟุต" ที่อ่านผิดจากแบบ (เช่น 3'-5 1/2" → 3)
               <div className="rl-snote-act"><button type="button" className="rw-link" onClick={() => setSuspOpen((v) => !v)}>{suspOpen ? "ซ่อนรายการ" : "ดูรายการ"}</button><button type="button" className="rw-link" onClick={() => setModify(true)} title="เปิด Modify แล้ววางไฟล์แบบของเบอร์เหล่านี้ — แอปจะเทียบและแก้ความยาวตามแบบ">วางแบบเพื่อแก้ ›</button></div>
-              {suspOpen ? <div className="rl-snote-list">{suspects.map((x) => <span key={x.code} className="rw-mono">{x.code} = {nlen(x.l)}</span>)}</div> : null}
+              {suspOpen ? <div className="rl-snote-list">{suspects.map((x) => <span key={x.code} className="rw-mono">{x.code} = {nlen(x.l)}{api.confirmLens ? <> <button type="button" className="rw-link" disabled={lenBusy === x.code} onClick={() => okLen(x)} title={`เทียบกับแบบแล้ว ความยาว ${x.l} มม. ถูกต้อง — ไม่ต้องเตือนเบอร์นี้อีก (ถ้าความยาวเปลี่ยนภายหลังจะเตือนใหม่)`}>{lenBusy === x.code ? "…" : "✓ ถูกแล้ว"}</button></> : null}</span>)}</div> : null}
             </div>) : null}
           {stale.length && api.syncReleasedRows ? (
             <div className="rl-snote warn">
