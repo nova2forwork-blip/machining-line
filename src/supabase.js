@@ -891,17 +891,29 @@ export async function countReleaseStationRecords(releaseId) {
   if (error || count == null) { console.warn("countReleaseStationRecords error", error); throw (error || new Error("count_failed")); }
   return count;
 }
-export async function getReleasesFull() {
+// ★ 2026-12-04 ผู้ใช้: "ปรับความเร็วขึ้นอีก 10 เท่า" — หลายหน้าโหลด Release ทุกโปรเจค (~9,000 แถว · ~7 MB) แล้วกรองเหลือโปรเจคเดียว
+//   → กรองที่ฐานข้อมูล: { projectId } = เฉพาะโปรเจคนั้น · { releaseOrder } = เฉพาะเลขใบ · { ids } = เฉพาะแถวที่ระบุ
+export async function getReleasesFull(opts = {}) {
+  const { projectId = null, releaseOrder = null, ids = null } = opts || {};
   // ★ page 1000 กัน PostgREST ตัดที่ 1000 แถวเงียบ ๆ — ที่ 10 ปี releases เกิน 1000 แล้ว
   //   (ถ้าไม่ page ตัวเลือก "ล้างข้อมูลสแกน" จะขาดโปรเจค/Release เก่าไป)
   // ★ 2026-10-10 ตรวจรอบ 3: หน้าไหนโหลดพลาด = โยน error (เดิม break คืนรายการไม่ครบเงียบๆ → ตัวเลือก/ยอดขาดหายโดยไม่รู้ตัว)
   // ★ 2026-12-04 โหลดหลายหน้าพร้อมกัน (fetchAllPages)
   const mk = (withCount) => supabase
     .from("releases")
-    .select("*, part_master(part_no, part_name, kind, routing, project_id, material, projects(code, name, status)), employee:employees(name)", withCount ? { count: "exact" } : undefined)
+    .select(`*, part_master${projectId ? "!inner" : ""}(part_no, part_name, kind, routing, project_id, material, projects(code, name, status)), employee:employees(name)`, withCount ? { count: "exact" } : undefined)
+    .match(projectId ? { "part_master.project_id": projectId } : {})
+    .match(releaseOrder ? { release_order: releaseOrder } : {})
     .order("release_date", { ascending: false })
     .order("id", { ascending: true });   // ★ 2026-10-10 ตรวจรอบ 3: release_date ซ้ำได้ + แบ่งหน้า OFFSET = แถวซ้ำ/หายเงียบๆ → ต่อท้ายด้วย id
-  try { return await fetchAllPages(mk); }
+  try {
+    if (ids) {   // ตาม id: ทีละ 150 (URL ไม่ยาวเกิน)
+      const u = [...new Set(ids)]; let out = [];
+      for (let i = 0; i < u.length; i += 150) { const r = await mk(false).in("id", u.slice(i, i + 150)); if (r.error) throw r.error; out = out.concat(r.data || []); }
+      return out;
+    }
+    return await fetchAllPages(mk);
+  }
   catch (error) { console.warn("getReleasesFull error", error); flagAuth(error); throw error; }
 }
 

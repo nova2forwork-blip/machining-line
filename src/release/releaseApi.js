@@ -366,9 +366,25 @@ const tok = () => getSession()?.token || null;
 const missingFn = (e) => !!e && (e.code === "PGRST202" || e.code === "42883" || /could not find the function|does not exist/i.test(String(e.message || "")));
 function notInstalled() { const e = new Error("ยังไม่ได้รัน migration-release-plans.sql"); e.code = "not_installed"; return e; }
 
+// ★ 2026-12-04 ผู้ใช้: "ปรับความเร็วขึ้นอีก 10 เท่า" — ใบ Release ทั้งโปรเจค (MB ต่อครั้ง) ถูกโหลดซ้ำหลายรอบในหน้าเดียว
+//   (เปิดใบ · ดูแบบทุกครั้ง · คลังแบบ · ตรวจก่อนปล่อย …) → เก็บไว้ 15 วินาที + ขอพร้อมกันได้ก้อนเดียว · บันทึก / ลบใบ = ล้างทันที
+//   แต่ละครั้งได้สำเนาใหม่ (แก้ในหน้าไม่ปนกัน) · คนอื่นแก้ในช่วงนั้น = บันทึกยังกันทับด้วย _at เหมือนเดิม
+const PLAN_TTL = 15000;
+const _planCache = new Map();   // projectId|"*" → { t, p: Promise<rows> }
+export function invalidatePlans() { _planCache.clear(); }
+async function planRows(projectId) {
+  const key = projectId || "*"; const hit = _planCache.get(key);
+  if (hit && Date.now() - hit.t < PLAN_TTL) return hit.p;
+  const p = (async () => { const { data, error } = await supabase.rpc("release_plan_list", { p_token: tok(), p_project_id: projectId || null }); if (error) throw error; return data || []; })();
+  _planCache.set(key, { t: Date.now(), p });
+  p.catch(() => { if (_planCache.get(key)?.p === p) _planCache.delete(key); });
+  return p;
+}
+const cloneRows = (rows) => (typeof structuredClone === "function" ? structuredClone(rows) : JSON.parse(JSON.stringify(rows)));
 export async function listPlans(projectId = null) {
-  const { data, error } = await supabase.rpc("release_plan_list", { p_token: tok(), p_project_id: projectId || null });
-  if (error) { if (missingFn(error)) return { ok: false, reason: "not_installed", plans: [] }; throw error; }
+  let data;
+  try { data = cloneRows(await planRows(projectId)); }
+  catch (error) { if (missingFn(error)) return { ok: false, reason: "not_installed", plans: [] }; throw error; }
   // ★ 2026-11-09 projectCode = รหัสโปรเจคปัจจุบันจาก DB (ในแผนเป็นรหัสตอนสร้าง — เปลี่ยนรหัสโปรเจคแล้วล็อตไม่เข้าใบหลัก เห็นเลขเดียวกันสองแถว)
   // ★ 2026-11-12 R1: _at = updated_at ของแถวตอนโหลด — ติดไปกับใบ (และทุกสำเนาที่แก้ต่อจากใบนี้) · updatePlan ส่งกลับไปเทียบ ไม่ตรง = มีคนแก้ไปก่อน → ไม่บันทึกทับ
   const all = (data || []).map((r) => ({ ...(r.plan || {}), _at: r.updated_at || null, id: r.id, projectId: r.project_id, ro: r.release_order, status: r.status, by: (r.plan && r.plan.by) || r.created_by_name || "", ...(r.project_code ? { projectCode: r.project_code } : {}) }));
@@ -399,11 +415,13 @@ export async function saveDraft({ projectId, userId, draft, id = null }) {
 }
 export async function dropDraft(id) {
   if (!id) return;
+  invalidatePlans();
   const { data, error } = await supabase.rpc("release_plan_set_status", { p_token: tok(), p_id: id, p_status: "cancelled", p_keep_lots: true });
   if (error) { if (missingFn(error)) return; throw error; }
   return data;
 }
 async function planRpc(projectId, ro, plan0, id = null, baseAt = null) {
+  invalidatePlans();
   const { _projMat: _pm, ...plan } = plan0 || {};   // ★ 2026-12-03 วัสดุจาก Modify ใบอื่น (คิดตอนโหลด) — ไม่บันทึกลงใบ
   const args = { p_token: tok(), p_project_id: projectId, p_release_order: ro, p_plan: plan, p_id: id };
   let { data, error } = await supabase.rpc("release_plan_save", baseAt ? { ...args, p_base_at: baseAt } : args);
@@ -416,6 +434,7 @@ async function planRpc(projectId, ro, plan0, id = null, baseAt = null) {
     e.code = "conflict"; throw e;
   }
   if (data && data.ok === false) { const e = new Error(data.reason === "duplicate" ? `Release ${ro} มีอยู่แล้ว` : `บันทึกแผนไม่สำเร็จ (${data.reason})`); e.code = data.reason === "duplicate" ? "exists" : data.reason; throw e; }
+  invalidatePlans();
   return data || {};
 }
 // ★ 2026-11-09 ลบใบหลัก (status = cancelled) — ได้เฉพาะใบที่ไม่มีล็อตเหลือ · ลบแล้วใช้เลขเดิมลงใหม่ได้
@@ -424,6 +443,7 @@ async function planRpc(projectId, ro, plan0, id = null, baseAt = null) {
 export async function deletePlan(plan, { keepLots = false } = {}) {
   // ★ 2026-11-24 ลบใบที่ไม่มีล็อตเหลือ → ลบไฟล์ PDF ของเบอร์ที่ใบนี้ใช้ใบเดียวด้วย (เก็บล็อตไว้ = ไม่ลบไฟล์ · ล็อตยังต้องดูแบบ)
   let pdfDrop = null; if (!keepLots) { try { pdfDrop = await planOnlyPdfs(plan); } catch (_) { pdfDrop = null; } }
+  invalidatePlans();
   const { data, error } = await supabase.rpc("release_plan_set_status", { p_token: tok(), p_id: plan.id, p_status: "cancelled", ...(keepLots ? { p_keep_lots: true } : {}) });
   if (error) { if (missingFn(error)) throw notInstalled(); throw error; }
   if (data && data.ok === false) {

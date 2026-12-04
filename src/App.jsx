@@ -8322,7 +8322,7 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
     setModOpen(false);
     onChanged && onChanged();
     try {
-      const all = await getReleasesFull();
+      const all = await getReleasesFull({ projectId, releaseOrder: hdr.ro });
       const next = all.filter((r) => r.release_order === hdr.ro && r.part_master?.project_id === projectId);
       if (next.length) { setReleases(next); loadStats(next); } else loadStats();
     } catch { loadStats(); }
@@ -8416,8 +8416,8 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
     setEditing(null);
     onChanged && onChanged();
     try {
-      const all = await getReleasesFull();
       const ids = new Set(releases.map((r) => r.id));
+      const all = await getReleasesFull({ ids: [...ids] });
       const updated = all.filter((r) => ids.has(r.id));
       if (updated.length) { setReleases(updated); loadStats(updated); }
       else loadStats();
@@ -9112,7 +9112,7 @@ async function offerDeleteEmptyPlan(projectId, order) {
   try {
     const { plans } = await realReleaseApi.listPlans(projectId);
     const plan = (plans || []).find((p) => roNumOf(p.ro) === n); if (!plan) return false;
-    const all = await getReleasesFull();
+    const all = await getReleasesFull({ projectId });
     if (all.some((r) => r.part_master?.project_id === projectId && roNumOf(r.release_order) === n)) return false;
     const ok = await askConfirm({
       title: `ลบใบหลัก ${plan.ro} ด้วยไหม?`,
@@ -11652,7 +11652,7 @@ function BuildSheetModal({ projects, allRels, ops = [], initialProject = "", onC
     try {
       setBusy(L("โหลดใบหลัก / QR แผง…", "Loading plans / panel QRs…"));
       const core = await import("./release/buildSheet.js");
-      const fresh = await getReleasesFull().catch(() => null);   // ★ 2026-12-02 แถว Release ล่าสุด (ไม่ใช้ชุดที่โหลดไว้ตอนเปิดหน้า)
+      const fresh = await getReleasesFull({ projectId: pid }).catch(() => null);   // ★ 2026-12-02 แถว Release ล่าสุด (ไม่ใช้ชุดที่โหลดไว้ตอนเปิดหน้า) · ★ 2026-12-04 เฉพาะโปรเจคนี้
       const rels = (fresh || allRels || []).filter((r) => r.part_master?.project_id === pid);
       const panelRels = rels.filter((r) => r.part_master?.kind === "panel" && !r.mod_cancelled_at);
       const [pl, units, bunks, shipDates] = await Promise.all([
@@ -11732,7 +11732,7 @@ function CutBendModal({ projects, allRels, ops = [], initialProject = "", onClos
       const core = await import("./release/cutBendReport.js");
       // ★ 2026-12-02 ทดสอบใส่ข้อมูลแล้ว export: หน้ารายงานโหลด Release ครั้งเดียวตอนเปิด → แก้จำนวน / น้ำหนัก (Modify · เติมน้ำหนัก) หลังจากนั้นไม่ขึ้นในรายงาน
       //   → โหลดแถว Release ล่าสุดทุกครั้งที่กดสร้างรายงาน (โหลดไม่ได้ = ใช้ชุดที่โหลดไว้ตอนเปิดหน้า)
-      const fresh = await getReleasesFull().catch(() => null);
+      const fresh = await getReleasesFull({ projectId: pid }).catch(() => null);
       const rels = (fresh || allRels || []).filter((r) => r.part_master?.project_id === pid);
       const first = rels.reduce((m, r) => (r.release_date && (!m || r.release_date < m) ? r.release_date : m), "");
       const fromIso = new Date(new Date(first || Date.now()).getTime() - 864e5).toISOString();
@@ -14449,7 +14449,7 @@ function ProjectReleasesView({ project, user, goTo, onBack }) {
   const [loadErr, setLoadErr] = useState("");   // ★ 2026-11-12 โหลดไม่สำเร็จ → ขึ้นบนหน้า + ลองใหม่
   const load = useCallback(async () => {
     let all;
-    try { all = await getReleasesFull(); }
+    try { all = await getReleasesFull({ projectId: project.id }); }
     catch (e) { const m = String(e?.message || e); setLoadErr(m); mlsToast("โหลดรายการ Release ไม่สำเร็จ: " + m, "error"); return; }   // ★ ตรวจรอบ 3
     setLoadErr("");
     const mine = all.filter((r) => r.part_master?.project_id === project.id);
@@ -14856,7 +14856,7 @@ function ProjectEditModal({ project, impact, onClose, onSaved, onDeleted, admin,
   const [delProg, setDelProg] = useState(0);
   useEffect(() => {
     // ★ ตรวจรอบ 3: โหลดไม่ได้ = แจ้ง (เดิมค้าง "กำลังโหลด" ตลอด)
-    getReleasesFull().then((all) => setRels(all.filter((r) => r.part_master?.project_id === project.id)))
+    getReleasesFull({ projectId: project.id }).then((all) => setRels(all.filter((r) => r.part_master?.project_id === project.id)))
       .catch((e) => { setErr("โหลดรายการ Release ไม่สำเร็จ: " + (e?.message || e)); setRels([]); });
   }, [project.id]);
   // ★ 2026-11-09 ใบหลัก (Release แบบใหม่ · release_plans) — ไม่อยู่ในตาราง releases ถ้ายังไม่ปล่อยล็อต จึงต้องโหลดแยก
@@ -14898,7 +14898,7 @@ function ProjectEditModal({ project, impact, onClose, onSaved, onDeleted, admin,
       if (firstErr && done === 0 && failed >= ids.slice(0, i + CONC).length) break;   // พลาดทั้งหมดตั้งแต่ต้น (เช่นสิทธิ์ไม่พอ) → หยุด ไม่ต้องยิงต่อ
     }
     auditRecord("delete_release", "release", project.id, { release_order: g.order, parts: g.parts, deleted: done, failed, project: project.code });
-    try { const all = await getReleasesFull(); setRels(all.filter((r) => r.part_master?.project_id === project.id)); } catch { /* ignore */ }
+    try { const all = await getReleasesFull({ projectId: project.id }); setRels(all.filter((r) => r.part_master?.project_id === project.id)); } catch { /* ignore */ }
     setDelKey(null);
     if (failed > 0) {
       const em = String(firstErr?.message || firstErr || "");
