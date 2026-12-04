@@ -1607,8 +1607,8 @@ export const markingCodesOf = (plan) => {
   for (const [c, v] of Object.entries((plan && plan.markOv) || {})) { if (v) s.add(NC(c)); else s.delete(NC(c)); }
   return s;
 };
-export function planLeftOf(plan, releases) {
-  const need = needOf(plan); const rel = releasedOf(releases, plan); const mk = markingCodesOf(plan);
+export function planLeftOf(plan, releases, need0 = null) {
+  const need = need0 || needOf(plan); const rel = releasedOf(releases, plan); const mk = markingCodesOf(plan);
   const live = (plan.units || []).filter((u) => !need.cancelledAddr[addrKey(u.addr)] && !mk.has(NC(u.unit)));
   const addr = live.filter((u) => rel.addrLot.has(String(u.addr).toUpperCase())).length;
   const open = (x) => !x.cancelled && Math.round((x.qty - (rel.byCode.get(NC(x.code))?.qty || 0) - (otherOf(rel, x.code)?.qty || 0)) * 1000) / 1000 > 0;

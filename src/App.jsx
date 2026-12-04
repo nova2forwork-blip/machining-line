@@ -9144,19 +9144,43 @@ function buildReleaseTree(groups, plans, { includeEmpty = false, sort, acc, open
   return out;
 }
 // สถานะใบหลัก (เหลือกี่รายการ) — คิดแบบเดียวกับการ์ด "Release ที่ยังปล่อยไม่ครบ" (โหลด releaseCore ตอนใช้)
+// ★ 2026-12-04 ผู้ใช้: "เวลาโหลด release มันนาน" — คิด "เหลือ x รายการ" ของทุกใบ (needOf ~200 ใบ ≈ 1 วิ) บล็อกหน้าจอจนคิดเสร็จ
+//   → โชว์ตารางก่อน แล้วคิดทีละชุดเบื้องหลัง (ไม่ค้าง) · จำยอดต้องใช้ของแต่ละใบไว้ (คีย์ = id + เวลาบันทึกใบ) → เปิดหน้าซ้ำไม่ต้องคิดใหม่
+//   · แถว Release แยกตามโปรเจคก่อน (เดิมทุกใบวนแถวทั้งหมดของทุกโปรเจค)
+const _needCache = new Map();
+// ลายนิ้วมือของเนื้อใบ (แก้อะไรในใบ = ค่าเปลี่ยน → คิดใหม่) — ไม่ใช้แค่เวลาบันทึก เพราะใบที่แก้ในหน้านี้ยังไม่ได้บันทึกมีเวลาเดิม
+function planFp(p) {
+  let s = ""; try { s = JSON.stringify(p, (k, v) => (k === "_at" || k === "_projMat" ? undefined : v)); } catch { return Math.random().toString(36); }
+  let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return `${p.id}|${s.length}|${(h >>> 0).toString(36)}`;
+}
 function usePlanLeft(plans, releases) {
   const [core, setCore] = useState(null);
+  const [res, setRes] = useState(() => new Map());
   useEffect(() => { let a = true; import("./release/releaseCore.js").then((m) => { if (a) setCore(m); }).catch(() => {}); return () => { a = false; }; }, []);
-  return useMemo(() => {
-    const m = new Map(); if (!core || !releases) return m;
-    for (const p of plans || []) {
-      try {
-        const { left, addr, units } = core.planLeftOf(p, releases);
-        m.set(`${p.projectCode || ""}|${roNumOf(p.ro)}`, { left, addr, units });
-      } catch { /* แผนเสีย — ไม่โชว์สถานะ */ }
-    }
-    return m;
+  useEffect(() => {
+    if (!core || !releases) return undefined;
+    let alive = true;
+    const byProj = new Map(); for (const r of releases) { const c = r.part_master?.projects?.code || ""; (byProj.get(c) || byProj.set(c, []).get(c)).push(r); }
+    const list = [...(plans || [])]; const m = new Map(); let i = 0;
+    const step = () => {
+      if (!alive) return;
+      const t0 = performance.now();
+      while (i < list.length && performance.now() - t0 < 40) {
+        const p = list[i++];
+        try {
+          const ck = planFp(p); let need = _needCache.get(ck);
+          if (!need) { need = core.needOf(p); _needCache.set(ck, need); if (_needCache.size > 600) _needCache.delete(_needCache.keys().next().value); }
+          const { left, addr, units } = core.planLeftOf(p, p.projectCode ? byProj.get(p.projectCode) || [] : releases, need);
+          m.set(`${p.projectCode || ""}|${roNumOf(p.ro)}`, { left, addr, units });
+        } catch { /* แผนเสีย — ไม่โชว์สถานะ */ }
+      }
+      if (i < list.length) setTimeout(step, 0); else setRes(m);
+    };
+    setTimeout(step, 0);
+    return () => { alive = false; };
   }, [core, plans, releases]);
+  return res;
 }
 // ★ 2026-11-11 ผู้ใช้: "ล็อต เอาไปไว้หน้าสุด" → ปุ่ม ▸ n ล็อต แยกเป็นคอลัมน์แรกของแถว (เดิมอยู่ในช่อง Release Order)
 function PlanLotsBtn({ g, open, onToggle, L }) {
@@ -9530,9 +9554,9 @@ function ReleasePage({ user, goTo }) {
     //   → แจ้ง + ปุ่มลองใหม่ (เดิมถ้าโยน = หมุนโหลดค้าง)
     let releases;
     try {
-      setProjects(await listRows("projects", { order: "code" }));
-      setParts(await listRows("part_master", { order: "part_no" }));
-      releases = await getReleasesFull();
+      // ★ 2026-12-04 "เวลาโหลด release มันนาน" — โหลด 3 อย่างพร้อมกัน (เดิมต่อคิวกัน)
+      const [pj, pm, rl] = await Promise.all([listRows("projects", { order: "code" }), listRows("part_master", { order: "part_no" }), getReleasesFull()]);
+      setProjects(pj); setParts(pm); releases = rl;
     } catch (e) { setRelLoadErr(String(e?.message || e)); setLoading(false); return; }
     setRecent(releases);
     setLoading(false);

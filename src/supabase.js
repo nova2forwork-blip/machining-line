@@ -100,11 +100,40 @@ function flagAuth(error) {
 const ID_TABLES = new Set(["projects", "part_master", "releases", "part_units", "machines", "operations", "employees", "materials", "machine_records", "scan_logs", "departments"]);
 // ★ รอบ 12 (B29): ตารางที่ไม่มีคอลัมน์ id — เรียงด้วยคีย์หลัก
 const KEY_ORDER = { machine_operations: ["machine_id", "operation_id"] };
+// ★ 2026-12-04 ผู้ใช้: "เวลาโหลด release มันนาน" — เดิมโหลดทีละหน้า (part_master 15 หน้า + releases 11 หน้า ต่อคิวกัน)
+//   → หน้าแรกขอจำนวนแถวมาด้วย (count) แล้วโหลดหน้าที่เหลือพร้อมกันทีละ 4 หน้า · ต่อกันตามลำดับเดิม
+//   mk(withCount) = query ที่ยังไม่ใส่ range · หน้าสุดท้ายเต็ม (มีแถวเพิ่มระหว่างโหลด) = โหลดต่อทีละหน้าเหมือนเดิม
+export async function fetchAllPages(mk, { pageSize = 1000, par = 4 } = {}) {
+  const r0 = await mk(true).range(0, pageSize - 1);
+  if (r0.error) throw r0.error;
+  let all = r0.data || [];
+  if (all.length < pageSize) return all;
+  const total = Number(r0.count);
+  let next = pageSize;
+  if (Number.isFinite(total) && total > pageSize) {
+    const starts = []; for (let f = pageSize; f < total; f += pageSize) starts.push(f);
+    const pages = new Array(starts.length);
+    let i = 0;
+    const worker = async () => { while (i < starts.length) { const k = i++; const f = starts[k]; const r = await mk(false).range(f, f + pageSize - 1); if (r.error) throw r.error; pages[k] = r.data || []; } };
+    await Promise.all(Array.from({ length: Math.min(par, starts.length) }, worker));
+    for (const pg of pages) all = all.concat(pg);
+    const last = pages[pages.length - 1] || [];
+    if (last.length < pageSize) return all;
+    next = starts[starts.length - 1] + pageSize;
+  }
+  for (;;) {
+    const r = await mk(false).range(next, next + pageSize - 1);
+    if (r.error) throw r.error;
+    all = all.concat(r.data || []);
+    if (!r.data || r.data.length < pageSize) return all;
+    next += pageSize;
+  }
+}
+
 export async function listRows(table, { order, ascending = true, filters, strict = false } = {}) {
   // แบ่งหน้าเอง (page 1000) — กันเพดาน 1,000 แถวของ PostgREST ที่ตัดข้อมูลเงียบๆ (H5)
-  const pageSize = 1000; let from = 0; let all = [];
-  for (;;) {
-    let q = supabase.from(table).select("*");
+  const mk = (withCount) => {
+    let q = supabase.from(table).select("*", withCount ? { count: "exact" } : undefined);
     if (filters) { for (const [col, val] of Object.entries(filters)) q = q.eq(col, val); }
     if (order) q = q.order(order, { ascending });
     // ★ รอบ 11: เรียงด้วยค่าที่ซ้ำได้ (part_no / release_date) + แบ่งหน้า OFFSET = แถวซ้ำ/หายเงียบๆ → ต่อท้ายด้วย id
@@ -114,14 +143,10 @@ export async function listRows(table, { order, ascending = true, filters, strict
       if (ID_TABLES.has(table)) q = q.order("id", { ascending: true });
       else if (KEY_ORDER[table]) for (const c of KEY_ORDER[table]) q = q.order(c, { ascending: true });
     }
-    q = q.range(from, from + pageSize - 1);
-    const { data, error } = await q;
-    if (error) { console.warn("listRows error", table, error); if (strict) throw error; return all; }
-    all = all.concat(data || []);
-    if (!data || data.length < pageSize) break;
-    from += pageSize;
-  }
-  return all;
+    return q;
+  };
+  try { return await fetchAllPages(mk); }
+  catch (error) { console.warn("listRows error", table, error); if (strict) throw error; return []; }
 }
 
 // ★ 2026-09-30: หา Part ในโปรเจคด้วยเบอร์ — ไม่สนตัวพิมพ์เล็ก/ใหญ่ + ช่องว่างหัวท้าย
@@ -869,22 +894,15 @@ export async function countReleaseStationRecords(releaseId) {
 export async function getReleasesFull() {
   // ★ page 1000 กัน PostgREST ตัดที่ 1000 แถวเงียบ ๆ — ที่ 10 ปี releases เกิน 1000 แล้ว
   //   (ถ้าไม่ page ตัวเลือก "ล้างข้อมูลสแกน" จะขาดโปรเจค/Release เก่าไป)
-  const pageSize = 1000; let from = 0; let all = [];
-  for (;;) {
-    const { data, error } = await supabase
-      .from("releases")
-      .select("*, part_master(part_no, part_name, kind, routing, project_id, material, projects(code, name, status)), employee:employees(name)")
-      .order("release_date", { ascending: false })
-      .order("id", { ascending: true })   // ★ 2026-10-10 ตรวจรอบ 3: release_date ซ้ำได้ + แบ่งหน้า OFFSET = แถวซ้ำ/หายเงียบๆ → ต่อท้ายด้วย id
-      .range(from, from + pageSize - 1);
-    // ★ 2026-10-10 ตรวจรอบ 3: หน้าไหนโหลดพลาด = โยน error (เดิม break คืนรายการไม่ครบเงียบๆ → ตัวเลือก/ยอดขาดหายโดยไม่รู้ตัว)
-    if (error) { console.warn("getReleasesFull error", error); flagAuth(error); throw error; }
-    if (!data || !data.length) break;
-    all = all.concat(data);
-    if (data.length < pageSize) break;
-    from += pageSize;
-  }
-  return all;
+  // ★ 2026-10-10 ตรวจรอบ 3: หน้าไหนโหลดพลาด = โยน error (เดิม break คืนรายการไม่ครบเงียบๆ → ตัวเลือก/ยอดขาดหายโดยไม่รู้ตัว)
+  // ★ 2026-12-04 โหลดหลายหน้าพร้อมกัน (fetchAllPages)
+  const mk = (withCount) => supabase
+    .from("releases")
+    .select("*, part_master(part_no, part_name, kind, routing, project_id, material, projects(code, name, status)), employee:employees(name)", withCount ? { count: "exact" } : undefined)
+    .order("release_date", { ascending: false })
+    .order("id", { ascending: true });   // ★ 2026-10-10 ตรวจรอบ 3: release_date ซ้ำได้ + แบ่งหน้า OFFSET = แถวซ้ำ/หายเงียบๆ → ต่อท้ายด้วย id
+  try { return await fetchAllPages(mk); }
+  catch (error) { console.warn("getReleasesFull error", error); flagAuth(error); throw error; }
 }
 
 // สถิติ part_units (total / finished / in_progress) จัดกลุ่มตาม release_id
