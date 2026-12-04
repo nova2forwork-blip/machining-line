@@ -418,7 +418,7 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
     const toPanel = panelish.length > 0 && imEff && !subpart.length;   // ★ 2026-11-17 วางแบบแผงตอนอยู่โหมด "เฉพาะซับ / พาร์ท" → เปลี่ยนเป็นปล่อยแผงให้
     if (toPanel) setMode("panel");
     const toItems = subpart.length && !panelish.length && !units.length && !pdfsRaw.length && !sheetPanel;   // 2026-11-17: panel PDFs already dropped -> stay in panel mode
-    if (subpart.length && (toItems || imEff)) { setPendingPdfs(subpart.map((d) => d._file).filter(Boolean)); if (!imEff) setMode("items"); }
+    if (subpart.length && (toItems || imEff)) { setPendingPdfs([...new Set(subpart.map((d) => d._file).filter(Boolean))]); /* ★ 2026-12-04 ไฟล์หลายหน้า = หลายแบบจากไฟล์เดียว → ส่งไฟล์ครั้งเดียว (เดิมอ่านซ้ำทุกแบบ = คลังเก็บซ้ำ) */ if (!imEff) setMode("items"); }
     else if (subpart.length) { setLibSave(null); if (hdr.projectId && hdr.projectId !== autoPid.current) setLibPid(hdr.projectId); setLibQueue((q) => { const names = new Set(subpart.map((d) => d.file)); return [...q.filter((d) => !names.has(d.file)), ...subpart]; }); }
     if (drawings.length || elevFiles.length) {
       const codes = (xs) => `${xs.slice(0, 4).map((d) => d.code).join(", ")}${xs.length > 4 ? " …" : ""}`;

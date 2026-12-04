@@ -150,8 +150,8 @@ export function TotalsSection({ plan, need, rel, doneOf, leftOf, onPlanChange, o
       try {
         const all = await libPdfsWithFallback(plan.projectId, { hist: true });
         const asOf = planDwgAsOf(plan); const mine = all.filter((x) => !x.from), theirs = all.filter((x) => x.from);
-        const m = new Map(); for (const c of new Set(all.map((x) => NC(x.code)))) { const x = dwgAsOf(mine, c, asOf, plan.ro) || dwgAsOf(theirs, c, asOf, plan.ro); if (x) m.set(c, { path: x.path, file: x.file, code: x.code, rev: x.rev }); }
-        const ck = (x) => "mls.dwgrev|" + x.path;
+        const m = new Map(); for (const c of new Set(all.map((x) => NC(x.code)))) { const x = dwgAsOf(mine, c, asOf, plan.ro) || dwgAsOf(theirs, c, asOf, plan.ro); if (x) m.set(c, { path: x.path, file: x.file, code: x.code, rev: x.rev, ...(x.page > 1 ? { page: x.page } : {}) }); }
+        const ck = (x) => "mls.dwgrev|" + x.path + (x.page > 1 ? "#" + x.page : "");   // ★ 2026-12-04 ไฟล์หลายหน้า = จำ Rev แยกหน้า
         for (const x of m.values()) if (x.rev == null) { try { const v = localStorage.getItem(ck(x)); if (v != null) x.rev = v; } catch { /* ignore */ } }
         if (off) return; setDwgLib(new Map(m)); setDwgOk(true);
         const inPlan = new Set([...Object.keys((plan.bom && plan.bom.parts) || {}), ...Object.keys((plan.bom && plan.bom.subs) || {}), ...((need && need.parts) || []).map((r) => r.code), ...((need && need.subs) || []).map((r) => r.code)].map((c) => NC(c)));

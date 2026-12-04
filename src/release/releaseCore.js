@@ -2369,6 +2369,8 @@ export const libPdfName = (code, rev) => { const s = (x) => String(x || "").trim
 // รวมรายการไฟล์ของคลัง: ตัวใหม่แทนตัวเดิมของเบอร์เดียวกัน · ตัวเดิมที่เป็นไฟล์อื่น (Rev อื่น) ย้ายไปประวัติ (pdfHist) ไม่ทิ้ง
 export function mergeLibPdfs(old, out) {
   const same = (a, b) => NC(a.code) === NC(b.code) && a.kind === b.kind;
+  // ★ 2026-12-04 รอบเดียวกันมีเบอร์ซ้ำ (เช่น ไฟล์หลายหน้าถูกส่งซ้ำ) → เก็บรายการเดียว (ตัวหลังสุด)
+  { const m = new Map(); for (const n of out || []) m.set(n.kind + "|" + NC(n.code), n); out = [...m.values()]; }
   const replaced = ((old && old.pdfs) || []).filter((d) => out.some((n) => same(n, d)));
   const curPaths = new Set(out.map((n) => n.path).filter(Boolean));
   const hist = [...((old && old.pdfHist) || []), ...replaced.filter((d) => d.path && !curPaths.has(d.path))];
