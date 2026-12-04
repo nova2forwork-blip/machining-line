@@ -14,6 +14,7 @@ import {
   deleteReleaseCascade, countReleaseStationRecords, applyMaterialWeights,
 } from "../supabase.js";
 import { getSession } from "../auth.js";
+import { getCachedPlans, putCachedPlans } from "./planCache.js";
 import { dwgRev, libPdfName, mergeLibPdfs, NC, findKey, mergeGluedTwins, QR_CATS, ruleCat, addrNote, projectContext, applyModToPlan, baseOf, findLatest, needOf, roKey, glassQrRows, readPdfFiles, buildBom, healDimB, fillStarFromBase, learnCatPatch, attachProjMat } from "./releaseCore.js";
 
 // ทำทีละ n งานพร้อมกัน (กันยิง RPC ถล่มทีเดียวหลายร้อยตัว)
@@ -375,10 +376,37 @@ export function invalidatePlans() { _planCache.clear(); }
 async function planRows(projectId) {
   const key = projectId || "*"; const hit = _planCache.get(key);
   if (hit && Date.now() - hit.t < PLAN_TTL) return hit.p;
-  const p = (async () => { const { data, error } = await supabase.rpc("release_plan_list", { p_token: tok(), p_project_id: projectId || null }); if (error) throw error; return data || []; })();
+  const p = planRowsDelta(projectId);
   _planCache.set(key, { t: Date.now(), p });
   p.catch(() => { if (_planCache.get(key)?.p === p) _planCache.delete(key); });
   return p;
+}
+// ★ 2026-12-04 รอบ 3: ถามแค่ "ใบไหนเปลี่ยน" (release_plan_meta) → ดาวน์โหลดเฉพาะใบที่เปลี่ยน / ยังไม่มีในเครื่อง (release_plan_list_ids)
+//   ยังไม่ได้รัน migration-plan-delta-2026-12-04.sql / ที่เก็บในเครื่องใช้ไม่ได้ = ดึงทั้งหมดแบบเดิม
+let _deltaOff = false;
+async function planRowsFull(projectId) {
+  const { data, error } = await supabase.rpc("release_plan_list", { p_token: tok(), p_project_id: projectId || null }); if (error) throw error; return data || [];
+}
+async function planRowsDelta(projectId) {
+  if (_deltaOff) return planRowsFull(projectId);
+  const { data: meta, error } = await supabase.rpc("release_plan_meta", { p_token: tok(), p_project_id: projectId || null });
+  if (error) { if (missingFn(error)) { _deltaOff = true; return planRowsFull(projectId); } throw error; }
+  const list = meta || []; const ids = list.map((m) => m.id);
+  let have; try { have = await getCachedPlans(ids); } catch (_) { have = new Map(); }
+  const need = list.filter((m) => { const c = have.get(m.id); return !c || String(c.updated_at || "") !== String(m.updated_at || ""); }).map((m) => m.id);
+  if (need.length) {
+    const got = [];
+    for (let i = 0; i < need.length; i += 60) {   // ทีละ 60 ใบ (ไม่ให้คำตอบก้อนเดียวใหญ่เกิน)
+      const { data, error: e2 } = await supabase.rpc("release_plan_list_ids", { p_token: tok(), p_ids: need.slice(i, i + 60) });
+      if (e2) { if (missingFn(e2)) { _deltaOff = true; return planRowsFull(projectId); } throw e2; }
+      got.push(...(data || []));
+    }
+    for (const r of got) have.set(r.id, r);
+    try { await putCachedPlans(got); } catch (_) { /* ที่เก็บเต็ม / ใช้ไม่ได้ = ไม่เก็บ */ }
+  }
+  // ลำดับ + รหัสโปรเจค / ชื่อคนสร้าง ปัจจุบันตาม meta (เปลี่ยนรหัสโปรเจคไม่ทำให้ใบเปลี่ยนเวลา)
+  const out = []; for (const m of list) { const r = have.get(m.id); if (r) out.push({ ...r, project_code: m.project_code, created_by_name: m.created_by_name }); }
+  return out;
 }
 const cloneRows = (rows) => (typeof structuredClone === "function" ? structuredClone(rows) : JSON.parse(JSON.stringify(rows)));
 export async function listPlans(projectId = null) {

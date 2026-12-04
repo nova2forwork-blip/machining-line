@@ -245,4 +245,6 @@ export function clearSession() {
   try { localStorage.removeItem(SESSION_KEY); } catch { /* ignore */ }
   try { sessionStorage.removeItem(SESSION_KEY); } catch { /* ignore */ }
   deleteCookie(COOKIE_KEY);   // ★ ล้าง cookie ด้วย (กันล็อกอินค้างหลังกดออก)
+  // ★ 2026-12-04 ใบ Release ที่เก็บไว้ในเครื่อง (ความเร็ว รอบ 3) — ออกจากระบบ = ล้าง
+  try { if (typeof indexedDB !== "undefined") indexedDB.deleteDatabase("mls-plans"); } catch { /* ignore */ }
 }

@@ -6357,18 +6357,25 @@ let _finRpcWarned = false;
 // ★ 2026-10-10 ตรวจรอบ 3: แบ่งก้อนละ 400 id (เหมือน Finished Parts) — หน้ารายการ Release ส่งทุก release ในครั้งเดียว
 //   → ผลแบบแถวโดนตัดที่ 1,000 / body ใหญ่ → ใบหลังๆ ได้ 0% (แต่หน้ารายละเอียดถูก)
 const STATS_CHUNK = 400;
+// ★ 2026-12-04 ความเร็ว รอบ 3: ก้อนละ 400 id ยังเท่าเดิม (ผลต่อคำขอถูกตัดที่ 1,000 แถว) แต่ยิงพร้อมกันทีละ 6 ก้อน (เดิมทีละก้อน · ~9,000 Release = 24 รอบต่อกัน)
+async function chunksPar(ids, fn, par = 6) {
+  const cs = []; for (let i = 0; i < ids.length; i += STATS_CHUNK) cs.push(ids.slice(i, i + STATS_CHUNK));
+  const res = new Array(cs.length); let k = 0;
+  const worker = async () => { while (k < cs.length) { const j = k++; res[j] = await fn(cs[j]); } };
+  await Promise.all(Array.from({ length: Math.min(par, cs.length) }, worker));
+  return res;
+}
 async function getUnitStatsChunked(ids) {
   if (!ids || ids.length <= STATS_CHUNK) return getUnitStatsByReleaseIds(ids || []);
   const out = {};
-  for (let i = 0; i < ids.length; i += STATS_CHUNK) Object.assign(out, await getUnitStatsByReleaseIds(ids.slice(i, i + STATS_CHUNK)));
+  for (const r of await chunksPar(ids, getUnitStatsByReleaseIds)) Object.assign(out, r || {});
   return out;
 }
 async function getReleaseOpProgressFin(ids) {
   if (!ids || ids.length === 0) return {};
   if (ids.length > STATS_CHUNK) {
     const out = {}; let fin = {};
-    for (let i = 0; i < ids.length; i += STATS_CHUNK) {
-      const part = await getReleaseOpProgressFin(ids.slice(i, i + STATS_CHUNK));
+    for (const part of await chunksPar(ids, getReleaseOpProgressFin, 4)) {
       Object.assign(out, part);
       if (fin && part.__fin) Object.assign(fin, part.__fin); else fin = null;
     }

@@ -31,6 +31,7 @@ export const GO_LIVE_FILES = [
   "migration-station-fixes-2026-12-03.sql",
   "migration-marking-flag-2026-12-03.sql",
   "migration-plan-by-ro-2026-12-04.sql",
+  "migration-plan-delta-2026-12-04.sql",
 ];
 
 const root = new URL("..", import.meta.url);
