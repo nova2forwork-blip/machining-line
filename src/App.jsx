@@ -10044,9 +10044,9 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
 
   useEffect(() => {
     (async () => {
-      setReleases(await listRows("releases", { order: "release_date", ascending: false }));
-      setParts(await listRows("part_master", { order: "part_no" }));
-      setProjects(await listRows("projects", { order: "code" }));
+      // ★ 2026-12-04 โหลดพร้อมกัน แล้วตั้งค่าทีเดียว (เดิมทีละอย่าง → คิดตารางซ้ำ 3 รอบ)
+      const [rl, pm, pj] = await Promise.all([listRows("releases", { order: "release_date", ascending: false }), listRows("part_master", { order: "part_no" }), listRows("projects", { order: "code" })]);
+      setReleases(rl); setParts(pm); setProjects(pj);
     })();
   }, []);
 
@@ -10065,15 +10065,20 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
   useEffect(() => {
     const rid = initDeptRef.current;
     if (!rid || !releases.length || !parts.length) return;
-    const r = releases.find((x) => x.id === rid);
+    const r = relById.get(rid);
     if (!r) return;
     initDeptRef.current = null;
-    const d = glassOfNote(r.note) ? "glass" : deptOfKind(parts.find((p) => p.id === r.part_master_id)?.kind);
+    const d = glassOfNote(r.note) ? "glass" : deptOfKind(partById.get(r.part_master_id)?.kind);
     if (d && d !== deptFilter) setDeptFilter(d);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [releases, parts]);
 
-  function partOf(r) { return parts.find((p) => p.id === r.part_master_id); }
+  // ★ 2026-12-04 ผู้ใช้: "กดไปหน้า QR แล้วไปหน้าอื่นๆ ค้าง" — partOf / หาโปรเจค ใช้ .find ในรายการ 14,000 เบอร์ ต่อแถว Release 9,500 แถว
+  //   ทุกครั้งที่หน้าวาดใหม่ (หลายสิบล้านรอบ ≈ 3 วิ ค้าง) → ทำดัชนี (Map) ครั้งเดียว
+  const partById = useMemo(() => new Map(parts.map((p) => [p.id, p])), [parts]);
+  const projById = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
+  const relById = useMemo(() => new Map(releases.map((r) => [r.id, r])), [releases]);
+  function partOf(r) { return partById.get(r.part_master_id); }
   // แท็บของแถวปล่อยในหน้านี้: แถว QR กระจกของแผง (หมายเหตุ "กระจกของแผง: …") = glass · ที่เหลือตามชนิดเบอร์
   const labelDeptOf = (r) => (glassOfNote(r.note) ? "glass" : deptOfKind(partOf(r)?.kind));
 
@@ -10081,7 +10086,7 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
   const q = search.trim().toLowerCase();
   const relHay = (r) => {
     const part = partOf(r);
-    const proj = projects.find((p) => p.id === part?.project_id);
+    const proj = projById.get(part?.project_id);
     const go = glassOfNote(r.note);   // กระจก: ค้นด้วยแบบแผง / ที่อยู่แผงได้
     return [fmtDT(r.release_date), part?.part_no, part?.part_name, r.release_order, proj?.code, proj?.name, go?.unit, go?.addr]
       .filter(Boolean).join(" ").toLowerCase();
@@ -10178,8 +10183,6 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
   }, [sortedUnits, scopeOverride, labelScope]);
   const lotCountByScope = lotReps.reduce((a, r) => { a[scopeOf(r.release_id)]++; return a; }, { unit: 0, lot: 0 });
   const mixed = lotCountByScope.unit > 0 && lotCountByScope.lot > 0;
-  const relById = useMemo(() => new Map(releases.map((r) => [r.id, r])), [releases]);
-  const partById = useMemo(() => new Map(parts.map((p) => [p.id, p])), [parts]);
 
   // ค้นหาใหม่ → ล้างการตั้งค่าแยกรายเบอร์
   useEffect(() => { setScopeOverride({}); setLotFilter(""); setScopePick(new Set()); }, [committedKey]);
@@ -10287,10 +10290,10 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
     const { w, h } = currentSize();
     // เติมข้อมูลลงแต่ละป้าย: อ้างอิง Release ของแต่ละใบเอง (รองรับหลายพาร์ท)
     const chosen = picked.map((u) => {
-      const rel = releases.find((r) => r.id === u.release_id) || {};
+      const rel = relById.get(u.release_id) || {};
       const total = rel.qty;
-      const part = parts.find((p) => p.id === u.part_master_id) || {};
-      const proj = projects.find((p) => p.id === part.project_id) || {};
+      const part = partById.get(u.part_master_id) || {};
+      const proj = projById.get(part.project_id) || {};
       const glassOf = glassOfNote(rel.note);   // ★ 2026-11-19 ป้ายกระจก: เบอร์กระจก · แบบแผง + ที่อยู่ · รหัส + ชื่อโปรเจค
       // ★ 2026-11-19 ป้ายแผงรายใบ: ที่อยู่ของแผงใบนี้ (QR ใบที่ n = ที่อยู่ลำดับที่ n ของแถวปล่อย) · ป้ายรวมล็อตไม่มีที่อยู่เดียว จึงไม่ใส่
       const pAddr = !glassOf && part.kind === "panel" && scopeOf(u.release_id) !== "lot" ? unitAddrOf(rel.note, u.unit_no) : "";
