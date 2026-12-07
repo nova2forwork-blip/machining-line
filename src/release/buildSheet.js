@@ -26,6 +26,8 @@ export function addrInfo(addr) {
 // ชั้นแสดงผล 2 หลัก (ชื่อชีต L01 แบบไฟล์เดิม)
 // ★ 2026-12-04 ด้านแบบไฟล์จริง: E → EAST (ด้านอื่นเช่น LO คงเดิม)
 const ELEV_NAME = { N: "NORTH", S: "SOUTH", E: "EAST", W: "WEST" };
+const ELEV_CODE = { NORTH: "N", SOUTH: "S", EAST: "E", WEST: "W" };
+export const elevCode = (e) => { const s = String(e || "").trim().toUpperCase(); return ELEV_CODE[s] || s; };
 export const elevName = (e) => ELEV_NAME[String(e || "").toUpperCase()] || String(e || "");
 export const fl2 = (f) => String(f || "").replace(/^L(\d)$/, "L0$1");
 const flNum = (f) => { const m = /^L(\d+)$/.exec(String(f || "")); return m ? Number(m[1]) : 1e6; };
@@ -87,7 +89,7 @@ export function parseBuildSheet(sheets = []) {
     if (hi < 0) { skipped.push(sh.name); continue; }
     const h = rows[hi].map(HK); const col = (f) => h.findIndex(f);
     const cA = col((x) => x === "ADDRESS#"), cU = col((x) => x === "UNIT#"), cB = col((x) => x === "BUNK#"), cP = col((x) => x === "BUNKPOSITION"),
-      cS = col((x) => x === "INSTALLSEQUENCE"), cC = col((x) => x.startsWith("COMMENT"));
+      cS = col((x) => x === "INSTALLSEQUENCE"), cC = col((x) => x.startsWith("COMMENT")), cE = col((x) => x === "ELEVATION");
     for (const r of rows.slice(0, hi)) for (const c of r || []) {
       const s = String(c ?? "").trim();
       if (!title && /BUILD\s*SHEET/i.test(s)) title = s;
@@ -99,7 +101,7 @@ export function parseBuildSheet(sheets = []) {
       if (!addr || !/\d/.test(addr) || HK(addr) === "ADDRESS#") continue;
       const k = AK(addr); if (out[k]) { dup++; continue; }
       const seq = Number(r[cS]); const txt = (i) => (i >= 0 ? String(r[i] ?? "").trim() : "");
-      out[k] = { addr, unit: txt(cU).toUpperCase(), bunk: txt(cB).toUpperCase(), pos: txt(cP).toUpperCase(), seq: cS >= 0 && r[cS] !== "" && r[cS] != null && Number.isFinite(seq) ? seq : null, comment: txt(cC), sheet: sh.name };
+      out[k] = { addr, unit: txt(cU).toUpperCase(), bunk: txt(cB).toUpperCase(), pos: txt(cP).toUpperCase(), elev: txt(cE).toUpperCase(), seq: cS >= 0 && r[cS] !== "" && r[cS] != null && Number.isFinite(seq) ? seq : null, comment: txt(cC), sheet: sh.name };
       n++;
     }
     info.push({ name: sh.name, count: n });
@@ -172,6 +174,8 @@ export function buildSheetModel({ plans = [], releases = [], units = [], logs = 
     const had = rows.has(AK(e.addr)); const x = get(e.addr, e.unit);
     if (!had) { x.sheetOnly = true; x.floor = addrInfo(x.addr).floor; x.elev = addrInfo(x.addr).elev; }
     if (e.comment) x.comment = e.comment;
+    // ★ 2026-12-07 ทดลองลงข้อมูลจริง: บั้งล็อบบี้ "02-LO-248" เดิมได้ด้าน "LO" (เดาจากที่อยู่) แต่ไฟล์บอก Elevation = NORTH → ใช้ค่าในไฟล์
+    if (e.elev) x.elev = elevCode(e.elev);
     if (!x.bunk && e.bunk) {
       x.bunk = e.bunk; x.pos = e.pos || ""; x.fromSheet = true; if (e.seq != null) x.seq = e.seq;
       const sh = shipOfBunk.get(NC(x.bunk)); if (sh) { x.shipment = sh; x.load = (shipDates || {})[sh] || ""; x.shipped = !!(x.load && x.bunked && x.bunked <= x.load && (!today || x.load <= today)); }

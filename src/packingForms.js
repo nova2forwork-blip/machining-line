@@ -21,6 +21,8 @@ export const cleanBoxNo = (s) => up(s).replace(/\s+/g, "").replace(/[^\x21-\x7E]
 export function boxAlias(s) {
   const seg = cleanBoxNo(s).split("-").filter(Boolean)
     .map((g, i) => { const m = /^L?0*(\d{1,3})$/.exec(g); return i === 1 && m ? "L" + Number(m[1]) : g.replace(/(\D|^)0+(\d)/g, "$1$2"); });
+  // ★ 2026-12-07 แผนส่งของจริงเขียน "BB-L15-C-10A" (ขีดเกิน) ↔ BB-L15-C10A → ตัวอักษรเดี่ยวตามด้วยช่องตัวเลข = ช่องเดียวกัน
+  for (let i = seg.length - 2; i >= 1; i--) if (/^[A-Z]$/.test(seg[i]) && /^\d/.test(seg[i + 1])) seg.splice(i, 2, seg[i] + seg[i + 1]);
   const li = seg.indexOf("LOB"); const lv = seg.findIndex((g) => /^L\d+$/.test(g));
   if (li >= 0 && lv > li) { const [x] = seg.splice(lv, 1); seg.splice(li, 0, x); }
   return seg.join("-");

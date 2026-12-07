@@ -704,6 +704,7 @@ def test_oldest_first_same_rank_keeps_order(js):
     ("BP-08-W010", "BP-L08-W10"),              # ศูนย์นำหน้า
     ("BP-CPG-002ใส่ลังเดียวกัน", "BP-CPG-002"),  # หมายเหตุไทยต่อท้าย
     ("bb-l01-c01 ", "BB-L01-C01"),
+    ("BB-L15-C-10A", "BB-L15-C10A"),           # 2026-12-07 Shipment Loding ชีต Tower B เขียนขีดเกิน
 ])
 def test_box_alias_same(js, a, b):
     """TC-PACK-136 ชื่อบั้งในแผนส่งของจริง (A10035 Shipment Loding / CNTR-BRT-B) ที่เขียนต่างจากใบแพ็ก = บั้งเดียวกัน"""
@@ -716,6 +717,7 @@ def test_box_alias_same(js, a, b):
     ("BB-L15-C01A", "BB-L15-C01B"),
     ("BP-L02-SW", "BP-L02-SE"),
     ("BP-EPT-001", "BP-EPT-002"),
+    ("BB-L15-C-10A", "BB-L15-C10B"),
 ])
 def test_box_alias_different(js, a, b):
     """TC-PACK-137 บั้งคนละใบต้องไม่ถูกจับเป็นใบเดียวกัน"""

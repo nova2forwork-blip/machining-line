@@ -310,3 +310,18 @@ def test_build_sheet_fills_empty_pdf_bunks(js):
     m = js("mergeBoxes", cur, r["boxes"], m="pf")
     b = next(x for x in m["boxes"] if x["box_no"] == "BB-L01-C01")
     assert (b["kind"], b["ship"], b["cntr"], [i["item"] for i in b["items"]]) == ("panel", "#BB04", "CNTR-004", ["UA0117", "UA0118"])
+
+
+@R
+def test_sheet_elevation_wins_over_address(js):
+    """TC-BS-019 ผู้ใช้ 2026-12-07 ทดลองลงข้อมูล Packing List จริง: บั้งล็อบบี้ 02-LO-248 ได้ด้าน "LO" (เดาจากที่อยู่)
+    แต่ไฟล์ Build Sheet คอลัมน์ Elevation = NORTH → ใช้ค่าในไฟล์ · บั้งที่สร้างได้ location NORTH"""
+    p = bs(js, "parseBuildSheet", [TOWER_A_SHEET])
+    assert p["rows"]["02-LO-001"]["elev"] == "WEST"
+    args = {"plans": [{"ro": "P-1", "status": "active", "units": [{"addr": "02-LO-001", "unit": "UA2001"}, {"addr": "02-LO-002", "unit": "UA2002"}]}],
+            "sheet": p, "today": "2026-12-07", "project": {"code": "T"}}
+    r = {x["addr"]: x for x in bs(js, "buildSheetModel", args)["rows"]}
+    assert r["02-LO-001"]["elev"] == "W"        # จากไฟล์
+    assert r["02-LO-002"]["elev"] == "LO"       # ไม่มีในไฟล์ → เดาจากที่อยู่เหมือนเดิม
+    box = js("boxesFromBuild", [r["02-LO-001"]], [], m="pf")["boxes"][0]
+    assert box["location"] == "WEST"

@@ -5640,7 +5640,7 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
     const what = [it.item, it.pos ? `ตำแหน่ง ${it.pos}` : "", it.addr].filter(Boolean).join(" · ") || "แถวว่าง";
     if ((it.item || it.addr || it.desc) && !(await askConfirm({ title: "ลบแถวนี้?", message: `ลบ ${what} ออกจากกล่อง ${b.box_no || ""}
 
-ยังไม่หายจริงจนกดบันทึก`, tone: "danger", confirmText: "ลบแถว", cancelText: "ยกเลิก" }))) return;
+บันทึกเองอัตโนมัติ — ลบผิดกด Ctrl+Z / ↶ ย้อนกลับ`, tone: "danger", confirmText: "ลบแถว", cancelText: "ยกเลิก" }))) return;
     delItemNow(k, ik);
   }
   function moveItem(k, ik, toNo) {
@@ -5675,14 +5675,14 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
 ${ls}${r.moves.length > 10 ? `
 … อีก ${nc(r.moves.length - 10)} แผง` : ""}
 
-ย้ายตาม Build Sheet? (ยังไม่บันทึก ตรวจได้ก่อน) — ถ้าย้ายเองในตารางโดยตั้งใจ ให้กด "ไม่ย้าย"`, confirmText: "ย้ายตาม Build Sheet", cancelText: "ไม่ย้าย" });
+ย้ายตาม Build Sheet? (ย้ายแล้วกด Ctrl+Z / ↶ ย้อนกลับได้) — ถ้าย้ายเองในตารางโดยตั้งใจ ให้กด "ไม่ย้าย"`, confirmText: "ย้ายตาม Build Sheet", cancelText: "ไม่ย้าย" });
         if (ok) { mv = lib.pf.applyMoves(base0, r.moves); base0 = mv.boxes; }
       }
       const mvTxt = mv ? `ย้ายแผงตาม Build Sheet ${nc(r.moves.length)} แผง${mv.made ? ` (บั้งใหม่ ${nc(mv.made)})` : ""}` : "";
       if (!r.boxes.length && (fill.n || mv)) {
         const list = withKeys(base0); setBoxes(list);
         if (mv) setOpen((o) => new Set([...o, ...list.filter((b) => r.moves.some((m) => lib.pf.boxKey(m.to) === lib.pf.boxKey(b.box_no) || lib.pf.boxKey(m.from) === lib.pf.boxKey(b.box_no))).slice(0, 6).map((b) => b._k)]));
-        setNotes((n) => [{ file: "Build Sheet", text: [mvTxt, fill.n ? `เติมขนาดแผง (กว้าง × สูง) ${nc(fill.n)} แถว จากใบหลัก` : ""].filter(Boolean).join(" · ") + " — ยังไม่บันทึก" }, ...n]);
+        setNotes((n) => [{ file: "Build Sheet", text: [mvTxt, fill.n ? `เติมขนาดแผง (กว้าง × สูง) ${nc(fill.n)} แถว จากใบหลัก` : ""].filter(Boolean).join(" · ") + " — " + "บันทึกเองอัตโนมัติ · ผิดกด Ctrl+Z / ↶ ย้อนกลับ" }, ...n]);
         if (sizeMsg) setNotes((n) => [...n, { file: "ขนาดแผง", text: sizeMsg }]); return;
       }
       if (!r.boxes.length && auto) { setNotes((n) => [{ file: src, text: "บั้ง / แผงในตาราง Packing ตรงกับ Build Sheet แล้ว — ไม่มีอะไรเปลี่ยน" }, ...n]); return; }
@@ -5691,7 +5691,7 @@ ${ls}${r.moves.length > 10 ? `
         message: `สร้าง ${nc(r.boxes.length)} บั้ง · ${nc(r.panels)} แผง (เรียงตาม Bunk Position A B C D)` +
           (r.auto ? `\n${nc(r.auto)} บั้งมาจากการจัดอัตโนมัติ (บั้งละ 4 แผง ตามลำดับติดตั้ง · ชื่อ L09-C01 …) — นำเข้าไฟล์ Build Sheet ที่แท็บ Build sheet ก่อน ถ้าต้องการเลขบั้งจริง` : "") +
           (r.skippedPanels ? `\nข้าม ${nc(r.skippedPanels)} แผงที่อยู่ในตารางแล้ว${r.skippedBoxes.length ? ` (บั้ง ${r.skippedBoxes.slice(0, 4).join(", ")}${r.skippedBoxes.length > 4 ? " …" : ""})` : ""}` : "") +
-          "\n\nบั้งจะขึ้นในตารางก่อน ตรวจ / แก้ได้ แล้วค่อยกดบันทึก",
+          "\n\nบั้งจะขึ้นในตารางและบันทึกเองอัตโนมัติ — ผิดกด Ctrl+Z / ↶ ย้อนกลับ",
         confirmText: "สร้างบั้ง" });
       if (!ok) return;
       // บั้งใหม่ที่การย้ายแผงสร้างไว้แล้ว (ยังไม่บันทึก) = รวมแผงเข้าด้วยกัน (ไม่ให้ mergeBoxes ทับแผงที่ย้ายมา)
@@ -5711,7 +5711,7 @@ ${ls}${r.moves.length > 10 ? `
       }
       const m = lib.pf.mergeBoxes(base0, fresh); const list = withKeys(m.boxes);
       setBoxes(list); setOpen(new Set(list.filter((b) => b._new).slice(0, 3).map((b) => b._k)));
-      setNotes((n) => [{ file: src, text: `${(() => { const filled = r.boxes.filter((nb) => base0.some((b) => b && lib.pf.boxKey(b.box_no) === lib.pf.boxKey(nb.box_no))).length; return filled ? `ใส่แผงเข้าบั้งที่มีอยู่ ${nc(filled)} บั้ง${r.boxes.length - filled ? ` · สร้างบั้งใหม่ ${nc(r.boxes.length - filled)}` : ""}` : `สร้าง ${nc(r.boxes.length)} บั้ง`; })()} · ${nc(r.panels)} แผง จาก Build Sheet${r.auto ? ` (จัดอัตโนมัติ ${nc(r.auto)} บั้ง)` : ""}${mvTxt ? ` · ${mvTxt}` : ""}${fill.n ? ` · เติมขนาดแผงเดิม ${nc(fill.n)} แถว` : ""} — ยังไม่บันทึก` }, ...n]);
+      setNotes((n) => [{ file: src, text: `${(() => { const filled = r.boxes.filter((nb) => base0.some((b) => b && lib.pf.boxKey(b.box_no) === lib.pf.boxKey(nb.box_no))).length; return filled ? `ใส่แผงเข้าบั้งที่มีอยู่ ${nc(filled)} บั้ง${r.boxes.length - filled ? ` · สร้างบั้งใหม่ ${nc(r.boxes.length - filled)}` : ""}` : `สร้าง ${nc(r.boxes.length)} บั้ง`; })()} · ${nc(r.panels)} แผง จาก Build Sheet${r.auto ? ` (จัดอัตโนมัติ ${nc(r.auto)} บั้ง)` : ""}${mvTxt ? ` · ${mvTxt}` : ""}${fill.n ? ` · เติมขนาดแผงเดิม ${nc(fill.n)} แถว` : ""} — บันทึกเองอัตโนมัติ · ผิดกด Ctrl+Z / ↶ ย้อนกลับ` }, ...n]);
       if (sizeMsg) setNotes((n) => [...n, { file: "ขนาดแผง", text: sizeMsg }]);
     } catch (e) { setErr("สร้างจาก Build Sheet ไม่สำเร็จ: " + (e?.message || e)); }
     finally { setBusy(false); }
@@ -5721,7 +5721,7 @@ ${ls}${r.moves.length > 10 ? `
   async function delBox(b) {
     const name = b.box_no || "(ยังไม่มีเลข)"; const n = b.items.length;
     if (!(await askConfirm({ title: `ลบกล่อง ${name}?`, message: (b.has_bunk ? `กล่อง ${name} เป็นบั้งของหน้าเครื่อง — ลบได้เฉพาะแถวในตารางนี้ (ชิป / ตู้) ตัวบั้งและ QR ยังอยู่ และจะกลับมาแสดงอีก`
-      : `ลบกล่อง ${name}${n ? ` พร้อม ${nc(n)} รายการในกล่อง` : ""}${b.ship ? ` (ชิป ${b.ship}${b.cntr ? ` · ตู้ ${b.cntr}` : ""})` : ""} ออกจากตาราง`) + "\n\nยังไม่หายจริงจนกดบันทึก — ถ้าลบผิด ปิดหน้านี้โดยไม่บันทึกได้", tone: "danger", confirmText: "ลบกล่อง", cancelText: "ยกเลิก" }))) return;
+      : `ลบกล่อง ${name}${n ? ` พร้อม ${nc(n)} รายการในกล่อง` : ""}${b.ship ? ` (ชิป ${b.ship}${b.cntr ? ` · ตู้ ${b.cntr}` : ""})` : ""} ออกจากตาราง`) + "\n\nบันทึกเองอัตโนมัติ — ถ้าลบผิด กด Ctrl+Z / ↶ ย้อนกลับ", tone: "danger", confirmText: "ลบกล่อง", cancelText: "ยกเลิก" }))) return;
     setBoxes((bs) => bs.filter((x) => x._k !== b._k)); if (b.id) setDeleted((d) => [...d, b.id]);
   }
 
@@ -6011,7 +6011,7 @@ ${ls}${r.moves.length > 10 ? `
   const ready = state === "ready" || state === "idle";   // idle = ยังไม่เลือกโปรเจค — วางไฟล์ / ดูตารางได้ แต่ยังบันทึกไม่ได้
 
   return (
-    <Modal title="แพ็กกิ้ง (Packing)" wide="xl"
+    <Modal title="Packing List" wide="xl"
       sub="นำเข้าไฟล์ Build Sheet (Excel) → ได้บั้ง / แผง · นำเข้า CNTR PDF / Shipment Loading → ได้ชิป / ตู้ / วันที่ · ย้ายแผง / บั้ง / ตู้ในตาราง (บันทึกให้อัตโนมัติ · Ctrl+Z ย้อนกลับ) → ดาวน์โหลด Packing List"
       onClose={tryClose} closeOnBackdrop={false} locked={busy || dirty}>
       {/* ★ 2026-11-23 ผู้ใช้: "ออกแบบ และจัดให้สวย" — หน้าต่างกว้างขึ้น · กล่องวางไฟล์ + โปรเจคอยู่แถวบน · แถบเครื่องมือแถวเดียว · หัวกล่องเรียงเป็นคอลัมน์ · แถบบันทึกติดล่าง (สไตล์ .pk-* ใน styles.css) */}
@@ -6075,7 +6075,7 @@ ${ls}${r.moves.length > 10 ? `
             {ready && projectId && lib && boxes.some((b) => b.kind === "panel" && b.items.some((i) => i.item && (!(Number(i.w) > 0) || !(Number(i.h) > 0)))) ? <div className="pk-sizes" data-testid="pt-sizes"><h4>ขนาดแผง (กว้าง × สูง) — ยังขาด</h4>
             {(
           <PackPanelSizes projectId={projectId} projectCode={projects.find((x) => x.id === projectId)?.code || ""}
-            onSizes={(sizes, ro) => { const f = lib.pf.fillSizes(boxes, sizes); if (!f.n) return; setBoxes(withKeys(f.boxes)); setNotes((n) => [{ file: `ขนาดแผง ${ro || ""}`.trim(), text: `เติมกว้าง × สูง ${nc(f.n)} แถว — ยังไม่บันทึก กดบันทึกด้านล่าง` }, ...n]); }} />)}
+            onSizes={(sizes, ro) => { const f = lib.pf.fillSizes(boxes, sizes); if (!f.n) return; setBoxes(withKeys(f.boxes)); setNotes((n) => [{ file: `ขนาดแผง ${ro || ""}`.trim(), text: `เติมกว้าง × สูง ${nc(f.n)} แถว — บันทึกเองอัตโนมัติ · ผิดกด Ctrl+Z / ↶ ย้อนกลับ` }, ...n]); }} />)}
             </div> : null}
 
         <datalist id="pt-box-list">{boxes.filter((b) => b.box_no).map((b) => <option key={b._k} value={b.box_no}>{`${b.ship || "ไม่ระบุชิป"} · ${b.cntr || "ไม่ระบุตู้"} · ${b.items.length} รายการ`}</option>)}</datalist>
@@ -6087,7 +6087,7 @@ ${ls}${r.moves.length > 10 ? `
               {projectId ? (<>
                 <div className="pk-empty-ic"><Icon name="box" size={26} /></div>
                 <b className="pk-empty-t">โปรเจคนี้ยังไม่มีบั้ง</b>
-                <div className="pk-empty-s">นำเข้าไฟล์ Build Sheet (Excel จากลูกค้า) — ได้บั้ง / แผงทันที · แล้วนำเข้า CNTR PDF / Shipment Loading เพื่อใส่ชิป / ตู้ / วันที่<br />ตรวจ / แก้ในตาราง แล้วกดบันทึก</div>
+                <div className="pk-empty-s">นำเข้าไฟล์ Build Sheet (Excel จากลูกค้า) — ได้บั้ง / แผงทันที · แล้วนำเข้า CNTR PDF / Shipment Loading เพื่อใส่ชิป / ตู้ / วันที่<br />ตรวจ / แก้ในตาราง — บันทึกเองอัตโนมัติ</div>
                 <div className="pk-empty-acts">
                   <Btn type="button" variant="accent" onClick={() => fileRef.current?.click()} disabled={busy || !lib} data-testid="pt-frombuild-empty"><Icon name="folder" size={15} /> นำเข้าไฟล์</Btn>
                   <Btn type="button" variant="ghost" onClick={() => fromBuild()} disabled={busy || !lib}><Icon name="box" size={14} /> ใช้ Build Sheet ที่นำเข้าไว้แล้ว</Btn>
