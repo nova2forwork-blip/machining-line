@@ -322,7 +322,25 @@ export function boxesFromBuild(rows, cur = []) {
     const floors = [...new Set(xs.map((x) => String(x.floor || "").replace(/^L(\d)$/, "L0$1")).filter(Boolean))];
     const elevs = [...new Set(xs.map((x) => ELEV_FULL[x.elev] || x.elev || "").filter(Boolean))];
     return { box_no: g.bunk, kind: "panel", title: "", location: elevs.join(" / "), level: floors.join(" / "), ship: "", cntr: "",
-      items: xs.map((x) => ({ ...blankItem(), item: up(x.unit), pos: up(x.pos), addr: up(x.addr), qty: 1 })), _auto: g.auto };
+      items: xs.map((x) => ({ ...blankItem(), item: up(x.unit), pos: up(x.pos), addr: up(x.addr), w: Number(x.w) > 0 ? Number(x.w) : null, h: Number(x.h) > 0 ? Number(x.h) : null, qty: 1 })), _auto: g.auto };
   });
   return { boxes, panels: boxes.reduce((s, b) => s + b.items.length, 0), skippedBoxes: [...skippedBoxes], skippedPanels, auto: boxes.filter((b) => b._auto).length };
+}
+
+// ★ 2026-12-07 ผู้ใช้ "ทำไมไม่มีขนาด" → เติมกว้าง / สูง ที่ยังว่างของแผงในตาราง จากขนาดแผงในใบหลัก (sizes = { เบอร์แผง: { w, h } })
+//   แก้เฉพาะช่องว่าง (ที่พิมพ์เองไว้ไม่ทับ) · คืน { boxes, n: จำนวนแถวที่เติม } · กล่องที่เปลี่ยน = สำเนาใหม่ (_dirty)
+export function fillSizes(boxes = [], sizes = {}) {
+  const idx = new Map(Object.entries(sizes || {}).map(([c, v]) => [boxKey(c), v]));
+  let n = 0;
+  const out = (boxes || []).map((b) => {
+    if (!b || b._del) return b;
+    let ch = false;
+    const items = (b.items || []).map((i) => {
+      const v = i && i.item ? idx.get(boxKey(i.item)) : null; if (!v) return i;
+      const w = i.w == null || i.w === "" ? v.w : i.w, h = i.h == null || i.h === "" ? v.h : i.h;
+      if (w === i.w && h === i.h) return i; ch = true; n++; return { ...i, w, h };
+    });
+    return ch ? { ...b, items, _dirty: true } : b;
+  });
+  return { boxes: out, n };
 }

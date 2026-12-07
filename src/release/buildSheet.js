@@ -11,7 +11,7 @@
 //     บั้ง / ตำแหน่ง / ลำดับ ตามแผน = pkg_manifest ของบั้ง (bunk_board) · Shipment / Load Date = แผนลงตู้ + วันโหลดของชิป
 //   ไฟล์นี้คำนวณล้วน (ไม่เรียกฐานข้อมูล / DOM) → ทดสอบใน tests/ ได้
 // ═════════════════════════════════════════════════════════════════════════════
-import { NC, addrsFromNote, normFloor } from "./releaseCore.js";
+import { NC, addrsFromNote, normFloor, findKey } from "./releaseCore.js";
 
 const AK = (a) => String(a || "").trim().toUpperCase().replace(/\s+/g, "");
 const thaiDay = (iso) => { const t = new Date(iso).getTime(); return Number.isFinite(t) ? new Date(t + 7 * 3600e3).toISOString().slice(0, 10) : ""; };
@@ -178,6 +178,11 @@ export function buildSheetModel({ plans = [], releases = [], units = [], logs = 
     } else if ((x.seq == null || x.seq === "") && e.seq != null) x.seq = e.seq;
   }
   const live = [...rows.values()].filter((x) => !x.cancelled);
+  // ★ 2026-12-07 ผู้ใช้ "ทำไมไม่มีขนาด" (ตารางแพ็กกิ้ง) → ขนาดแผง กว้าง × สูง (มม.) จาก BOM แผงของใบหลัก (UNIT DIM ในแบบ / ปุ่ม "หาขนาดแผง")
+  const sizes = {};
+  for (const p of plans || []) { if (!p || p.status === "cancelled") continue; for (const [c, v] of Object.entries((p.bom && p.bom.panels) || {})) if (v && Number(v.w) > 0 && Number(v.h) > 0 && !sizes[c]) sizes[c] = { w: Number(v.w), h: Number(v.h) }; }
+  const noSize = new Set();
+  for (const x of live) { const k = x.unit ? findKey(sizes, x.unit) : null; if (k) { x.w = sizes[k].w; x.h = sizes[k].h; } else if (x.unit) noSize.add(x.unit); }
   autoBunks(live);
   const list = live.sort(buildRowCmp);
   // ต่อชั้น (Production Status) — ★ 2026-12-02 ผู้ใช้ "ทำไมไม่เหมือนเดิม": Bal to … ทุกช่อง = ยอดต้องผลิต (Qty of Unit Req) − ยอดของขั้นนั้น
@@ -190,7 +195,7 @@ export function buildSheetModel({ plans = [], releases = [], units = [], logs = 
     e.req += 1; if (x.released) e.rel += 1; if (x.asm) e.asm += 1; if (x.glz) e.glz += 1; if (x.bunked) e.pack += 1; if (x.shipped) e.ship += 1;
   }
   const status = [...fm.values()].sort((a, b) => floorCmp(a.floor, b.floor)).map((e) => ({ floor: e.floor, ros: [...e.ros].sort().join(", "), unitCode: [...e.units].sort().join(", "), req: e.req, rel: e.rel, balRel: e.req - e.rel, asm: e.asm, balAsm: e.req - e.asm, glz: e.glz, balGlz: e.req - e.glz, pack: e.pack, balPack: e.req - e.pack, ship: e.ship, balShip: e.req - e.ship }));
-  return { project: { code: project.code || "", name: project.name || "" }, today, rows: list, status };
+  return { project: { code: project.code || "", name: project.name || "" }, today, rows: list, status, sizes, noSize: [...noSize].sort() };
 }
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

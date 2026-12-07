@@ -250,3 +250,23 @@ def test_saved_packing_feeds_build_sheet(js):
     r = {x["addr"]: x for x in bs(js, "buildSheetModel", args)["rows"]}
     assert (r["09-N-254"]["bunk"], r["09-N-254"]["pos"], r["09-N-254"]["seq"], r["09-N-254"].get("fromPacking"), r["09-N-254"]["shipment"]) == ("BB-L09-C01", "D", 1, True, "#BB09")
     assert r["09-N-255"].get("fromSheet") is True and r["09-N-256"].get("autoBunk") is True
+
+
+@R
+def test_panel_size_into_packing(js):
+    """TC-BS-018 ผู้ใช้ 2026-12-07 "ทำไมไม่มีขนาด": ขนาดแผง (BOM แผงของใบหลัก w × h) → แถว Build Sheet → บั้งที่สร้าง
+    + เติมช่องกว้าง / สูง ที่ยังว่างของบั้งที่บันทึกไปแล้ว (ที่พิมพ์เองไม่ทับ) · แผงที่ไม่มีขนาดบอกใน noSize"""
+    args = {"plans": [{"ro": "P-173", "status": "active", "bom": {"panels": {"UA0928": {"w": 1520, "h": 3810}, "UA0929": {}}},
+                       "units": [{"addr": "09-N-254", "unit": "UA0928"}, {"addr": "09-N-255", "unit": "UA0929"}]}], "project": {"code": "T"}}
+    m = bs(js, "buildSheetModel", args)
+    r = {x["addr"]: x for x in m["rows"]}
+    assert (r["09-N-254"]["w"], r["09-N-254"]["h"]) == (1520, 3810) and "w" not in r["09-N-255"]
+    assert m["noSize"] == ["UA0929"]
+    bx = js("boxesFromBuild", m["rows"], [], m="pf")["boxes"]
+    assert [(i["item"], i["w"], i["h"]) for b in bx for i in b["items"]] == [("UA0928", 1520, 3810), ("UA0929", None, None)]
+    cur = [{"box_no": "BB-L09-C01", "items": [{"item": "UA0928", "w": None, "h": None}, {"item": "ua 0928", "w": 1500, "h": None}, {"item": "UA0929", "w": None, "h": None}]},
+           {"box_no": "X", "items": [{"item": "UA0928", "w": 1520, "h": 3810}]}]
+    f = js("fillSizes", cur, m["sizes"], m="pf")
+    assert f["n"] == 2
+    assert [(i["w"], i["h"]) for i in f["boxes"][0]["items"]] == [(1520, 3810), (1500, 3810), (None, None)]
+    assert f["boxes"][0].get("_dirty") is True and not f["boxes"][1].get("_dirty")

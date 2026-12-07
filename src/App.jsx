@@ -5514,7 +5514,16 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
     try {
       const { model } = await loadBuildSheet(proj);
       const r = lib.pf.boxesFromBuild(model.rows, boxes);
-      if (!r.boxes.length) { setErr(model.rows.length ? `ไม่มีบั้งใหม่ให้สร้าง — ${r.skippedPanels ? `แผง ${nc(r.skippedPanels)} แผงอยู่ในตารางแพ็กกิ้งแล้ว` : "แผงยังไม่มีบั้ง"}` : "โปรเจคนี้ยังไม่มีแผงใน Build Sheet (ไม่มีที่อยู่แผงในใบหลัก / ล็อตที่ปล่อย / ไฟล์ที่นำเข้า)"); return; }
+      // ★ 2026-12-07 ผู้ใช้ "ทำไมไม่มีขนาด" → เติมกว้าง / สูง จากขนาดแผงในใบหลัก (ช่องที่ยังว่างเท่านั้น) ให้บั้งที่มีอยู่แล้วด้วย
+      const fill = lib.pf.fillSizes(boxes, model.sizes || {});
+      const noSize = (model.noSize || []);
+      const sizeMsg = noSize.length ? `แผง ${nc(noSize.length)} แบบยังไม่มีขนาดในใบหลัก (${noSize.slice(0, 5).join(", ")}${noSize.length > 5 ? " …" : ""}) — กด "หาขนาดแผง" ที่หน้า Release ก่อน แล้วกดสร้างจาก Build Sheet อีกครั้งเพื่อเติมขนาด` : "";
+      if (!r.boxes.length && fill.n) {
+        setBoxes(withKeys(fill.boxes));
+        setNotes((n) => [{ file: "Build Sheet", text: `เติมขนาดแผง (กว้าง × สูง) ${nc(fill.n)} แถว จากใบหลัก — ยังไม่บันทึก` }, ...n]);
+        if (sizeMsg) setErr(sizeMsg); return;
+      }
+      if (!r.boxes.length) { setErr(sizeMsg && r.skippedPanels ? sizeMsg : model.rows.length ? `ไม่มีบั้งใหม่ให้สร้าง — ${r.skippedPanels ? `แผง ${nc(r.skippedPanels)} แผงอยู่ในตารางแพ็กกิ้งแล้ว` : "แผงยังไม่มีบั้ง"}` : "โปรเจคนี้ยังไม่มีแผงใน Build Sheet (ไม่มีที่อยู่แผงในใบหลัก / ล็อตที่ปล่อย / ไฟล์ที่นำเข้า)"); return; }
       const ok = await askConfirm({ title: "สร้างบั้งจาก Build Sheet",
         message: `สร้าง ${nc(r.boxes.length)} บั้ง · ${nc(r.panels)} แผง (เรียงตาม Bunk Position A B C D)` +
           (r.auto ? `\n${nc(r.auto)} บั้งมาจากการจัดอัตโนมัติ (บั้งละ 4 แผง ตามลำดับติดตั้ง · ชื่อ L09-C01 …) — นำเข้าไฟล์ Build Sheet ที่แท็บ Build sheet ก่อน ถ้าต้องการเลขบั้งจริง` : "") +
@@ -5522,9 +5531,10 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
           "\n\nบั้งจะขึ้นในตารางก่อน ตรวจ / แก้ได้ แล้วค่อยกดบันทึก",
         confirmText: "สร้างบั้ง" });
       if (!ok) return;
-      const m = lib.pf.mergeBoxes(boxes, r.boxes.map(({ _auto, ...b }) => b)); const list = withKeys(m.boxes);
+      const m = lib.pf.mergeBoxes(fill.boxes, r.boxes.map(({ _auto, ...b }) => b)); const list = withKeys(m.boxes);
       setBoxes(list); setOpen(new Set(list.filter((b) => b._new).slice(0, 3).map((b) => b._k)));
-      setNotes((n) => [{ file: "Build Sheet", text: `สร้าง ${nc(r.boxes.length)} บั้ง · ${nc(r.panels)} แผง จาก Build Sheet${r.auto ? ` (จัดอัตโนมัติ ${nc(r.auto)} บั้ง)` : ""} — ยังไม่บันทึก` }, ...n]);
+      setNotes((n) => [{ file: "Build Sheet", text: `สร้าง ${nc(r.boxes.length)} บั้ง · ${nc(r.panels)} แผง จาก Build Sheet${r.auto ? ` (จัดอัตโนมัติ ${nc(r.auto)} บั้ง)` : ""}${fill.n ? ` · เติมขนาดแผงเดิม ${nc(fill.n)} แถว` : ""} — ยังไม่บันทึก` }, ...n]);
+      if (sizeMsg) setErr(sizeMsg);
     } catch (e) { setErr("สร้างจาก Build Sheet ไม่สำเร็จ: " + (e?.message || e)); }
     finally { setBusy(false); }
   }
@@ -5692,9 +5702,10 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
         {ready && (projectId || boxes.length) ? (
           <div className="pk-sub" data-testid="pt-summary">
             <span>แสดง <b>{nc(shown.length)}</b> จาก {nc(boxes.length)} กล่อง · {nc(shown.reduce((s, b) => s + b.items.length, 0))} รายการ</span>
-            {boxes.length ? <button type="button" className="rw-link" onClick={() => setOpen(open.size ? new Set() : new Set(shown.slice(0, 60).map((b) => b._k)))}>{open.size ? "ย่อทั้งหมด" : "กางทั้งหมด"}</button> : null}
-            <button type="button" className="rw-link" onClick={() => setShowMods((v) => !v)} data-testid="pt-mods-btn">ประวัติ Modify ({nc(mods.length)})</button>
-            {projectId ? <button type="button" className="rw-link" onClick={exportBunkStatus} disabled={busy} data-testid="pt-bunk-report" title="Excel แบบรายงานที่ส่ง ENCLOS (BUNK STORAGE LOCATION STATUS): วันที่แพ็กเสร็จจากสแกน QR · ชิป · วันที่ชิป — ข้อมูลที่บันทึกแล้ว">⤓ รายงานสถานะบั้ง</button> : null}
+            {/* ★ 2026-12-07 ผู้ใช้ "ปุ่มทำให้เหมือนปุ่มอื่นๆ" — เดิม rw-link (CSS อยู่ในหน้า Release เท่านั้น → ในหน้า Packing List ขึ้นเป็นปุ่มเปล่า) */}
+            {boxes.length ? <Btn type="button" variant="ghost" size="sm" onClick={() => setOpen(open.size ? new Set() : new Set(shown.slice(0, 60).map((b) => b._k)))}>{open.size ? "ย่อทั้งหมด" : "กางทั้งหมด"}</Btn> : null}
+            <Btn type="button" variant="ghost" size="sm" onClick={() => setShowMods((v) => !v)} data-testid="pt-mods-btn">ประวัติ Modify ({nc(mods.length)})</Btn>
+            {projectId ? <Btn type="button" variant="ghost" size="sm" onClick={exportBunkStatus} disabled={busy} data-testid="pt-bunk-report" title="Excel แบบรายงานที่ส่ง ENCLOS (BUNK STORAGE LOCATION STATUS): วันที่แพ็กเสร็จจากสแกน QR · ชิป · วันที่ชิป — ข้อมูลที่บันทึกแล้ว">⤓ รายงานสถานะบั้ง</Btn> : null}
             {qrList.length ? <span style={{ marginLeft: "auto", display: "flex", gap: 6, alignItems: "center" }} data-testid="pt-qr">
               <span title="บั้งแผงที่บันทึกแล้วแต่ยังไม่มีบั้ง + QR ให้หน้าเครื่องสแกนแพ็ก">บั้งแผงยังไม่มี QR หน้าเครื่อง <b>{nc(qrList.length)}</b></span>
               <input className="input" value={qrRo} onChange={(e) => setQrRo(e.target.value)} placeholder="Release Order เช่น P-100" disabled={busy} data-testid="pt-qr-ro" style={{ width: 170, height: 28, padding: "3px 8px", fontSize: 12.5 }} />
