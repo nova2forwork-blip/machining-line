@@ -52,5 +52,33 @@ def test_workbook_like_excel(js):
     ws = js("workbookSheets", m, m="sl")[0]
     assert ws["rows"][0][0] == "Plan Ship T"
     assert ws["rows"][1][:9] == ["No.", "Shipment", "LOADING", "Description", "Pallet No.", "Q'ty  (Bunk)", "  Q'ty  (Unit)", "Q'ty  (Box)", "Q'ty Container"]
-    assert ws["rows"][2] == [1, "#BB04", "29 Oct 26", "L1,L3", "BB-L01-C01,BB-L01-C02,BB-L03-C01", 3, 12, None, None, "Con No.4"]
+    r = ws["rows"][2]
+    assert r[0:2] == [1, "#BB04"] and "Oct 29 2026" in r[2]   # วันที่จริงของ Excel (รูปแบบ d mmm yy)
+    assert r[3:] == ["L1,L3", "BB-L01-C01,BB-L01-C02,BB-L03-C01", 3, 12, None, None, "Con No.4"]
     assert ws["rows"][5][4:9] == ["TOTAL", 5, 19, 2, 2]
+
+
+@P
+def test_level_ranges(js):
+    """TC-SL-003 ชั้นติดกัน 3 ชั้นขึ้นไปเป็นช่วงแบบฟอร์มทำมือ "LOB L2-L15" · 2 ชั้นคงเดิม"""
+    assert js("levelText", ["L4", "L5", "L6", "L7"], m="sl") == "L4-L7"
+    assert js("levelText", ["L1", "L3"], m="sl") == "L1,L3"
+    assert js("levelText", ["L5", "L4"], m="sl") == "L4,L5"
+    assert js("levelText", ["L1", "L2", "L3", "L5", "L10", "L11", "L12"], m="sl") == "L1-L3,L5,L10-L12"
+    assert js("levelText", [], m="sl") == ""
+
+
+@P
+def test_letter_subship_own_total(js):
+    """TC-SL-004 ไฟล์ทำมือ: #BB08 ปิด TOTAL แล้ว #BB08A (Extra Parts) ต่อใน No. เดียวกันแต่มี TOTAL ของตัวเอง ·
+    #BB05-1 / #BB05-2 ยังปิด TOTAL เดียว"""
+    bx = [panel("BB-L05-C02", "#BB08", "CNTR-022"),
+          {"box_no": "BB-EPT-001", "kind": "loose", "title": "Extra Parts", "ship": "#BB08A", "cntr": "", "items": []},
+          panel("BB-L02-C02", "#BB05-1", "CNTR-008"), panel("BB-L02-C14", "#BB05-2", "CNTR-010")]
+    m = js("shipmentLoadingModel", bx, {}, m="sl")
+    rows = [(r["t"], r["no"], r["ship"], r["pallets"], r["bunk"], r["box"]) for r in m["rows"]]
+    assert rows == [
+        ("row", 1, "#BB05-1", "BB-L02-C02", 1, None), ("row", "", "#BB05-2", "BB-L02-C14", 1, None), ("total", "", "", "TOTAL", 2, 0),
+        ("row", 2, "#BB08", "BB-L05-C02", 1, None), ("total", "", "", "TOTAL", 1, 0),
+        ("row", "", "#BB08A", "BB-EPT-001", None, 1), ("total", "", "", "TOTAL", 0, 1)]
+    assert m["rows"][4]["size"] == 1 and m["rows"][6]["size"] == ""   # จำนวนตู้ของแต่ละ TOTAL

@@ -20,6 +20,14 @@ function levelsOf(b) {
   if (!out.length) { const m = /-L0*(\d{1,3})(?=-|$)/i.exec(String(b.box_no || "")); if (m) add(m[1]); }
   return out;
 }
+// ★ 2026-12-07 ชั้นติดกัน 3 ชั้นขึ้นไปเขียนเป็นช่วงแบบฟอร์มทำมือ: L4,L5,L6,L7 → "L4-L7" (2 ชั้นคงเดิม "L4,L5")
+export function levelText(lv) {
+  const n = [...new Set((lv || []).map((x) => Number(String(x).replace(/^L/i, ""))).filter((x) => x > 0))].sort((a, z) => a - z);
+  const out = [];
+  for (let i = 0; i < n.length;) { let j = i; while (j + 1 < n.length && n[j + 1] === n[j] + 1) j++;
+    if (j - i >= 2) out.push(`L${n[i]}-L${n[j]}`); else for (let k = i; k <= j; k++) out.push(`L${n[k]}`); i = j + 1; }
+  return out.join(",");
+}
 const isLob = (b) => /(^|-)LOB(-|$)/i.test(String(b.box_no || ""));
 const units = (b) => (b.items || []).reduce((s, i) => s + (Number(i.qty) > 0 ? Number(i.qty) : 1), 0);
 
@@ -35,8 +43,16 @@ export function shipmentLoadingModel(boxes = [], dates = {}, sizes = {}) {
   const rows = []; let no = 0, tB = 0, tU = 0, tX = 0; const allC = new Set();
   for (const g of groups) {
     if (g.base) no++;
-    const start = rows.length; let firstOfNo = true; const cs = new Set();
-    for (const s of g.ships) {
+    let start = rows.length; let firstOfNo = true; let cs = new Set();
+    // ★ 2026-12-07 ชิปย่อยเลข (#BB05-1 / -2) ปิด TOTAL เดียว · ชิปต่อตัวอักษร (#BB08A) อยู่ No. เดียวกันแต่ปิด TOTAL ของตัวเอง (แบบฟอร์มทำมือ)
+    const segOf = (s) => up(s).replace(/-\d+$/, "");
+    const close = () => {
+      const part = rows.slice(start);
+      const sum = (f) => part.reduce((n, r) => n + (Number(r[f]) || 0), 0);
+      const tot = { t: "total", no: "", ship: "", load: "", desc: "", pallets: g.base ? "TOTAL" : "TOTAL (ยังไม่มีชิป)", bunk: sum("bunk"), unit: sum("unit"), box: sum("box"), size: cs.size || "", con: "", from: start };
+      rows.push(tot); tB += tot.bunk; tU += tot.unit; tX += tot.box; start = rows.length; cs = new Set();
+    };
+    g.ships.forEach((s, si) => {
       const bx = byShip.get(s) || []; let firstOfShip = true; let prevDesc = null;
       const push = (r) => {
         rows.push({ t: "row", no: firstOfNo && g.base ? no : "", ship: firstOfShip ? (s || "ยังไม่มีชิป") : "", load: firstOfShip ? (dates || {})[s] || "" : "", ...r,
@@ -49,7 +65,7 @@ export function shipmentLoadingModel(boxes = [], dates = {}, sizes = {}) {
         const its = byC.get(c).slice().sort((a, z) => natCmp(a.box_no, z.box_no)); cs.add(c); allC.add(c);
         const pan = its.filter((b) => b.kind === "panel"), oth = its.filter((b) => b.kind !== "panel");
         const lv = [...new Set(pan.flatMap(levelsOf))].sort(natCmp);
-        const desc = pan.length ? (pan.every(isLob) ? `LOB ${lv.join(",")}`.trim() : lv.join(",")) : [...new Set(oth.map((b) => b.title).filter(Boolean))].join(", ");
+        const desc = pan.length ? (pan.every(isLob) ? `LOB ${levelText(lv)}`.trim() : levelText(lv)) : [...new Set(oth.map((b) => b.title).filter(Boolean))].join(", ");
         push({ desc, pallets: its.map((b) => b.box_no).join(","), bunk: pan.length || null, unit: pan.reduce((n, b) => n + units(b), 0) || null, box: oth.length || null, size: (sizes || {})[c] || "", con: conLabel(c) });
       }
       // ไม่มีตู้ → แยกตามชื่องาน (บั้งแผงที่ยังไม่มีตู้ = 1 แถว)
@@ -57,21 +73,20 @@ export function shipmentLoadingModel(boxes = [], dates = {}, sizes = {}) {
       for (const b of loose) { const k = b.kind === "panel" ? "\u0000panel" : (b.title || "").trim(); if (!byT.has(k)) byT.set(k, []); byT.get(k).push(b); }
       for (const k of [...byT.keys()].sort((a, z) => (a === "\u0000panel" ? -1 : z === "\u0000panel" ? 1 : natCmp(a, z)))) {
         const its = byT.get(k).slice().sort((a, z) => natCmp(a.box_no, z.box_no));
-        if (k === "\u0000panel") push({ desc: [...new Set(its.flatMap(levelsOf))].sort(natCmp).join(","), pallets: its.map((b) => b.box_no).join(","), bunk: its.length, unit: its.reduce((n, b) => n + units(b), 0) || null, box: null, size: "", con: "" });
+        if (k === "\u0000panel") push({ desc: levelText(its.flatMap(levelsOf)), pallets: its.map((b) => b.box_no).join(","), bunk: its.length, unit: its.reduce((n, b) => n + units(b), 0) || null, box: null, size: "", con: "" });
         else push({ desc: k, pallets: its.map((b) => b.box_no).join(","), bunk: null, unit: null, box: its.length, size: "", con: "" });
       }
-    }
-    const part = rows.slice(start);
-    const sum = (f) => part.reduce((n, r) => n + (Number(r[f]) || 0), 0);
-    const tot = { t: "total", no: "", ship: "", load: "", desc: "", pallets: g.base ? "TOTAL" : "TOTAL (ยังไม่มีชิป)", bunk: sum("bunk"), unit: sum("unit"), box: sum("box"), size: cs.size || "", con: "", from: start };
-    rows.push(tot); tB += tot.bunk; tU += tot.unit; tX += tot.box;
+      if (si === g.ships.length - 1 || segOf(g.ships[si + 1]) !== segOf(s)) close();
+    });
   }
   return { rows, ships: ships.length, bunks: tB, units: tU, boxes: tX, cntrs: allC.size, noShip: (byShip.get("") || []).length };
 }
 
 // วันที่แบบในไฟล์: "29 Oct 26"
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-export const loadText = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || "")); return m ? `${m[3]} ${MON[Number(m[2]) - 1]} ${m[1].slice(2)}` : ""; };
+export const loadText = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || "")); return m ? `${Number(m[3])} ${MON[Number(m[2]) - 1]} ${m[1].slice(2)}` : ""; };
+// ★ 2026-12-07 ช่อง LOADING ใน Excel = วันที่จริง (เรียง / กรอง / คำนวณได้) แสดง "29 Oct 26" เหมือนไฟล์ทำมือ
+const loadDate = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || "")); return m ? new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))) : null; };
 
 // ── Excel ── ฟอร์มเดียวกับไฟล์จริง: Arial 11 · หัว 2 แถว (ชื่อแผน / หัวคอลัมน์ขอบหนา) · ช่อง LOADING เหลือง · แถว TOTAL ส้มอ่อน + สูตร SUM
 //   A4 แนวนอน พอดีหน้ากว้าง · ตรึงหัว 2 แถว + 3 คอลัมน์แรก
@@ -94,12 +109,12 @@ export function buildShipmentWorkbook(ExcelJS, model, { title = "Plan Ship", bui
     if (tot) {
       const a = it.from + 3, z = r - 1; const f = (col) => (z >= a ? { formula: `SUM(${col}${a}:${col}${z})`, result: it[{ F: "bunk", G: "unit", H: "box" }[col]] } : 0);
       row.values = ["", "", "", "", it.pallets, f("F"), f("G"), f("H"), it.size || null];
-    } else row.values = [it.no === "" ? null : it.no, it.ship || null, loadText(it.load) || null, it.desc || null, it.pallets || null, it.bunk, it.unit, it.box, it.size || null, it.con || null];
+    } else row.values = [it.no === "" ? null : it.no, it.ship || null, loadDate(it.load), it.desc || null, it.pallets || null, it.bunk, it.unit, it.box, it.size || null, it.con || null];
     for (let c = 1; c <= 9; c++) {
       const x = row.getCell(c);
       x.font = { ...F, bold: tot || c === 9 }; x.alignment = { horizontal: c === 5 && !tot ? "left" : "center", vertical: "middle" };
       x.border = { left: M, right: M, top: T, bottom: tot ? M : T };
-      if (tot) x.fill = ORANGE; else if (c === 3 && it.load) x.fill = YELLOW;
+      if (tot) x.fill = ORANGE; else if (c === 3 && it.load) { x.fill = YELLOW; x.numFmt = "d mmm yy"; }
     }
     if (!tot && it.con) row.getCell(10).font = F;
     r++;
