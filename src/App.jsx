@@ -5719,6 +5719,7 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
 
   const ships = useMemo(() => [...new Set(boxes.map((b) => b.ship || ""))].sort((a, b) => a.localeCompare(b, "en", { numeric: true })), [boxes]);
   const cntrs = useMemo(() => [...new Set(boxes.map((b) => b.cntr || "").filter(Boolean))].sort((a, b) => a.localeCompare(b, "en", { numeric: true })), [boxes]);
+  const noShip = useMemo(() => boxes.filter((b) => !b.ship).length, [boxes]);
   const qq = q.trim().toUpperCase();
   const shown = useMemo(() => boxes.filter((b) => (ship === "*" || (b.ship || "") === ship) && (kind === "*" || b.kind === kind)
     && (!qq || b._new && !b.box_no || `${b.box_no} ${b.title} ${b.cntr} ${b.location} ${b.items.map((i) => `${i.item} ${i.addr || ""}`).join(" ")}`.toUpperCase().includes(qq)))
@@ -5731,7 +5732,7 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
 
   return (
     <Modal title="แพ็กกิ้ง (Packing)" wide="xl"
-      sub="สร้างบั้งจาก Build Sheet → ตรวจและแก้ตาราง (ชิป → ตู้ → กล่อง) → บันทึกปกติ หรือบันทึกเป็น Modify"
+      sub="① สร้างบั้งจาก Build Sheet (ลูกค้า) → ② ใส่ชิป / ตู้จากแบบลงตู้ (CNTR PDF) → ตรวจ / แก้ → บันทึก (หรือบันทึกเป็น Modify)"
       onClose={tryClose} closeOnBackdrop={false} locked={busy || dirty}>
       {/* ★ 2026-11-23 ผู้ใช้: "ออกแบบ และจัดให้สวย" — หน้าต่างกว้างขึ้น · กล่องวางไฟล์ + โปรเจคอยู่แถวบน · แถบเครื่องมือแถวเดียว · หัวกล่องเรียงเป็นคอลัมน์ · แถบบันทึกติดล่าง (สไตล์ .pk-* ใน styles.css) */}
       <div data-testid="pt-modal" className="pk">
@@ -5745,13 +5746,14 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
               {[...projects].sort((a, b) => String(a.code).localeCompare(String(b.code), "en", { numeric: true })).map((p) => <option key={p.id} value={p.id}>{p.name ? `${p.name}  ·  ${p.code}` : p.code}</option>)}
             </select>
             <div className="bs-meta">{projectId ? <><span className="bs-code">{projects.find((x) => x.id === projectId)?.code || ""}</span>
-              {ready ? <span data-testid="pt-stats">{nc(boxes.length)} กล่อง · {nc(boxes.reduce((s, b) => s + b.items.length, 0))} รายการ · {nc(ships.filter(Boolean).length)} ชิป · {nc(cntrs.length)} ตู้</span> : <span>กำลังโหลด…</span>}</>
+              {ready ? <span data-testid="pt-stats">{nc(boxes.length)} กล่อง · {nc(boxes.reduce((s, b) => s + b.items.length, 0))} รายการ · {nc(ships.filter(Boolean).length)} ชิป · {nc(cntrs.length)} ตู้{noShip ? <b className="pk-noship" data-testid="pt-noship"> · ยังไม่มีชิป {nc(noShip)} บั้ง</b> : null}</span> : <span>กำลังโหลด…</span>}</>
               : <span>เลือกโปรเจค แล้วสร้างบั้งจาก Build Sheet ได้ทันที</span>}{busy ? <span>· กำลังทำงาน…</span> : null}</div>
           </div>
           <div className="bs-actions">
-            <Btn type="button" variant="ghost" size="sm" onClick={() => ready && !busy && fileRef.current?.click()} disabled={busy || !ready} data-testid="pt-importfile"
-              title="นำเข้าใบแพ็ก / แผนส่งของ / แบบลงตู้ (PDF หรือ Excel · หลายไฟล์ได้ · ลากมาวางที่หัวนี้ก็ได้) — ใช้เมื่อมีไฟล์จากที่อื่น"><Icon name="folder" size={14} /> นำเข้าไฟล์</Btn>
-            {projectId ? <Btn type="button" variant="accent" size="sm" onClick={fromBuild} disabled={busy || !ready || !lib} data-testid="pt-frombuild" title="สร้างบั้งแผงจาก Build Sheet — 1 Bunk # = 1 บั้ง · แผงเรียงตาม Bunk Position A B C D (บั้งที่มีแล้วไม่แตะ · เติมขนาดแผงที่ยังว่าง)"><Icon name="box" size={14} /> สร้างจาก Build Sheet</Btn> : null}
+            {/* ★ 2026-12-07 ผู้ใช้ "วิธีลงข้อมูลคือ จะได้ Build Sheet จากลูกค้า และจะได้ shipment จากไฟล์นี้ (CNTR-….pdf)" → ปุ่มเรียงตามขั้น ① บั้งจาก Build Sheet ② ชิป / ตู้จากแบบลงตู้ */}
+            {projectId ? <Btn type="button" variant={boxes.length ? "ghost" : "accent"} size="sm" onClick={fromBuild} disabled={busy || !ready || !lib} data-testid="pt-frombuild" title="ขั้นที่ 1 — สร้างบั้งแผงจาก Build Sheet ของลูกค้า: 1 Bunk # = 1 บั้ง · แผงเรียงตาม Bunk Position A B C D (บั้งที่มีแล้วไม่แตะ · เติมขนาดแผงที่ยังว่าง)"><Icon name="box" size={14} /> ① สร้างจาก Build Sheet</Btn> : null}
+            <Btn type="button" variant={boxes.length && noShip ? "accent" : "ghost"} size="sm" onClick={() => ready && !busy && fileRef.current?.click()} disabled={busy || !ready} data-testid="pt-importfile"
+              title="ขั้นที่ 2 — ใส่ชิป / ตู้ให้บั้ง จากแบบลงตู้ (CNTR-….pdf) · รับใบแพ็ก / แผนส่งของ Excel ด้วย · หลายไฟล์ได้ · ลากมาวางที่หัวนี้ก็ได้"><Icon name="folder" size={14} /> ② ใส่ชิป / ตู้ (CNTR PDF)</Btn>
           </div>
         </div>
 

@@ -2058,3 +2058,4 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: #92400e;
 .pk-box.flash { animation: pkFlash 2s ease; }
 @keyframes pkFlash { 0%, 60% { box-shadow: 0 0 0 3px var(--accent); background: var(--accent-tint); } 100% { box-shadow: none; } }
 .pk-box:not(.open) .pk-box-head { border-radius: 11px; }
+.pk-noship { color: #b45309; font-weight: 600; }
