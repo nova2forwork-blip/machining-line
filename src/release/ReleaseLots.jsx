@@ -1041,7 +1041,10 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
   const autoReason = () => [realChanges.length && `แก้จำนวน/ยกเลิก ${realChanges.length} เบอร์`, edits.length && `แก้ BOM ${edits.length} จุด`, matOn.length && `เปลี่ยนวัสดุ/ความยาว ${matOn.length} จุด`, adds.length && `เพิ่ม ${adds.length} เบอร์`, addrs.size && `ยกเลิกแผง ${addrs.size} ที่`, sheet ? `ตามใบ ${sheet.roRaw || sheet.mVer || sheet.file || ""}` : ""].filter(Boolean).join(" · ") || "แก้ไข";
   async function save() {
     if (blockers.length || busy) return;
-    const reasonOut = reason.trim() || autoReason();
+    // ★ 2026-12-07 จำนวนที่แก้เอง + หมายเหตุต่อแถว (เช่น "ทาสีหัว F1B") ไปกับเหตุผลของ Modify — ตรวจย้อนหลังรู้ว่าไม่ได้มาจากแบบ
+    const ownTxt = found.filter((f) => f.dec === "own").map((f) => `${f.code} ${f.own} (แก้เอง · แบบอ่านได้ ${f.to})`);
+    const noteTxt = found.filter((f) => String(f.note || "").trim()).map((f) => `${f.code}: ${String(f.note).trim()}`);
+    const reasonOut = [reason.trim() || autoReason(), ownTxt.length && `แก้เอง: ${ownTxt.join(", ")}`, noteTxt.length && `หมายเหตุ: ${noteTxt.join(" · ")}`].filter(Boolean).join(" · ");
     if (addOnly) {
       const at = new Date().toISOString(); const by = user?.name || "";
       const extra = adds.map((a) => ({ kind: a.kind, code: a.code.trim().toUpperCase(), qty: Number(a.qty), d: a.d || "", l: a.l === "" || a.l == null ? null : Number(a.l), inv: a.inv || "", dest: a.kind === "hw" ? undefined : a.dest, at, by, ...(a.cat ? { cat: a.cat } : {}), ...(a.kind === "hw" ? { u: a.u || "pcs." } : {}), ...(a.src ? { src: a.src } : {}) }));
@@ -1328,8 +1331,19 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
       else if (f.act && f.act.t === "badd") { const a = f.act.a; setBadds((l) => { const rest = l.filter((x) => !(x.scope === a.scope && NC(x.owner) === NC(a.owner) && NC(x.code) === NC(a.code))); return use ? [...rest, a] : rest; }); }
       else { const c = chgOf(f); if (c) togChg(c.id || `${NC(c.code)}|${c.field || "mat"}`, use); }
     }
-    const set = new Set(idxs); setFound((l) => l.map((f, i) => (set.has(i) && askRow(f) ? { ...f, dec: use ? "use" : "keep" } : f)));
+    const set = new Set(idxs); setFound((l) => l.map((f, i) => (set.has(i) && askRow(f) ? { ...f, dec: use ? "use" : "keep", own: undefined } : f)));
   };
+  // ★ 2026-12-07 ผู้ใช้: "ให้แก้จำนวนเองได้ด้วยดีไหม" · "ทำเลย" — แถวจำนวน (จำนวนลูก/ชุด · ลูกใหม่ · ลูกถูกเอาออก) พิมพ์จำนวนเองได้
+  //   (แบบอ่านผิด / แบบมีโน้ตเพิ่มสำรอง เช่น 202SD "+4 SPARES") · 0 = ยกเลิก · ว่าง = ยังไม่ได้เลือก
+  const qtyRow = (f) => !!f.act && (f.act.t === "bchg" || f.act.t === "badd");
+  const decideOwn = (i, raw) => {
+    const f = found[i]; if (!f || !qtyRow(f)) return;
+    const v = String(raw ?? "").trim(); const q = Number(v); const ok = v !== "" && Number.isFinite(q) && q >= 0;
+    if (f.act.t === "bchg") setBchg((o) => { const r = { ...o }; if (!ok) delete r[f.act.k]; else r[f.act.k] = q > 0 ? { type: "qty", qty: String(q) } : { type: "cancel" }; return r; });
+    else { const a = f.act.a; setBadds((l) => { const rest = l.filter((x) => !(x.scope === a.scope && NC(x.owner) === NC(a.owner) && NC(x.code) === NC(a.code))); return ok && q > 0 ? [...rest, { ...a, qty: String(q) }] : rest; }); }
+    setFound((l) => l.map((x, k) => (k === i ? { ...x, dec: ok ? "own" : undefined, own: v } : x)));
+  };
+  const setNote = (i, v) => setFound((l) => l.map((x, k) => (k === i ? { ...x, note: v } : x)));
   const askIdx = found.map((f, i) => (askRow(f) ? i : -1)).filter((i) => i >= 0);
   // ★ 2026-11-17 ผู้ใช้: "ใช่ เลือกให้เอง" — เบอร์ที่อยู่ในใบ Modify + วางแบบมาแล้ว → วัสดุ (INV) เลือก "ใช้ตามแบบ" ให้เลย (เปลี่ยนเป็น คงเดิม ได้)
   //   เฉพาะวัสดุ — ความยาวยังต้องเลือกเอง (ผู้ใช้ 2026-11-11: งานจริงความยาวไม่เปลี่ยน เปลี่ยนแค่ MATERIAL) · ทำครั้งเดียวต่อแถว (auto)
@@ -1346,17 +1360,18 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
         {askIdx.length ? <><button type="button" className="btn btn-ghost btn-sm" onClick={() => decide(askIdx, true)}>ใช้ตามแบบทั้งหมด</button><button type="button" className="btn btn-ghost btn-sm" onClick={() => decide(askIdx, false)}>คงเดิมทั้งหมด</button></> : null}
         <button type="button" className="rw-link small" onClick={() => setFound((l) => l.filter((f) => askRow(f) && !f.dec))}>ซ่อนที่เลือกแล้ว</button></div>
       <div className="rl-found-tw"><table className="rl-sc-table rl-cmp-t">
-        <thead><tr><th style={{ width: 250 }}>จะเอาแบบไหน</th><th>เบอร์</th><th>อยู่ที่</th><th>ต่างตรงไหน</th><th className="r">เดิม</th><th /><th>ตามแบบ</th></tr></thead>
+        <thead><tr><th style={{ width: 250 }}>จะเอาแบบไหน</th><th>เบอร์</th><th>อยู่ที่</th><th>ต่างตรงไหน</th><th className="r">เดิม</th><th /><th>ตามแบบ</th><th>หมายเหตุ</th></tr></thead>
         <tbody>{found.map((f, i) => { const c = isMatRow(f) ? chgOf(f) : null; const ask = askRow(f);
           const ai = !f.act && f.tone === "new" ? adds.findIndex((a) => NC(a.code) === NC(f.code)) : -1; const an = ai >= 0 ? adds[ai] : null; const needQ = !!an && !(Number(an.qty) > 0); return (
           <tr key={i} className={`rl-cmp-${f.tone === "same" ? "same" : f.tone} ${(ask && !f.dec) || needQ ? "rl-ask" : ""}`}>
-            <td>{ask ? <><span className="rl-dec" role="group" aria-label={`${f.what} ของ ${f.code}`}><button type="button" className={f.dec === "use" ? "on use" : ""} aria-pressed={f.dec === "use"} onClick={() => decide([i], true)}>ใช้ตามแบบ</button><button type="button" className={f.dec === "keep" ? "on keep" : ""} aria-pressed={f.dec === "keep"} onClick={() => decide([i], false)}>คงเดิม</button></span>{f.auto && f.dec === "use" ? <small className="rw-muted rl-dec-note">ตามใบ Modify</small> : null}</> : f.tone === "same" ? <span className="rw-muted">=</span> : needQ ? <b className="rl-errtxt small">ใส่จำนวน →</b> : <span className="rw-ok" title="ใส่ให้แล้ว — แก้ต่อได้ที่แท็บด้านล่าง">✓ {an ? "เพิ่มให้แล้ว" : "ใส่ให้แล้ว"}</span>}</td>
+            <td>{ask ? <><span className="rl-dec" role="group" aria-label={`${f.what} ของ ${f.code}`}><button type="button" className={f.dec === "use" ? "on use" : ""} aria-pressed={f.dec === "use"} onClick={() => decide([i], true)}>ใช้ตามแบบ</button><button type="button" className={f.dec === "keep" ? "on keep" : ""} aria-pressed={f.dec === "keep"} onClick={() => decide([i], false)}>คงเดิม</button>{qtyRow(f) ? <button type="button" className={f.own != null ? "on own" : ""} aria-pressed={f.dec === "own"} title="พิมพ์จำนวนเอง (เช่น แบบมีโน้ตเพิ่มของสำรอง) · 0 = ยกเลิก" onClick={() => { if (f.own == null) decideOwn(i, f.act.t === "badd" ? f.act.a.qty : f.act.v.type === "qty" ? f.act.v.qty : String(parseFloat(String(f.from)) || 0)); }} data-testid="rl-own">แก้เอง</button> : null}</span>{f.auto && f.dec === "use" ? <small className="rw-muted rl-dec-note">ตามใบ Modify</small> : null}</> : f.tone === "same" ? <span className="rw-muted">=</span> : needQ ? <b className="rl-errtxt small">ใส่จำนวน →</b> : <span className="rw-ok" title="ใส่ให้แล้ว — แก้ต่อได้ที่แท็บด้านล่าง">✓ {an ? "เพิ่มให้แล้ว" : "ใส่ให้แล้ว"}</span>}</td>
             <td className="rw-mono"><b>{f.code}</b></td><td className="small">{f.where}</td><td className="small"><b>{f.what}</b>{c && c.sameDim ? <div className="rw-muted small">{`แบบไม่ได้แก้ความยาว — ค่าช่อง A ของตาราง (${c.to} มม.) ละเอียดกว่าค่าที่แปลงจากนิ้ว (${c.inch})`}</div> : null}</td>
             <td className="r rw-mono">{f.from !== "" ? (f.dec === "keep" ? <b>{String(f.from)}</b> : <s className="rl-old">{String(f.from)}</s>) : null}</td><td className="rw-muted">{f.tone === "same" ? "" : "→"}</td>
-            <td className="rw-mono">{an ? <label className="rl-inq">{an.sheetQ ? "จำนวนตามใบ" : "จำนวน"} <input className="input rw-cell rl-qty" type="number" min={an.kind === "hw" ? "0.01" : "1"} step={an.kind === "hw" ? "0.01" : "1"} placeholder="จำนวน" value={an.qty} onChange={(e) => { const v = e.target.value; setAdds((xs) => xs.map((x, k) => (k === ai ? { ...x, qty: v } : x))); }} aria-label={`จำนวน ${an.code}`} /></label> : f.dec === "keep" ? <s className="rl-old">{String(f.to)}</s> : <b className={f.tone === "bad" ? "rl-errtxt" : f.tone === "same" ? "rw-muted" : "rl-new"}>{String(f.to)}</b>}</td>
+            <td className="rw-mono">{an ? <label className="rl-inq">{an.sheetQ ? "จำนวนตามใบ" : "จำนวน"} <input className="input rw-cell rl-qty" type="number" min={an.kind === "hw" ? "0.01" : "1"} step={an.kind === "hw" ? "0.01" : "1"} placeholder="จำนวน" value={an.qty} onChange={(e) => { const v = e.target.value; setAdds((xs) => xs.map((x, k) => (k === ai ? { ...x, qty: v } : x))); }} aria-label={`จำนวน ${an.code}`} /></label> : f.own != null && qtyRow(f) ? <label className="rl-inq">แก้เอง <input className="input rw-cell rl-qty" type="number" min="0" step="any" value={f.own} autoFocus onChange={(e) => decideOwn(i, e.target.value)} aria-label={`จำนวนที่แก้เอง ${f.code}`} data-testid="rl-ownq" />{f.dec === "own" ? <small className="rw-muted"> แบบ: {String(f.to)}</small> : null}</label> : f.dec === "keep" ? <s className="rl-old">{String(f.to)}</s> : <b className={f.tone === "bad" ? "rl-errtxt" : f.tone === "same" ? "rw-muted" : "rl-new"}>{String(f.to)}</b>}</td>
+            <td>{f.tone === "same" ? null : <input className="input rw-cell rl-note" value={f.note || ""} placeholder="เช่น ทาสีหัว F1B" onChange={(e) => setNote(i, e.target.value)} aria-label={`หมายเหตุ ${f.code}`} data-testid="rl-fnote" title="หมายเหตุของจุดนี้ — ไปกับเหตุผลของ Modify (เช่น ทำสี / ของสำรอง)" />}</td>
           </tr>); })}</tbody>
       </table></div>
-      <div className="rw-muted small">จุดที่ต่างจากเดิมยังไม่ถูกใช้จนกว่าจะเลือก · เลือกแล้วเปลี่ยนใจได้ · เบอร์ใหม่ / Site Item ใส่จำนวนในตารางนี้ได้เลย (ข้อมูลอื่นแก้ที่แท็บ "เพิ่มเบอร์ใหม่") · ความยาว / วัสดุ = ใบปล่อยล็อตถัดไปใช้ค่าใหม่ (ล็อตที่ปล่อยแล้วไม่เปลี่ยน)</div>
+      <div className="rw-muted small">จุดที่ต่างจากเดิมยังไม่ถูกใช้จนกว่าจะเลือก · เลือกแล้วเปลี่ยนใจได้ · จำนวนไม่ตรงแบบ (เช่น แบบมีโน้ตขอของสำรอง) กด "แก้เอง" แล้วพิมพ์จำนวน (0 = ยกเลิก) · หมายเหตุต่อแถว (เช่น ทาสีหัว) ไปกับเหตุผลของ Modify · เบอร์ใหม่ / Site Item ใส่จำนวนในตารางนี้ได้เลย (ข้อมูลอื่นแก้ที่แท็บ "เพิ่มเบอร์ใหม่") · ความยาว / วัสดุ = ใบปล่อยล็อตถัดไปใช้ค่าใหม่ (ล็อตที่ปล่อยแล้วไม่เปลี่ยน)</div>
     </div>) : null;
   const pdfMsgEl = pdfMsg ? (
     <div className={`rw-msg ${pdfMsg.bad ? "bad" : pdfMsg.info ? "info" : "ok"}`} style={{ marginTop: 0, marginBottom: 10 }}>

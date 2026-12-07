@@ -1085,6 +1085,8 @@ tr:hover .rt-matbtn, .rt-matbtn:focus { opacity: 1; }
 .rl-dec button + button { border-left: 1px solid #cfdcd6; }
 .rl-dec button.on.use { background: #1a9a6c; color: #fff; }
 .rl-dec button.on.keep { background: #4a5a54; color: #fff; }
+.rl-dec button.on.own { background: #b45309; color: #fff; }
+.rl-cmp-t .rl-note { width: 150px; min-width: 110px; font-size: 12px; }
 tr.rl-ask > td { background: #fff8e1 !important; }
 .rl-found-h { flex-wrap: wrap; gap: 8px; }
 
