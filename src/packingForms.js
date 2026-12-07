@@ -302,10 +302,12 @@ export function validateBoxes(boxes) {
 const ELEV_FULL = { N: "NORTH", S: "SOUTH", E: "EAST", W: "WEST" };
 const natCmp = (a, b) => String(a || "").localeCompare(String(b || ""), "en", { numeric: true, sensitivity: "base" });
 export function boxesFromBuild(rows, cur = []) {
-  const have = new Set(), haveAlias = new Set(), packed = new Map();   // ที่อยู่แผง → เลขบั้งที่แผงอยู่ตอนนี้
+  const have = new Set(), haveAlias = new Set(), packed = new Map(), emptyAlias = new Map();   // ที่อยู่แผง → เลขบั้งที่แผงอยู่ตอนนี้
   for (const b of cur || []) {
     if (!b || b._del || !b.box_no) continue;
-    have.add(boxKey(b.box_no)); haveAlias.add(boxAlias(b.box_no));
+    // ★ 2026-12-07 ผู้ใช้ "นำเข้า Build Sheet แล้ว Packing ไม่สร้าง" — บั้งเปล่า (ลง CNTR PDF ก่อน = มีชิป / ตู้ ไม่มีแผง) ไม่นับว่ามีแล้ว → สร้างแผงให้ แล้วหน้าจอรวมเข้าบั้งเดิม (ชิป / ตู้อยู่ครบ)
+    if ((b.items || []).length) { have.add(boxKey(b.box_no)); haveAlias.add(boxAlias(b.box_no)); }
+    else { const al = boxAlias(b.box_no); emptyAlias.set(al, emptyAlias.has(al) ? null : b.box_no); }   // บั้งเปล่าชื่อใกล้เคียง (ตรงใบเดียว) = ใส่แผงในชื่อเดิม ไม่สร้างซ้ำ
     for (const i of b.items || []) if (i && i.addr) packed.set(boxKey(i.addr), b.box_no);
   }
   // ★ 2026-12-07 ผู้ใช้ "บางทีก็มีการย้ายบั้ง … ย้ายสลับแผง ย้ายแผง" → Build Sheet Rev ใหม่ให้แผงอยู่คนละบั้งกับในตาราง = รายการย้าย (moves) ให้หน้าจอถามก่อนย้าย
@@ -317,9 +319,10 @@ export function boxesFromBuild(rows, cur = []) {
       const from = packed.get(boxKey(x.addr));
       if (boxKey(from) !== boxKey(x.bunk) && boxAlias(from) !== boxAlias(x.bunk)) moves.push({ addr: up(x.addr), unit: up(x.unit), pos: up(x.pos), from: up(from), to: up(x.bunk), w: Number(x.w) > 0 ? Number(x.w) : null, h: Number(x.h) > 0 ? Number(x.h) : null });
       skippedPanels++; continue; }
-    const k = boxKey(x.bunk);
-    if (have.has(k) || haveAlias.has(boxAlias(x.bunk))) { skippedPanels++; skippedBoxes.add(up(x.bunk)); continue; }
-    if (!by.has(k)) by.set(k, { bunk: up(x.bunk), rows: [], auto: false });
+    if (have.has(boxKey(x.bunk)) || haveAlias.has(boxAlias(x.bunk))) { skippedPanels++; skippedBoxes.add(up(x.bunk)); continue; }
+    const ea = emptyAlias.get(boxAlias(x.bunk)); const name = ea && boxKey(ea) !== boxKey(x.bunk) && !cur.some((b) => b && boxKey(b.box_no) === boxKey(x.bunk)) ? ea : x.bunk;
+    const k = boxKey(name);
+    if (!by.has(k)) by.set(k, { bunk: up(name), rows: [], auto: false });
     const g = by.get(k); g.rows.push(x); if (x.autoBunk) g.auto = true;
   }
   const boxes = [...by.values()].sort((a, b) => natCmp(a.bunk, b.bunk)).map((g) => {

@@ -230,14 +230,15 @@ def test_packing_boxes_from_build_sheet(js):
             {"addr": "09-W-214", "unit": "UA0911", "floor": "L9", "elev": "W", "bunk": "BB-L09-W03", "pos": "A", "seq": 84},
             {"addr": "09-S-310", "unit": "UA0925", "floor": "L9", "elev": "S", "bunk": "L09-C15", "pos": "A", "seq": 57, "autoBunk": True},
             {"addr": "09-S-311", "unit": "UA0926", "floor": "L9", "elev": "S", "bunk": "", "pos": ""}]          # ไม่มีบั้ง = ข้าม
-    cur = [{"box_no": "BB-09-W03", "kind": "panel", "items": []},                                           # ชื่อใกล้เคียงของ BB-L09-W03 → ไม่สร้างซ้ำ
+    cur = [{"box_no": "BB-09-W03", "kind": "panel", "items": []},                                           # บั้งเปล่าชื่อใกล้เคียงของ BB-L09-W03 → ใส่แผงในชื่อเดิม ไม่สร้างซ้ำ (2026-12-07)
            {"box_no": "BB-L09-C99", "kind": "panel", "items": [{"item": "UA0923", "pos": "D", "addr": "09-N-263"}]}]   # แผงนี้อยู่ในบั้งอื่นแล้ว
     r = js("boxesFromBuild", rows, cur, m="pf")
     got = [(b["box_no"], b["kind"], b["level"], b["location"], [(i["pos"], i["addr"], i["item"], i["qty"]) for i in b["items"]]) for b in r["boxes"]]
-    assert got == [("BB-L09-C01", "panel", "L09", "NORTH", [("A", "09-N-254", "UA0928", 1), ("B", "09-N-255", "UA0929", 1)]),
+    assert got == [("BB-09-W03", "panel", "L09", "WEST", [("A", "09-W-214", "UA0911", 1)]),
+                   ("BB-L09-C01", "panel", "L09", "NORTH", [("A", "09-N-254", "UA0928", 1), ("B", "09-N-255", "UA0929", 1)]),
                    ("BB-L09-C03", "panel", "L09", "EAST", [("C", "09-E-264", "UA0901", 1)]),
                    ("L09-C15", "panel", "L09", "SOUTH", [("A", "09-S-310", "UA0925", 1)])]
-    assert r["panels"] == 4 and r["auto"] == 1 and r["skippedPanels"] == 2 and r["skippedBoxes"] == ["BB-L09-W03"]
+    assert r["panels"] == 5 and r["auto"] == 1 and r["skippedPanels"] == 1 and r["skippedBoxes"] == []
 
 
 @R
@@ -293,3 +294,19 @@ def test_build_sheet_panel_moves(js):
     assert [(i["addr"], i["pos"], i.get("w")) for i in by["BB-L09-C02"]["items"]] == [("09-N-1", "B", 1500)]
     assert [i["addr"] for i in by["BB-L10-C01"]["items"]] == ["09-N-5"] and by["BB-L10-C01"]["_new"] and mv["made"] == 1
     assert not by["BB-L09-LOB-C01"].get("_dirty")
+
+
+@P
+def test_build_sheet_fills_empty_pdf_bunks(js):
+    """TC-BS-020 ผู้ใช้ 2026-12-07 "นำเข้า Build Sheet แล้ว Packing ไม่สร้าง": ลง CNTR PDF ก่อน = บั้งเปล่า (มีชิป / ตู้ ไม่มีแผง)
+    → ① ต้องสร้างแผงให้บั้งนั้น (บั้งเปล่าไม่นับว่ามีแล้ว) · mergeBoxes ใส่แผง + เป็นบั้งแผง โดยชิป / ตู้เดิมอยู่ครบ · บั้งที่มีแผงแล้วยังข้ามเหมือนเดิม"""
+    cur = [{"box_no": "BB-L01-C01", "kind": "loose", "ship": "#BB04", "cntr": "CNTR-004", "items": []},
+           {"box_no": "BB-L01-C02", "kind": "panel", "ship": "#BB04", "cntr": "CNTR-004", "items": [{"addr": "01-N-231", "item": "UA0120", "pos": "A"}]}]
+    rows = [{"addr": "01-N-227", "unit": "UA0117", "bunk": "BB-L01-C01", "pos": "A", "floor": "L01", "elev": "N"},
+            {"addr": "01-N-228", "unit": "UA0118", "bunk": "BB-L01-C01", "pos": "B", "floor": "L01", "elev": "N"},
+            {"addr": "01-N-232", "unit": "UA0121", "bunk": "BB-L01-C02", "pos": "B", "floor": "L01", "elev": "N"}]
+    r = js("boxesFromBuild", rows, cur, m="pf")
+    assert [b["box_no"] for b in r["boxes"]] == ["BB-L01-C01"] and r["skippedPanels"] == 1
+    m = js("mergeBoxes", cur, r["boxes"], m="pf")
+    b = next(x for x in m["boxes"] if x["box_no"] == "BB-L01-C01")
+    assert (b["kind"], b["ship"], b["cntr"], [i["item"] for i in b["items"]]) == ("panel", "#BB04", "CNTR-004", ["UA0117", "UA0118"])
