@@ -1043,7 +1043,9 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
     if (blockers.length || busy) return;
     // ★ 2026-12-07 จำนวนที่แก้เอง + หมายเหตุต่อแถว (เช่น "ทาสีหัว F1B") ไปกับเหตุผลของ Modify — ตรวจย้อนหลังรู้ว่าไม่ได้มาจากแบบ
     const ownTxt = found.filter((f) => f.dec === "own").map((f) => `${f.code} ${f.own} (แก้เอง · แบบอ่านได้ ${f.to})`);
-    const noteTxt = found.filter((f) => String(f.note || "").trim()).map((f) => `${f.code}: ${String(f.note).trim()}`);
+    // ★ 2026-12-07 โน้ตเดียวกันหลายเบอร์ (โน้ตในแบบพูดถึง MAL132-5001 A กับ 202SD) → เขียนครั้งเดียว "MAL132-5001 A, 202SD: …"
+    const noteBy = new Map(); for (const f of found) { const t = String(f.note || "").trim(); if (!t) continue; const cs = noteBy.get(t) || noteBy.set(t, []).get(t); if (!cs.includes(f.code)) cs.push(f.code); }
+    const noteTxt = [...noteBy].map(([t, cs]) => `${cs.join(", ")}: ${t}`);
     const reasonOut = [reason.trim() || autoReason(), ownTxt.length && `แก้เอง: ${ownTxt.join(", ")}`, noteTxt.length && `หมายเหตุ: ${noteTxt.join(" · ")}`].filter(Boolean).join(" · ");
     if (addOnly) {
       const at = new Date().toISOString(); const by = user?.name || "";
