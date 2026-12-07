@@ -217,3 +217,36 @@ def test_imported_sheet_priority(js):
     assert r["15-N-261A"]["sheetOnly"] is True and r["15-N-261A"]["floor"] == "L15"
     g = {x["key"]: x["count"] for x in bs(js, "buildSheetGaps", list(r.values()))}
     assert g["sheet"] == 3 and g["sheetOnly"] == 1 and g["auto"] == 1
+
+
+@R
+def test_packing_boxes_from_build_sheet(js):
+    """TC-BS-016 ผู้ใช้ 2026-12-07 "แพ็กกิ้ง (Packing) แอพทำให้เลย ตาม Bunk Position":
+    1 Bunk # = 1 บั้งแผง · รายการเรียง A B C D · บั้ง / แผงที่มีในตารางแพ็กกิ้งแล้วไม่แตะ"""
+    rows = [{"addr": "09-N-255", "unit": "UA0929", "floor": "L9", "elev": "N", "bunk": "BB-L09-C01", "pos": "B", "seq": 2},
+            {"addr": "09-N-254", "unit": "UA0928", "floor": "L9", "elev": "N", "bunk": "BB-L09-C01", "pos": "A", "seq": 1},
+            {"addr": "09-E-264", "unit": "UA0901", "floor": "L9", "elev": "E", "bunk": "BB-L09-C03", "pos": "C", "seq": 11},
+            {"addr": "09-N-263", "unit": "UA0923", "floor": "L9", "elev": "N", "bunk": "BB-L09-C03", "pos": "B", "seq": 10},
+            {"addr": "09-W-214", "unit": "UA0911", "floor": "L9", "elev": "W", "bunk": "BB-L09-W03", "pos": "A", "seq": 84},
+            {"addr": "09-S-310", "unit": "UA0925", "floor": "L9", "elev": "S", "bunk": "L09-C15", "pos": "A", "seq": 57, "autoBunk": True},
+            {"addr": "09-S-311", "unit": "UA0926", "floor": "L9", "elev": "S", "bunk": "", "pos": ""}]          # ไม่มีบั้ง = ข้าม
+    cur = [{"box_no": "BB-09-W03", "kind": "panel", "items": []},                                           # ชื่อใกล้เคียงของ BB-L09-W03 → ไม่สร้างซ้ำ
+           {"box_no": "BB-L09-C99", "kind": "panel", "items": [{"item": "UA0923", "pos": "D", "addr": "09-N-263"}]}]   # แผงนี้อยู่ในบั้งอื่นแล้ว
+    r = js("boxesFromBuild", rows, cur, m="pf")
+    got = [(b["box_no"], b["kind"], b["level"], b["location"], [(i["pos"], i["addr"], i["item"], i["qty"]) for i in b["items"]]) for b in r["boxes"]]
+    assert got == [("BB-L09-C01", "panel", "L09", "NORTH", [("A", "09-N-254", "UA0928", 1), ("B", "09-N-255", "UA0929", 1)]),
+                   ("BB-L09-C03", "panel", "L09", "EAST", [("C", "09-E-264", "UA0901", 1)]),
+                   ("L09-C15", "panel", "L09", "SOUTH", [("A", "09-S-310", "UA0925", 1)])]
+    assert r["panels"] == 4 and r["auto"] == 1 and r["skippedPanels"] == 2 and r["skippedBoxes"] == ["BB-L09-W03"]
+
+
+@R
+def test_saved_packing_feeds_build_sheet(js):
+    """TC-BS-017 บั้งที่บันทึกในตารางแพ็กกิ้งแล้ว → Build Sheet ใช้บั้ง / ตำแหน่งนั้น (ชนะไฟล์ที่นำเข้า และการจัดอัตโนมัติ)"""
+    p = bs(js, "parseBuildSheet", [BLDG_B_SHEET])
+    args = {"plans": [{"ro": "P-173", "status": "active", "units": [{"addr": a, "unit": "UA0900"} for a in ("09-N-254", "09-N-255", "09-N-256")]}],
+            "packing": [{"box_no": "BB-L09-C01", "ship": "#BB09", "items": [{"item": "UA0900", "pos": "D", "addr": "09-N-254"}]}],
+            "sheet": p, "shipDates": {"#BB09": "2026-11-01"}, "today": "2026-12-07", "project": {"code": "T"}}
+    r = {x["addr"]: x for x in bs(js, "buildSheetModel", args)["rows"]}
+    assert (r["09-N-254"]["bunk"], r["09-N-254"]["pos"], r["09-N-254"]["seq"], r["09-N-254"].get("fromPacking"), r["09-N-254"]["shipment"]) == ("BB-L09-C01", "D", 1, True, "#BB09")
+    assert r["09-N-255"].get("fromSheet") is True and r["09-N-256"].get("autoBunk") is True

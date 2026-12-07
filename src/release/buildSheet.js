@@ -44,7 +44,7 @@ export function buildRowCmp(a, b) {
 export function buildSheetGaps(rows = []) {
   const n = rows.length; const g = [];
   const miss = (k, f) => { const c = rows.filter(f).length; if (c) g.push({ key: k, count: c, all: c === n }); };
-  miss("elev", (x) => !x.elev); miss("auto", (x) => x.autoBunk); miss("sheet", (x) => x.fromSheet); miss("sheetOnly", (x) => x.sheetOnly); miss("seq", (x) => x.seq == null || x.seq === "");
+  miss("elev", (x) => !x.elev); miss("auto", (x) => x.autoBunk); miss("packing", (x) => x.fromPacking); miss("sheet", (x) => x.fromSheet); miss("sheetOnly", (x) => x.sheetOnly); miss("seq", (x) => x.seq == null || x.seq === "");
   return g;
 }
 
@@ -109,7 +109,7 @@ export function parseBuildSheet(sheets = []) {
 
 // plans = ใบหลักของโปรเจค (units) · releases = แถว Release ของโปรเจค (getReleasesFull) · units = QR แผง [{ id, release_id, unit_no }]
 // logs = report_logs · ops = operations [{ name, op_type }] · links = report_assembly · bunks = bunk_board · shipDates = { "#BB04": "2026-10-29" }
-export function buildSheetModel({ plans = [], releases = [], units = [], logs = [], ops = [], links = [], bunks = [], shipDates = {}, today = "", project = {}, sheet = null } = {}) {
+export function buildSheetModel({ plans = [], releases = [], units = [], logs = [], ops = [], links = [], bunks = [], shipDates = {}, today = "", project = {}, sheet = null, packing = [] } = {}) {
   const opType = new Map((ops || []).map((o) => [String(o.name || "").trim(), String(o.op_type || "").toLowerCase()]));
   const rows = new Map();   // AK(addr) → แถว
   const get = (addr, unit) => { const k = AK(addr); let r = rows.get(k); if (!r) { r = { addr: String(addr).trim().toUpperCase(), unit: String(unit || "").trim().toUpperCase(), floor: "", elev: "", planned: false, ro: "", released: false, unitId: null, asm: "", glz: "", bunked: "", bunk: "", pos: "", seq: null, shipment: "", load: "", shipped: false, cancelled: false }; rows.set(k, r); } if (!r.unit && unit) r.unit = String(unit).trim().toUpperCase(); return r; };
@@ -156,6 +156,15 @@ export function buildSheetModel({ plans = [], releases = [], units = [], logs = 
     if (pl) { if (!x.bunk) x.bunk = pl.bunk; if (NC(pl.bunk) === NC(x.bunk)) { x.pos = pl.pos; x.seq = pl.seq; } }
     const sh = x.bunk ? shipOfBunk.get(NC(x.bunk)) : ""; if (sh) { x.shipment = sh; x.load = (shipDates || {})[sh] || ""; x.shipped = !!(x.load && x.bunked && x.bunked <= x.load && (!today || x.load <= today)); }   // ลงบั้งหลังวันโหลด = ไม่ได้ไปกับชิปนั้น
     if (!x.floor) x.floor = addrInfo(x.addr).floor; x.elev = addrInfo(x.addr).elev;
+  }
+  // 5b) ★ 2026-12-07 ตารางแพ็กกิ้งที่บันทึกแล้ว (กล่องบั้งแผง: รายการ = ที่อยู่ + ตำแหน่ง) — ชนะไฟล์ที่นำเข้า / จัดอัตโนมัติ
+  for (const b of packing || []) {
+    if (!b || !b.box_no) continue;
+    for (const it of b.items || []) {
+      const x = it && it.addr ? rows.get(AK(it.addr)) : null; if (!x || x.bunk) continue;
+      x.bunk = String(b.box_no).trim().toUpperCase(); x.pos = String(it.pos || "").trim().toUpperCase(); x.fromPacking = true;
+      const sh = b.ship || shipOfBunk.get(NC(x.bunk)) || ""; if (sh) { x.shipment = sh; x.load = (shipDates || {})[sh] || ""; x.shipped = !!(x.load && x.bunked && x.bunked <= x.load && (!today || x.load <= today)); }
+    }
   }
   // 6) ไฟล์ Build Sheet ที่นำเข้า (แถว LIB.bsheet) — บั้งจริงจากการสแกน / ใบบั้งชนะเสมอ · ที่อยู่ที่ไม่มีในใบหลัก = เพิ่มเป็นแถว (sheetOnly)
   for (const e of Object.values((sheet && sheet.rows) || {})) {

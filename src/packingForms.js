@@ -293,3 +293,36 @@ export function validateBoxes(boxes) {
   }
   return [...new Set(errs)];
 }
+
+// ── ★ 2026-12-07 ผู้ใช้ "แพ็กกิ้ง (Packing) แอพทำให้เลย ตาม Bunk Position" → สร้างบั้งแผงจาก Build Sheet ──
+//   rows = แถว Build Sheet (buildSheetModel: addr / unit / floor / elev / bunk / pos / seq · บั้งจากใบบั้ง · ไฟล์ที่นำเข้า · หรือจัดอัตโนมัติ)
+//   1 Bunk # = 1 กล่อง kind "panel" · รายการ = แผงในบั้ง เรียงตามตำแหน่ง A B C D (ตำแหน่งเดียวกัน = ลำดับติดตั้ง)
+//   ไม่แตะของที่มีในตารางแล้ว: บั้งที่มีอยู่ (ชื่อตรง / ชื่อใกล้เคียง) และแผงที่อยู่ในกล่องไหนแล้ว (ที่อยู่ตรง) → ข้าม
+//   คืน { boxes, panels, skippedBoxes: [เลขบั้ง], skippedPanels, auto: จำนวนบั้งที่มาจากการจัดอัตโนมัติ }
+const ELEV_FULL = { N: "NORTH", S: "SOUTH", E: "EAST", W: "WEST" };
+const natCmp = (a, b) => String(a || "").localeCompare(String(b || ""), "en", { numeric: true, sensitivity: "base" });
+export function boxesFromBuild(rows, cur = []) {
+  const have = new Set(), haveAlias = new Set(), packed = new Set();
+  for (const b of cur || []) {
+    if (!b || b._del || !b.box_no) continue;
+    have.add(boxKey(b.box_no)); haveAlias.add(boxAlias(b.box_no));
+    for (const i of b.items || []) if (i && i.addr) packed.add(boxKey(i.addr));
+  }
+  const by = new Map(); const skippedBoxes = new Set(); let skippedPanels = 0;
+  for (const x of rows || []) {
+    if (!x || !x.bunk || !x.addr) continue;
+    if (packed.has(boxKey(x.addr))) { skippedPanels++; continue; }
+    const k = boxKey(x.bunk);
+    if (have.has(k) || haveAlias.has(boxAlias(x.bunk))) { skippedPanels++; skippedBoxes.add(up(x.bunk)); continue; }
+    if (!by.has(k)) by.set(k, { bunk: up(x.bunk), rows: [], auto: false });
+    const g = by.get(k); g.rows.push(x); if (x.autoBunk) g.auto = true;
+  }
+  const boxes = [...by.values()].sort((a, b) => natCmp(a.bunk, b.bunk)).map((g) => {
+    const xs = g.rows.slice().sort((a, b) => natCmp(a.pos, b.pos) || (Number(a.seq) || 0) - (Number(b.seq) || 0) || natCmp(a.addr, b.addr));
+    const floors = [...new Set(xs.map((x) => String(x.floor || "").replace(/^L(\d)$/, "L0$1")).filter(Boolean))];
+    const elevs = [...new Set(xs.map((x) => ELEV_FULL[x.elev] || x.elev || "").filter(Boolean))];
+    return { box_no: g.bunk, kind: "panel", title: "", location: elevs.join(" / "), level: floors.join(" / "), ship: "", cntr: "",
+      items: xs.map((x) => ({ ...blankItem(), item: up(x.unit), pos: up(x.pos), addr: up(x.addr), qty: 1 })), _auto: g.auto };
+  });
+  return { boxes, panels: boxes.reduce((s, b) => s + b.items.length, 0), skippedBoxes: [...skippedBoxes], skippedPanels, auto: boxes.filter((b) => b._auto).length };
+}
