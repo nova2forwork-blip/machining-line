@@ -5567,7 +5567,10 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
           if (r.moved.length) parts.push(`ย้ายชิป / ตู้ ${nc(r.moved.length)} บั้ง: ${r.moved.slice(0, 6).map((x) => x.replace(/^~/, "")).join(" · ")}${r.moved.length > 6 ? ` … (+${nc(r.moved.length - 6)})` : ""}`);
           if (r.near.length) parts.push(`จับคู่ชื่อใกล้เคียง ${nc(r.near.length)} บั้ง: ${r.near.slice(0, 4).join(" · ")}${r.near.length > 4 ? ` … (+${nc(r.near.length - 4)})` : ""}`);
           for (const [sn, d] of Object.entries(pl.dates || {})) if (shipsIn.has(sn) && d && (nd[sn] ?? dates[sn]) !== d) { nd[sn] = d; dN++; }
-          parts.push(`ชิป / ตู้ ${nc(pl.rows.length)} บั้ง → ใส่ให้ ${nc(r.n)} กล่อง${r.made ? ` · สร้างกล่องเปล่า ${nc(r.made)}` : ""}${dN ? ` · วันที่ชิป ${nc(dN)}` : ""}`);
+          parts.push(`ชิป / ตู้ ${nc(pl.rows.length)} บั้ง → ใส่ให้ ${nc(r.n)} กล่อง${r.made ? ` · สร้างบั้งเปล่า ${nc(r.made)} (มีชิป / ตู้ แต่ยังไม่มีแผง — กด ① สร้างจาก Build Sheet แล้วแผงจะเข้าบั้งเหล่านี้ ชิป / ตู้ยังอยู่)` : ""}${dN ? ` · วันที่ชิป ${nc(dN)}` : ""}`);
+          // ★ 2026-12-07 ผู้ใช้ "วันที่ ไม่ขึ้น" — แบบลงตู้ CNTR PDF ไม่มีวันที่โหลด (มีแค่ชิป / ตู้ / บั้ง) · วันที่อยู่ในไฟล์ Shipment Loading (Excel)
+          const noDate = [...shipsIn].filter((sn) => sn && !(nd[sn] ?? dates[sn])).length;
+          if (noDate && !Object.keys(pl.dates || {}).length) parts.push(`⚠ ไฟล์นี้ไม่มีวันที่โหลด — ${nc(noDate)} ชิปยังไม่มีวันที่: นำเข้าไฟล์ Shipment Loading (Excel) ด้วยปุ่ม ② เดียวกัน หรือใส่วันที่ที่หัวชิป`);
         }
         out.push({ file: f.name, text: parts.join(" ｜ "), warn: [...(bx.warn || []), ...(pl.warn || [])], pdf: /\.pdf$/i.test(f.name) && bx.boxes.length > 0 });
       } catch (e2) { out.push({ file: f.name, bad: true, text: "อ่านไฟล์ไม่สำเร็จ: " + (e2?.message || e2) }); }
@@ -5642,7 +5645,15 @@ ${ls}${r.moves.length > 10 ? `
       const fresh = []; base0 = base0.slice();
       for (const { _auto, ...nb } of r.boxes) {
         const i = base0.findIndex((b) => b && b._new && lib.pf.boxKey(b.box_no) === lib.pf.boxKey(nb.box_no));
-        if (i < 0) { fresh.push(nb); continue; }
+        if (i < 0) {
+          // ★ 2026-12-07 ลง CNTR PDF ก่อน ① → มีบั้งเปล่า (มีชิป / ตู้ ไม่มีแผง) ชื่อตาม PDF เช่น BB-LOB-L10-C01 แต่ Build Sheet เขียน BB-L10-LOB-C01
+          //   → ใส่แผงเข้าบั้งเปล่าชื่อใกล้เคียงนั้น (ตรงใบเดียว) ไม่สร้างบั้งซ้ำ · ชิป / ตู้เดิมอยู่ครบ
+          if (!base0.some((b) => b && lib.pf.boxKey(b.box_no) === lib.pf.boxKey(nb.box_no))) {
+            const al = lib.pf.boxAlias(nb.box_no); const hit = base0.filter((b) => b && !(b.items || []).length && lib.pf.boxAlias(b.box_no) === al);
+            if (hit.length === 1) { fresh.push({ ...nb, box_no: hit[0].box_no }); continue; }
+          }
+          fresh.push(nb); continue;
+        }
         base0[i] = { ...base0[i], ...nb, items: [...nb.items, ...base0[i].items].sort((x, z) => String(x.pos || "").localeCompare(String(z.pos || ""), "en", { numeric: true })), _dirty: true, _new: true };
       }
       const m = lib.pf.mergeBoxes(base0, fresh); const list = withKeys(m.boxes);
@@ -5784,7 +5795,7 @@ ${ls}${r.moves.length > 10 ? `
             {/* ★ 2026-12-07 ผู้ใช้ "วิธีลงข้อมูลคือ จะได้ Build Sheet จากลูกค้า และจะได้ shipment จากไฟล์นี้ (CNTR-….pdf)" → ปุ่มเรียงตามขั้น ① บั้งจาก Build Sheet ② ชิป / ตู้จากแบบลงตู้ */}
             {projectId ? <Btn type="button" variant={boxes.length ? "ghost" : "accent"} size="sm" onClick={fromBuild} disabled={busy || !ready || !lib} data-testid="pt-frombuild" title="ขั้นที่ 1 — สร้างบั้งแผงจาก Build Sheet ของลูกค้า: 1 Bunk # = 1 บั้ง · แผงเรียงตาม Bunk Position A B C D (บั้งที่มีแล้วไม่แตะ · เติมขนาดแผงที่ยังว่าง)"><Icon name="box" size={14} /> ① สร้างจาก Build Sheet</Btn> : null}
             <Btn type="button" variant={boxes.length && noShip ? "accent" : "ghost"} size="sm" onClick={() => ready && !busy && fileRef.current?.click()} disabled={busy || !ready} data-testid="pt-importfile"
-              title="ขั้นที่ 2 — ใส่ชิป / ตู้ให้บั้ง จากแบบลงตู้ (CNTR-….pdf) · รับใบแพ็ก / แผนส่งของ Excel ด้วย · หลายไฟล์ได้ · ลากมาวางที่หัวนี้ก็ได้"><Icon name="folder" size={14} /> ② ใส่ชิป / ตู้ (CNTR PDF)</Btn>
+              title="ขั้นที่ 2 — ใส่ชิป / ตู้ให้บั้ง จากแบบลงตู้ (CNTR-….pdf) · วันที่โหลดมาจากไฟล์ Shipment Loading (Excel) · รับใบแพ็ก Excel ด้วย · หลายไฟล์ได้ · ลากมาวางที่หัวนี้ก็ได้"><Icon name="folder" size={14} /> ② ใส่ชิป / ตู้ / วันที่ (CNTR PDF · Excel)</Btn>
           </div>
         </div>
 
@@ -12241,6 +12252,8 @@ function ShipmentLoadingTab({ projects, active = true, onGoPacking }) {
           {res && res.rows.length ? <Btn variant="accent" size="sm" onClick={exportXlsx} data-testid="sl-xlsx"><Icon name="grid" size={14} /> ดาวน์โหลด Excel</Btn> : null}
         </div>
       </div>
+      {res && res.ships && !unsaved && !res.rows.some((r) => r.load) ? <div className="sl-unsaved" data-testid="sl-nodate"><b>ยังไม่มีวันที่โหลด</b> — แบบลงตู้ CNTR PDF ไม่มีวันที่: ที่แท็บ Packing List กด ② แล้วเลือกไฟล์ Shipment Loading (Excel) หรือใส่วันที่ที่หัวชิป แล้วบันทึก
+        {onGoPacking ? <Btn variant="ghost" size="sm" onClick={onGoPacking} style={{ marginLeft: 10 }}>ไปที่ Packing List</Btn> : null}</div> : null}
       {unsaved ? <div className="sl-unsaved" data-testid="sl-unsaved"><b>แท็บ Packing List มีที่แก้ / นำเข้ายังไม่บันทึก {nc(unsaved)} รายการ</b> — แผนนี้แสดงเฉพาะที่บันทึกแล้ว (ชิป / ตู้ที่ลงจาก PDF จะขึ้นหลังกดบันทึก)
         {onGoPacking ? <Btn variant="accent" size="sm" onClick={onGoPacking} data-testid="sl-go-packing" style={{ marginLeft: 10 }}>ไปบันทึกที่ Packing List</Btn> : null}</div> : null}
       {err ? <div className="mat-sub" style={{ color: "var(--danger)", marginTop: 8 }}>{err}</div> : null}
