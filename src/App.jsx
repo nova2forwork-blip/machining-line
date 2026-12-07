@@ -25,7 +25,7 @@ import {
 import { pagePeek, pagePut, pageMerge } from "./pageCache.js";
 import { ROLE_LABELS, getSession, setSession, clearSession, appLogin, isAdmin, canManage } from "./auth.js";
 import { enterFullscreen } from "./fullscreen.js";
-import { printLabels, LABEL_PRESETS } from "./labels.js";
+import { printLabels, LABEL_PRESETS, bunkLabelInfo } from "./labels.js";
 import { tsvToRows } from "./tsv.js";
 import { useUpdateReady, applyUpdate } from "./updatePrompt.js";
 import { useLang, getLang } from "./i18n-dom.js";
@@ -10393,9 +10393,11 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
       // ★ 2026-11-19 ป้ายแผงรายใบ: ที่อยู่ของแผงใบนี้ (QR ใบที่ n = ที่อยู่ลำดับที่ n ของแถวปล่อย) · ป้ายรวมล็อตไม่มีที่อยู่เดียว จึงไม่ใส่
       const pAddr = !glassOf && part.kind === "panel" && scopeOf(u.release_id) !== "lot" ? unitAddrOf(rel.note, u.unit_no) : "";
       const mdfTxt = releaseMdf(rel, part);
+      const bunk = bunkLabelInfo(part, proj);   // ★ 2026-12-07 ป้ายบั้ง แบบ C (ใช้เมื่อป้ายสูงพอ เช่น 9 × 4 ซม.)
       return {
         ...u,
         _label: {
+          ...(bunk ? { bunk } : {}),
           ...(glassOf ? { panelNo: glassOf.unit, panelAddr: glassOf.addr } : {}),
           ...(pAddr ? { addr: pAddr } : {}),
           projCode: proj.code || "", projName: proj.name || "", mdf: mdfTxt ?? "",   // ป้ายแผงแบบบล็อกใช้ค่าดิบ (ไม่ปนกับข้อความอื่น)

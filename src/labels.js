@@ -11,8 +11,27 @@ export const LABEL_PRESETS = [
   { value: "60x10", label: "6 × 1 ซม.", w: 60, h: 10 },
   { value: "90x15", label: "9 × 1.5 ซม.", w: 90, h: 15 },
   { value: "90x30", label: "9 × 3 ซม. (ป้ายแผง)", w: 90, h: 30 },   // ★ 2026-11-19 ป้ายแผงแบบของเราเอง: QR + ชื่อแผง · ADDR · โปรเจค
+  { value: "90x40", label: "9 × 4 ซม. (ป้ายบั้ง)", w: 90, h: 40 },   // ★ 2026-12-07 ป้ายบั้ง แบบ C: QR ใหญ่ · เลขบั้ง · ที่อยู่แผง A B C D · โปรเจค ชั้น ด้าน
   { value: "custom", label: "กำหนดเอง (มม.)", w: null, h: null },
 ];
+
+// ★ 2026-12-07 ผู้ใช้ "แบบ C ออกแบบตำแหน่งใหม่ ให้เห็นชัด สแกนง่าย 9*4" — ข้อมูลป้ายบั้งจาก part_master ของบั้ง (kind = package)
+//   pkg_manifest = แผงในบั้ง [{ position, address_seq, unit_no, install_seq }] · pkg_meta = { bunk_no, level, elevation }
+//   ไม่มี level / elevation ในหัวบั้ง → เดาจากที่อยู่แผง (09-N-254 → L09 · NORTH) · คืน null ถ้าไม่ใช่บั้ง
+const ELEV_FULL = { N: "NORTH", S: "SOUTH", E: "EAST", W: "WEST" };
+export function bunkLabelInfo(part = {}, proj = {}) {
+  if (!part || part.kind !== "package") return null;
+  const meta = part.pkg_meta || {};
+  const man = Array.isArray(part.pkg_manifest) ? part.pkg_manifest : [];
+  const items = man.map((m) => ({ pos: String(m.position || "").trim().toUpperCase(), addr: String(m.address_seq || "").trim().toUpperCase(), unit: String(m.unit_no || "").trim().toUpperCase(), seq: Number(m.install_seq) || 0 }))
+    .filter((m) => m.pos || m.addr || m.unit)
+    .sort((a, b) => a.pos.localeCompare(b.pos, "en", { numeric: true }) || a.seq - b.seq || a.addr.localeCompare(b.addr, "en", { numeric: true }));
+  const uniq = (xs) => [...new Set(xs.filter(Boolean))];
+  const fromAddr = items.map((m) => /^(\d{1,3})-([NSEW])-/i.exec(m.addr)).filter(Boolean);
+  const level = String(meta.level || "").trim() || uniq(fromAddr.map((x) => "L" + x[1].padStart(2, "0"))).join(" / ");
+  const elev = String(meta.elevation || "").trim() || uniq(fromAddr.map((x) => ELEV_FULL[x[2].toUpperCase()])).join(" / ");
+  return { no: String(meta.bunk_no || part.part_no || "").trim(), items, level, elev, count: items.length, projCode: proj.code || "", projName: proj.name || "" };
+}
 
 // Collect the outerHTML of hidden, pre-rendered <QRCodeSVG id="pq-{id}">
 // elements so the print document doesn't need React at all.
@@ -77,11 +96,29 @@ export function buildLabelsHtml(units, opts = {}, getSvg = (u) => collectQrSvg(u
         <div class="pcode">${escapeHtml(u.qr_code || "")}</div>` : ""}
       </div>
     </div>`;
+  // ★ 2026-12-07 ป้ายบั้ง (แบบ C · 9 × 4 ซม.): QR ใหญ่เกือบเต็มความสูง (สแกนง่าย มีขอบขาวรอบ) │ เลขบั้งตัวใหญ่สุด
+  //   ใต้เลขบั้ง = ช่องตำแหน่ง A B C D (ตัวอักษรในกล่องดำ + ที่อยู่แผง) · ล่างสุด = แถบรหัสโปรเจค + ชั้น · ด้าน · จำนวนแผง
+  const bunkOk = heightMm >= 25 && innerW - heightMm >= 30;
+  const bunkBlock = (u, B, svg) => {
+    const cells = B.items.slice(0, 8).map((m) => `<div class="bkc"><span class="bkp">${escapeHtml(m.pos || "·")}</span><span class="bka">${escapeHtml(m.addr || m.unit || "")}</span></div>`).join("");
+    const more = B.items.length > 8 ? `<div class="bkc bkmore">+${B.items.length - 8}</div>` : "";
+    const facts = [B.level, B.elev, B.count ? `${B.count} PCS` : ""].filter(Boolean).join(" · ");
+    return `<div class="lbl bk">
+      <div class="qr bkq">${svg}</div>
+      <div class="bkinfo">
+        <div class="bkno">${escapeHtml(B.no)}</div>
+        ${cells ? `<div class="bkgrid${B.items.length > 4 ? " g4" : ""}">${cells}${more}</div>` : ""}
+        <div class="bkft">${B.projCode ? `<span class="chip">${escapeHtml(B.projCode)}</span>` : ""}<span class="bkf">${escapeHtml(facts)}</span></div>${showCode ? `
+        <div class="pcode">${escapeHtml(u.qr_code || "")}</div>` : ""}
+      </div>
+    </div>`;
+  };
   const panelBlock = (u, L, svg) => blockLabel(u, L, svg, { name: L.partNo, cap2: "ADDRESS", value: L.addr });
   const glassBlock = (u, L, svg) => blockLabel(u, L, svg, { name: L.partNo, cap2: "", value: L.panelNo });
   const labelCells = units.map((u) => {
     const svg = getSvg(u);
     const L = u._label || {};
+    if (L.bunk && bunkOk) return bunkBlock(u, L.bunk, svg);
     if (L.panelNo && blockOk) return glassBlock(u, L, svg);
     if (L.addr && !L.panelNo && blockOk) return panelBlock(u, L, svg);
     return `<div class="lbl${showCode ? " wc" : ""}${qrOnly ? " qo" : ""}">${showCode ? '<div class="lrow">' : ""}
@@ -142,6 +179,22 @@ export function buildLabelsHtml(units, opts = {}, getSvg = (u) => collectQrSvg(u
                    padding: 0.2em 0.4em; border-radius: 0.25em; white-space: nowrap; }
     .pinfo .pjn { display: block; margin-top: 0.18em; font-size: 1em; font-weight: 600; line-height: 1.15; overflow-wrap: anywhere; }   /* ★ ผู้ใช้: "ย้ายลงไปบรรทัดล่างก็ได้" — ชื่อโปรเจคอยู่บรรทัดของตัวเองใต้แถบรหัส (ยาว = ขึ้นบรรทัดต่อ / ย่อ ไม่ตัด) */
     .pinfo .pcode { font-size: ${(heightMm * 0.07).toFixed(2)}mm; font-family: 'Courier New', ui-monospace, monospace; font-weight: 700; margin-top: ${(heightMm * 0.02).toFixed(2)}mm; }
+    /* ป้ายบั้ง (แบบ C) */
+    .lbl.bk { gap: ${(heightMm * 0.05).toFixed(2)}mm; padding: 0 ${(heightMm * 0.05).toFixed(2)}mm; }
+    .lbl.bk .qr.bkq { width: ${(heightMm * 0.85).toFixed(2)}mm; height: ${(heightMm * 0.85).toFixed(2)}mm; }
+    .bkinfo { flex: 1; min-width: 0; align-self: stretch; margin: ${(heightMm * 0.05).toFixed(2)}mm 0; padding-left: ${(heightMm * 0.06).toFixed(2)}mm; border-left: 0.4mm solid #000;
+              display: flex; flex-direction: column; justify-content: space-between; color: #000; }
+    .bkno { font-size: ${(heightMm * 0.2).toFixed(2)}mm; font-weight: 800; line-height: 1; letter-spacing: .01em; white-space: nowrap; overflow: hidden; padding-bottom: ${(heightMm * 0.03).toFixed(2)}mm; border-bottom: 0.4mm solid #000; }
+    .bkgrid { display: grid; grid-template-columns: 1fr; row-gap: ${(heightMm * 0.018).toFixed(2)}mm; font-size: ${(heightMm * 0.095).toFixed(2)}mm; }   /* ≤ 4 แผง: เรียงลง 1 คอลัมน์ (ตัวใหญ่ อ่านง่าย) */
+    .bkgrid.g4 { grid-template-columns: 1fr 1fr; column-gap: ${(heightMm * 0.04).toFixed(2)}mm; font-size: ${(heightMm * 0.075).toFixed(2)}mm; }   /* 5–8 แผง: 2 คอลัมน์ */
+    .bkc { display: flex; align-items: center; gap: 0.35em; white-space: nowrap; overflow: hidden; min-width: 0; line-height: 1.15; }
+    .bkp { display: inline-block; min-width: 1.25em; text-align: center; background: #000; color: #fff; font-weight: 800; line-height: 1.2; border-radius: 0.15em; }
+    .bka { font-weight: 700; }   /* ไม่ซ่อนล้นที่ตัวเอง → ตัวย่ออักษร (fitParts) วัดได้จาก .bkc */
+    .bkmore { font-weight: 700; }
+    .bkft { display: flex; align-items: center; gap: 0.4em; white-space: nowrap; overflow: hidden; font-size: ${(heightMm * 0.09).toFixed(2)}mm; padding-top: ${(heightMm * 0.025).toFixed(2)}mm; border-top: 0.2mm solid #000; }
+    .bkft .chip { background: #000; color: #fff; font-weight: 800; line-height: 1; padding: 0.2em 0.4em; border-radius: 0.25em; }
+    .bkf { font-weight: 700; }
+    .bkinfo .pcode { font-size: ${(heightMm * 0.06).toFixed(2)}mm; font-family: 'Courier New', ui-monospace, monospace; font-weight: 700; }
     .lbl.qo, .lbl.qo .lrow { justify-content: center; gap: 0; }
     .lbl.qo .body { display: none; }
     .qr svg { width: 100%; height: 100%; display: block; shape-rendering: crispEdges; }
@@ -218,10 +271,10 @@ export function buildLabelsHtml(units, opts = {}, getSvg = (u) => collectQrSvg(u
   window.onafterprint = closeSelf;               // ยิงเมื่อปิดกล่องพิมพ์ (เซฟหรือยกเลิก)
   // ★ 2026-10-12: Part No. ยาวจนล้นช่อง → ย่อทีละ 3% จนพอดี (ไม่ต่ำกว่า 45% ของขนาดเริ่ม)
   function fitParts(){
-    var els = document.querySelectorAll('.c.part, .pinfo .p1, .pinfo .pv, .pinfo .pcode');
+    var els = document.querySelectorAll('.c.part, .pinfo .p1, .pinfo .pv, .pinfo .pcode, .bkno, .bkc, .bkft');
     for (var i = 0; i < els.length; i++) {
       var el = els[i], base = parseFloat(getComputedStyle(el).fontSize), f = base, n = 0;
-      var lim = el.closest && el.closest('.pinfo') ? 0.3 : 0.45;   // ป้ายแบบบล็อก: ตัวอักษรเริ่มใหญ่กว่า จึงยอมให้ย่อได้มากกว่า · ชื่อแผง / กระจก ต้องครบเสมอ   // ป้ายแบบบล็อก: ตัวอักษรเริ่มใหญ่กว่า จึงยอมให้ย่อได้มากกว่า
+      var lim = el.closest && (el.closest('.pinfo') || el.closest('.bkinfo')) ? 0.3 : 0.45;   // ป้ายแบบบล็อก: ตัวอักษรเริ่มใหญ่กว่า จึงยอมให้ย่อได้มากกว่า · ชื่อแผง / กระจก ต้องครบเสมอ   // ป้ายแบบบล็อก: ตัวอักษรเริ่มใหญ่กว่า จึงยอมให้ย่อได้มากกว่า
       while (el.scrollWidth > el.clientWidth + 0.5 && f > base * lim && n < 60) { f *= 0.97; el.style.fontSize = f + 'px'; n++; }
     }
   }
