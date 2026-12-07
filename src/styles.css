@@ -2175,3 +2175,19 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: #92400e;
 .pt-add{margin-top:6px;border:0;background:none;color:var(--accent-dk,#0e9d63);cursor:pointer;font-size:12.5px;font-weight:600;padding:2px 4px}
 .pt-mv{border:1px solid #d6e3dc;background:#fff;border-radius:7px;padding:3px 10px;font-size:12px;color:var(--muted);cursor:pointer}
 .pt-mv:hover{color:var(--accent-dk,#0e9d63);border-color:var(--accent,#10b981)}
+
+/* ★ 2026-12-07 Packing ง่ายขึ้น: ปุ่มเดียวนำเข้า · เพิ่มเติม · บันทึกปุ่มเดียว */
+.pk-hint{margin-left:auto;font-size:11.5px;color:var(--muted)}
+.pk-bar{align-items:center !important}
+.pk-bar .pk-shipsel{height:38px;min-width:170px;width:auto;align-self:center}
+.pk-bar .pk-search,.pk-bar .pk-actions{align-self:center !important}
+.pk-more{margin:0 0 12px;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}
+.pk-more section{background:#fff;border:1px solid var(--border,#dde5e0);border-radius:12px;padding:10px 12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.pk-more section.wide{grid-column:1/-1}
+.pk-more h4{flex:1 0 100%;margin:0 0 2px;font-size:12px;font-weight:700;color:var(--muted);text-transform:none}
+.pk-more h4 small{font-weight:500;margin-left:6px;color:#b45309}
+.pk-more section.wide > :not(h4){flex:1 1 100%}
+.pk-modchk{display:inline-flex;gap:6px;align-items:center;font-size:12.5px;color:var(--muted);white-space:nowrap;cursor:pointer}
+.pk-autosave{margin-left:auto;font-size:12.5px;color:var(--muted)}
+.pk-autosave .bad{color:var(--danger-hi,#c0392b)}
+.pk.saving .pt-wrap{pointer-events:none;opacity:.85}

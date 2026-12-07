@@ -4869,8 +4869,8 @@ function PackFormBtns({ getBoxes, project, ship = "", disabled }) {
     setBusy(false);
   };
   return (<>
-    <Btn type="button" variant="ghost" size="sm" onClick={() => run("xlsx")} disabled={disabled || busy} data-testid="pt-xlsx" title="Excel ฟอร์ม Packing List (1 บั้ง / หน้า A4) ของบั้งที่กำลังแสดง">⬇ Excel</Btn>
-    <Btn type="button" variant="ghost" size="sm" onClick={() => run("print")} disabled={disabled || busy} data-testid="pt-print" title="พิมพ์ฟอร์ม Packing List — เลือก “บันทึกเป็น PDF” ได้"><Icon name="printer" size={14} /> พิมพ์ / PDF</Btn>
+    <Btn type="button" variant="ghost" size="sm" onClick={() => run("xlsx")} disabled={disabled || busy} data-testid="pt-xlsx" title="ดาวน์โหลดไฟล์ Excel Packing List ตามฟอร์มจริง (แบบชีต L1 Ship#BB04 ใน Pack Unit): 1 บั้ง / 1 หน้า A4 — เฉพาะบั้งที่แสดงอยู่ (เลือกชิปด้านล่างก่อน = ได้ไฟล์ของชิปนั้น)"><Icon name="grid" size={14} /> ดาวน์โหลด Packing List</Btn>
+    <Btn type="button" variant="ghost" size="sm" onClick={() => run("print")} disabled={disabled || busy} data-testid="pt-print" title="พิมพ์ Packing List ตามฟอร์มจริง — เลือก “บันทึกเป็น PDF” ได้"><Icon name="printer" size={14} /> PDF</Btn>
   </>);
 }
 function PackExportBtns({ getItems, title, disabled, testid }) {
@@ -5463,8 +5463,8 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
   const [notes, setNotes] = useState([]);
   const [open, setOpen] = useState(() => new Set());
   // ★ 2026-12-07 ผู้ใช้ "ทำเป็นตารางรวมได้ไหม" — มุมมอง ตารางรวม (1 แถว = 1 แผง แบบชีต "Data L1-L4" ใน Pack Unit L1-4.xlsx) / ฟอร์ม Excel (1 กล่อง = 1 ฟอร์ม)
-  const [view, setViewS] = useState(() => { try { return localStorage.getItem("mls.pk.view") === "form" ? "form" : "table"; } catch { return "table"; } });
-  const setView = (v) => { setViewS(v); try { localStorage.setItem("mls.pk.view", v); } catch { /* ไม่เป็นไร */ } };
+  const view = "table";   // ★ 2026-12-07 ผู้ใช้ "สิ่งที่ไม่จำเป็นเอาออก" — เหลือตารางอย่างเดียว (ฟอร์ม Excel = ปุ่ม "สร้าง Packing List")
+  const [more, setMore] = useState(false);
   const [formLim, setFormLim] = useState(40); const lim = view === "form" ? formLim : formLim * 4;
   const [q, setQ] = useState(""); const [ship, setShip] = useState("*"); const [kind, setKind] = useState("*");
   const [reason, setReason] = useState(""); const [showDiff, setShowDiff] = useState(false); const [showMods, setShowMods] = useState(false);
@@ -5479,9 +5479,12 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
   const withKeys = (list) => list.map((b) => ({ ...b, _k: b._k || b.id || cpKey(), items: (b.items || []).map((i) => ({ ...i, _k: i._k || cpKey() })) }));
   const plain = (list) => list.filter((b) => !b._del).map((b) => ({ box_no: b.box_no, ship: b.ship || "", cntr: b.cntr || "", title: b.title || "", location: b.location || "", level: b.level || "", items: (b.items || []).map(({ _k, ...i }) => i) }));
 
-  const load = useCallback(async (pid) => {
+  // ★ 2026-12-07 ผู้ใช้ "ไม่เอา modify บันทึกให้เลย กด ctrl+z ย้อยได้" — บันทึกอัตโนมัติ · Ctrl+Z ย้อนทีละขั้น (เก็บสภาพก่อนแก้แต่ละครั้ง)
+  const hist = useRef([]); const skipHist = useRef(false); const prevSnap = useRef(null);
+  const load = useCallback(async (pid, opt = {}) => {
+    skipHist.current = true;
     if (!pid) { setBoxes([]); setBase([]); setState("idle"); return; }
-    setState("loading"); setErr("");
+    if (!opt.quiet) { setState("loading"); setErr(""); hist.current = []; }
     try {
       const r = await packingList(pid);
       if (!r.ok) { setBoxes([]); setState("missing"); return; }
@@ -5491,8 +5494,8 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
         const m = libRef.current.pf.mergeBoxes(list, pend.map(({ _k, _dirty, _new, id, ...b }) => ({ ...b, items: (b.items || []).map(({ _k: k2, ...i }) => i) })));
         list = withKeys(m.boxes);
       } else setNewDates({});
-      setBoxes(list); setState("ready");
-      setOpen(new Set(list.length <= 6 ? list.map((b) => b._k) : []));
+      skipHist.current = true; setBoxes(list); setState("ready");
+      if (!opt.quiet) setOpen(new Set(list.length <= 6 ? list.map((b) => b._k) : []));
     } catch (e) { setState("error"); setErr(isForbiddenMsg(e?.message) ? NO_OFFICE_RIGHT_TH : "โหลดตารางแพ็กกิ้งไม่สำเร็จ: " + (e?.message || e)); }
   }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { load(projectId); }, [projectId, load]);
@@ -5581,10 +5584,10 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
           if (r.moved.length) parts.push(`ย้ายชิป / ตู้ ${nc(r.moved.length)} บั้ง: ${r.moved.slice(0, 6).map((x) => x.replace(/^~/, "")).join(" · ")}${r.moved.length > 6 ? ` … (+${nc(r.moved.length - 6)})` : ""}`);
           if (r.near.length) parts.push(`จับคู่ชื่อใกล้เคียง ${nc(r.near.length)} บั้ง: ${r.near.slice(0, 4).join(" · ")}${r.near.length > 4 ? ` … (+${nc(r.near.length - 4)})` : ""}`);
           for (const [sn, d] of Object.entries(pl.dates || {})) if (shipsIn.has(sn) && d && (nd[sn] ?? dates[sn]) !== d) { nd[sn] = d; dN++; }
-          parts.push(`ชิป / ตู้ ${nc(pl.rows.length)} บั้ง → ${r.n ? `ใส่ / เปลี่ยนให้ ${nc(r.n)} กล่อง` : "ตรงกับในตารางแล้ว ไม่มีอะไรเปลี่ยน"}${r.made ? ` · สร้างบั้งเปล่า ${nc(r.made)} (มีชิป / ตู้ แต่ยังไม่มีแผง — กด ① สร้างจาก Build Sheet แล้วแผงจะเข้าบั้งเหล่านี้ ชิป / ตู้ยังอยู่)` : ""}${dN ? ` · วันที่ชิป ${nc(dN)}` : ""}`);
+          parts.push(`ชิป / ตู้ ${nc(pl.rows.length)} บั้ง → ${r.n ? `ใส่ / เปลี่ยนให้ ${nc(r.n)} กล่อง` : "ตรงกับในตารางแล้ว ไม่มีอะไรเปลี่ยน"}${r.made ? ` · สร้างบั้งเปล่า ${nc(r.made)} (มีชิป / ตู้ แต่ยังไม่มีแผง — นำเข้าไฟล์ Build Sheet แล้วแผงจะเข้าบั้งเหล่านี้ ชิป / ตู้ยังอยู่)` : ""}${dN ? ` · วันที่ชิป ${nc(dN)}` : ""}`);
           // ★ 2026-12-07 ผู้ใช้ "วันที่ ไม่ขึ้น" — แบบลงตู้ CNTR PDF ไม่มีวันที่โหลด (มีแค่ชิป / ตู้ / บั้ง) · วันที่อยู่ในไฟล์ Shipment Loading (Excel)
           const noDate = [...shipsIn].filter((sn) => sn && !(nd[sn] ?? dates[sn])).length;
-          if (noDate && !Object.keys(pl.dates || {}).length) parts.push(`⚠ ไฟล์นี้ไม่มีวันที่โหลด — ${nc(noDate)} ชิปยังไม่มีวันที่: นำเข้าไฟล์ Shipment Loading (Excel) ด้วยปุ่ม ② เดียวกัน หรือใส่วันที่ที่หัวชิป`);
+          if (noDate && !Object.keys(pl.dates || {}).length) parts.push(`⚠ ไฟล์นี้ไม่มีวันที่โหลด — ${nc(noDate)} ชิปยังไม่มีวันที่: นำเข้าไฟล์ Shipment Loading (Excel) ด้วยปุ่ม "นำเข้าไฟล์" หรือใส่วันที่ที่หัวชิป`);
         }
         out.push({ file: f.name, text: parts.join(" ｜ "), warn: [...(bx.warn || []), ...(pl.warn || [])], pdf: /\.pdf$/i.test(f.name) && bx.boxes.length > 0 });
       } catch (e2) { out.push({ file: f.name, bad: true, text: "อ่านไฟล์ไม่สำเร็จ: " + (e2?.message || e2) }); }
@@ -5598,8 +5601,41 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
     setNotes((o) => [...out, ...o].slice(0, 150)); if (opened.size) setOpen((o) => new Set([...o, ...opened]));
     setBusy(false);
   }
-  const onPick = (e) => { const fs = [...(e.target.files || [])]; e.target.value = ""; readFiles(fs); };
-  const onDrop = (e) => { e.preventDefault(); setOver(false); readFiles([...(e.dataTransfer?.files || [])]); };
+  // ★ 2026-12-07 ผู้ใช้ "ออกแบบให้คนทำงานเข้าใจง่าย: ลง Excel Build Sheet → ได้ตาราง Build Sheet กับ Packing list · ลง PDF CNTR → ได้ชิป / วันที่ อัปเดต Packing list"
+  //   ปุ่มเดียว "นำเข้าไฟล์": Excel Build Sheet (หัว Address # / Bunk #) = บันทึกเป็น Build Sheet ของโปรเจค แล้วใส่บั้ง / แผงในตารางให้ทันที · ไฟล์อื่น (CNTR PDF / Shipment Loading / ใบแพ็ก) = ชิป / ตู้ / วันที่
+  const [queue, setQueue] = useState(null);
+  useEffect(() => { if (queue && !busy && lib) { const q = queue; setQueue(null); readFiles(q); } }, [queue, busy, lib]);   // eslint-disable-line react-hooks/exhaustive-deps
+  async function importAny(files) {
+    files = [...(files || [])]; if (!files.length || !lib) return;
+    const proj = projects.find((x) => x.id === projectId);
+    const bsFiles = [], rest = [];
+    if (proj) {
+      setBusy(true); setErr("");
+      try {
+        const [ex, core] = await Promise.all([import("./excelImport.js"), import("./release/buildSheet.js")]);
+        for (const f of files) {
+          if (!/\.(xlsx?|xlsm)$/i.test(f.name)) { rest.push(f); continue; }
+          const sheets = await ex.readSheetsRaw(f);
+          const parsed = core.parseBuildSheet(sheets); const n = Object.keys(parsed.rows || {}).length;
+          const isPlan = (lib.cp.parseContainerSheets(sheets).rows || []).length > 0, isBox = (lib.pf.parseBoxSheets(sheets).boxes || []).length > 0;
+          if (n && Object.values(parsed.rows).some((x) => x.bunk) && !isPlan && !isBox) bsFiles.push({ parsed, file: f.name, n }); else rest.push(f);
+        }
+        if (bsFiles.length) {
+          await realReleaseApi.saveBuildSheet(projectId, bsFiles.map(({ parsed, file }) => ({ parsed, file })), { by: getSession()?.name || "", projectCode: proj.code || "" });
+          window.dispatchEvent(new CustomEvent("bs-saved", { detail: { pid: projectId } }));
+          mlsToast(`นำเข้า Build Sheet ${nc(bsFiles.length)} ไฟล์ — ${nc(bsFiles.reduce((a, g) => a + g.n, 0))} แผง`, "success");
+        }
+      } catch (e) { setErr("อ่านไฟล์ไม่สำเร็จ: " + (e?.message || e)); setBusy(false); return; }
+      setBusy(false);
+    } else rest.push(...files);
+    if (bsFiles.length) { await fromBuild({ auto: true, files: bsFiles.map((g) => g.file) }); if (rest.length) setQueue(rest); }
+    else readFiles(rest);
+  }
+  const onPick = (e) => { const fs = [...(e.target.files || [])]; e.target.value = ""; importAny(fs); };
+  const onDrop = (e) => { e.preventDefault(); setOver(false); importAny([...(e.dataTransfer?.files || [])]); };
+  // นำเข้า Build Sheet ที่แท็บ Build sheet → ใส่บั้ง / แผงในตารางนี้ให้ด้วย (ยังไม่บันทึก)
+  const fbRef = useRef(null); fbRef.current = () => fromBuild({ auto: true });
+  useEffect(() => { const on = (e) => { if (e.detail?.pid && e.detail.pid === projectId && e.detail.from === "bs-tab") fbRef.current(); }; window.addEventListener("bs-saved", on); return () => window.removeEventListener("bs-saved", on); }, [projectId]);
 
   // ── แก้ไข ──
   const editBox = (k, patch) => setBoxes((bs) => bs.map((b) => (b._k === k ? { ...b, ...patch, _dirty: true } : b)));
@@ -5626,7 +5662,8 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
   }
   // ★ 2026-12-07 ผู้ใช้ "แพ็กกิ้ง (Packing) แอพทำให้เลย ตาม Bunk Position" → บั้งแผงจาก Build Sheet (1 Bunk # = 1 บั้ง · แผงเรียงตำแหน่ง A B C D)
   //   ใส่เป็นกล่องใหม่ในตาราง (ยังไม่บันทึก) ให้ตรวจ / แก้ก่อนกดบันทึก · บั้ง / แผงที่มีในตารางแล้วไม่แตะ
-  async function fromBuild() {
+  async function fromBuild(opts = {}) {
+    const auto = !!opts.auto; const src = opts.files && opts.files.length ? (opts.files.length > 1 ? `Build Sheet ${opts.files.length} ไฟล์` : opts.files[0]) : "Build Sheet";
     const proj = projects.find((x) => x.id === projectId); if (!proj || !lib) return;
     setBusy(true); setErr("");
     try {
@@ -5635,7 +5672,7 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
       // ★ 2026-12-07 ผู้ใช้ "ทำไมไม่มีขนาด" → เติมกว้าง / สูง จากขนาดแผงในใบหลัก (ช่องที่ยังว่างเท่านั้น) ให้บั้งที่มีอยู่แล้วด้วย
       const fill = lib.pf.fillSizes(boxes, model.sizes || {});
       const noSize = (model.noSize || []);
-      const sizeMsg = noSize.length ? `แผง ${nc(noSize.length)} แบบยังไม่มีขนาดในใบหลัก (${noSize.slice(0, 5).join(", ")}${noSize.length > 5 ? " …" : ""}) — กด "หาขนาดแผง" ที่หน้า Release ก่อน แล้วกดสร้างจาก Build Sheet อีกครั้งเพื่อเติมขนาด` : "";
+      const sizeMsg = noSize.length ? `แผง ${nc(noSize.length)} แบบยังไม่มีขนาด กว้าง × สูง (${noSize.slice(0, 5).join(", ")}${noSize.length > 5 ? " …" : ""}) — Packing List จะยังไม่มีขนาดของแผงเหล่านี้ · เติมได้ที่ "เพิ่มเติม ▾" → อ่านขนาดแผงจากโฟลเดอร์แบบ` : "";
       // ★ 2026-12-07 ผู้ใช้ "บางทีก็มีการย้าย … ย้ายสลับแผง ย้ายแผง" → แผงที่ Build Sheet ให้อยู่คนละบั้งกับในตาราง = ถามก่อนย้าย
       let base0 = fill.boxes, mv = null;
       if (r.moves.length) {
@@ -5653,10 +5690,11 @@ ${ls}${r.moves.length > 10 ? `
         const list = withKeys(base0); setBoxes(list);
         if (mv) setOpen((o) => new Set([...o, ...list.filter((b) => r.moves.some((m) => lib.pf.boxKey(m.to) === lib.pf.boxKey(b.box_no) || lib.pf.boxKey(m.from) === lib.pf.boxKey(b.box_no))).slice(0, 6).map((b) => b._k)]));
         setNotes((n) => [{ file: "Build Sheet", text: [mvTxt, fill.n ? `เติมขนาดแผง (กว้าง × สูง) ${nc(fill.n)} แถว จากใบหลัก` : ""].filter(Boolean).join(" · ") + " — ยังไม่บันทึก" }, ...n]);
-        if (sizeMsg) setErr(sizeMsg); return;
+        if (sizeMsg) setNotes((n) => [...n, { file: "ขนาดแผง", text: sizeMsg }]); return;
       }
+      if (!r.boxes.length && auto) { setNotes((n) => [{ file: src, text: "บั้ง / แผงในตาราง Packing ตรงกับ Build Sheet แล้ว — ไม่มีอะไรเปลี่ยน" }, ...n]); return; }
       if (!r.boxes.length) { setErr(sizeMsg && r.skippedPanels ? sizeMsg : model.rows.length ? `ไม่มีบั้งใหม่ให้สร้าง — ${r.skippedPanels ? `แผง ${nc(r.skippedPanels)} แผงอยู่ในตารางแพ็กกิ้งแล้ว` : "แผงยังไม่มีบั้ง"}` : "โปรเจคนี้ยังไม่มีแผงใน Build Sheet (ไม่มีที่อยู่แผงในใบหลัก / ล็อตที่ปล่อย / ไฟล์ที่นำเข้า)"); return; }
-      const ok = await askConfirm({ title: "สร้างบั้งจาก Build Sheet",
+      const ok = auto || await askConfirm({ title: "สร้างบั้งจาก Build Sheet",
         message: `สร้าง ${nc(r.boxes.length)} บั้ง · ${nc(r.panels)} แผง (เรียงตาม Bunk Position A B C D)` +
           (r.auto ? `\n${nc(r.auto)} บั้งมาจากการจัดอัตโนมัติ (บั้งละ 4 แผง ตามลำดับติดตั้ง · ชื่อ L09-C01 …) — นำเข้าไฟล์ Build Sheet ที่แท็บ Build sheet ก่อน ถ้าต้องการเลขบั้งจริง` : "") +
           (r.skippedPanels ? `\nข้าม ${nc(r.skippedPanels)} แผงที่อยู่ในตารางแล้ว${r.skippedBoxes.length ? ` (บั้ง ${r.skippedBoxes.slice(0, 4).join(", ")}${r.skippedBoxes.length > 4 ? " …" : ""})` : ""}` : "") +
@@ -5680,8 +5718,8 @@ ${ls}${r.moves.length > 10 ? `
       }
       const m = lib.pf.mergeBoxes(base0, fresh); const list = withKeys(m.boxes);
       setBoxes(list); setOpen(new Set(list.filter((b) => b._new).slice(0, 3).map((b) => b._k)));
-      setNotes((n) => [{ file: "Build Sheet", text: `${(() => { const filled = r.boxes.filter((nb) => base0.some((b) => b && lib.pf.boxKey(b.box_no) === lib.pf.boxKey(nb.box_no))).length; return filled ? `ใส่แผงเข้าบั้งที่มีอยู่ ${nc(filled)} บั้ง${r.boxes.length - filled ? ` · สร้างบั้งใหม่ ${nc(r.boxes.length - filled)}` : ""}` : `สร้าง ${nc(r.boxes.length)} บั้ง`; })()} · ${nc(r.panels)} แผง จาก Build Sheet${r.auto ? ` (จัดอัตโนมัติ ${nc(r.auto)} บั้ง)` : ""}${mvTxt ? ` · ${mvTxt}` : ""}${fill.n ? ` · เติมขนาดแผงเดิม ${nc(fill.n)} แถว` : ""} — ยังไม่บันทึก` }, ...n]);
-      if (sizeMsg) setErr(sizeMsg);
+      setNotes((n) => [{ file: src, text: `${(() => { const filled = r.boxes.filter((nb) => base0.some((b) => b && lib.pf.boxKey(b.box_no) === lib.pf.boxKey(nb.box_no))).length; return filled ? `ใส่แผงเข้าบั้งที่มีอยู่ ${nc(filled)} บั้ง${r.boxes.length - filled ? ` · สร้างบั้งใหม่ ${nc(r.boxes.length - filled)}` : ""}` : `สร้าง ${nc(r.boxes.length)} บั้ง`; })()} · ${nc(r.panels)} แผง จาก Build Sheet${r.auto ? ` (จัดอัตโนมัติ ${nc(r.auto)} บั้ง)` : ""}${mvTxt ? ` · ${mvTxt}` : ""}${fill.n ? ` · เติมขนาดแผงเดิม ${nc(fill.n)} แถว` : ""} — ยังไม่บันทึก` }, ...n]);
+      if (sizeMsg) setNotes((n) => [...n, { file: "ขนาดแผง", text: sizeMsg }]);
     } catch (e) { setErr("สร้างจาก Build Sheet ไม่สำเร็จ: " + (e?.message || e)); }
     finally { setBusy(false); }
   }
@@ -5755,11 +5793,11 @@ ${ls}${r.moves.length > 10 ? `
     setBusy(false);
   }
 
-  async function save(mode) {
+  async function save(mode, quiet = false) {
     if (busy || !lib) return;
     if (!projectId) { setErr("เลือกโปรเจคที่ช่องด้านบนก่อนบันทึก"); return; }
     const errs = lib.pf.validateBoxes(boxes);
-    if (errs.length) { setErr("บันทึกไม่ได้ — " + errs.slice(0, 6).join(" · ") + (errs.length > 6 ? ` … (+${errs.length - 6})` : "")); return; }
+    if (errs.length) { setErr("บันทึกไม่ได้ — " + errs.slice(0, 6).join(" · ") + (errs.length > 6 ? ` … (+${errs.length - 6})` : "")); setSaveFail(true); return; }
     if (mode === "modify" && !reason.trim()) { setErr("บันทึกเป็น Modify ต้องใส่เหตุผลก่อน"); return; }
     if (mode === "modify" && !changes.length) { setErr("ไม่มีสิ่งที่เปลี่ยนให้บันทึกเป็น Modify"); return; }
     const payload = boxes.filter((b) => b._dirty).map((b) => ({ ...(b.id ? { id: b.id, at: b.at || "" } : {}), box_no: b.box_no, kind: b.kind, title: b.title || "", location: b.location || "", level: b.level || "", ship: b.ship || "", cntr: b.cntr || "",
@@ -5772,15 +5810,16 @@ ${ls}${r.moves.length > 10 ? `
           conflict: `กล่อง ${r?.box || ""} มีคนอื่นแก้และบันทึกไปก่อนแล้ว — ปิดหน้านี้แล้วเปิดใหม่เพื่อดูของล่าสุด แล้วแก้อีกครั้ง`,
           duplicate: `เลขกล่องซ้ำ: ${r?.box || ""}`, bad_box: "มีกล่องที่ไม่มีเลขกล่อง หรือเลขยาวเกิน", bad_item: `กล่อง ${r?.box || ""} มีแถวที่ไม่มีเบอร์`, bad_qty: `${r?.box || ""}: จำนวนของ ${r?.unit || ""} ไม่ถูกต้อง`, bad_number: `${r?.box || ""}: ตัวเลขของ ${r?.unit || ""} ไม่ถูกต้อง`,
           need_reason: "บันทึกเป็น Modify ต้องใส่เหตุผล", not_found: `กล่อง ${r?.box || ""} ถูกคนอื่นลบไปแล้ว — ปิดแล้วเปิดใหม่`, not_installed: "ยังไม่ได้รัน migration-packing-table-2026-11-23.sql" }[r?.reason] || (r?.reason || "error");
-        setErr("บันทึกไม่สำเร็จ — " + why + " (ไม่มีอะไรถูกบันทึก)"); setBusy(false); return;
+        setErr("บันทึกไม่สำเร็จ — " + why + " (ไม่มีอะไรถูกบันทึก)"); setSaveFail(true); setBusy(false); return;
       }
       if (Object.keys(newDates).length) { const rd = await setShipmentDates(projectId, newDates); if (!rd || rd.ok === false) mlsToast("บันทึกตารางแล้ว แต่บันทึกวันที่ชิปไม่สำเร็จ", "warn"); }
-      mlsToast(mode === "modify" ? `บันทึกเป็น Modify M-${String(r.mod_no).padStart(3, "0")} แล้ว — ${nc(changes.length)} จุดที่เปลี่ยน` : `บันทึกตารางแพ็กกิ้งแล้ว — ${nc(r.saved || 0)} กล่อง${r.deleted ? ` · ลบ ${nc(r.deleted)}` : ""}`, "success");
+      if (!quiet) mlsToast(mode === "modify" ? `บันทึกเป็น Modify M-${String(r.mod_no).padStart(3, "0")} แล้ว — ${nc(changes.length)} จุดที่เปลี่ยน` : `บันทึกตารางแพ็กกิ้งแล้ว — ${nc(r.saved || 0)} กล่อง${r.deleted ? ` · ลบ ${nc(r.deleted)}` : ""}`, "success");
+      setSavedAt(new Date());
       const keepOpen = new Set(boxes.filter((b) => open.has(b._k)).map((b) => lib.pf.boxKey(b.box_no)));
-      setReason(""); setShowDiff(false); await load(projectId);
+      setReason(""); setShowDiff(false); await load(projectId, { quiet: true });
       window.dispatchEvent(new CustomEvent("pk-saved", { detail: { pid: projectId } }));
       setBoxes((bs) => { setOpen(new Set(bs.filter((b) => keepOpen.has(lib.pf.boxKey(b.box_no))).map((b) => b._k))); return bs; });
-    } catch (e) { setErr("บันทึกไม่สำเร็จ: " + (isForbiddenMsg(e?.message) ? NO_OFFICE_RIGHT_TH : (e?.message || e))); }
+    } catch (e) { setErr("บันทึกไม่สำเร็จ: " + (isForbiddenMsg(e?.message) ? NO_OFFICE_RIGHT_TH : (e?.message || e))); setSaveFail(true); }
     setBusy(false);
   }
 
@@ -5863,7 +5902,44 @@ ${ls}${r.moves.length > 10 ? `
       </div>);
   }
   // ★ 2026-12-07 ผู้ใช้ "ในตู้เป็นตารางเดียวกัน มีดรอปดาวน์ปกติ แค่ทำให้มันสวย" — 1 แถว = 1 บั้ง (เหมือนเดิม) อยู่ในตารางเดียวกันทั้งตู้ · ▶ = กางดูแผง / รายการในบั้ง
-  const [mvCn, setMvCn] = useState("");
+  const [mvCn, setMvCn] = useState(""); const [savedAt, setSavedAt] = useState(null); const [saveFail, setSaveFail] = useState(false); const [histN, setHistN] = useState(0);
+  // ประวัติสำหรับ Ctrl+Z: ทุกครั้งที่ตาราง / วันที่ชิปเปลี่ยนจากการแก้ (ไม่ใช่โหลดใหม่) เก็บสภาพก่อนหน้า
+  useEffect(() => {
+    const cur = { boxes, newDates };
+    if (skipHist.current) skipHist.current = false;
+    else if (prevSnap.current && prevSnap.current.boxes !== boxes || prevSnap.current && prevSnap.current.newDates !== newDates) { hist.current.push(prevSnap.current); if (hist.current.length > 60) hist.current.shift(); }
+    prevSnap.current = cur; setHistN(hist.current.length);
+  }, [boxes, newDates]);
+  const sig = (b) => JSON.stringify(b, (k, v) => (k === "_k" || k === "_dirty" || k === "_new" || k === "id" || k === "at" ? undefined : v));
+  function undo() {
+    if (busy || !lib) return; const snap = hist.current.pop(); if (!snap) { mlsToast("ไม่มีอะไรให้ย้อนแล้ว", "info"); return; }
+    const K = (x) => lib.pf.boxKey(x.box_no); const curBy = new Map(boxes.filter((b) => b.box_no).map((b) => [K(b), b]));
+    const keep = new Set(snap.boxes.map(K));
+    const restored = snap.boxes.map((b) => { const c = curBy.get(K(b)); const same = c && sig(c) === sig(b);
+      return same ? c : { ...b, id: c ? c.id : undefined, at: c ? c.at : undefined, _dirty: true, _new: !c || !c.id }; });
+    const gone = boxes.filter((b) => b.id && b.box_no && !keep.has(K(b))).map((b) => b.id);
+    skipHist.current = true; setBoxes(restored); if (gone.length) setDeleted((d) => [...d, ...gone]);
+    const nd = {}; for (const [sn, d] of Object.entries(snap.newDates || {})) if ((dates[sn] || "") !== (d || "")) nd[sn] = d; setNewDates(nd);
+    setHistN(hist.current.length); setSaveFail(false); mlsToast("ย้อนกลับแล้ว (Ctrl+Z)", "info");
+  }
+  const undoRef = useRef(null); undoRef.current = undo;
+  useEffect(() => {
+    const on = (e) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || String(e.key).toLowerCase() !== "z") return;
+      const el = document.querySelector('[data-testid="pt-modal"]'); if (!el || !el.offsetParent) return;   // แท็บนี้ต้องแสดงอยู่
+      const t = e.target; if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;   // ในช่องพิมพ์ = ย้อนตัวอักษรตามปกติ
+      e.preventDefault(); undoRef.current();
+    };
+    window.addEventListener("keydown", on); return () => window.removeEventListener("keydown", on);
+  }, []);
+  // บันทึกอัตโนมัติ: แก้แล้วหยุด ~1 วินาที → บันทึก (ไม่มี Modify)
+  const saveRef = useRef(null); saveRef.current = save;
+  useEffect(() => { setSaveFail(false); }, [dirtyN]);
+  useEffect(() => {
+    if (!dirty || busy || saveFail || !projectId || state !== "ready") return undefined;
+    const t = setTimeout(async () => { await saveRef.current("normal", true); }, 1000);
+    return () => clearTimeout(t);
+  }, [dirty, dirtyN, busy, saveFail, projectId, state, boxes, newDates]);   // eslint-disable-line react-hooks/exhaustive-deps
   function tableView() {
     const out = []; let pShip = null, pCn = null;
     const toggle = (k) => setOpen((o) => { const n = new Set(o); if (n.has(k)) n.delete(k); else n.add(k); return n; });
@@ -5939,10 +6015,10 @@ ${ls}${r.moves.length > 10 ? `
 
   return (
     <Modal title="แพ็กกิ้ง (Packing)" wide="xl"
-      sub="ฟอร์ม Packing List แบบไฟล์ Excel — ① สร้างบั้งจาก Build Sheet → ② ใส่ชิป / ตู้ / วันที่ → ตรวจ / แก้ → บันทึก"
+      sub="นำเข้าไฟล์ Build Sheet (Excel) → ได้บั้ง / แผง · นำเข้า CNTR PDF / Shipment Loading → ได้ชิป / ตู้ / วันที่ · ย้ายแผง / บั้ง / ตู้ในตาราง (บันทึกให้อัตโนมัติ · Ctrl+Z ย้อนกลับ) → ดาวน์โหลด Packing List"
       onClose={tryClose} closeOnBackdrop={false} locked={busy || dirty}>
       {/* ★ 2026-11-23 ผู้ใช้: "ออกแบบ และจัดให้สวย" — หน้าต่างกว้างขึ้น · กล่องวางไฟล์ + โปรเจคอยู่แถวบน · แถบเครื่องมือแถวเดียว · หัวกล่องเรียงเป็นคอลัมน์ · แถบบันทึกติดล่าง (สไตล์ .pk-* ใน styles.css) */}
-      <div data-testid="pt-modal" className="pk">
+      <div data-testid="pt-modal" className={"pk" + (busy && dirty ? " saving" : "")}>
         <input ref={fileRef} type="file" accept=".pdf,.xlsx,.xls,.xlsm" multiple style={{ display: "none" }} onChange={onPick} data-testid="pt-file" />
         {/* ★ 2026-12-07 ผู้ใช้ "ตัวนี้ไม่ได้ลงข้อมูลแล้ว" (กล่องวางใบแพ็ก) → บั้งสร้างจาก Build Sheet แทน
               ผู้ใช้ "ออกแบบใหม่" → หัวแบบเดียวกับ Build Sheet: ชื่อโปรเจคตัวใหญ่ (เป็นตัวเลือกในตัว) + บรรทัดสรุป · ปุ่มชิดขวา (ลากไฟล์มาวางที่หัวนี้ได้) */}
@@ -5965,9 +6041,9 @@ ${ls}${r.moves.length > 10 ? `
           </div> : null}
           {/* ★ 2026-12-07 ผู้ใช้ "ตรงนี้เอาออก" (การ์ดขั้น ①–④) → กลับเป็นปุ่มคู่ชิดขวาเหมือนเดิม */}
           <div className="bs-actions">
-            {projectId ? <Btn type="button" variant={boxes.length ? "ghost" : "accent"} size="sm" onClick={fromBuild} disabled={busy || !ready || !lib} data-testid="pt-frombuild" title="สร้างบั้งแผงจาก Build Sheet ของลูกค้า: 1 Bunk # = 1 บั้ง · แผงเรียงตาม Bunk Position A B C D (บั้งที่มีแล้วไม่แตะ · เติมแผงเข้าบั้งเปล่า)"><Icon name="box" size={14} /> ① สร้างจาก Build Sheet</Btn> : null}
-            <Btn type="button" variant={boxes.length && noShip ? "accent" : "ghost"} size="sm" onClick={() => ready && !busy && fileRef.current?.click()} disabled={busy || !ready} data-testid="pt-importfile"
-              title="ใส่ชิป / ตู้จากแบบลงตู้ (CNTR-….pdf) · วันที่โหลด / ย้ายบั้งจากไฟล์ Shipment Loading (Excel) · หลายไฟล์ได้ · ลากมาวางที่หัวนี้ก็ได้"><Icon name="folder" size={14} /> ② ใส่ชิป / ตู้ / วันที่ (CNTR PDF · Excel)</Btn>
+            <Btn type="button" variant="accent" size="sm" onClick={() => ready && !busy && fileRef.current?.click()} disabled={busy || !ready || !lib} data-testid="pt-importfile"
+              title="Excel Build Sheet (ลูกค้า) → บั้ง / แผง · CNTR PDF / Shipment Loading Excel → ชิป / ตู้ / วันที่ · เลือกหลายไฟล์พร้อมกันได้ · ลากไฟล์มาวางที่หัวนี้ก็ได้"><Icon name="folder" size={14} /> นำเข้าไฟล์</Btn>
+            <PackFormBtns disabled={busy || !ready || !boxes.length} project={projects.find((x) => x.id === projectId) || null} ship={ship !== "*" ? ship || "" : ""} getBoxes={() => shown.filter((b) => b.box_no)} />
           </div>
         </div>
 
@@ -5981,35 +6057,38 @@ ${ls}${r.moves.length > 10 ? `
           </div>) : null}
         {state === "loading" ? <div style={{ color: "var(--muted)", fontSize: 13, padding: 18 }}>กำลังโหลด…</div> : null}
         {state === "idle" && boxes.length ? <div style={{ fontSize: 12.5, color: "#b45309", marginBottom: 8 }} data-testid="pt-noproj">ยังไม่ได้เลือกโปรเจค — ตรวจ / แก้ตารางได้เลย แล้วเลือกโปรเจคที่ช่องด้านบนก่อนบันทึก (ข้อมูลที่มีอยู่ของโปรเจคนั้นจะถูกรวมเข้ามา)</div> : null}
-        {ready && projectId && lib && boxes.some((b) => b.kind === "panel" && b.items.some((i) => i.item && (!(Number(i.w) > 0) || !(Number(i.h) > 0)))) ? (
-          <PackPanelSizes projectId={projectId} projectCode={projects.find((x) => x.id === projectId)?.code || ""}
-            onSizes={(sizes, ro) => { const f = lib.pf.fillSizes(boxes, sizes); if (!f.n) return; setBoxes(withKeys(f.boxes)); setNotes((n) => [{ file: `ขนาดแผง ${ro || ""}`.trim(), text: `เติมกว้าง × สูง ${nc(f.n)} แถว — ยังไม่บันทึก กดบันทึกด้านล่าง` }, ...n]); }} />) : null}
         {ready && boxes.length ? (
           <div className="pk-bar">
-          <div style={{ minWidth: 150 }}><Field label="ชิป"><select className="select" value={ship} onChange={(e) => setShip(e.target.value)} data-testid="pt-ship">
-            <option value="*">ทุกชิป ({nc(boxes.length)})</option>{ships.map((s) => <option key={s || "-"} value={s}>{s || "ยังไม่ระบุชิป"}{allDates[s] ? ` · ${thD(allDates[s])}` : ""} ({nc(boxes.filter((b) => (b.ship || "") === s).length)})</option>)}</select></Field></div>
-          <div style={{ minWidth: 130 }}><Field label="ชนิด"><select className="select" value={kind} onChange={(e) => setKind(e.target.value)} data-testid="pt-kind">
-            <option value="*">ทั้งหมด</option><option value="panel">บั้งแผง</option><option value="loose">กล่อง Ship loose</option></select></Field></div>
+          {/* ★ 2026-12-07 ผู้ใช้ "มันเบี้ยว" — เดิมช่องชิปมีป้ายข้างบน ช่องค้นหาไม่มี → แถวเดียวสูงเท่ากัน */}
+          <select className="select pk-shipsel" value={ship} onChange={(e) => setShip(e.target.value)} data-testid="pt-ship" aria-label="ชิป" title="แสดงเฉพาะชิป">
+            <option value="*">ทุกชิป ({nc(boxes.length)})</option>{ships.map((s) => <option key={s || "-"} value={s}>{s || "ยังไม่ระบุชิป"}{allDates[s] ? ` · ${thD(allDates[s])}` : ""} ({nc(boxes.filter((b) => (b.ship || "") === s).length)})</option>)}</select>
             <div className="pk-search"><Icon name="search" size={15} /><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ค้นหา กล่อง / เบอร์ / ที่อยู่ / ตู้"  data-testid="pt-search" /></div>
             <span className="pk-actions">
-            <span className="pk-view" role="group" aria-label="มุมมอง"><button type="button" className={view === "table" ? "on" : ""} onClick={() => setView("table")} data-testid="pt-view-table" title="ตารางรวมทั้งตู้ — 1 แถว = 1 บั้ง · ▶ ดูแผงในบั้ง">ตาราง</button><button type="button" className={view === "form" ? "on" : ""} onClick={() => setView("form")} data-testid="pt-view-form" title="แต่ละกล่องเป็นฟอร์ม Packing List แบบไฟล์ Excel">ฟอร์ม Excel</button></span>
-            <Btn type="button" variant="ghost" size="sm" onClick={addBox} disabled={busy || !ready} data-testid="pt-addbox"><Icon name="plus" size={14} /> เพิ่มกล่อง</Btn>
-            <span className="pk-sep" />
-            <PackFormBtns disabled={busy || !ready || !boxes.length} project={projects.find((x) => x.id === projectId) || null} ship={ship !== "*" ? ship || "" : ""} getBoxes={() => shown.filter((b) => b.box_no)} />
+            {boxes.length ? <Btn type="button" variant="ghost" size="sm" onClick={() => setOpen(open.size ? new Set() : new Set(shown.slice(0, 60).map((b) => b._k)))}>{open.size ? "ย่อทั้งหมด" : "กางทั้งหมด"}</Btn> : null}
+            <Btn type="button" variant={more ? "accent" : "ghost"} size="sm" onClick={() => setMore((v) => !v)} data-testid="pt-more-tools" title="ใช้ไม่บ่อย: ดึงจาก Build Sheet ล่าสุด · ขนาดแผง · QR หน้าเครื่อง · รายงานสถานะบั้ง · ประวัติ Modify">เพิ่มเติม {more ? "▴" : "▾"}</Btn>
             </span>
           </div>) : null}
-        {ready && boxes.length ? (
-          <div className="pk-sub" data-testid="pt-summary">
-            <span>แสดง <b>{nc(shown.length)}</b> จาก {nc(boxes.length)} กล่อง · {nc(shown.reduce((s, b) => s + b.items.length, 0))} รายการ</span>
-            {/* ★ 2026-12-07 ผู้ใช้ "ปุ่มทำให้เหมือนปุ่มอื่นๆ" — เดิม rw-link (CSS อยู่ในหน้า Release เท่านั้น → ในหน้า Packing List ขึ้นเป็นปุ่มเปล่า) */}
-            {boxes.length && view === "table" ? <Btn type="button" variant="ghost" size="sm" onClick={() => setOpen(open.size ? new Set() : new Set(shown.slice(0, 60).map((b) => b._k)))}>{open.size ? "ย่อทั้งหมด" : "กางทั้งหมด"}</Btn> : null}
-            <Btn type="button" variant="ghost" size="sm" onClick={() => setShowMods((v) => !v)} data-testid="pt-mods-btn">ประวัติ Modify ({nc(mods.length)})</Btn>
-            {projectId ? <Btn type="button" variant="ghost" size="sm" onClick={exportBunkStatus} disabled={busy} data-testid="pt-bunk-report" title="Excel แบบรายงานที่ส่ง ENCLOS (BUNK STORAGE LOCATION STATUS): วันที่แพ็กเสร็จจากสแกน QR · ชิป · วันที่ชิป — ข้อมูลที่บันทึกแล้ว">⤓ รายงานสถานะบั้ง</Btn> : null}
-            {qrList.length ? <span style={{ marginLeft: "auto", display: "flex", gap: 6, alignItems: "center" }} data-testid="pt-qr">
-              <span title="บั้งแผงที่บันทึกแล้วแต่ยังไม่มีบั้ง + QR ให้หน้าเครื่องสแกนแพ็ก">บั้งแผงยังไม่มี QR หน้าเครื่อง <b>{nc(qrList.length)}</b></span>
-              <input className="input" value={qrRo} onChange={(e) => setQrRo(e.target.value)} placeholder="Release Order เช่น P-100" disabled={busy} data-testid="pt-qr-ro" style={{ width: 170, height: 28, padding: "3px 8px", fontSize: 12.5 }} />
+        {ready && boxes.length ? <div className="pk-sub" data-testid="pt-summary"><span>แสดง <b>{nc(shown.length)}</b> จาก {nc(boxes.length)} กล่อง · {nc(shown.reduce((s2, b) => s2 + b.items.length, 0))} แผง / รายการ</span>
+          <span className="pk-hint">ย้ายแผง: ▸ แล้วพิมพ์เลขบั้งที่ "ย้ายไปกล่อง" · ย้ายบั้ง: แก้ช่อง ชิป / ตู้ ของบั้ง · ย้ายตู้: ปุ่ม ⇄ ที่หัวตู้</span></div> : null}
+        {/* ★ 2026-12-07 ผู้ใช้ "สิ่งที่ไม่จำเป็นเอาออกให้หมด" — เครื่องมือที่ใช้ไม่บ่อย รวมไว้ใน "เพิ่มเติม" */}
+        {more && ready ? (
+          <div className="pk-more" data-testid="pt-more-panel">
+            <section><h4>ข้อมูลบั้ง</h4>
+              {projectId ? <Btn type="button" variant="ghost" size="sm" onClick={() => fromBuild()} disabled={busy || !lib} data-testid="pt-frombuild" title="ใช้ Build Sheet ที่นำเข้าไว้แล้ว (แท็บ Build sheet) ใส่บั้ง / แผงที่ยังขาดในตาราง"><Icon name="box" size={14} /> ดึงจาก Build Sheet ล่าสุด</Btn> : null}
+              <Btn type="button" variant="ghost" size="sm" onClick={addBox} disabled={busy} data-testid="pt-addbox"><Icon name="plus" size={14} /> เพิ่มกล่องเอง</Btn>
+            </section>
+            <section><h4>รายงาน</h4>
+              {projectId ? <Btn type="button" variant="ghost" size="sm" onClick={exportBunkStatus} disabled={busy} data-testid="pt-bunk-report" title="Excel แบบรายงานที่ส่ง ENCLOS (BUNK STORAGE LOCATION STATUS)">⤓ รายงานสถานะบั้ง</Btn> : null}
+            </section>
+            {qrList.length ? <section data-testid="pt-qr"><h4>QR หน้าเครื่อง <small>บั้งแผงยังไม่มี QR {nc(qrList.length)}</small></h4>
+              <input className="input" value={qrRo} onChange={(e) => setQrRo(e.target.value)} placeholder="Release Order เช่น P-100" disabled={busy} data-testid="pt-qr-ro" style={{ width: 170, height: 32, padding: "3px 8px", fontSize: 12.5 }} />
               <Btn type="button" variant="ghost" size="sm" onClick={makeStationBunks} disabled={busy} data-testid="pt-qr-make" title="สร้างบั้ง + QR ให้หน้าเครื่อง สำหรับบั้งแผงที่แสดงอยู่ (ตามตัวกรอง)"><Icon name="qr" size={14} /> สร้างบั้ง + QR</Btn>
-            </span> : null}
+            </section> : null}
+            {ready && projectId && lib && boxes.some((b) => b.kind === "panel" && b.items.some((i) => i.item && (!(Number(i.w) > 0) || !(Number(i.h) > 0)))) ? <section className="wide"><h4>ขนาดแผง (กว้าง × สูง)</h4>
+            {(
+          <PackPanelSizes projectId={projectId} projectCode={projects.find((x) => x.id === projectId)?.code || ""}
+            onSizes={(sizes, ro) => { const f = lib.pf.fillSizes(boxes, sizes); if (!f.n) return; setBoxes(withKeys(f.boxes)); setNotes((n) => [{ file: `ขนาดแผง ${ro || ""}`.trim(), text: `เติมกว้าง × สูง ${nc(f.n)} แถว — ยังไม่บันทึก กดบันทึกด้านล่าง` }, ...n]); }} />)}
+            </section> : null}
           </div>) : null}
         {showMods ? (
           <div className="pk-mods" data-testid="pt-mods">
@@ -6027,9 +6106,10 @@ ${ls}${r.moves.length > 10 ? `
               {projectId ? (<>
                 <div className="pk-empty-ic"><Icon name="box" size={26} /></div>
                 <b className="pk-empty-t">โปรเจคนี้ยังไม่มีบั้ง</b>
-                <div className="pk-empty-s">สร้างบั้งแผงจาก Build Sheet ได้เลย — 1 Bunk # = 1 บั้ง · แผงเรียงตาม Bunk Position A B C D · มีขนาดแผงจากใบหลัก<br />ตรวจ / แก้ในตารางก่อน แล้วค่อยกดบันทึก</div>
+                <div className="pk-empty-s">นำเข้าไฟล์ Build Sheet (Excel จากลูกค้า) — ได้บั้ง / แผงทันที · แล้วนำเข้า CNTR PDF / Shipment Loading เพื่อใส่ชิป / ตู้ / วันที่<br />ตรวจ / แก้ในตาราง แล้วกดบันทึก</div>
                 <div className="pk-empty-acts">
-                  <Btn type="button" variant="accent" onClick={fromBuild} disabled={busy || !lib} data-testid="pt-frombuild-empty"><Icon name="box" size={15} /> สร้างบั้งจาก Build Sheet</Btn>
+                  <Btn type="button" variant="accent" onClick={() => fileRef.current?.click()} disabled={busy || !lib} data-testid="pt-frombuild-empty"><Icon name="folder" size={15} /> นำเข้าไฟล์</Btn>
+                  <Btn type="button" variant="ghost" onClick={() => fromBuild()} disabled={busy || !lib}><Icon name="box" size={14} /> ใช้ Build Sheet ที่นำเข้าไว้แล้ว</Btn>
                   <Btn type="button" variant="ghost" onClick={addBox} disabled={busy}><Icon name="plus" size={14} /> เพิ่มกล่องเอง</Btn>
                 </div>
               </>) : (<>
@@ -6065,16 +6145,10 @@ ${ls}${r.moves.length > 10 ? `
             <Btn type="button" variant="ghost" size="sm" onClick={() => setFormLim((n) => n + (view === "form" ? 40 : 150))} data-testid="pt-more">แสดงเพิ่มอีก {view === "form" ? 40 : 150}</Btn></div> : null}
         </div>
 
-        {dirty ? (
-          <div className="pk-changes" data-testid="pt-changes">
-            <b>ยังไม่บันทึก:</b> {nc(changes.length)} จุดที่เปลี่ยน <Btn type="button" variant="ghost" size="sm" onClick={() => setShowDiff((v) => !v)}>{showDiff ? "ซ่อน" : "ดูสิ่งที่เปลี่ยน"}</Btn>
-            {showDiff ? <div style={{ maxHeight: 120, overflow: "auto", marginTop: 4 }}>{changes.slice(0, 200).map((c, j) => <div key={j} style={{ color: "var(--muted)" }}>• {c.text}</div>)}{changes.length > 200 ? <div style={{ color: "var(--muted)" }}>… อีก {nc(changes.length - 200)} จุด</div> : null}</div> : null}
-          </div>) : null}
         {projectId || boxes.length ? <div className="modal-actions pk-foot">
           <Btn type="button" variant="ghost" onClick={tryClose} disabled={busy} data-inline-hide>ปิด</Btn>
-          <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="เหตุผลของการแก้ (ต้องใส่ถ้าบันทึกเป็น Modify)" style={{ flex: "1 1 280px", minWidth: 220 }} disabled={busy || !dirty} data-testid="pt-reason" />
-          <Btn type="button" variant="ghost" onClick={() => save("normal")} disabled={busy || !dirty || !ready} data-testid="pt-save" title="บันทึกเฉย ๆ ไม่เก็บเป็นประวัติ Modify">{busy ? "กำลังบันทึก..." : "บันทึกปกติ"}</Btn>
-          <Btn type="button" variant="accent" onClick={() => save("modify")} disabled={busy || !dirty || !ready} data-testid="pt-save-mod" title="บันทึก + เก็บเลขที่ M · เหตุผล · สิ่งที่เปลี่ยน เป็นประวัติ">บันทึกเป็น Modify</Btn>
+          <Btn type="button" variant="ghost" size="sm" onClick={undo} disabled={busy || !histN} data-testid="pt-undo" title="ย้อนการแก้ล่าสุด (Ctrl+Z)">↶ ย้อนกลับ{histN ? ` (${nc(histN)})` : ""}</Btn>
+          <span className="pk-autosave" data-testid="pt-autosave">{saveFail ? <b className="bad">บันทึกไม่สำเร็จ — แก้ตามข้อความด้านบน แล้วระบบจะบันทึกให้อีกครั้ง</b> : busy && dirty ? "กำลังบันทึก…" : dirty ? "รอบันทึก…" : savedAt ? `บันทึกอัตโนมัติแล้ว ${savedAt.toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}` : "บันทึกอัตโนมัติ — แก้แล้วบันทึกให้เลย · Ctrl+Z ย้อนกลับ"}</span>
         </div> : null}
       </div>
     </Modal>
@@ -12036,6 +12110,9 @@ function BuildSheetModal({ projects, allRels, ops = [], initialProject = "", onC
   const runRef = useRef(0);
   const proj = opts.find((p) => p.id === pid) || null;
   useEffect(() => { setFloorSel("*"); if (proj) build(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [pid]);
+  // ★ 2026-12-07 นำเข้า Build Sheet ที่แท็บ Packing List → ตารางนี้โหลดใหม่ตาม
+  const bRef = useRef(null); bRef.current = build;
+  useEffect(() => { const on = (e) => { if (e.detail?.pid === pid && e.detail.from !== "bs-tab") bRef.current(); }; window.addEventListener("bs-saved", on); return () => window.removeEventListener("bs-saved", on); }, [pid]);
   async function build() {
     if (!proj) return; const my = ++runRef.current; setErr(""); setRes(null);
     try { localStorage.setItem(BS_PROJECT_KEY, pid); } catch { /* จำไม่ได้ก็ไม่เป็นไร */ }
@@ -12085,6 +12162,7 @@ function BuildSheetModal({ projects, allRels, ops = [], initialProject = "", onC
       setBusy(L("บันทึก…", "Saving…"));
       await realReleaseApi.saveBuildSheet(pid, got, { by: getSession()?.name || "", projectCode: proj.code || "" });
       mlsToast(L(`นำเข้า Build Sheet ${got.length} ไฟล์ — ${nc(total)} แผง`, `Imported ${got.length} file(s) — ${total} panels`), "success");
+      window.dispatchEvent(new CustomEvent("bs-saved", { detail: { pid, from: "bs-tab" } }));   // ★ 2026-12-07 แท็บ Packing List ใส่บั้ง / แผงตามให้ (ยังไม่บันทึก)
       setBusy(""); await build();
     } catch (e) { setErr(L("นำเข้าไม่สำเร็จ: ", "Import failed: ") + (e?.message || e)); setBusy(""); }
   }
@@ -12390,12 +12468,12 @@ function ShipmentLoadingTab({ projects, active = true, onGoPacking }) {
           {res && res.rows.length ? <Btn variant="accent" size="sm" onClick={exportXlsx} data-testid="sl-xlsx"><Icon name="grid" size={14} /> ดาวน์โหลด Excel</Btn> : null}
         </div>
       </div>
-      {res && res.ships && !unsaved && !res.rows.some((r) => r.load) ? <div className="sl-unsaved" data-testid="sl-nodate"><b>ยังไม่มีวันที่โหลด</b> — แบบลงตู้ CNTR PDF ไม่มีวันที่: ที่แท็บ Packing List กด ② แล้วเลือกไฟล์ Shipment Loading (Excel) หรือใส่วันที่ที่หัวชิป แล้วบันทึก
+      {res && res.ships && !unsaved && !res.rows.some((r) => r.load) ? <div className="sl-unsaved" data-testid="sl-nodate"><b>ยังไม่มีวันที่โหลด</b> — แบบลงตู้ CNTR PDF ไม่มีวันที่: ที่แท็บ Packing List กด "นำเข้าไฟล์" แล้วเลือกไฟล์ Shipment Loading (Excel) หรือใส่วันที่ที่หัวชิป แล้วบันทึก
         {onGoPacking ? <Btn variant="ghost" size="sm" onClick={onGoPacking} style={{ marginLeft: 10 }}>ไปที่ Packing List</Btn> : null}</div> : null}
       {unsaved ? <div className="sl-unsaved" data-testid="sl-unsaved"><b>แท็บ Packing List มีที่แก้ / นำเข้ายังไม่บันทึก {nc(unsaved)} รายการ</b> — แผนนี้แสดงเฉพาะที่บันทึกแล้ว (ชิป / ตู้ที่ลงจาก PDF จะขึ้นหลังกดบันทึก)
         {onGoPacking ? <Btn variant="accent" size="sm" onClick={onGoPacking} data-testid="sl-go-packing" style={{ marginLeft: 10 }}>ไปบันทึกที่ Packing List</Btn> : null}</div> : null}
       {err ? <div className="mat-sub" style={{ color: "var(--danger)", marginTop: 8 }}>{err}</div> : null}
-      {res && !res.rows.length ? <div className="pk-empty"><b className="pk-empty-t">ยังไม่มีบั้งในตารางแพ็กกิ้ง</b><div className="pk-empty-s">ไปที่แท็บ Packing List → ① สร้างจาก Build Sheet → ② ใส่ชิป / ตู้ แล้วกดบันทึก</div></div> : null}
+      {res && !res.rows.length ? <div className="pk-empty"><b className="pk-empty-t">ยังไม่มีบั้งในตารางแพ็กกิ้ง</b><div className="pk-empty-s">ไปที่แท็บ Packing List → "นำเข้าไฟล์" Build Sheet และ CNTR PDF แล้วกดบันทึก</div></div> : null}
       {res && res.rows.length ? (
         <div className="sl-wrap">
           <table className="sl-table" data-testid="sl-table">
