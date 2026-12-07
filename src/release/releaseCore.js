@@ -218,6 +218,7 @@ export function mergePdfPages(pages, nPages) {
     }
     for (const k of ["site", "hw", "units"]) if (d[k] && d[k].length) into[k] = [...(into[k] || []), ...d[k]];
     if (d.notes) into.notes = { ...(d.notes || {}), ...(into.notes || {}) };
+    if (d.noteGen) into.noteGen = [...new Set([...(into.noteGen || []), ...d.noteGen])];
     for (const [k, v] of Object.entries(d.title || {})) if (v != null && v !== "" && (into.title[k] == null || into.title[k] === "")) into.title[k] = v;
     into.warn_read = [...(into.warn_read || []), ...(d.warn_read || []).map((w) => `หน้า ${d.page}: ${w}`)];
     into.pages = [...(into.pages || [into.page]), d.page];
@@ -691,21 +692,32 @@ export function noteBlocks(items) {
   return blocks;
 }
 const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+// ★ 2026-12-07 (ต่อ) · ช่อง NOTE ของแถวในตาราง BOM ที่เป็นเรื่องทำสี / ของสำรอง (MSAAT550-5004: 250SD "PAINT HEAD F1B") → out.notes ของเบอร์นั้นด้วย
+//   · โน้ตที่ไม่พูดถึงเบอร์ไหน ("NOTE : PAINT ALL AROUND" · "PAINT AFTER FABRICATION (PAF)") → out.noteGen (แสดงตอนอ่านแบบ ไม่ผูกกับแถว)
+//     ไม่เอา: ประวัติแก้แบบ ("Revised finish colour.") · ค่าเดียวกับช่อง FINISH · ข้อความในช่อง NOTE ของตาราง (อยู่กับแถวแล้ว)
 export function attachNotes(out, items) {
-  if (!items || !items.length) return out;
-  const codes = [...new Set([...(out.bom || []), ...(out.site || []), ...(out.hw || []), { code: out.code }, { code: out.title?.["PART NO."] }].map((r) => NC(r.code)).filter((c) => c.length >= 3))]
+  const rows = [...(out.bom || []), ...(out.site || []), ...(out.hw || [])];
+  const codes = [...new Set([...rows, { code: out.code }, { code: out.title?.["PART NO."] }].map((r) => NC(r.code)).filter((c) => c.length >= 3))]
     .sort((a, b) => b.length - a.length);   // เบอร์ยาวก่อน: "MAL132-5001 A" ไม่ไปตรง "MAL132-5001"
-  const map = {};
-  for (const t of items) {
-    let u = NC(t);
+  const map = {}; const gen = [];
+  const add = (c, t) => { if (!String(map[c] || "").split(" · ").includes(t)) map[c] = map[c] ? `${map[c]} · ${t}` : t; };
+  for (const r of rows) { const t = String(r.note || "").trim(); if (t && NOTE_RE.test(t) && NC(r.code).length >= 3) add(NC(r.code), t); }
+  const cellNotes = rows.map((r) => NC(r.note)).filter((t) => t.length >= 3);
+  const fin = NC(out.title?.FINISH);
+  for (const t of items || []) {
+    let u = NC(t); let hit = false;
     for (const c of codes) {
       const re = new RegExp(`(^|[^A-Z0-9-])${escRe(c)}(?![A-Z0-9-])`);
       if (!re.test(u)) continue;
-      map[c] = map[c] ? `${map[c]} · ${t}` : t;
+      add(c, t); hit = true;
       u = u.replace(re, "$1");   // เบอร์ที่ตรงแล้ว ไม่ให้เบอร์สั้นกว่ามาตรงซ้ำ
     }
+    const T = NC(t);
+    const wds = T.split(" "); const isText = wds.filter((w) => /[A-Z]{2}/.test(w)).length * 2 >= wds.length;   // ตารางตัวเลข ("Paint 4.733 4.654 …") ไม่ใช่โน้ต
+    if (!hit && isText && !/^REVISED?\b|^REVISION\b/.test(T) && T !== fin && !cellNotes.some((n) => T.includes(n)) && !gen.includes(t)) gen.push(t);
   }
   if (Object.keys(map).length) out.notes = map;
+  if (gen.length) out.noteGen = gen.slice(0, 6);
   return out;
 }
 

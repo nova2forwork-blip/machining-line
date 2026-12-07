@@ -53,3 +53,20 @@ def test_TC_PDFN_005_own_code_of_part_drawing(js):
     out = js("attachNotes", {"bom": [], "code": "MAL132-5001 A", "title": {"PART NO.": "MAL132-5001 A"}},
              ["QUANTITY 8 REQUEST 4 SPARES TOTAL OF 12 X MAL132-5001 A +12 X 202SD (PAINT HEADS COLOUR F1B)"])
     assert list(out["notes"]) == ["MAL132-5001 A"]
+
+
+def test_TC_PDFN_006_bom_row_note_paint(js):
+    """แบบซับ MSAAT550-5004: ช่อง NOTE ของแถว 250SD = "PAINT HEAD F1B" → โน้ตของ 250SD · "S.S." (ไม่ใช่เรื่องสี/สำรอง) ไม่เอา
+    ข้อความในช่อง NOTE ของตาราง ไม่ไปซ้ำเป็นโน้ตทั่วไป"""
+    d = {"bom": [{"code": "250SD", "note": "PAINT HEAD F1B"}, {"code": "A26", "note": "S.S."}], "code": "MSAAT550-5004"}
+    out = js("attachNotes", d, ["PAINT HEAD F1B S.S."])
+    assert out["notes"] == {"250SD": "PAINT HEAD F1B"}
+    assert not out.get("noteGen")
+
+
+def test_TC_PDFN_007_general_notes(js):
+    """โน้ตที่ไม่พูดถึงเบอร์ → noteGen · ไม่เอาประวัติแก้แบบ / ค่า FINISH / ตารางตัวเลข"""
+    d = {"bom": [], "code": "X1", "title": {"FINISH": "PAINT F1B"}}
+    out = js("attachNotes", d, ["NOTE : PAINT ALL AROUND", "Revised finish colour.", "PAINT F1B", "Paint 4.733 4.654 4.541 5.221 0.918"])
+    assert out["noteGen"] == ["NOTE : PAINT ALL AROUND"]
+    assert "notes" not in out or not out["notes"]

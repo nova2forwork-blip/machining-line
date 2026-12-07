@@ -1262,7 +1262,10 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
     //   จนกว่าจะเลือกทีละจุดในตาราง "เทียบกับแบบ" ว่า ใช้ตามแบบ / คงเดิม (dec) · วางไฟล์เดิมซ้ำ = คงคำตอบเดิมไว้
     // ★ 2026-12-07 โน้ตในแบบ (ทำสี / ของสำรอง) ที่พูดถึงเบอร์นี้ → เติมช่องหมายเหตุให้ (แก้ / ลบได้) · ไปกับเหตุผลของ Modify
     { const nmap = {}; for (const d of all) for (const [c, t] of Object.entries(d?.notes || {})) nmap[c] = nmap[c] ? `${nmap[c]} · ${t}` : t;
-      for (const f of foundL) { const t = f.tone !== "same" && nmap[NC(String(f.code).split(" → ").pop())]; if (t && !f.note) { f.note = t; f.noteFromPdf = true; } } }
+      const placed = new Set(); for (const f of foundL) { const c = NC(String(f.code).split(" → ").pop()); const t = f.tone !== "same" && nmap[c]; if (t) placed.add(c); if (t && !f.note) { f.note = t; f.noteFromPdf = true; } }
+      // ★ 2026-12-07 (ต่อ) โน้ตที่ไม่มีแถวในตาราง (เบอร์ไม่เปลี่ยน · หรือโน้ตทั่วไปของแบบ) → บอกในข้อความหลังอ่านไฟล์ ให้รู้ว่าแบบสั่งทำสี / ของสำรอง
+      for (const d of all) { if (!d) continue; const by = new Map(); for (const [c, t] of Object.entries(d.notes || {})) if (!placed.has(c)) (by.get(t) || by.set(t, []).get(t)).push(c); const rest = [...by].map(([t, cs]) => `${cs.join(", ")}: ${t}`); const g = [...rest, ...(d.noteGen || [])];
+        if (g.length) notes.push(`โน้ตในแบบ ${d.code}: ${[...new Set(g)].join(" · ")}`); } }
     if (foundL.length) setFound((f) => { const same = (x, y) => y.code === x.code && y.what === x.what && y.where === x.where; return [...f.filter((x) => !foundL.some((y) => same(x, y))), ...foundL.map((y) => { const o = f.find((x) => same(x, y) && String(x.to) === String(y.to)); if (!o) return y; const k = { ...y }; if (o.dec) { k.dec = o.dec; if (o.own != null) k.own = o.own; } if (o.note && !o.noteFromPdf) { k.note = o.note; k.noteFromPdf = false; } return k; })]; });
     if (Object.keys(drops).length) setDropped((o) => ({ ...o, ...drops }));
     if (Object.keys(bChg).length) setBchg((o) => ({ ...o, ...bChg }));
