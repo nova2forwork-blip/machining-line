@@ -105,6 +105,7 @@ const loadDate = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso
 //   A4 แนวนอน พอดีหน้ากว้าง · ตรึงหัว 2 แถว + 3 คอลัมน์แรก
 export function buildShipmentWorkbook(ExcelJS, model, { title = "Plan Ship", building = "", sheetName = "Shipment Loading" } = {}) {
   const wb = new ExcelJS.Workbook(); wb.creator = "Artclad Production";
+  wb.calcProperties = { ...(wb.calcProperties || {}), fullCalcOnLoad: true };   // ★ 2026-12-07 ยอด SUM ที่เป็น 0 ไม่มีค่าเก็บในไฟล์ → ให้ Excel คำนวณใหม่ตอนเปิด
   const ws = wb.addWorksheet(String(sheetName).replace(/[\\/?*[\]:]/g, " ").slice(0, 31) || "Shipment Loading", {
     views: [{ state: "frozen", xSplit: 3, ySplit: 2, zoomScale: 80 }],
     pageSetup: { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.2, right: 0.2, top: 0.3, bottom: 0.3, header: 0.3, footer: 0.3 }, printTitlesRow: "1:2" } });
