@@ -70,3 +70,14 @@ def test_TC_PDFN_007_general_notes(js):
     out = js("attachNotes", d, ["NOTE : PAINT ALL AROUND", "Revised finish colour.", "PAINT F1B", "Paint 4.733 4.654 4.541 5.221 0.918"])
     assert out["noteGen"] == ["NOTE : PAINT ALL AROUND"]
     assert "notes" not in out or not out["notes"]
+
+
+def test_TC_PDFN_008_note_lines(js):
+    """ข้อความ "โน้ตในแบบ X: …" (หน้า Modify / หน้าปล่อยงาน): 1 บรรทัดต่อแบบ · เบอร์ที่ใช้โน้ตเดียวกันรวมกัน · ข้ามเบอร์ที่แสดงที่อื่นแล้ว"""
+    n = "QUANTITY 8 REQUEST 4 SPARES TOTAL OF 12 X MAL132-5001 A +12 X 202SD (PAINT HEADS COLOUR F1B)"
+    docs = [{"code": "MTG01-5001", "notes": {"MAL132-5001 A": n, "202SD": n}},
+            {"code": "MSAAT550-5004", "notes": {"250SD": "PAINT HEAD F1B"}, "noteGen": ["NOTE : PAINT ALL AROUND"]},
+            {"code": "X9"}]
+    assert js("drawingNoteLines", docs) == [f"โน้ตในแบบ MTG01-5001: MAL132-5001 A, 202SD: {n}",
+                                           "โน้ตในแบบ MSAAT550-5004: 250SD: PAINT HEAD F1B · NOTE : PAINT ALL AROUND"]
+    assert js("drawingNoteLines", docs[:1], {"$set": ["MAL132-5001 A", "202SD"]}) == []

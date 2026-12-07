@@ -7,7 +7,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Icon from "../icons.jsx";
 import { askConfirm } from "../confirm.jsx";
-import { markingAsPanel, dwgRev, NC, baseOf, ncmp, nf, nlen, findKey, isStar, PART_CATS, PROCS, QR_CATS, ruleCat, ruleProc, procList, readPdfFiles, buildBom, runChecks, countUnits, coverage, unitIssues, parseUnitsPaste, normMockUnits, mockType, bomForSave, RELEASE_ORDER_RE, normalizeRO, roKey, inPlan, needOf, trimBom, lotRows, SHEETS, PART_DESTS, ruleDest, isPartSheet, TOTALS, cutMaterials, destLabel, CAT_DEST, loadPdfJs, readUnitsPdf, releasedOf, otherOf, makeCatOf, findLatest, newerRevOf, expandUnits, mockQty } from "./releaseCore.js";
+import { drawingNoteLines, markingAsPanel, dwgRev, NC, baseOf, ncmp, nf, nlen, findKey, isStar, PART_CATS, PROCS, QR_CATS, ruleCat, ruleProc, procList, readPdfFiles, buildBom, runChecks, countUnits, coverage, unitIssues, parseUnitsPaste, normMockUnits, mockType, bomForSave, RELEASE_ORDER_RE, normalizeRO, roKey, inPlan, needOf, trimBom, lotRows, SHEETS, PART_DESTS, ruleDest, isPartSheet, TOTALS, cutMaterials, destLabel, CAT_DEST, loadPdfJs, readUnitsPdf, releasedOf, otherOf, makeCatOf, findLatest, newerRevOf, expandUnits, mockQty } from "./releaseCore.js";
 import { SubKids, trailTo } from "./releaseUi.jsx";
 import DwgFinder from "./DwgFinder.jsx";   // ★ 2026-11-30 หาแบบที่ขาดจากโฟลเดอร์โปรเจค (แชร์ไดร์ฟ)
 import { readOrderFile, compareOrder, orderItemKind, orderKinds, subForPart } from "./orderSheet.js";
@@ -417,6 +417,7 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
         !first && !order && "ไม่มีใบปะหน้า — ไม่บังคับ",
       ].filter(Boolean);
       if (skipMsg) lines.push(skipMsg);
+      lines.push(...drawingNoteLines(drawings));   // ★ 2026-12-07 โน้ตในแบบ (ทำสี / ของสำรอง)
       if (!first) setOrderMsg({ ok: lines });
       else setOrderMsg((m) => (m && m.ok ? { ok: [...m.ok, ...lines] } : m));
     } else if (!first) setOrderMsg({ bad: `${order ? "อ่านไฟล์ที่วางไม่ได้ว่าเป็นแบบหรือใบปะหน้า" : "ไม่พบใบปะหน้าในไฟล์ที่วาง"}${skipMsg ? ` · ${skipMsg}` : ""}` });
@@ -899,7 +900,7 @@ function PdfStep({ onReloadLib, pdfs, setPdfs, checks, cv, units, useLib, setUse
     const files = [...list].filter((f) => /\.(pdf|csv)$/i.test(f.name));   // ★ 2026-12-01 รับ BOM แผงเป็น CSV (แบบ AU ที่ตารางใน PDF เป็นเส้นวาด)
     const nonPdf = [...list].filter((f) => !/\.(pdf|csv)$/i.test(f.name)).map((f) => f.name);   // ★ S7: บอกไฟล์ที่ไม่ใช่ PDF (เดิมข้ามเงียบ)
     if (!files.length) { if (nonPdf.length) setReading({ warn: `ไม่ได้ใช้ ${nonPdf.length} ไฟล์ (ไม่ใช่ PDF): ${nonPdf.slice(0, 6).join(", ")}${nonPdf.length > 6 ? " …" : ""} — ขั้นนี้รับแบบแผงเป็น PDF หรือ BOM แผงเป็น CSV` }); return; }
-    setReading({ n: 0, of: files.length });
+    setReading({ n: 0, of: files.length }); let noteL = [];
     try {
       const all = await readPdfFiles(files, (n, of) => setReading({ n, of }));
       // Release ลงแค่แบบแผง — แบบซับ/พาร์ทให้ลงที่ "ซับ / พาร์ท ของโปรเจค" (ระบบดึงมาใช้เอง)
@@ -911,8 +912,9 @@ function PdfStep({ onReloadLib, pdfs, setPdfs, checks, cv, units, useLib, setUse
       const extraWarn = [bad.length && `เปิดไม่ได้ / ไฟล์เสีย ${bad.length} ไฟล์: ${bad.slice(0, 6).join(", ")}`, nonPdf.length && `ไม่ใช่ PDF ${nonPdf.length} ไฟล์: ${nonPdf.slice(0, 6).join(", ")}`].filter(Boolean).join(" · ");
       if (extraWarn && !skipped.length) { setReading({ warn: `⚠ ไม่ได้ใช้ — ${extraWarn}` }); return; }
       if (skipped.length) { setReading({ warn: (extraWarn ? `⚠ ไม่ได้ใช้ — ${extraWarn} · ` : "") + `ข้าม ${skipped.length} ไฟล์ (แบบซับ/พาร์ท: ${skipped.slice(0, 4).map((d) => d.code).join(", ")}${skipped.length > 4 ? " …" : ""}) — Release ลงแค่แบบแผง · แบบซับ/พาร์ทให้ลงที่หน้า "ซับ / พาร์ท ของโปรเจค" แล้วระบบดึงมาใช้เอง` }); return; }
+      noteL = drawingNoteLines(all);
     } catch (e) { setReading({ err: "โหลดตัวอ่าน PDF ไม่ได้: " + (e?.message || e) }); return; }
-    setReading(null);
+    setReading(noteL.length ? { notes: noteL } : null);
   }
   const kindOrd = { panel: 0, sub: 1, part: 2, unknown: 3 };
   const list = checks.filter((r) => filt === "all" || (filt === "bad" ? r.open : !r.open)).sort((a, b) => kindOrd[a.d.kind] - kindOrd[b.d.kind] || ncmp(a.d.code, b.d.code));
@@ -947,7 +949,7 @@ function PdfStep({ onReloadLib, pdfs, setPdfs, checks, cv, units, useLib, setUse
           <div><b>ลากไฟล์ PDF มาวาง หรือกดเพื่อเลือก</b><span>หลายไฟล์พร้อมกันได้ · อ่านในเครื่อง ไม่ต้องรอ · ไฟล์ชื่อซ้ำ = แทนที่ของเดิม</span></div>
           <input ref={fileRef} type="file" accept="application/pdf,.pdf,.csv,text/csv" multiple hidden data-testid="pdf-input" onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
         </div>
-        {reading ? <div className={`rw-msg ${reading.err ? "bad" : reading.warn ? "warn" : "info"}`}>{reading.err || reading.warn || `กำลังอ่าน PDF ${reading.n}/${reading.of}…`}{reading.warn ? <button type="button" className="rw-x" style={{ marginLeft: 8 }} onClick={() => setReading(null)} aria-label="ปิด">×</button> : null}</div> : null}
+        {reading ? <div className={`rw-msg ${reading.err ? "bad" : reading.warn ? "warn" : "info"}`}>{reading.err || reading.warn || (reading.notes ? reading.notes.map((t, i) => <div key={i} data-testid="rw-dwg-note">{t}</div>) : `กำลังอ่าน PDF ${reading.n}/${reading.of}…`)}{reading.warn || reading.notes ? <button type="button" className="rw-x" style={{ marginLeft: 8 }} onClick={() => setReading(null)} aria-label="ปิด">×</button> : null}</div> : null}
         <div className="rw-tools">
           <span className="rw-muted small"><b>ซับ / พาร์ท ของโปรเจค:</b> {libState.s === "loading" ? "กำลังโหลด…" : libState.s === "err" ? `โหลดไม่ได้ (${libState.err})` : lib ? `ซับ ${Object.keys(lib.subs).length} · พาร์ท ${nf(Object.keys(lib.parts).length)} เบอร์ — ดึงมาใช้กับแผงที่อัพให้เอง${lib.fallback ? ` · ใช้ของตึกอื่นที่รหัสเดียวกัน (ตึกนี้ยังไม่มี): ซับ ${lib.fallback.subs.length} · พาร์ท ${lib.fallback.parts.length}` : ""}` : "ยังไม่ได้โหลด"}</span>
           <button type="button" className="btn btn-ghost btn-sm" onClick={onReloadLib} disabled={libState.s === "loading"} title="โหลดซับ/พาร์ทของโปรเจคใหม่ (หลังเพิ่มที่หน้า ซับ / พาร์ท ของโปรเจค)">↻ โหลดใหม่</button>
@@ -1216,7 +1218,7 @@ function PicksStep({ project, picks, setPicks, bom, lib, libState, catOf, onRelo
       onReloadLib();
       const gs = got.filter((d) => d.kind === "sub").length, gp = got.length - gs;
       const errs = (r && r.errors) || [];
-      setReading({ ok: `เพิ่มลงคลังแล้ว ซับ ${nf(gs)} · พาร์ท ${nf(gp)} เบอร์ — เลือกให้แล้ว ${order && got.some((d) => order.items.some((x) => baseOf(x.code) === baseOf(d.code) && Number(x.qty) > 0)) ? "ตามจำนวนในใบปะหน้า" : "×1"} แก้จำนวนในตารางได้เลย`, warn: [skipTxt, ...errs].filter(Boolean).join(" · ") });
+      setReading({ notes: drawingNoteLines(got), ok: `เพิ่มลงคลังแล้ว ซับ ${nf(gs)} · พาร์ท ${nf(gp)} เบอร์ — เลือกให้แล้ว ${order && got.some((d) => order.items.some((x) => baseOf(x.code) === baseOf(d.code) && Number(x.qty) > 0)) ? "ตามจำนวนในใบปะหน้า" : "×1"} แก้จำนวนในตารางได้เลย`, warn: [skipTxt, ...errs].filter(Boolean).join(" · ") });
     } catch (e) { setReading({ err: "วาง PDF ไม่สำเร็จ: " + (e?.message || e) }); }
   }
   if (!project) return <div className="card rw-card"><div className="rw-empty"><Icon name="grid" size={26} /><b>ยังไม่ได้เลือกโปรเจค</b><span>กลับไปขั้น ① แล้วเลือกโปรเจค — เบอร์ที่เลือกได้มาจากคลังของโปรเจค</span></div></div>;
@@ -1234,7 +1236,7 @@ function PicksStep({ project, picks, setPicks, bom, lib, libState, catOf, onRelo
         <input ref={fileRef} type="file" accept="application/pdf,.pdf,.csv,text/csv" multiple hidden data-testid="pick-pdf-input" onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
       </div>
       {reading ? <div className={`rw-msg ${reading.err ? "bad" : reading.ok ? (reading.warn ? "warn" : "ok") : "info"}`}>
-        {reading.err || (reading.ok ? <>✓ {reading.ok}{reading.warn ? <> · {reading.warn}</> : null}</> : reading.msg ? reading.msg : `กำลังอ่าน PDF ${reading.n}/${reading.of}…`)}
+        {reading.err || (reading.ok ? <>✓ {reading.ok}{reading.warn ? <> · {reading.warn}</> : null}{(reading.notes || []).map((t, i) => <div key={i} data-testid="rw-dwg-note">{t}</div>)}</> : reading.msg ? reading.msg : `กำลังอ่าน PDF ${reading.n}/${reading.of}…`)}
         {(reading.err || reading.ok) ? <button type="button" className="rw-link" style={{ marginLeft: 8 }} onClick={() => setReading(null)}>ปิด</button> : null}
       </div> : null}
       {libState.s === "loading" ? <div className="rw-msg info">กำลังโหลดคลังของโปรเจค…</div> : null}

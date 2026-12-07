@@ -721,6 +721,19 @@ export function attachNotes(out, items) {
   return out;
 }
 
+// ★ 2026-12-07 ข้อความ "โน้ตในแบบ X: …" ของแบบที่อ่าน (1 บรรทัดต่อแบบ · หลายเบอร์โน้ตเดียวกัน = รวม) — ใช้ทั้งหน้า Modify และหน้าปล่อยงาน
+//   skip = เบอร์ที่แสดงโน้ตที่อื่นแล้ว (แถวในตารางเทียบของ Modify)
+export function drawingNoteLines(docs, skip) {
+  const out = [];
+  for (const d of docs || []) {
+    if (!d) continue;
+    const by = new Map(); for (const [c, t] of Object.entries(d.notes || {})) if (!(skip && skip.has(c))) (by.get(t) || by.set(t, []).get(t)).push(c);
+    const g = [...new Set([...[...by].map(([t, cs]) => `${cs.join(", ")}: ${t}`), ...(d.noteGen || [])])];
+    if (g.length) out.push(`โน้ตในแบบ ${d.code}: ${g.join(" · ")}`);
+  }
+  return [...new Set(out)];
+}
+
 // pdf.js โหลดเฉพาะตอนอัพ PDF (ไม่ถ่วงหน้าอื่น) · ใช้ worker บน main thread (ไฟล์แบบเล็ก · ไม่ต้องตั้ง URL ของ worker)
 let _pdfjs = null;
 export function loadPdfJs() {
