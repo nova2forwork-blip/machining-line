@@ -1,6 +1,6 @@
 -- go-live-check.sql — ตรวจหลังรัน go-live-all.sql (อ่านอย่างเดียว ไม่แก้อะไร)
 -- สร้างจากการซ้อมรันบนสำเนาโครงสร้างเว็บจริง (schema 15 ต.ค.) + go-live-all.sql แล้วดูว่ามีอะไรเพิ่ม/เปลี่ยน
--- ผลที่ถูก: แถวเดียว "✓ ครบ 135/135"  · ถ้ามีแถว ✗ = ยังไม่ได้รัน หรือรันไม่ครบ (บอกชื่อไว้)
+-- ผลที่ถูก: แถวเดียว "✓ ครบ 144/144"  · ถ้ามีแถว ✗ = ยังไม่ได้รัน หรือรันไม่ครบ (บอกชื่อไว้)
 --   fn  = ฟังก์ชัน (เทียบเนื้อโค้ดด้วย md5 — "เวอร์ชันเก่า" = มีแต่ยังไม่ใช่ตัวล่าสุด)
 --   gone_fn = ฟังก์ชันเก่าที่ต้องถูกลบแล้ว (ถ้ายังอยู่ เรียกแบบเดิมจะชนกัน 2 ตัว)
 with expect(kind, name, h) as (values
@@ -22,6 +22,11 @@ with expect(kind, name, h) as (values
   ('col', 'container_size.size', null),
   ('col', 'container_size.updated_at', null),
   ('col', 'container_size.updated_by', null),
+  ('col', 'shipment_site.project_id', null),
+  ('col', 'shipment_site.shipment', null),
+  ('col', 'shipment_site.site', null),
+  ('col', 'shipment_site.updated_at', null),
+  ('col', 'shipment_site.updated_by', null),
   ('col', 'container_shipment.load_date', null),
   ('col', 'container_shipment.project_id', null),
   ('col', 'container_shipment.shipment', null),
@@ -111,12 +116,15 @@ with expect(kind, name, h) as (values
   ('fn', 'set_operation_type(p_token text, p_operation_id uuid, p_op_type text)', 'd8dc4dac3a68c11bc41ab69e20a0a8e3'),
   ('fn', 'container_sizes_get(p_token uuid, p_project_id uuid)', 'aff051144e9471fbb54a079174425c7e'),
   ('fn', 'container_sizes_set(p_token uuid, p_project_id uuid, p_sizes jsonb)', 'a53cfa0c287e5259a151acef36077c1b'),
+  ('fn', 'shipment_sites_get(p_token uuid, p_project_id uuid)', 'df6da159d2019c875cccd59c173d1979'),
+  ('fn', 'shipment_sites_set(p_token uuid, p_project_id uuid, p_sites jsonb)', '70c67e0eae99217f1921f95f343c1526'),
   ('fn', 'shipment_dates_get(p_token uuid, p_project_id uuid)', 'dde1f032ec90ba22217694032dcaff91'),
   ('fn', 'shipment_dates_set(p_token uuid, p_project_id uuid, p_dates jsonb)', '4b7829431f58e95196dc0d79d04652f0'),
   ('idx', 'container_plan_pkey', null),
   ('idx', 'container_plan_project_bunk_uniq', null),
   ('idx', 'container_plan_project_idx', null),
   ('idx', 'container_size_pkey', null),
+  ('idx', 'shipment_site_pkey', null),
   ('idx', 'container_shipment_pkey', null),
   ('idx', 'packing_box_pkey', null),
   ('idx', 'packing_box_project_no_uniq', null),
@@ -128,6 +136,7 @@ with expect(kind, name, h) as (values
   ('tbl', 'container_plan', null),
   ('tbl', 'container_shipment', null),
   ('tbl', 'container_size', null),
+  ('tbl', 'shipment_site', null),
   ('tbl', 'packing_box', null),
   ('tbl', 'packing_mod', null),
   ('tbl', 'project_finishes', null),

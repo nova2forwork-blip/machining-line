@@ -31,16 +31,16 @@ def test_rows_like_excel(js):
     m = js("shipmentLoadingModel", BOXES, {"#BB04": "2026-10-29", "#BB05-1": "2026-11-05"}, m="sl")
     rows = [(r["t"], r["no"], r["ship"], r["load"], r["desc"], r["pallets"], r["bunk"], r["unit"], r["box"], r["con"]) for r in m["rows"]]
     assert rows[:4] == [
-        ("row", 1, "#BB04", "2026-10-29", "L1,L3", "BB-L01-C01,BB-L01-C02,BB-L03-C01", 3, 12, None, "Con No.4"),
+        ("row", 4, "#BB04", "2026-10-29", "L1,L3", "BB-L01-C01,BB-L01-C02,BB-L03-C01", 3, 12, None, "Con No.4"),
         ("row", "", "", "", "L1,L2", "BB-L01-W03,BB-L02-C01", 2, 7, None, "Con No.7"),
         ("row", "", "", "", "Care Package", "BB-CPG-001,BB-CPG-002", None, None, 2, ""),
         ("total", "", "", "", "", "TOTAL", 5, 19, 2, "")]
     assert m["rows"][3]["size"] == 2   # 2 ตู้ในชิปนี้
     assert rows[4:7] == [
-        ("row", 2, "#BB05-1", "2026-11-05", "L2", "BB-L02-C02,BB-L02-C03", 2, 8, None, "Con No.8"),
+        ("row", 5, "#BB05-1", "2026-11-05", "L2", "BB-L02-C02,BB-L02-C03", 2, 8, None, "Con No.8"),
         ("row", "", "#BB05-2", "", "L2", "BB-L02-C14", 1, 4, None, "Con No.10"),
         ("total", "", "", "", "", "TOTAL", 3, 12, 0, "")]
-    assert rows[7][1:6] == (3, "#BB20", "", "LOB L2", "BB-LOB-L02-C01")
+    assert rows[7][1:6] == (20, "#BB20", "", "LOB L2", "BB-LOB-L02-C01")
     assert rows[9][2] == "ยังไม่มีชิป" and rows[10][5] == "TOTAL (ยังไม่มีชิป)"
     assert (m["ships"], m["cntrs"], m["bunks"], m["noShip"]) == (4, 5, 10, 1)
 
@@ -53,7 +53,7 @@ def test_workbook_like_excel(js):
     assert ws["rows"][0][0] == "Plan Ship T"
     assert ws["rows"][1][:9] == ["No.", "Shipment", "LOADING", "Description", "Pallet No.", "Q'ty  (Bunk)", "  Q'ty  (Unit)", "Q'ty  (Box)", "Q'ty Container"]
     r = ws["rows"][2]
-    assert r[0:2] == [1, "#BB04"] and "Oct 29 2026" in r[2]   # วันที่จริงของ Excel (รูปแบบ d mmm yy)
+    assert r[0:2] == [4, "#BB04"] and "Oct 29 2026" in r[2]   # วันที่จริงของ Excel (รูปแบบ d mmm yy)
     assert r[3:] == ["L1,L3", "BB-L01-C01,BB-L01-C02,BB-L03-C01", 3, 12, None, None, "Con No.4"]
     assert ws["rows"][5][4:9] == ["TOTAL", 5, 19, 2, 2]
 
@@ -78,8 +78,8 @@ def test_letter_subship_own_total(js):
     m = js("shipmentLoadingModel", bx, {}, m="sl")
     rows = [(r["t"], r["no"], r["ship"], r["pallets"], r["bunk"], r["box"]) for r in m["rows"]]
     assert rows == [
-        ("row", 1, "#BB05-1", "BB-L02-C02", 1, None), ("row", "", "#BB05-2", "BB-L02-C14", 1, None), ("total", "", "", "TOTAL", 2, 0),
-        ("row", 2, "#BB08", "BB-L05-C02", 1, None), ("total", "", "", "TOTAL", 1, 0),
+        ("row", 5, "#BB05-1", "BB-L02-C02", 1, None), ("row", "", "#BB05-2", "BB-L02-C14", 1, None), ("total", "", "", "TOTAL", 2, 0),
+        ("row", 8, "#BB08", "BB-L05-C02", 1, None), ("total", "", "", "TOTAL", 1, 0),
         ("row", "", "#BB08A", "BB-EPT-001", None, 1), ("total", "", "", "TOTAL", 0, 1)]
     assert m["rows"][4]["size"] == 1 and m["rows"][6]["size"] == ""   # จำนวนตู้ของแต่ละ TOTAL
 
@@ -96,3 +96,25 @@ def test_loose_ship_size(js):
     assert [(r["pallets"], r["size"]) for r in m["rows"]] == [
         ("BB-05-A1", "1X20'"), ("BB-CPG-001", ""), ("TOTAL", ""),
         ("BB-L01-C01", "1X45'"), ("BB-CPG-002", ""), ("TOTAL", 1)]
+
+
+@P
+def test_total_loading_at(js):
+    """TC-SL-006 ไฟล์ทำมือแถวปิดชิป: "Total – Loading at Artclad" (#BB04) / "Total – Loading at Wangnoi" (#BB07-2) ·
+    ชิปย่อย -1/-2 ใช้ที่โหลดของชิปใดก็ได้ในกลุ่ม · ไม่ระบุ = TOTAL"""
+    bx = [panel("BB-L01-C01", "#BB04", "CNTR-004"), panel("BB-L04-C01", "#BB07-1", "CNTR-018"), panel("BB-L04-C09", "#BB07-2", "CNTR-020"),
+          panel("BB-L05-C02", "#BB08", "CNTR-022")]
+    m = js("shipmentLoadingModel", bx, {}, {}, {"#BB04": "Artclad", "#BB07-2": "Wangnoi"}, m="sl")
+    assert [r["pallets"] for r in m["rows"] if r["t"] == "total"] == ["Total – Loading at Artclad", "Total – Loading at Wangnoi", "TOTAL"]
+
+
+
+@P
+def test_no_is_ship_number(js):
+    """TC-SL-008 ไฟล์ทำมือ: No. = เลขชิป (#BB04 = 4, #BB11 = 11) · #25 (ไปกับ Shipment 25 ของ Tower A) = No. 1 แล้ว #BB01 ต่อใต้ No. เดียวกัน ·
+    โปรเจคที่ชิปเป็นเลขล้วน (#20) ใช้เลขนั้น"""
+    lo = lambda no, ship: {"box_no": no, "kind": "loose", "title": "ANCHOR", "ship": ship, "cntr": "", "items": []}
+    m = js("shipmentLoadingModel", [lo("BB-01-A1", "#25"), lo("BB-05-A1", "#BB01"), lo("BB-L01-SW", "#BB02"), panel("BB-L09-C01", "#BB11", "CNTR-040")], {}, m="sl")
+    assert [(r["no"], r["ship"]) for r in m["rows"] if r["t"] == "row"] == [(1, "#25"), ("", "#BB01"), (2, "#BB02"), (11, "#BB11")]
+    m = js("shipmentLoadingModel", [panel("BP-L10-C01", "#20", "CNTR-001"), panel("BP-L11-C01", "#21", "CNTR-002")], {}, m="sl")
+    assert [r["no"] for r in m["rows"] if r["t"] == "row"] == [20, 21]

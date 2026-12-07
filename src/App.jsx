@@ -15,7 +15,7 @@ import {
   logoutSession, setEmployeeActive, deleteEmployee, deleteMachine, recalcPartStatus, sessionHeartbeat,
   listActiveSessions, forceLogoutSession, updateReleaseHeader, auditRecord, listAuditLog, changeMyPassword,
   saveReleaseLabelScopes,
-  listDeadLetter, resolveDeadLetter, setBom, getBom, setPkgManifest, listContainerPlan, saveContainerPlan, bunkBoard, bunkMoveUnits, getShipmentDates, setShipmentDates, getContainerSizes, setContainerSizes, packingList, packingSave, createOperation, setOperationType,
+  listDeadLetter, resolveDeadLetter, setBom, getBom, setPkgManifest, listContainerPlan, saveContainerPlan, bunkBoard, bunkMoveUnits, getShipmentDates, setShipmentDates, getContainerSizes, setContainerSizes, getShipmentSites, setShipmentSites, packingList, packingSave, createOperation, setOperationType,
   getAssemblyState, listAssemblyParents, getUnitsByIds, getAssemblyBatches, assemblyChildParents, assemblyParentsOf,
   exportAllData, clearScansRelease, clearScansUnit, clearScansReleaseGroup,
   ensureDailyBackup, listBackups, snapshotAllProjects, restoreBackup, importBackup,
@@ -5481,9 +5481,10 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
     if (!pid) { setBoxes([]); setBase([]); setState("idle"); return; }
     if (!opt.quiet) { setState("loading"); setErr(""); hist.current = []; }
     try {
-      const [r, sz] = await Promise.all([packingList(pid), getContainerSizes(pid).catch(() => ({}))]);
+      const [r, sz, st] = await Promise.all([packingList(pid), getContainerSizes(pid).catch(() => ({})), getShipmentSites(pid).catch(() => ({}))]);
       if (!r.ok) { setBoxes([]); setState("missing"); return; }
-      setSizes(sz || {});
+      // ★ 2026-12-07 ที่โหลดของชิป (Artclad / Wangnoi) อยู่ใน state เดียวกับขนาดตู้ คีย์ "site:#BB04" — ได้บันทึกอัตโนมัติ / Ctrl+Z ไปด้วย · ตอนบันทึกแยกส่งคนละตาราง
+      setSizes({ ...(sz || {}), ...Object.fromEntries(Object.entries(st || {}).map(([k, v]) => ["site:" + k, v])) });
       let list = withKeys(r.boxes); const pend = pendingRef.current; pendingRef.current = null;
       setBase(plain(list)); setDeleted([]); setDates(r.dates || {});
       if (pend && pend.length && libRef.current) {   // กล่องที่วางไว้ก่อนเลือกโปรเจค → รวมเข้า (ของที่ตรงกับที่มีอยู่แล้วไม่นับว่าแก้)
@@ -5826,7 +5827,11 @@ ${ls}${r.moves.length > 10 ? `
         setErr("บันทึกไม่สำเร็จ — " + why + " (ไม่มีอะไรถูกบันทึก)"); setSaveFail(true); setBusy(false); return;
       }
       if (Object.keys(newDates).length) { const rd = await setShipmentDates(projectId, newDates); if (!rd || rd.ok === false) mlsToast("บันทึกตารางแล้ว แต่บันทึกวันที่ชิปไม่สำเร็จ", "warn"); }
-      if (sizeChanged) { const rz = await setContainerSizes(projectId, newSizes); if (!rz || rz.ok === false) mlsToast(rz?.reason === "not_installed" ? "บันทึกตารางแล้ว แต่ยังไม่ได้รัน migration-container-size-2026-12-07.sql (ขนาดตู้)" : "บันทึกตารางแล้ว แต่บันทึกขนาดตู้ไม่สำเร็จ", "warn"); }
+      const chg = Object.entries(newSizes).filter(([k, v]) => (v || "") !== (sizes[k] || ""));
+      const siteChg = Object.fromEntries(chg.filter(([k]) => k.startsWith("site:")).map(([k, v]) => [k.slice(5), v]));
+      const sizeChg = Object.fromEntries(chg.filter(([k]) => !k.startsWith("site:")));
+      if (Object.keys(siteChg).length) { const rs = await setShipmentSites(projectId, siteChg); if (!rs || rs.ok === false) mlsToast(rs?.reason === "not_installed" ? "บันทึกตารางแล้ว แต่ยังไม่ได้รัน migration-container-size-2026-12-07.sql (ที่โหลด)" : "บันทึกตารางแล้ว แต่บันทึกที่โหลดของชิปไม่สำเร็จ", "warn"); }
+      if (Object.keys(sizeChg).length) { const rz = await setContainerSizes(projectId, sizeChg); if (!rz || rz.ok === false) mlsToast(rz?.reason === "not_installed" ? "บันทึกตารางแล้ว แต่ยังไม่ได้รัน migration-container-size-2026-12-07.sql (ขนาดตู้)" : "บันทึกตารางแล้ว แต่บันทึกขนาดตู้ไม่สำเร็จ", "warn"); }
       if (!quiet) mlsToast(`บันทึกตารางแพ็กกิ้งแล้ว — ${nc(r.saved || 0)} กล่อง${r.deleted ? ` · ลบ ${nc(r.deleted)}` : ""}`, "success");
       setSavedAt(new Date());
       const keepOpen = new Set(boxes.filter((b) => open.has(b._k)).map((b) => lib.pf.boxKey(b.box_no)));
@@ -5957,6 +5962,9 @@ ${ls}${r.moves.length > 10 ? `
   const looseShip = (sn) => !!sn && !boxes.some((x) => !x._del && (x.ship || "") === sn && x.cntr);
   const sizeBox = (k, testid, title) => (<label className="pt-cnsize" title={title}>{testid === "pt-shipsize" ? "ขนาดตู้ของชิป" : "ขนาด"} <input list="pt-size-list" value={(k in newSizes ? newSizes[k] : sizes[k]) || ""} placeholder="1X40'"
     onChange={(e) => { const v = e.target.value.toUpperCase(); setNewSizes((o) => ({ ...o, [k]: v })); }} data-testid={testid} disabled={busy} className={k in newSizes && (newSizes[k] || "") !== (sizes[k] || "") ? "chg" : ""} /></label>);
+  // ★ 2026-12-07 ที่โหลดของชิป — ไฟล์ทำมือเขียนแถวปิดชิปว่า "Total – Loading at Artclad" / "… at Wangnoi"
+  const siteBox = (sn) => { const k = "site:" + sn; return (<label className="pt-cnsize pt-site" title="โหลดขึ้นตู้ที่ไหน — ไปแถว TOTAL ของชิปใน Shipment Loading (Total – Loading at …)">โหลดที่ <input list="pt-site-list" value={(k in newSizes ? newSizes[k] : sizes[k]) || ""} placeholder="Artclad"
+    onChange={(e) => { const v = e.target.value; setNewSizes((o) => ({ ...o, [k]: v })); }} data-testid="pt-shipsite" disabled={busy} className={k in newSizes && (newSizes[k] || "") !== (sizes[k] || "") ? "chg" : ""} /></label>); };
   function tableView() {
     const out = []; let pShip = null, pCn = null;
     const toggle = (k) => setOpen((o) => { const n = new Set(o); if (n.has(k)) n.delete(k); else n.add(k); return n; });
@@ -5966,6 +5974,7 @@ ${ls}${r.moves.length > 10 ? `
         const inShip = boxes.filter((x) => (x.ship || "") === sn);
         out.push(<tr key={"s" + b._k} className="pt-shiprow" data-testid="pt-shiphead" data-ship={sn}><td colSpan={10}><b>Shipment {sn || "(ยังไม่ระบุชิป)"}</b>
           {sn ? <label>วันที่ <input type="date" value={allDates[sn] || ""} onChange={(e) => setShipDate(sn, e.target.value)} data-testid="pt-shipdate" disabled={busy} className={sn in newDates ? "chg" : ""} /></label> : null}
+          {sn ? siteBox(sn) : null}
           <span>{nc(new Set(inShip.map((x) => x.cntr).filter(Boolean)).size)} ตู้ · {nc(inShip.length)} กล่อง</span></td></tr>);
         pShip = sn; pCn = null;
       }
@@ -6106,6 +6115,7 @@ ${ls}${r.moves.length > 10 ? `
 
         <datalist id="pt-box-list">{boxes.filter((b) => b.box_no).map((b) => <option key={b._k} value={b.box_no}>{`${b.ship || "ไม่ระบุชิป"} · ${b.cntr || "ไม่ระบุตู้"} · ${b.items.length} รายการ`}</option>)}</datalist>
         <datalist id="pt-cntr-list">{cntrs.map((c) => <option key={c} value={c} />)}</datalist>
+        <datalist id="pt-site-list"><option value="Artclad" /><option value="Wangnoi" /></datalist>
         <datalist id="pt-size-list"><option value="1X20'" /><option value="1X40'" /><option value="1X45'" /></datalist>
         <datalist id="pt-ship-list">{ships.filter(Boolean).map((c) => <option key={c} value={c} />)}</datalist>
         <div className="pk-list">
@@ -6138,6 +6148,7 @@ ${ls}${r.moves.length > 10 ? `
                 <b>Shipment {sn || "(ยังไม่ระบุชิป)"}</b>
                 {sn ? <label style={{ display: "flex", gap: 5, alignItems: "center", fontSize: 12 }}>วันที่ <input type="date" value={allDates[sn] || ""} onChange={(e) => setShipDate(sn, e.target.value)} data-testid="pt-shipdate" disabled={busy}
                   style={{ height: 26, padding: "2px 6px", fontSize: 12.5, borderRadius: 6, border: "1px solid #456", background: sn in newDates ? "#fff3d6" : "#fff", color: "#10201a" }} /></label> : null}
+                {sn ? siteBox(sn) : null}
                 <span style={{ fontSize: 12, opacity: 0.8 }}>{nc(new Set(inShip.map((x) => x.cntr).filter(Boolean)).size)} ตู้ · {nc(inShip.length)} กล่อง</span>
               </div>) : null}
             {newCn ? (
@@ -12425,8 +12436,8 @@ function ShipmentLoadingTab({ projects, active = true, onGoPacking }) {
       const pk = await packingList(pid);
       if (pk.ok === false) { setRes(null); setErr("ยังใช้ไม่ได้ — ฐานข้อมูลยังไม่ได้รัน migration ตารางแพ็กกิ้ง"); return; }
       let dates = pk.dates || {}; if (!Object.keys(dates).length) dates = await getShipmentDates(pid).catch(() => ({}));
-      const sizes = await getContainerSizes(pid).catch(() => ({}));
-      setRes(lib.shipmentLoadingModel(pk.boxes || [], dates, sizes));
+      const [sizes, sites] = await Promise.all([getContainerSizes(pid).catch(() => ({})), getShipmentSites(pid).catch(() => ({}))]);
+      setRes(lib.shipmentLoadingModel(pk.boxes || [], dates, sizes, sites));
     } catch (e) { setErr("โหลดไม่สำเร็จ: " + (e?.message || e)); }
     finally { setBusy(""); }
   }, [pid, lib]);

@@ -2025,6 +2025,17 @@ export async function setContainerSizes(projectId, sizes) {
   if (error) { if (cpMissing(error)) return { ok: false, reason: "not_installed" }; flagAuth(error); throw error; }
   return data || { ok: false, reason: "error" };
 }
+// ★ 2026-12-07 ที่โหลดของแต่ละชิป ("Total – Loading at Artclad / Wangnoi") — migration-container-size-2026-12-07.sql
+export async function getShipmentSites(projectId) {
+  const { data, error } = await supabase.rpc("shipment_sites_get", { p_token: authToken(), p_project_id: projectId });
+  if (error) { if (cpMissing(error)) return {}; flagAuth(error); throw error; }
+  return data && typeof data === "object" ? data : {};
+}
+export async function setShipmentSites(projectId, sites) {
+  const { data, error } = await supabase.rpc("shipment_sites_set", { p_token: authToken(), p_project_id: projectId, p_sites: sites || {} });
+  if (error) { if (cpMissing(error)) return { ok: false, reason: "not_installed" }; flagAuth(error); throw error; }
+  return data || { ok: false, reason: "error" };
+}
 
 // ── จัดบั้ง (ออฟฟิศ): บั้งทั้งหมดของโปรเจค + ย้ายแผงข้ามบั้ง — ต้องรัน migration-bunk-edit-2026-11-23.sql ──
 export async function bunkBoard(projectId) {

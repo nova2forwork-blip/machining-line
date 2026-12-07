@@ -956,3 +956,22 @@ def test_db_container_sizes_bad_all_or_nothing(db, actors, project, need_cz, tid
     r = one(db, ZSET, (actors.tok["office"], project, json.dumps({"CNTR-001": "1X45'", **sizes})))
     assert (r["ok"], r["reason"]) == (False, reason), tid
     assert one(db, ZGET, (actors.tok["office"], project)) == {}, tid
+
+
+TSET = "select public.shipment_sites_set(%s,%s,%s::jsonb)"
+TGET = "select public.shipment_sites_get(%s,%s)"
+
+
+@dbm
+@P
+def test_db_shipment_sites(db, actors, project, need_cz):
+    """TC-CNTR-174 ที่โหลดของชิป ("Total – Loading at Artclad" ใน Shipment Loading): ตั้ง → อ่าน · ค่ายาวเกิน = ไม่บันทึกทั้งชุด · ค่าว่าง = ลบ"""
+    if not has_fn(db, "shipment_sites_set"):
+        pytest.skip("ยังไม่ได้รัน migration-container-size-2026-12-07.sql (shipment_site)")
+    tok = actors.tok["office"]
+    assert one(db, TSET, (tok, project, json.dumps({"#BB04": "Artclad", "#BB07-2": "Wangnoi"}))) == {"ok": True, "saved": 2}
+    assert one(db, TGET, (tok, project)) == {"#BB04": "Artclad", "#BB07-2": "Wangnoi"}
+    assert one(db, TSET, (tok, project, json.dumps({"#BB04": "", "#BB07-2": "x" * 61})))["reason"] == "bad_site"
+    assert one(db, TGET, (tok, project)) == {"#BB04": "Artclad", "#BB07-2": "Wangnoi"}
+    assert one(db, TSET, (tok, project, json.dumps({"#BB04": "", "#BB07-2": ""})))["ok"] is True
+    assert one(db, TGET, (tok, project)) == {}

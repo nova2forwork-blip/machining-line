@@ -31,29 +31,35 @@ export function levelText(lv) {
 const isLob = (b) => /(^|-)LOB(-|$)/i.test(String(b.box_no || ""));
 const units = (b) => (b.items || []).reduce((s, i) => s + (Number(i.qty) > 0 ? Number(i.qty) : 1), 0);
 
-// boxes = กล่องในตารางแพ็กกิ้ง [{ box_no, kind, title, level, ship, cntr, items }] · dates = { "#BB04": "2026-10-29" } · sizes = { "CNTR-004": "1X45'" }
+// boxes = กล่องในตารางแพ็กกิ้ง [{ box_no, kind, title, level, ship, cntr, items }] · dates = { "#BB04": "2026-10-29" } · sizes = { "CNTR-004": "1X45'", "#BB01": "1X20'" } · sites = { "#BB04": "Artclad" } (ที่โหลด)
 //   → { rows: [{ t: "row" | "total", no, ship, load, desc, pallets, bunk, unit, box, size, con }], ships, bunks, units, boxes, cntrs, noShip }
-export function shipmentLoadingModel(boxes = [], dates = {}, sizes = {}) {
+export function shipmentLoadingModel(boxes = [], dates = {}, sizes = {}, sites = {}) {
   const list = (boxes || []).filter((b) => b && !b._del && b.box_no);
   const byShip = new Map();
   for (const b of list) { const s = up(b.ship); if (!byShip.has(s)) byShip.set(s, []); byShip.get(s).push(b); }
   const ships = [...byShip.keys()].filter(Boolean).sort((a, z) => natCmp(baseShip(a), baseShip(z)) || natCmp(a, z));
   const groups = []; for (const s of ships) { const g = baseShip(s); const last = groups[groups.length - 1]; if (last && last.base === g) last.ships.push(s); else groups.push({ base: g, ships: [s] }); }
+  // ★ 2026-12-07 No. = เลขของชิปแบบไฟล์ทำมือ (#BB04 → 4) · ชิปของตึกอื่นที่ไม่มีอักษรนำ (#25 ไปกับ Shipment 25 Tower A)
+  //   รวมอยู่ No. เดียวกับชิปถัดไป (ไฟล์ทำมือ: #25 = No. 1 แล้ว #BB01 ต่อใต้ No. เดียวกัน) · ไม่มีเลข = นับต่อ
+  const hasPre = (b) => /^#?[A-Z]+\d/.test(b);
+  if (groups.some((g) => hasPre(g.base))) for (let i = groups.length - 2; i >= 0; i--) if (!hasPre(groups[i].base) && hasPre(groups[i + 1].base)) { groups[i + 1].ships = [...groups[i].ships, ...groups[i + 1].ships]; groups.splice(i, 1); }
   if (byShip.has("")) groups.push({ base: "", ships: [""] });
   const rows = []; let no = 0, tB = 0, tU = 0, tX = 0; const allC = new Set();
   for (const g of groups) {
-    if (g.base) no++;
-    let start = rows.length; let firstOfNo = true; let cs = new Set();
+    if (g.base) { const m = /(\d+)$/.exec(baseShip(g.ships.find((x) => hasPre(baseShip(x))) || g.base)); no = m ? Number(m[1]) : no + 1; }
+    let start = rows.length; let firstOfNo = true; let cs = new Set(); let segShips = [];
     // ★ 2026-12-07 ชิปย่อยเลข (#BB05-1 / -2) ปิด TOTAL เดียว · ชิปต่อตัวอักษร (#BB08A) อยู่ No. เดียวกันแต่ปิด TOTAL ของตัวเอง (แบบฟอร์มทำมือ)
     const segOf = (s) => up(s).replace(/-\d+$/, "");
     const close = () => {
       const part = rows.slice(start);
       const sum = (f) => part.reduce((n, r) => n + (Number(r[f]) || 0), 0);
-      const tot = { t: "total", no: "", ship: "", load: "", desc: "", pallets: g.base ? "TOTAL" : "TOTAL (ยังไม่มีชิป)", bunk: sum("bunk"), unit: sum("unit"), box: sum("box"), size: cs.size || "", con: "", from: start };
-      rows.push(tot); tB += tot.bunk; tU += tot.unit; tX += tot.box; start = rows.length; cs = new Set();
+      const tot = { t: "total", no: "", ship: "", load: "", desc: "", pallets: g.base ? totalLabel(segShips) : "TOTAL (ยังไม่มีชิป)", bunk: sum("bunk"), unit: sum("unit"), box: sum("box"), size: cs.size || "", con: "", from: start };
+      rows.push(tot); tB += tot.bunk; tU += tot.unit; tX += tot.box; start = rows.length; cs = new Set(); segShips = [];
     };
+    // ★ 2026-12-07 ไฟล์ทำมือ: "Total – Loading at Artclad" / "… at Wangnoi" (ที่โหลดของชิป) · ไม่ได้ระบุ = "TOTAL"
+    const totalLabel = (ss) => { const at = [...new Set(ss.map((x) => String((sites || {})[x] || "").trim()).filter(Boolean))]; return at.length ? `Total – Loading at ${at.join(" / ")}` : "TOTAL"; };
     g.ships.forEach((s, si) => {
-      const bx = byShip.get(s) || []; let firstOfShip = true; let prevDesc = null;
+      const bx = byShip.get(s) || []; let firstOfShip = true; let prevDesc = null; segShips.push(s);
       const push = (r) => {
         rows.push({ t: "row", no: firstOfNo && g.base ? no : "", ship: firstOfShip ? (s || "ยังไม่มีชิป") : "", load: firstOfShip ? (dates || {})[s] || "" : "", ...r,
           desc: r.desc === prevDesc ? "" : r.desc });
