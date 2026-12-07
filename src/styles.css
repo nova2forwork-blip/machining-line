@@ -2191,3 +2191,6 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: #92400e;
 .pk-autosave{margin-left:auto;font-size:12.5px;color:var(--muted)}
 .pk-autosave .bad{color:var(--danger-hi,#c0392b)}
 .pk.saving .pt-wrap{pointer-events:none;opacity:.85}
+.pk-qr{display:inline-flex;gap:6px;align-items:center}
+.pk-sizes{border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin:8px 0;background:var(--surface,#fff)}
+.pk-sizes h4{margin:0 0 6px;font-size:13px;color:#b45309}

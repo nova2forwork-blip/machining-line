@@ -5464,7 +5464,6 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
   const [open, setOpen] = useState(() => new Set());
   // ★ 2026-12-07 ผู้ใช้ "ทำเป็นตารางรวมได้ไหม" — มุมมอง ตารางรวม (1 แถว = 1 แผง แบบชีต "Data L1-L4" ใน Pack Unit L1-4.xlsx) / ฟอร์ม Excel (1 กล่อง = 1 ฟอร์ม)
   const view = "table";   // ★ 2026-12-07 ผู้ใช้ "สิ่งที่ไม่จำเป็นเอาออก" — เหลือตารางอย่างเดียว (ฟอร์ม Excel = ปุ่ม "สร้าง Packing List")
-  const [more, setMore] = useState(false);
   const [formLim, setFormLim] = useState(40); const lim = view === "form" ? formLim : formLim * 4;
   const [q, setQ] = useState(""); const [ship, setShip] = useState("*"); const [kind, setKind] = useState("*");
   const [reason, setReason] = useState(""); const [showDiff, setShowDiff] = useState(false); const [showMods, setShowMods] = useState(false);
@@ -5672,7 +5671,7 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
       // ★ 2026-12-07 ผู้ใช้ "ทำไมไม่มีขนาด" → เติมกว้าง / สูง จากขนาดแผงในใบหลัก (ช่องที่ยังว่างเท่านั้น) ให้บั้งที่มีอยู่แล้วด้วย
       const fill = lib.pf.fillSizes(boxes, model.sizes || {});
       const noSize = (model.noSize || []);
-      const sizeMsg = noSize.length ? `แผง ${nc(noSize.length)} แบบยังไม่มีขนาด กว้าง × สูง (${noSize.slice(0, 5).join(", ")}${noSize.length > 5 ? " …" : ""}) — Packing List จะยังไม่มีขนาดของแผงเหล่านี้ · เติมได้ที่ "เพิ่มเติม ▾" → อ่านขนาดแผงจากโฟลเดอร์แบบ` : "";
+      const sizeMsg = noSize.length ? `แผง ${nc(noSize.length)} แบบยังไม่มีขนาด กว้าง × สูง (${noSize.slice(0, 5).join(", ")}${noSize.length > 5 ? " …" : ""}) — Packing List จะยังไม่มีขนาดของแผงเหล่านี้ · เติมได้ที่กล่อง "ขนาดแผง" ใต้แถบค้นหา` : "";
       // ★ 2026-12-07 ผู้ใช้ "บางทีก็มีการย้าย … ย้ายสลับแผง ย้ายแผง" → แผงที่ Build Sheet ให้อยู่คนละบั้งกับในตาราง = ถามก่อนย้าย
       let base0 = fill.boxes, mv = null;
       if (r.moves.length) {
@@ -6065,31 +6064,20 @@ ${ls}${r.moves.length > 10 ? `
             <div className="pk-search"><Icon name="search" size={15} /><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ค้นหา กล่อง / เบอร์ / ที่อยู่ / ตู้"  data-testid="pt-search" /></div>
             <span className="pk-actions">
             {boxes.length ? <Btn type="button" variant="ghost" size="sm" onClick={() => setOpen(open.size ? new Set() : new Set(shown.slice(0, 60).map((b) => b._k)))}>{open.size ? "ย่อทั้งหมด" : "กางทั้งหมด"}</Btn> : null}
-            <Btn type="button" variant={more ? "accent" : "ghost"} size="sm" onClick={() => setMore((v) => !v)} data-testid="pt-more-tools" title="ใช้ไม่บ่อย: ดึงจาก Build Sheet ล่าสุด · ขนาดแผง · QR หน้าเครื่อง · รายงานสถานะบั้ง · ประวัติ Modify">เพิ่มเติม {more ? "▴" : "▾"}</Btn>
+            <Btn type="button" variant="ghost" size="sm" onClick={addBox} disabled={busy} data-testid="pt-addbox"><Icon name="plus" size={14} /> เพิ่มกล่องเอง</Btn>
+            {projectId ? <Btn type="button" variant="ghost" size="sm" onClick={exportBunkStatus} disabled={busy} data-testid="pt-bunk-report" title="Excel แบบรายงานที่ส่ง ENCLOS (BUNK STORAGE LOCATION STATUS)">⤓ รายงานสถานะบั้ง</Btn> : null}
+            {qrList.length ? <span className="pk-qr" data-testid="pt-qr"><input className="input" value={qrRo} onChange={(e) => setQrRo(e.target.value)} placeholder="Release Order เช่น P-100" disabled={busy} data-testid="pt-qr-ro" title={`บั้งแผงยังไม่มี QR หน้าเครื่อง ${qrList.length} บั้ง — ใส่ Release Order แล้วกด "สร้างบั้ง + QR"`} style={{ width: 150, height: 32, padding: "3px 8px", fontSize: 12.5 }} /><Btn type="button" variant="ghost" size="sm" onClick={makeStationBunks} disabled={busy} data-testid="pt-qr-make" title="สร้างบั้ง + QR ให้หน้าเครื่อง สำหรับบั้งแผงที่แสดงอยู่ (ตามตัวกรอง)"><Icon name="qr" size={14} /> สร้างบั้ง + QR</Btn></span> : null}
             </span>
           </div>) : null}
         {ready && boxes.length ? <div className="pk-sub" data-testid="pt-summary"><span>แสดง <b>{nc(shown.length)}</b> จาก {nc(boxes.length)} กล่อง · {nc(shown.reduce((s2, b) => s2 + b.items.length, 0))} แผง / รายการ</span>
           <span className="pk-hint">ย้ายแผง: ▸ แล้วพิมพ์เลขบั้งที่ "ย้ายไปกล่อง" · ย้ายบั้ง: แก้ช่อง ชิป / ตู้ ของบั้ง · ย้ายตู้: ปุ่ม ⇄ ที่หัวตู้</span></div> : null}
         {/* ★ 2026-12-07 ผู้ใช้ "สิ่งที่ไม่จำเป็นเอาออกให้หมด" — เครื่องมือที่ใช้ไม่บ่อย รวมไว้ใน "เพิ่มเติม" */}
-        {more && ready ? (
-          <div className="pk-more" data-testid="pt-more-panel">
-            <section><h4>ข้อมูลบั้ง</h4>
-              {projectId ? <Btn type="button" variant="ghost" size="sm" onClick={() => fromBuild()} disabled={busy || !lib} data-testid="pt-frombuild" title="ใช้ Build Sheet ที่นำเข้าไว้แล้ว (แท็บ Build sheet) ใส่บั้ง / แผงที่ยังขาดในตาราง"><Icon name="box" size={14} /> ดึงจาก Build Sheet ล่าสุด</Btn> : null}
-              <Btn type="button" variant="ghost" size="sm" onClick={addBox} disabled={busy} data-testid="pt-addbox"><Icon name="plus" size={14} /> เพิ่มกล่องเอง</Btn>
-            </section>
-            <section><h4>รายงาน</h4>
-              {projectId ? <Btn type="button" variant="ghost" size="sm" onClick={exportBunkStatus} disabled={busy} data-testid="pt-bunk-report" title="Excel แบบรายงานที่ส่ง ENCLOS (BUNK STORAGE LOCATION STATUS)">⤓ รายงานสถานะบั้ง</Btn> : null}
-            </section>
-            {qrList.length ? <section data-testid="pt-qr"><h4>QR หน้าเครื่อง <small>บั้งแผงยังไม่มี QR {nc(qrList.length)}</small></h4>
-              <input className="input" value={qrRo} onChange={(e) => setQrRo(e.target.value)} placeholder="Release Order เช่น P-100" disabled={busy} data-testid="pt-qr-ro" style={{ width: 170, height: 32, padding: "3px 8px", fontSize: 12.5 }} />
-              <Btn type="button" variant="ghost" size="sm" onClick={makeStationBunks} disabled={busy} data-testid="pt-qr-make" title="สร้างบั้ง + QR ให้หน้าเครื่อง สำหรับบั้งแผงที่แสดงอยู่ (ตามตัวกรอง)"><Icon name="qr" size={14} /> สร้างบั้ง + QR</Btn>
-            </section> : null}
-            {ready && projectId && lib && boxes.some((b) => b.kind === "panel" && b.items.some((i) => i.item && (!(Number(i.w) > 0) || !(Number(i.h) > 0)))) ? <section className="wide"><h4>ขนาดแผง (กว้าง × สูง)</h4>
+        {/* ★ 2026-12-07 ผู้ใช้ "เอาไปรวมกัน เอาเพิ่มเติมออก" — เครื่องมืออยู่ในแถบเดียวกับค้นหา · ขนาดแผงขึ้นเองเมื่อยังขาด */}
+            {ready && projectId && lib && boxes.some((b) => b.kind === "panel" && b.items.some((i) => i.item && (!(Number(i.w) > 0) || !(Number(i.h) > 0)))) ? <div className="pk-sizes" data-testid="pt-sizes"><h4>ขนาดแผง (กว้าง × สูง) — ยังขาด</h4>
             {(
           <PackPanelSizes projectId={projectId} projectCode={projects.find((x) => x.id === projectId)?.code || ""}
             onSizes={(sizes, ro) => { const f = lib.pf.fillSizes(boxes, sizes); if (!f.n) return; setBoxes(withKeys(f.boxes)); setNotes((n) => [{ file: `ขนาดแผง ${ro || ""}`.trim(), text: `เติมกว้าง × สูง ${nc(f.n)} แถว — ยังไม่บันทึก กดบันทึกด้านล่าง` }, ...n]); }} />)}
-            </section> : null}
-          </div>) : null}
+            </div> : null}
         {showMods ? (
           <div className="pk-mods" data-testid="pt-mods">
             {!mods.length ? <span style={{ color: "var(--muted)" }}>ยังไม่มีการบันทึกแบบ Modify</span> : mods.map((m) => (
