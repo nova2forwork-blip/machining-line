@@ -11,7 +11,7 @@ import {
   getReleaseModifyInfo, applyReleaseModify, revertReleaseModify, setReleaseModDate, getReleaseMachineStatus,
   getMaterials, saveMaterial, upsertMaterials, deleteMaterial, addMaterialsFromRelease, backfillMaterials, applyMaterialWeights, getFinishes, saveFinishes,
   machineReportSummary, listScanSlow,
-  createReleaseBatch, releaseOrdersOfParts, releaseOrderExists, upsertEmployee, getProjectSummary, getProjectStationProgress, getPartSummary, getEmployees,
+  createReleaseBatch, releaseOrdersOfParts, planOrdersOfUnits, releaseOrderExists, upsertEmployee, getProjectSummary, getProjectStationProgress, getPartSummary, getEmployees,
   logoutSession, setEmployeeActive, deleteEmployee, deleteMachine, recalcPartStatus, sessionHeartbeat,
   listActiveSessions, forceLogoutSession, updateReleaseHeader, auditRecord, listAuditLog, changeMyPassword,
   saveReleaseLabelScopes,
@@ -5463,7 +5463,7 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
   const [notes, setNotes] = useState([]);
   const [open, setOpen] = useState(() => new Set());
   // ★ 2026-12-07 ผู้ใช้ "ทำเป็นตารางรวมได้ไหม" — มุมมอง ตารางรวม (1 แถว = 1 แผง แบบชีต "Data L1-L4" ใน Pack Unit L1-4.xlsx) / ฟอร์ม Excel (1 กล่อง = 1 ฟอร์ม)
-  const view = "table";   // ★ 2026-12-07 ผู้ใช้ "สิ่งที่ไม่จำเป็นเอาออก" — เหลือตารางอย่างเดียว (ฟอร์ม Excel = ปุ่ม "สร้าง Packing List")
+  const [view, setView] = useState("table");   // ★ 2026-12-07 ผู้ใช้ "ฟอม Packing List หายไปไหน" — เอาปุ่มสลับ ตาราง / ฟอร์ม Packing List กลับมา
   const [formLim, setFormLim] = useState(40); const lim = view === "form" ? formLim : formLim * 4;
   const [q, setQ] = useState(""); const [ship, setShip] = useState("*"); const [kind, setKind] = useState("*");
   const [reason, setReason] = useState(""); const [showDiff, setShowDiff] = useState(false); const [showMods, setShowMods] = useState(false);
@@ -5767,9 +5767,11 @@ ${ls}${r.moves.length > 10 ? `
       if (!list.length) { setErr(`สร้าง QR ไม่ได้ — ${missTxt}`); setBusy(false); return; }
       const pmId = new Map(pms.map((x) => [String(x.part_no || "").trim().toUpperCase(), x.id]));
       const roBy = await releaseOrdersOfParts(list.flatMap((b) => b.items.map((i) => pmId.get(String(i.item || "").trim().toUpperCase()))));
+      const byPlan = await planOrdersOfUnits(projectId);
+      const roItem = (i) => { const u = String(i.item || "").trim().toUpperCase(); return roBy.get(pmId.get(u)) || byPlan.get(u) || ""; };
       const most = (arr) => { const c = new Map(); for (const x of arr) if (x) c.set(x, (c.get(x) || 0) + 1); return [...c].sort((a, b) => b[1] - a[1])[0]?.[0] || ""; };
-      const allRo = most([...roBy.values()]);
-      const roOf = new Map(list.map((b) => [b._k, most(b.items.map((i) => roBy.get(pmId.get(String(i.item || "").trim().toUpperCase())))) || allRo]));
+      const allRo = most(list.flatMap((b) => b.items.map(roItem)));
+      const roOf = new Map(list.map((b) => [b._k, most(b.items.map(roItem)) || allRo]));
       const noRo = list.filter((b) => !roOf.get(b._k));
       if (noRo.length) { setErr(`หา Release Order ของแผงในบั้งไม่เจอ: ${noRo.slice(0, 8).map((b) => b.box_no).join(", ")}`); setBusy(false); return; }
       const roTxt = [...new Set(list.map((b) => roOf.get(b._k)))].join(", ");
@@ -6069,6 +6071,7 @@ ${ls}${r.moves.length > 10 ? `
             <option value="*">ทุกชิป ({nc(boxes.length)})</option>{ships.map((s) => <option key={s || "-"} value={s}>{s || "ยังไม่ระบุชิป"}{allDates[s] ? ` · ${thD(allDates[s])}` : ""} ({nc(boxes.filter((b) => (b.ship || "") === s).length)})</option>)}</select>
             <div className="pk-search"><Icon name="search" size={15} /><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ค้นหา กล่อง / เบอร์ / ที่อยู่ / ตู้"  data-testid="pt-search" /></div>
             <span className="pk-actions">
+            <span className="pk-view" role="group" aria-label="มุมมอง"><button type="button" className={view === "table" ? "on" : ""} onClick={() => setView("table")} data-testid="pt-view-table" title="ตารางรวมทั้งตู้ — 1 แถว = 1 บั้ง · ▸ ดูแผงในบั้ง">ตาราง</button><button type="button" className={view === "form" ? "on" : ""} onClick={() => setView("form")} data-testid="pt-view-form" title="ดูเป็นฟอร์ม Packing List (1 บั้ง = 1 ใบ แบบไฟล์ Excel) แก้ในฟอร์มได้">ฟอร์ม Packing List</button></span>
             {boxes.length ? <Btn type="button" variant="ghost" size="sm" onClick={() => setOpen(open.size ? new Set() : new Set(shown.slice(0, 60).map((b) => b._k)))}>{open.size ? "ย่อทั้งหมด" : "กางทั้งหมด"}</Btn> : null}
             <Btn type="button" variant="ghost" size="sm" onClick={addBox} disabled={busy} data-testid="pt-addbox"><Icon name="plus" size={14} /> เพิ่มกล่องเอง</Btn>
             {projectId ? <Btn type="button" variant="ghost" size="sm" onClick={exportBunkStatus} disabled={busy} data-testid="pt-bunk-report" title="Excel แบบรายงานที่ส่ง ENCLOS (BUNK STORAGE LOCATION STATUS)">⤓ รายงานสถานะบั้ง</Btn> : null}
