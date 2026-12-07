@@ -107,7 +107,7 @@ export function buildLabelsHtml(units, opts = {}, getSvg = (u) => collectQrSvg(u
       <div class="qr bkq">${svg}</div>
       <div class="bkinfo">
         <div class="bkno">${escapeHtml(B.no)}</div>
-        ${cells ? `<div class="bkgrid${B.items.length > 4 ? " g4" : ""}">${cells}${more}</div>` : ""}
+        ${cells ? `<div class="bkgrid g4">${cells}${more}</div>` : ""}
         <div class="bkft">${B.projCode ? `<span class="chip">${escapeHtml(B.projCode)}</span>` : ""}<span class="bkf">${escapeHtml(facts)}</span></div>${showCode ? `
         <div class="pcode">${escapeHtml(u.qr_code || "")}</div>` : ""}
       </div>
@@ -185,8 +185,8 @@ export function buildLabelsHtml(units, opts = {}, getSvg = (u) => collectQrSvg(u
     .bkinfo { flex: 1; min-width: 0; align-self: stretch; margin: ${(heightMm * 0.05).toFixed(2)}mm 0; padding-left: ${(heightMm * 0.06).toFixed(2)}mm; border-left: 0.4mm solid #000;
               display: flex; flex-direction: column; justify-content: space-between; color: #000; }
     .bkno { font-size: ${(heightMm * 0.2).toFixed(2)}mm; font-weight: 800; line-height: 1; letter-spacing: .01em; white-space: nowrap; overflow: hidden; padding-bottom: ${(heightMm * 0.03).toFixed(2)}mm; border-bottom: 0.4mm solid #000; }
-    .bkgrid { display: grid; grid-template-columns: 1fr; row-gap: ${(heightMm * 0.018).toFixed(2)}mm; font-size: ${(heightMm * 0.095).toFixed(2)}mm; }   /* ≤ 4 แผง: เรียงลง 1 คอลัมน์ (ตัวใหญ่ อ่านง่าย) */
-    .bkgrid.g4 { grid-template-columns: 1fr 1fr; column-gap: ${(heightMm * 0.04).toFixed(2)}mm; font-size: ${(heightMm * 0.075).toFixed(2)}mm; }   /* 5–8 แผง: 2 คอลัมน์ */
+    .bkgrid { display: grid; grid-template-columns: 1fr; row-gap: ${(heightMm * 0.018).toFixed(2)}mm; font-size: ${(heightMm * 0.095).toFixed(2)}mm; }   /* (เดิม ≤ 4 แผงเรียงลง 1 คอลัมน์) */
+    .bkgrid.g4 { grid-template-columns: 1fr 1fr; column-gap: ${(heightMm * 0.04).toFixed(2)}mm; font-size: ${(heightMm * 0.075).toFixed(2)}mm; }   /* ★ 2026-12-07 ผู้ใช้ "เอาแบบนี้" (ภาพบั้ง 6 แผง) → 2 คอลัมน์ทุกบั้ง: A B / C D / E F */
     .bkc { display: flex; align-items: center; gap: 0.35em; white-space: nowrap; overflow: hidden; min-width: 0; line-height: 1.15; }
     .bkp { display: inline-block; min-width: 1.25em; text-align: center; background: #000; color: #fff; font-weight: 800; line-height: 1.2; border-radius: 0.15em; }
     .bka { font-weight: 700; }   /* ไม่ซ่อนล้นที่ตัวเอง → ตัวย่ออักษร (fitParts) วัดได้จาก .bkc */

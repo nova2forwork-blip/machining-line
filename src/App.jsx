@@ -11851,20 +11851,18 @@ function BuildSheetModal({ projects, allRels, ops = [], initialProject = "", onC
   const ELEV = { N: "NORTH", S: "SOUTH", E: "EAST", W: "WEST" };   // เหมือน buildSheet.elevName (ไฟล์นั้นโหลดทีหลัง)
   return (
     <Modal title="Build Sheet" sub={L("1 แถว / ที่อยู่แผง — ระบบสร้างเองจากใบหลัก (ที่อยู่ / Unit) · ตารางแพ็กกิ้ง (บั้ง) · การสแกน QR (วันที่) · แผนลงตู้ (Shipment)", "One row per panel address — built from plans (address / unit), packing (bunk), QR scans (dates) and the container plan (shipment)")} onClose={onClose} locked={!!busy} wide>
-      <div style={{ display: "flex", gap: 8, alignItems: "stretch", flexWrap: "wrap" }}>
-        <select className="input" value={pid} onChange={(e) => setPid(e.target.value)} data-testid="bs-project" style={{ flex: "1 1 260px", width: "auto", minWidth: 220 }} aria-label={L("โปรเจค", "Project")}>
+      {/* ★ 2026-12-07 ผู้ใช้ "ออกแบบหน้านี้ใหม่" — แถบเครื่องมือ 1 แถว (โปรเจค · ปุ่มชิดขวา) · ชั้นเป็นชิป · ตัวเลขสรุปเป็นการ์ด · ที่มาของข้อมูลบรรทัดเดียว */}
+      <div className="bs-bar">
+        <select className="input" value={pid} onChange={(e) => setPid(e.target.value)} data-testid="bs-project" aria-label={L("โปรเจค", "Project")}>
           <option value="">{L("— เลือกโปรเจค —", "— Choose a project —")}</option>
           {opts.map((p) => <option key={p.id} value={p.id}>{p.code}{p.name ? ` · ${p.name}` : ""}</option>)}
         </select>
-        {res && floors.length > 1 ? (
-          <select className="input" value={floorSel} onChange={(e) => setFloorSel(e.target.value)} data-testid="bs-floor" style={{ flex: "0 0 auto", width: "auto" }} aria-label={L("ชั้น", "Level")}>
-            <option value="*">{L("ทุกชั้น", "All levels")}</option>
-            {floors.map((f) => <option key={f} value={f}>{f === "-" ? L("ไม่ระบุชั้น", "No level") : fl(f)}</option>)}
-          </select>) : null}
-        {proj ? <Btn variant="ghost" onClick={build} disabled={!!busy} data-testid="bs-build" title={L("โหลดข้อมูลล่าสุดใหม่", "Reload the latest data")} style={{ flex: "0 0 auto" }}><Icon name="refresh" size={14} /> {L("รีเฟรช", "Refresh")}</Btn> : null}
-        {proj ? <Btn variant="ghost" onClick={() => fileRef.current && fileRef.current.click()} disabled={!!busy} data-testid="bs-import" title={L("ลงไฟล์ Build Sheet (Excel) — บั้ง / ตำแหน่ง / ลำดับติดตั้ง / หมายเหตุ ตามไฟล์", "Import a build-sheet Excel — bunk / position / install sequence / comment")} style={{ flex: "0 0 auto" }}><Icon name="folder" size={14} /> {L("นำเข้า Excel", "Import Excel")}</Btn> : null}
+        <div className="bs-actions">
+          {proj ? <Btn variant="ghost" size="sm" onClick={build} disabled={!!busy} data-testid="bs-build" title={L("โหลดข้อมูลล่าสุดใหม่", "Reload the latest data")}><Icon name="refresh" size={14} /> {L("รีเฟรช", "Refresh")}</Btn> : null}
+          {proj ? <Btn variant="ghost" size="sm" onClick={() => fileRef.current && fileRef.current.click()} disabled={!!busy} data-testid="bs-import" title={L("ลงไฟล์ Build Sheet (Excel) — บั้ง / ตำแหน่ง / ลำดับติดตั้ง / หมายเหตุ ตามไฟล์", "Import a build-sheet Excel — bunk / position / install sequence / comment")}><Icon name="folder" size={14} /> {L("นำเข้า Excel", "Import Excel")}</Btn> : null}
+          {res && res.rows.length ? <Btn variant="accent" size="sm" onClick={download} disabled={!!busy} data-testid="bs-dl"><Icon name="grid" size={14} /> {L("ดาวน์โหลด Excel", "Download Excel")}</Btn> : null}
+        </div>
         <input ref={fileRef} type="file" accept=".xlsx,.xls,.xlsm" hidden data-testid="bs-file" onChange={(e) => { const fl = e.target.files && e.target.files[0]; e.target.value = ""; importSheet(fl); }} />
-        {res && res.rows.length ? <Btn variant="accent" onClick={download} disabled={!!busy} data-testid="bs-dl" style={{ flex: "0 0 auto" }}><Icon name="grid" size={14} /> {L("ดาวน์โหลด Excel", "Download Excel")}</Btn> : null}
       </div>
       {busy ? <div className="mat-sub" style={{ marginTop: 10 }}>{busy}</div> : null}
       {err ? <div className="mat-sub" style={{ color: "var(--danger)", marginTop: 8 }}>{err}</div> : null}
@@ -11872,14 +11870,22 @@ function BuildSheetModal({ projects, allRels, ops = [], initialProject = "", onC
       {res ? (
         <div style={{ marginTop: 12 }} data-testid="bs-result">
           {!res.rows.length ? <div className="mat-sub">{L("โปรเจคนี้ยังไม่มีแผง (ไม่มีที่อยู่แผงในใบหลัก / ล็อตที่ปล่อย)", "No panels in this project yet")}</div> : (<>
-            <div className="bs-head">
-              <div><b>{res.project.name || res.project.code}</b><div className="mat-sub">Build Sheet{floorSel !== "*" ? ` · ${floorSel === "-" ? L("ไม่ระบุชั้น", "No level") : fl(floorSel)}` : ""} · {dd(res.today)}</div>
-                {sheetInfo && sheetInfo.files && sheetInfo.files.length ? (
-                  <div className="mat-sub" data-testid="bs-sheetinfo">{L("ไฟล์ที่นำเข้า: ", "Imported: ")}{sheetInfo.files.slice(-3).map((x) => `${x.file}${x.rev ? ` (${x.rev})` : ""}`).join(", ")}{sheetInfo.files.length > 3 ? ` +${sheetInfo.files.length - 3}` : ""}
-                    {" · "}<button type="button" className="linklike" onClick={clearSheet} disabled={!!busy} data-testid="bs-clear">{L("ล้าง", "Clear")}</button></div>) : null}
-                <div className="mat-sub" data-testid="bs-floors">{L("ชั้นที่มีในระบบ (จากใบหลัก / ล็อตที่ปล่อย): ", "Levels in the app (from plans / released lots): ")}{floors.map((f) => (f === "-" ? L("ไม่ระบุ", "none") : fl(f))).join(", ")}</div></div>
-              <div className="bs-total" data-testid="bs-total"><span className="mat-sub">Unit QTY</span><b>{nc(shown.length)}</b></div>
-            </div>
+            {floors.length ? (
+              <div className="bs-chips" role="tablist" aria-label={L("ชั้น", "Level")} data-testid="bs-floor">
+                {[["*", L("ทุกชั้น", "All levels"), res.rows.length], ...floors.map((f) => [f, f === "-" ? L("ไม่ระบุชั้น", "No level") : fl(f), res.rows.filter((x) => (x.floor || "-") === f).length])].map(([v, t, n]) => (
+                  <button key={v} type="button" role="tab" aria-selected={floorSel === v} className={"bs-chip" + (floorSel === v ? " on" : "")} onClick={() => setFloorSel(v)} data-testid={"bs-floor-" + v}>{t}<span>{nc(n)}</span></button>))}
+              </div>) : null}
+            {(() => { const n = shown0.length, c = (f) => shown0.filter(f).length;
+              const st = [["Unit QTY", n, "total"], [L("ปล่อยแล้ว", "Released"), c((x) => x.released)], [L("ประกอบ", "Assembled"), c((x) => x.asm)], [L("ติดกระจก", "Glazed"), c((x) => x.glz)], [L("ลงบั้ง", "Bunked"), c((x) => x.bunked)], [L("ชิปแล้ว", "Shipped"), c((x) => x.shipped)]];
+              return (
+                <div className="bs-stats" data-testid="bs-total">
+                  <div className="bs-title"><b>{res.project.name || res.project.code}</b><span>{res.project.code}{floorSel !== "*" ? ` · ${floorSel === "-" ? L("ไม่ระบุชั้น", "No level") : fl(floorSel)}` : ` · ${L("ทุกชั้น", "All levels")}`} · {dd(res.today)}</span></div>
+                  {st.map(([t, v, k]) => (
+                    <div key={t} className={"bs-stat" + (k ? " main" : "")}><span>{t}</span><b>{nc(v)}</b>{!k && n ? <i style={{ width: `${Math.round((v / n) * 100)}%` }} /> : null}</div>))}
+                </div>); })()}
+            {sheetInfo && sheetInfo.files && sheetInfo.files.length ? (
+              <div className="bs-src" data-testid="bs-sheetinfo"><Icon name="folder" size={13} /> {L("ไฟล์ที่นำเข้า: ", "Imported: ")}<b>{sheetInfo.files.slice(-3).map((x) => `${x.file}${x.rev ? ` (${x.rev})` : ""}`).join(", ")}</b>{sheetInfo.files.length > 3 ? ` +${sheetInfo.files.length - 3}` : ""}
+                <button type="button" className="linklike" onClick={clearSheet} disabled={!!busy} data-testid="bs-clear">{L("ล้าง", "Clear")}</button></div>) : null}
             <div className="table-wrap" style={{ maxHeight: "calc(100vh - 360px)", minHeight: 220, overflow: "auto" }}>
               <table className="data-table bs-table" data-testid="bs-table">
                 <thead><tr>{COLS.map((c) => (
