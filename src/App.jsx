@@ -5647,25 +5647,18 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
 
   return (
     <Modal title="แพ็กกิ้ง (Packing)" wide="xl"
-      sub="วางไฟล์ใบแพ็ก → ตรวจและแก้ตาราง (ชิป → ตู้ → กล่อง) → บันทึกปกติ หรือบันทึกเป็น Modify"
+      sub="สร้างบั้งจาก Build Sheet → ตรวจและแก้ตาราง (ชิป → ตู้ → กล่อง) → บันทึกปกติ หรือบันทึกเป็น Modify"
       onClose={tryClose} closeOnBackdrop={false} locked={busy || dirty}>
       {/* ★ 2026-11-23 ผู้ใช้: "ออกแบบ และจัดให้สวย" — หน้าต่างกว้างขึ้น · กล่องวางไฟล์ + โปรเจคอยู่แถวบน · แถบเครื่องมือแถวเดียว · หัวกล่องเรียงเป็นคอลัมน์ · แถบบันทึกติดล่าง (สไตล์ .pk-* ใน styles.css) */}
       <div data-testid="pt-modal" className="pk">
         <input ref={fileRef} type="file" accept=".pdf,.xlsx,.xls,.xlsm" multiple style={{ display: "none" }} onChange={onPick} data-testid="pt-file" />
-        <div className="pk-top">
-        <div ref={drop} role="button" tabIndex={0} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={onDrop} data-testid="pt-drop"
-          onClick={() => ready && !busy && fileRef.current?.click()} onKeyDown={(e) => { if ((e.key === "Enter" || e.key === " ") && ready && !busy) { e.preventDefault(); fileRef.current?.click(); } }}
-          className={`pk-drop${over ? " over" : ""}${boxes.length ? " compact" : ""}${ready ? "" : " off"}`}>
-          <div className="pk-drop-ic"><Icon name="plus" size={20} /></div>
-          <div style={{ minWidth: 0 }}>
-            <b style={{ display: "block", fontSize: 14.5, fontWeight: 600 }}>{busy ? "กำลังอ่านไฟล์…" : "วางใบแพ็ก / แผนส่งของ / แบบลงตู้ — PDF หรือ Excel"} <span style={{ fontWeight: 400, color: "var(--muted)", fontSize: 12.5 }}>หลายไฟล์พร้อมกันได้{projectId ? "" : " · ยังไม่ต้องเลือกโปรเจค"}</span></b>
-            <span style={{ fontSize: 12.5, color: "var(--muted)" }}>ระบบอ่านเลขกล่อง / บั้ง · รายการข้างใน + จำนวน · ชิป · ตู้ · วันที่ → ได้ตารางแพ็กกิ้งให้ตรวจและแก้ แล้วค่อยกดบันทึก{projectId ? "" : " · โปรเจคระบบจะหาจากชื่อในใบแพ็กให้"}</span>
-          </div>
-        </div>
-          <div className="pk-proj">
-              <Field label="โปรเจค *"><Select value={projectId} onChange={(e) => changeProject(e.target.value)} data-testid="pt-project" disabled={busy} options={projects.map((p) => ({ value: p.id, label: `${p.code} — ${p.name}` }))} /></Field>
-            <div className="pk-proj-hint">{projectId ? "ข้อมูลจะบันทึกลงโปรเจคนี้" : "ยังไม่เลือกก็วางไฟล์ได้ — ระบบหาโปรเจคจากชื่อในใบแพ็กให้"}</div>
-          </div>
+        {/* ★ 2026-12-07 ผู้ใช้ "ตัวนี้ไม่ได้ลงข้อมูลแล้ว" (กล่องวางใบแพ็ก) → บั้งสร้างจาก Build Sheet แทน · เหลือแถวโปรเจค + ปุ่มนำเข้าไฟล์เล็ก ๆ (ยังลากไฟล์มาวางที่แถวนี้ได้) */}
+        <div ref={drop} className={`pk-head${over ? " over" : ""}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={onDrop} data-testid="pt-drop">
+          <div className="pk-head-proj"><Select value={projectId} onChange={(e) => changeProject(e.target.value)} data-testid="pt-project" disabled={busy} aria-label="โปรเจค" placeholder="— เลือกโปรเจค —"
+            options={projects.map((p) => ({ value: p.id, label: `${p.code} — ${p.name}` }))} /></div>
+          {busy ? <span className="pk-head-note">กำลังทำงาน…</span> : null}
+          <Btn type="button" variant="ghost" size="sm" onClick={() => ready && !busy && fileRef.current?.click()} disabled={busy || !ready} data-testid="pt-importfile"
+            title="นำเข้าใบแพ็ก / แผนส่งของ / แบบลงตู้ (PDF หรือ Excel · หลายไฟล์ได้ · ลากมาวางที่แถวนี้ก็ได้) — ใช้เมื่อมีไฟล์จากที่อื่น"><Icon name="folder" size={14} /> นำเข้าไฟล์</Btn>
         </div>
 
         {state === "missing" ? <div style={{ color: "var(--danger-hi)", fontSize: 13, marginBottom: 10 }}>ยังใช้ไม่ได้ — ฐานข้อมูลยังไม่ได้รัน migration-packing-table-2026-11-23.sql</div> : null}
@@ -5725,12 +5718,15 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
         <div className="pk-list">
           {ready && !boxes.length ? (
             <div className="pk-empty" data-testid="pt-empty">
-              <div className="pk-steps">
-                <div className="pk-step"><span>1</span><b>วางไฟล์</b><small>ใบแพ็ก Excel / PDF · แผนส่งของ · แบบลงตู้ — ลากมาวางที่กล่องสีเขียวด้านบน</small></div>
-                <div className="pk-step"><span>2</span><b>ตรวจและแก้ตาราง</b><small>จัดตาม ชิป → ตู้ → กล่อง · แก้ได้ทุกช่อง · ย้ายรายการ / กล่อง / ทั้งตู้</small></div>
-                <div className="pk-step"><span>3</span><b>บันทึก</b><small>บันทึกปกติ หรือบันทึกเป็น Modify (เก็บเหตุผล + สิ่งที่เปลี่ยน)</small></div>
-              </div>
-              <div className="pk-empty-or">{projectId ? "โปรเจคนี้ยังไม่มีข้อมูลแพ็กกิ้ง — " : ""}ไม่มีไฟล์ก็สร้างเองได้ {projectId ? <><button type="button" className="rw-link" onClick={fromBuild} disabled={busy || !lib} data-testid="pt-frombuild-empty">สร้างบั้งจาก Build Sheet</button> หรือ </> : null}<button type="button" className="rw-link" onClick={addBox} disabled={busy}>+ เพิ่มกล่อง</button></div>
+              {projectId ? (<>
+                <div className="pk-empty-ic"><Icon name="box" size={26} /></div>
+                <b className="pk-empty-t">โปรเจคนี้ยังไม่มีบั้ง</b>
+                <div className="pk-empty-s">สร้างบั้งแผงจาก Build Sheet ได้เลย — 1 Bunk # = 1 บั้ง · แผงเรียงตาม Bunk Position A B C D · มีขนาดแผงจากใบหลัก<br />ตรวจ / แก้ในตารางก่อน แล้วค่อยกดบันทึก</div>
+                <div className="pk-empty-acts">
+                  <Btn type="button" variant="accent" onClick={fromBuild} disabled={busy || !lib} data-testid="pt-frombuild-empty"><Icon name="box" size={15} /> สร้างบั้งจาก Build Sheet</Btn>
+                  <Btn type="button" variant="ghost" onClick={addBox} disabled={busy}><Icon name="plus" size={14} /> เพิ่มกล่องเอง</Btn>
+                </div>
+              </>) : <div className="pk-empty-s">เลือกโปรเจคที่ช่องด้านบน</div>}
             </div>) : null}
           {ready && shown.slice(0, 150).map((b, bi, arr) => { const isOpen = open.has(b._k); const panel = b.kind === "panel"; const qty = b.items.reduce((s, i) => s + (Number(i.qty) || 0), 0);
             // หัวกลุ่ม: ชิป (วันที่) → ตู้ (ย้ายทั้งตู้) — กล่องใหม่ที่ยังไม่มีเลขอยู่บนสุด ไม่มีหัวกลุ่ม
@@ -12111,7 +12107,7 @@ function PackingListPage({ user }) {
         <ModalInline.Provider value={true}>
           <div className="pl-body">
             {seen.has("build") && <div hidden={tab !== "build"}><BuildSheetModal projects={projects} allRels={null} ops={ops} onClose={noop} /></div>}
-            {seen.has("packing") && <div hidden={tab !== "packing"}><PackingTableModal user={user} projects={projects} onClose={noop} /></div>}
+            {seen.has("packing") && <div hidden={tab !== "packing"}><PackingTableModal user={user} projects={projects} initialProjectId={(() => { try { const v = localStorage.getItem(BS_PROJECT_KEY) || ""; return projects.some((p) => p.id === v) ? v : ""; } catch { return ""; } })()} onClose={noop} /></div>}
             {seen.has("ship") && <div hidden={tab !== "ship"}><ContainerPlanModal projects={projects} onClose={noop} /></div>}
           </div>
         </ModalInline.Provider>

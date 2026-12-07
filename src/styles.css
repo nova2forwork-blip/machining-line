@@ -2025,3 +2025,14 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: #92400e;
 .bs-sort-ic { font-size: 10px; }
 .linklike { border: 0; background: none; padding: 0; font: inherit; color: var(--accent-dk, #0e9d63); text-decoration: underline; cursor: pointer; }
 .linklike:disabled { opacity: .5; cursor: default; }
+
+/* ★ 2026-12-07 แท็บ Packing: ไม่มีกล่องวางไฟล์แล้ว (บั้งสร้างจาก Build Sheet) */
+.pk-head { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; padding: 4px; border-radius: 12px; border: 1px dashed transparent; }
+.pk-head.over { border-color: var(--accent); background: var(--accent-tint); }
+.pk-head-proj { flex: 0 1 460px; min-width: 240px; }
+.pk-head-note { font-size: 12.5px; color: var(--muted); }
+.pk-head > .btn:last-child { margin-left: auto; }
+.pk-empty-ic { width: 52px; height: 52px; border-radius: 14px; background: var(--accent-tint); color: var(--accent-dk); display: grid; place-items: center; margin: 0 auto 10px; }
+.pk-empty-t { display: block; font-size: 16px; text-align: center; }
+.pk-empty-s { font-size: 13px; color: var(--muted); text-align: center; line-height: 1.6; margin-top: 4px; }
+.pk-empty-acts { display: flex; gap: 8px; justify-content: center; margin-top: 14px; flex-wrap: wrap; }
