@@ -39,6 +39,7 @@ import { buildPostPaint, postPaintTotals, buildPostPaintWorkbook, editPostPaintR
 const LotSheetPreviewLazy = lazy(() => import("./release/LotSheetPreview.jsx"));
 const ReleaseWizard = lazy(() => import("./release/ReleaseWizard.jsx"));
 const ProjectLibLazy = lazy(() => import("./release/ProjectLib.jsx"));
+const PanelSizeFinderLazy = lazy(() => import("./release/PanelSizeFinder.jsx"));   // ★ 2026-12-07 แท็บ Packing: อ่านขนาดแผงจากแบบ (ตัวเดียวกับหน้า Release)
 const CapacityViewLazy = lazy(() => import("./CapacityView.jsx"));   // ★ 2026-12-01 กำลังการผลิต
 const ReleasePlanViewLazy = lazy(() => import("./release/ReleaseLots.jsx").then((m) => ({ default: m.ReleasePlanView })));
 const ReleaseInboxLazy = lazy(() => import("./release/ReleaseInbox.jsx"));   // ★ 2026-11-10 กล่องรับเอกสาร (ใบ Modify / ใบปะหน้า / แบบ) หน้าปล่อยงาน
@@ -3912,6 +3913,7 @@ function AssemblyReleaseModal({ user, projects, onClose, onSaved, onNeedProject,
   const [date, setDate] = useState(() => todayStr());
   // ★ รอบ 12 (D): ไม่เลือกโปรเจคแรกให้เอง (เดิมเผลอบันทึกเข้าโปรเจคผิด) — มีโปรเจคเดียว = เลือกให้
   const [projectId, setProjectId] = useState(initialProjectId || (projects.length === 1 ? projects[0].id : ""));
+  useEffect(() => { if (!projectId && initialProjectId) setProjectId(initialProjectId); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [initialProjectId]);   // ★ 2026-12-07 รายชื่อโปรเจคโหลดทีหลัง → ใช้โปรเจคของ Build Sheet เมื่อพร้อม
   const [groups, setGroups] = useState([emptySubAsmGroup()]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -5074,7 +5076,7 @@ function ContainerPlanModal({ projects, initialProjectId = "", onClose }) {
                 {(n.warn || []).slice(0, 6).map((w, j) => <div key={j} style={{ color: "#b45309", paddingLeft: 12 }}>⚠ {w}</div>)}
                 {(n.warn || []).length > 6 ? <div style={{ color: "#b45309", paddingLeft: 12 }}>⚠ … อีก {(n.warn || []).length - 6} ข้อ</div> : null}
               </div>))}
-            <button type="button" className="rw-link" onClick={() => setNotes([])}>ปิด</button>
+            <Btn type="button" variant="ghost" size="sm" onClick={() => setNotes([])}>ปิด</Btn>
           </div>) : null}
 
         {state === "loading" ? <div style={{ color: "var(--muted)", fontSize: 13, padding: 18 }}>กำลังโหลด…</div> : null}
@@ -5118,7 +5120,7 @@ function ContainerPlanModal({ projects, initialProjectId = "", onClose }) {
                           <span style={{ fontSize: 12, color: c.no ? "var(--muted)" : "#b45309" }}>{nc(c.list.length)} บั้ง{c.no ? "" : " — ยังไม่ได้ระบุตู้"}</span>
                           {c.no ? <><span style={{ fontSize: 12, fontWeight: 700, color: "var(--accent-dk, #0e9d63)", whiteSpace: "nowrap" }}>ย้ายทั้งตู้ไปชิป →</span>
                             <CpCell value={g.ship} width={92} list="cp-ship-list" placeholder="—" testid="cp-cntr-ship" title="พิมพ์ / เลือกชิปใหม่แล้วกด Enter = ย้ายทั้งตู้นี้ (ทุกบั้งในตู้) ไปชิปนั้น" onCommit={(v) => moveContainer(g.ship, c.no, v)} /></> : null}
-                          <button type="button" className="rw-link" style={{ marginLeft: "auto" }} onClick={() => addRow(g.ship, c.no)}>+ เพิ่มบั้งในตู้นี้</button>
+                          <Btn type="button" variant="ghost" size="sm" style={{ marginLeft: "auto" }} onClick={() => addRow(g.ship, c.no)}>+ เพิ่มบั้งในตู้นี้</Btn>
                         </div>
                         <table style={{ borderCollapse: "collapse", width: "100%" }}>
                           <thead><tr>
@@ -5335,7 +5337,7 @@ function BunkBoardModal({ projects, initialProjectId = "", onClose }) {
                     <input className="input" list="bb-bunk-list" value={dest} onChange={(e) => setDest(e.target.value)} placeholder="พิมพ์ / เลือกเลขบั้งปลายทาง" data-testid="bb-dest"
                       onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); move(b); } }} style={{ width: 220, height: 30, padding: "4px 8px", fontFamily: "var(--font-mono)", fontSize: 13 }} />
                     <Btn type="button" variant="accent" size="sm" onClick={() => move(b)} disabled={busy} data-testid="bb-move">{busy ? "กำลังย้าย..." : "ย้าย"}</Btn>
-                    <button type="button" className="rw-link" onClick={() => { setSel({ pm: null, idx: new Set() }); setDest(""); }}>ยกเลิกที่เลือก</button>
+                    <Btn type="button" variant="ghost" size="sm" onClick={() => { setSel({ pm: null, idx: new Set() }); setDest(""); }}>ยกเลิกที่เลือก</Btn>
                   </div>) : null}
               </div>);
           })}
@@ -5357,6 +5359,26 @@ function BunkBoardModal({ projects, initialProjectId = "", onClose }) {
 //   บันทึกปกติ = บันทึกเฉย ๆ · บันทึกเป็น Modify = ต้องใส่เหตุผล แล้วระบบเก็บ "M-เลขที่ + เหตุผล + สิ่งที่เปลี่ยน" เป็นประวัติ (ลบ / แก้ไม่ได้)
 //   ตัวอ่านไฟล์ + กติกา: packingForms.js / containerPlan.js · ฐานข้อมูล: migration-packing-table-2026-11-23.sql
 // ══════════════════════════════════════════════════════════════════════════
+// ★ 2026-12-07 ผู้ใช้ "ขนาดทำมัยไม่มี" (ตารางแพ็กกิ้ง) — ขนาดแผงมาจาก BOM แผงของใบหลัก · ใบที่บันทึกก่อนมีตัวอ่าน UNIT DIM ยังไม่มีขนาด
+//   → ปุ่มอ่านขนาดแผงจากโฟลเดอร์แบบ ในแท็บ Packing เลย (ต่อใบหลักที่ยังขาด) · กดใช้ = บันทึกขนาดลงใบหลัก แล้วเติมกว้าง / สูง ที่ยังว่างในตาราง (ยังไม่บันทึกตาราง)
+function PackPanelSizes({ projectId, projectCode, onSizes }) {
+  const [plans, setPlans] = useState([]);
+  useEffect(() => { let on = true; setPlans([]); if (projectId) realReleaseApi.listPlans(projectId).then((r) => { if (on) setPlans(((r && r.plans) || []).filter((p) => p && p.status !== "cancelled" && (p.units || []).length)); }).catch(() => {}); return () => { on = false; }; }, [projectId]);
+  async function save(np) {
+    try {
+      await realReleaseApi.updatePlan(np); setPlans((ps) => ps.map((x) => (x.id === np.id ? np : x)));
+      const sizes = {}; for (const [c, v] of Object.entries((np.bom && np.bom.panels) || {})) if (v && Number(v.w) > 0 && Number(v.h) > 0) sizes[c] = { w: Number(v.w), h: Number(v.h) };
+      onSizes(sizes, np.ro);
+    } catch (e) { mlsToast("บันทึกขนาดแผงลงใบหลักไม่สำเร็จ: " + (e?.message || e), "error"); }
+  }
+  if (!plans.length) return null;
+  return (
+    <div className="pk-size" data-testid="pt-sizefix">
+      {plans.map((p) => (
+        <div key={p.id} className="pk-size-row"><span className="pk-size-ro">{p.ro}</span>
+          <Suspense fallback={null}><PanelSizeFinderLazy plan={p} onPlanChange={save} projectCode={projectCode} /></Suspense></div>))}
+    </div>);
+}
 function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
   const [projectId, setProjectId] = useState(initialProjectId || (projects.length === 1 ? projects[0].id : ""));
   const [boxes, setBoxes] = useState([]);       // [{ _k, id?, box_no, kind, title, location, level, ship, cntr, items: [{ _k, … }], has_bunk, packed, _dirty, _new }]
@@ -5652,13 +5674,23 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
       {/* ★ 2026-11-23 ผู้ใช้: "ออกแบบ และจัดให้สวย" — หน้าต่างกว้างขึ้น · กล่องวางไฟล์ + โปรเจคอยู่แถวบน · แถบเครื่องมือแถวเดียว · หัวกล่องเรียงเป็นคอลัมน์ · แถบบันทึกติดล่าง (สไตล์ .pk-* ใน styles.css) */}
       <div data-testid="pt-modal" className="pk">
         <input ref={fileRef} type="file" accept=".pdf,.xlsx,.xls,.xlsm" multiple style={{ display: "none" }} onChange={onPick} data-testid="pt-file" />
-        {/* ★ 2026-12-07 ผู้ใช้ "ตัวนี้ไม่ได้ลงข้อมูลแล้ว" (กล่องวางใบแพ็ก) → บั้งสร้างจาก Build Sheet แทน · เหลือแถวโปรเจค + ปุ่มนำเข้าไฟล์เล็ก ๆ (ยังลากไฟล์มาวางที่แถวนี้ได้) */}
-        <div ref={drop} className={`pk-head${over ? " over" : ""}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={onDrop} data-testid="pt-drop">
-          <div className="pk-head-proj"><Select value={projectId} onChange={(e) => changeProject(e.target.value)} data-testid="pt-project" disabled={busy} aria-label="โปรเจค" placeholder="— เลือกโปรเจค —"
-            options={projects.map((p) => ({ value: p.id, label: `${p.code} — ${p.name}` }))} /></div>
-          {busy ? <span className="pk-head-note">กำลังทำงาน…</span> : null}
-          <Btn type="button" variant="ghost" size="sm" onClick={() => ready && !busy && fileRef.current?.click()} disabled={busy || !ready} data-testid="pt-importfile"
-            title="นำเข้าใบแพ็ก / แผนส่งของ / แบบลงตู้ (PDF หรือ Excel · หลายไฟล์ได้ · ลากมาวางที่แถวนี้ก็ได้) — ใช้เมื่อมีไฟล์จากที่อื่น"><Icon name="folder" size={14} /> นำเข้าไฟล์</Btn>
+        {/* ★ 2026-12-07 ผู้ใช้ "ตัวนี้ไม่ได้ลงข้อมูลแล้ว" (กล่องวางใบแพ็ก) → บั้งสร้างจาก Build Sheet แทน
+              ผู้ใช้ "ออกแบบใหม่" → หัวแบบเดียวกับ Build Sheet: ชื่อโปรเจคตัวใหญ่ (เป็นตัวเลือกในตัว) + บรรทัดสรุป · ปุ่มชิดขวา (ลากไฟล์มาวางที่หัวนี้ได้) */}
+        <div ref={drop} className={`bs-hero pk-hero${over ? " over" : ""}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={onDrop} data-testid="pt-drop">
+          <div className="bs-pick">
+            <select className="bs-proj" value={projectId} onChange={(e) => changeProject(e.target.value)} data-testid="pt-project" disabled={busy} aria-label="โปรเจค" title="เปลี่ยนโปรเจค">
+              <option value="">เลือกโปรเจค…</option>
+              {[...projects].sort((a, b) => String(a.code).localeCompare(String(b.code), "en", { numeric: true })).map((p) => <option key={p.id} value={p.id}>{p.name ? `${p.name}  ·  ${p.code}` : p.code}</option>)}
+            </select>
+            <div className="bs-meta">{projectId ? <><span className="bs-code">{projects.find((x) => x.id === projectId)?.code || ""}</span>
+              {ready ? <span data-testid="pt-stats">{nc(boxes.length)} กล่อง · {nc(boxes.reduce((s, b) => s + b.items.length, 0))} รายการ · {nc(ships.filter(Boolean).length)} ชิป · {nc(cntrs.length)} ตู้</span> : <span>กำลังโหลด…</span>}</>
+              : <span>เลือกโปรเจค แล้วสร้างบั้งจาก Build Sheet ได้ทันที</span>}{busy ? <span>· กำลังทำงาน…</span> : null}</div>
+          </div>
+          <div className="bs-actions">
+            <Btn type="button" variant="ghost" size="sm" onClick={() => ready && !busy && fileRef.current?.click()} disabled={busy || !ready} data-testid="pt-importfile"
+              title="นำเข้าใบแพ็ก / แผนส่งของ / แบบลงตู้ (PDF หรือ Excel · หลายไฟล์ได้ · ลากมาวางที่หัวนี้ก็ได้) — ใช้เมื่อมีไฟล์จากที่อื่น"><Icon name="folder" size={14} /> นำเข้าไฟล์</Btn>
+            {projectId ? <Btn type="button" variant="accent" size="sm" onClick={fromBuild} disabled={busy || !ready || !lib} data-testid="pt-frombuild" title="สร้างบั้งแผงจาก Build Sheet — 1 Bunk # = 1 บั้ง · แผงเรียงตาม Bunk Position A B C D (บั้งที่มีแล้วไม่แตะ · เติมขนาดแผงที่ยังว่าง)"><Icon name="box" size={14} /> สร้างจาก Build Sheet</Btn> : null}
+          </div>
         </div>
 
         {state === "missing" ? <div style={{ color: "var(--danger-hi)", fontSize: 13, marginBottom: 10 }}>ยังใช้ไม่ได้ — ฐานข้อมูลยังไม่ได้รัน migration-packing-table-2026-11-23.sql</div> : null}
@@ -5667,32 +5699,28 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
           <div style={{ fontSize: 12, marginBottom: 10, padding: "8px 10px", borderRadius: 8, background: "var(--surface-2, #f3f6f4)", border: "1px solid var(--border)", lineHeight: 1.55, maxHeight: 130, overflow: "auto" }} data-testid="pt-notes">
             {notes.map((n, i) => (<div key={i} style={{ color: n.bad ? "#8f1d1d" : "inherit" }}><b>{n.file}</b>: {n.text}{n.pdf ? <span style={{ color: "#b45309" }}> · อ่านจาก PDF — ตรวจตารางอีกครั้ง</span> : null}
               {(n.warn || []).slice(0, 4).map((w, j) => <div key={j} style={{ color: "#b45309", paddingLeft: 12 }}>⚠ {w}</div>)}{(n.warn || []).length > 4 ? <div style={{ color: "#b45309", paddingLeft: 12 }}>⚠ … อีก {(n.warn || []).length - 4} ข้อ</div> : null}</div>))}
-            <button type="button" className="rw-link" onClick={() => setNotes([])}>ปิด</button>
+            <Btn type="button" variant="ghost" size="sm" onClick={() => setNotes([])}>ปิด</Btn>
           </div>) : null}
         {state === "loading" ? <div style={{ color: "var(--muted)", fontSize: 13, padding: 18 }}>กำลังโหลด…</div> : null}
         {state === "idle" && boxes.length ? <div style={{ fontSize: 12.5, color: "#b45309", marginBottom: 8 }} data-testid="pt-noproj">ยังไม่ได้เลือกโปรเจค — ตรวจ / แก้ตารางได้เลย แล้วเลือกโปรเจคที่ช่องด้านบนก่อนบันทึก (ข้อมูลที่มีอยู่ของโปรเจคนั้นจะถูกรวมเข้ามา)</div> : null}
-        {ready && (projectId || boxes.length) ? (
+        {ready && projectId && lib && boxes.some((b) => b.kind === "panel" && b.items.some((i) => i.item && (!(Number(i.w) > 0) || !(Number(i.h) > 0)))) ? (
+          <PackPanelSizes projectId={projectId} projectCode={projects.find((x) => x.id === projectId)?.code || ""}
+            onSizes={(sizes, ro) => { const f = lib.pf.fillSizes(boxes, sizes); if (!f.n) return; setBoxes(withKeys(f.boxes)); setNotes((n) => [{ file: `ขนาดแผง ${ro || ""}`.trim(), text: `เติมกว้าง × สูง ${nc(f.n)} แถว — ยังไม่บันทึก กดบันทึกด้านล่าง` }, ...n]); }} />) : null}
+        {ready && boxes.length ? (
           <div className="pk-bar">
-            <div className="pk-stats">
-              <span className="pk-stat"><b>{nc(boxes.length)}</b>กล่อง</span>
-              <span className="pk-stat"><b>{nc(boxes.reduce((s, b) => s + b.items.length, 0))}</b>รายการ</span>
-              <span className="pk-stat"><b>{nc(ships.filter(Boolean).length)}</b>ชิป</span>
-              <span className="pk-stat"><b>{nc(cntrs.length)}</b>ตู้</span>
-            </div>
           <div style={{ minWidth: 150 }}><Field label="ชิป"><select className="select" value={ship} onChange={(e) => setShip(e.target.value)} data-testid="pt-ship">
             <option value="*">ทุกชิป ({nc(boxes.length)})</option>{ships.map((s) => <option key={s || "-"} value={s}>{s || "ยังไม่ระบุชิป"}{allDates[s] ? ` · ${thD(allDates[s])}` : ""} ({nc(boxes.filter((b) => (b.ship || "") === s).length)})</option>)}</select></Field></div>
           <div style={{ minWidth: 130 }}><Field label="ชนิด"><select className="select" value={kind} onChange={(e) => setKind(e.target.value)} data-testid="pt-kind">
             <option value="*">ทั้งหมด</option><option value="panel">บั้งแผง</option><option value="loose">กล่อง Ship loose</option></select></Field></div>
             <div className="pk-search"><Icon name="search" size={15} /><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ค้นหา กล่อง / เบอร์ / ที่อยู่ / ตู้"  data-testid="pt-search" /></div>
             <span className="pk-actions">
-            <Btn type="button" variant="ghost" size="sm" onClick={fromBuild} disabled={busy || !ready || !projectId || !lib} data-testid="pt-frombuild" title="สร้างบั้งแผงจาก Build Sheet — 1 Bunk # = 1 บั้ง · แผงเรียงตาม Bunk Position A B C D (บั้งที่มีแล้วไม่แตะ)"><Icon name="box" size={14} /> สร้างจาก Build Sheet</Btn>
             <Btn type="button" variant="ghost" size="sm" onClick={addBox} disabled={busy || !ready} data-testid="pt-addbox"><Icon name="plus" size={14} /> เพิ่มกล่อง</Btn>
             <PackExportBtns testid="pt" disabled={busy || !ready || !boxes.length} title={`${projects.find((x) => x.id === projectId)?.code || ""} ตารางแพ็กกิ้ง${ship !== "*" ? ` ${ship || ""}` : ""}`}
               getItems={() => shown.filter((b) => b.box_no).map((b) => ({ bunk_no: b.box_no, shipment: b.ship || "", load_date: allDates[b.ship || ""] || "", container_no: b.cntr || "", packed: b.has_bunk ? b.packed : null,
                 manifest: b.items.map((i) => ({ position: i.pos, unit_no: i.item, address_seq: i.addr || i.desc, width: i.w ?? i.len, height: i.h, weight: i.wt, qty: i.qty })) }))} />
             </span>
           </div>) : null}
-        {ready && (projectId || boxes.length) ? (
+        {ready && boxes.length ? (
           <div className="pk-sub" data-testid="pt-summary">
             <span>แสดง <b>{nc(shown.length)}</b> จาก {nc(boxes.length)} กล่อง · {nc(shown.reduce((s, b) => s + b.items.length, 0))} รายการ</span>
             {/* ★ 2026-12-07 ผู้ใช้ "ปุ่มทำให้เหมือนปุ่มอื่นๆ" — เดิม rw-link (CSS อยู่ในหน้า Release เท่านั้น → ในหน้า Packing List ขึ้นเป็นปุ่มเปล่า) */}
@@ -5726,7 +5754,11 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
                   <Btn type="button" variant="accent" onClick={fromBuild} disabled={busy || !lib} data-testid="pt-frombuild-empty"><Icon name="box" size={15} /> สร้างบั้งจาก Build Sheet</Btn>
                   <Btn type="button" variant="ghost" onClick={addBox} disabled={busy}><Icon name="plus" size={14} /> เพิ่มกล่องเอง</Btn>
                 </div>
-              </>) : <div className="pk-empty-s">เลือกโปรเจคที่ช่องด้านบน</div>}
+              </>) : (<>
+                <div className="pk-empty-ic"><Icon name="pack" size={26} /></div>
+                <b className="pk-empty-t">เลือกโปรเจค</b>
+                <div className="pk-empty-s">กดที่ "เลือกโปรเจค…" ด้านบน แล้วตารางแพ็กกิ้งของโปรเจคนั้นจะขึ้นที่นี่</div>
+              </>)}
             </div>) : null}
           {ready && shown.slice(0, 150).map((b, bi, arr) => { const isOpen = open.has(b._k); const panel = b.kind === "panel"; const qty = b.items.reduce((s, i) => s + (Number(i.qty) || 0), 0);
             // หัวกลุ่ม: ชิป (วันที่) → ตู้ (ย้ายทั้งตู้) — กล่องใหม่ที่ยังไม่มีเลขอยู่บนสุด ไม่มีหัวกลุ่ม
@@ -5785,7 +5817,7 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
                         </tr>))}
                     </tbody>
                   </table>
-                  <button type="button" className="rw-link" style={{ marginTop: 4 }} onClick={() => addItem(b._k)} data-testid="pt-addrow">+ เพิ่มแถว</button>
+                  <Btn type="button" variant="ghost" size="sm" style={{ marginTop: 4 }} onClick={() => addItem(b._k)} data-testid="pt-addrow">+ เพิ่มแถว</Btn>
                 </div>) : null}
             </div></Fragment>); })}
           {ready && shown.length > 150 ? <div style={{ fontSize: 12, color: "var(--muted)" }}>แสดง 150 กล่องแรก — เลือกชิป / ชนิด หรือพิมพ์ค้นหาเพื่อดูกล่องอื่น</div> : null}
@@ -5793,15 +5825,15 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
 
         {dirty ? (
           <div className="pk-changes" data-testid="pt-changes">
-            <b>ยังไม่บันทึก:</b> {nc(changes.length)} จุดที่เปลี่ยน <button type="button" className="rw-link" onClick={() => setShowDiff((v) => !v)}>{showDiff ? "ซ่อน" : "ดูสิ่งที่เปลี่ยน"}</button>
+            <b>ยังไม่บันทึก:</b> {nc(changes.length)} จุดที่เปลี่ยน <Btn type="button" variant="ghost" size="sm" onClick={() => setShowDiff((v) => !v)}>{showDiff ? "ซ่อน" : "ดูสิ่งที่เปลี่ยน"}</Btn>
             {showDiff ? <div style={{ maxHeight: 120, overflow: "auto", marginTop: 4 }}>{changes.slice(0, 200).map((c, j) => <div key={j} style={{ color: "var(--muted)" }}>• {c.text}</div>)}{changes.length > 200 ? <div style={{ color: "var(--muted)" }}>… อีก {nc(changes.length - 200)} จุด</div> : null}</div> : null}
           </div>) : null}
-        <div className="modal-actions pk-foot">
+        {projectId || boxes.length ? <div className="modal-actions pk-foot">
           <Btn type="button" variant="ghost" onClick={tryClose} disabled={busy} data-inline-hide>ปิด</Btn>
           <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="เหตุผลของการแก้ (ต้องใส่ถ้าบันทึกเป็น Modify)" style={{ flex: "1 1 280px", minWidth: 220 }} disabled={busy || !dirty} data-testid="pt-reason" />
           <Btn type="button" variant="ghost" onClick={() => save("normal")} disabled={busy || !dirty || !ready} data-testid="pt-save" title="บันทึกเฉย ๆ ไม่เก็บเป็นประวัติ Modify">{busy ? "กำลังบันทึก..." : "บันทึกปกติ"}</Btn>
           <Btn type="button" variant="accent" onClick={() => save("modify")} disabled={busy || !dirty || !ready} data-testid="pt-save-mod" title="บันทึก + เก็บเลขที่ M · เหตุผล · สิ่งที่เปลี่ยน เป็นประวัติ">บันทึกเป็น Modify</Btn>
-        </div>
+        </div> : null}
       </div>
     </Modal>
   );
