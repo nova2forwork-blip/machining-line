@@ -5865,7 +5865,7 @@ ${ls}${r.moves.length > 10 ? `
 
   return (
     <Modal title="แพ็กกิ้ง (Packing)" wide="xl"
-      sub="ฟอร์ม Packing List แบบไฟล์ Excel — ทำตามขั้น ① → ④"
+      sub="ฟอร์ม Packing List แบบไฟล์ Excel — ① สร้างบั้งจาก Build Sheet → ② ใส่ชิป / ตู้ / วันที่ → ตรวจ / แก้ → บันทึก"
       onClose={tryClose} closeOnBackdrop={false} locked={busy || dirty}>
       {/* ★ 2026-11-23 ผู้ใช้: "ออกแบบ และจัดให้สวย" — หน้าต่างกว้างขึ้น · กล่องวางไฟล์ + โปรเจคอยู่แถวบน · แถบเครื่องมือแถวเดียว · หัวกล่องเรียงเป็นคอลัมน์ · แถบบันทึกติดล่าง (สไตล์ .pk-* ใน styles.css) */}
       <div data-testid="pt-modal" className="pk">
@@ -5889,28 +5889,14 @@ ${ls}${r.moves.length > 10 ? `
             <span><b>{nc(ships.filter(Boolean).length)}</b>ชิป</span>
             <span><b>{nc(cntrs.length)}</b>ตู้</span>
           </div> : null}
+          {/* ★ 2026-12-07 ผู้ใช้ "ตรงนี้เอาออก" (การ์ดขั้น ①–④) → กลับเป็นปุ่มคู่ชิดขวาเหมือนเดิม */}
+          <div className="bs-actions">
+            {projectId ? <Btn type="button" variant={boxes.length ? "ghost" : "accent"} size="sm" onClick={fromBuild} disabled={busy || !ready || !lib} data-testid="pt-frombuild" title="สร้างบั้งแผงจาก Build Sheet ของลูกค้า: 1 Bunk # = 1 บั้ง · แผงเรียงตาม Bunk Position A B C D (บั้งที่มีแล้วไม่แตะ · เติมแผงเข้าบั้งเปล่า)"><Icon name="box" size={14} /> ① สร้างจาก Build Sheet</Btn> : null}
+            <Btn type="button" variant={boxes.length && noShip ? "accent" : "ghost"} size="sm" onClick={() => ready && !busy && fileRef.current?.click()} disabled={busy || !ready} data-testid="pt-importfile"
+              title="ใส่ชิป / ตู้จากแบบลงตู้ (CNTR-….pdf) · วันที่โหลด / ย้ายบั้งจากไฟล์ Shipment Loading (Excel) · หลายไฟล์ได้ · ลากมาวางที่หัวนี้ก็ได้"><Icon name="folder" size={14} /> ② ใส่ชิป / ตู้ / วันที่ (CNTR PDF · Excel)</Btn>
+          </div>
         </div>
 
-        {/* ★ 2026-12-07 ผู้ใช้ "ตรงนี้ก็ออกแบบใหม่ด้วย" — ขั้นตอนเป็นการ์ด ① → ④ บอกสถานะแต่ละขั้น (เสร็จ / เหลือเท่าไร) · กดการ์ด = ทำขั้นนั้น */}
-        {projectId ? (() => {
-          const emptyBunk = boxes.filter((b) => !b.items.length && (b.kind === "panel" || bunkLike(b))).length;
-          const sh = ships.filter(Boolean); const dated = sh.filter((x) => allDates[x]).length;
-          const st = [
-            { n: "①", t: "บั้งจาก Build Sheet", s: "ไฟล์ลูกค้า (แท็บ Build sheet)", d: !boxes.length ? "ยังไม่มีบั้ง" : emptyBunk ? `${nc(emptyBunk)} บั้งยังไม่มีแผง` : `${nc(boxes.filter((b) => b.kind === "panel").length)} บั้ง · ครบ`, ok: boxes.length > 0 && !emptyBunk, go: fromBuild, id: "pt-frombuild", tip: "สร้างบั้งแผงจาก Build Sheet ของลูกค้า: 1 Bunk # = 1 บั้ง · แผงเรียงตาม Bunk Position A B C D (บั้งที่มีแล้วไม่แตะ · เติมแผงเข้าบั้งเปล่า)" },
-            { n: "②", t: "ชิป / ตู้", s: "แบบลงตู้ CNTR PDF", d: !boxes.length ? "—" : noShip ? `ยังไม่มีชิป ${nc(noShip)} กล่อง` : `${nc(sh.length)} ชิป · ${nc(cntrs.length)} ตู้`, ok: boxes.length > 0 && !noShip, go: () => fileRef.current?.click(), id: "pt-importfile", tip: "ใส่ชิป / ตู้ให้บั้ง จากแบบลงตู้ (CNTR-….pdf) · หลายไฟล์ได้ · ลากไฟล์มาวางที่หัวด้านบนก็ได้" },
-            { n: "③", t: "วันที่โหลด", s: "Shipment Loading .xlsx", d: !sh.length ? "—" : dated < sh.length ? `มีวันที่ ${nc(dated)} / ${nc(sh.length)} ชิป` : `ครบ ${nc(sh.length)} ชิป`, ok: sh.length > 0 && dated === sh.length, go: () => fileRef.current?.click(), id: "pt-importdates", tip: "นำเข้าไฟล์ Shipment Loading (Excel) — วันที่โหลด + ย้ายบั้ง / แยกชิปตามไฟล์ · หรือพิมพ์วันที่ที่หัวชิป" },
-            { n: "④", t: "บันทึก", s: "ปกติ / Modify", d: dirty ? `ยังไม่บันทึก ${nc(dirtyN)} รายการ` : boxes.length ? "บันทึกแล้ว" : "—", ok: !dirty && boxes.length > 0, warn: dirty, go: () => document.querySelector('[data-testid="pt-save"]')?.scrollIntoView({ behavior: "smooth", block: "center" }), id: "pt-step-save", tip: "ไปที่ปุ่มบันทึก (ด้านล่าง)" },
-          ];
-          const next = st.findIndex((x) => !x.ok);
-          return (
-            <div className="pk-flow" data-testid="pt-steps">
-              {st.map((x, k) => (
-                <button key={x.n} type="button" className={`pk-fs${x.ok ? " ok" : ""}${k === next ? " next" : ""}${x.warn ? " warn" : ""}`} onClick={() => ready && !busy && x.go()} disabled={busy || !ready || (k === 0 && !lib)} data-testid={x.id} title={x.tip}>
-                  <span className="pk-fn">{x.ok ? "✓" : x.n}</span>
-                  <span className="pk-fb"><b>{x.t}</b>{x.s ? <small>{x.s}</small> : null}<em>{x.d}</em></span>
-                </button>))}
-            </div>);
-        })() : null}
         {state === "missing" ? <div style={{ color: "var(--danger-hi)", fontSize: 13, marginBottom: 10 }}>ยังใช้ไม่ได้ — ฐานข้อมูลยังไม่ได้รัน migration-packing-table-2026-11-23.sql</div> : null}
         {err ? <div style={{ color: "var(--danger-hi)", fontSize: 12.5, marginBottom: 10, lineHeight: 1.6 }} data-testid="pt-err">{err}</div> : null}
         {notes.length ? (
