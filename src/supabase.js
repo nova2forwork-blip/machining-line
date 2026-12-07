@@ -2435,19 +2435,6 @@ export async function releaseOrdersOfParts(ids) {
   return out;
 }
 
-// แผงที่ยังไม่ปล่อยจริง (มีแค่ในแผนปล่อยงาน) → Release Order ของแผนที่มีแผงนั้นใน plan.units (ข้าม LIB / DRAFT)
-export async function planOrdersOfUnits(projectId) {
-  const out = new Map(); if (!projectId) return out;
-  const { data, error } = await supabase.from("release_plans").select("release_order,plan").eq("project_id", projectId).order("release_order", { ascending: true });
-  if (error) throw error;
-  for (const r of data || []) {
-    const ro = String(r.release_order || ""); if (!ro || ro === "LIB" || ro.startsWith("DRAFT")) continue;
-    const units = Array.isArray(r.plan?.units) ? r.plan.units : [];
-    for (const u of units) { const k = String(u?.unit || "").trim().toUpperCase(); if (k && !out.has(k)) out.set(k, ro); }
-  }
-  return out;
-}
-
 export async function createReleaseBatch({ projectId, releaseOrder, releaseDate, releasedBy, makeQr, rows, planRo = "", limits = null }) {
   // ★ 2026-11-18 ปล่อยล็อตแบบตรวจยอดในฐานข้อมูล (migration-sim-fixes-2026-11-18.sql) — ล็อกต่อใบ + ตรวจ + สร้างใน transaction เดียว
   //   ยังไม่ได้รัน migration = ถอยไปใช้ create_release_batch เดิม (หน้าจอตรวจยอดให้ก่อนอยู่แล้ว)

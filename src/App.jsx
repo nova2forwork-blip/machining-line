@@ -11,7 +11,7 @@ import {
   getReleaseModifyInfo, applyReleaseModify, revertReleaseModify, setReleaseModDate, getReleaseMachineStatus,
   getMaterials, saveMaterial, upsertMaterials, deleteMaterial, addMaterialsFromRelease, backfillMaterials, applyMaterialWeights, getFinishes, saveFinishes,
   machineReportSummary, listScanSlow,
-  createReleaseBatch, releaseOrdersOfParts, planOrdersOfUnits, releaseOrderExists, upsertEmployee, getProjectSummary, getProjectStationProgress, getPartSummary, getEmployees,
+  createReleaseBatch, releaseOrdersOfParts, releaseOrderExists, upsertEmployee, getProjectSummary, getProjectStationProgress, getPartSummary, getEmployees,
   logoutSession, setEmployeeActive, deleteEmployee, deleteMachine, recalcPartStatus, sessionHeartbeat,
   listActiveSessions, forceLogoutSession, updateReleaseHeader, auditRecord, listAuditLog, changeMyPassword,
   saveReleaseLabelScopes,
@@ -5767,7 +5767,8 @@ ${ls}${r.moves.length > 10 ? `
       if (!list.length) { setErr(`สร้าง QR ไม่ได้ — ${missTxt}`); setBusy(false); return; }
       const pmId = new Map(pms.map((x) => [String(x.part_no || "").trim().toUpperCase(), x.id]));
       const roBy = await releaseOrdersOfParts(list.flatMap((b) => b.items.map((i) => pmId.get(String(i.item || "").trim().toUpperCase()))));
-      const byPlan = await planOrdersOfUnits(projectId);
+      const byPlan = new Map();   // แผงที่ยังไม่ปล่อยจริง → ใบแผนปล่อยงานที่มีแผงนั้น (ไม่นับใบที่ยกเลิก)
+      try { const rp = await realReleaseApi.listPlans(projectId); for (const pl of (rp && rp.plans) || []) { if (pl.status === "cancelled") continue; for (const u of Array.isArray(pl.units) ? pl.units : []) { const k = String(u?.unit || "").trim().toUpperCase(); if (k && !byPlan.has(k)) byPlan.set(k, pl.ro); } } } catch (_) { /* อ่านแผนไม่ได้ = ใช้แค่ใบปล่อยจริง */ }
       const roItem = (i) => { const u = String(i.item || "").trim().toUpperCase(); return roBy.get(pmId.get(u)) || byPlan.get(u) || ""; };
       const most = (arr) => { const c = new Map(); for (const x of arr) if (x) c.set(x, (c.get(x) || 0) + 1); return [...c].sort((a, b) => b[1] - a[1])[0]?.[0] || ""; };
       const allRo = most(list.flatMap((b) => b.items.map(roItem)));
