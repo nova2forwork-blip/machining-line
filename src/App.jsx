@@ -5863,6 +5863,7 @@ ${ls}${r.moves.length > 10 ? `
       </div>);
   }
   // ★ 2026-12-07 ผู้ใช้ "ในตู้เป็นตารางเดียวกัน มีดรอปดาวน์ปกติ แค่ทำให้มันสวย" — 1 แถว = 1 บั้ง (เหมือนเดิม) อยู่ในตารางเดียวกันทั้งตู้ · ▶ = กางดูแผง / รายการในบั้ง
+  const [mvCn, setMvCn] = useState("");
   function tableView() {
     const out = []; let pShip = null, pCn = null;
     const toggle = (k) => setOpen((o) => { const n = new Set(o); if (n.has(k)) n.delete(k); else n.add(k); return n; });
@@ -5878,7 +5879,10 @@ ${ls}${r.moves.length > 10 ? `
       if (!blank && cn !== pCn) {
         const inCn = boxes.filter((x) => (x.ship || "") === sn && (x.cntr || "") === cn);
         out.push(<tr key={"c" + b._k} className="pt-cnrow" data-testid="pt-cnhead" data-cntr={cn}><td colSpan={10}><b className={cn ? "" : "no"}>{cn ? `ตู้ ${cn}` : "ยังไม่ระบุตู้"}</b><span>{nc(inCn.length)} กล่อง · {nc(inCn.reduce((s2, x) => s2 + x.items.length, 0))} รายการ</span>
-          {cn ? <><em>ย้ายทั้งตู้ไปชิป →</em><CpCell value={sn} width={90} list="pt-ship-list" placeholder="—" testid="pt-cnship" title="พิมพ์ / เลือกชิปใหม่แล้วกด Enter = ย้ายทั้งตู้ (ทุกกล่องในตู้) ไปชิปนั้น" onCommit={(v) => moveContainer(sn, cn, v)} /></> : null}</td></tr>);
+          {/* ★ 2026-12-07 ผู้ใช้ "อันนี้งง มันอยู่ชิปนี้อยู่แล้วไม่ใช่หรอ" — เดิมช่องโชว์ชิปปัจจุบัน → เป็นปุ่ม กดแล้วค่อยพิมพ์ชิปใหม่ (ช่องว่าง) */}
+          {cn ? (mvCn === sn + "|" + cn
+            ? <><em>ย้ายทั้งตู้ {cn} ไปชิป</em><CpCell value="" width={110} list="pt-ship-list" placeholder="เลขชิปใหม่" testid="pt-cnship" autoFocus onDone={() => setMvCn("")} title="พิมพ์ / เลือกชิปใหม่แล้วกด Enter = ย้ายทุกกล่องในตู้นี้ไปชิปนั้น · Esc / คลิกที่อื่น = ยกเลิก" onCommit={(v) => moveContainer(sn, cn, v)} /></>
+            : <button type="button" className="pt-mv" onClick={() => setMvCn(sn + "|" + cn)} data-testid="pt-cnmove" title="ย้ายทุกกล่องในตู้นี้ไปชิปอื่น">⇄ ย้ายทั้งตู้ไปชิปอื่น</button>) : null}</td></tr>);
         pCn = cn;
       }
       const isOpen = open.has(b._k); const panel = b.kind === "panel"; const qty = b.items.reduce((s2, i) => s2 + (Number(i.qty) || 0), 0);
@@ -6051,8 +6055,9 @@ ${ls}${r.moves.length > 10 ? `
             {newCn ? (
               <div data-testid="pt-cnhead" data-cntr={cn} className="pk-cn">
                 <b style={{ color: cn ? "inherit" : "#b45309" }}>{cn ? `ตู้ ${cn}` : "ยังไม่ระบุตู้"}</b><span style={{ color: "var(--muted)" }}>{nc(inCn.length)} กล่อง</span>
-                {cn ? <><span style={{ fontWeight: 700, color: "var(--accent-dk, #0e9d63)" }}>ย้ายทั้งตู้ไปชิป →</span>
-                  <CpCell value={sn} width={90} list="pt-ship-list" placeholder="—" testid="pt-cnship" title="พิมพ์ / เลือกชิปใหม่แล้วกด Enter = ย้ายทั้งตู้ (ทุกกล่องในตู้) ไปชิปนั้น" onCommit={(v) => moveContainer(sn, cn, v)} /></> : null}
+                {cn ? (mvCn === sn + "|" + cn
+                  ? <><span style={{ fontWeight: 700, color: "var(--accent-dk, #0e9d63)" }}>ย้ายทั้งตู้ {cn} ไปชิป</span><CpCell value="" width={110} list="pt-ship-list" placeholder="เลขชิปใหม่" testid="pt-cnship" autoFocus onDone={() => setMvCn("")} onCommit={(v) => moveContainer(sn, cn, v)} /></>
+                  : <button type="button" className="pt-mv" onClick={() => setMvCn(sn + "|" + cn)} data-testid="pt-cnmove">⇄ ย้ายทั้งตู้ไปชิปอื่น</button>) : null}
               </div>) : null}
             {sheet(b)}</Fragment>); })}
           </div>)}
