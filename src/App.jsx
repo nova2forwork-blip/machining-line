@@ -5509,6 +5509,9 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
     let cur = boxes; const out = []; const nd = {}; const opened = new Set(); const projNames = [];
     const place = (rows) => {   // ชิป / ตู้ จากแผนลงตู้ → ใส่ให้กล่อง (ไม่มีกล่อง = สร้างกล่องเปล่า)
       let n = 0, made = 0, blank = 0; const idx = new Map(cur.map((b, i) => [lib.pf.boxKey(b.box_no), i])); const next = cur.slice();
+      // ★ 2026-12-07 ผู้ใช้ "บางทีก็มีการย้ายบั้งไปชิปใหม่ … แยกชิปออกเป็น 2 ชิป" (Shipment Loading.xlsx) → ไฟล์ใหม่ชนะ · บอกว่าบั้งไหนย้ายชิป / ตู้
+      //   ไฟล์ที่มีเลขตู้ = บั้งที่ไฟล์ไม่ระบุตู้ → ล้างตู้เดิม (เดิมค้างตู้เก่า เช่น ย้ายออกจาก Con No.66 แต่ยังนับอยู่ในตู้ 66)
+      const hasCntr = rows.some((r) => r.container_no); const moved = [];
       // ★ 2026-12-01 ชื่อไม่ตรงตัว → ลองชื่อใกล้เคียง (ตรงกล่องเดียวเท่านั้น) ก่อนสร้างกล่องเปล่า
       const al = new Map(); cur.forEach((b, i) => { const a = lib.pf.boxAlias(b.box_no); al.set(a, al.has(a) ? -1 : i); }); const near = [];
       for (const r of rows) {
@@ -5518,10 +5521,12 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
           // ★ 2026-12-01 Bunking & Container Plan จริง: แถวบั้งที่ยังไม่มีทั้งตู้และชิป + ไม่มีกล่องนี้ในตาราง → ไม่มีอะไรให้ใส่ = ข้าม (เดิมสร้างกล่องเปล่า 47 ใบจากชีตที่คัดลอกมา)
           else if (!r.shipment && !r.container_no) { blank++; continue; }
           else { idx.set(k, next.length); next.push({ _k: cpKey(), box_no: nm, kind: "loose", title: "", location: "", level: "", ship: r.shipment || "", cntr: r.container_no || "", items: [], _dirty: true, _new: true }); made++; continue; } }
-        const o = next[idx.get(k)]; const s2 = r.shipment || o.ship || "", c2 = r.container_no || o.cntr || "";
-        if (s2 !== (o.ship || "") || c2 !== (o.cntr || "")) { next[idx.get(k)] = { ...o, ship: s2, cntr: c2, _dirty: true }; n++; }
+        const o = next[idx.get(k)]; const s2 = r.shipment || o.ship || "", c2 = r.container_no || (hasCntr && r.shipment ? "" : o.cntr || "");
+        if (s2 !== (o.ship || "") || c2 !== (o.cntr || "")) {
+          if (o.ship && s2 !== o.ship) moved.splice(moved.findIndex((x) => x.startsWith("~")) >>> 0, 0, `${o.box_no} ${o.ship} → ${s2}`); else if (o.cntr && c2 !== o.cntr) moved.push("~" + `${o.box_no} ${o.cntr} → ${c2 || "ไม่ระบุตู้"}`);
+          next[idx.get(k)] = { ...o, ship: s2, cntr: c2, _dirty: true }; n++; }
       }
-      cur = next; return { n, made, near, blank };
+      cur = next; return { n, made, near, blank, moved };
     };
     for (const f of files) {
       try {
@@ -5556,6 +5561,7 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
           const r = place(pl.rows); let dN = 0;
           const shipsIn = new Set(pl.rows.map((x) => x.shipment || ""));
           if (r.blank) parts.push(`ข้าม ${nc(r.blank)} บั้งที่ไม่มีในตารางและยังไม่มีตู้ / ชิป`);
+          if (r.moved.length) parts.push(`ย้ายชิป / ตู้ ${nc(r.moved.length)} บั้ง: ${r.moved.slice(0, 6).map((x) => x.replace(/^~/, "")).join(" · ")}${r.moved.length > 6 ? ` … (+${nc(r.moved.length - 6)})` : ""}`);
           if (r.near.length) parts.push(`จับคู่ชื่อใกล้เคียง ${nc(r.near.length)} บั้ง: ${r.near.slice(0, 4).join(" · ")}${r.near.length > 4 ? ` … (+${nc(r.near.length - 4)})` : ""}`);
           for (const [sn, d] of Object.entries(pl.dates || {})) if (shipsIn.has(sn) && d && (nd[sn] ?? dates[sn]) !== d) { nd[sn] = d; dN++; }
           parts.push(`ชิป / ตู้ ${nc(pl.rows.length)} บั้ง → ใส่ให้ ${nc(r.n)} กล่อง${r.made ? ` · สร้างกล่องเปล่า ${nc(r.made)}` : ""}${dN ? ` · วันที่ชิป ${nc(dN)}` : ""}`);
@@ -5602,9 +5608,23 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
       const fill = lib.pf.fillSizes(boxes, model.sizes || {});
       const noSize = (model.noSize || []);
       const sizeMsg = noSize.length ? `แผง ${nc(noSize.length)} แบบยังไม่มีขนาดในใบหลัก (${noSize.slice(0, 5).join(", ")}${noSize.length > 5 ? " …" : ""}) — กด "หาขนาดแผง" ที่หน้า Release ก่อน แล้วกดสร้างจาก Build Sheet อีกครั้งเพื่อเติมขนาด` : "";
-      if (!r.boxes.length && fill.n) {
-        setBoxes(withKeys(fill.boxes));
-        setNotes((n) => [{ file: "Build Sheet", text: `เติมขนาดแผง (กว้าง × สูง) ${nc(fill.n)} แถว จากใบหลัก — ยังไม่บันทึก` }, ...n]);
+      // ★ 2026-12-07 ผู้ใช้ "บางทีก็มีการย้าย … ย้ายสลับแผง ย้ายแผง" → แผงที่ Build Sheet ให้อยู่คนละบั้งกับในตาราง = ถามก่อนย้าย
+      let base0 = fill.boxes, mv = null;
+      if (r.moves.length) {
+        const ls = r.moves.slice(0, 10).map((m) => `• ${m.addr} (${m.unit}${m.pos ? ` ตำแหน่ง ${m.pos}` : ""}): ${m.from} → ${m.to}`).join("\n");
+        const ok = await askConfirm({ title: "แผงย้ายบั้งตาม Build Sheet", message: `Build Sheet ให้แผง ${nc(r.moves.length)} แผงอยู่คนละบั้งกับในตาราง (ย้าย / สลับแผง)
+
+${ls}${r.moves.length > 10 ? `
+… อีก ${nc(r.moves.length - 10)} แผง` : ""}
+
+ย้ายตาม Build Sheet? (ยังไม่บันทึก ตรวจได้ก่อน) — ถ้าย้ายเองในตารางโดยตั้งใจ ให้กด "ไม่ย้าย"`, confirmText: "ย้ายตาม Build Sheet", cancelText: "ไม่ย้าย" });
+        if (ok) { mv = lib.pf.applyMoves(base0, r.moves); base0 = mv.boxes; }
+      }
+      const mvTxt = mv ? `ย้ายแผงตาม Build Sheet ${nc(r.moves.length)} แผง${mv.made ? ` (บั้งใหม่ ${nc(mv.made)})` : ""}` : "";
+      if (!r.boxes.length && (fill.n || mv)) {
+        const list = withKeys(base0); setBoxes(list);
+        if (mv) setOpen((o) => new Set([...o, ...list.filter((b) => r.moves.some((m) => lib.pf.boxKey(m.to) === lib.pf.boxKey(b.box_no) || lib.pf.boxKey(m.from) === lib.pf.boxKey(b.box_no))).slice(0, 6).map((b) => b._k)]));
+        setNotes((n) => [{ file: "Build Sheet", text: [mvTxt, fill.n ? `เติมขนาดแผง (กว้าง × สูง) ${nc(fill.n)} แถว จากใบหลัก` : ""].filter(Boolean).join(" · ") + " — ยังไม่บันทึก" }, ...n]);
         if (sizeMsg) setErr(sizeMsg); return;
       }
       if (!r.boxes.length) { setErr(sizeMsg && r.skippedPanels ? sizeMsg : model.rows.length ? `ไม่มีบั้งใหม่ให้สร้าง — ${r.skippedPanels ? `แผง ${nc(r.skippedPanels)} แผงอยู่ในตารางแพ็กกิ้งแล้ว` : "แผงยังไม่มีบั้ง"}` : "โปรเจคนี้ยังไม่มีแผงใน Build Sheet (ไม่มีที่อยู่แผงในใบหลัก / ล็อตที่ปล่อย / ไฟล์ที่นำเข้า)"); return; }
@@ -5615,9 +5635,16 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
           "\n\nบั้งจะขึ้นในตารางก่อน ตรวจ / แก้ได้ แล้วค่อยกดบันทึก",
         confirmText: "สร้างบั้ง" });
       if (!ok) return;
-      const m = lib.pf.mergeBoxes(fill.boxes, r.boxes.map(({ _auto, ...b }) => b)); const list = withKeys(m.boxes);
+      // บั้งใหม่ที่การย้ายแผงสร้างไว้แล้ว (ยังไม่บันทึก) = รวมแผงเข้าด้วยกัน (ไม่ให้ mergeBoxes ทับแผงที่ย้ายมา)
+      const fresh = []; base0 = base0.slice();
+      for (const { _auto, ...nb } of r.boxes) {
+        const i = base0.findIndex((b) => b && b._new && lib.pf.boxKey(b.box_no) === lib.pf.boxKey(nb.box_no));
+        if (i < 0) { fresh.push(nb); continue; }
+        base0[i] = { ...base0[i], ...nb, items: [...nb.items, ...base0[i].items].sort((x, z) => String(x.pos || "").localeCompare(String(z.pos || ""), "en", { numeric: true })), _dirty: true, _new: true };
+      }
+      const m = lib.pf.mergeBoxes(base0, fresh); const list = withKeys(m.boxes);
       setBoxes(list); setOpen(new Set(list.filter((b) => b._new).slice(0, 3).map((b) => b._k)));
-      setNotes((n) => [{ file: "Build Sheet", text: `สร้าง ${nc(r.boxes.length)} บั้ง · ${nc(r.panels)} แผง จาก Build Sheet${r.auto ? ` (จัดอัตโนมัติ ${nc(r.auto)} บั้ง)` : ""}${fill.n ? ` · เติมขนาดแผงเดิม ${nc(fill.n)} แถว` : ""} — ยังไม่บันทึก` }, ...n]);
+      setNotes((n) => [{ file: "Build Sheet", text: `สร้าง ${nc(r.boxes.length)} บั้ง · ${nc(r.panels)} แผง จาก Build Sheet${r.auto ? ` (จัดอัตโนมัติ ${nc(r.auto)} บั้ง)` : ""}${mvTxt ? ` · ${mvTxt}` : ""}${fill.n ? ` · เติมขนาดแผงเดิม ${nc(fill.n)} แถว` : ""} — ยังไม่บันทึก` }, ...n]);
       if (sizeMsg) setErr(sizeMsg);
     } catch (e) { setErr("สร้างจาก Build Sheet ไม่สำเร็จ: " + (e?.message || e)); }
     finally { setBusy(false); }

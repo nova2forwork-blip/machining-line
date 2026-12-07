@@ -270,3 +270,26 @@ def test_panel_size_into_packing(js):
     assert f["n"] == 2
     assert [(i["w"], i["h"]) for i in f["boxes"][0]["items"]] == [(1520, 3810), (1500, 3810), (None, None)]
     assert f["boxes"][0].get("_dirty") is True and not f["boxes"][1].get("_dirty")
+
+
+def test_build_sheet_panel_moves(js):
+    """TC-BS-019 ผู้ใช้ 2026-12-07 "บางทีก็มีการย้ายบั้ง … ย้ายสลับแผง ย้ายแผง": Build Sheet Rev ใหม่ให้แผงอยู่คนละบั้งกับในตาราง
+    → moves (สลับ 2 แผงระหว่างบั้ง + ย้ายไปบั้งใหม่) · applyMoves ถอดจากบั้งเดิม ใส่บั้งปลายทาง (ขนาดที่กรอกไว้ตามไปด้วย) · ชื่อเทียบ (LOB) ไม่นับว่าย้าย"""
+    cur = [{"box_no": "BB-L09-C01", "items": [{"addr": "09-N-1", "item": "U1", "pos": "A", "w": 1500}, {"addr": "09-N-2", "item": "U2", "pos": "B"}]},
+           {"box_no": "BB-L09-C02", "items": [{"addr": "09-N-3", "item": "U3", "pos": "A"}]},
+           {"box_no": "BB-L09-LOB-C01", "items": [{"addr": "09-L-1", "item": "U9", "pos": "A"}]}]
+    rows = [{"addr": "09-N-1", "unit": "U1", "bunk": "BB-L09-C02", "pos": "B"},
+            {"addr": "09-N-2", "unit": "U2", "bunk": "BB-L09-C01", "pos": "B"},
+            {"addr": "09-N-3", "unit": "U3", "bunk": "BB-L09-C01", "pos": "A"},
+            {"addr": "09-L-1", "unit": "U9", "bunk": "BB-LOB-L09-C01", "pos": "A"},
+            {"addr": "09-N-4", "unit": "U4", "bunk": "BB-L09-C09", "pos": "A"}]
+    r = js("boxesFromBuild", rows, cur, m="pf")
+    assert sorted((x["addr"], x["from"], x["to"]) for x in r["moves"]) == [("09-N-1", "BB-L09-C01", "BB-L09-C02"), ("09-N-3", "BB-L09-C02", "BB-L09-C01")]
+    assert [b["box_no"] for b in r["boxes"]] == ["BB-L09-C09"]
+    cur[1]["items"].append({"addr": "09-N-5", "item": "U5", "pos": "B"})
+    mv = js("applyMoves", cur, r["moves"] + [{"addr": "09-N-5", "unit": "U5", "pos": "A", "from": "BB-L09-C02", "to": "BB-L10-C01"}], m="pf")
+    by = {b["box_no"]: b for b in mv["boxes"]}
+    assert [(i["addr"], i["pos"]) for i in by["BB-L09-C01"]["items"]] == [("09-N-3", "A"), ("09-N-2", "B")]
+    assert [(i["addr"], i["pos"], i.get("w")) for i in by["BB-L09-C02"]["items"]] == [("09-N-1", "B", 1500)]
+    assert [i["addr"] for i in by["BB-L10-C01"]["items"]] == ["09-N-5"] and by["BB-L10-C01"]["_new"] and mv["made"] == 1
+    assert not by["BB-L09-LOB-C01"].get("_dirty")

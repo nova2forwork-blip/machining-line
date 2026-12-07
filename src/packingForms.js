@@ -302,16 +302,21 @@ export function validateBoxes(boxes) {
 const ELEV_FULL = { N: "NORTH", S: "SOUTH", E: "EAST", W: "WEST" };
 const natCmp = (a, b) => String(a || "").localeCompare(String(b || ""), "en", { numeric: true, sensitivity: "base" });
 export function boxesFromBuild(rows, cur = []) {
-  const have = new Set(), haveAlias = new Set(), packed = new Set();
+  const have = new Set(), haveAlias = new Set(), packed = new Map();   // ที่อยู่แผง → เลขบั้งที่แผงอยู่ตอนนี้
   for (const b of cur || []) {
     if (!b || b._del || !b.box_no) continue;
     have.add(boxKey(b.box_no)); haveAlias.add(boxAlias(b.box_no));
-    for (const i of b.items || []) if (i && i.addr) packed.add(boxKey(i.addr));
+    for (const i of b.items || []) if (i && i.addr) packed.set(boxKey(i.addr), b.box_no);
   }
+  // ★ 2026-12-07 ผู้ใช้ "บางทีก็มีการย้ายบั้ง … ย้ายสลับแผง ย้ายแผง" → Build Sheet Rev ใหม่ให้แผงอยู่คนละบั้งกับในตาราง = รายการย้าย (moves) ให้หน้าจอถามก่อนย้าย
+  const moves = [];
   const by = new Map(); const skippedBoxes = new Set(); let skippedPanels = 0;
   for (const x of rows || []) {
     if (!x || !x.bunk || !x.addr) continue;
-    if (packed.has(boxKey(x.addr))) { skippedPanels++; continue; }
+    if (packed.has(boxKey(x.addr))) {
+      const from = packed.get(boxKey(x.addr));
+      if (boxKey(from) !== boxKey(x.bunk) && boxAlias(from) !== boxAlias(x.bunk)) moves.push({ addr: up(x.addr), unit: up(x.unit), pos: up(x.pos), from: up(from), to: up(x.bunk), w: Number(x.w) > 0 ? Number(x.w) : null, h: Number(x.h) > 0 ? Number(x.h) : null });
+      skippedPanels++; continue; }
     const k = boxKey(x.bunk);
     if (have.has(k) || haveAlias.has(boxAlias(x.bunk))) { skippedPanels++; skippedBoxes.add(up(x.bunk)); continue; }
     if (!by.has(k)) by.set(k, { bunk: up(x.bunk), rows: [], auto: false });
@@ -324,7 +329,31 @@ export function boxesFromBuild(rows, cur = []) {
     return { box_no: g.bunk, kind: "panel", title: "", location: elevs.join(" / "), level: floors.join(" / "), ship: "", cntr: "",
       items: xs.map((x) => ({ ...blankItem(), item: up(x.unit), pos: up(x.pos), addr: up(x.addr), w: Number(x.w) > 0 ? Number(x.w) : null, h: Number(x.h) > 0 ? Number(x.h) : null, qty: 1 })), _auto: g.auto };
   });
-  return { boxes, panels: boxes.reduce((s, b) => s + b.items.length, 0), skippedBoxes: [...skippedBoxes], skippedPanels, auto: boxes.filter((b) => b._auto).length };
+  return { boxes, panels: boxes.reduce((s, b) => s + b.items.length, 0), skippedBoxes: [...skippedBoxes], skippedPanels, auto: boxes.filter((b) => b._auto).length, moves };
+}
+// ย้ายแผงตาม Build Sheet (moves จาก boxesFromBuild) → { boxes, made: บั้งใหม่ที่ต้องสร้าง }
+//   ถอดแผงออกจากบั้งเดิม → ใส่บั้งปลายทาง (มีอยู่ = ตรงตัว / ชื่อเทียบ · ไม่มี = สร้างบั้งแผงใหม่ ยังไม่มีชิป / ตู้) · ตำแหน่ง A B C D ตาม Build Sheet · เรียงตามตำแหน่ง
+export function applyMoves(cur = [], moves = []) {
+  if (!moves.length) return { boxes: cur, made: 0 };
+  const out = (cur || []).map((b) => b);
+  const byAddr = new Map(moves.map((m) => [boxKey(m.addr), m]));
+  const taken = new Map();   // ที่อยู่แผง → รายการเดิม (เก็บขนาด / น้ำหนักที่กรอกไว้)
+  for (let i = 0; i < out.length; i++) {
+    const b = out[i]; if (!b || b._del) continue;
+    const keep = (b.items || []).filter((it) => { const m = it && it.addr ? byAddr.get(boxKey(it.addr)) : null; if (m && boxKey(m.from) === boxKey(b.box_no)) { taken.set(boxKey(it.addr), it); return false; } return true; });
+    if (keep.length !== (b.items || []).length) out[i] = { ...b, items: keep, _dirty: true };
+  }
+  let made = 0;
+  const find = (no) => { let i = out.findIndex((b) => b && !b._del && boxKey(b.box_no) === boxKey(no)); if (i < 0) { const a = out.filter((b) => b && !b._del && boxAlias(b.box_no) === boxAlias(no)); if (a.length === 1) i = out.indexOf(a[0]); } return i; };
+  for (const m of moves) {
+    const old = taken.get(boxKey(m.addr)); if (!old) continue;
+    let i = find(m.to);
+    if (i < 0) { out.push({ box_no: m.to, kind: "panel", title: "", location: "", level: "", ship: "", cntr: "", items: [], _dirty: true, _new: true }); i = out.length - 1; made++; }
+    const t = out[i];
+    const it = { ...old, pos: m.pos || old.pos || "", w: old.w ?? m.w, h: old.h ?? m.h };
+    out[i] = { ...t, _dirty: true, items: [...(t.items || []), it].sort((a, z) => natCmp(a.pos, z.pos) || natCmp(a.addr, z.addr)) };
+  }
+  return { boxes: out, made };
 }
 
 // ★ 2026-12-07 ผู้ใช้ "ทำไมไม่มีขนาด" → เติมกว้าง / สูง ที่ยังว่างของแผงในตาราง จากขนาดแผงในใบหลัก (sizes = { เบอร์แผง: { w, h } })
