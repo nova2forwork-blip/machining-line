@@ -62,7 +62,15 @@ export function parseContainerPage(items) {
   const bunks = its.filter((i) => looksLikeBunk(i.s));
   const nums = its.filter((i) => /^\d{3,5}$/.test(i.s)).map((i) => ({ ...i, n: Number(i.s) }));
   const warn = [];
-  if (!cntr.length) return { rows: [], warn: bunks.length ? ["ไม่พบป้ายตู้ (CNTR-…) ในหน้านี้"] : [] };
+  if (!cntr.length) return { rows: [], warn: bunks.length ? ["ไม่พบป้ายตู้ (CNTR-…) ในหน้านี้"] : [], sizes: {} };
+  // ★ 2026-12-07 ขนาดตู้: แบบเขียน "OP_L of Container = 531.5"" (ความยาวในตู้ หน่วยนิ้ว) ใต้ป้าย CNTR ของตู้นั้น ~60 pt
+  //   → ตู้ = ป้าย CNTR ที่อยู่เหนือขึ้นไปใกล้ที่สุด · 13500 มม. = 1X45' · 11980 = 1X40' · 5900 = 1X20'
+  const sizes = {};
+  for (const o of its) {
+    const m = /OP_?L\s*of\s*Container\s*=\s*([\d.]+)\s*["”]?/i.exec(o.s); if (!m) continue;
+    const c = cntr.filter((x) => x.y <= o.y + 2).sort((a, b) => b.y - a.y)[0]; if (!c) continue;
+    const sz = containerSizeOf(Number(m[1]) * 25.4); if (sz) sizes[normContainer(c.s)] = sz;
+  }
   // ระยะห่างระหว่างตู้ (ไว้กันบั้งที่อยู่ไกลเกิน เช่น ตารางหมายเหตุ) — ตู้เดียวทั้งหน้า = ไม่จำกัด
   let gap = Infinity; for (let i = 1; i < cntr.length; i++) gap = Math.min(gap, cntr[i].y - cntr[i - 1].y);
   const lim = gap === Infinity ? Infinity : gap * 0.6;
@@ -89,13 +97,25 @@ export function parseContainerPage(items) {
       rows.push({ shipment: ship, container_no: normContainer(c.s), bunk_no: up(b.s), row_no: ri + 1, col_no: ci + 1, len_mm: len ? len.n : null, w_mm: wid ? wid.n : null });
     }));
   }
-  return { rows, warn };
+  return { rows, warn, sizes };
+}
+// ★ 2026-12-07 แยกชิปในแอปแล้ว (#BB05 → #BB05-1 / #BB05-2) แล้วนำเข้าแบบลงตู้ PDF ใหม่ที่ยังเขียน #BB05 → คงชิปย่อยไว้ (เดิมย้ายกลับ #BB05 ทั้งหมด)
+//   ชิปย่อย = ชิปเดิม + "-ตัวเลข" หรือ + ตัวอักษร 1 ตัว (#BB08A) · ไฟล์ระบุชิปย่อยเอง (#BB05-2) = ใช้ตามไฟล์
+export function keepSubShip(cur, incoming) {
+  const c = String(cur || "").trim().toUpperCase(), i = String(incoming || "").trim().toUpperCase();
+  if (!c || !i || c === i || !c.startsWith(i)) return incoming;
+  return /^(-\d+|-?[A-Z])$/.test(c.slice(i.length)) ? cur : incoming;
+}
+// ความยาวในตู้ (มม.) → ขนาดตู้แบบที่เขียนในแผนส่งของ ("1X45'") · ไม่รู้จัก = ""
+export function containerSizeOf(mm) {
+  const n = Number(mm); if (!isFinite(n) || n <= 0) return "";
+  return n >= 13000 ? "1X45'" : n >= 11000 ? "1X40'" : n >= 5000 ? "1X20'" : "";
 }
 // หลายหน้า → รวม (บั้งซ้ำข้ามหน้า = เก็บตัวแรก แล้วเตือน)
 export function parseContainerPages(pages) {
-  const rows = []; const warn = []; const seen = new Map();
+  const rows = []; const warn = []; const seen = new Map(); const sizes = {};
   (pages || []).forEach((items, pi) => {
-    const r = parseContainerPage(items);
+    const r = parseContainerPage(items); Object.assign(sizes, r.sizes || {});
     r.warn.forEach((w) => warn.push(`หน้า ${pi + 1}: ${w}`));
     for (const row of r.rows) {
       const k = bunkKey(row.bunk_no);
@@ -103,7 +123,7 @@ export function parseContainerPages(pages) {
       seen.set(k, row); rows.push(row);
     }
   });
-  return { rows, warn };
+  return { rows, warn, sizes };
 }
 export async function readContainerPdfWith(pdfjsLib, data) {
   const doc = await pdfjsLib.getDocument({ data, isEvalSupported: false }).promise;

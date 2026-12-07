@@ -2014,6 +2014,18 @@ export async function setShipmentDates(projectId, dates) {
   return data || { ok: false, reason: "error" };
 }
 
+// ขนาดตู้ของแต่ละตู้ → { "CNTR-004": "1X45'" } · ยังไม่ได้รัน migration-container-size-2026-12-07.sql = {}
+export async function getContainerSizes(projectId) {
+  const { data, error } = await supabase.rpc("container_sizes_get", { p_token: authToken(), p_project_id: projectId });
+  if (error) { if (cpMissing(error)) return {}; flagAuth(error); throw error; }
+  return data && typeof data === "object" ? data : {};
+}
+export async function setContainerSizes(projectId, sizes) {
+  const { data, error } = await supabase.rpc("container_sizes_set", { p_token: authToken(), p_project_id: projectId, p_sizes: sizes || {} });
+  if (error) { if (cpMissing(error)) return { ok: false, reason: "not_installed" }; flagAuth(error); throw error; }
+  return data || { ok: false, reason: "error" };
+}
+
 // ── จัดบั้ง (ออฟฟิศ): บั้งทั้งหมดของโปรเจค + ย้ายแผงข้ามบั้ง — ต้องรัน migration-bunk-edit-2026-11-23.sql ──
 export async function bunkBoard(projectId) {
   const { data, error } = await supabase.rpc("bunk_board", { p_token: authToken(), p_project_id: projectId });

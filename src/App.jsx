@@ -15,7 +15,7 @@ import {
   logoutSession, setEmployeeActive, deleteEmployee, deleteMachine, recalcPartStatus, sessionHeartbeat,
   listActiveSessions, forceLogoutSession, updateReleaseHeader, auditRecord, listAuditLog, changeMyPassword,
   saveReleaseLabelScopes,
-  listDeadLetter, resolveDeadLetter, setBom, getBom, setPkgManifest, listContainerPlan, saveContainerPlan, bunkBoard, bunkMoveUnits, getShipmentDates, setShipmentDates, packingList, packingSave, createOperation, setOperationType,
+  listDeadLetter, resolveDeadLetter, setBom, getBom, setPkgManifest, listContainerPlan, saveContainerPlan, bunkBoard, bunkMoveUnits, getShipmentDates, setShipmentDates, getContainerSizes, setContainerSizes, packingList, packingSave, createOperation, setOperationType,
   getAssemblyState, listAssemblyParents, getUnitsByIds, getAssemblyBatches, assemblyChildParents, assemblyParentsOf,
   exportAllData, clearScansRelease, clearScansUnit, clearScansReleaseGroup,
   ensureDailyBackup, listBackups, snapshotAllProjects, restoreBackup, importBackup,
@@ -5453,6 +5453,8 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
   const [base, setBase] = useState([]);         // สำเนาตอนโหลด — ใช้หาสิ่งที่เปลี่ยน
   const [deleted, setDeleted] = useState([]);
   const [dates, setDates] = useState({}); const [newDates, setNewDates] = useState({});
+  // ★ 2026-12-07 ขนาดตู้ (1X45' / 1X40') — อ่านจากแบบลงตู้ PDF หรือพิมพ์ที่หัวตู้ · ไปช่อง Q'ty Container ของ Shipment Loading
+  const [sizes, setSizes] = useState({}); const [newSizes, setNewSizes] = useState({});
   const [state, setState] = useState("idle");
   const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
   const [notes, setNotes] = useState([]);
@@ -5479,14 +5481,15 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
     if (!pid) { setBoxes([]); setBase([]); setState("idle"); return; }
     if (!opt.quiet) { setState("loading"); setErr(""); hist.current = []; }
     try {
-      const r = await packingList(pid);
+      const [r, sz] = await Promise.all([packingList(pid), getContainerSizes(pid).catch(() => ({}))]);
       if (!r.ok) { setBoxes([]); setState("missing"); return; }
+      setSizes(sz || {});
       let list = withKeys(r.boxes); const pend = pendingRef.current; pendingRef.current = null;
       setBase(plain(list)); setDeleted([]); setDates(r.dates || {});
       if (pend && pend.length && libRef.current) {   // กล่องที่วางไว้ก่อนเลือกโปรเจค → รวมเข้า (ของที่ตรงกับที่มีอยู่แล้วไม่นับว่าแก้)
         const m = libRef.current.pf.mergeBoxes(list, pend.map(({ _k, _dirty, _new, id, ...b }) => ({ ...b, items: (b.items || []).map(({ _k: k2, ...i }) => i) })));
         list = withKeys(m.boxes);
-      } else setNewDates({});
+      } else { setNewDates({}); setNewSizes({}); }
       skipHist.current = true; setBoxes(list); setState("ready");
       if (!opt.quiet) setOpen(new Set(list.length <= 6 ? list.map((b) => b._k) : []));
     } catch (e) { setState("error"); setErr(isForbiddenMsg(e?.message) ? NO_OFFICE_RIGHT_TH : "โหลดตารางแพ็กกิ้งไม่สำเร็จ: " + (e?.message || e)); }
@@ -5497,7 +5500,8 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
   const dmy = (d) => (d ? d.split("-").reverse().join("/") : "(ไม่ระบุ)");
   const dateChanges = useMemo(() => Object.keys(newDates).filter((sn) => (newDates[sn] || "") !== (dates[sn] || "")).sort().map((sn) => ({ type: "ship_date", box: sn, text: `วันที่ชิป ${sn}: ${dmy(dates[sn])} → ${dmy(newDates[sn])}` })), [newDates, dates]);   // eslint-disable-line react-hooks/exhaustive-deps
   const changes = useMemo(() => [...(lib ? lib.pf.diffPacking(base, plain(boxes)) : []), ...dateChanges], [lib, base, boxes, dateChanges]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const dirty = boxes.some((b) => b._dirty) || deleted.length > 0 || dateChanges.length > 0;
+  const sizeChanged = Object.keys(newSizes).some((c) => (newSizes[c] || "") !== (sizes[c] || ""));
+  const dirty = boxes.some((b) => b._dirty) || deleted.length > 0 || dateChanges.length > 0 || sizeChanged;
   // ★ 2026-12-07 ผู้ใช้ "ลง pdf ทำมัยยังไม่มีชีป" — นำเข้าแล้วยังไม่บันทึก แท็บ Shipment Loading (อ่านจากที่บันทึกแล้ว) เลยว่าง → บอกแท็บนั้นว่ามีของค้างบันทึก
   const dirtyN = boxes.filter((b) => b._dirty).length + deleted.length + dateChanges.length;
   useEffect(() => { window.__pkState = { pid: projectId, dirty: dirtyN }; window.dispatchEvent(new CustomEvent("pk-state", { detail: window.__pkState })); }, [projectId, dirtyN]);
@@ -5519,7 +5523,7 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
     setBusy(true); setErr("");
     files = lib.pf.oldestFirst(files);   // ★ 2026-12-01 กล่องเดียวกันหลายไฟล์ = ไฟล์ใหม่กว่า (REV / วันที่ในชื่อ / เวลาแก้ไข) ชนะ
     const fromFile = new Map();          // กล่อง → ไฟล์ล่าสุดในรอบนี้ที่ให้กล่องนั้น
-    let cur = boxes; const out = []; const nd = {}; const opened = new Set(); const projNames = [];
+    let cur = boxes; const out = []; const nd = {}; const nz = {}; const opened = new Set(); const projNames = [];
     const place = (rows) => {   // ชิป / ตู้ จากแผนลงตู้ → ใส่ให้กล่อง (ไม่มีกล่อง = สร้างกล่องเปล่า)
       let n = 0, made = 0, blank = 0; const idx = new Map(cur.map((b, i) => [lib.pf.boxKey(b.box_no), i])); const next = cur.slice();
       // ★ 2026-12-07 ผู้ใช้ "บางทีก็มีการย้ายบั้งไปชิปใหม่ … แยกชิปออกเป็น 2 ชิป" (Shipment Loading.xlsx) → ไฟล์ใหม่ชนะ · บอกว่าบั้งไหนย้ายชิป / ตู้
@@ -5534,7 +5538,7 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
           // ★ 2026-12-01 Bunking & Container Plan จริง: แถวบั้งที่ยังไม่มีทั้งตู้และชิป + ไม่มีกล่องนี้ในตาราง → ไม่มีอะไรให้ใส่ = ข้าม (เดิมสร้างกล่องเปล่า 47 ใบจากชีตที่คัดลอกมา)
           else if (!r.shipment && !r.container_no) { blank++; continue; }
           else { idx.set(k, next.length); next.push({ _k: cpKey(), box_no: nm, kind: /-[CW]-?\d+[A-Z]?$/i.test(nm) ? "panel" : "loose", title: "", location: "", level: "", ship: r.shipment || "", cntr: r.container_no || "", items: [], _dirty: true, _new: true }); made++; continue; } }
-        const o = next[idx.get(k)]; const s2 = r.shipment || o.ship || "", c2 = r.container_no || (hasCntr && r.shipment ? "" : o.cntr || "");
+        const o = next[idx.get(k)]; const s2 = (r.shipment ? lib.cp.keepSubShip(o.ship, r.shipment) : o.ship) || "", c2 = r.container_no || (hasCntr && r.shipment ? "" : o.cntr || "");
         if (s2 !== (o.ship || "") || c2 !== (o.cntr || "")) {
           if (o.ship && s2 !== o.ship) moved.splice(moved.findIndex((x) => x.startsWith("~")) >>> 0, 0, `${o.box_no} ${o.ship} → ${s2}`); else if (o.cntr && c2 !== o.cntr) moved.push("~" + `${o.box_no} ${o.cntr} → ${c2 || "ไม่ระบุตู้"}`);
           next[idx.get(k)] = { ...o, ship: s2, cntr: c2, _dirty: true }; n++; }
@@ -5577,15 +5581,17 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
           if (r.moved.length) parts.push(`ย้ายชิป / ตู้ ${nc(r.moved.length)} บั้ง: ${r.moved.slice(0, 6).map((x) => x.replace(/^~/, "")).join(" · ")}${r.moved.length > 6 ? ` … (+${nc(r.moved.length - 6)})` : ""}`);
           if (r.near.length) parts.push(`จับคู่ชื่อใกล้เคียง ${nc(r.near.length)} บั้ง: ${r.near.slice(0, 4).join(" · ")}${r.near.length > 4 ? ` … (+${nc(r.near.length - 4)})` : ""}`);
           for (const [sn, d] of Object.entries(pl.dates || {})) if (shipsIn.has(sn) && d && (nd[sn] ?? dates[sn]) !== d) { nd[sn] = d; dN++; }
+          let zN = 0; for (const [c, z] of Object.entries(pl.sizes || {})) if (z && (nz[c] ?? newSizes[c] ?? sizes[c]) !== z) { nz[c] = z; zN++; }
+          if (zN) parts.push(`ขนาดตู้ ${nc(zN)} ตู้ (จากความยาวในตู้ในแบบ)`);
           parts.push(`ชิป / ตู้ ${nc(pl.rows.length)} บั้ง → ${r.n ? `ใส่ / เปลี่ยนให้ ${nc(r.n)} กล่อง` : "ตรงกับในตารางแล้ว ไม่มีอะไรเปลี่ยน"}${r.made ? ` · สร้างบั้งเปล่า ${nc(r.made)} (มีชิป / ตู้ แต่ยังไม่มีแผง — นำเข้าไฟล์ Build Sheet แล้วแผงจะเข้าบั้งเหล่านี้ ชิป / ตู้ยังอยู่)` : ""}${dN ? ` · วันที่ชิป ${nc(dN)}` : ""}`);
           // ★ 2026-12-07 ผู้ใช้ "วันที่ ไม่ขึ้น" — แบบลงตู้ CNTR PDF ไม่มีวันที่โหลด (มีแค่ชิป / ตู้ / บั้ง) · วันที่อยู่ในไฟล์ Shipment Loading (Excel)
-          const noDate = [...shipsIn].filter((sn) => sn && !(nd[sn] ?? dates[sn])).length;
+          const noDate = [...shipsIn].filter((sn) => sn && !(nd[sn] ?? dates[sn]) && cur.some((b) => (b.ship || "") === sn)).length;   // ชิปที่แยกเป็นชิปย่อยหมดแล้ว (#BB05 → -1 / -2) ไม่นับ
           if (noDate && !Object.keys(pl.dates || {}).length) parts.push(`⚠ ไฟล์นี้ไม่มีวันที่โหลด — ${nc(noDate)} ชิปยังไม่มีวันที่: ใส่วันที่โหลดที่หัวชิป (ช่อง "วันที่") — ไฟล์ Shipment Loading แอปสร้างให้จากข้อมูลนี้`);
         }
         out.push({ file: f.name, text: parts.join(" ｜ "), warn: [...(bx.warn || []), ...(pl.warn || [])], pdf: /\.pdf$/i.test(f.name) && bx.boxes.length > 0 });
       } catch (e2) { out.push({ file: f.name, bad: true, text: "อ่านไฟล์ไม่สำเร็จ: " + (e2?.message || e2) }); }
     }
-    setBoxes(cur); if (Object.keys(nd).length) setNewDates((o) => ({ ...o, ...nd }));
+    setBoxes(cur); if (Object.keys(nd).length) setNewDates((o) => ({ ...o, ...nd })); if (Object.keys(nz).length) setNewSizes((o) => ({ ...o, ...nz }));
     if (!projectId && cur.length) {   // ยังไม่ได้เลือกโปรเจค → เดาจากชื่อในใบแพ็ก · เจอโปรเจคเดียว = เลือกให้ (แล้วรวมกับข้อมูลที่มีอยู่ของโปรเจคนั้น)
       const g = lib.pf.guessProject(projects, projNames); const pj = g && projects.find((x) => x.id === g);
       if (pj) { pendingRef.current = cur; setProjectId(pj.id); out.unshift({ file: "โปรเจค", text: `เลือกให้แล้ว: ${pj.code} — ${pj.name} (จากชื่อ “${projNames[0]}” ในใบแพ็ก) · ไม่ใช่ = เปลี่ยนที่ช่องโปรเจคได้` }); }
@@ -5820,6 +5826,7 @@ ${ls}${r.moves.length > 10 ? `
         setErr("บันทึกไม่สำเร็จ — " + why + " (ไม่มีอะไรถูกบันทึก)"); setSaveFail(true); setBusy(false); return;
       }
       if (Object.keys(newDates).length) { const rd = await setShipmentDates(projectId, newDates); if (!rd || rd.ok === false) mlsToast("บันทึกตารางแล้ว แต่บันทึกวันที่ชิปไม่สำเร็จ", "warn"); }
+      if (sizeChanged) { const rz = await setContainerSizes(projectId, newSizes); if (!rz || rz.ok === false) mlsToast(rz?.reason === "not_installed" ? "บันทึกตารางแล้ว แต่ยังไม่ได้รัน migration-container-size-2026-12-07.sql (ขนาดตู้)" : "บันทึกตารางแล้ว แต่บันทึกขนาดตู้ไม่สำเร็จ", "warn"); }
       if (!quiet) mlsToast(`บันทึกตารางแพ็กกิ้งแล้ว — ${nc(r.saved || 0)} กล่อง${r.deleted ? ` · ลบ ${nc(r.deleted)}` : ""}`, "success");
       setSavedAt(new Date());
       const keepOpen = new Set(boxes.filter((b) => open.has(b._k)).map((b) => lib.pf.boxKey(b.box_no)));
@@ -5909,11 +5916,11 @@ ${ls}${r.moves.length > 10 ? `
   const [mvCn, setMvCn] = useState(""); const [savedAt, setSavedAt] = useState(null); const [saveFail, setSaveFail] = useState(false); const [histN, setHistN] = useState(0);
   // ประวัติสำหรับ Ctrl+Z: ทุกครั้งที่ตาราง / วันที่ชิปเปลี่ยนจากการแก้ (ไม่ใช่โหลดใหม่) เก็บสภาพก่อนหน้า
   useEffect(() => {
-    const cur = { boxes, newDates };
+    const cur = { boxes, newDates, newSizes };
     if (skipHist.current) skipHist.current = false;
-    else if (prevSnap.current && prevSnap.current.boxes !== boxes || prevSnap.current && prevSnap.current.newDates !== newDates) { hist.current.push(prevSnap.current); if (hist.current.length > 60) hist.current.shift(); }
+    else if (prevSnap.current && (prevSnap.current.boxes !== boxes || prevSnap.current.newDates !== newDates || prevSnap.current.newSizes !== newSizes)) { hist.current.push(prevSnap.current); if (hist.current.length > 60) hist.current.shift(); }
     prevSnap.current = cur; setHistN(hist.current.length);
-  }, [boxes, newDates]);
+  }, [boxes, newDates, newSizes]);
   const sig = (b) => JSON.stringify(b, (k, v) => (k === "_k" || k === "_dirty" || k === "_new" || k === "id" || k === "at" ? undefined : v));
   function undo() {
     if (busy || !lib) return; const snap = hist.current.pop(); if (!snap) { mlsToast("ไม่มีอะไรให้ย้อนแล้ว", "info"); return; }
@@ -5924,6 +5931,7 @@ ${ls}${r.moves.length > 10 ? `
     const gone = boxes.filter((b) => b.id && b.box_no && !keep.has(K(b))).map((b) => b.id);
     skipHist.current = true; setBoxes(restored); if (gone.length) setDeleted((d) => [...d, ...gone]);
     const nd = {}; for (const [sn, d] of Object.entries(snap.newDates || {})) if ((dates[sn] || "") !== (d || "")) nd[sn] = d; setNewDates(nd);
+    const nz = {}; for (const [c, z] of Object.entries(snap.newSizes || {})) if ((sizes[c] || "") !== (z || "")) nz[c] = z; setNewSizes(nz);
     setHistN(hist.current.length); setSaveFail(false); mlsToast("ย้อนกลับแล้ว (Ctrl+Z)", "info");
   }
   const undoRef = useRef(null); undoRef.current = undo;
@@ -5943,7 +5951,7 @@ ${ls}${r.moves.length > 10 ? `
     if (!dirty || busy || saveFail || !projectId || state !== "ready") return undefined;
     const t = setTimeout(async () => { await saveRef.current(true); }, 1000);
     return () => clearTimeout(t);
-  }, [dirty, dirtyN, busy, saveFail, projectId, state, boxes, newDates]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [dirty, dirtyN, busy, saveFail, projectId, state, boxes, newDates, newSizes]);   // eslint-disable-line react-hooks/exhaustive-deps
   function tableView() {
     const out = []; let pShip = null, pCn = null;
     const toggle = (k) => setOpen((o) => { const n = new Set(o); if (n.has(k)) n.delete(k); else n.add(k); return n; });
@@ -5958,7 +5966,7 @@ ${ls}${r.moves.length > 10 ? `
       }
       if (!blank && cn !== pCn) {
         const inCn = boxes.filter((x) => (x.ship || "") === sn && (x.cntr || "") === cn);
-        out.push(<tr key={"c" + b._k} className="pt-cnrow" data-testid="pt-cnhead" data-cntr={cn}><td colSpan={10}><b className={cn ? "" : "no"}>{cn ? `ตู้ ${cn}` : "ยังไม่ระบุตู้"}</b><span>{nc(inCn.length)} กล่อง · {nc(inCn.reduce((s2, x) => s2 + x.items.length, 0))} รายการ</span>
+        out.push(<tr key={"c" + b._k} className="pt-cnrow" data-testid="pt-cnhead" data-cntr={cn}><td colSpan={10}><b className={cn ? "" : "no"}>{cn ? `ตู้ ${cn}` : "ยังไม่ระบุตู้"}</b>{cn ? <label className="pt-cnsize" title="ขนาดตู้ — ไปช่อง Q'ty Container ใน Shipment Loading (อ่านจากแบบลงตู้ PDF ให้แล้ว · แก้ได้)">ขนาด <input list="pt-size-list" value={(cn in newSizes ? newSizes[cn] : sizes[cn]) || ""} placeholder="1X40'" onChange={(e) => { const v = e.target.value.toUpperCase(); setNewSizes((o) => ({ ...o, [cn]: v })); }} data-testid="pt-cnsize" disabled={busy} className={cn in newSizes && (newSizes[cn] || "") !== (sizes[cn] || "") ? "chg" : ""} /></label> : null}<span>{nc(inCn.length)} กล่อง · {nc(inCn.reduce((s2, x) => s2 + x.items.length, 0))} รายการ</span>
           {/* ★ 2026-12-07 ผู้ใช้ "อันนี้งง มันอยู่ชิปนี้อยู่แล้วไม่ใช่หรอ" — เดิมช่องโชว์ชิปปัจจุบัน → เป็นปุ่ม กดแล้วค่อยพิมพ์ชิปใหม่ (ช่องว่าง) */}
           {cn ? (mvCn === sn + "|" + cn
             ? <><em>ย้ายทั้งตู้ {cn} ไปชิป</em><CpCell value="" width={110} list="pt-ship-list" placeholder="เลขชิปใหม่" testid="pt-cnship" autoFocus onDone={() => setMvCn("")} title="พิมพ์ / เลือกชิปใหม่แล้วกด Enter = ย้ายทุกกล่องในตู้นี้ไปชิปนั้น · Esc / คลิกที่อื่น = ยกเลิก" onCommit={(v) => moveContainer(sn, cn, v)} /></>
@@ -6093,6 +6101,7 @@ ${ls}${r.moves.length > 10 ? `
 
         <datalist id="pt-box-list">{boxes.filter((b) => b.box_no).map((b) => <option key={b._k} value={b.box_no}>{`${b.ship || "ไม่ระบุชิป"} · ${b.cntr || "ไม่ระบุตู้"} · ${b.items.length} รายการ`}</option>)}</datalist>
         <datalist id="pt-cntr-list">{cntrs.map((c) => <option key={c} value={c} />)}</datalist>
+        <datalist id="pt-size-list"><option value="1X20'" /><option value="1X40'" /><option value="1X45'" /></datalist>
         <datalist id="pt-ship-list">{ships.filter(Boolean).map((c) => <option key={c} value={c} />)}</datalist>
         <div className="pk-list">
           {ready && !boxes.length ? (
@@ -12411,7 +12420,8 @@ function ShipmentLoadingTab({ projects, active = true, onGoPacking }) {
       const pk = await packingList(pid);
       if (pk.ok === false) { setRes(null); setErr("ยังใช้ไม่ได้ — ฐานข้อมูลยังไม่ได้รัน migration ตารางแพ็กกิ้ง"); return; }
       let dates = pk.dates || {}; if (!Object.keys(dates).length) dates = await getShipmentDates(pid).catch(() => ({}));
-      setRes(lib.shipmentLoadingModel(pk.boxes || [], dates));
+      const sizes = await getContainerSizes(pid).catch(() => ({}));
+      setRes(lib.shipmentLoadingModel(pk.boxes || [], dates, sizes));
     } catch (e) { setErr("โหลดไม่สำเร็จ: " + (e?.message || e)); }
     finally { setBusy(""); }
   }, [pid, lib]);

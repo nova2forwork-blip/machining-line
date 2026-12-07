@@ -133,7 +133,7 @@ def test_pdf_page_without_container_label(js):
 @B
 @pytest.mark.parametrize("tid,items", [("TC-CNTR-034", []), ("TC-CNTR-035", [{"s": "PLAN", "x": 1, "y": 1}])])
 def test_pdf_page_empty(js, tid, items):
-    assert cp(js, "parseContainerPage", items) == {"rows": [], "warn": []}, tid
+    assert cp(js, "parseContainerPage", items) == {"rows": [], "warn": [], "sizes": {}}, tid
 
 
 @B
@@ -896,3 +896,63 @@ def test_bunking_plan_sheet(js):
     out = cp(js, "parseContainerSheets", [{"name": "L2", "rows": BUNKING}, {"name": "CTNRs-L2", "rows": [["", "", "", "Loading: 05-Feb-2026"], ["CONTAINER NO.006"]]}])
     assert [(r["bunk_no"], r["container_no"], r["shipment"]) for r in out["rows"]] == [
         ("BP-L02-W01", "CNTR-011", "#12"), ("BP-L02-C01", "CNTR-006", "#12"), ("BP-LOB-L02-C01", "", "")]
+
+
+@P
+def test_pdf_container_size(js):
+    """TC-CNTR-060 ผู้ใช้ 2026-12-07 "ต่อเลย" — ช่อง Q'ty Container (1X45') ใน Shipment Loading:
+    แบบจริง CNTR-BRT-B #Draft05 หน้า 1 · "OP_L of Container = 531.5"" อยู่ใต้ป้าย CNTR ของตู้นั้น ~60 pt
+    CNTR-004..006 = 531.5" (13500 มม.) = 1X45' · CNTR-007 = 471.65" (11980) = 1X40' (ตรงกับ "1x40ft.HQ. 3x45ft.HQ." ในแบบ)"""
+    items = []
+    for c, y, op in [("CNTR-004", 168, '531.5"'), ("CNTR-005", 393, '531.5"'), ("CNTR-006", 618, '531.5"'), ("CNTR-007", 843, '471.65"')]:
+        items += [{"s": c, "x": 94, "y": y}, {"s": f"BB-L01-C{y:03d}", "x": 150, "y": y}, {"s": "OP_L of Container = " + op, "x": 351, "y": y + 61}]
+    assert cp(js, "parseContainerPage", items)["sizes"] == {"CNTR-004": "1X45'", "CNTR-005": "1X45'", "CNTR-006": "1X45'", "CNTR-007": "1X40'"}
+    assert [cp(js, "containerSizeOf", n) for n in (13500, 11980, 5900, 0, "x")] == ["1X45'", "1X40'", "1X20'", "", ""]
+
+
+@R
+@pytest.mark.parametrize("cur,inc,want", [
+    ("#BB05-1", "#BB05", "#BB05-1"),     # แยกชิปในแอปแล้ว · PDF ใหม่ยังเขียน #BB05 → คงไว้
+    ("#BB08A", "#BB08", "#BB08A"),
+    ("#BB05-1", "#BB05-2", "#BB05-2"),   # ไฟล์ระบุชิปย่อยเอง = ตามไฟล์
+    ("#BB10", "#BB1", "#BB1"),           # ไม่ใช่ชิปย่อย
+    ("#BB06", "#BB05", "#BB05"),
+    ("", "#BB05", "#BB05"),
+])
+def test_keep_sub_ship(js, cur, inc, want):
+    """TC-CNTR-061 ทดลองลงข้อมูลจริง 2026-12-07: แยก #BB05 เป็น #BB05-1 / -2 ในแอป แล้วนำเข้า CNTR PDF ซ้ำ → เดิมย้ายกลับ #BB05 ทั้ง 119 บั้ง"""
+    assert cp(js, "keepSubShip", cur, inc) == want
+
+
+ZSET = "select public.container_sizes_set(%s,%s,%s::jsonb)"
+ZGET = "select public.container_sizes_get(%s,%s)"
+
+
+@pytest.fixture()
+def need_cz(db, need_cp):
+    if not has_fn(db, "container_sizes_set"):
+        pytest.skip("ยังไม่ได้รัน migration-container-size-2026-12-07.sql")
+
+
+@dbm
+@P
+def test_db_container_sizes_set_get_clear(db, actors, project, need_cz):
+    """TC-CNTR-170 ขนาดตู้ (ช่อง Q'ty Container ใน Shipment Loading): ตั้ง 2 ตู้ → อ่านกลับ · แก้ 1 ตู้ · ค่าว่าง = ลบ"""
+    tok = actors.tok["office"]
+    assert one(db, ZSET, (tok, project, json.dumps({"CNTR-004": "1X45'", "CNTR-007": "1X40'"})))["ok"] is True
+    assert one(db, ZGET, (tok, project)) == {"CNTR-004": "1X45'", "CNTR-007": "1X40'"}
+    assert one(db, ZSET, (tok, project, json.dumps({"CNTR-004": "1X40'", "CNTR-007": ""})))["ok"] is True
+    assert one(db, ZGET, (tok, project)) == {"CNTR-004": "1X40'"}
+
+
+@dbm
+@N
+@pytest.mark.parametrize("tid,sizes,reason", [
+    ("TC-CNTR-171", {"": "1X40'"}, "bad_container"),
+    ("TC-CNTR-172", {"C" * 41: "1X40'"}, "bad_container"),
+    ("TC-CNTR-173", {"CNTR-009": "X" * 21}, "bad_size"),
+])
+def test_db_container_sizes_bad_all_or_nothing(db, actors, project, need_cz, tid, sizes, reason):
+    r = one(db, ZSET, (actors.tok["office"], project, json.dumps({"CNTR-001": "1X45'", **sizes})))
+    assert (r["ok"], r["reason"]) == (False, reason), tid
+    assert one(db, ZGET, (actors.tok["office"], project)) == {}, tid
