@@ -11699,7 +11699,10 @@ function BuildSheetModal({ projects, allRels, ops = [], initialProject = "", onC
   // ★ 2026-12-04 ผู้ใช้: "สร้างให้เอง … แสดงเป็นตารางเลย" → เลือกโปรเจคแล้วสร้างทันที (จำโปรเจคล่าสุดไว้) · ตาราง 1 แถว / ที่อยู่แผง
   const [pid, setPid] = useState(() => { if (initialProject) return initialProject; try { const v = localStorage.getItem(BS_PROJECT_KEY) || ""; return (projects || []).some((p) => p.id === v) ? v : ""; } catch { return ""; } });
   const [busy, setBusy] = useState(""); const [err, setErr] = useState(""); const [res, setRes] = useState(null);
-  const [floorSel, setFloorSel] = useState("*"); const [gaps, setGaps] = useState([]); const [showStatus, setShowStatus] = useState(false);
+  const [floorSel, setFloorSel] = useState("*"); const [gaps, setGaps] = useState([]);
+  const [sheetInfo, setSheetInfo] = useState(null);   // ★ 2026-12-07 ไฟล์ Build Sheet ที่นำเข้า (LIB.bsheet) — { rows, files }
+  const [sort, setSort] = useState(null);             // ★ 2026-12-07 ผู้ใช้ "คอลัมให้ sort ได้เหมือน excel" — { k, dir: 1 | -1 } · null = เรียงตาม Bunk # → Position
+  const fileRef = useRef(null); const [showStatus, setShowStatus] = useState(false);
   const runRef = useRef(0);
   const proj = opts.find((p) => p.id === pid) || null;
   useEffect(() => { setFloorSel("*"); if (proj) build(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [pid]);
@@ -11721,7 +11724,9 @@ function BuildSheetModal({ projects, allRels, ops = [], initialProject = "", onC
       const uid = new Set(units.map((u) => u.id));
       const [logs, links] = await Promise.all([getScanLogsBetween(fromIso, toIso), getAssemblyLogsBetween(fromIso, toIso)]);
       const model = core.buildSheetModel({ plans: (pl && pl.plans) || [], releases: rels, units, logs: logs.filter((l) => uid.has(l.part_unit_id)), ops,
-        links: links.filter((l) => l.parent_kind === "package" && uid.has(l.child_unit_id)), bunks: (bunks && bunks.bunks) || [], shipDates: shipDates || {}, today: todayStr(), project: proj });
+        links: links.filter((l) => l.parent_kind === "package" && uid.has(l.child_unit_id)), bunks: (bunks && bunks.bunks) || [], shipDates: shipDates || {}, today: todayStr(), project: proj,
+        sheet: (pl && pl.lib && pl.lib.bsheet) || null });
+      if (my === runRef.current) setSheetInfo((pl && pl.lib && pl.lib.bsheet) || null);
       if (my === runRef.current) { setRes(model); setGaps(core.buildSheetGaps(model.rows)); }
     } catch (e) { if (my === runRef.current) setErr(L("สร้างรายงานไม่สำเร็จ: ", "Couldn't build the report: ") + (e?.message || e)); }
     finally { if (my === runRef.current) setBusy(""); }
@@ -11738,17 +11743,64 @@ function BuildSheetModal({ projects, allRels, ops = [], initialProject = "", onC
     } catch (e) { setErr(L("สร้าง Excel ไม่สำเร็จ: ", "Excel failed: ") + (e?.message || e)); }
     finally { setBusy(""); }
   }
+  // ★ 2026-12-07 นำเข้าไฟล์ Build Sheet (Excel) → บั้ง / ตำแหน่ง / ลำดับติดตั้ง / หมายเหตุ ตามไฟล์ (เก็บในแถว LIB ของโปรเจค)
+  async function importSheet(file) {
+    if (!proj || !file) return; setErr("");
+    try {
+      setBusy(L("อ่านไฟล์…", "Reading file…"));
+      const [ex, core] = await Promise.all([import("./excelImport.js"), import("./release/buildSheet.js")]);
+      const parsed = core.parseBuildSheet(await ex.readSheetsRaw(file));
+      const n = Object.keys(parsed.rows).length; setBusy("");
+      if (!n) { setErr(L(`ไม่พบตาราง Build Sheet ในไฟล์ ${file.name} (ต้องมีหัวคอลัมน์ "Address #")`, `No build-sheet table in ${file.name} (needs an "Address #" header)`)); return; }
+      const withBunk = Object.values(parsed.rows).filter((x) => x.bunk).length;
+      const ok = await askConfirm({ title: L("นำเข้า Build Sheet", "Import build sheet"),
+        message: L(`${file.name}\n${parsed.title || "Build Sheet"}${parsed.rev ? ` · Rev ${parsed.rev}` : ""}\nพบ ${nc(n)} แผง จาก ${parsed.sheets.length} ชีต (${parsed.sheets.map((x) => x.name).join(", ")}) · มีบั้ง ${nc(withBunk)} แผง${parsed.dup ? ` · ที่อยู่ซ้ำ ${nc(parsed.dup)} (ใช้ชีตแรก)` : ""}\n\nบั้ง / ตำแหน่ง / ลำดับติดตั้ง / หมายเหตุ ในไฟล์ จะแทนค่าที่ระบบจัดอัตโนมัติ (บั้งจริงที่สแกนลงแล้วยังชนะ) · ที่อยู่ที่ไม่มีในไฟล์คงเดิม`,
+          `${file.name}\n${parsed.title || "Build Sheet"}${parsed.rev ? ` · Rev ${parsed.rev}` : ""}\n${n} panels in ${parsed.sheets.length} sheets · ${withBunk} with a bunk${parsed.dup ? ` · ${parsed.dup} duplicate addresses (first sheet wins)` : ""}\n\nBunk / position / install sequence / comment from the file replace the auto values (scanned bunks still win) · addresses not in the file are kept`),
+        confirmText: L("นำเข้า", "Import") });
+      if (!ok) return;
+      setBusy(L("บันทึก…", "Saving…"));
+      await realReleaseApi.saveBuildSheet(pid, parsed, { file: file.name, by: getSession()?.name || "", projectCode: proj.code || "" });
+      mlsToast(L(`นำเข้า Build Sheet แล้ว — ${nc(n)} แผง`, `Build sheet imported — ${n} panels`), "success");
+      setBusy(""); await build();
+    } catch (e) { setErr(L("นำเข้าไม่สำเร็จ: ", "Import failed: ") + (e?.message || e)); setBusy(""); }
+  }
+  async function clearSheet() {
+    if (!proj) return;
+    const ok = await askConfirm({ title: L("ล้างไฟล์ Build Sheet ที่นำเข้า", "Clear imported build sheet"), tone: "warn",
+      message: L("ลบบั้ง / ตำแหน่ง / ลำดับ / หมายเหตุ ที่มาจากไฟล์ที่นำเข้าทั้งหมดของโปรเจคนี้ แล้วกลับไปใช้ค่าที่ระบบจัดอัตโนมัติ (นำเข้าไฟล์ใหม่ได้ทุกเมื่อ)", "Remove everything imported from build-sheet files for this project and go back to the auto values (you can import again any time)"),
+      confirmText: L("ล้าง", "Clear") });
+    if (!ok) return;
+    try { setBusy(L("บันทึก…", "Saving…")); await realReleaseApi.saveBuildSheet(pid, null, { clear: true }); setBusy(""); await build(); }
+    catch (e) { setErr(L("ล้างไม่สำเร็จ: ", "Clear failed: ") + (e?.message || e)); setBusy(""); }
+  }
   const T = res ? res.status.reduce((a, s) => ({ req: a.req + s.req, rel: a.rel + s.rel, asm: a.asm + s.asm, glz: a.glz + s.glz, pack: a.pack + s.pack, ship: a.ship + s.ship }), { req: 0, rel: 0, asm: 0, glz: 0, pack: 0, ship: 0 }) : null;
   const num = { textAlign: "right" };
   const fl = (f) => String(f || "").replace(/^L(\d)$/, "L0$1");
   const MON3 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const dd = (d) => { const [y, m, x] = String(d || "").split("-").map(Number); return y && m ? `${String(x).padStart(2, "0")}-${MON3[m - 1]}-${String(y).slice(2)}` : ""; };
   const floors = res ? [...new Set(res.rows.map((x) => x.floor || "-"))].sort((a, b) => { const n = (f) => { const m = /^L(\d+)$/.exec(f); return m ? Number(m[1]) : 1e6; }; return n(a) - n(b) || a.localeCompare(b); }) : [];
-  const shown = res ? res.rows.filter((x) => floorSel === "*" || (x.floor || "-") === floorSel) : [];
-  const GAP_TXT = { elev: "Elevation", auto: "Bunk # · Bunk Position · Install Sequence", seq: "Install Sequence" };
+  const COLS = [
+    { k: "addr", t: "Address #", v: (x) => x.addr }, { k: "unit", t: "Unit #", v: (x) => x.unit }, { k: "floor", t: "Floor", v: (x) => x.floor },
+    { k: "elev", t: "Elevation", v: (x) => x.elev }, { k: "bunk", t: "Bunk #", v: (x) => x.bunk }, { k: "pos", t: "Bunk Position", v: (x) => x.pos },
+    { k: "seq", t: "Install Sequence", v: (x) => x.seq, num: true }, { k: "qty", t: "Unit QTY", v: () => 1, num: true },
+    { k: "asm", t: "Unit Assembly", v: (x) => x.asm }, { k: "glz", t: "Unit Glazing", v: (x) => x.glz }, { k: "bunked", t: "Unit Bunked", v: (x) => x.bunked },
+    { k: "load", t: "Load Date", v: (x) => (x.shipped ? x.load : "") }, { k: "ship", t: "Shipment", v: (x) => x.shipment }, { k: "comment", t: "Comment", v: (x) => x.comment || "" }];
+  const shown0 = res ? res.rows.filter((x) => floorSel === "*" || (x.floor || "-") === floorSel) : [];
+  const sc = sort && COLS.find((c) => c.k === sort.k);
+  // ว่างไปท้ายเสมอ (ทั้ง A→Z และ Z→A แบบ Excel) · ค่าเท่ากัน = คงลำดับเดิม (Bunk # → Position)
+  const shown = !sc ? shown0 : shown0.map((x, i) => [x, i]).sort(([a, ia], [b, ib]) => {
+    const va = sc.v(a), vb = sc.v(b); const ea = va == null || va === "", eb = vb == null || vb === "";
+    if (ea || eb) return ea === eb ? ia - ib : ea ? 1 : -1;
+    const c = sc.num ? Number(va) - Number(vb) : String(va).localeCompare(String(vb), "en", { numeric: true, sensitivity: "base" });
+    return (c * sort.dir) || ia - ib;
+  }).map(([x]) => x);
+  const clickSort = (k) => setSort((o) => (!o || o.k !== k ? { k, dir: 1 } : o.dir === 1 ? { k, dir: -1 } : null));   // A→Z → Z→A → กลับลำดับเดิม
+  const GAP_TXT = { elev: "Elevation", auto: "Bunk # · Bunk Position · Install Sequence", seq: "Install Sequence", sheet: L("จากไฟล์ที่นำเข้า", "From the imported file"), sheetOnly: L("ไม่มีในใบหลัก", "Not in any plan") };
   const GAP_WHY = { elev: L("อ่านจากที่อยู่ (เช่น 13-E-264 → EAST)", "read from the address (13-E-264 → EAST)"),
     auto: L("ยังไม่ได้จัดบั้งจริง → ระบบจัดให้ตามกฎ Build Sheet จริง: เรียงด้าน N → E → S → W → LO แล้วเลขที่อยู่ · บั้งละ 4 แผง ตำแหน่ง A B C D (ตัวเอียง) · ลงใบบั้ง / ใบแพ็กที่แท็บ Packing List แล้วจะใช้บั้งจริงแทน", "no real bunks yet → assigned by the build-sheet rule: elevations N → E → S → W → LO, then address number · 4 panels per bunk, positions A B C D (italic) · import bunk / packing sheets in the Packing List tab to use real bunks"),
-    seq: L("ระบบยังไม่มีลำดับติดตั้ง", "not stored in the app yet") };
+    seq: L("ระบบยังไม่มีลำดับติดตั้ง", "not stored in the app yet"),
+    sheet: L("บั้ง / ตำแหน่ง / ลำดับ ตามไฟล์ Build Sheet ที่นำเข้า (ตัวปกติ)", "bunk / position / sequence from the imported build sheet"),
+    sheetOnly: L("ที่อยู่มีในไฟล์ Build Sheet แต่ยังไม่มีในใบหลัก / ล็อตที่ปล่อย (แถวจาง)", "addresses in the build-sheet file but not in any plan yet (faded rows)") };
   const ELEV = { N: "NORTH", S: "SOUTH", E: "EAST", W: "WEST" };   // เหมือน buildSheet.elevName (ไฟล์นั้นโหลดทีหลัง)
   return (
     <Modal title="Build Sheet" sub={L("1 แถว / ที่อยู่แผง — ระบบสร้างเองจากใบหลัก (ที่อยู่ / Unit) · ตารางแพ็กกิ้ง (บั้ง) · การสแกน QR (วันที่) · แผนลงตู้ (Shipment)", "One row per panel address — built from plans (address / unit), packing (bunk), QR scans (dates) and the container plan (shipment)")} onClose={onClose} locked={!!busy} wide>
@@ -11763,6 +11815,8 @@ function BuildSheetModal({ projects, allRels, ops = [], initialProject = "", onC
             {floors.map((f) => <option key={f} value={f}>{f === "-" ? L("ไม่ระบุชั้น", "No level") : fl(f)}</option>)}
           </select>) : null}
         {proj ? <Btn variant="ghost" onClick={build} disabled={!!busy} data-testid="bs-build" title={L("โหลดข้อมูลล่าสุดใหม่", "Reload the latest data")} style={{ flex: "0 0 auto" }}><Icon name="refresh" size={14} /> {L("รีเฟรช", "Refresh")}</Btn> : null}
+        {proj ? <Btn variant="ghost" onClick={() => fileRef.current && fileRef.current.click()} disabled={!!busy} data-testid="bs-import" title={L("ลงไฟล์ Build Sheet (Excel) — บั้ง / ตำแหน่ง / ลำดับติดตั้ง / หมายเหตุ ตามไฟล์", "Import a build-sheet Excel — bunk / position / install sequence / comment")} style={{ flex: "0 0 auto" }}><Icon name="folder" size={14} /> {L("นำเข้า Excel", "Import Excel")}</Btn> : null}
+        <input ref={fileRef} type="file" accept=".xlsx,.xls,.xlsm" hidden data-testid="bs-file" onChange={(e) => { const fl = e.target.files && e.target.files[0]; e.target.value = ""; importSheet(fl); }} />
         {res && res.rows.length ? <Btn variant="accent" onClick={download} disabled={!!busy} data-testid="bs-dl" style={{ flex: "0 0 auto" }}><Icon name="grid" size={14} /> {L("ดาวน์โหลด Excel", "Download Excel")}</Btn> : null}
       </div>
       {busy ? <div className="mat-sub" style={{ marginTop: 10 }}>{busy}</div> : null}
@@ -11773,24 +11827,29 @@ function BuildSheetModal({ projects, allRels, ops = [], initialProject = "", onC
           {!res.rows.length ? <div className="mat-sub">{L("โปรเจคนี้ยังไม่มีแผง (ไม่มีที่อยู่แผงในใบหลัก / ล็อตที่ปล่อย)", "No panels in this project yet")}</div> : (<>
             <div className="bs-head">
               <div><b>{res.project.name || res.project.code}</b><div className="mat-sub">Build Sheet{floorSel !== "*" ? ` · ${floorSel === "-" ? L("ไม่ระบุชั้น", "No level") : fl(floorSel)}` : ""} · {dd(res.today)}</div>
+                {sheetInfo && sheetInfo.files && sheetInfo.files.length ? (
+                  <div className="mat-sub" data-testid="bs-sheetinfo">{L("ไฟล์ที่นำเข้า: ", "Imported: ")}{sheetInfo.files.slice(-3).map((x) => `${x.file}${x.rev ? ` (${x.rev})` : ""}`).join(", ")}{sheetInfo.files.length > 3 ? ` +${sheetInfo.files.length - 3}` : ""}
+                    {" · "}<button type="button" className="linklike" onClick={clearSheet} disabled={!!busy} data-testid="bs-clear">{L("ล้าง", "Clear")}</button></div>) : null}
                 <div className="mat-sub" data-testid="bs-floors">{L("ชั้นที่มีในระบบ (จากใบหลัก / ล็อตที่ปล่อย): ", "Levels in the app (from plans / released lots): ")}{floors.map((f) => (f === "-" ? L("ไม่ระบุ", "none") : fl(f))).join(", ")}</div></div>
               <div className="bs-total" data-testid="bs-total"><span className="mat-sub">Unit QTY</span><b>{nc(shown.length)}</b></div>
             </div>
             <div className="table-wrap" style={{ maxHeight: "calc(100vh - 360px)", minHeight: 220, overflow: "auto" }}>
               <table className="data-table bs-table" data-testid="bs-table">
-                <thead><tr><th>Address #</th><th>Unit #</th><th>Floor</th><th>Elevation</th><th>Bunk #</th><th>Bunk Position</th><th style={num}>Install Sequence</th><th style={num}>Unit QTY</th>
-                  <th>Unit Assembly</th><th>Unit Glazing</th><th>Unit Bunked</th><th>Load Date</th><th>Shipment</th></tr></thead>
+                <thead><tr>{COLS.map((c) => (
+                  <th key={c.k} style={c.num ? num : undefined} className="bs-th" aria-sort={sort && sort.k === c.k ? (sort.dir === 1 ? "ascending" : "descending") : "none"}
+                    title={L("กดเพื่อเรียง A→Z · กดอีกครั้ง Z→A · ครั้งที่ 3 กลับลำดับเดิม (Bunk # → Position)", "Click to sort A→Z · again Z→A · third time back to Bunk # → Position")}
+                    onClick={() => clickSort(c.k)} data-testid={"bs-sort-" + c.k}>{c.t}<span className="bs-sort-ic">{sort && sort.k === c.k ? (sort.dir === 1 ? " ▲" : " ▼") : ""}</span></th>))}</tr></thead>
                 <tbody>{shown.map((x) => (
-                  <tr key={x.addr} className={x.released ? "" : "bs-unrel"} title={x.released ? undefined : L("ยังไม่ปล่อยงาน", "Not released yet")}>
+                  <tr key={x.addr} className={x.released ? "" : "bs-unrel"} title={x.sheetOnly ? L("มีในไฟล์ Build Sheet แต่ไม่มีในใบหลัก", "In the build-sheet file but not in any plan") : x.released ? undefined : L("ยังไม่ปล่อยงาน", "Not released yet")}>
                     <td><b>{x.addr}</b></td><td>{x.unit}</td><td>{fl(x.floor)}</td><td>{ELEV[x.elev] || x.elev}</td><td className={x.autoBunk ? "bs-auto" : undefined}>{x.bunk}</td><td className={x.autoBunk ? "bs-auto" : undefined}>{x.pos}</td><td style={num} className={x.autoSeq ? "bs-auto" : undefined}>{x.seq ?? ""}</td><td style={num}>1</td>
-                    <td>{dd(x.asm)}</td><td>{dd(x.glz)}</td><td>{dd(x.bunked)}</td><td>{x.shipped ? dd(x.load) : ""}</td><td>{x.shipped ? x.shipment : (x.shipment ? `(${x.shipment})` : "")}</td>
+                    <td>{dd(x.asm)}</td><td>{dd(x.glz)}</td><td>{dd(x.bunked)}</td><td>{x.shipped ? dd(x.load) : ""}</td><td>{x.shipped ? x.shipment : (x.shipment ? `(${x.shipment})` : "")}</td><td className="mat-sub">{x.comment || ""}</td>
                   </tr>))}</tbody>
               </table>
             </div>
             {gaps.length ? (
               <div className="bs-gaps" data-testid="bs-gaps">
-                <b>{L("ช่องที่ระบบยังไม่มีข้อมูลจริง:", "Columns without real data yet:")}</b>
-                <ul>{gaps.map((g) => <li key={g.key}><b>{GAP_TXT[g.key]}</b> — {g.key === "auto" ? (g.all ? L("จัดอัตโนมัติทุกแถว", "auto-assigned in every row") : L(`จัดอัตโนมัติ ${nc(g.count)} จาก ${nc(res.rows.length)} แถว`, `auto-assigned in ${g.count} of ${res.rows.length} rows`)) : g.all ? L("ว่างทุกแถว", "blank in every row") : L(`ว่าง ${nc(g.count)} จาก ${nc(res.rows.length)} แถว`, `blank in ${g.count} of ${res.rows.length} rows`)} · {GAP_WHY[g.key]}</li>)}</ul>
+                <b>{L("ที่มาของข้อมูล / ช่องที่ยังไม่มีข้อมูลจริง:", "Data sources / columns without real data yet:")}</b>
+                <ul>{gaps.map((g) => <li key={g.key}><b>{GAP_TXT[g.key]}</b> — {g.key === "sheet" || g.key === "sheetOnly" ? L(`${nc(g.count)} แถว`, `${g.count} rows`) : g.key === "auto" ? (g.all ? L("จัดอัตโนมัติทุกแถว", "auto-assigned in every row") : L(`จัดอัตโนมัติ ${nc(g.count)} จาก ${nc(res.rows.length)} แถว`, `auto-assigned in ${g.count} of ${res.rows.length} rows`)) : g.all ? L("ว่างทุกแถว", "blank in every row") : L(`ว่าง ${nc(g.count)} จาก ${nc(res.rows.length)} แถว`, `blank in ${g.count} of ${res.rows.length} rows`)} · {GAP_WHY[g.key]}</li>)}</ul>
               </div>) : null}
             <div className="mat-sub" style={{ marginTop: 6 }}>{L("เรียงตาม Bunk # → Bunk Position · แถวจาง = ยังไม่ปล่อยงาน · Shipment ในวงเล็บ = อยู่ในแผนชิปแต่ยังไม่ถึงวันโหลด", "Sorted by Bunk # → Bunk Position · faded = not released · shipment in brackets = planned, not loaded yet")}</div>
             <button type="button" className="btn btn-ghost btn-sm" style={{ marginTop: 10 }} onClick={() => setShowStatus((v) => !v)} data-testid="bs-status-toggle">{showStatus ? "▾" : "▸"} {L("สรุปต่อชั้น (Production Status)", "Per-level summary (Production Status)")}</button>

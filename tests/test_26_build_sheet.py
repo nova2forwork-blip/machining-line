@@ -169,3 +169,51 @@ def test_auto_bunk_positions(js):
     r2 = {x["addr"]: x for x in bs(js, "buildSheetModel", args)["rows"]}
     assert (r2["09-N-254"]["bunk"], r2["09-N-254"]["pos"], r2["09-N-254"].get("autoBunk")) == ("BB-L09-C01", "D", None)
     assert (r2["09-N-255"]["bunk"], r2["09-N-255"]["pos"]) == ("L09-C01", "A")      # ที่เหลือจัดต่อจากแผงที่ยังไม่มีบั้ง
+
+
+BLDG_B_SHEET = {"name": "L09", "rows": [
+    ["Barrington Plaza", "", "", "", "", "", "", ""],
+    ["BLDG B - Build Sheet", "", "", "", "", "", "", 4],
+    [46000, "", "R1", "", "", "", "", ""],
+    ["Address #", "Unit #", "Floor", "Elevation ", "Bunk #", "Bunk Position", "Install Sequence", "Unit QTY", "Unit Assembly (Date)", "Comment / Unique Unit ID"],
+    ["09-N-254", "UA0928", "B09", "NORTH", "BB-L09-C01", "A", 1, 1, "", "CW-CORNER UNIT"],
+    ["09-N-255", "UA0929", "B09", "NORTH", "BB-L09-C01", "B", 2, 1, "", "CW"],
+    ["09-W-214", "UA0950", "B09", "WEST", "BB-L09-W03", "A", 84, 1, "", "CW"],
+    ["15-N-261A", "UA1531A", "B15", "NORTH", "BB-L15-C01A", "A", 1, 1, "", ""],
+    ["", "", "", "", "", "", "", ""]]}
+TOWER_A_SHEET = {"name": "L02", "rows": [   # Tower A รุ่นเก่า: Unit # มาก่อน Address # · ไม่มี Install Sequence (QA/QC # เป็นที่อยู่)
+    ["BLDG A - Build Sheet"], [45900, "", "R6"],
+    ["Unit #", "Address #", "Elevation ", "Floor", "Bunk #", "Bunk Position", "QA/QC #", "Unit QTY"],
+    ["UA2001", "02-LO-001", "WEST", "LEVEL 02", "BP-L02-LOB-C01", "A", "02-LO-001", 1]]}
+
+
+@R
+def test_parse_build_sheet_both_layouts(js):
+    """TC-BS-014 ผู้ใช้ 2026-12-07 "Build Sheet ให้ลงไฟล์ excel": อ่านไฟล์ Build Sheet จริง 2 แบบ (จับคอลัมน์ตามชื่อหัว) · ชีตซ้ำใช้ชีตแรก"""
+    dup = {"name": "L09 (2)", "rows": BLDG_B_SHEET["rows"]}
+    p = bs(js, "parseBuildSheet", [BLDG_B_SHEET, TOWER_A_SHEET, dup, {"name": "Chart", "rows": [["x"]]}])
+    assert p["title"] == "BLDG B - Build Sheet" and p["rev"] == "R1"
+    assert p["skipped"] == ["Chart"] and p["dup"] == 4
+    a = p["rows"]["09-N-254"]
+    assert (a["unit"], a["bunk"], a["pos"], a["seq"], a["comment"], a["sheet"]) == ("UA0928", "BB-L09-C01", "A", 1, "CW-CORNER UNIT", "L09")
+    o = p["rows"]["02-LO-001"]
+    assert (o["unit"], o["bunk"], o["pos"], o["seq"]) == ("UA2001", "BP-L02-LOB-C01", "A", None)   # ไม่มีคอลัมน์ Install Sequence
+    assert p["rows"]["15-N-261A"]["bunk"] == "BB-L15-C01A"
+
+
+@R
+def test_imported_sheet_priority(js):
+    """TC-BS-015 ลำดับความสำคัญ: บั้งจริง (ใบบั้ง / สแกน) > ไฟล์ Build Sheet ที่นำเข้า > จัดอัตโนมัติ · ที่อยู่ที่มีแต่ในไฟล์ = แถว sheetOnly"""
+    p = bs(js, "parseBuildSheet", [BLDG_B_SHEET])
+    args = {"plans": [{"ro": "P-173", "status": "active", "units": [{"addr": a, "unit": "UA0900"} for a in ("09-N-254", "09-N-255", "09-W-214", "09-N-256")]}],
+            "bunks": [{"part_no": "BB-L09-C09", "bunk_no": "BB-L09-C09", "manifest": [{"address_seq": "09-N-255", "position": "C"}]}],
+            "sheet": p, "today": "2026-12-07", "project": {"code": "T"}}
+    r = {x["addr"]: x for x in bs(js, "buildSheetModel", args)["rows"]}
+    src = lambda a: (r[a]["bunk"], r[a]["pos"], r[a]["seq"], bool(r[a].get("fromSheet")), bool(r[a].get("autoBunk")))
+    assert src("09-N-254") == ("BB-L09-C01", "A", 1, True, False) and r["09-N-254"]["comment"] == "CW-CORNER UNIT"
+    assert src("09-N-255") == ("BB-L09-C09", "C", 2, False, False)          # ใบบั้งจริงชนะ · ลำดับติดตั้งเอาจากไฟล์
+    assert src("09-W-214") == ("BB-L09-W03", "A", 84, True, False)
+    assert src("09-N-256")[3:] == (False, True)                              # ไม่มีในไฟล์ → จัดอัตโนมัติ
+    assert r["15-N-261A"]["sheetOnly"] is True and r["15-N-261A"]["floor"] == "L15"
+    g = {x["key"]: x["count"] for x in bs(js, "buildSheetGaps", list(r.values()))}
+    assert g["sheet"] == 3 and g["sheetOnly"] == 1 and g["auto"] == 1

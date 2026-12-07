@@ -657,7 +657,7 @@ export async function saveLibrary({ projectId, projectCode, bom, newCodes, catOv
   if (upErrs.length) { const m = String(upErrs[0].e?.message || upErrs[0].e || ""); st.errors.push(/bucket|not found|404/i.test(m) ? "ยังไม่ได้รัน migration-release-pdfs.sql — ไม่ได้เก็บตัวไฟล์ PDF (ข้อมูลที่อ่านได้บันทึกแล้ว)" : `เก็บไฟล์ PDF ไม่สำเร็จ ${upErrs.length} ไฟล์ (${m.slice(0, 80)})`); }
   const subItems = { ...(old?.subItems || {}) };
   for (const c of subCodes) { if (newCodes && !newCodes.has(NC(c))) continue; subItems[c] = (bom.subs[c].items || []).filter((it) => (it[4] || "") !== "ยกเลิก").map((it) => [it[0], it[1], it[2]]); }
-  const body = { v: 1, kind: "lib", subItems, projectCode, catOv, procOv, destOv, partMode: partMode || "auto", partGroups: partGroups || [], kinds: { ...(old?.kinds || {}), ...hwKinds }, units: { ...(old?.units || {}), ...hwUnits }, dev: { ...(old?.dev || {}), ...devs }, fin: { ...(old?.fin || {}), ...fins }, ...(old?.lenOk ? { lenOk: old.lenOk } : {}), ...mergeLibPdfs(old, pdfsOut), by, updatedAt: new Date().toISOString() };
+  const body = { v: 1, kind: "lib", subItems, projectCode, catOv, procOv, destOv, partMode: partMode || "auto", partGroups: partGroups || [], kinds: { ...(old?.kinds || {}), ...hwKinds }, units: { ...(old?.units || {}), ...hwUnits }, dev: { ...(old?.dev || {}), ...devs }, fin: { ...(old?.fin || {}), ...fins }, ...(old?.lenOk ? { lenOk: old.lenOk } : {}), ...(old?.bsheet ? { bsheet: old.bsheet } : {}), ...mergeLibPdfs(old, pdfsOut), by, updatedAt: new Date().toISOString() };
   await planRpc(projectId, "LIB", body, old ? old.id : null);
   return st;
 }
@@ -942,6 +942,19 @@ export async function confirmLens(projectId, items) {
   await planRpc(projectId, "LIB", { ...body, lenOk }, lib.id, lib._at);
   return lenOk;
 }
+// ★ 2026-12-07 ไฟล์ Build Sheet ที่นำเข้า → แถว LIB.bsheet = { rows: { AK: { addr, unit, bunk, pos, seq, comment, sheet } }, files: [{ file, title, rev, count, at, by }] }
+//   นำเข้าไฟล์ใหม่ = ที่อยู่ในไฟล์ทับของเดิม (ที่อยู่อื่นคงไว้) · parsed = parseBuildSheet(...) · clear = ล้างทั้งหมด
+export async function saveBuildSheet(projectId, parsed, { file = "", by = "", projectCode = "", clear = false } = {}) {
+  const r = await listPlans(projectId); const lib = r && r.lib;
+  const { _at, id, projectId: _pid, ro: _ro, status: _st, ...body } = lib || { v: 1, kind: "lib", projectCode };   // eslint-disable-line no-unused-vars
+  const old = (!clear && body.bsheet) || { rows: {}, files: [] };
+  const add = (parsed && parsed.rows) || {};
+  const bsheet = clear ? null : { rows: { ...(old.rows || {}), ...add },
+    files: [...(old.files || []), { file, title: parsed?.title || "", rev: parsed?.rev || "", count: Object.keys(add).length, at: new Date().toISOString(), by }].slice(-20) };
+  const next = { ...body, updatedAt: new Date().toISOString() }; if (bsheet) next.bsheet = bsheet; else delete next.bsheet;
+  await planRpc(projectId, "LIB", next, lib ? lib.id : null, lib ? lib._at : null);
+  return bsheet;
+}
 export async function libFinishes(projectId, codes, { read = false, onTick = () => {} } = {}) {
   const r = await listPlans(projectId); const lib = r && r.lib;
   const fin = { ...((lib && lib.fin) || {}) }; const finKey = new Map(Object.keys(fin).map((k) => [NC(k), k]));
@@ -967,4 +980,4 @@ export async function libFinishes(projectId, codes, { read = false, onTick = () 
   return { fin: { ...fin, ...got }, missing: noPdf, noPdf, read: Object.keys(got).length };
 }
 
-export const realReleaseApi = { confirmLens, pdfPageUrl, releasedRosOf, libFinishes, removePdfFiles, projectPdfPaths, syncModDate, weightIndex, showPdfTab, pdfFolderOf, siblingProjects, libPdfsWithFallback, checkUnrelease, unreleaseRows, moveReleasedSheet, syncReleasedRows, monthReleases, projectContext, loadBomLibrary, saveLibrary, getLibPdfUrl, downloadLibPdf, listStorage, signedUrls, orderExists, saveRelease, savePlan, updatePlan, deletePlan, listPlans, listDrafts, saveDraft, dropDraft, releaseLot, lotLimits, modifyRelease, undoModify, storeLibPdfs };
+export const realReleaseApi = { saveBuildSheet, confirmLens, pdfPageUrl, releasedRosOf, libFinishes, removePdfFiles, projectPdfPaths, syncModDate, weightIndex, showPdfTab, pdfFolderOf, siblingProjects, libPdfsWithFallback, checkUnrelease, unreleaseRows, moveReleasedSheet, syncReleasedRows, monthReleases, projectContext, loadBomLibrary, saveLibrary, getLibPdfUrl, downloadLibPdf, listStorage, signedUrls, orderExists, saveRelease, savePlan, updatePlan, deletePlan, listPlans, listDrafts, saveDraft, dropDraft, releaseLot, lotLimits, modifyRelease, undoModify, storeLibPdfs };

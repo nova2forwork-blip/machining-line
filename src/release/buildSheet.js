@@ -44,7 +44,7 @@ export function buildRowCmp(a, b) {
 export function buildSheetGaps(rows = []) {
   const n = rows.length; const g = [];
   const miss = (k, f) => { const c = rows.filter(f).length; if (c) g.push({ key: k, count: c, all: c === n }); };
-  miss("elev", (x) => !x.elev); miss("auto", (x) => x.autoBunk); miss("seq", (x) => x.seq == null || x.seq === "");
+  miss("elev", (x) => !x.elev); miss("auto", (x) => x.autoBunk); miss("sheet", (x) => x.fromSheet); miss("sheetOnly", (x) => x.sheetOnly); miss("seq", (x) => x.seq == null || x.seq === "");
   return g;
 }
 
@@ -73,9 +73,43 @@ export function autoBunks(rows = [], size = BUNK_SIZE) {
   return rows;
 }
 
+// ★ 2026-12-07 ผู้ใช้ "Build Sheet ให้ลงไฟล์ excel ให้ดูข้อมูลตามนี้": นำเข้าไฟล์ Build Sheet จริง (บั้ง / ตำแหน่ง / ลำดับติดตั้ง / หมายเหตุ)
+//   รองรับ 2 แบบบนไดร์ฟ Y: — BLDG B: Address # │ Unit # │ Floor │ Elevation │ Bunk # │ Bunk Position │ Install Sequence │ … │ Comment / Unique Unit ID
+//   · Tower A รุ่นเก่า: Unit # │ Address # │ Elevation │ Floor │ Bunk # │ Bunk Position │ QA/QC # … (จับคอลัมน์ตามชื่อหัว ไม่ใช่ตำแหน่ง)
+//   หัวกระดาษ: แถว 2 "BLDG B - Build Sheet" · แถว 3 วันที่ + Rev "R2" · ชีตซ้ำ (เช่น "L25 (2)") ที่อยู่ซ้ำ = ใช้ชีตแรก
+//   sheets = [{ name, rows: [[ค่าเซลล์ …], …] }] (อ่านจาก ExcelJS ฝั่งหน้าเว็บ) → { rows: { AK: { addr, unit, bunk, pos, seq, comment, sheet } }, sheets, title, rev, dup, skipped }
+const HK = (v) => String(v ?? "").toUpperCase().replace(/[^A-Z0-9#]/g, "");
+export function parseBuildSheet(sheets = []) {
+  const out = {}; const info = []; let title = "", rev = "", dup = 0, skipped = [];
+  for (const sh of sheets || []) {
+    const rows = (sh && sh.rows) || [];
+    const hi = rows.slice(0, 20).findIndex((r) => (r || []).some((c) => HK(c) === "ADDRESS#"));
+    if (hi < 0) { skipped.push(sh.name); continue; }
+    const h = rows[hi].map(HK); const col = (f) => h.findIndex(f);
+    const cA = col((x) => x === "ADDRESS#"), cU = col((x) => x === "UNIT#"), cB = col((x) => x === "BUNK#"), cP = col((x) => x === "BUNKPOSITION"),
+      cS = col((x) => x === "INSTALLSEQUENCE"), cC = col((x) => x.startsWith("COMMENT"));
+    for (const r of rows.slice(0, hi)) for (const c of r || []) {
+      const s = String(c ?? "").trim();
+      if (!title && /BUILD\s*SHEET/i.test(s)) title = s;
+      if (!rev && /^R\d{1,2}$/i.test(s)) rev = s.toUpperCase();
+    }
+    let n = 0;
+    for (const r of rows.slice(hi + 1)) {
+      const addr = String((r || [])[cA] ?? "").trim().toUpperCase();
+      if (!addr || !/\d/.test(addr) || HK(addr) === "ADDRESS#") continue;
+      const k = AK(addr); if (out[k]) { dup++; continue; }
+      const seq = Number(r[cS]); const txt = (i) => (i >= 0 ? String(r[i] ?? "").trim() : "");
+      out[k] = { addr, unit: txt(cU).toUpperCase(), bunk: txt(cB).toUpperCase(), pos: txt(cP).toUpperCase(), seq: cS >= 0 && r[cS] !== "" && r[cS] != null && Number.isFinite(seq) ? seq : null, comment: txt(cC), sheet: sh.name };
+      n++;
+    }
+    info.push({ name: sh.name, count: n });
+  }
+  return { rows: out, sheets: info, title, rev, dup, skipped };
+}
+
 // plans = ใบหลักของโปรเจค (units) · releases = แถว Release ของโปรเจค (getReleasesFull) · units = QR แผง [{ id, release_id, unit_no }]
 // logs = report_logs · ops = operations [{ name, op_type }] · links = report_assembly · bunks = bunk_board · shipDates = { "#BB04": "2026-10-29" }
-export function buildSheetModel({ plans = [], releases = [], units = [], logs = [], ops = [], links = [], bunks = [], shipDates = {}, today = "", project = {} } = {}) {
+export function buildSheetModel({ plans = [], releases = [], units = [], logs = [], ops = [], links = [], bunks = [], shipDates = {}, today = "", project = {}, sheet = null } = {}) {
   const opType = new Map((ops || []).map((o) => [String(o.name || "").trim(), String(o.op_type || "").toLowerCase()]));
   const rows = new Map();   // AK(addr) → แถว
   const get = (addr, unit) => { const k = AK(addr); let r = rows.get(k); if (!r) { r = { addr: String(addr).trim().toUpperCase(), unit: String(unit || "").trim().toUpperCase(), floor: "", elev: "", planned: false, ro: "", released: false, unitId: null, asm: "", glz: "", bunked: "", bunk: "", pos: "", seq: null, shipment: "", load: "", shipped: false, cancelled: false }; rows.set(k, r); } if (!r.unit && unit) r.unit = String(unit).trim().toUpperCase(); return r; };
@@ -122,6 +156,17 @@ export function buildSheetModel({ plans = [], releases = [], units = [], logs = 
     if (pl) { if (!x.bunk) x.bunk = pl.bunk; if (NC(pl.bunk) === NC(x.bunk)) { x.pos = pl.pos; x.seq = pl.seq; } }
     const sh = x.bunk ? shipOfBunk.get(NC(x.bunk)) : ""; if (sh) { x.shipment = sh; x.load = (shipDates || {})[sh] || ""; x.shipped = !!(x.load && x.bunked && x.bunked <= x.load && (!today || x.load <= today)); }   // ลงบั้งหลังวันโหลด = ไม่ได้ไปกับชิปนั้น
     if (!x.floor) x.floor = addrInfo(x.addr).floor; x.elev = addrInfo(x.addr).elev;
+  }
+  // 6) ไฟล์ Build Sheet ที่นำเข้า (แถว LIB.bsheet) — บั้งจริงจากการสแกน / ใบบั้งชนะเสมอ · ที่อยู่ที่ไม่มีในใบหลัก = เพิ่มเป็นแถว (sheetOnly)
+  for (const e of Object.values((sheet && sheet.rows) || {})) {
+    if (!e || !e.addr) continue;
+    const had = rows.has(AK(e.addr)); const x = get(e.addr, e.unit);
+    if (!had) { x.sheetOnly = true; x.floor = addrInfo(x.addr).floor; x.elev = addrInfo(x.addr).elev; }
+    if (e.comment) x.comment = e.comment;
+    if (!x.bunk && e.bunk) {
+      x.bunk = e.bunk; x.pos = e.pos || ""; x.fromSheet = true; if (e.seq != null) x.seq = e.seq;
+      const sh = shipOfBunk.get(NC(x.bunk)); if (sh) { x.shipment = sh; x.load = (shipDates || {})[sh] || ""; x.shipped = !!(x.load && x.bunked && x.bunked <= x.load && (!today || x.load <= today)); }
+    } else if ((x.seq == null || x.seq === "") && e.seq != null) x.seq = e.seq;
   }
   const live = [...rows.values()].filter((x) => !x.cancelled);
   autoBunks(live);
@@ -175,7 +220,7 @@ export function buildBuildSheetWorkbook(ExcelJS, model) {
     [11, 9, 7, 9, 13, 8, 9, 6, 12, 12, 12, 11, 11, 14, 16].forEach((wd, i) => { w.getColumn(i + 1).width = wd; });
     let rr = 5;
     for (const x of xs) {
-      w.getRow(rr++).values = [x.addr, x.unit, fl2(x.floor), elevName(x.elev), x.bunk, x.pos, x.seq ?? "", 1, dmy(x.asm), dmy(x.glz), dmy(x.bunked), x.shipped ? dmy(x.load) : "", x.shipped ? x.shipment : (x.shipment ? `(${x.shipment})` : ""), "", [x.released ? "" : "ยังไม่ปล่อย", x.autoBunk ? "บั้ง / ตำแหน่งอัตโนมัติ (ยังไม่จัดบั้งจริง)" : ""].filter(Boolean).join(" · ")];
+      w.getRow(rr++).values = [x.addr, x.unit, fl2(x.floor), elevName(x.elev), x.bunk, x.pos, x.seq ?? "", 1, dmy(x.asm), dmy(x.glz), dmy(x.bunked), x.shipped ? dmy(x.load) : "", x.shipped ? x.shipment : (x.shipment ? `(${x.shipment})` : ""), "", [x.comment || "", x.released ? "" : "ยังไม่ปล่อย", x.autoBunk ? "บั้ง / ตำแหน่งอัตโนมัติ (ยังไม่จัดบั้งจริง)" : ""].filter(Boolean).join(" · ")];
     }
     for (let r = 4; r < rr; r++) for (let c = 1; c <= cols.length; c++) w.getRow(r).getCell(c).border = box;
   }
