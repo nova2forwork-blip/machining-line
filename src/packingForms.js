@@ -52,6 +52,7 @@ function fieldOf(h) {
 const isBoxHead = (v) => /^(BOX|BUNK)\s*(NO|ID)\b/.test(up(v));
 
 // ── Excel ── rows = แถวของ 1 ชีต ([[เซลล์…]…]) → กล่องทั้งหมดในชีต
+const levelOf = (v) => { const t = txt(v); return /^\d{1,2}$/.test(t) ? "L" + t.padStart(2, "0") : t; };   // ใบ Louver / Silicone boot เขียนแค่ "1" → L01 เหมือนใบอื่น
 export function parseBoxRows(rows, src = "") {
   const out = []; const starts = [];
   for (let i = 0; i < (rows || []).length; i++) if (isBoxHead((rows[i] || [])[0])) starts.push(i);
@@ -66,7 +67,7 @@ export function parseBoxRows(rows, src = "") {
     for (let i = 1; i < Math.min(seg.length, 12) && hi < 0; i++) {
       const r = seg[i] || []; const k = up(r[0]).replace(/[.:\s]+$/, "");
       if (/^(LOCATION|ELEVATION)$/.test(k)) box.location = firstVal(r);
-      else if (/^LEVEL$/.test(k)) box.level = firstVal(r);
+      else if (/^LEVEL$/.test(k)) box.level = levelOf(firstVal(r));   // ใบ Louver / Silicone boot เขียนแค่ "1" → L01 เหมือนใบอื่น
       else if (/^PROJECT( NO)?$/.test(k)) { const vals = r.slice(1).map(txt).filter(Boolean); if (vals.length > 1) box.title = vals[0];
         const same = noCol > 0 ? txt(r[noCol]) : ""; box.project = same || (vals.length > 1 ? vals[1] : vals[0] || ""); }
       else if (/^NO$/.test(k)) hi = i;
@@ -135,6 +136,14 @@ export function bunkStatusRows(boxes, dates, today) {
 // ★ 2026-12-01 ชีตสรุป (Sum / SUM (2) / SUM SW L2-13 / Estimate Weight) = รวมจากชีตอื่น ไม่ใช่กล่องจริง — ใบ Anchor เขียนเลขต่างจากชีตจริง
 //   (BP-2-A1 แทน BP-L2-A1) → เดิมได้กล่องเกินมา 25 ใบ · ข้ามเมื่อชีตอื่นในไฟล์มีกล่องแล้ว (ไฟล์ที่มีแต่ชีตสรุป = ยังอ่าน)
 const SUMMARY_SHEET = /^\s*(SUM|SUMMARY|TOTAL|ESTIMATE)\b/i;
+// ★ 2026-12-07 เลือกทั้งโฟลเดอร์ (Packing list ship Loose\Tower B\01. Anchor, 02. Starter Sill …) → ไฟล์ที่จะอ่าน
+//   เฉพาะ Excel / PDF · ข้ามไฟล์ล็อกของ Excel (~$…) · โฟลเดอร์ย่อยที่มี Excel แล้ว ข้าม PDF (ใบพิมพ์ของ Excel เดียวกัน)
+export function folderFiles(files = []) {
+  const dirOf = (f) => String(f.webkitRelativePath || f.path || f.name || "").replace(/\\/g, "/").replace(/\/[^/]*$/, "");
+  const ok = [...files].filter((f) => /\.(pdf|xlsx?|xlsm)$/i.test(f.name || "") && !/^~\$/.test(f.name || ""));
+  const hasXls = new Set(ok.filter((f) => !/\.pdf$/i.test(f.name)).map(dirOf));
+  return ok.filter((f) => !/\.pdf$/i.test(f.name) || !hasXls.has(dirOf(f)));
+}
 export function parseBoxSheets(sheets) {
   const list = sheets || [];
   const hasReal = list.some((sh) => !SUMMARY_SHEET.test(String(sh.name || "")) && !/\bOLD\b/i.test(String(sh.name || "")) && parseBoxRows(sh.rows || []).length);
@@ -177,7 +186,7 @@ export function parseBoxPdfPage(items, src = "") {
     const k = up(first.s).replace(/[.:\s]+$/, "");
     if (!cols) {
       if (/^(LOCATION|ELEVATION)$/.test(k)) { box.location = l.c.slice(1).map((c) => c.s).join(" "); continue; }
-      if (/^LEVEL$/.test(k)) { box.level = (l.c[1] || {}).s || ""; continue; }
+      if (/^LEVEL$/.test(k)) { box.level = levelOf((l.c[1] || {}).s || ""); continue; }
       if (/^PROJECT( NO)?$/.test(k)) { if (l.c.length > 2) box.title = l.c[1].s; if (l.c.length > 1) box.project = l.c.slice(1).sort((a, b) => Math.abs(a.x - noX) - Math.abs(b.x - noX))[0].s; continue; }
       if (k === "NO" && l.c.some((c) => /^DESCRIPTION$/i.test(c.s))) {
         // หัวตาราง: บรรทัดนี้ + หัวที่อยู่บรรทัดบน / ล่างภายใน 14 pt (เช่น "Length" บน "(mm)")

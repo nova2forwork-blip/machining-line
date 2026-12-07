@@ -81,7 +81,7 @@ def test_box_form_loose(js):
 def test_box_form_panel(js):
     """TC-PACK-002 ใบบั้งแผง (BUNK NO.): ชนิด panel · ตำแหน่ง · ที่อยู่ · กว้าง / สูง · น้ำหนัก · ไม่อ่านตารางข้าง ๆ ซ้ำ"""
     b = pf(js, "parseBoxRows", BUNK, "s")[0]
-    assert (b["box_no"], b["kind"], b["location"], b["level"]) == ("BB-L03-C02", "panel", "NORTH", "3")
+    assert (b["box_no"], b["kind"], b["location"], b["level"]) == ("BB-L03-C02", "panel", "NORTH", "L03")
     assert [(i["pos"], i["item"], i["addr"], i["w"], i["h"], i["qty"], i["wt"]) for i in b["items"]] == [
         ("A", "UA0315", "03-N-258", 1600.2, 3276.6, 1, 597.44), ("B", "UA0336", "03-N-259", 1066.8, 3276.6, 1, 363.75)]
 
@@ -166,7 +166,7 @@ def test_pdf_box_form(js):
     bs = pf(js, "parseBoxPdfPage", PDF_PAGE, "LV.pdf")
     assert len(bs) == 1
     b = bs[0]
-    assert (b["box_no"], b["location"], b["level"], b["kind"]) == ("BB-L01-LV1", "TG04-100,101", "1", "loose")
+    assert (b["box_no"], b["location"], b["level"], b["kind"]) == ("BB-L01-LV1", "TG04-100,101", "L01", "loose")   # ใบเขียน "1" → L01 (2026-12-07)
     assert [(i["item"], i["desc"], i["len"], i["h"], i["unit"], i["qty"]) for i in b["items"]] == [
         ("LV-5003.1", "LOUVER ASSEMBLY", 964.88, 290, "SET", 4), ("LV-5013", "LOUVER ASSEMBLY", 1244.28, 290, "SET", 4)]
 
@@ -740,3 +740,16 @@ def test_bunk_status_rows(js):
         ("BB-L01-C02", "BB", "L01", "C", "02", "2026-11-28", "2026-11-28", "#BB04"),
         ("BB-L02-LOB-C01", "BB", "L02", "LOB C", "01", "", "", ""),
     ]
+
+
+@P
+def test_folder_files(js):
+    """TC-PACK-160 ผู้ใช้ 2026-12-07 "ทำเลย" — นำเข้าทั้งโฟลเดอร์ Packing list ship Loose\Tower B:
+    อ่าน Excel ทุกโฟลเดอร์ย่อย · ข้าม ~$ (ไฟล์ล็อก) / Thumbs.db · โฟลเดอร์ที่มี Excel แล้วข้าม PDF (ใบพิมพ์) · โฟลเดอร์ที่มีแต่ PDF ยังอ่าน"""
+    T = "Tower B/"
+    files = [{"name": n, "webkitRelativePath": T + d + "/" + n} for d, n in [
+        ("01. Anchor", "Anchor Packing List.xlsx"), ("01. Anchor", "BB-Lxx-A1 2026.05.07.pdf"), ("01. Anchor", "Thumbs.db"),
+        ("03. Silicone Boot & Gasket", "~$Pack Ship Loose  Boot Gasket.xlsx"), ("03. Silicone Boot & Gasket", "Pack Ship Loose  Boot Gasket.xlsx"),
+        ("16. Only PDF", "BB-X-01.pdf")]]
+    got = [f["name"] for f in pf(js, "folderFiles", files)]
+    assert got == ["Anchor Packing List.xlsx", "Pack Ship Loose  Boot Gasket.xlsx", "BB-X-01.pdf"]

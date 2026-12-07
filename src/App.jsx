@@ -5625,6 +5625,10 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
     else readFiles(rest);
   }
   const onPick = (e) => { const fs = [...(e.target.files || [])]; e.target.value = ""; importAny(fs); };
+  // ★ 2026-12-07 ผู้ใช้ "ทำเลย" (ลงกล่อง loose จากโฟลเดอร์ Packing list ship Loose): เลือกทั้งโฟลเดอร์ → อ่านทุกโฟลเดอร์ย่อย
+  //   ข้ามไฟล์ล็อก (~$) / Thumbs · โฟลเดอร์ย่อยที่มี Excel แล้ว ข้าม PDF (เป็นใบพิมพ์ของ Excel เดียวกัน)
+  const folderRef = useRef(null);
+  const onPickFolder = (e) => { const fs = [...(e.target.files || [])]; e.target.value = ""; if (lib) importAny(lib.pf.folderFiles(fs)); };
   const onDrop = (e) => { e.preventDefault(); setOver(false); importAny([...(e.dataTransfer?.files || [])]); };
   // นำเข้า Build Sheet ที่แท็บ Build sheet → ใส่บั้ง / แผงในตารางนี้ให้ด้วย (ยังไม่บันทึก)
   const fbRef = useRef(null); fbRef.current = () => fromBuild({ auto: true });
@@ -5727,6 +5731,9 @@ ${ls}${r.moves.length > 10 ? `
 
   // วันที่ของชิป (แก้ที่หัวชิป) · ย้ายทั้งตู้ไปชิปอื่น (ทุกกล่องในตู้) — บันทึกพร้อมปุ่มบันทึก
   const setShipDate = (sn, v) => { if (!sn) return; setNewDates((o) => ({ ...o, [sn]: v || "" })); };
+  // ★ 2026-12-07 กล่อง loose จากโฟลเดอร์ ship Loose ยังไม่มีชิป (66 กล่อง) — ค้นหา (เช่น "-A1") แล้วใส่ชิปทีเดียวให้ทุกกล่องที่ค้นเจอ
+  const setShipFor = (list, v) => { const ns = lib ? lib.cp.normShipment(v) : String(v || "").trim(); if (!ns || !list.length) return; const ks = new Set(list.map((b) => b._k));
+    setBoxes((bs) => bs.map((b) => (ks.has(b._k) && (b.ship || "") !== ns ? { ...b, ship: ns, _dirty: true } : b))); if (ship !== "*") setShip(ns); };
   const moveContainer = (from, cn, to) => { const t = lib ? lib.cp.normShipment(to) : to; if (!cn || t === from) return; setBoxes((bs) => bs.map((b) => ((b.ship || "") === from && (b.cntr || "") === cn ? { ...b, ship: t, _dirty: true } : b))); };
   // ★ สร้างบั้ง + QR ให้หน้าเครื่องสแกนแพ็ก จากบั้งแผงในตารางนี้ (แทนหน้า "นำเข้าฟอร์มบั้ง" เดิม) — แผงทุกเบอร์ต้องปล่อยงานในโปรเจคแล้ว
   const qrList = useMemo(() => boxes.filter((b) => b.kind === "panel" && !b.has_bunk && b.id && b.items.length), [boxes]);
@@ -6017,6 +6024,7 @@ ${ls}${r.moves.length > 10 ? `
       {/* ★ 2026-11-23 ผู้ใช้: "ออกแบบ และจัดให้สวย" — หน้าต่างกว้างขึ้น · กล่องวางไฟล์ + โปรเจคอยู่แถวบน · แถบเครื่องมือแถวเดียว · หัวกล่องเรียงเป็นคอลัมน์ · แถบบันทึกติดล่าง (สไตล์ .pk-* ใน styles.css) */}
       <div data-testid="pt-modal" className={"pk" + (busy && dirty ? " saving" : "")}>
         <input ref={fileRef} type="file" accept=".pdf,.xlsx,.xls,.xlsm" multiple style={{ display: "none" }} onChange={onPick} data-testid="pt-file" />
+        <input ref={folderRef} type="file" webkitdirectory="" directory="" multiple style={{ display: "none" }} onChange={onPickFolder} data-testid="pt-folder" />
         {/* ★ 2026-12-07 ผู้ใช้ "ตัวนี้ไม่ได้ลงข้อมูลแล้ว" (กล่องวางใบแพ็ก) → บั้งสร้างจาก Build Sheet แทน
               ผู้ใช้ "ออกแบบใหม่" → หัวแบบเดียวกับ Build Sheet: ชื่อโปรเจคตัวใหญ่ (เป็นตัวเลือกในตัว) + บรรทัดสรุป · ปุ่มชิดขวา (ลากไฟล์มาวางที่หัวนี้ได้) */}
         <div ref={drop} className={`bs-hero pk-hero${over ? " over" : ""}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={onDrop} data-testid="pt-drop">
@@ -6040,6 +6048,8 @@ ${ls}${r.moves.length > 10 ? `
           <div className="bs-actions">
             <Btn type="button" variant="accent" size="sm" onClick={() => ready && !busy && fileRef.current?.click()} disabled={busy || !ready || !lib} data-testid="pt-importfile"
               title="Excel Build Sheet (ลูกค้า) → บั้ง / แผง · CNTR PDF / Shipment Loading Excel → ชิป / ตู้ / วันที่ · เลือกหลายไฟล์พร้อมกันได้ · ลากไฟล์มาวางที่หัวนี้ก็ได้"><Icon name="folder" size={14} /> นำเข้าไฟล์</Btn>
+            <Btn type="button" size="sm" onClick={() => ready && !busy && folderRef.current?.click()} disabled={busy || !ready || !lib} data-testid="pt-importfolder"
+              title="เลือกทั้งโฟลเดอร์ เช่น Packing list ship Loose\Tower B → อ่านใบแพ็กทุกโฟลเดอร์ย่อย (Anchor, Starter Sill, Care Package …) เป็นกล่อง loose"><Icon name="folder" size={14} /> นำเข้าโฟลเดอร์</Btn>
             <PackFormBtns disabled={busy || !ready || !boxes.length} project={projects.find((x) => x.id === projectId) || null} ship={ship !== "*" ? ship || "" : ""} getBoxes={() => shown.filter((b) => b.box_no)} />
           </div>
         </div>
@@ -6060,6 +6070,9 @@ ${ls}${r.moves.length > 10 ? `
           <select className="select pk-shipsel" value={ship} onChange={(e) => setShip(e.target.value)} data-testid="pt-ship" aria-label="ชิป" title="แสดงเฉพาะชิป">
             <option value="*">ทุกชิป ({nc(boxes.length)})</option>{ships.map((s) => <option key={s || "-"} value={s}>{s || "ยังไม่ระบุชิป"}{allDates[s] ? ` · ${thD(allDates[s])}` : ""} ({nc(boxes.filter((b) => (b.ship || "") === s).length)})</option>)}</select>
             <div className="pk-search"><Icon name="search" size={15} /><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ค้นหา กล่อง / เบอร์ / ที่อยู่ / ตู้"  data-testid="pt-search" /></div>
+            {q.trim() && shown.length ? <label className="pk-bulkship" title="พิมพ์เลขชิปแล้วกด Enter = ใส่ชิปนี้ให้ทุกกล่องที่ค้นเจอ (ผิดกด Ctrl+Z)">ใส่ชิปให้ {nc(shown.length)} กล่องที่ค้นเจอ
+              <input className="input mono" list="pt-ship-list" placeholder="#BB01" style={{ width: 92 }} disabled={busy} data-testid="pt-bulkship"
+                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); setShipFor(shown, e.currentTarget.value); e.currentTarget.value = ""; } }} /></label> : null}
             <span className="pk-actions">
             <span className="pk-view" role="group" aria-label="มุมมอง"><button type="button" className={view === "table" ? "on" : ""} onClick={() => setView("table")} data-testid="pt-view-table" title="ตารางรวมทั้งตู้ — 1 แถว = 1 บั้ง · ▸ ดูแผงในบั้ง">ตาราง</button><button type="button" className={view === "form" ? "on" : ""} onClick={() => setView("form")} data-testid="pt-view-form" title="ดูเป็นฟอร์ม Packing List (1 บั้ง = 1 ใบ แบบไฟล์ Excel) แก้ในฟอร์มได้">ฟอร์ม Packing List</button></span>
             {boxes.length ? <Btn type="button" variant="ghost" size="sm" onClick={() => setOpen(open.size ? new Set() : new Set(shown.slice(0, 60).map((b) => b._k)))}>{open.size ? "ย่อทั้งหมด" : "กางทั้งหมด"}</Btn> : null}
