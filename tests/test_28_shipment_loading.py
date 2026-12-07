@@ -127,3 +127,21 @@ def test_loose_desc_levels(js):
     m = js("shipmentLoadingModel", [lo("BB-L05-A1", "L05"), lo("BB-L06-A1", "L06"), lo("BB-L07-A1", "L07"), lo("BB-BM-01", "L1-15", "BIRD MESH"),
                                     lo("BB-DJC-001", "1-4", "DOOR COVER"), lo("BB-CPG-001", "", "Care Package")], {}, m="sl")
     assert [r["desc"] for r in m["rows"] if r["t"] == "row"] == ["ANCHOR L5-L7", "BIRD MESH L1-L15", "Care Package", "DOOR COVER L1-L4"]
+
+
+@P
+def test_loose_in_panel_container(js):
+    """TC-SL-010 ไฟล์ทำมือ #BB20: แถว Con No.75 = แผง LOB แล้ว " Silicone boot LOB" / "Door jamb covers" เป็นแถวของตัวเอง ·
+    กล่องไม่มีชื่องานใช้คำอธิบายรายการแรก (BB-LOB-SB1 → SILICONE BOOT) · กล่องว่างไม่มีชื่อ = Description ว่าง"""
+    bx = [panel("BB-LOB-L15-C01", "#BB20", "CNTR-075", 3),
+          {"box_no": "BB-LOB-SB1", "kind": "loose", "title": "", "level": "2-15", "ship": "#BB20", "cntr": "CNTR-075", "items": [{"desc": "SILICONE BOOT", "qty": 85}, {"desc": "NUT", "qty": 5}]},
+          {"box_no": "BB-DJC-001", "kind": "loose", "title": "DOOR COVER", "level": "1-4", "ship": "#BB20", "cntr": "CNTR-075", "items": []},
+          {"box_no": "BB-X-001", "kind": "loose", "title": "", "level": "", "ship": "#BB20", "cntr": "CNTR-075", "items": []}]
+    m = js("shipmentLoadingModel", bx, {}, {"CNTR-075": "1X40'"}, m="sl")
+    rows = [(r["t"], r["desc"], r["pallets"], r["bunk"], r["unit"], r["box"], r["size"], r["con"]) for r in m["rows"]]
+    assert rows == [
+        ("row", "LOB L15", "BB-LOB-L15-C01", 1, 3, None, "1X40'", "Con No.75"),
+        ("row", "", "BB-X-001", None, None, 1, "", "Con No.75"),
+        ("row", "DOOR COVER L1-L4", "BB-DJC-001", None, None, 1, "", "Con No.75"),
+        ("row", "SILICONE BOOT L2-L15", "BB-LOB-SB1", None, None, 1, "", "Con No.75"),
+        ("total", "", "TOTAL", 1, 3, 3, 1, "")]

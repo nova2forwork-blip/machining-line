@@ -33,6 +33,10 @@ export function levelText(lv) {
   return out.join(",");
 }
 const isLob = (b) => /(^|-)LOB(-|$)/i.test(String(b.box_no || ""));
+// ★ 2026-12-07 ชื่องานของกล่อง: ช่องชื่องาน · ไม่มี = คำอธิบายรายการแรก (BB-LOB-SB1 → SILICONE BOOT · BB-JML-001 → TYPICAL FEMALE VERTICAL)
+const nameOf = (b) => String(b.title || "").trim() || String(((b.items || []).find((i) => String(i.desc || "").trim()) || {}).desc || "").trim();
+// Description ของแถวของ loose = ชื่องาน + ช่วงชั้น ("ANCHOR L5-L15") · ไม่มีชื่อ = ว่าง (ไม่ใส่แค่ชั้น จะดูเหมือนแถวแผง)
+const looseDesc = (k, its) => (k ? [k, levelText(its.flatMap(levelsOf))].filter(Boolean).join(" ") : "");
 const units = (b) => (b.items || []).reduce((s, i) => s + (Number(i.qty) > 0 ? Number(i.qty) : 1), 0);
 
 // boxes = กล่องในตารางแพ็กกิ้ง [{ box_no, kind, title, level, ship, cntr, items }] · dates = { "#BB04": "2026-10-29" } · sizes = { "CNTR-004": "1X45'", "#BB01": "1X20'" } · sites = { "#BB04": "Artclad" } (ที่โหลด)
@@ -75,17 +79,22 @@ export function shipmentLoadingModel(boxes = [], dates = {}, sizes = {}, sites =
         const its = byC.get(c).slice().sort((a, z) => natCmp(a.box_no, z.box_no)); cs.add(c); allC.add(c);
         const pan = its.filter((b) => b.kind === "panel"), oth = its.filter((b) => b.kind !== "panel");
         const lv = [...new Set(pan.flatMap(levelsOf))].sort(natCmp);
-        const desc = pan.length ? (pan.every(isLob) ? `LOB ${levelText(lv)}`.trim() : levelText(lv)) : [...new Set(oth.map((b) => b.title).filter(Boolean))].join(", ");
-        push({ desc, pallets: its.map((b) => b.box_no).join(","), bunk: pan.length || null, unit: pan.reduce((n, b) => n + units(b), 0) || null, box: oth.length || null, size: (sizes || {})[c] || "", con: conLabel(c) });
+        if (!pan.length) { push({ desc: [...new Set(oth.map(nameOf).filter(Boolean))].join(", "), pallets: its.map((b) => b.box_no).join(","), bunk: null, unit: null, box: oth.length, size: (sizes || {})[c] || "", con: conLabel(c) }); continue; }
+        push({ desc: pan.every(isLob) ? `LOB ${levelText(lv)}`.trim() : levelText(lv), pallets: pan.map((b) => b.box_no).join(","), bunk: pan.length, unit: pan.reduce((n, b) => n + units(b), 0) || null, box: null, size: (sizes || {})[c] || "", con: conLabel(c) });
+        // ★ 2026-12-07 ของอื่นที่ขึ้นตู้เดียวกับแผง (Silicone boot / Door jamb cover / Care Package) = แถวของตัวเองตามชื่องาน แบบไฟล์ทำมือ
+        //   (เดิมรวมในแถวแผง → Description เห็นแค่ชั้น) · ยังบอก Con No. ไว้ว่าอยู่ตู้ไหน
+        const byT2 = new Map(); for (const b of oth) { const k = nameOf(b); if (!byT2.has(k)) byT2.set(k, []); byT2.get(k).push(b); }
+        for (const k of [...byT2.keys()].sort(natCmp)) { const g2 = byT2.get(k);
+          push({ desc: looseDesc(k, g2), pallets: g2.map((b) => b.box_no).join(","), bunk: null, unit: null, box: g2.length, size: "", con: conLabel(c) }); }
       }
       // ไม่มีตู้ → แยกตามชื่องาน (บั้งแผงที่ยังไม่มีตู้ = 1 แถว)
       const loose = bx.filter((b) => !b.cntr); const byT = new Map();
-      for (const b of loose) { const k = b.kind === "panel" ? "\u0000panel" : (b.title || "").trim(); if (!byT.has(k)) byT.set(k, []); byT.get(k).push(b); }
+      for (const b of loose) { const k = b.kind === "panel" ? "\u0000panel" : nameOf(b); if (!byT.has(k)) byT.set(k, []); byT.get(k).push(b); }
       for (const k of [...byT.keys()].sort((a, z) => (a === "\u0000panel" ? -1 : z === "\u0000panel" ? 1 : natCmp(a, z)))) {
         const its = byT.get(k).slice().sort((a, z) => natCmp(a.box_no, z.box_no));
         if (k === "\u0000panel") push({ desc: levelText(its.flatMap(levelsOf)), pallets: its.map((b) => b.box_no).join(","), bunk: its.length, unit: its.reduce((n, b) => n + units(b), 0) || null, box: null, size: "", con: "" });
         // ★ 2026-12-07 ไฟล์ทำมือเขียนชั้นต่อท้ายชื่องาน: "ANCHOR  L5-15" · "Silicone boot  L1-8" → ชื่องาน + ช่วงชั้นของกล่องในแถว
-        else push({ desc: [k, levelText(its.flatMap(levelsOf))].filter(Boolean).join(" "), pallets: its.map((b) => b.box_no).join(","), bunk: null, unit: null, box: its.length, size: "", con: "" });
+        else push({ desc: looseDesc(k, its), pallets: its.map((b) => b.box_no).join(","), bunk: null, unit: null, box: its.length, size: "", con: "" });
       }
       // ★ 2026-12-07 ชิปที่ไม่มีเลขตู้เลย (ส่ง loose): ขนาดตู้ของทั้งชิป sizes["#BB01"] = "1X20'" อยู่แถวแรกของชิป แบบไฟล์ทำมือ
       if (!byC.size && rows[shipStart]) rows[shipStart].size = (sizes || {})[s] || "";
