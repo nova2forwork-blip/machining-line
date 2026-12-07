@@ -11,7 +11,7 @@ import {
   getReleaseModifyInfo, applyReleaseModify, revertReleaseModify, setReleaseModDate, getReleaseMachineStatus,
   getMaterials, saveMaterial, upsertMaterials, deleteMaterial, addMaterialsFromRelease, backfillMaterials, applyMaterialWeights, getFinishes, saveFinishes,
   machineReportSummary, listScanSlow,
-  createReleaseBatch, releaseOrderExists, upsertEmployee, getProjectSummary, getProjectStationProgress, getPartSummary, getEmployees,
+  createReleaseBatch, releaseOrdersOfParts, releaseOrderExists, upsertEmployee, getProjectSummary, getProjectStationProgress, getPartSummary, getEmployees,
   logoutSession, setEmployeeActive, deleteEmployee, deleteMachine, recalcPartStatus, sessionHeartbeat,
   listActiveSessions, forceLogoutSession, updateReleaseHeader, auditRecord, listAuditLog, changeMyPassword,
   saveReleaseLabelScopes,
@@ -5735,7 +5735,6 @@ ${ls}${r.moves.length > 10 ? `
   const setShipDate = (sn, v) => { if (!sn) return; setNewDates((o) => ({ ...o, [sn]: v || "" })); };
   const moveContainer = (from, cn, to) => { const t = lib ? lib.cp.normShipment(to) : to; if (!cn || t === from) return; setBoxes((bs) => bs.map((b) => ((b.ship || "") === from && (b.cntr || "") === cn ? { ...b, ship: t, _dirty: true } : b))); };
   // ★ สร้างบั้ง + QR ให้หน้าเครื่องสแกนแพ็ก จากบั้งแผงในตารางนี้ (แทนหน้า "นำเข้าฟอร์มบั้ง" เดิม) — แผงทุกเบอร์ต้องปล่อยงานในโปรเจคแล้ว
-  const [qrRo, setQrRo] = useState("");
   const qrList = useMemo(() => boxes.filter((b) => b.kind === "panel" && !b.has_bunk && b.id && b.items.length), [boxes]);
   // ★ 2026-12-01 รายงานสถานะบั้ง (เดิมทำมือส่ง ENCLOS ทุกสัปดาห์) — อ่านจากที่บันทึกแล้ว (ไม่รวมที่ยังไม่บันทึก)
   async function exportBunkStatus() {
@@ -5752,9 +5751,8 @@ ${ls}${r.moves.length > 10 ? `
   }
   async function makeStationBunks() {
     if (busy || !lib || !projectId) return;
-    if (dirty) { setErr("บันทึกตารางก่อน แล้วค่อยสร้าง QR หน้าเครื่อง"); return; }
-    const ro = normalizeReleaseOrder(qrRo);
-    if (!ro || !RELEASE_ORDER_RE.test(ro)) { setErr('ใส่เลขที่ Release Order ของบั้งก่อน (รูปแบบ "P-ตัวเลข" เช่น P-100)'); return; }
+    if (dirty) { setErr("รอให้บันทึกอัตโนมัติเสร็จก่อน (ท้ายหน้าขึ้น “บันทึกอัตโนมัติแล้ว”) แล้วค่อยสร้าง QR"); return; }
+    // ★ 2026-12-07 ผู้ใช้ "ให้กรอก จำไม่ได้" — ไม่ต้องพิมพ์ Release Order: บั้งใช้ใบเดียวกับแผงส่วนใหญ่ในบั้ง
     const want = new Set(shown.map((b) => b._k)); let list = qrList.filter((b) => want.has(b._k));
     if (!list.length) { setErr("ไม่มีบั้งแผงที่ต้องสร้าง QR ในรายการที่แสดงอยู่"); return; }
     setBusy(true); setErr(""); let done = 0;
@@ -5767,12 +5765,20 @@ ${ls}${r.moves.length > 10 ? `
       const lack = new Set(missing); const skip = list.filter((b) => b.items.some((i) => lack.has(String(i.item || "").trim().toUpperCase())));
       if (skip.length) list = list.filter((b) => !skip.includes(b));
       if (!list.length) { setErr(`สร้าง QR ไม่ได้ — ${missTxt}`); setBusy(false); return; }
+      const pmId = new Map(pms.map((x) => [String(x.part_no || "").trim().toUpperCase(), x.id]));
+      const roBy = await releaseOrdersOfParts(list.flatMap((b) => b.items.map((i) => pmId.get(String(i.item || "").trim().toUpperCase()))));
+      const most = (arr) => { const c = new Map(); for (const x of arr) if (x) c.set(x, (c.get(x) || 0) + 1); return [...c].sort((a, b) => b[1] - a[1])[0]?.[0] || ""; };
+      const allRo = most([...roBy.values()]);
+      const roOf = new Map(list.map((b) => [b._k, most(b.items.map((i) => roBy.get(pmId.get(String(i.item || "").trim().toUpperCase())))) || allRo]));
+      const noRo = list.filter((b) => !roOf.get(b._k));
+      if (noRo.length) { setErr(`หา Release Order ของแผงในบั้งไม่เจอ: ${noRo.slice(0, 8).map((b) => b.box_no).join(", ")}`); setBusy(false); return; }
+      const roTxt = [...new Set(list.map((b) => roOf.get(b._k)))].join(", ");
       const skipTxt = skip.length ? `\n\nข้าม ${nc(skip.length)} บั้ง (${skip.slice(0, 8).map((b) => b.box_no).join(", ")}${skip.length > 8 ? ` … (+${skip.length - 8})` : ""}) — ${missTxt}` : "";
-      if (!(await askConfirm({ message: `สร้างบั้ง + QR ให้หน้าเครื่อง ${nc(list.length)} บั้ง (Release Order ${ro})\n${list.slice(0, 12).map((b) => b.box_no).join(", ")}${list.length > 12 ? ` … (+${list.length - 12})` : ""}${skipTxt}`, confirmText: "สร้าง", cancelText: "ยกเลิก" }))) { setBusy(false); return; }
+      if (!(await askConfirm({ message: `สร้างบั้ง + QR ให้หน้าเครื่อง ${nc(list.length)} บั้ง (Release Order ตามแผงในบั้ง: ${roTxt})\n${list.slice(0, 12).map((b) => b.box_no).join(", ")}${list.length > 12 ? ` … (+${list.length - 12})` : ""}${skipTxt}`, confirmText: "สร้าง", cancelText: "ยกเลิก" }))) { setBusy(false); return; }
       for (const b of list) {
         let pm = await findPartByNo(projectId, b.box_no);
         if (!pm) {
-          await createReleaseBatch({ projectId, releaseOrder: ro, releaseDate: dateToIso(todayStr()), releasedBy: user?.id, makeQr: true,
+          await createReleaseBatch({ projectId, releaseOrder: roOf.get(b._k), releaseDate: dateToIso(todayStr()), releasedBy: user?.id, makeQr: true,
             rows: [{ code: b.box_no, qty: 1, unit_weight: 0, length_mm: null, material: null, remark: [b.title, b.location, b.level].filter(Boolean).join(" · ") || null, routing: [] }] });
           pm = await findPartByNo(projectId, b.box_no);
         }
@@ -5786,8 +5792,8 @@ ${ls}${r.moves.length > 10 ? `
         if (!r || r.ok === false) throw new Error(`ตั้งรายการของบั้ง ${b.box_no} ไม่สำเร็จ (${r?.reason || "error"}${r?.unit ? " " + r.unit : ""})`);
         done++;
       }
-      mlsToast(`สร้างบั้ง + QR ให้หน้าเครื่องแล้ว ${nc(done)} บั้ง (${ro}) — พิมพ์ป้ายได้ที่หน้า พิมพ์ QR / ป้าย แท็บ Packing`, "success");
-      setQrRo(""); await load(projectId);
+      mlsToast(`สร้างบั้ง + QR ให้หน้าเครื่องแล้ว ${nc(done)} บั้ง (${roTxt}) — พิมพ์ป้ายได้ที่หน้า พิมพ์ QR / ป้าย แท็บ Packing`, "success");
+      await load(projectId);
     } catch (e) { setErr(`สร้าง QR ไม่สำเร็จ${done ? ` (สำเร็จไปแล้ว ${nc(done)} บั้ง)` : ""}: ` + (isForbiddenMsg(e?.message) ? NO_OFFICE_RIGHT_TH : (e?.message || e))); if (done) await load(projectId); }
     setBusy(false);
   }
@@ -6066,7 +6072,7 @@ ${ls}${r.moves.length > 10 ? `
             {boxes.length ? <Btn type="button" variant="ghost" size="sm" onClick={() => setOpen(open.size ? new Set() : new Set(shown.slice(0, 60).map((b) => b._k)))}>{open.size ? "ย่อทั้งหมด" : "กางทั้งหมด"}</Btn> : null}
             <Btn type="button" variant="ghost" size="sm" onClick={addBox} disabled={busy} data-testid="pt-addbox"><Icon name="plus" size={14} /> เพิ่มกล่องเอง</Btn>
             {projectId ? <Btn type="button" variant="ghost" size="sm" onClick={exportBunkStatus} disabled={busy} data-testid="pt-bunk-report" title="Excel แบบรายงานที่ส่ง ENCLOS (BUNK STORAGE LOCATION STATUS)">⤓ รายงานสถานะบั้ง</Btn> : null}
-            {qrList.length ? <span className="pk-qr" data-testid="pt-qr"><input className="input" value={qrRo} onChange={(e) => setQrRo(e.target.value)} placeholder="Release Order เช่น P-100" disabled={busy} data-testid="pt-qr-ro" title={`บั้งแผงยังไม่มี QR หน้าเครื่อง ${qrList.length} บั้ง — ใส่ Release Order แล้วกด "สร้างบั้ง + QR"`} style={{ width: 150, height: 32, padding: "3px 8px", fontSize: 12.5 }} /><Btn type="button" variant="ghost" size="sm" onClick={makeStationBunks} disabled={busy} data-testid="pt-qr-make" title="สร้างบั้ง + QR ให้หน้าเครื่อง สำหรับบั้งแผงที่แสดงอยู่ (ตามตัวกรอง)"><Icon name="qr" size={14} /> สร้างบั้ง + QR</Btn></span> : null}
+            {qrList.length ? <span className="pk-qr" data-testid="pt-qr"><Btn type="button" variant="ghost" size="sm" onClick={makeStationBunks} disabled={busy} data-testid="pt-qr-make" title={`สร้างบั้ง + QR หน้าเครื่องให้บั้งแผงที่ยังไม่มี QR ${nc(qrList.length)} บั้ง (เฉพาะที่แสดงอยู่ตามตัวกรอง) — Release Order ใช้ใบเดียวกับแผงในบั้ง ไม่ต้องกรอก`}><Icon name="qr" size={14} /> สร้างบั้ง + QR</Btn></span> : null}
             </span>
           </div>) : null}
         {ready && boxes.length ? <div className="pk-sub" data-testid="pt-summary"><span>แสดง <b>{nc(shown.length)}</b> จาก {nc(boxes.length)} กล่อง · {nc(shown.reduce((s2, b) => s2 + b.items.length, 0))} แผง / รายการ</span>

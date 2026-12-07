@@ -2424,6 +2424,17 @@ export async function getReleaseMachineStatus(releaseIds) {
 // สร้าง release ทั้งใบ (หลาย Part) แบบ atomic — พังกลางคัน = rollback ทั้งใบ
 // rows: [{ code, qty, unit_weight, length_mm, material, remark, routing:[] }]
 // คืน { releasesCreated, partsCreated, unitsCreated }
+// ★ 2026-12-07 ผู้ใช้ "ให้กรอก จำไม่ได้" — หา Release Order ของ Part (ใบล่าสุดของแต่ละ Part) ให้ QR บั้งใช้ใบเดียวกับแผงในบั้ง
+export async function releaseOrdersOfParts(ids) {
+  const out = new Map(); const list = [...new Set((ids || []).filter(Boolean))];
+  for (let i = 0; i < list.length; i += 200) {
+    const { data, error } = await supabase.from("releases").select("id,part_master_id,release_order").in("part_master_id", list.slice(i, i + 200)).order("id", { ascending: true });
+    if (error) throw error;
+    for (const r of data || []) if (r.release_order) out.set(r.part_master_id, r.release_order);
+  }
+  return out;
+}
+
 export async function createReleaseBatch({ projectId, releaseOrder, releaseDate, releasedBy, makeQr, rows, planRo = "", limits = null }) {
   // ★ 2026-11-18 ปล่อยล็อตแบบตรวจยอดในฐานข้อมูล (migration-sim-fixes-2026-11-18.sql) — ล็อกต่อใบ + ตรวจ + สร้างใน transaction เดียว
   //   ยังไม่ได้รัน migration = ถอยไปใช้ create_release_batch เดิม (หน้าจอตรวจยอดให้ก่อนอยู่แล้ว)
