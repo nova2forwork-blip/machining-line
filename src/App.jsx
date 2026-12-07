@@ -5462,9 +5462,10 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
   const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
   const [notes, setNotes] = useState([]);
   const [open, setOpen] = useState(() => new Set());
-  const [view, setViewS] = useState(() => { try { return localStorage.getItem("mls.pk.view") === "card" ? "card" : "form"; } catch { return "form"; } });
+  // ★ 2026-12-07 ผู้ใช้ "ทำเป็นตารางรวมได้ไหม" — มุมมอง ตารางรวม (1 แถว = 1 แผง แบบชีต "Data L1-L4" ใน Pack Unit L1-4.xlsx) / ฟอร์ม Excel (1 กล่อง = 1 ฟอร์ม)
+  const [view, setViewS] = useState(() => { try { return localStorage.getItem("mls.pk.view") === "form" ? "form" : "table"; } catch { return "table"; } });
   const setView = (v) => { setViewS(v); try { localStorage.setItem("mls.pk.view", v); } catch { /* ไม่เป็นไร */ } };
-  const [formLim, setFormLim] = useState(40); const lim = view === "form" ? formLim : 150;
+  const [formLim, setFormLim] = useState(40); const lim = view === "form" ? formLim : formLim * 4;
   const [q, setQ] = useState(""); const [ship, setShip] = useState("*"); const [kind, setKind] = useState("*");
   const [reason, setReason] = useState(""); const [showDiff, setShowDiff] = useState(false); const [showMods, setShowMods] = useState(false);
   const [lib, setLib] = useState(null);         // { pf: packingForms, cp: containerPlan }
@@ -5861,6 +5862,63 @@ ${ls}${r.moves.length > 10 ? `
         <div className="xs-nw">Total <b>{wt ? f2(wt * 0.45359237) : ""}</b> Kg. <b>{wt ? f2(wt) : ""}</b> Lbs (N.W.)</div>
       </div>);
   }
+  function tableView() {
+    const out = []; let pShip = null, pCn = null;
+    const setShipOf = (b, v) => { const ns = lib ? lib.cp.normShipment(v) : v; editBox(b._k, { ship: ns }); if (ship !== "*" && (ns || "") !== ship) setShip("*"); follow(b._k); };
+    const setCnOf = (b, v) => { const c = lib ? lib.cp.normContainer(v) : v; const o = c ? boxes.find((x) => x._k !== b._k && (x.cntr || "") === c) : null; editBox(b._k, { cntr: c, ...(o ? { ship: o.ship || "" } : {}) }); follow(b._k); };
+    for (const b of shown.slice(0, lim)) {
+      const blank = b._new && !b.box_no; const sn = b.ship || "", cn = b.cntr || "";
+      if (!blank && sn !== pShip) {
+        const inShip = boxes.filter((x) => (x.ship || "") === sn);
+        out.push(<tr key={"s" + b._k} className="pt-shiprow" data-testid="pt-shiphead" data-ship={sn}><td colSpan={16}><b>Shipment {sn || "(ยังไม่ระบุชิป)"}</b>
+          {sn ? <label>วันที่ <input type="date" value={allDates[sn] || ""} onChange={(e) => setShipDate(sn, e.target.value)} data-testid="pt-shipdate" disabled={busy} className={sn in newDates ? "chg" : ""} /></label> : null}
+          <span>{nc(new Set(inShip.map((x) => x.cntr).filter(Boolean)).size)} ตู้ · {nc(inShip.length)} กล่อง · {nc(inShip.reduce((s2, x) => s2 + x.items.length, 0))} รายการ</span></td></tr>);
+        pShip = sn; pCn = null;
+      }
+      if (!blank && cn !== pCn) {
+        const inCn = boxes.filter((x) => (x.ship || "") === sn && (x.cntr || "") === cn);
+        out.push(<tr key={"c" + b._k} className="pt-cnrow" data-testid="pt-cnhead" data-cntr={cn}><td colSpan={16}><b className={cn ? "" : "no"}>{cn ? `ตู้ ${cn}` : "ยังไม่ระบุตู้"}</b><span>{nc(inCn.length)} กล่อง</span>
+          {cn ? <><em>ย้ายทั้งตู้ไปชิป →</em><CpCell value={sn} width={90} list="pt-ship-list" placeholder="—" testid="pt-cnship" title="พิมพ์ / เลือกชิปใหม่แล้วกด Enter = ย้ายทั้งตู้ (ทุกกล่องในตู้) ไปชิปนั้น" onCommit={(v) => moveContainer(sn, cn, v)} /></> : null}</td></tr>);
+        pCn = cn;
+      }
+      const panel = b.kind === "panel"; const its = b.items.length ? b.items : [null];
+      its.forEach((i, n) => {
+        const first = n === 0, last = n === its.length - 1;
+        const ic = (f, v, o = {}) => (i ? <XCell value={v} num={o.num} fmt={o.num ? fv : undefined} mono={o.mono} testid={o.tid} placeholder={o.ph} onCommit={(x) => { if (o.num && x !== "" && !isFinite(Number(x))) { mlsToast(`"${x}" ไม่ใช่ตัวเลข`, "warn"); return; } editItem(b._k, i._k, { [f]: o.num ? (x === "" ? (f === "qty" ? 0 : null) : Number(x)) : o.up ? x.toUpperCase() : x }); }} /> : null);
+        out.push(
+          <tr key={b._k + ":" + (i ? i._k : "e")} className={`pt-r${first ? " first" : ""}${b._dirty ? " dirty" : ""}${flashK === b._k ? " flash" : ""}${panel ? "" : " loose"}`}
+            {...(first ? { "data-testid": "pt-box", "data-box": b.box_no, "data-k": b._k } : {})}>
+            <td className="mono">{i ? ic("item", i.item, { mono: true, up: true, tid: "pt-item" }) : <span className="pt-none">{panel ? "ยังไม่มีแผง" : "—"}</span>}</td>
+            <td>{panel ? ic("pos", i && i.pos, { up: true }) : null}</td>
+            <td className="mono">{panel ? ic("addr", i && i.addr) : null}</td>
+            <td className="l">{i ? ic("desc", i.desc, { ph: panel ? "UNIT ASSEMBLY" : "" }) : !panel ? <XCell value={b.title} placeholder="ชื่องาน (เช่น ANCHOR)" onCommit={(v) => editBox(b._k, { title: v })} /> : null}</td>
+            <td>{i ? ic(panel && !(i.w == null && i.len != null) ? "w" : "len", panel && !(i.w == null && i.len != null) ? i.w : i.len, { num: true }) : null}</td>
+            <td>{panel ? ic("h", i && i.h, { num: true }) : null}</td>
+            <td>{i ? ic("qty", i.qty, { num: true, tid: "pt-qty" }) : null}</td>
+            <td>{i ? ic("wt", i.wt, { num: true }) : null}</td>
+            <td><XCell value={b.level} placeholder="—" onCommit={(v) => editBox(b._k, { level: v })} /></td>
+            <td><XCell value={b.location} placeholder="—" onCommit={(v) => editBox(b._k, { location: v })} /></td>
+            <td className="mono bunk">{i ? <XCell value={b.box_no} mono list="pt-box-list" title="พิมพ์ / เลือกเลขบั้งอื่นแล้วกด Enter = ย้ายแผงนี้ไปบั้งนั้น" onCommit={(v) => { if (v && lib.pf.boxKey(v) !== lib.pf.boxKey(b.box_no)) moveItem(b._k, i._k, v); }} />
+              : <XCell value={b.box_no} mono placeholder="เลขกล่อง *" testid="pt-boxno" onCommit={(v) => editBox(b._k, { box_no: v.toUpperCase() })} />}</td>
+            <td className="mono"><XCell value={b.cntr} mono list="pt-cntr-list" placeholder="—" testid="pt-setcntr" onCommit={(v) => setCnOf(b, v)} /></td>
+            <td className="mono"><XCell value={b.ship} mono list="pt-ship-list" placeholder="—" testid="pt-setship" onCommit={(v) => setShipOf(b, v)} /></td>
+            <td>{first ? <select className="pt-kind" value={b.kind} onChange={(e) => editBox(b._k, { kind: e.target.value })} title="ชนิดกล่อง"><option value="panel">บั้งแผง</option><option value="loose">Ship loose</option></select> : null}
+              {first && b.has_bunk ? <span className="xs-tag ok" title="บั้งของหน้าเครื่อง (มี QR)">QR · แพ็ก {nc(b.packed)}</span> : null}
+              {first && (b._new ? <span className="xs-tag">ใหม่</span> : b._dirty ? <span className="xs-tag">แก้แล้ว</span> : null)}</td>
+            <td className="act">{last ? <button type="button" title="เพิ่มแถวในกล่องนี้" data-testid="pt-addrow" onClick={() => addItem(b._k)}>＋</button> : null}</td>
+            <td className="act">{i ? <button type="button" className="del" title="ลบแถวนี้" data-testid="pt-delrow" onClick={() => delItem(b._k, i._k)}>✕</button>
+              : <button type="button" className="del" title="ลบกล่องนี้" data-testid="pt-delbox" onClick={() => delBox(b)}>✕</button>}</td>
+          </tr>);
+      });
+    }
+    return (
+      <div className="pt-wrap">
+        <table className="pt-table" data-testid="pt-table">
+          <thead><tr><th>Unit # / Part</th><th>Bunk Position</th><th>Address #</th><th>Description</th><th>Width / Length</th><th>Height</th><th>Q'ty</th><th>Weight (Lbs)</th><th>Floor</th><th>Elevation</th><th>Bunk #</th><th>CNTR #</th><th>Shipment #</th><th>ชนิด</th><th /><th /></tr></thead>
+          <tbody>{out}</tbody>
+        </table>
+      </div>);
+  }
   const ready = state === "ready" || state === "idle";   // idle = ยังไม่เลือกโปรเจค — วางไฟล์ / ดูตารางได้ แต่ยังบันทึกไม่ได้
 
   return (
@@ -5918,7 +5976,7 @@ ${ls}${r.moves.length > 10 ? `
             <option value="*">ทั้งหมด</option><option value="panel">บั้งแผง</option><option value="loose">กล่อง Ship loose</option></select></Field></div>
             <div className="pk-search"><Icon name="search" size={15} /><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ค้นหา กล่อง / เบอร์ / ที่อยู่ / ตู้"  data-testid="pt-search" /></div>
             <span className="pk-actions">
-            <span className="pk-view" role="group" aria-label="มุมมอง"><button type="button" className={view === "form" ? "on" : ""} onClick={() => setView("form")} data-testid="pt-view-form" title="แต่ละกล่องเป็นฟอร์ม Packing List แบบไฟล์ Excel">ฟอร์ม Excel</button><button type="button" className={view === "card" ? "on" : ""} onClick={() => setView("card")} data-testid="pt-view-card" title="แบบรายการ (เดิม)">รายการ</button></span>
+            <span className="pk-view" role="group" aria-label="มุมมอง"><button type="button" className={view === "table" ? "on" : ""} onClick={() => setView("table")} data-testid="pt-view-table" title="ตารางรวม 1 แถว = 1 แผง (แบบชีต Data ในไฟล์ Pack Unit)">ตารางรวม</button><button type="button" className={view === "form" ? "on" : ""} onClick={() => setView("form")} data-testid="pt-view-form" title="แต่ละกล่องเป็นฟอร์ม Packing List แบบไฟล์ Excel">ฟอร์ม Excel</button></span>
             <Btn type="button" variant="ghost" size="sm" onClick={addBox} disabled={busy || !ready} data-testid="pt-addbox"><Icon name="plus" size={14} /> เพิ่มกล่อง</Btn>
             <span className="pk-sep" />
             <PackFormBtns disabled={busy || !ready || !boxes.length} project={projects.find((x) => x.id === projectId) || null} ship={ship !== "*" ? ship || "" : ""} getBoxes={() => shown.filter((b) => b.box_no)} />
@@ -5928,7 +5986,7 @@ ${ls}${r.moves.length > 10 ? `
           <div className="pk-sub" data-testid="pt-summary">
             <span>แสดง <b>{nc(shown.length)}</b> จาก {nc(boxes.length)} กล่อง · {nc(shown.reduce((s, b) => s + b.items.length, 0))} รายการ</span>
             {/* ★ 2026-12-07 ผู้ใช้ "ปุ่มทำให้เหมือนปุ่มอื่นๆ" — เดิม rw-link (CSS อยู่ในหน้า Release เท่านั้น → ในหน้า Packing List ขึ้นเป็นปุ่มเปล่า) */}
-            {boxes.length && view === "card" ? <Btn type="button" variant="ghost" size="sm" onClick={() => setOpen(open.size ? new Set() : new Set(shown.slice(0, 60).map((b) => b._k)))}>{open.size ? "ย่อทั้งหมด" : "กางทั้งหมด"}</Btn> : null}
+            {false ? <Btn type="button" variant="ghost" size="sm" onClick={() => setOpen(open.size ? new Set() : new Set(shown.slice(0, 60).map((b) => b._k)))}>{open.size ? "ย่อทั้งหมด" : "กางทั้งหมด"}</Btn> : null}
             <Btn type="button" variant="ghost" size="sm" onClick={() => setShowMods((v) => !v)} data-testid="pt-mods-btn">ประวัติ Modify ({nc(mods.length)})</Btn>
             {projectId ? <Btn type="button" variant="ghost" size="sm" onClick={exportBunkStatus} disabled={busy} data-testid="pt-bunk-report" title="Excel แบบรายงานที่ส่ง ENCLOS (BUNK STORAGE LOCATION STATUS): วันที่แพ็กเสร็จจากสแกน QR · ชิป · วันที่ชิป — ข้อมูลที่บันทึกแล้ว">⤓ รายงานสถานะบั้ง</Btn> : null}
             {qrList.length ? <span style={{ marginLeft: "auto", display: "flex", gap: 6, alignItems: "center" }} data-testid="pt-qr">
@@ -5964,7 +6022,7 @@ ${ls}${r.moves.length > 10 ? `
                 <div className="pk-empty-s">กดที่ "เลือกโปรเจค…" ด้านบน แล้วตารางแพ็กกิ้งของโปรเจคนั้นจะขึ้นที่นี่</div>
               </>)}
             </div>) : null}
-          <div className={view === "form" ? "pk-sheets" : undefined}>
+          {view === "table" ? (ready ? tableView() : null) : (<div className="pk-sheets">
           {ready && shown.slice(0, lim).map((b, bi, arr) => { const isOpen = open.has(b._k); const panel = b.kind === "panel"; const qty = b.items.reduce((s, i) => s + (Number(i.qty) || 0), 0);
             // หัวกลุ่ม: ชิป (วันที่) → ตู้ (ย้ายทั้งตู้) — กล่องใหม่ที่ยังไม่มีเลขอยู่บนสุด ไม่มีหัวกลุ่ม
             const blank = b._new && !b.box_no; const prev = bi > 0 && !(arr[bi - 1]._new && !arr[bi - 1].box_no) ? arr[bi - 1] : null;
@@ -5984,51 +6042,10 @@ ${ls}${r.moves.length > 10 ? `
                 {cn ? <><span style={{ fontWeight: 700, color: "var(--accent-dk, #0e9d63)" }}>ย้ายทั้งตู้ไปชิป →</span>
                   <CpCell value={sn} width={90} list="pt-ship-list" placeholder="—" testid="pt-cnship" title="พิมพ์ / เลือกชิปใหม่แล้วกด Enter = ย้ายทั้งตู้ (ทุกกล่องในตู้) ไปชิปนั้น" onCommit={(v) => moveContainer(sn, cn, v)} /></> : null}
               </div>) : null}
-            {view === "form" ? sheet(b) : (
-            <div data-testid="pt-box" data-box={b.box_no} data-k={b._k} className={`pk-box${b._dirty ? " dirty" : ""}${isOpen ? " open" : ""}${flashK === b._k ? " flash" : ""}`}>
-              <div className="pk-box-head">
-                <button type="button" onClick={() => setOpen((o) => { const n = new Set(o); if (n.has(b._k)) n.delete(b._k); else n.add(b._k); return n; })} data-testid="pt-toggle" style={{ border: 0, background: "none", cursor: "pointer", color: "var(--muted)", fontSize: 12, padding: "2px 4px" }}>{isOpen ? "▼" : "▶"}</button>
-                <CpCell value={b.box_no} width={150} placeholder="เลขกล่อง *" testid="pt-boxno" onCommit={(v) => editBox(b._k, { box_no: v.toUpperCase() })} />
-                <select className="select" value={b.kind} onChange={(e) => editBox(b._k, { kind: e.target.value })} style={{ height: 28, padding: "2px 6px", fontSize: 12.5, width: 118 }} title="ชนิดกล่อง"><option value="panel">บั้งแผง</option><option value="loose">Ship loose</option></select>
-                <CpCell value={b.title} width={150} mono={false} placeholder="ชื่องาน (เช่น ANCHOR)" onCommit={(v) => editBox(b._k, { title: v })} />
-                <CpCell value={b.location} width={110} mono={false} placeholder="ตำแหน่ง / ด้าน" onCommit={(v) => editBox(b._k, { location: v })} />
-                <CpCell value={b.level} width={56} mono={false} placeholder="ชั้น" onCommit={(v) => editBox(b._k, { level: v })} />
-                <span style={{ fontSize: 11.5, color: "var(--muted)" }}>ชิป</span><CpCell value={b.ship} width={84} list="pt-ship-list" placeholder="—" testid="pt-setship" onCommit={(v) => { const ns = lib ? lib.cp.normShipment(v) : v; editBox(b._k, { ship: ns }); if (ship !== "*" && (ns || "") !== ship) setShip("*"); follow(b._k); }} />
-                <span style={{ fontSize: 11.5, color: "var(--muted)" }}>ตู้</span><CpCell value={b.cntr} width={94} list="pt-cntr-list" placeholder="—" testid="pt-setcntr" onCommit={(v) => { const c = lib ? lib.cp.normContainer(v) : v; const o = c ? boxes.find((x) => x._k !== b._k && (x.cntr || "") === c) : null; editBox(b._k, { cntr: c, ...(o ? { ship: o.ship || "" } : {}) }); follow(b._k); }} />
-                <span style={{ fontSize: 12, color: "var(--muted)", whiteSpace: "nowrap" }}>{nc(b.items.length)} รายการ · รวม {nc(qty)}</span>
-                {b.has_bunk ? <span title="กล่องนี้เป็นบั้งของหน้าเครื่อง (มี QR) — แก้แล้วใบบั้งหน้าเครื่องเปลี่ยนตาม" style={{ fontSize: 11, padding: "1px 7px", borderRadius: 9, color: "#146c3a", background: "rgba(16,185,129,.14)", whiteSpace: "nowrap" }}>บั้งหน้าเครื่อง · แพ็กแล้ว {nc(b.packed)}</span> : null}
-                {b._new ? <span style={{ fontSize: 11, padding: "1px 7px", borderRadius: 9, color: "#b45309", background: "rgba(217,164,65,.16)" }}>ใหม่</span> : b._dirty ? <span style={{ fontSize: 11, padding: "1px 7px", borderRadius: 9, color: "#b45309", background: "rgba(217,164,65,.16)" }}>แก้แล้ว</span> : null}
-                <button type="button" title="ลบกล่องนี้ออกจากตาราง" data-testid="pt-delbox" onClick={() => delBox(b)} style={{ marginLeft: "auto", border: 0, background: "none", cursor: "pointer", color: "var(--danger-hi)", fontSize: 14, padding: "2px 6px" }}>✕</button>
-              </div>
-              {isOpen ? (
-                <div style={{ overflowX: "auto", padding: "4px 6px 6px" }}>
-                  <table style={{ borderCollapse: "collapse", width: "100%" }}>
-                    <thead><tr><th style={th}>#</th>{panel ? <th style={th}>ตำแหน่ง</th> : null}<th style={th}>เบอร์ *</th><th style={th}>รายละเอียด</th>{panel ? <th style={th}>ที่อยู่</th> : null}
-                      <th style={th}>{panel ? "กว้าง" : "ยาว"} (มม.)</th><th style={th}>สูง (มม.)</th><th style={th}>จำนวน *</th><th style={th}>หน่วย</th><th style={th}>น้ำหนัก</th><th style={th}>ย้ายไปกล่อง</th><th style={th}></th></tr></thead>
-                    <tbody>
-                      {b.items.map((i, n) => (
-                        <tr key={i._k} data-testid="pt-row" data-item={i.item}>
-                          <td style={{ ...td, color: "var(--muted)", fontSize: 12 }}>{n + 1}</td>
-                          {panel ? <td style={td}><CpCell value={i.pos} width={40} onCommit={(v) => editItem(b._k, i._k, { pos: v.toUpperCase() })} /></td> : null}
-                          <td style={td}><CpCell value={i.item} width={170} testid="pt-item" onCommit={(v) => editItem(b._k, i._k, { item: v.toUpperCase() })} /></td>
-                          <td style={td}><CpCell value={i.desc} width={panel ? 240 : 420} mono={false} onCommit={(v) => editItem(b._k, i._k, { desc: v })} /></td>
-                          {panel ? <td style={td}><CpCell value={i.addr} width={92} onCommit={(v) => editItem(b._k, i._k, { addr: v })} /></td> : null}
-                          <td style={td}>{numCell(b, i, panel ? "w" : "len", 70)}</td>
-                          <td style={td}>{numCell(b, i, "h", 66)}</td>
-                          <td style={td}><CpCell value={i.qty} width={56} num testid="pt-qty" onCommit={(v) => editItem(b._k, i._k, { qty: v === "" ? 0 : Number(v) })} /></td>
-                          <td style={td}><CpCell value={i.unit} width={50} mono={false} onCommit={(v) => editItem(b._k, i._k, { unit: v })} /></td>
-                          <td style={td}>{numCell(b, i, "wt", 64)}</td>
-                          <td style={td}><CpCell value="" width={120} list="pt-box-list" placeholder="เลขกล่อง" testid="pt-moveitem" title="พิมพ์ / เลือกเลขกล่องแล้วกด Enter = ย้ายรายการนี้ไป" onCommit={(v) => moveItem(b._k, i._k, v)} /></td>
-                          <td style={td}><button type="button" title="ลบแถวนี้" data-testid="pt-delrow" onClick={() => delItem(b._k, i._k)} style={{ border: 0, background: "none", cursor: "pointer", color: "var(--danger-hi)", fontSize: 13, padding: "2px 5px" }}>✕</button></td>
-                        </tr>))}
-                    </tbody>
-                  </table>
-                  <Btn type="button" variant="ghost" size="sm" style={{ marginTop: 4 }} onClick={() => addItem(b._k)} data-testid="pt-addrow">+ เพิ่มแถว</Btn>
-                </div>) : null}
-            </div>)}</Fragment>); })}
-          </div>
+            {sheet(b)}</Fragment>); })}
+          </div>)}
           {ready && shown.length > lim ? <div style={{ fontSize: 12, color: "var(--muted)", display: "flex", gap: 10, alignItems: "center", marginTop: 8 }}>แสดง {nc(lim)} จาก {nc(shown.length)} กล่อง — เลือกชิป / ชนิด หรือพิมพ์ค้นหาเพื่อดูกล่องอื่น
-            {view === "form" ? <Btn type="button" variant="ghost" size="sm" onClick={() => setFormLim((n) => n + 40)} data-testid="pt-more">แสดงเพิ่มอีก 40</Btn> : null}</div> : null}
+            <Btn type="button" variant="ghost" size="sm" onClick={() => setFormLim((n) => n + (view === "form" ? 40 : 150))} data-testid="pt-more">แสดงเพิ่มอีก {view === "form" ? 40 : 150}</Btn></div> : null}
         </div>
 
         {dirty ? (
