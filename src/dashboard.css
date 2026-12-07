@@ -97,12 +97,6 @@ body.dash-body {
 .dash-bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--dash-green-dk), var(--dash-green)); box-shadow: var(--dash-glow); transition: width .9s cubic-bezier(.22,.61,.36,1); }
 
 /* ── bar chart (กก. by machine) ───────────────────────────────────────── */
-.dash-chart { display: flex; flex-direction: column; gap: 1.1vh; justify-content: center; }
-.dash-chart-row { display: grid; grid-template-columns: 12vh 1fr auto; align-items: center; gap: 1.2vh; }
-.dash-chart-row .cname { font-size: 1.6vh; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dash-chart-track { height: 2.2vh; background: #0d1310; border-radius: 999px; overflow: hidden; }
-.dash-chart-bar { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--dash-green-dk), var(--dash-green)); transition: width 1s cubic-bezier(.22,.61,.36,1); box-shadow: var(--dash-glow); }
-.dash-chart-row .cval { font-size: 1.7vh; font-weight: 800; white-space: nowrap; min-width: 9vh; text-align: right; }
 
 /* ── live feed ────────────────────────────────────────────────────────── */
 .dash-feed .dash-panel-h { color: var(--dash-good); }

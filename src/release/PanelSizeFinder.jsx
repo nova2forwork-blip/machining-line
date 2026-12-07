@@ -1,8 +1,8 @@
 // ★ 2026-12-01 ขนาดแผง (กว้าง × สูง) ของ Release ที่บันทึกไปแล้ว — ใบที่สร้างก่อนมีตัวอ่าน "UNIT DIM" ยังไม่มีขนาด → ตร.ม. ในหน้า กำลังการผลิต ไม่นับ
 //   กด → เลือกโฟลเดอร์ของโปรเจคในแชร์ไดร์ฟ (เหมือน "หาแบบที่ขาด") → ไล่แบบแผงที่ชื่อตรงกับแบบแผงในใบ → อ่าน UNIT DIM → โชว์ให้ตรวจ → ใช้ = เก็บใน BOM แผงของใบนี้
 //   ไม่แตะจำนวน / ล็อต / QR · ไม่มีการเขียนอะไรลงไดร์ฟ
-import { useRef, useState } from "react";
-import { NC, nf, findKey, readPdfFilesBy, dwgRev, isOldDwgPath, dwgFileBase, dwgNameMatches, dwgSig, pickDwg } from "./releaseCore.js";
+import { useState } from "react";
+import { nf, findKey, readPdfFilesBy, dwgRev, isOldDwgPath, dwgFileBase, dwgNameMatches, dwgSig, pickDwg } from "./releaseCore.js";
 
 const FAB_DIR = /fab[a-z]*cation\s*drawing/i;
 const pickerId = (code) => ("dwg-" + String(code || "x").replace(/[^A-Za-z0-9_-]+/g, "")).slice(0, 32);   // โฟลเดอร์เดียวกับ "หาแบบที่ขาด"

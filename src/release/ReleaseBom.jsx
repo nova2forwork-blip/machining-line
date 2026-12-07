@@ -5,7 +5,7 @@
 //   SUM QTY = จำนวนต่อชุด × (ซับชั้นบน ๆ) × จำนวนแผงแบบนั้น (ตรงกับ Sum Quantity ใน Excel)
 //   เศษ: ไล่ตัดตามลำดับแผงในใบนี้ — เบอร์ MATERIAL (INV) ตรงกัน ใช้เศษที่เหลือ ≥ ความยาวที่ต้องตัด (+รอยตัด) ก่อนเปิดเส้นใหม่ · เศษ ≥ 500 มม. เก็บไว้ใช้ต่อ
 // ══════════════════════════════════════════════════════════════════════════
-import { Fragment, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { effMatOv, NC, ncmp, nf, nlen, findKey, stockLen, sheetStockOf, KERF, addrKey, destLabel, explodeLines, floorsOf, floorKey } from "./releaseCore.js";
 import { Pill, ModQty, SUB_SHORT, ModTag } from "./releaseUi.jsx";
 import { XTable } from "./xtable.jsx";
@@ -61,7 +61,6 @@ const cutFlow = (c) => {
   const fmt = (m) => [...m.entries()].map(([k, n]) => `${k === c.label ? "แถวนี้" : k}${n > 1 ? ` ×${nf(n)}` : ""}`);
   return { from: c.reuse ? fmt(c.srcs) : [], to: fmt(c.outs) };
 };
-const groupLens = (arr) => { const m = new Map(); for (const v of arr) m.set(v, (m.get(v) || 0) + 1); return [...m.entries()].sort((a, b) => b[0] - a[0]).map(([l, n]) => `${nf(l)}(${n})`).join(", "); };
 // ★ 2026-11-12 ผู้ใช้: "ถ้าหลายจำนวนต้องมี () ถ้ามีอันเดียวไม่ต้องมี" → ช่อง Material Length: มีค่าเดียว = ไม่มีวงเล็บ · หลายค่า = ทุกค่ามี (จำนวน)
 //   เส้นเต็มตัวดำก่อน แล้วตามด้วยเศษตัวแดง · ขึ้นบรรทัดใหม่ทุก 6 ค่า
 const matLenCell = (c) => {
@@ -71,13 +70,7 @@ const matLenCell = (c) => {
   const lines = []; for (let i = 0; i < el.length; i += 6) lines.push(<div key={i} style={{ whiteSpace: "nowrap" }}>{el.slice(i, i + 6)}</div>);
   return lines.length > 1 ? lines : el;
 };
-const wasteLens = (c) => { const e = [...c.lens.entries()].sort((a, b) => b[0] - a[0]); return e.length === 1 ? nf(e[0][0]) : e.map(([l, n]) => `${l}(${n})`).join(", "); };
 // ★ 2026-11-11 ผู้ใช้: "ให้ตัดบรรทัดละ 6" → ความยาวเศษหลายค่า ขึ้นบรรทัดใหม่ทุก 6 ค่า (บนจอ · Excel ยังเป็นบรรทัดเดียว)
-const wasteLines = (c) => {
-  const parts = wasteLens(c).split(", "); if (parts.length <= 6) return parts.join(", ");
-  const out = []; for (let i = 0; i < parts.length; i += 6) out.push(parts.slice(i, i + 6).join(", ") + (i + 6 < parts.length ? "," : ""));
-  return out.map((t, i) => <div key={i} style={{ whiteSpace: "nowrap" }}>{t}</div>);
-};
 export function BomView({ plan, need, ed }) {
   // ★ 2026-11-12 ผู้ใช้: "BOM ให้แก้ได้ · ตอนบันทึกให้เลือกเป็น M หรือไม่ M ก็ได้"
   //   คลิกช่อง "ต่อชุด" / QUANTITY → พิมพ์ทับ · ที่แก้ค้างนับที่แถบล่าง → [บันทึก (ไม่นับ Modify)] แก้ BOM ตรง ๆ  หรือ  [บันทึกเป็น M-00x] เปิดหน้า Modify (แท็บ BOM) พร้อมรายการ
@@ -142,10 +135,8 @@ export function BomView({ plan, need, ed }) {
   const [q, setQ] = useState("");
   const [lq, setLq] = useState("");
   // ★ 2026-11-10 รายการแบบแผงด้านซ้าย: แคบ บรรทัดเดียว · พับได้ (พับ = เลือกแบบแผงจาก dropdown เหนือตาราง) — จำไว้
-  const [listOff, setListOffRaw] = useState(() => { try { return localStorage.getItem("bm-list-off") === "1"; } catch { return false; } });
-  const setListOff = (v) => { setListOffRaw(v); try { localStorage.setItem("bm-list-off", v ? "1" : ""); } catch { /* ignore */ } };
+  const [listOff] = useState(() => { try { return localStorage.getItem("bm-list-off") === "1"; } catch { return false; } });
   const [lsort, setLsort] = useState({ k: "unit", d: 1 });
-  const [sort, setSort] = useState({ k: "", d: 1 });
   const [closed, setClosed] = useState(() => new Set());
   const [limit, setLimit] = useState(PAGE);
   // ★ 2026-11-12 ผู้ใช้: "ทำเป็นตารางเหมือน Excel · SUB-01 SUB-02 ยังอยู่ · ตัวคำนวณเศษให้ย่อ-ขยายได้" — จำไว้ในเครื่อง
@@ -243,12 +234,6 @@ export function BomView({ plan, need, ed }) {
   }, [scope.map((t) => t.unit).join("|"), model, need, ALL, plan.adj]);
 
   const flat = useMemo(() => scope.flatMap((T) => T.rows.map((r) => ({ ...r, unit: T.unit, pdesc: T.desc, n: T.n, sum: r.per * T.n }))), [scope.map((t) => t.unit).join("|"), model]);
-  const sorter = (rows, keys) => {
-    if (!sort.k) return rows;
-    const f = keys[sort.k]; if (!f) return rows;
-    return [...rows].sort((a, b) => { const x = f(a), y = f(b); const c = typeof x === "number" && typeof y === "number" ? x - y : ncmp(String(x ?? ""), String(y ?? "")); return c * sort.d || 0; });
-  };
-  const Th = ({ k, children, r }) => <th className={r ? "r" : ""} aria-sort={sort.k === k ? (sort.d > 0 ? "ascending" : "descending") : "none"}><button type="button" className={`bm-th ${sort.k === k ? "on" : ""}`} onClick={() => setSort((s) => (s.k === k ? { k, d: -s.d } : { k, d: 1 }))}>{children}<i>{sort.k === k ? (sort.d > 0 ? "▲" : "▼") : "↕"}</i></button></th>;
   const sheetTxt = (s) => (s && s.w ? `${nf(s.w)} × ${nf(s.l)}` : "");
   const sheetChip = (s) => <Pill tone="muted" title={`งานแผ่น — ไม่ได้ตัดจากเส้น${s.w ? ` · แผ่น ${sheetTxt(s)} มม.` : ""} · จำนวนแผ่นดูที่ Total Mat. › วัตถุดิบงานพับ (แผ่น)`}>แผ่น{s.w ? ` ${sheetTxt(s)}` : ""}</Pill>;
   const cutChip = (r) => (r.sheet ? sheetChip(r.sheet) : r.cut && (r.cut.reuse || r.cut.over) ? (
@@ -459,7 +444,7 @@ export function BomView({ plan, need, ed }) {
             </div>
             <div className="bm-bar">
               <div className="rw-tabs bm-views" role="tablist">
-                {[["tree", "โครงสร้าง"], ["merge", "รวมเบอร์"], ["table", "ตารางเต็ม"]].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={v === k} disabled={ALL && k === "tree"} title={ALL && k === "tree" ? "เลือกแบบแผงเดียวเพื่อดูโครงสร้าง" : ""} className={v === k ? "on" : ""} onClick={() => { setView(k); setLimit(PAGE); setSort({ k: "", d: 1 }); }}>{l}</button>)}
+                {[["tree", "โครงสร้าง"], ["merge", "รวมเบอร์"], ["table", "ตารางเต็ม"]].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={v === k} disabled={ALL && k === "tree"} title={ALL && k === "tree" ? "เลือกแบบแผงเดียวเพื่อดูโครงสร้าง" : ""} className={v === k ? "on" : ""} onClick={() => { setView(k); setLimit(PAGE); }}>{l}</button>)}
               </div>
               <input className="input rw-search" style={{ marginTop: 0 }} placeholder="ค้นหาเบอร์ / รายละเอียด / MATERIAL" value={q} onChange={(e) => { setQ(e.target.value); setLimit(PAGE); }} aria-label="ค้นหาใน BOM" />
               {v === "tree" ? <><button type="button" className="btn btn-ghost btn-sm" onClick={() => setClosed(new Set(cur.rows.filter((r) => r.kind === "sub").map((r) => `${cur.unit}|${[...r.path, r.code].join(">")}`)))}>พับทั้งหมด</button><button type="button" className="btn btn-ghost btn-sm" onClick={() => setClosed(new Set())}>ขยายทั้งหมด</button></> : null}

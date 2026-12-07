@@ -44,7 +44,6 @@ const CapacityViewLazy = lazy(() => import("./CapacityView.jsx"));   // ★ 2026
 const ReleasePlanViewLazy = lazy(() => import("./release/ReleaseLots.jsx").then((m) => ({ default: m.ReleasePlanView })));
 const ReleaseInboxLazy = lazy(() => import("./release/ReleaseInbox.jsx"));   // ★ 2026-11-10 กล่องรับเอกสาร (ใบ Modify / ใบปะหน้า / แบบ) หน้าปล่อยงาน
 const LotSheetInlineLazy = lazy(() => import("./release/LotSheetInline.jsx"));
-const ReleasePlansCardLazy = lazy(() => import("./release/ReleaseLots.jsx").then((m) => ({ default: m.ReleasePlansCard })));
 
 // ── Ctrl+Z / Ctrl+Y ย้อน/ทำซ้ำ (ทั้งแอป) — ทะเบียนกลางอยู่ที่ src/undo.js ──────────────
 //   useUndoable = useState ที่ย้อนได้ (ฟอร์ม / ตาราง) · แผน Release ใช้ useUndoHistory (บันทึกอัตโนมัติ)
@@ -5457,7 +5456,6 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
   const [base, setBase] = useState([]);         // สำเนาตอนโหลด — ใช้หาสิ่งที่เปลี่ยน
   const [deleted, setDeleted] = useState([]);
   const [dates, setDates] = useState({}); const [newDates, setNewDates] = useState({});
-  const [mods, setMods] = useState([]);
   const [state, setState] = useState("idle");
   const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
   const [notes, setNotes] = useState([]);
@@ -5466,7 +5464,6 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
   const [view, setView] = useState("table");   // ★ 2026-12-07 ผู้ใช้ "ฟอม Packing List หายไปไหน" — เอาปุ่มสลับ ตาราง / ฟอร์ม Packing List กลับมา
   const [formLim, setFormLim] = useState(40); const lim = view === "form" ? formLim : formLim * 4;
   const [q, setQ] = useState(""); const [ship, setShip] = useState("*"); const [kind, setKind] = useState("*");
-  const [reason, setReason] = useState(""); const [showDiff, setShowDiff] = useState(false); const [showMods, setShowMods] = useState(false);
   const [lib, setLib] = useState(null);         // { pf: packingForms, cp: containerPlan }
   const fileRef = useRef(null); const drop = useRef(null); const [over, setOver] = useState(false);
   // ★ 2026-11-23 ผู้ใช้: "ให้เอาไฟล์มาวางเลยได้ไหม แบบที่สร้าง release" → วางไฟล์ได้ทันทีโดยยังไม่เลือกโปรเจค
@@ -5488,7 +5485,7 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
       const r = await packingList(pid);
       if (!r.ok) { setBoxes([]); setState("missing"); return; }
       let list = withKeys(r.boxes); const pend = pendingRef.current; pendingRef.current = null;
-      setBase(plain(list)); setDeleted([]); setDates(r.dates || {}); setMods(r.mods || []);
+      setBase(plain(list)); setDeleted([]); setDates(r.dates || {});
       if (pend && pend.length && libRef.current) {   // กล่องที่วางไว้ก่อนเลือกโปรเจค → รวมเข้า (ของที่ตรงกับที่มีอยู่แล้วไม่นับว่าแก้)
         const m = libRef.current.pf.mergeBoxes(list, pend.map(({ _k, _dirty, _new, id, ...b }) => ({ ...b, items: (b.items || []).map(({ _k: k2, ...i }) => i) })));
         list = withKeys(m.boxes);
@@ -5511,7 +5508,7 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
     if (pid === projectId) return;
     if (!projectId) { pendingRef.current = boxes.length ? boxes : null; setProjectId(pid); return; }   // วางไฟล์ไว้ก่อน → ยกไปใส่โปรเจคที่เลือก
     if (dirty && !(await askConfirm({ message: "มีรายการที่แก้ไว้ยังไม่ได้บันทึก — เปลี่ยนโปรเจคแล้วที่แก้ไว้จะหาย", tone: "warn", confirmText: "เปลี่ยนโปรเจค", cancelText: "อยู่ต่อ" }))) return;
-    setNotes([]); setReason(""); setProjectId(pid);
+    setNotes([]); setProjectId(pid);
   }
   async function tryClose() {
     if (busy) return;
@@ -5801,30 +5798,28 @@ ${ls}${r.moves.length > 10 ? `
     setBusy(false);
   }
 
-  async function save(mode, quiet = false) {
+  async function save(quiet = false) {
     if (busy || !lib) return;
     if (!projectId) { setErr("เลือกโปรเจคที่ช่องด้านบนก่อนบันทึก"); return; }
     const errs = lib.pf.validateBoxes(boxes);
     if (errs.length) { setErr("บันทึกไม่ได้ — " + errs.slice(0, 6).join(" · ") + (errs.length > 6 ? ` … (+${errs.length - 6})` : "")); setSaveFail(true); return; }
-    if (mode === "modify" && !reason.trim()) { setErr("บันทึกเป็น Modify ต้องใส่เหตุผลก่อน"); return; }
-    if (mode === "modify" && !changes.length) { setErr("ไม่มีสิ่งที่เปลี่ยนให้บันทึกเป็น Modify"); return; }
     const payload = boxes.filter((b) => b._dirty).map((b) => ({ ...(b.id ? { id: b.id, at: b.at || "" } : {}), box_no: b.box_no, kind: b.kind, title: b.title || "", location: b.location || "", level: b.level || "", ship: b.ship || "", cntr: b.cntr || "",
       items: b.items.map((i) => ({ item: String(i.item || "").trim().toUpperCase(), desc: i.desc || "", pos: i.pos || "", addr: i.addr || "", len: i.len ?? null, w: i.w ?? null, h: i.h ?? null, unit: i.unit || "", qty: Number(i.qty) || 1, wt: i.wt ?? null })) }));
     setBusy(true); setErr("");
     try {
-      const r = await packingSave(projectId, payload, deleted, mode, reason.trim(), changes);
+      const r = await packingSave(projectId, payload, deleted, "normal", "", changes);
       if (!r || r.ok === false) {
         const why = { packed: `${r?.unit || ""} สแกนแพ็กเข้าบั้ง ${r?.box || ""} ไปแล้ว — เอาออกจากใบไม่ได้จนกว่าจะเอาออกที่หน้าเครื่อง`, unit_not_found: `บั้ง ${r?.box || ""} เป็นบั้งของหน้าเครื่อง แต่ไม่มีเบอร์ ${r?.unit || ""} ในโปรเจคนี้`,
           conflict: `กล่อง ${r?.box || ""} มีคนอื่นแก้และบันทึกไปก่อนแล้ว — ปิดหน้านี้แล้วเปิดใหม่เพื่อดูของล่าสุด แล้วแก้อีกครั้ง`,
           duplicate: `เลขกล่องซ้ำ: ${r?.box || ""}`, bad_box: "มีกล่องที่ไม่มีเลขกล่อง หรือเลขยาวเกิน", bad_item: `กล่อง ${r?.box || ""} มีแถวที่ไม่มีเบอร์`, bad_qty: `${r?.box || ""}: จำนวนของ ${r?.unit || ""} ไม่ถูกต้อง`, bad_number: `${r?.box || ""}: ตัวเลขของ ${r?.unit || ""} ไม่ถูกต้อง`,
-          need_reason: "บันทึกเป็น Modify ต้องใส่เหตุผล", not_found: `กล่อง ${r?.box || ""} ถูกคนอื่นลบไปแล้ว — ปิดแล้วเปิดใหม่`, not_installed: "ยังไม่ได้รัน migration-packing-table-2026-11-23.sql" }[r?.reason] || (r?.reason || "error");
+          not_found: `กล่อง ${r?.box || ""} ถูกคนอื่นลบไปแล้ว — ปิดแล้วเปิดใหม่`, not_installed: "ยังไม่ได้รัน migration-packing-table-2026-11-23.sql" }[r?.reason] || (r?.reason || "error");
         setErr("บันทึกไม่สำเร็จ — " + why + " (ไม่มีอะไรถูกบันทึก)"); setSaveFail(true); setBusy(false); return;
       }
       if (Object.keys(newDates).length) { const rd = await setShipmentDates(projectId, newDates); if (!rd || rd.ok === false) mlsToast("บันทึกตารางแล้ว แต่บันทึกวันที่ชิปไม่สำเร็จ", "warn"); }
-      if (!quiet) mlsToast(mode === "modify" ? `บันทึกเป็น Modify M-${String(r.mod_no).padStart(3, "0")} แล้ว — ${nc(changes.length)} จุดที่เปลี่ยน` : `บันทึกตารางแพ็กกิ้งแล้ว — ${nc(r.saved || 0)} กล่อง${r.deleted ? ` · ลบ ${nc(r.deleted)}` : ""}`, "success");
+      if (!quiet) mlsToast(`บันทึกตารางแพ็กกิ้งแล้ว — ${nc(r.saved || 0)} กล่อง${r.deleted ? ` · ลบ ${nc(r.deleted)}` : ""}`, "success");
       setSavedAt(new Date());
       const keepOpen = new Set(boxes.filter((b) => open.has(b._k)).map((b) => lib.pf.boxKey(b.box_no)));
-      setReason(""); setShowDiff(false); await load(projectId, { quiet: true });
+      await load(projectId, { quiet: true });
       window.dispatchEvent(new CustomEvent("pk-saved", { detail: { pid: projectId } }));
       setBoxes((bs) => { setOpen(new Set(bs.filter((b) => keepOpen.has(lib.pf.boxKey(b.box_no))).map((b) => b._k))); return bs; });
     } catch (e) { setErr("บันทึกไม่สำเร็จ: " + (isForbiddenMsg(e?.message) ? NO_OFFICE_RIGHT_TH : (e?.message || e))); setSaveFail(true); }
@@ -5841,7 +5836,6 @@ ${ls}${r.moves.length > 10 ? `
   const allDates = { ...dates, ...newDates }; const thD = (d) => (d ? d.split("-").reverse().join("/") : "");
   const th = { textAlign: "left", fontSize: 11.5, fontWeight: 700, color: "var(--muted)", padding: "3px 5px", whiteSpace: "nowrap" };
   const td = { padding: "2px 5px", verticalAlign: "middle" };
-  const numCell = (b, i, f, w) => <CpCell value={i[f]} width={w} num onCommit={(v) => editItem(b._k, i._k, { [f]: v === "" ? null : Number(v) })} />;
   // ★ 2026-12-07 ผู้ใช้ "ทำเป็นแบบฟอร์ม excel" + ไฟล์จริง Pack Unit L1-4.xlsx (ชีต "L1 Ship#BB04") / Packing list ship Loose (Anchor Packing List.xlsx …)
   //   แต่ละกล่อง = ฟอร์มของมันเอง: บั้งแผง = BUNK NO. / ELEVATION / LEVEL / PROJECT. + No. · Unit No. · Bunk Position · Address Sequence · Description · Width · Height · Sqm · Quantity · Weight
   //   Ship loose = BOX NO. / LOCATION: / LEVEL / PROJECT NO. + No. · Part Name · Description · Length (Inch) · Length (mm) · Quantity · UoM · Weight · แก้ได้ในฟอร์ม
@@ -5945,7 +5939,7 @@ ${ls}${r.moves.length > 10 ? `
   useEffect(() => { setSaveFail(false); }, [dirtyN]);
   useEffect(() => {
     if (!dirty || busy || saveFail || !projectId || state !== "ready") return undefined;
-    const t = setTimeout(async () => { await saveRef.current("normal", true); }, 1000);
+    const t = setTimeout(async () => { await saveRef.current(true); }, 1000);
     return () => clearTimeout(t);
   }, [dirty, dirtyN, busy, saveFail, projectId, state, boxes, newDates]);   // eslint-disable-line react-hooks/exhaustive-deps
   function tableView() {
@@ -6088,12 +6082,6 @@ ${ls}${r.moves.length > 10 ? `
           <PackPanelSizes projectId={projectId} projectCode={projects.find((x) => x.id === projectId)?.code || ""}
             onSizes={(sizes, ro) => { const f = lib.pf.fillSizes(boxes, sizes); if (!f.n) return; setBoxes(withKeys(f.boxes)); setNotes((n) => [{ file: `ขนาดแผง ${ro || ""}`.trim(), text: `เติมกว้าง × สูง ${nc(f.n)} แถว — ยังไม่บันทึก กดบันทึกด้านล่าง` }, ...n]); }} />)}
             </div> : null}
-        {showMods ? (
-          <div className="pk-mods" data-testid="pt-mods">
-            {!mods.length ? <span style={{ color: "var(--muted)" }}>ยังไม่มีการบันทึกแบบ Modify</span> : mods.map((m) => (
-              <div key={m.mod_no} style={{ marginBottom: 6 }}><b>M-{String(m.mod_no).padStart(3, "0")}</b> · {new Date(m.at).toLocaleString("th-TH")} · {m.by || "-"} — <b>{m.reason}</b>
-                {(m.changes || []).slice(0, 40).map((c, j) => <div key={j} style={{ paddingLeft: 14, color: "var(--muted)" }}>• {c.text}</div>)}{(m.changes || []).length > 40 ? <div style={{ paddingLeft: 14, color: "var(--muted)" }}>… อีก {(m.changes || []).length - 40} จุด</div> : null}</div>))}
-          </div>) : null}
 
         <datalist id="pt-box-list">{boxes.filter((b) => b.box_no).map((b) => <option key={b._k} value={b.box_no}>{`${b.ship || "ไม่ระบุชิป"} · ${b.cntr || "ไม่ระบุตู้"} · ${b.items.length} รายการ`}</option>)}</datalist>
         <datalist id="pt-cntr-list">{cntrs.map((c) => <option key={c} value={c} />)}</datalist>

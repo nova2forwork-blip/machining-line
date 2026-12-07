@@ -37,5 +37,3 @@ export async function getCachedPlans(ids) {
   return m;
 }
 export async function putCachedPlans(rows) { if (rows && rows.length) await run("readwrite", (s) => { for (const r of rows) s.put(r); }); }
-export async function dropCachedPlans(ids) { if (ids && ids.length) await run("readwrite", (s) => { for (const id of ids) s.delete(id); }); }
-export async function clearPlanCache() { await run("readwrite", (s) => s.clear()); }

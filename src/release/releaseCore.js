@@ -50,7 +50,6 @@ export const findKey = (obj, c) => { if (!obj || !c) return null; if (obj[c]) re
 //   baseOf = เบอร์ไม่รวมตัวรุ่น/ดาว · revRank = A=1 … Z=26 (ไม่มี = 0) · findLatest = คีย์ของเบอร์เดียวกันที่รุ่นสูงสุด (รุ่นเท่ากัน = ตัวที่ตรงตัวสะกด)
 const REV_RE = /^(.*?)\s+([A-Z])(\*?)$/;
 export const baseOf = (c) => { const n = NC(c).replace(/\*$/, ""); const m = REV_RE.exec(n); return m ? m[1] : n; };
-export const revRank = (c) => { const m = REV_RE.exec(NC(c).replace(/\*$/, "") + ""); return m ? m[2].charCodeAt(0) - 64 : 0; };
 // Rev ของแบบ: ช่อง REV. ของแถวในตาราง (ถ้าไม่ใช่ "-") → ไม่มี = ช่อง REV. ในกรอบชื่อแบบ · "" = ยังไม่มี Rev
 export const dwgRev = (d) => { const t = (d && d.title) || {}; const c = (v) => { const x = String(v ?? "").trim().toUpperCase(); return x && x !== "-" && x !== "—" ? x : ""; }; return c(t["REV."]) || c(t.SHEET_REV); };
 export const revLetter = (c) => { const m = REV_RE.exec(NC(c).replace(/\*$/, "")); return m ? m[2] : ""; };

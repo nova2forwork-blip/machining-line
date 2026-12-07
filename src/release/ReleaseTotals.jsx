@@ -6,9 +6,9 @@ import "./i18n-release.js";
 //   Total Mat.         → วัตถุดิบงานตัด · GLASS · FIXING (· อื่นๆ)                 (ใบเบิก · ไม่มี QR)
 //   + ASSEMBLY (แผง) แยกไว้ท้าย (ที่อยู่ / Unit / ปล่อยในล็อตไหน)
 // ══════════════════════════════════════════════════════════════════════════
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMatLens } from "./matLens.js";
-import { effMatOv, explodeLines, dwgKey, dwgRev, dwgAsOf, planDwgAsOf, readPdfFiles, docOfFile, modSheetRevs, sheetRevOf, revNewer, revLetter, baseOf, otherOf, partGroupsOf, UNCAT, PART_CATS, QR_CATS, NC, ncmp, nf, nlen, findKey, isStar, SHEETS, TOTALS, MAT_SHEETS, PART_DESTS, PROCS, procList, cutMaterials, sheetMaterials, knownInvs, addrKey, KERF, destLabel, CAT_DEST, hwIssuedOf, floorKey, floorsOf, nextModNo, modVer, markingCodesOf } from "./releaseCore.js";
+import { effMatOv, explodeLines, dwgKey, dwgRev, dwgAsOf, planDwgAsOf, readPdfFiles, docOfFile, modSheetRevs, sheetRevOf, revNewer, revLetter, baseOf, otherOf, partGroupsOf, UNCAT, PART_CATS, QR_CATS, NC, ncmp, nf, nlen, findKey, isStar, SHEETS, TOTALS, MAT_SHEETS, PART_DESTS, PROCS, cutMaterials, sheetMaterials, knownInvs, addrKey, KERF, destLabel, CAT_DEST, hwIssuedOf, floorKey, floorsOf, modVer, markingCodesOf } from "./releaseCore.js";
 import { Pill, ModQty, Code, SUB_SHORT, PartGroupBar, MatEdit, LotTag } from "./releaseUi.jsx";
 import { getSession } from "../auth.js";
 import { askConfirm, askChoice } from "../confirm.jsx";

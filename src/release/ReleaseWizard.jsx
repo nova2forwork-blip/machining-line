@@ -7,10 +7,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Icon from "../icons.jsx";
 import { askConfirm } from "../confirm.jsx";
-import { markingAsPanel, dwgRev,
-  NC, baseOf, ncmp, nf, nlen, findKey, isStar, CATS, PART_CATS, PROCS, QR_CATS, ruleCat, ruleProc, procList,
-  readPdfFiles, buildBom, runChecks, countUnits, coverage, unitIssues, parseUnitsPaste, normMockUnits, mockType, bomForSave,
-  RELEASE_ORDER_RE, normalizeRO, roKey, inPlan, needOf, trimBom, lotRows, SHEETS, PART_DESTS, ruleDest, isPartSheet, TOTALS, cutMaterials, destLabel, CAT_DEST, loadPdfJs, readUnitsPdf, releasedOf, otherOf, makeCatOf, findLatest, newerRevOf, revLetter, expandUnits, mockQty } from "./releaseCore.js";
+import { markingAsPanel, dwgRev, NC, baseOf, ncmp, nf, nlen, findKey, isStar, PART_CATS, PROCS, QR_CATS, ruleCat, ruleProc, procList, readPdfFiles, buildBom, runChecks, countUnits, coverage, unitIssues, parseUnitsPaste, normMockUnits, mockType, bomForSave, RELEASE_ORDER_RE, normalizeRO, roKey, inPlan, needOf, trimBom, lotRows, SHEETS, PART_DESTS, ruleDest, isPartSheet, TOTALS, cutMaterials, destLabel, CAT_DEST, loadPdfJs, readUnitsPdf, releasedOf, otherOf, makeCatOf, findLatest, newerRevOf, expandUnits, mockQty } from "./releaseCore.js";
 import { SubKids, trailTo } from "./releaseUi.jsx";
 import DwgFinder from "./DwgFinder.jsx";   // ★ 2026-11-30 หาแบบที่ขาดจากโฟลเดอร์โปรเจค (แชร์ไดร์ฟ)
 import { readOrderFile, compareOrder, orderItemKind, orderKinds, subForPart } from "./orderSheet.js";
@@ -67,17 +64,6 @@ function SecHead({ title, sub, right }) {
       <div><h2>{title}</h2>{sub ? <p>{sub}</p> : null}</div>
       {right ? <div className="rw-sec-right">{right}</div> : null}
     </div>
-  );
-}
-function Chips({ list, max = 14 }) {
-  const tone = (x) => (x.src === "none" ? "warn" : x.src === "lib" ? "info" : "ok");
-  const chip = (x, i) => <Pill key={`${x.code}|${i}`} tone={tone(x)} title={x.from ? "ใช้ใน " + x.from : ""}>{x.code}</Pill>;
-  if (list.length <= max) return <>{list.map(chip)}</>;
-  return (
-    <>
-      {list.slice(0, max).map(chip)}
-      <details className="rw-more"><summary>+ อีก {list.length - max} เบอร์</summary><div className="rw-more-body">{list.slice(max).map(chip)}</div></details>
-    </>
   );
 }
 

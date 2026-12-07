@@ -39,4 +39,3 @@ export async function putRead(key, docs) {
   await tx("readwrite", (s) => s.put({ docs, at: Date.now() }, key));
   if (++_puts % 200 === 0) { const n = await tx("readonly", (s) => s.count()); if (n > MAX_ROWS) await tx("readwrite", (s) => s.clear()); }
 }
-export async function clearReadCache() { await tx("readwrite", (s) => s.clear()); }

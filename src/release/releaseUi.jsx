@@ -149,7 +149,6 @@ export function SubKids({ lib, code, path, depth, open, setOpen, seen, compact =
 export function MatEdit({ cur, orig, note, list = [], withDesc = false, desc = "", withLen = false, len = "", onSave, onReset, placeholder = "INV ใหม่", label = "" }) {
   const [open, setOpen] = useState(false);
   const [f, setF] = useState({ to: "", d: "", ml: "", r: "" });
-  const lid = "mat-dl-" + String(label || cur || "x").replace(/[^A-Za-z0-9_-]/g, "");
   const start = () => { setF({ to: "", d: orig ? desc : "", ml: orig && len ? String(len) : "", r: note || "" }); setOpen(true); };
   // ★ 2026-11-12 ผู้ใช้: "กดผิดมาแก้ แล้วไปกดช่องอื่น ให้ออกจากตรงนี้" → คลิกนอกกล่อง = ปิด (ไม่บันทึก) · Esc ก็ปิด
   const box = useRef(null);

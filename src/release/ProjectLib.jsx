@@ -7,7 +7,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useUndoState } from "../undo.js";
 import Icon from "../icons.jsx";
 import { askConfirm } from "../confirm.jsx";
-import { dwgRev, NC, ncmp, nf, nlen, findKey, isStar, PART_CATS, QR_CATS, PART_DESTS, UNCAT, ruleCat, ruleDest, destLabel, readPdfFiles, buildBom, makeCatOf, findLatest, newerRevOf, suspectLen, lenFromNewReader, lenConfirmed, pdfDocWarnings, pdfBatchWarnings, pasteInvRows } from "./releaseCore.js";
+import { dwgRev, NC, ncmp, nf, nlen, findKey, isStar, PART_CATS, QR_CATS, UNCAT, ruleCat, readPdfFiles, buildBom, makeCatOf, findLatest, newerRevOf, suspectLen, lenFromNewReader, lenConfirmed, pdfDocWarnings, pdfBatchWarnings, pasteInvRows } from "./releaseCore.js";
 import { Pill, SubKids, MatEdit } from "./releaseUi.jsx";
 import FileBrowser from "./FileBrowser.jsx";
 import "./release-wizard.css";
@@ -100,7 +100,6 @@ export default function ProjectLib({ projectId, projectCode, api, user, onBack, 
   const subs = useMemo(() => Object.entries(bom.subs).map(([code, s]) => ({ code, ...s, items: (s.items || []).filter((it) => (it[4] || "") !== "ยกเลิก") })).sort((a, b) => ncmp(a.code, b.code)), [bom]);
   const parts = useMemo(() => Object.entries(bom.parts).map(([code, p]) => ({ code, ...p, cat: catOf(code, p.k || "part") })).sort((a, b) => ncmp(a.code, b.code)), [bom, catOf]);
   const catCount = useMemo(() => { const m = new Map(); for (const p of parts) m.set(p.cat, (m.get(p.cat) || 0) + 1); return m; }, [parts]);
-  const onGroupChange = (patch) => { if (patch.partMode !== undefined) setPartMode(patch.partMode); if (patch.partGroups !== undefined) setPartGroups(patch.partGroups); if (patch.catOv !== undefined) setCatOv(patch.catOv); if (patch.destOv !== undefined) setDestOv(patch.destOv); };
   const usedIn = useMemo(() => { const m = new Map(); for (const s of subs) for (const it of s.items) (m.get(NC(it[1])) || m.set(NC(it[1]), []).get(NC(it[1]))).push(s.code); return m; }, [subs]);
   const Q = q.trim().toUpperCase();
   const has = (...xs) => !Q || xs.some((x) => String(x || "").toUpperCase().includes(Q));
@@ -119,7 +118,6 @@ export default function ProjectLib({ projectId, projectCode, api, user, onBack, 
       setReading(skip.length ? { warn: (olderTxt ? olderTxt + " · " : "") + `ข้าม ${skip.length} ไฟล์ (${skip.map((d) => d.kind === "panel" ? "แบบแผง " + d.code : "อ่านไม่ออก " + d.file).slice(0, 4).join(", ")}) — แบบแผงลงที่ "ปล่อยงานใหม่"` } : null);
     } catch (e) { setReading({ err: "โหลดตัวอ่าน PDF ไม่ได้: " + (e?.message || e) }); }
   }
-  const setCat = (codes, v) => setCatOv((o) => { const n = { ...o }; for (const c of codes) { if (!v || v === UNCAT) delete n[c]; else n[c] = v; } return n; });
 
   async function goBack() {
     if (saving.busy) return;
