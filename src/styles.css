@@ -1966,6 +1966,10 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: #92400e;
 .pl-tabs { margin: 4px 0 14px; }
 .modal.modal-inline { max-width: none; max-height: none; overflow: visible; box-shadow: none; --modal-h: calc(100vh - 150px); }
 .modal-inline [data-inline-hide] { display: none; }
+/* ★ 2026-12-07 ผู้ใช้ "ช่องมันแคบอะ" (แท็บ Packing) — ในหน้า Packing List ไม่จำกัดความสูงรายการ (เลื่อนทั้งหน้าแทน) · แถบบันทึกติดล่างจอ */
+.modal-inline .pk { max-height: none; }
+.modal-inline .pk-list { overflow: visible; min-height: 0; }
+.modal-inline .pk-foot { position: sticky; bottom: 0; z-index: 5; background: var(--surface); padding-top: 10px; padding-bottom: 10px; box-shadow: 0 -6px 12px -10px rgba(20,36,32,.35); }
 /* Build Sheet ตาราง 1 แถว / ที่อยู่ */
 .bs-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; margin-bottom: 8px; }
 /* ★ 2026-12-07 Build Sheet หน้าใหม่ (รอบ 2: ดูง่าย สะดวก สวยงาม) */

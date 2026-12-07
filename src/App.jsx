@@ -4847,6 +4847,32 @@ function BunkImportModal({ user, projects, onClose, onSaved, onNeedProject, init
 //   ตัวอ่านไฟล์ + กติการวม / ตรวจ อยู่ที่ containerPlan.js (ทดสอบใน tests/) · ตาราง container_plan (migration-container-plan-2026-11-23.sql)
 // ══════════════════════════════════════════════════════════════════════════
 // ★ 2026-11-23 ผู้ใช้: "ให้ export pdf หรือ excel ได้ด้วย" — ปุ่มคู่ใช้ทั้งหน้าแผนลงตู้และหน้าจัดบั้ง (ส่งออกเฉพาะที่กำลังแสดง)
+// ★ 2026-12-07 ผู้ใช้ "Packing List ใช้ฟอร์มที่ทำอยู่สิ" — Excel / พิมพ์ ของตารางแพ็กกิ้ง = ฟอร์ม Packing List จริง (1 บั้ง / หน้า A4) · src/packingListForm.js
+function PackFormBtns({ getBoxes, project, ship = "", disabled }) {
+  const [busy, setBusy] = useState(false);
+  const run = async (kind) => {
+    const boxes = getBoxes(); if (!boxes.length) { mlsToast("ไม่มีบั้งให้ส่งออก", "warn"); return; }
+    setBusy(true);
+    try {
+      const f = await import("./packingListForm.js");
+      const pages = f.packingListPages(boxes, { project: (project && (project.name || project.code)) || "" });
+      const name = `Packing List ${String((project && project.code) || "").replace(/[\\/:*?"<>|]+/g, "-")}${ship ? ` ${ship.replace(/[\\/:*?"<>|]+/g, "-")}` : ""}`.trim();
+      if (kind === "xlsx") {
+        const mod = await import("exceljs/dist/exceljs.min.js");
+        const ExcelJS = (mod && mod.Workbook) ? mod : (mod && mod.default && mod.default.Workbook) ? mod.default : mod.default || mod;
+        const buf = await f.buildPackingListWorkbook(ExcelJS, pages, { sheetName: ship || "Packing List" }).xlsx.writeBuffer();
+        const url = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+        const a = document.createElement("a"); a.href = url; a.download = `${name}.xlsx`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 0);
+        mlsToast(`ส่งออก Packing List แล้ว — ${nc(pages.length)} บั้ง`, "success");
+      } else if (!f.printPackingList(pages, { title: name })) mlsToast("เบราว์เซอร์บล็อกหน้าต่างพิมพ์ — อนุญาต popup แล้วลองใหม่", "warn");
+    } catch (e) { mlsToast("ส่งออกไม่สำเร็จ: " + (e?.message || e), "error"); }
+    setBusy(false);
+  };
+  return (<>
+    <Btn type="button" variant="ghost" size="sm" onClick={() => run("xlsx")} disabled={disabled || busy} data-testid="pt-xlsx" title="Excel ฟอร์ม Packing List (1 บั้ง / หน้า A4) ของบั้งที่กำลังแสดง">⬇ Excel</Btn>
+    <Btn type="button" variant="ghost" size="sm" onClick={() => run("print")} disabled={disabled || busy} data-testid="pt-print" title="พิมพ์ฟอร์ม Packing List — เลือก “บันทึกเป็น PDF” ได้"><Icon name="printer" size={14} /> พิมพ์ / PDF</Btn>
+  </>);
+}
 function PackExportBtns({ getItems, title, disabled, testid }) {
   const [busy, setBusy] = useState(false);
   const stamp = () => { const d = new Date(); const z = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}`; };
@@ -5715,9 +5741,7 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
             <div className="pk-search"><Icon name="search" size={15} /><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ค้นหา กล่อง / เบอร์ / ที่อยู่ / ตู้"  data-testid="pt-search" /></div>
             <span className="pk-actions">
             <Btn type="button" variant="ghost" size="sm" onClick={addBox} disabled={busy || !ready} data-testid="pt-addbox"><Icon name="plus" size={14} /> เพิ่มกล่อง</Btn>
-            <PackExportBtns testid="pt" disabled={busy || !ready || !boxes.length} title={`${projects.find((x) => x.id === projectId)?.code || ""} ตารางแพ็กกิ้ง${ship !== "*" ? ` ${ship || ""}` : ""}`}
-              getItems={() => shown.filter((b) => b.box_no).map((b) => ({ bunk_no: b.box_no, shipment: b.ship || "", load_date: allDates[b.ship || ""] || "", container_no: b.cntr || "", packed: b.has_bunk ? b.packed : null,
-                manifest: b.items.map((i) => ({ position: i.pos, unit_no: i.item, address_seq: i.addr || i.desc, width: i.w ?? i.len, height: i.h, weight: i.wt, qty: i.qty })) }))} />
+            <PackFormBtns disabled={busy || !ready || !boxes.length} project={projects.find((x) => x.id === projectId) || null} ship={ship !== "*" ? ship || "" : ""} getBoxes={() => shown.filter((b) => b.box_no)} />
             </span>
           </div>) : null}
         {ready && boxes.length ? (
