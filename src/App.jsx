@@ -5952,6 +5952,11 @@ ${ls}${r.moves.length > 10 ? `
     const t = setTimeout(async () => { await saveRef.current(true); }, 1000);
     return () => clearTimeout(t);
   }, [dirty, dirtyN, busy, saveFail, projectId, state, boxes, newDates, newSizes]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // ★ 2026-12-07 ช่องขนาดตู้ (1X40') — ตู้ = ตามเลขตู้ · ชิปที่ไม่มีเลขตู้เลย (#BB01 Anchor / #BB02 Starter Sill) = ตามเลขชิป (ไฟล์ทำมือใส่ 1X20' / 1X40')
+  //   เก็บที่เดียวกัน (container_size) key = "CNTR-004" หรือ "#BB01"
+  const looseShip = (sn) => !!sn && !boxes.some((x) => !x._del && (x.ship || "") === sn && x.cntr);
+  const sizeBox = (k, testid, title) => (<label className="pt-cnsize" title={title}>{testid === "pt-shipsize" ? "ขนาดตู้ของชิป" : "ขนาด"} <input list="pt-size-list" value={(k in newSizes ? newSizes[k] : sizes[k]) || ""} placeholder="1X40'"
+    onChange={(e) => { const v = e.target.value.toUpperCase(); setNewSizes((o) => ({ ...o, [k]: v })); }} data-testid={testid} disabled={busy} className={k in newSizes && (newSizes[k] || "") !== (sizes[k] || "") ? "chg" : ""} /></label>);
   function tableView() {
     const out = []; let pShip = null, pCn = null;
     const toggle = (k) => setOpen((o) => { const n = new Set(o); if (n.has(k)) n.delete(k); else n.add(k); return n; });
@@ -5966,7 +5971,7 @@ ${ls}${r.moves.length > 10 ? `
       }
       if (!blank && cn !== pCn) {
         const inCn = boxes.filter((x) => (x.ship || "") === sn && (x.cntr || "") === cn);
-        out.push(<tr key={"c" + b._k} className="pt-cnrow" data-testid="pt-cnhead" data-cntr={cn}><td colSpan={10}><b className={cn ? "" : "no"}>{cn ? `ตู้ ${cn}` : "ยังไม่ระบุตู้"}</b>{cn ? <label className="pt-cnsize" title="ขนาดตู้ — ไปช่อง Q'ty Container ใน Shipment Loading (อ่านจากแบบลงตู้ PDF ให้แล้ว · แก้ได้)">ขนาด <input list="pt-size-list" value={(cn in newSizes ? newSizes[cn] : sizes[cn]) || ""} placeholder="1X40'" onChange={(e) => { const v = e.target.value.toUpperCase(); setNewSizes((o) => ({ ...o, [cn]: v })); }} data-testid="pt-cnsize" disabled={busy} className={cn in newSizes && (newSizes[cn] || "") !== (sizes[cn] || "") ? "chg" : ""} /></label> : null}<span>{nc(inCn.length)} กล่อง · {nc(inCn.reduce((s2, x) => s2 + x.items.length, 0))} รายการ</span>
+        out.push(<tr key={"c" + b._k} className="pt-cnrow" data-testid="pt-cnhead" data-cntr={cn}><td colSpan={10}><b className={cn ? "" : "no"}>{cn ? `ตู้ ${cn}` : "ยังไม่ระบุตู้"}</b>{cn ? sizeBox(cn, "pt-cnsize", "ขนาดตู้ — ไปช่อง Q'ty Container ใน Shipment Loading (อ่านจากแบบลงตู้ PDF ให้แล้ว · แก้ได้)") : looseShip(sn) ? sizeBox(sn, "pt-shipsize", "ชิปนี้ไม่มีเลขตู้ (ส่งของ loose) — ขนาดตู้ของทั้งชิป ไปช่อง Q'ty Container ใน Shipment Loading") : null}<span>{nc(inCn.length)} กล่อง · {nc(inCn.reduce((s2, x) => s2 + x.items.length, 0))} รายการ</span>
           {/* ★ 2026-12-07 ผู้ใช้ "อันนี้งง มันอยู่ชิปนี้อยู่แล้วไม่ใช่หรอ" — เดิมช่องโชว์ชิปปัจจุบัน → เป็นปุ่ม กดแล้วค่อยพิมพ์ชิปใหม่ (ช่องว่าง) */}
           {cn ? (mvCn === sn + "|" + cn
             ? <><em>ย้ายทั้งตู้ {cn} ไปชิป</em><CpCell value="" width={110} list="pt-ship-list" placeholder="เลขชิปใหม่" testid="pt-cnship" autoFocus onDone={() => setMvCn("")} title="พิมพ์ / เลือกชิปใหม่แล้วกด Enter = ย้ายทุกกล่องในตู้นี้ไปชิปนั้น · Esc / คลิกที่อื่น = ยกเลิก" onCommit={(v) => moveContainer(sn, cn, v)} /></>
@@ -6137,7 +6142,7 @@ ${ls}${r.moves.length > 10 ? `
               </div>) : null}
             {newCn ? (
               <div data-testid="pt-cnhead" data-cntr={cn} className="pk-cn">
-                <b style={{ color: cn ? "inherit" : "#b45309" }}>{cn ? `ตู้ ${cn}` : "ยังไม่ระบุตู้"}</b><span style={{ color: "var(--muted)" }}>{nc(inCn.length)} กล่อง</span>
+                <b style={{ color: cn ? "inherit" : "#b45309" }}>{cn ? `ตู้ ${cn}` : "ยังไม่ระบุตู้"}</b>{cn ? sizeBox(cn, "pt-cnsize", "ขนาดตู้ — ไปช่อง Q'ty Container ใน Shipment Loading") : looseShip(sn) ? sizeBox(sn, "pt-shipsize", "ชิปนี้ไม่มีเลขตู้ — ขนาดตู้ของทั้งชิป ไปช่อง Q'ty Container ใน Shipment Loading") : null}<span style={{ color: "var(--muted)" }}>{nc(inCn.length)} กล่อง</span>
                 {cn ? (mvCn === sn + "|" + cn
                   ? <><span style={{ fontWeight: 700, color: "var(--accent-dk, #0e9d63)" }}>ย้ายทั้งตู้ {cn} ไปชิป</span><CpCell value="" width={110} list="pt-ship-list" placeholder="เลขชิปใหม่" testid="pt-cnship" autoFocus onDone={() => setMvCn("")} onCommit={(v) => moveContainer(sn, cn, v)} /></>
                   : <button type="button" className="pt-mv" onClick={() => setMvCn(sn + "|" + cn)} data-testid="pt-cnmove">⇄ ย้ายทั้งตู้ไปชิปอื่น</button>) : null}

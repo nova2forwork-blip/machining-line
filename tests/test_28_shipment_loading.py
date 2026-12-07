@@ -82,3 +82,17 @@ def test_letter_subship_own_total(js):
         ("row", 2, "#BB08", "BB-L05-C02", 1, None), ("total", "", "", "TOTAL", 1, 0),
         ("row", "", "#BB08A", "BB-EPT-001", None, 1), ("total", "", "", "TOTAL", 0, 1)]
     assert m["rows"][4]["size"] == 1 and m["rows"][6]["size"] == ""   # จำนวนตู้ของแต่ละ TOTAL
+
+
+@P
+def test_loose_ship_size(js):
+    """TC-SL-005 ไฟล์ทำมือ #BB01 (Anchor ไม่มีเลขตู้) ช่อง Q'ty Container = 1X20' ที่แถวแรกของชิป ·
+    ขนาดเก็บตามเลขชิป sizes["#BB01"] · ชิปที่มีตู้ไม่ใช้ขนาดระดับชิป"""
+    bx = [{"box_no": "BB-05-A1", "kind": "loose", "title": "ANCHOR", "ship": "#BB01", "cntr": "", "items": []},
+          {"box_no": "BB-CPG-001", "kind": "loose", "title": "Care Package", "ship": "#BB01", "cntr": "", "items": []},
+          panel("BB-L01-C01", "#BB04", "CNTR-004"),
+          {"box_no": "BB-CPG-002", "kind": "loose", "title": "Care Package", "ship": "#BB04", "cntr": "", "items": []}]
+    m = js("shipmentLoadingModel", bx, {}, {"#BB01": "1X20'", "#BB04": "1X40'", "CNTR-004": "1X45'"}, m="sl")
+    assert [(r["pallets"], r["size"]) for r in m["rows"]] == [
+        ("BB-05-A1", "1X20'"), ("BB-CPG-001", ""), ("TOTAL", ""),
+        ("BB-L01-C01", "1X45'"), ("BB-CPG-002", ""), ("TOTAL", 1)]

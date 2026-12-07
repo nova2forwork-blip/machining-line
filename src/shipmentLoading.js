@@ -60,7 +60,7 @@ export function shipmentLoadingModel(boxes = [], dates = {}, sizes = {}) {
         prevDesc = r.desc; firstOfNo = false; firstOfShip = false;
       };
       // ตู้ (เรียงเลขตู้) → ของในตู้ทั้งหมด 1 แถว
-      const byC = new Map(); for (const b of bx) if (b.cntr) { const c = up(b.cntr); if (!byC.has(c)) byC.set(c, []); byC.get(c).push(b); }
+      const shipStart = rows.length; const byC = new Map(); for (const b of bx) if (b.cntr) { const c = up(b.cntr); if (!byC.has(c)) byC.set(c, []); byC.get(c).push(b); }
       for (const c of [...byC.keys()].sort(natCmp)) {
         const its = byC.get(c).slice().sort((a, z) => natCmp(a.box_no, z.box_no)); cs.add(c); allC.add(c);
         const pan = its.filter((b) => b.kind === "panel"), oth = its.filter((b) => b.kind !== "panel");
@@ -76,6 +76,8 @@ export function shipmentLoadingModel(boxes = [], dates = {}, sizes = {}) {
         if (k === "\u0000panel") push({ desc: levelText(its.flatMap(levelsOf)), pallets: its.map((b) => b.box_no).join(","), bunk: its.length, unit: its.reduce((n, b) => n + units(b), 0) || null, box: null, size: "", con: "" });
         else push({ desc: k, pallets: its.map((b) => b.box_no).join(","), bunk: null, unit: null, box: its.length, size: "", con: "" });
       }
+      // ★ 2026-12-07 ชิปที่ไม่มีเลขตู้เลย (ส่ง loose): ขนาดตู้ของทั้งชิป sizes["#BB01"] = "1X20'" อยู่แถวแรกของชิป แบบไฟล์ทำมือ
+      if (!byC.size && rows[shipStart]) rows[shipStart].size = (sizes || {})[s] || "";
       if (si === g.ships.length - 1 || segOf(g.ships[si + 1]) !== segOf(s)) close();
     });
   }
