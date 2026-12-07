@@ -217,6 +217,7 @@ export function mergePdfPages(pages, nPages) {
       if (into.kind === "part" && into.bom.length) into.kind = "sub";
     }
     for (const k of ["site", "hw", "units"]) if (d[k] && d[k].length) into[k] = [...(into[k] || []), ...d[k]];
+    if (d.notes) into.notes = { ...(d.notes || {}), ...(into.notes || {}) };
     for (const [k, v] of Object.entries(d.title || {})) if (v != null && v !== "" && (into.title[k] == null || into.title[k] === "")) into.title[k] = v;
     into.warn_read = [...(into.warn_read || []), ...(d.warn_read || []).map((w) => `หน้า ${d.page}: ${w}`)];
     into.pages = [...(into.pages || [into.page]), d.page];
@@ -242,8 +243,10 @@ async function readShopPage(pdfjsLib, doc, pageNo, fileName) {
   try { page.cleanup(); } catch { /* ignore */ }
   const words = [];
   const rawItems = [];   // ★ 2026-12-01 ข้อความทั้งก้อน + มุม (ขนาดแผง UNIT DIM)
+  const noteItems = [];  // ★ 2026-12-07 โน้ตในแบบ (ทำสี / ของสำรอง) — ผูกกับเบอร์ใน BOM ตอนจบ (ดู attachNotes)
   for (const it of tc.items) {
     const s = it.str; if (!s || !s.trim()) continue;
+    if (NOTE_RE.test(s) && s.trim().length >= 12) noteItems.push(s.trim().replace(/\s+/g, " "));
     if (/UNIT\s*DIM/i.test(s)) rawItems.push({ str: s, angle: Math.round((Math.atan2(it.transform[1], it.transform[0]) * 180) / Math.PI) });
     const tx = pdfjsLib.Util.transform(vp.transform, it.transform);
     const size = Math.hypot(tx[2], tx[3]);
@@ -620,6 +623,7 @@ async function readShopPage(pdfjsLib, doc, pageNo, fileName) {
     const tt = words.find((w) => /^DRAWING$/i.test(w.text) && lineOf(w).some((x) => /^TITLE:?$/i.test(x.text)));
     out.title.DESC = tt ? words.filter((w) => w.top > tt.top + 3 && w.top < tt.top + 52 && w.x0 >= tt.x0 - 45 && w.x0 < tt.x0 + 120).sort((a, b) => a.top - b.top || a.x0 - b.x0).map((w) => w.text).join(" ") : "";
     for (const r of out.site) if (r.qty == null) out.warn_read.push(`Site Item ${r.code}: ไม่มี COUNT`);
+    attachNotes(out, noteItems);
     return out;
   }
   // ★ 2026-11-24 ตารางลูกแบบไม่มีคอลัมน์ ITEM: "PARTNUMBER | QTY. | DESCRIPTION" (แบบซับเหล็ก SAST02-5001) — แถวเรียงติดกันใต้หัว
@@ -664,6 +668,29 @@ async function readShopPage(pdfjsLib, doc, pageNo, fileName) {
   // ★ 2026-12-01 แบบแผงเขียนเบอร์พ่วง Rev ("UA2092_A BILL OF MATERIALS" · Rev A) → เบอร์จริง = UA2092 (เดิมหาแบบ / ขนาดแผงไม่เจอ)
   { const rv = dwgRev(out); const m = /^(.+?)_([A-Z]{1,2})$/.exec(out.code); if (rv && m && m[2] === rv) { out.code = m[1]; if (out.title.BOM_OF) out.title.BOM_OF = out.title.BOM_OF.replace(/_[A-Z]{1,2}$/, ""); } }
   if (!words.length) out.noText = true;   // ★ 2026-12-04 ไฟล์สแกน (ภาพล้วน ไม่มีตัวอักษร) — บอกผู้ใช้ให้ชัด ไม่ใช่แค่ "อ่านไม่ออก"
+  attachNotes(out, noteItems);
+  return out;
+}
+// ★ 2026-12-07 ผู้ใช้ (A10042 MTG01-5001): แบบมีโน้ต "+12 X 202SD (PAINT HEADS COLOUR F1B)" · "QUANTITY 8 REQUEST 4 SPARES TOTAL OF 12 X MAL132-5001 A"
+//   แอปไม่ได้เก็บ → ตอนนี้เก็บข้อความที่มีคำ PAINT / SPARE / REQUEST / COLOUR และพูดถึงเบอร์ใน BOM (ลูก / Site Item / Hardware)
+//   out.notes = { "202SD": "+12 X 202SD (PAINT HEADS COLOUR F1B)" } → ตารางเทียบ Modify เติมช่องหมายเหตุให้ (แก้ได้)
+const NOTE_RE = /\b(PAINT(ED)?|SPARES?|REQUEST(ED)?|COLOU?R)\b/i;
+const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+export function attachNotes(out, items) {
+  if (!items || !items.length) return out;
+  const codes = [...new Set([...(out.bom || []), ...(out.site || []), ...(out.hw || [])].map((r) => NC(r.code)).filter((c) => c.length >= 3))]
+    .sort((a, b) => b.length - a.length);   // เบอร์ยาวก่อน: "MAL132-5001 A" ไม่ไปตรง "MAL132-5001"
+  const map = {};
+  for (const t of items) {
+    let u = NC(t);
+    for (const c of codes) {
+      const re = new RegExp(`(^|[^A-Z0-9-])${escRe(c)}(?![A-Z0-9-])`);
+      if (!re.test(u)) continue;
+      map[c] = map[c] ? `${map[c]} · ${t}` : t;
+      u = u.replace(re, "$1");   // เบอร์ที่ตรงแล้ว ไม่ให้เบอร์สั้นกว่ามาตรงซ้ำ
+    }
+  }
+  if (Object.keys(map).length) out.notes = map;
   return out;
 }
 

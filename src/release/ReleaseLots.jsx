@@ -1258,7 +1258,10 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
     }
     // ★ 2026-11-11 ผู้ใช้: "ตอน Modify ให้ถามก่อนว่าจะเอาแบบไหน หลังอัพ PDF" → จุดที่แบบต่างจากเดิม (วัสดุ · ความยาว · จำนวนลูก · ลูกถูกเอาออก · ลูกใหม่) ยังไม่ถูกใช้
     //   จนกว่าจะเลือกทีละจุดในตาราง "เทียบกับแบบ" ว่า ใช้ตามแบบ / คงเดิม (dec) · วางไฟล์เดิมซ้ำ = คงคำตอบเดิมไว้
-    if (foundL.length) setFound((f) => { const same = (x, y) => y.code === x.code && y.what === x.what && y.where === x.where; return [...f.filter((x) => !foundL.some((y) => same(x, y))), ...foundL.map((y) => { const o = f.find((x) => same(x, y) && String(x.to) === String(y.to)); return o && o.dec ? { ...y, dec: o.dec } : y; })]; });
+    // ★ 2026-12-07 โน้ตในแบบ (ทำสี / ของสำรอง) ที่พูดถึงเบอร์นี้ → เติมช่องหมายเหตุให้ (แก้ / ลบได้) · ไปกับเหตุผลของ Modify
+    { const nmap = {}; for (const d of all) for (const [c, t] of Object.entries(d?.notes || {})) nmap[c] = nmap[c] ? `${nmap[c]} · ${t}` : t;
+      for (const f of foundL) { const t = f.tone !== "same" && nmap[NC(String(f.code).split(" → ").pop())]; if (t && !f.note) { f.note = t; f.noteFromPdf = true; } } }
+    if (foundL.length) setFound((f) => { const same = (x, y) => y.code === x.code && y.what === x.what && y.where === x.where; return [...f.filter((x) => !foundL.some((y) => same(x, y))), ...foundL.map((y) => { const o = f.find((x) => same(x, y) && String(x.to) === String(y.to)); if (!o) return y; const k = { ...y }; if (o.dec) { k.dec = o.dec; if (o.own != null) k.own = o.own; } if (o.note && !o.noteFromPdf) { k.note = o.note; k.noteFromPdf = false; } return k; })]; });
     if (Object.keys(drops).length) setDropped((o) => ({ ...o, ...drops }));
     if (Object.keys(bChg).length) setBchg((o) => ({ ...o, ...bChg }));
     if (bAdds.length) setBadds((a) => [...a.filter((x) => !bAdds.some((y) => y.scope === x.scope && NC(y.owner) === NC(x.owner) && NC(y.code) === NC(x.code))), ...bAdds]);
@@ -1343,7 +1346,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
     else { const a = f.act.a; setBadds((l) => { const rest = l.filter((x) => !(x.scope === a.scope && NC(x.owner) === NC(a.owner) && NC(x.code) === NC(a.code))); return ok && q > 0 ? [...rest, { ...a, qty: String(q) }] : rest; }); }
     setFound((l) => l.map((x, k) => (k === i ? { ...x, dec: ok ? "own" : undefined, own: v } : x)));
   };
-  const setNote = (i, v) => setFound((l) => l.map((x, k) => (k === i ? { ...x, note: v } : x)));
+  const setNote = (i, v) => setFound((l) => l.map((x, k) => (k === i ? { ...x, note: v, noteFromPdf: false } : x)));
   const askIdx = found.map((f, i) => (askRow(f) ? i : -1)).filter((i) => i >= 0);
   // ★ 2026-11-17 ผู้ใช้: "ใช่ เลือกให้เอง" — เบอร์ที่อยู่ในใบ Modify + วางแบบมาแล้ว → วัสดุ (INV) เลือก "ใช้ตามแบบ" ให้เลย (เปลี่ยนเป็น คงเดิม ได้)
   //   เฉพาะวัสดุ — ความยาวยังต้องเลือกเอง (ผู้ใช้ 2026-11-11: งานจริงความยาวไม่เปลี่ยน เปลี่ยนแค่ MATERIAL) · ทำครั้งเดียวต่อแถว (auto)
@@ -1368,7 +1371,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
             <td className="rw-mono"><b>{f.code}</b></td><td className="small">{f.where}</td><td className="small"><b>{f.what}</b>{c && c.sameDim ? <div className="rw-muted small">{`แบบไม่ได้แก้ความยาว — ค่าช่อง A ของตาราง (${c.to} มม.) ละเอียดกว่าค่าที่แปลงจากนิ้ว (${c.inch})`}</div> : null}</td>
             <td className="r rw-mono">{f.from !== "" ? (f.dec === "keep" ? <b>{String(f.from)}</b> : <s className="rl-old">{String(f.from)}</s>) : null}</td><td className="rw-muted">{f.tone === "same" ? "" : "→"}</td>
             <td className="rw-mono">{an ? <label className="rl-inq">{an.sheetQ ? "จำนวนตามใบ" : "จำนวน"} <input className="input rw-cell rl-qty" type="number" min={an.kind === "hw" ? "0.01" : "1"} step={an.kind === "hw" ? "0.01" : "1"} placeholder="จำนวน" value={an.qty} onChange={(e) => { const v = e.target.value; setAdds((xs) => xs.map((x, k) => (k === ai ? { ...x, qty: v } : x))); }} aria-label={`จำนวน ${an.code}`} /></label> : f.own != null && qtyRow(f) ? <label className="rl-inq">แก้เอง <input className="input rw-cell rl-qty" type="number" min="0" step="any" value={f.own} autoFocus onChange={(e) => decideOwn(i, e.target.value)} aria-label={`จำนวนที่แก้เอง ${f.code}`} data-testid="rl-ownq" />{f.dec === "own" ? <small className="rw-muted"> แบบ: {String(f.to)}</small> : null}</label> : f.dec === "keep" ? <s className="rl-old">{String(f.to)}</s> : <b className={f.tone === "bad" ? "rl-errtxt" : f.tone === "same" ? "rw-muted" : "rl-new"}>{String(f.to)}</b>}</td>
-            <td>{f.tone === "same" ? null : <input className="input rw-cell rl-note" value={f.note || ""} placeholder="เช่น ทาสีหัว F1B" onChange={(e) => setNote(i, e.target.value)} aria-label={`หมายเหตุ ${f.code}`} data-testid="rl-fnote" title="หมายเหตุของจุดนี้ — ไปกับเหตุผลของ Modify (เช่น ทำสี / ของสำรอง)" />}</td>
+            <td>{f.tone === "same" ? null : <input className="input rw-cell rl-note" value={f.note || ""} placeholder="เช่น ทาสีหัว F1B" onChange={(e) => setNote(i, e.target.value)} aria-label={`หมายเหตุ ${f.code}`} data-testid="rl-fnote" data-frompdf={f.noteFromPdf ? "1" : undefined} title={f.noteFromPdf ? "เติมให้จากโน้ตในแบบ (แก้ / ลบได้) — ไปกับเหตุผลของ Modify" : "หมายเหตุของจุดนี้ — ไปกับเหตุผลของ Modify (เช่น ทำสี / ของสำรอง)"} />}</td>
           </tr>); })}</tbody>
       </table></div>
       <div className="rw-muted small">จุดที่ต่างจากเดิมยังไม่ถูกใช้จนกว่าจะเลือก · เลือกแล้วเปลี่ยนใจได้ · จำนวนไม่ตรงแบบ (เช่น แบบมีโน้ตขอของสำรอง) กด "แก้เอง" แล้วพิมพ์จำนวน (0 = ยกเลิก) · หมายเหตุต่อแถว (เช่น ทาสีหัว) ไปกับเหตุผลของ Modify · เบอร์ใหม่ / Site Item ใส่จำนวนในตารางนี้ได้เลย (ข้อมูลอื่นแก้ที่แท็บ "เพิ่มเบอร์ใหม่") · ความยาว / วัสดุ = ใบปล่อยล็อตถัดไปใช้ค่าใหม่ (ล็อตที่ปล่อยแล้วไม่เปลี่ยน)</div>
