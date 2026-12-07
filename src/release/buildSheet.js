@@ -40,12 +40,37 @@ export function buildRowCmp(a, b) {
   if (ab) { const c = nat(a.bunk, b.bunk) || nat(a.pos, b.pos); if (c) return c; }
   return floorCmp(a.floor, b.floor) || nat(a.addr, b.addr);
 }
-// ช่องที่ยังไม่มีข้อมูลในระบบ (นับแผงที่ช่องนั้นว่าง) — บอกผู้ใช้ใต้ตาราง
+// ช่องที่ยังไม่มีข้อมูลในระบบ (นับแผงที่ช่องนั้นว่าง / จัดให้อัตโนมัติ) — บอกผู้ใช้ใต้ตาราง
 export function buildSheetGaps(rows = []) {
   const n = rows.length; const g = [];
   const miss = (k, f) => { const c = rows.filter(f).length; if (c) g.push({ key: k, count: c, all: c === n }); };
-  miss("elev", (x) => !x.elev); miss("bunk", (x) => !x.bunk); miss("pos", (x) => !x.pos); miss("seq", (x) => x.seq == null || x.seq === "");
+  miss("elev", (x) => !x.elev); miss("auto", (x) => x.autoBunk); miss("seq", (x) => x.seq == null || x.seq === "");
   return g;
+}
+
+// ★ 2026-12-04 ผู้ใช้ "ตำแหน่ง แผง ABCD": แผงที่ยังไม่มีบั้งจริง → จัดบั้ง / ตำแหน่ง / ลำดับติดตั้งให้อัตโนมัติ ตามกฎของ Build Sheet จริง
+//   (A10035 BLDG B ชั้น L09: ลำดับติดตั้ง = ด้าน N → E → S → W → อื่นๆ (LO …) · ในด้านเรียงเลขที่อยู่ · บั้งละ 4 แผง ตำแหน่ง A B C D
+//    BB-L09-C01 = 09-N-254 A · 255 B · 256 C · 257 D … ตรงไฟล์จริง C01–C18 ทุกแผง · ช่วงท้ายด้าน W ไฟล์จริงใช้บั้งอีกขนาด (W01…) เดาไม่ได้)
+//   ชื่อบั้งอัตโนมัติ = "L09-C01" (ไม่มีตัวนำหน้าอาคารแบบ BB-) · แต่ละชั้นแยกกัน · ที่อยู่ที่อ่านด้านไม่ได้ ไปท้ายชั้น
+export const BUNK_SIZE = 4;
+const ELEV_ORDER = { N: 0, E: 1, S: 2, W: 3 };
+const addrNo = (a) => { const m = /(\d+)[A-Z]*$/i.exec(String(a || "")); return m ? Number(m[1]) : 1e9; };
+export function installCmp(a, b) {
+  const ea = a.elev ? (ELEV_ORDER[a.elev] ?? 4) : 5, eb = b.elev ? (ELEV_ORDER[b.elev] ?? 4) : 5;
+  return ea - eb || String(a.elev || "").localeCompare(String(b.elev || "")) || addrNo(a.addr) - addrNo(b.addr) || nat(a.addr, b.addr);
+}
+export function autoBunks(rows = [], size = BUNK_SIZE) {
+  const byFloor = new Map();
+  for (const x of rows) if (!x.bunk) (byFloor.get(x.floor || "-") || byFloor.set(x.floor || "-", []).get(x.floor || "-")).push(x);
+  for (const [f, xs] of byFloor) {
+    xs.sort(installCmp);
+    const tag = f === "-" ? "NA" : fl2(f);
+    xs.forEach((x, i) => {
+      x.bunk = `${tag}-C${String(Math.floor(i / size) + 1).padStart(2, "0")}`; x.pos = "ABCDEFGH"[i % size]; x.autoBunk = true;
+      if (x.seq == null || x.seq === "") { x.seq = i + 1; x.autoSeq = true; }
+    });
+  }
+  return rows;
 }
 
 // plans = ใบหลักของโปรเจค (units) · releases = แถว Release ของโปรเจค (getReleasesFull) · units = QR แผง [{ id, release_id, unit_no }]
@@ -98,7 +123,9 @@ export function buildSheetModel({ plans = [], releases = [], units = [], logs = 
     const sh = x.bunk ? shipOfBunk.get(NC(x.bunk)) : ""; if (sh) { x.shipment = sh; x.load = (shipDates || {})[sh] || ""; x.shipped = !!(x.load && x.bunked && x.bunked <= x.load && (!today || x.load <= today)); }   // ลงบั้งหลังวันโหลด = ไม่ได้ไปกับชิปนั้น
     if (!x.floor) x.floor = addrInfo(x.addr).floor; x.elev = addrInfo(x.addr).elev;
   }
-  const list = [...rows.values()].filter((x) => !x.cancelled).sort(buildRowCmp);
+  const live = [...rows.values()].filter((x) => !x.cancelled);
+  autoBunks(live);
+  const list = live.sort(buildRowCmp);
   // ต่อชั้น (Production Status) — ★ 2026-12-02 ผู้ใช้ "ทำไมไม่เหมือนเดิม": Bal to … ทุกช่อง = ยอดต้องผลิต (Qty of Unit Req) − ยอดของขั้นนั้น
   //   ตามไฟล์จริง Production Status Report Tower B L5: Req 123 · Ass'd 117 / Bal 6 · Glazed 117 / Bal 6 · Packed 117 / Bal 6 · Shipped 64 / Bal 59 (เดิมคิดเป็นขั้นก่อนหน้า − ขั้นนี้ ผิด)
   const fm = new Map();
@@ -148,7 +175,7 @@ export function buildBuildSheetWorkbook(ExcelJS, model) {
     [11, 9, 7, 9, 13, 8, 9, 6, 12, 12, 12, 11, 11, 14, 16].forEach((wd, i) => { w.getColumn(i + 1).width = wd; });
     let rr = 5;
     for (const x of xs) {
-      w.getRow(rr++).values = [x.addr, x.unit, fl2(x.floor), elevName(x.elev), x.bunk, x.pos, x.seq ?? "", 1, dmy(x.asm), dmy(x.glz), dmy(x.bunked), x.shipped ? dmy(x.load) : "", x.shipped ? x.shipment : (x.shipment ? `(${x.shipment})` : ""), "", x.released ? "" : "ยังไม่ปล่อย"];
+      w.getRow(rr++).values = [x.addr, x.unit, fl2(x.floor), elevName(x.elev), x.bunk, x.pos, x.seq ?? "", 1, dmy(x.asm), dmy(x.glz), dmy(x.bunked), x.shipped ? dmy(x.load) : "", x.shipped ? x.shipment : (x.shipment ? `(${x.shipment})` : ""), "", [x.released ? "" : "ยังไม่ปล่อย", x.autoBunk ? "บั้ง / ตำแหน่งอัตโนมัติ (ยังไม่จัดบั้งจริง)" : ""].filter(Boolean).join(" · ")];
     }
     for (let r = 4; r < rr; r++) for (let c = 1; c <= cols.length; c++) w.getRow(r).getCell(c).border = box;
   }

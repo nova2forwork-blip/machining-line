@@ -1974,3 +1974,4 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: #92400e;
 .bs-table tr.bs-unrel td { color: var(--muted); }
 .bs-gaps { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border-soft); font-size: 12.5px; }
 .bs-gaps ul { margin: 6px 0 0 18px; padding: 0; }
+.bs-table td.bs-auto { font-style: italic; color: var(--muted); }

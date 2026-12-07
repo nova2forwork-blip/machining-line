@@ -11745,8 +11745,10 @@ function BuildSheetModal({ projects, allRels, ops = [], initialProject = "", onC
   const dd = (d) => { const [y, m, x] = String(d || "").split("-").map(Number); return y && m ? `${String(x).padStart(2, "0")}-${MON3[m - 1]}-${String(y).slice(2)}` : ""; };
   const floors = res ? [...new Set(res.rows.map((x) => x.floor || "-"))].sort((a, b) => { const n = (f) => { const m = /^L(\d+)$/.exec(f); return m ? Number(m[1]) : 1e6; }; return n(a) - n(b) || a.localeCompare(b); }) : [];
   const shown = res ? res.rows.filter((x) => floorSel === "*" || (x.floor || "-") === floorSel) : [];
-  const GAP_TXT = { elev: "Elevation", bunk: "Bunk #", pos: "Bunk Position", seq: "Install Sequence" };
-  const GAP_WHY = { elev: L("อ่านจากที่อยู่ (เช่น 13-E-264 → EAST)", "read from the address (13-E-264 → EAST)"), bunk: L("ยังไม่ได้จัดบั้ง — ลงใบบั้ง / ใบแพ็กที่แท็บ Packing List (BUNK NO.) หรือสแกนแผงลงบั้งที่หน้าเครื่อง", "no bunks yet — import the bunk / packing sheets in the Packing List tab or scan panels into bunks"), pos: L("ตำแหน่ง A–D มากับใบบั้ง (Pack Unit: Bunk Position) — มาพร้อม Bunk #", "position A–D comes with the bunk sheet (Pack Unit: Bunk Position)"), seq: L("ระบบยังไม่มีลำดับติดตั้ง", "not stored in the app yet") };
+  const GAP_TXT = { elev: "Elevation", auto: "Bunk # · Bunk Position · Install Sequence", seq: "Install Sequence" };
+  const GAP_WHY = { elev: L("อ่านจากที่อยู่ (เช่น 13-E-264 → EAST)", "read from the address (13-E-264 → EAST)"),
+    auto: L("ยังไม่ได้จัดบั้งจริง → ระบบจัดให้ตามกฎ Build Sheet จริง: เรียงด้าน N → E → S → W → LO แล้วเลขที่อยู่ · บั้งละ 4 แผง ตำแหน่ง A B C D (ตัวเอียง) · ลงใบบั้ง / ใบแพ็กที่แท็บ Packing List แล้วจะใช้บั้งจริงแทน", "no real bunks yet → assigned by the build-sheet rule: elevations N → E → S → W → LO, then address number · 4 panels per bunk, positions A B C D (italic) · import bunk / packing sheets in the Packing List tab to use real bunks"),
+    seq: L("ระบบยังไม่มีลำดับติดตั้ง", "not stored in the app yet") };
   const ELEV = { N: "NORTH", S: "SOUTH", E: "EAST", W: "WEST" };   // เหมือน buildSheet.elevName (ไฟล์นั้นโหลดทีหลัง)
   return (
     <Modal title="Build Sheet" sub={L("1 แถว / ที่อยู่แผง — ระบบสร้างเองจากใบหลัก (ที่อยู่ / Unit) · ตารางแพ็กกิ้ง (บั้ง) · การสแกน QR (วันที่) · แผนลงตู้ (Shipment)", "One row per panel address — built from plans (address / unit), packing (bunk), QR scans (dates) and the container plan (shipment)")} onClose={onClose} locked={!!busy} wide>
@@ -11780,17 +11782,17 @@ function BuildSheetModal({ projects, allRels, ops = [], initialProject = "", onC
                   <th>Unit Assembly</th><th>Unit Glazing</th><th>Unit Bunked</th><th>Load Date</th><th>Shipment</th></tr></thead>
                 <tbody>{shown.map((x) => (
                   <tr key={x.addr} className={x.released ? "" : "bs-unrel"} title={x.released ? undefined : L("ยังไม่ปล่อยงาน", "Not released yet")}>
-                    <td><b>{x.addr}</b></td><td>{x.unit}</td><td>{fl(x.floor)}</td><td>{ELEV[x.elev] || x.elev}</td><td>{x.bunk}</td><td>{x.pos}</td><td style={num}>{x.seq ?? ""}</td><td style={num}>1</td>
+                    <td><b>{x.addr}</b></td><td>{x.unit}</td><td>{fl(x.floor)}</td><td>{ELEV[x.elev] || x.elev}</td><td className={x.autoBunk ? "bs-auto" : undefined}>{x.bunk}</td><td className={x.autoBunk ? "bs-auto" : undefined}>{x.pos}</td><td style={num} className={x.autoSeq ? "bs-auto" : undefined}>{x.seq ?? ""}</td><td style={num}>1</td>
                     <td>{dd(x.asm)}</td><td>{dd(x.glz)}</td><td>{dd(x.bunked)}</td><td>{x.shipped ? dd(x.load) : ""}</td><td>{x.shipped ? x.shipment : (x.shipment ? `(${x.shipment})` : "")}</td>
                   </tr>))}</tbody>
               </table>
             </div>
             {gaps.length ? (
               <div className="bs-gaps" data-testid="bs-gaps">
-                <b>{L("ช่องที่ยังไม่มีข้อมูลในระบบ (เว้นว่างไว้):", "Columns the app has no data for yet (left blank):")}</b>
-                <ul>{gaps.map((g) => <li key={g.key}><b>{GAP_TXT[g.key]}</b> — {g.all ? L("ว่างทุกแถว", "blank in every row") : L(`ว่าง ${nc(g.count)} จาก ${nc(res.rows.length)} แถว`, `blank in ${g.count} of ${res.rows.length} rows`)} · {GAP_WHY[g.key]}</li>)}</ul>
+                <b>{L("ช่องที่ระบบยังไม่มีข้อมูลจริง:", "Columns without real data yet:")}</b>
+                <ul>{gaps.map((g) => <li key={g.key}><b>{GAP_TXT[g.key]}</b> — {g.key === "auto" ? (g.all ? L("จัดอัตโนมัติทุกแถว", "auto-assigned in every row") : L(`จัดอัตโนมัติ ${nc(g.count)} จาก ${nc(res.rows.length)} แถว`, `auto-assigned in ${g.count} of ${res.rows.length} rows`)) : g.all ? L("ว่างทุกแถว", "blank in every row") : L(`ว่าง ${nc(g.count)} จาก ${nc(res.rows.length)} แถว`, `blank in ${g.count} of ${res.rows.length} rows`)} · {GAP_WHY[g.key]}</li>)}</ul>
               </div>) : null}
-            <div className="mat-sub" style={{ marginTop: 6 }}>{L("เรียงตาม Bunk # → Bunk Position (แผงที่ยังไม่ลงบั้งอยู่ท้าย) · แถวจาง = ยังไม่ปล่อยงาน · Shipment ในวงเล็บ = อยู่ในแผนชิปแต่ยังไม่ถึงวันโหลด", "Sorted by Bunk # → Bunk Position (unbunked panels last) · faded = not released · shipment in brackets = planned, not loaded yet")}</div>
+            <div className="mat-sub" style={{ marginTop: 6 }}>{L("เรียงตาม Bunk # → Bunk Position · แถวจาง = ยังไม่ปล่อยงาน · Shipment ในวงเล็บ = อยู่ในแผนชิปแต่ยังไม่ถึงวันโหลด", "Sorted by Bunk # → Bunk Position · faded = not released · shipment in brackets = planned, not loaded yet")}</div>
             <button type="button" className="btn btn-ghost btn-sm" style={{ marginTop: 10 }} onClick={() => setShowStatus((v) => !v)} data-testid="bs-status-toggle">{showStatus ? "▾" : "▸"} {L("สรุปต่อชั้น (Production Status)", "Per-level summary (Production Status)")}</button>
             {showStatus ? (
               <div className="table-wrap" style={{ maxHeight: 300, overflow: "auto", marginTop: 6 }}>

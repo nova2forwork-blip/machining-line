@@ -144,3 +144,28 @@ def test_suffix_letters_kept(js):
     assert got == [("15-N-261A", "UA1531A", "L15", "N", "BB-L15-C01A", "A"),
                    ("15-N-262A", "UA1532A", "L15", "N", "BB-L15-C01A", "B"),
                    ("15-N-261B", "UA1531B", "L15", "N", "BB-L15-C01B", "A")]
+
+
+@R
+def test_auto_bunk_positions(js):
+    """TC-BS-013 ผู้ใช้ 2026-12-04 "หมายถึงตำแหน่ง แผง ABCD": ยังไม่มีบั้งจริง → ระบบจัดให้ตามกฎ Build Sheet จริง
+    ที่มา: Build sheet (BLDG B L09-L12) ชีต L09 — ลำดับติดตั้ง N 254-263 → E 264-307 → S 308-323 → W 201-247 → LO 248-253
+    บั้งละ 4 ตำแหน่ง A-D: BB-L09-C01 = 09-N-254 A … · C03 = 262 A · 263 B · 09-E-264 C · 265 D · C18 = 09-S-322 A · 323 B · 09-W-201 C · 202 D"""
+    import random
+    addrs = [f"09-N-{n}" for n in range(254, 264)] + [f"09-E-{n}" for n in range(264, 308)] + [f"09-S-{n}" for n in range(308, 324)] \
+        + [f"09-W-{n}" for n in range(201, 248)] + [f"09-LO-{n}" for n in range(248, 254)]
+    assert len(addrs) == 123
+    shuffled = addrs[:]; random.Random(7).shuffle(shuffled)
+    args = {"plans": [{"ro": "P-173", "status": "active", "units": [{"addr": a, "unit": "UA0901"} for a in shuffled]}], "today": "2026-12-04", "project": {"code": "T"}}
+    r = {x["addr"]: x for x in bs(js, "buildSheetModel", args)["rows"]}
+    pick = lambda a: (r[a]["bunk"], r[a]["pos"], r[a]["seq"], r[a].get("autoBunk"))
+    assert pick("09-N-254") == ("L09-C01", "A", 1, True)
+    assert pick("09-N-263") == ("L09-C03", "B", 10, True) and pick("09-E-264") == ("L09-C03", "C", 11, True)
+    assert pick("09-S-323") == ("L09-C18", "B", 70, True) and pick("09-W-201") == ("L09-C18", "C", 71, True)
+    assert pick("09-LO-253") == ("L09-C31", "C", 123, True)                      # 123 แผง → 31 บั้ง (บั้งสุดท้าย 3 แผง)
+    assert all(x["pos"] in "ABCD" for x in r.values())
+    # บั้งจริงมีแล้ว → ใช้บั้งจริง ไม่จัดทับ
+    args["bunks"] = [{"part_no": "BB-L09-C01", "bunk_no": "BB-L09-C01", "manifest": [{"address_seq": "09-N-254", "position": "D"}]}]
+    r2 = {x["addr"]: x for x in bs(js, "buildSheetModel", args)["rows"]}
+    assert (r2["09-N-254"]["bunk"], r2["09-N-254"]["pos"], r2["09-N-254"].get("autoBunk")) == ("BB-L09-C01", "D", None)
+    assert (r2["09-N-255"]["bunk"], r2["09-N-255"]["pos"]) == ("L09-C01", "A")      # ที่เหลือจัดต่อจากแผงที่ยังไม่มีบั้ง
