@@ -753,3 +753,16 @@ def test_folder_files(js):
         ("16. Only PDF", "BB-X-01.pdf")]]
     got = [f["name"] for f in pf(js, "folderFiles", files)]
     assert got == ["Anchor Packing List.xlsx", "Pack Ship Loose  Boot Gasket.xlsx", "BB-X-01.pdf"]
+
+
+@P
+def test_auto_title_from_items(js):
+    """TC-PACK-161 ผู้ใช้ 2026-12-07 "ต่อเลย": ใบ Silicone boot / Louver ไม่มีชื่องาน → Description ใน Shipment Loading ว่าง
+    ทุกรายการคำอธิบายเดียวกัน = ใช้เป็นชื่องาน · คำอธิบายต่างกัน / มีชื่องานแล้ว / บั้งแผง = ไม่แตะ"""
+    it = lambda d: {"item": "X", "desc": d, "qty": 1}
+    t = lambda b: pf(js, "autoTitle", b)["title"]
+    assert t({"kind": "loose", "title": "", "items": [it("Silicone Boot"), it("SILICONE BOOT ")]}) == "SILICONE BOOT"
+    assert t({"kind": "loose", "title": "", "items": [it("SILICONE BOOT"), it("SHIM")]}) == ""
+    assert t({"kind": "loose", "title": "ANCHOR", "items": [it("SERRATED WASHER")]}) == "ANCHOR"
+    assert t({"kind": "panel", "title": "", "items": [it("UNIT")]}) == ""
+    assert t({"kind": "loose", "title": "", "items": []}) == ""

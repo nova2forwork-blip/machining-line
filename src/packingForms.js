@@ -53,6 +53,14 @@ const isBoxHead = (v) => /^(BOX|BUNK)\s*(NO|ID)\b/.test(up(v));
 
 // ── Excel ── rows = แถวของ 1 ชีต ([[เซลล์…]…]) → กล่องทั้งหมดในชีต
 const levelOf = (v) => { const t = txt(v); return /^\d{1,2}$/.test(t) ? "L" + t.padStart(2, "0") : t; };   // ใบ Louver / Silicone boot เขียนแค่ "1" → L01 เหมือนใบอื่น
+// ★ 2026-12-07 ใบ Louver / Silicone boot / Door cover ไม่มีชื่องาน → ช่อง Description ใน Shipment Loading ว่าง
+//   ทุกรายการในกล่องคำอธิบายเดียวกัน = ใช้เป็นชื่องาน (SILICONE BOOT · LOUVER ASSEMBLY) · แก้เองในตารางได้
+export function autoTitle(box) {
+  if (!box || box.kind !== "loose" || txt(box.title)) return box;
+  const ds = [...new Set((box.items || []).map((i) => txt(i.desc).toUpperCase()).filter(Boolean))];
+  if (ds.length === 1 && (box.items || []).every((i) => txt(i.desc))) box.title = ds[0];
+  return box;
+}
 export function parseBoxRows(rows, src = "") {
   const out = []; const starts = [];
   for (let i = 0; i < (rows || []).length; i++) if (isBoxHead((rows[i] || [])[0])) starts.push(i);
@@ -94,7 +102,7 @@ export function parseBoxRows(rows, src = "") {
       const q = col.qty != null ? numOf(r[col.qty]) : null; it.qty = q != null && q > 0 ? q : 1;
       box.items.push(it);
     }
-    out.push(box);
+    out.push(autoTitle(box));
   }
   return out;
 }
@@ -214,7 +222,7 @@ export function parseBoxPdfPage(items, src = "") {
 }
 export function parseBoxPdfPages(pages, src = "") {
   const boxes = []; const warn = []; const seen = new Set();
-  (pages || []).forEach((items, pi) => { for (const b of parseBoxPdfPage(items, src)) { const k = boxKey(b.box_no); if (seen.has(k)) { warn.push(`${b.box_no} มีมากกว่า 1 ใบ (หน้า ${pi + 1}) — ใช้ใบแรก`); continue; } seen.add(k); boxes.push(b); } });
+  (pages || []).forEach((items, pi) => { for (const b of parseBoxPdfPage(items, src).map(autoTitle)) { const k = boxKey(b.box_no); if (seen.has(k)) { warn.push(`${b.box_no} มีมากกว่า 1 ใบ (หน้า ${pi + 1}) — ใช้ใบแรก`); continue; } seen.add(k); boxes.push(b); } });
   return { boxes, warn };
 }
 export async function readBoxPdfWith(pdfjsLib, data, src = "") {
