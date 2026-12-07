@@ -1971,8 +1971,9 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: #92400e;
 /* ★ 2026-12-07 Build Sheet หน้าใหม่ (รอบ 2: ดูง่าย สะดวก สวยงาม) */
 .bs-hero { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 12px 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
 .bs-pick { flex: 1 1 320px; min-width: 0; }
-.bs-proj { field-sizing: content; appearance: auto; border: 0; background: transparent; font: inherit; font-size: 20px; font-weight: 800; color: var(--text); padding: 2px 4px 2px 0; margin-left: -2px; max-width: 100%; cursor: pointer; border-radius: 8px; }
+.bs-proj { field-sizing: content; appearance: auto; border: 0; background: transparent; font: inherit; font-size: 17px; font-weight: 800; color: var(--text); padding: 2px 4px 2px 0; margin-left: -2px; max-width: 100%; cursor: pointer; border-radius: 8px; }
 .bs-proj:hover { background: var(--surface-2); }
+.bs-proj option { font-size: 13.5px; font-weight: 400; color: var(--text); }   /* ★ ผู้ใช้ "ใหญ่เกิน" — รายการโปรเจคใช้ตัวปกติ (ไม่ตามหัว) */
 .bs-proj:focus-visible { outline: 2px solid var(--accent); }
 .bs-meta { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); margin-top: 2px; }
 .bs-code { background: var(--text); color: #fff; font-weight: 700; font-size: 11.5px; border-radius: 6px; padding: 1px 7px; letter-spacing: .02em; }
