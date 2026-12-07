@@ -5604,7 +5604,15 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
   const editBox = (k, patch) => setBoxes((bs) => bs.map((b) => (b._k === k ? { ...b, ...patch, _dirty: true } : b)));
   const editItem = (k, ik, patch) => setBoxes((bs) => bs.map((b) => (b._k === k ? { ...b, _dirty: true, items: b.items.map((i) => (i._k === ik ? { ...i, ...patch } : i)) } : b)));
   const addItem = (k) => { if (!lib) return; setBoxes((bs) => bs.map((b) => (b._k === k ? { ...b, _dirty: true, items: [...b.items, { ...lib.pf.blankItem(), _k: cpKey() }] } : b))); };
-  const delItem = (k, ik) => setBoxes((bs) => bs.map((b) => (b._k === k ? { ...b, _dirty: true, items: b.items.filter((i) => i._k !== ik) } : b)));
+  const delItemNow = (k, ik) => setBoxes((bs) => bs.map((b) => (b._k === k ? { ...b, _dirty: true, items: b.items.filter((i) => i._k !== ik) } : b)));
+  async function delItem(k, ik) {
+    const b = boxes.find((x) => x._k === k); const it = b && b.items.find((i) => i._k === ik); if (!it) return;
+    const what = [it.item, it.pos ? `ตำแหน่ง ${it.pos}` : "", it.addr].filter(Boolean).join(" · ") || "แถวว่าง";
+    if ((it.item || it.addr || it.desc) && !(await askConfirm({ title: "ลบแถวนี้?", message: `ลบ ${what} ออกจากกล่อง ${b.box_no || ""}
+
+ยังไม่หายจริงจนกดบันทึก`, tone: "danger", confirmText: "ลบแถว", cancelText: "ยกเลิก" }))) return;
+    delItemNow(k, ik);
+  }
   function moveItem(k, ik, toNo) {
     if (!lib || !toNo) return;
     const t = boxes.find((b) => b._k !== k && lib.pf.boxKey(b.box_no) === lib.pf.boxKey(toNo));
@@ -5677,8 +5685,11 @@ ${ls}${r.moves.length > 10 ? `
     finally { setBusy(false); }
   }
   function addBox() { const k = cpKey(); setBoxes((bs) => [{ _k: k, box_no: "", kind: "loose", title: "", location: "", level: "", ship: ship !== "*" ? ship : "", cntr: "", items: [], _dirty: true, _new: true }, ...bs]); setOpen((o) => new Set([...o, k])); }
+  // ★ 2026-12-07 ผู้ใช้ "กดลบแล้วมันไม่เตือน" — ลบกล่อง / ลบแถว ถามก่อนทุกครั้ง (บอกว่าลบอะไร · ยังไม่หายจริงจนกดบันทึก)
   async function delBox(b) {
-    if (b.has_bunk && !(await askConfirm({ message: `กล่อง ${b.box_no} เป็นบั้งของหน้าเครื่อง — ลบได้เฉพาะแถวในตารางนี้ (ชิป / ตู้) ตัวบั้งและ QR ยังอยู่ และจะกลับมาแสดงอีก`, tone: "warn", confirmText: "ลบจากตาราง", cancelText: "ยกเลิก" }))) return;
+    const name = b.box_no || "(ยังไม่มีเลข)"; const n = b.items.length;
+    if (!(await askConfirm({ title: `ลบกล่อง ${name}?`, message: (b.has_bunk ? `กล่อง ${name} เป็นบั้งของหน้าเครื่อง — ลบได้เฉพาะแถวในตารางนี้ (ชิป / ตู้) ตัวบั้งและ QR ยังอยู่ และจะกลับมาแสดงอีก`
+      : `ลบกล่อง ${name}${n ? ` พร้อม ${nc(n)} รายการในกล่อง` : ""}${b.ship ? ` (ชิป ${b.ship}${b.cntr ? ` · ตู้ ${b.cntr}` : ""})` : ""} ออกจากตาราง`) + "\n\nยังไม่หายจริงจนกดบันทึก — ถ้าลบผิด ปิดหน้านี้โดยไม่บันทึกได้", tone: "danger", confirmText: "ลบกล่อง", cancelText: "ยกเลิก" }))) return;
     setBoxes((bs) => bs.filter((x) => x._k !== b._k)); if (b.id) setDeleted((d) => [...d, b.id]);
   }
 
