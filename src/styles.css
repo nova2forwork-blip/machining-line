@@ -2059,3 +2059,14 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: #92400e;
 @keyframes pkFlash { 0%, 60% { box-shadow: 0 0 0 3px var(--accent); background: var(--accent-tint); } 100% { box-shadow: none; } }
 .pk-box:not(.open) .pk-box-head { border-radius: 11px; }
 .pk-noship { color: #b45309; font-weight: 600; }
+/* ★ 2026-12-07 แท็บ Shipment Loading — ฟอร์มแบบไฟล์ Excel (ขอบหนาแนวตั้ง · LOADING เหลือง · TOTAL ส้มอ่อน) */
+.sl-wrap { overflow-x: auto; margin-top: 12px; }
+.sl-table { width: auto !important; border-collapse: collapse; font: 12.5px Arial, var(--font-sans, sans-serif); color: #111; background: #fff; min-width: 900px; }
+.sl-table th, .sl-table td { border-left: 2px solid #222; border-right: 2px solid #222; border-bottom: 1px solid #9aa3a0; padding: 4px 8px; text-align: center; vertical-align: middle; white-space: nowrap; }
+.sl-table th { border: 2px solid #222; font-weight: 700; background: #fff; position: sticky; top: 0; z-index: 1; }
+.sl-table td.sl-pl { text-align: left; white-space: normal; min-width: 420px; max-width: 760px; font-family: var(--font-mono, monospace); font-size: 12px; }
+.sl-table td.sl-ld { background: #ffff00; }
+.sl-table tr.sl-tot td { background: #f8cbad; font-weight: 700; border-bottom: 2px solid #222; }
+.sl-table tr.sl-tot td.sl-pl { text-align: center; font-family: inherit; }
+.sl-table .sl-con { border: 0 !important; background: transparent !important; text-align: left; color: #444; }
+.sl-table td.sl-d { white-space: normal; max-width: 220px; min-width: 90px; }

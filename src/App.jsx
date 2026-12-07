@@ -12180,6 +12180,73 @@ function CutBendModal({ projects, allRels, ops = [], initialProject = "", onClos
   );
 }
 
+// ★ 2026-12-07 ผู้ใช้ "Shipment Loading … เอาตาม excel" · "ฟอม excel" — แท็บ Shipment Loading = ฟอร์มแผนส่งของแบบไฟล์ Excel จริง (Shipment Tower B)
+//   อ่านอย่างเดียวจากตารางแพ็กกิ้ง (ชิป / ตู้ ของแต่ละบั้ง + วันที่ชิป) · แก้ชิป / ตู้ / วันที่ ที่แท็บ Packing List · ส่งออก Excel / พิมพ์ ฟอร์มเดียวกัน
+function ShipmentLoadingTab({ projects }) {
+  const opts = useMemo(() => [...(projects || [])].sort((a, b) => String(a.code).localeCompare(String(b.code), "en", { numeric: true })), [projects]);
+  const [pid, setPid] = useState(() => { try { const v = localStorage.getItem(BS_PROJECT_KEY) || ""; return (projects || []).some((p) => p.id === v) ? v : ""; } catch { return ""; } });
+  const proj = opts.find((p) => p.id === pid) || null;
+  const [res, setRes] = useState(null); const [busy, setBusy] = useState(""); const [err, setErr] = useState("");
+  const [lib, setLib] = useState(null);
+  useEffect(() => { import("./shipmentLoading.js").then(setLib).catch((e) => setErr("โหลดไม่สำเร็จ: " + (e?.message || e))); }, []);
+  const load = useCallback(async () => {
+    if (!pid || !lib) { setRes(null); return; }
+    setBusy("กำลังโหลด…"); setErr("");
+    try {
+      const pk = await packingList(pid);
+      if (pk.ok === false) { setRes(null); setErr("ยังใช้ไม่ได้ — ฐานข้อมูลยังไม่ได้รัน migration ตารางแพ็กกิ้ง"); return; }
+      let dates = pk.dates || {}; if (!Object.keys(dates).length) dates = await getShipmentDates(pid).catch(() => ({}));
+      setRes(lib.shipmentLoadingModel(pk.boxes || [], dates));
+    } catch (e) { setErr("โหลดไม่สำเร็จ: " + (e?.message || e)); }
+    finally { setBusy(""); }
+  }, [pid, lib]);
+  useEffect(() => { load(); }, [load]);
+  const pick = (v) => { setPid(v); try { localStorage.setItem(BS_PROJECT_KEY, v); } catch { /* ไม่เป็นไร */ } };
+  const title = proj ? `Plan Ship ${proj.name || proj.code}` : "Plan Ship";
+  async function exportXlsx() {
+    if (!res || !lib) return;
+    try {
+      const mod = await import("exceljs/dist/exceljs.min.js");
+      const ExcelJS = (mod && mod.Workbook) ? mod : (mod && mod.default && mod.default.Workbook) ? mod.default : mod.default || mod;
+      const buf = await lib.buildShipmentWorkbook(ExcelJS, res, { title, building: proj?.name || "", sheetName: "Shipment Loading" }).xlsx.writeBuffer();
+      const url = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+      const a = document.createElement("a"); a.href = url; a.download = `Shipment Loading ${String(proj?.code || "").replace(/[\\/:*?"<>|]+/g, "-")} ${todayStr()}.xlsx`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 0);
+      mlsToast(`ส่งออก Shipment Loading แล้ว — ${nc(res.ships)} ชิป`, "success");
+    } catch (e) { mlsToast("ส่งออกไม่สำเร็จ: " + (e?.message || e), "error"); }
+  }
+  return (
+    <Modal title="Shipment Loading" sub="แผนส่งของ — ชิป → ตู้ → บั้ง ตามฟอร์ม Excel · แก้ชิป / ตู้ / วันที่ที่แท็บ Packing List (หรือนำเข้าไฟล์ Shipment Loading / CNTR PDF ที่นั่น)" onClose={() => {}} wide>
+      <div className="bs-hero">
+        <div className="bs-pick">
+          <select className="bs-proj" value={pid} onChange={(e) => pick(e.target.value)} data-testid="sl-project" aria-label="โปรเจค" title="เปลี่ยนโปรเจค">
+            <option value="">เลือกโปรเจค…</option>
+            {opts.map((p) => <option key={p.id} value={p.id}>{p.name ? `${p.name}  ·  ${p.code}` : p.code}</option>)}
+          </select>
+          <div className="bs-meta">{proj ? <><span className="bs-code">{proj.code}</span>{res ? <span data-testid="sl-stats">{nc(res.ships)} ชิป · {nc(res.cntrs)} ตู้ · {nc(res.bunks)} บั้ง · {nc(res.units)} แผง · {nc(res.boxes)} กล่อง{res.noShip ? <b className="pk-noship"> · ยังไม่มีชิป {nc(res.noShip)}</b> : null}</span> : null}</> : "เลือกโปรเจค แล้วแผนส่งของจะขึ้นทันที"}{busy ? <span> · {busy}</span> : null}</div>
+        </div>
+        <div className="bs-actions">
+          {proj ? <Btn variant="ghost" size="sm" onClick={load} disabled={!!busy} data-testid="sl-refresh" title="โหลดข้อมูลล่าสุดใหม่ (หลังบันทึกที่แท็บ Packing List)"><Icon name="refresh" size={14} /> รีเฟรช</Btn> : null}
+          {res && res.rows.length ? <Btn variant="ghost" size="sm" onClick={() => { if (!lib.printShipmentLoading(res, { title, building: proj?.name || "" })) mlsToast("เบราว์เซอร์บล็อกหน้าต่างพิมพ์ — อนุญาต popup แล้วลองใหม่", "warn"); }} data-testid="sl-print"><Icon name="printer" size={14} /> พิมพ์ / PDF</Btn> : null}
+          {res && res.rows.length ? <Btn variant="accent" size="sm" onClick={exportXlsx} data-testid="sl-xlsx"><Icon name="grid" size={14} /> ดาวน์โหลด Excel</Btn> : null}
+        </div>
+      </div>
+      {err ? <div className="mat-sub" style={{ color: "var(--danger)", marginTop: 8 }}>{err}</div> : null}
+      {res && !res.rows.length ? <div className="pk-empty"><b className="pk-empty-t">ยังไม่มีบั้งในตารางแพ็กกิ้ง</b><div className="pk-empty-s">ไปที่แท็บ Packing List → ① สร้างจาก Build Sheet → ② ใส่ชิป / ตู้ แล้วกดบันทึก</div></div> : null}
+      {res && res.rows.length ? (
+        <div className="sl-wrap">
+          <table className="sl-table" data-testid="sl-table">
+            <thead><tr><th>No.</th><th>Shipment</th><th>LOADING</th><th>Description</th><th>Pallet No.</th><th>Q'ty<br />(Bunk)</th><th>Q'ty<br />(Unit)</th><th>Q'ty<br />(Box)</th><th>Q'ty<br />Container</th><th className="sl-con" /></tr></thead>
+            <tbody>
+              {res.rows.map((r, i) => r.t === "total"
+                ? <tr key={i} className="sl-tot"><td /><td /><td /><td /><td className="sl-pl">{r.pallets}</td><td>{r.bunk || ""}</td><td>{r.unit || ""}</td><td>{r.box || ""}</td><td>{r.size || ""}</td><td className="sl-con" /></tr>
+                : <tr key={i} className={r.ship ? "sl-first" : ""}><td>{r.no}</td><td><b>{r.ship}</b></td><td className={r.load ? "sl-ld" : ""}>{lib.loadText(r.load)}</td><td className="sl-d">{r.desc}</td><td className="sl-pl">{r.pallets}</td><td>{r.bunk ?? ""}</td><td>{r.unit ?? ""}</td><td>{r.box ?? ""}</td><td><b>{r.size}</b></td><td className="sl-con">{r.con}</td></tr>)}
+            </tbody>
+          </table>
+        </div>) : null}
+    </Modal>
+  );
+}
+
 // ★ 2026-12-04 หน้า Packing List (เมนู ขั้นตอนงาน) — 3 แท็บ:
 //   Build sheet = สถานะแผงต่อที่อยู่ / ชั้น (BuildSheetModal) · Packing List = ตารางแพ็กกิ้ง กล่อง/บั้ง (PackingTableModal)
 //   · Shipment Loading = แผนลงตู้ บั้ง → ตู้ → Shipment (ContainerPlanModal)
@@ -12229,7 +12296,7 @@ function PackingListPage({ user }) {
           <div className="pl-body">
             {seen.has("build") && <div hidden={tab !== "build"}><BuildSheetModal projects={projects} allRels={null} ops={ops} onClose={noop} /></div>}
             {seen.has("packing") && <div hidden={tab !== "packing"}><PackingTableModal user={user} projects={projects} initialProjectId={(() => { try { const v = localStorage.getItem(BS_PROJECT_KEY) || ""; return projects.some((p) => p.id === v) ? v : ""; } catch { return ""; } })()} onClose={noop} /></div>}
-            {seen.has("ship") && <div hidden={tab !== "ship"}><ContainerPlanModal projects={projects} onClose={noop} /></div>}
+            {seen.has("ship") && <div hidden={tab !== "ship"}><ShipmentLoadingTab projects={projects} /></div>}
           </div>
         </ModalInline.Provider>
       )}

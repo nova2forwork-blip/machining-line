@@ -16,7 +16,7 @@ fs.writeFileSync(path.join(tmp, "planningExport.mjs"), fs.readFileSync(path.join
 fs.copyFileSync(path.join(src, "..", "containerPlan.js"), path.join(tmp, "containerPlan.mjs"));
 fs.copyFileSync(path.join(src, "..", "capacity.js"), path.join(tmp, "capacity.mjs"));             // ★ 2026-12-01 กำลังการผลิต (m: "cap")   // แผนลงตู้ (m: "cp")
 fs.copyFileSync(path.join(src, "..", "packExport.js"), path.join(tmp, "packExport.mjs"));
-fs.copyFileSync(path.join(src, "..", "packingListForm.js"), path.join(tmp, "packingListForm.mjs"));   // ★ 2026-12-07 ฟอร์ม Packing List (m: "pl")         // ส่งออกแผนแพ็ก (m: "px")
+fs.copyFileSync(path.join(src, "..", "packingListForm.js"), path.join(tmp, "packingListForm.mjs")); fs.copyFileSync(path.join(src, "..", "shipmentLoading.js"), path.join(tmp, "shipmentLoading.mjs"));   // ★ 2026-12-07 ฟอร์ม Shipment Loading (m: "sl")   // ★ 2026-12-07 ฟอร์ม Packing List (m: "pl")         // ส่งออกแผนแพ็ก (m: "px")
 fs.copyFileSync(path.join(src, "..", "packingForms.js"), path.join(tmp, "packingForms.mjs"));
 fs.copyFileSync(path.join(src, "..", "invTakeOff.js"), path.join(tmp, "invTakeOff.mjs"));
 fs.copyFileSync(path.join(src, "postPaint.js"), path.join(tmp, "postPaint.mjs"));
@@ -25,7 +25,7 @@ fs.writeFileSync(path.join(tmp, "cutBendReport.mjs"), fs.readFileSync(path.join(
 fs.writeFileSync(path.join(tmp, "buildSheet.mjs"), fs.readFileSync(path.join(src, "buildSheet.js"), "utf8").replace(/"\.\/releaseCore\.js"/g, '"./releaseCore.mjs"'));   // ★ 2026-12-02 Build Sheet + Production Status (m: "bs")               // ★ 2026-12-01 DO Post Paint (m: "pp")       // take-off วัตถุดิบ → บันทึก Material (m: "to")     // ใบแพ็ก → ตารางแพ็กกิ้ง (m: "pf")
 
 const mods = { mt: await import(pathToFileURL(path.join(tmp, "metrics.mjs")).href), core: await import(pathToFileURL(path.join(tmp, "releaseCore.mjs")).href), order: await import(pathToFileURL(path.join(tmp, "orderSheet.mjs")).href),
-  cp: await import(pathToFileURL(path.join(tmp, "containerPlan.mjs")).href), px: await import(pathToFileURL(path.join(tmp, "packExport.mjs")).href), pl: await import(pathToFileURL(path.join(tmp, "packingListForm.mjs")).href),
+  cp: await import(pathToFileURL(path.join(tmp, "containerPlan.mjs")).href), px: await import(pathToFileURL(path.join(tmp, "packExport.mjs")).href), pl: await import(pathToFileURL(path.join(tmp, "packingListForm.mjs")).href), sl: await import(pathToFileURL(path.join(tmp, "shipmentLoading.mjs")).href),
   pf: await import(pathToFileURL(path.join(tmp, "packingForms.mjs")).href), lot: await import(pathToFileURL(path.join(tmp, "lotSheetExport.mjs")).href),
   plan: await import(pathToFileURL(path.join(tmp, "planningExport.mjs")).href), cap: await import(pathToFileURL(path.join(tmp, "capacity.mjs")).href),
   to: await import(pathToFileURL(path.join(tmp, "invTakeOff.mjs")).href), pp: await import(pathToFileURL(path.join(tmp, "postPaint.mjs")).href), cb: await import(pathToFileURL(path.join(tmp, "cutBendReport.mjs")).href), bs: await import(pathToFileURL(path.join(tmp, "buildSheet.mjs")).href) };
@@ -36,6 +36,7 @@ const mods = { mt: await import(pathToFileURL(path.join(tmp, "metrics.mjs")).hre
   mods.lot = { ...mods.lot, workbookSheets: (args) => buildSheets(mods.lot.buildLotWorkbook(req("exceljs"), args)) };
   mods.cb = { ...mods.cb, workbookSheets: (model) => buildSheets(mods.cb.buildCutBendWorkbook(req("exceljs"), model)), workbookSummary: (args) => buildSheets(mods.cb.buildCutBendSummaryWorkbook(req("exceljs"), args)) };
   mods.pl = { ...mods.pl, workbookSheets: (pages) => buildSheets(mods.pl.buildPackingListWorkbook(req("exceljs"), pages)) };
+  mods.sl = { ...mods.sl, workbookSheets: (model) => buildSheets(mods.sl.buildShipmentWorkbook(req("exceljs"), model, { title: "Plan Ship T" })) };
   mods.bs = { ...mods.bs, workbookSheets: (model) => buildSheets(mods.bs.buildBuildSheetWorkbook(req("exceljs"), model)), sortRows: (rows) => [...rows].sort(mods.bs.buildRowCmp) }; }   // ★ 2026-12-01 Excel ใบปล่อย (ปุ่ม Excel ในหน้าตัวอย่าง)
 // ★ 2026-12-01 PDF จำลอง: items = [{ str, x, y (เส้นฐาน), size }] → readShopPdf (ทดสอบการอ่านตาราง BOM ในแบบโดยไม่ต้องมีไฟล์ PDF จริง)
 { const mul = (a, b) => [a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1], a[0] * b[2] + a[2] * b[3], a[1] * b[2] + a[3] * b[3], a[0] * b[4] + a[2] * b[5] + a[4], a[1] * b[4] + a[3] * b[5] + a[5]];
