@@ -4894,14 +4894,38 @@ function PackExportBtns({ getItems, title, disabled, testid }) {
 let _cpKey = 0;
 const cpKey = () => `n${++_cpKey}`;
 // ช่องแก้ไขในตาราง: พิมพ์ได้อิสระ แล้วส่งค่าตอนออกจากช่อง / กด Enter (ไม่งั้นแถวกระโดดย้ายกลุ่มทุกตัวอักษร)
+// ★ 2026-12-07 ผู้ใช้ "ไม่สวยเลย" (รายการเลือกกล่อง / ชิป / ตู้ เป็นกล่องดำของเบราว์เซอร์) → รายการแนะนำของแอปเอง
+//   list = id ของ <datalist> เดิม (อ่านตัวเลือกจากนั้น) · พิมพ์เพื่อกรอง · ↑ ↓ เลือก · Enter / คลิก = ใช้ · Esc = ยกเลิก
 function CpCell({ value, onCommit, width = 90, mono = true, list, placeholder, title, testid, num = false }) {
   const [v, setV] = useState(value == null ? "" : String(value));
+  const [open, setOpen] = useState(false); const [hi, setHi] = useState(0); const [opts, setOpts] = useState([]);
   useEffect(() => { setV(value == null ? "" : String(value)); }, [value]);
-  const commit = () => { const t = v.trim(); if (t !== (value == null ? "" : String(value))) onCommit(t); };
-  return <input className="input" value={v} list={list} placeholder={placeholder} title={title} data-testid={testid} inputMode={num ? "numeric" : undefined}
-    onChange={(e) => setV(num ? e.target.value.replace(/[^\d.]/g, "") : e.target.value)} onBlur={commit}
-    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } else if (e.key === "Escape") { e.stopPropagation(); setV(value == null ? "" : String(value)); } }}
-    style={{ width, padding: "4px 6px", fontSize: 12.5, height: 28, fontFamily: mono ? "var(--font-mono)" : "inherit" }} />;
+  const commit = (x = v) => { const t = String(x).trim(); if (t !== (value == null ? "" : String(value))) onCommit(t); };
+  const load = () => { const dl = list && document.getElementById(list); setOpts(dl ? [...dl.options].map((o) => ({ v: o.value, t: o.textContent || o.label || "" })) : []); };
+  const q = v.trim().toUpperCase();
+  const shown = !list ? [] : (q && q !== String(value == null ? "" : value).toUpperCase() ? opts.filter((o) => o.v.toUpperCase().includes(q) || o.t.toUpperCase().includes(q)) : opts).slice(0, 80);
+  const picked = useRef(false);   // เลือกจากรายการแล้ว = ส่งค่าแล้ว · ตอนออกจากช่องไม่ต้องส่งซ้ำ (กันย้ายรายการ 2 ครั้ง)
+  const pick = (o) => { picked.current = true; setV(o.v); setOpen(false); commit(o.v); };
+  return (
+    <span className="cp-cell" style={{ width }}>
+      <input className="input" value={v} placeholder={placeholder} title={title} data-testid={testid} inputMode={num ? "numeric" : undefined} autoComplete="off"
+        onFocus={() => { if (list) { load(); setOpen(true); setHi(0); } }}
+        onChange={(e) => { setV(num ? e.target.value.replace(/[^\d.]/g, "") : e.target.value); if (list) { setOpen(true); setHi(0); } }}
+        onBlur={() => { setOpen(false); if (picked.current) { picked.current = false; return; } commit(); }}
+        onKeyDown={(e) => {
+          if (open && shown.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) { e.preventDefault(); setHi((h) => (h + (e.key === "ArrowDown" ? 1 : shown.length - 1)) % shown.length); return; }
+          if (e.key === "Enter") { e.preventDefault(); if (open && shown.length && q && shown[hi]) { pick(shown[hi]); e.currentTarget.blur(); return; } e.currentTarget.blur(); }
+          else if (e.key === "Escape") { e.stopPropagation(); setOpen(false); setV(value == null ? "" : String(value)); }
+        }}
+        style={{ width: "100%", padding: "4px 6px", fontSize: 12.5, height: 28, fontFamily: mono ? "var(--font-mono)" : "inherit" }} />
+      {open && shown.length ? (
+        <span className="cp-pop" role="listbox">
+          {shown.map((o, k) => (
+            <span key={o.v} role="option" aria-selected={k === hi} className={"cp-opt" + (k === hi ? " on" : "")} onMouseDown={(e) => { e.preventDefault(); pick(o); }} onMouseEnter={() => setHi(k)}>
+              <b>{o.v}</b>{o.t && o.t !== o.v ? <small>{o.t}</small> : null}
+            </span>))}
+        </span>) : null}
+    </span>);
 }
 function ContainerPlanModal({ projects, initialProjectId = "", onClose }) {
   const [projectId, setProjectId] = useState(initialProjectId || (projects.length === 1 ? projects[0].id : ""));
@@ -5407,6 +5431,9 @@ function PackPanelSizes({ projectId, projectCode, onSizes }) {
 }
 function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
   const [projectId, setProjectId] = useState(initialProjectId || (projects.length === 1 ? projects[0].id : ""));
+  // ★ 2026-12-07 ผู้ใช้ "ใส่ ship มันหายไป" — ใส่ชิป / ตู้แล้วกล่องย้ายไปอยู่ในกลุ่มชิป / ตู้นั้น (ที่อื่นในหน้า) → เลื่อนตามไปที่กล่อง + กระพริบให้เห็น
+  const [flashK, setFlashK] = useState(null);
+  const follow = (k) => { setFlashK(k); requestAnimationFrame(() => requestAnimationFrame(() => { const el = document.querySelector(`[data-k="${k}"]`); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); })); setTimeout(() => setFlashK((x) => (x === k ? null : x)), 2200); };
   const [boxes, setBoxes] = useState([]);       // [{ _k, id?, box_no, kind, title, location, level, ship, cntr, items: [{ _k, … }], has_bunk, packed, _dirty, _new }]
   const [base, setBase] = useState([]);         // สำเนาตอนโหลด — ใช้หาสิ่งที่เปลี่ยน
   const [deleted, setDeleted] = useState([]);
@@ -5803,7 +5830,7 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
                 {cn ? <><span style={{ fontWeight: 700, color: "var(--accent-dk, #0e9d63)" }}>ย้ายทั้งตู้ไปชิป →</span>
                   <CpCell value={sn} width={90} list="pt-ship-list" placeholder="—" testid="pt-cnship" title="พิมพ์ / เลือกชิปใหม่แล้วกด Enter = ย้ายทั้งตู้ (ทุกกล่องในตู้) ไปชิปนั้น" onCommit={(v) => moveContainer(sn, cn, v)} /></> : null}
               </div>) : null}
-            <div data-testid="pt-box" data-box={b.box_no} className={`pk-box${b._dirty ? " dirty" : ""}${isOpen ? " open" : ""}`}>
+            <div data-testid="pt-box" data-box={b.box_no} data-k={b._k} className={`pk-box${b._dirty ? " dirty" : ""}${isOpen ? " open" : ""}${flashK === b._k ? " flash" : ""}`}>
               <div className="pk-box-head">
                 <button type="button" onClick={() => setOpen((o) => { const n = new Set(o); if (n.has(b._k)) n.delete(b._k); else n.add(b._k); return n; })} data-testid="pt-toggle" style={{ border: 0, background: "none", cursor: "pointer", color: "var(--muted)", fontSize: 12, padding: "2px 4px" }}>{isOpen ? "▼" : "▶"}</button>
                 <CpCell value={b.box_no} width={150} placeholder="เลขกล่อง *" testid="pt-boxno" onCommit={(v) => editBox(b._k, { box_no: v.toUpperCase() })} />
@@ -5811,8 +5838,8 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
                 <CpCell value={b.title} width={150} mono={false} placeholder="ชื่องาน (เช่น ANCHOR)" onCommit={(v) => editBox(b._k, { title: v })} />
                 <CpCell value={b.location} width={110} mono={false} placeholder="ตำแหน่ง / ด้าน" onCommit={(v) => editBox(b._k, { location: v })} />
                 <CpCell value={b.level} width={56} mono={false} placeholder="ชั้น" onCommit={(v) => editBox(b._k, { level: v })} />
-                <span style={{ fontSize: 11.5, color: "var(--muted)" }}>ชิป</span><CpCell value={b.ship} width={84} list="pt-ship-list" placeholder="—" testid="pt-setship" onCommit={(v) => editBox(b._k, { ship: lib ? lib.cp.normShipment(v) : v })} />
-                <span style={{ fontSize: 11.5, color: "var(--muted)" }}>ตู้</span><CpCell value={b.cntr} width={94} list="pt-cntr-list" placeholder="—" testid="pt-setcntr" onCommit={(v) => { const c = lib ? lib.cp.normContainer(v) : v; const o = c ? boxes.find((x) => x._k !== b._k && (x.cntr || "") === c) : null; editBox(b._k, { cntr: c, ...(o ? { ship: o.ship || "" } : {}) }); }} />
+                <span style={{ fontSize: 11.5, color: "var(--muted)" }}>ชิป</span><CpCell value={b.ship} width={84} list="pt-ship-list" placeholder="—" testid="pt-setship" onCommit={(v) => { const ns = lib ? lib.cp.normShipment(v) : v; editBox(b._k, { ship: ns }); if (ship !== "*" && (ns || "") !== ship) setShip("*"); follow(b._k); }} />
+                <span style={{ fontSize: 11.5, color: "var(--muted)" }}>ตู้</span><CpCell value={b.cntr} width={94} list="pt-cntr-list" placeholder="—" testid="pt-setcntr" onCommit={(v) => { const c = lib ? lib.cp.normContainer(v) : v; const o = c ? boxes.find((x) => x._k !== b._k && (x.cntr || "") === c) : null; editBox(b._k, { cntr: c, ...(o ? { ship: o.ship || "" } : {}) }); follow(b._k); }} />
                 <span style={{ fontSize: 12, color: "var(--muted)", whiteSpace: "nowrap" }}>{nc(b.items.length)} รายการ · รวม {nc(qty)}</span>
                 {b.has_bunk ? <span title="กล่องนี้เป็นบั้งของหน้าเครื่อง (มี QR) — แก้แล้วใบบั้งหน้าเครื่องเปลี่ยนตาม" style={{ fontSize: 11, padding: "1px 7px", borderRadius: 9, color: "#146c3a", background: "rgba(16,185,129,.14)", whiteSpace: "nowrap" }}>บั้งหน้าเครื่อง · แพ็กแล้ว {nc(b.packed)}</span> : null}
                 {b._new ? <span style={{ fontSize: 11, padding: "1px 7px", borderRadius: 9, color: "#b45309", background: "rgba(217,164,65,.16)" }}>ใหม่</span> : b._dirty ? <span style={{ fontSize: 11, padding: "1px 7px", borderRadius: 9, color: "#b45309", background: "rgba(217,164,65,.16)" }}>แก้แล้ว</span> : null}
