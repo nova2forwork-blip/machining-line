@@ -2049,7 +2049,7 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: #92400e;
 .pk-size .rw-dwgfind-h { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 /* ★ 2026-12-07 รายการแนะนำในช่องตาราง (แทน datalist ของเบราว์เซอร์) */
 .cp-cell { position: relative; display: inline-block; vertical-align: middle; }
-.cp-pop { position: absolute; z-index: 60; top: calc(100% + 4px); right: 0; min-width: 220px; max-height: 260px; overflow-y: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 14px 32px rgba(15,23,42,.16); padding: 4px; display: flex; flex-direction: column; }
+.cp-pop { position: fixed; z-index: 1000; min-width: 220px; max-height: 260px; overflow-y: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 14px 32px rgba(15,23,42,.16); padding: 4px; display: flex; flex-direction: column; }
 .cp-opt { display: flex; flex-direction: column; gap: 1px; padding: 6px 9px; border-radius: 7px; cursor: pointer; }
 .cp-opt b { font-family: var(--font-mono); font-size: 12.5px; font-weight: 700; color: var(--text); }
 .cp-opt small { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

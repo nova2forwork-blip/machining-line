@@ -4906,9 +4906,18 @@ function CpCell({ value, onCommit, width = 90, mono = true, list, placeholder, t
   const shown = !list ? [] : (q && q !== String(value == null ? "" : value).toUpperCase() ? opts.filter((o) => o.v.toUpperCase().includes(q) || o.t.toUpperCase().includes(q)) : opts).slice(0, 80);
   const picked = useRef(false);   // เลือกจากรายการแล้ว = ส่งค่าแล้ว · ตอนออกจากช่องไม่ต้องส่งซ้ำ (กันย้ายรายการ 2 ครั้ง)
   const pick = (o) => { picked.current = true; setV(o.v); setOpen(false); commit(o.v); };
+  // ★ 2026-12-07 ผู้ใช้ "มันทับกัน" — รายการถูกกล่องถัดไป / กรอบตารางบัง → วางแบบ fixed ตามตำแหน่งช่อง · ที่ด้านล่างไม่พอ = เปิดขึ้นข้างบน
+  const inp = useRef(null); const [pos, setPos] = useState(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const place = () => { const el = inp.current; if (!el) return; const r = el.getBoundingClientRect(); const below = window.innerHeight - r.bottom; const up = below < 270 && r.top > below;
+      setPos({ right: Math.max(8, document.documentElement.clientWidth - r.right), ...(up ? { bottom: window.innerHeight - r.top + 4 } : { top: r.bottom + 4 }), maxHeight: Math.max(140, Math.min(260, (up ? r.top : below) - 16)) }); };
+    place(); window.addEventListener("scroll", place, true); window.addEventListener("resize", place);
+    return () => { window.removeEventListener("scroll", place, true); window.removeEventListener("resize", place); };
+  }, [open]);
   return (
     <span className="cp-cell" style={{ width }}>
-      <input className="input" value={v} placeholder={placeholder} title={title} data-testid={testid} inputMode={num ? "numeric" : undefined} autoComplete="off"
+      <input ref={inp} className="input" value={v} placeholder={placeholder} title={title} data-testid={testid} inputMode={num ? "numeric" : undefined} autoComplete="off"
         onFocus={() => { if (list) { load(); setOpen(true); setHi(0); } }}
         onChange={(e) => { setV(num ? e.target.value.replace(/[^\d.]/g, "") : e.target.value); if (list) { setOpen(true); setHi(0); } }}
         onBlur={() => { setOpen(false); if (picked.current) { picked.current = false; return; } commit(); }}
@@ -4919,7 +4928,7 @@ function CpCell({ value, onCommit, width = 90, mono = true, list, placeholder, t
         }}
         style={{ width: "100%", padding: "4px 6px", fontSize: 12.5, height: 28, fontFamily: mono ? "var(--font-mono)" : "inherit" }} />
       {open && shown.length ? (
-        <span className="cp-pop" role="listbox">
+        <span className="cp-pop" role="listbox" style={pos || undefined}>
           {shown.map((o, k) => (
             <span key={o.v} role="option" aria-selected={k === hi} className={"cp-opt" + (k === hi ? " on" : "")} onMouseDown={(e) => { e.preventDefault(); pick(o); }} onMouseEnter={() => setHi(k)}>
               <b>{o.v}</b>{o.t && o.t !== o.v ? <small>{o.t}</small> : null}
