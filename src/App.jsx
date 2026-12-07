@@ -11790,25 +11790,42 @@ function BuildSheetModal({ projects, allRels, ops = [], initialProject = "", onC
     finally { setBusy(""); }
   }
   // ★ 2026-12-07 นำเข้าไฟล์ Build Sheet (Excel) → บั้ง / ตำแหน่ง / ลำดับติดตั้ง / หมายเหตุ ตามไฟล์ (เก็บในแถว LIB ของโปรเจค)
-  async function importSheet(file) {
-    if (!proj || !file) return; setErr("");
+  //   ผู้ใช้ "ให้เลือกนำเข้าได้ทีละหลายไฟล์" → อ่านทุกไฟล์ → ยืนยันครั้งเดียว (สรุปทีละไฟล์) → บันทึกครั้งเดียว
+  async function importSheets(fileList) {
+    const files = [...(fileList || [])]; if (!proj || !files.length) return; setErr("");
     try {
-      setBusy(L("อ่านไฟล์…", "Reading file…"));
       const [ex, core] = await Promise.all([import("./excelImport.js"), import("./release/buildSheet.js")]);
-      const parsed = core.parseBuildSheet(await ex.readSheetsRaw(file));
-      const n = Object.keys(parsed.rows).length; setBusy("");
-      if (!n) { setErr(L(`ไม่พบตาราง Build Sheet ในไฟล์ ${file.name} (ต้องมีหัวคอลัมน์ "Address #")`, `No build-sheet table in ${file.name} (needs an "Address #" header)`)); return; }
-      const withBunk = Object.values(parsed.rows).filter((x) => x.bunk).length;
-      const ok = await askConfirm({ title: L("นำเข้า Build Sheet", "Import build sheet"),
-        message: L(`${file.name}\n${parsed.title || "Build Sheet"}${parsed.rev ? ` · Rev ${parsed.rev}` : ""}\nพบ ${nc(n)} แผง จาก ${parsed.sheets.length} ชีต (${parsed.sheets.map((x) => x.name).join(", ")}) · มีบั้ง ${nc(withBunk)} แผง${parsed.dup ? ` · ที่อยู่ซ้ำ ${nc(parsed.dup)} (ใช้ชีตแรก)` : ""}\n\nบั้ง / ตำแหน่ง / ลำดับติดตั้ง / หมายเหตุ ในไฟล์ จะแทนค่าที่ระบบจัดอัตโนมัติ (บั้งจริงที่สแกนลงแล้วยังชนะ) · ที่อยู่ที่ไม่มีในไฟล์คงเดิม`,
-          `${file.name}\n${parsed.title || "Build Sheet"}${parsed.rev ? ` · Rev ${parsed.rev}` : ""}\n${n} panels in ${parsed.sheets.length} sheets · ${withBunk} with a bunk${parsed.dup ? ` · ${parsed.dup} duplicate addresses (first sheet wins)` : ""}\n\nBunk / position / install sequence / comment from the file replace the auto values (scanned bunks still win) · addresses not in the file are kept`),
+      const got = [], bad = [];
+      for (let k = 0; k < files.length; k++) {
+        setBusy(L(`อ่านไฟล์ ${k + 1} / ${files.length}…`, `Reading file ${k + 1} / ${files.length}…`));
+        try { const parsed = core.parseBuildSheet(await ex.readSheetsRaw(files[k])); if (Object.keys(parsed.rows).length) got.push({ parsed, file: files[k].name }); else bad.push(files[k].name); }
+        catch { bad.push(files[k].name); }
+      }
+      setBusy("");
+      if (!got.length) { setErr(L(`ไม่พบตาราง Build Sheet ใน ${bad.join(", ")} (ต้องมีหัวคอลัมน์ "Address #")`, `No build-sheet table in ${bad.join(", ")} (needs an "Address #" header)`)); return; }
+      const total = got.reduce((a, g) => a + Object.keys(g.parsed.rows).length, 0);
+      const lines = got.map((g) => { const n = Object.keys(g.parsed.rows).length, wb = Object.values(g.parsed.rows).filter((x) => x.bunk).length;
+        return `• ${g.file}${g.parsed.rev ? ` · Rev ${g.parsed.rev}` : ""}\n   ${L(`${nc(n)} แผง · มีบั้ง ${nc(wb)} · ชีต ${g.parsed.sheets.map((x) => x.name).join(", ")}`, `${n} panels · ${wb} with a bunk · sheets ${g.parsed.sheets.map((x) => x.name).join(", ")}`)}`; });
+      const ok = await askConfirm({ title: L(`นำเข้า Build Sheet ${got.length} ไฟล์`, `Import ${got.length} build-sheet file(s)`),
+        message: lines.join("\n") + (bad.length ? `\n\n${L("ข้าม (ไม่พบตาราง)", "Skipped (no table)")}: ${bad.join(", ")}` : "") +
+          L(`\n\nรวม ${nc(total)} แผง · บั้ง / ตำแหน่ง / ลำดับติดตั้ง / หมายเหตุ ในไฟล์ จะแทนค่าที่ระบบจัดอัตโนมัติ (บั้งจริงที่สแกนลงแล้วยังชนะ) · ไฟล์ชื่อเดิมที่เคยนำเข้า = แทนของเดิม`,
+            `\n\n${total} panels in all · bunk / position / sequence / comment from the files replace the auto values (scanned bunks still win) · a file imported again replaces its earlier copy`),
         confirmText: L("นำเข้า", "Import") });
       if (!ok) return;
       setBusy(L("บันทึก…", "Saving…"));
-      await realReleaseApi.saveBuildSheet(pid, parsed, { file: file.name, by: getSession()?.name || "", projectCode: proj.code || "" });
-      mlsToast(L(`นำเข้า Build Sheet แล้ว — ${nc(n)} แผง`, `Build sheet imported — ${n} panels`), "success");
+      await realReleaseApi.saveBuildSheet(pid, got, { by: getSession()?.name || "", projectCode: proj.code || "" });
+      mlsToast(L(`นำเข้า Build Sheet ${got.length} ไฟล์ — ${nc(total)} แผง`, `Imported ${got.length} file(s) — ${total} panels`), "success");
       setBusy(""); await build();
     } catch (e) { setErr(L("นำเข้าไม่สำเร็จ: ", "Import failed: ") + (e?.message || e)); setBusy(""); }
+  }
+  async function removeSheetFile(f) {
+    if (!proj) return;
+    const ok = await askConfirm({ title: L("เอาไฟล์ที่นำเข้าออก", "Remove imported file"), tone: "warn",
+      message: L(`${f.file}\n\nบั้ง / ตำแหน่ง / ลำดับ / หมายเหตุ ที่มาจากไฟล์นี้จะหายไป แล้วกลับไปใช้ค่าจากไฟล์อื่น หรือที่ระบบจัดอัตโนมัติ`, `${f.file}\n\nBunk / position / sequence / comment from this file are removed; other files or the auto values are used instead`),
+      confirmText: L("เอาออก", "Remove") });
+    if (!ok) return;
+    try { setBusy(L("บันทึก…", "Saving…")); await realReleaseApi.saveBuildSheet(pid, null, { removeFile: f.file }); setBusy(""); await build(); }
+    catch (e) { setErr(L("เอาออกไม่สำเร็จ: ", "Remove failed: ") + (e?.message || e)); setBusy(""); }
   }
   async function clearSheet() {
     if (!proj) return;
@@ -11865,10 +11882,10 @@ function BuildSheetModal({ projects, allRels, ops = [], initialProject = "", onC
         </div>
         <div className="bs-actions">
           {proj ? <Btn variant="ghost" size="sm" onClick={build} disabled={!!busy} data-testid="bs-build" title={L("โหลดข้อมูลล่าสุดใหม่", "Reload the latest data")}><Icon name="refresh" size={14} /> {L("รีเฟรช", "Refresh")}</Btn> : null}
-          {proj ? <Btn variant="ghost" size="sm" onClick={() => fileRef.current && fileRef.current.click()} disabled={!!busy} data-testid="bs-import" title={L("ลงไฟล์ Build Sheet (Excel) — บั้ง / ตำแหน่ง / ลำดับติดตั้ง / หมายเหตุ ตามไฟล์", "Import a build-sheet Excel — bunk / position / install sequence / comment")}><Icon name="folder" size={14} /> {L("นำเข้า Excel", "Import Excel")}</Btn> : null}
+          {proj ? <Btn variant="ghost" size="sm" onClick={() => fileRef.current && fileRef.current.click()} disabled={!!busy} data-testid="bs-import" title={L("ลงไฟล์ Build Sheet (Excel) — เลือกได้หลายไฟล์พร้อมกัน · บั้ง / ตำแหน่ง / ลำดับติดตั้ง / หมายเหตุ ตามไฟล์", "Import build-sheet Excel files (several at once) — bunk / position / install sequence / comment")}><Icon name="folder" size={14} /> {L("นำเข้า Excel", "Import Excel")}</Btn> : null}
           {res && res.rows.length ? <Btn variant="accent" size="sm" onClick={download} disabled={!!busy} data-testid="bs-dl"><Icon name="grid" size={14} /> {L("ดาวน์โหลด Excel", "Download Excel")}</Btn> : null}
         </div>
-        <input ref={fileRef} type="file" accept=".xlsx,.xls,.xlsm" hidden data-testid="bs-file" onChange={(e) => { const fl = e.target.files && e.target.files[0]; e.target.value = ""; importSheet(fl); }} />
+        <input ref={fileRef} type="file" accept=".xlsx,.xls,.xlsm" multiple hidden data-testid="bs-file" onChange={(e) => { const fs = [...(e.target.files || [])]; e.target.value = ""; importSheets(fs); }} />
       </div>
       {busy ? <div className="mat-sub" style={{ marginTop: 10 }}>{busy}</div> : null}
       {err ? <div className="mat-sub" style={{ color: "var(--danger)", marginTop: 8 }}>{err}</div> : null}
@@ -11880,9 +11897,21 @@ function BuildSheetModal({ projects, allRels, ops = [], initialProject = "", onC
                 {[["*", L("ทุกชั้น", "All"), res.rows.length], ...floors.map((f) => [f, f === "-" ? L("ไม่ระบุชั้น", "No level") : fl(f), res.rows.filter((x) => (x.floor || "-") === f).length])].map(([v, t, n]) => (
                   <button key={v} type="button" role="tab" aria-selected={floorSel === v} className={"bs-chip" + (floorSel === v ? " on" : "")} onClick={() => setFloorSel(v)} data-testid={"bs-floor-" + v}>{t}<span>{nc(n)}</span></button>))}
               </div>
-              {sheetInfo && sheetInfo.files && sheetInfo.files.length ? (
-                <div className="bs-src" data-testid="bs-sheetinfo" title={L("บั้ง / ตำแหน่ง / ลำดับติดตั้ง มาจากไฟล์นี้", "Bunk / position / sequence come from this file")}><Icon name="folder" size={13} /><span>{sheetInfo.files.slice(-3).map((x) => `${x.file}${x.rev ? ` (${x.rev})` : ""}`).join(", ")}{sheetInfo.files.length > 3 ? ` +${sheetInfo.files.length - 3}` : ""}</span>
-                  <button type="button" className="bs-x" onClick={clearSheet} disabled={!!busy} data-testid="bs-clear" title={L("ล้างไฟล์ที่นำเข้า", "Clear the imported file")} aria-label={L("ล้าง", "Clear")}>×</button></div>) : null}
+              {sheetInfo && sheetInfo.files && sheetInfo.files.length ? (() => {
+                // ★ 2026-12-07 ผู้ใช้ "นำเข้าหลายไฟล์ ไม่สวยเลย" → ชิปสั้นต่อไฟล์ (ข้อความในวงเล็บของชื่อไฟล์ + Rev) · ชื่อเต็ม / วันที่ อยู่ใน tooltip · × ต่อไฟล์
+                const short = (f) => { const b = String(f.file || "").replace(/\.xls[xm]?$/i, ""); const m = /\(([^)]+)\)/.exec(b); return (m ? m[1] : b.replace(/^build\s*sheet\s*/i, "")).trim() || b; };
+                const fs = [...new Map(sheetInfo.files.map((f) => [f.file, f])).values()].sort((a, b) => short(a).localeCompare(short(b), "en", { numeric: true }));
+                return (
+                  <div className="bs-src" data-testid="bs-sheetinfo">
+                    <span className="bs-src-h"><Icon name="folder" size={13} /> {L(`ไฟล์ที่นำเข้า ${fs.length}`, `${fs.length} imported`)}</span>
+                    {fs.map((f) => (
+                      <span key={f.file} className="bs-fchip" title={`${f.file}\n${f.title || ""}${f.rev ? ` · Rev ${f.rev}` : ""} · ${nc(f.count || 0)} ${L("แผง", "panels")}${f.at ? ` · ${dd(String(f.at).slice(0, 10))}` : ""}${f.by ? ` · ${f.by}` : ""}`}>
+                        {short(f)}{f.rev ? <em>{f.rev}</em> : null}
+                        <button type="button" className="bs-x" onClick={() => removeSheetFile(f)} disabled={!!busy} aria-label={L("เอาไฟล์นี้ออก", "Remove this file")} data-testid="bs-rmfile">×</button>
+                      </span>))}
+                    {fs.length > 1 ? <button type="button" className="linklike" onClick={clearSheet} disabled={!!busy} data-testid="bs-clear">{L("ล้างทั้งหมด", "Clear all")}</button>
+                      : <button type="button" className="linklike" onClick={clearSheet} disabled={!!busy} data-testid="bs-clear" hidden>{L("ล้าง", "Clear")}</button>}
+                  </div>); })() : null}
             </div>
             {(() => { const n = shown0.length, c = (f) => shown0.filter(f).length;
               const st = [[L("ปล่อยงาน", "Released"), c((x) => x.released)], [L("ประกอบ", "Assembled"), c((x) => x.asm)], [L("ติดกระจก", "Glazed"), c((x) => x.glz)], [L("ลงบั้ง", "Bunked"), c((x) => x.bunked)], [L("ชิปแล้ว", "Shipped"), c((x) => x.shipped)]];

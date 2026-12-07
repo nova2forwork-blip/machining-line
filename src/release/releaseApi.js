@@ -942,15 +942,27 @@ export async function confirmLens(projectId, items) {
   await planRpc(projectId, "LIB", { ...body, lenOk }, lib.id, lib._at);
   return lenOk;
 }
-// ★ 2026-12-07 ไฟล์ Build Sheet ที่นำเข้า → แถว LIB.bsheet = { rows: { AK: { addr, unit, bunk, pos, seq, comment, sheet } }, files: [{ file, title, rev, count, at, by }] }
-//   นำเข้าไฟล์ใหม่ = ที่อยู่ในไฟล์ทับของเดิม (ที่อยู่อื่นคงไว้) · parsed = parseBuildSheet(...) · clear = ล้างทั้งหมด
-export async function saveBuildSheet(projectId, parsed, { file = "", by = "", projectCode = "", clear = false } = {}) {
+// ★ 2026-12-07 ไฟล์ Build Sheet ที่นำเข้า → แถว LIB.bsheet = { rows: { AK: { addr, unit, bunk, pos, seq, comment, sheet, file } }, files: [{ file, title, rev, count, at, by }] }
+//   นำเข้าไฟล์ใหม่ = ที่อยู่ในไฟล์ทับของเดิม (ที่อยู่อื่นคงไว้) · parsed = parseBuildSheet(...) หรือ [{ parsed, file }] (ผู้ใช้ "เลือกนำเข้าได้ทีละหลายไฟล์")
+//   ไฟล์ชื่อเดิมนำเข้าซ้ำ = แทนรายการเดิม (ไม่ขึ้นซ้ำ) · removeFile = เอาไฟล์นั้นออก (แถวที่มาจากไฟล์นั้น) · clear = ล้างทั้งหมด
+export async function saveBuildSheet(projectId, parsed, { file = "", by = "", projectCode = "", clear = false, removeFile = "" } = {}) {
   const r = await listPlans(projectId); const lib = r && r.lib;
   const { _at, id, projectId: _pid, ro: _ro, status: _st, ...body } = lib || { v: 1, kind: "lib", projectCode };   // eslint-disable-line no-unused-vars
   const old = (!clear && body.bsheet) || { rows: {}, files: [] };
-  const add = (parsed && parsed.rows) || {};
-  const bsheet = clear ? null : { rows: { ...(old.rows || {}), ...add },
-    files: [...(old.files || []), { file, title: parsed?.title || "", rev: parsed?.rev || "", count: Object.keys(add).length, at: new Date().toISOString(), by }].slice(-20) };
+  let rows = { ...(old.rows || {}) }; let files = [...(old.files || [])];
+  // แถวของไฟล์ = แถวที่ติดชื่อไฟล์นั้น · แถวเก่าที่ยังไม่ติดชื่อไฟล์ (นำเข้าก่อนมีการติดชื่อ) นับเป็นของไฟล์นั้นเมื่อเคยมีไฟล์เดียว
+  if (files.length === 1) { const f0 = files[0].file; rows = Object.fromEntries(Object.entries(rows).map(([k, x]) => [k, x && !x.file ? { ...x, file: f0 } : x])); }
+  const dropFile = (name) => { rows = Object.fromEntries(Object.entries(rows).filter(([, x]) => x && x.file !== name)); files = files.filter((f) => f.file !== name); };
+  if (removeFile) dropFile(removeFile);
+  const items = Array.isArray(parsed) ? parsed : parsed ? [{ parsed, file }] : [];
+  for (const it of items) {
+    if (it.file && files.some((f) => f.file === it.file)) dropFile(it.file);   // ไฟล์ชื่อเดิมนำเข้าซ้ำ = แทนทั้งไฟล์ (ที่อยู่ที่ไม่มีในไฟล์ใหม่แล้วก็หายด้วย)
+    const add = (it.parsed && it.parsed.rows) || {};
+    for (const [k, x] of Object.entries(add)) rows[k] = { ...x, file: it.file || "" };
+    files = files.filter((f) => f.file !== it.file);
+    files.push({ file: it.file || "", title: it.parsed?.title || "", rev: it.parsed?.rev || "", count: Object.keys(add).length, at: new Date().toISOString(), by });
+  }
+  const bsheet = clear || (!Object.keys(rows).length && !files.length) ? null : { rows, files: files.slice(-20) };
   const next = { ...body, updatedAt: new Date().toISOString() }; if (bsheet) next.bsheet = bsheet; else delete next.bsheet;
   await planRpc(projectId, "LIB", next, lib ? lib.id : null, lib ? lib._at : null);
   return bsheet;
