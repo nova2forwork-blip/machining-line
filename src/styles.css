@@ -2072,3 +2072,61 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: #92400e;
 .sl-table td.sl-d { white-space: normal; max-width: 220px; min-width: 90px; }
 
 .sl-unsaved{margin:10px 0;padding:9px 12px;border-radius:8px;background:rgba(217,164,65,.14);border:1px solid rgba(217,164,65,.5);color:#92400e;font-size:13px;display:flex;align-items:center;flex-wrap:wrap;gap:4px}
+
+/* ★ 2026-12-07 Packing List แบบฟอร์ม Excel (Pack Unit / Ship loose) */
+.pk-view{display:inline-flex;border:1px solid var(--line,#cfd8d3);border-radius:8px;overflow:hidden}
+.pk-view button{border:0;background:#fff;padding:5px 10px;font-size:12.5px;cursor:pointer;color:var(--muted)}
+.pk-view button.on{background:var(--accent,#10b981);color:#fff;font-weight:600}
+.pk-sheets{display:grid;grid-template-columns:repeat(auto-fill,minmax(700px,1fr));gap:14px 18px;align-items:start}
+.pk-sheets>.pk-ship,.pk-sheets>.pk-cn{grid-column:1/-1}
+.xs{background:#fff;border:1px solid #d6ddd9;border-radius:6px;padding:8px 8px 10px;font-family:Arial,Helvetica,sans-serif;color:#000;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.xs.dirty{border-color:#e0b25a;background:#fffdf6}
+.xs.flash{outline:3px solid var(--accent,#10b981)}
+.xs-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-bottom:6px;font-family:inherit}
+.xs-bar .select{height:28px;padding:2px 6px;font-size:12.5px;width:112px}
+.xs-tag{font-size:11px;padding:1px 7px;border-radius:9px;color:#b45309;background:rgba(217,164,65,.16)}
+.xs-tag.ok{color:#146c3a;background:rgba(16,185,129,.14)}
+.xs-del{margin-left:auto;border:0;background:none;cursor:pointer;color:var(--danger-hi,#c0392b);font-size:12px}
+.xs-t{border-collapse:collapse;width:100%;table-layout:fixed;font-size:12.5px}
+.xs-t col.xs-xc{width:74px}.xs-t col.xs-xc2{width:24px}
+.xs-t td,.xs-t th{border:1px solid #000;padding:0;text-align:center;vertical-align:middle;height:24px;overflow:hidden}
+.xs-t tr.xs-h th{text-align:left;padding:2px 8px;font-size:16px;font-weight:700;height:32px}
+.xs-t tr.xs-h td{font-size:16px;font-weight:700}
+.xs-t tr.xs-h td.xs-title{font-size:14px}
+.xs-t tr.xs-th th{font-size:11.5px;font-weight:700;background:#f2f2f2;padding:2px;white-space:normal;line-height:1.15}
+.xs-t td.xs-l .xc{text-align:left;justify-content:flex-start}
+.xs-t td.xs-calc{color:#333;background:#fafafa}
+.xs-t tr.xs-tot td{font-weight:700;background:#f8f8f8}
+.xs-t tr.xs-add td{border-left:1px solid #000;border-right:1px solid #000;height:22px;text-align:left}
+.xs-t tr.xs-add button{border:0;background:none;color:var(--accent-dk,#0e9d63);cursor:pointer;font-size:12px;padding:2px 8px}
+.xs-t .xs-x{border:0 !important;background:none !important}
+.xs-t td.xs-x button{border:0;background:none;cursor:pointer;color:var(--danger-hi,#c0392b);font-size:12px}
+.xs-t td.xs-x .xc{color:var(--muted);font-size:11px}
+.xc{display:flex;align-items:center;justify-content:center;min-height:23px;padding:1px 4px;cursor:text;outline:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.xc:hover{background:#eef7f2}
+.xc i{color:#aab;font-style:normal;font-size:11.5px}
+.xs-t .cp-cell input{height:23px !important;border-radius:0;font-size:12.5px;text-align:center}
+.xs-nw{margin-top:6px;font-size:12px;display:flex;gap:6px;align-items:baseline}
+.xs-nw b{min-width:70px;border-bottom:1px solid #000;text-align:right;padding:0 4px}
+@media print{.xs-bar,.xs-x,.xs-add{display:none}}
+
+/* ★ 2026-12-07 หัวหน้า Packing ใหม่: ตัวเลขสรุป + การ์ดขั้น ①–④ */
+.pk-kpis{display:flex;gap:8px;flex-wrap:wrap;align-items:stretch}
+.pk-kpis span{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:74px;padding:6px 10px;border-radius:10px;background:var(--surface-2,#f3f6f4);border:1px solid var(--border,#dde5e0);font-size:11.5px;color:var(--muted)}
+.pk-kpis b{font-size:19px;color:var(--text,#10201a);line-height:1.15}
+.pk-flow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0 0 12px}
+@media (max-width:900px){.pk-flow{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.pk-fs{display:flex;gap:10px;align-items:center;text-align:left;padding:10px 12px;border-radius:12px;border:1px solid var(--border,#dde5e0);background:#fff;cursor:pointer;font:inherit;color:inherit;transition:border-color .15s,box-shadow .15s}
+.pk-fs:hover:not(:disabled){border-color:var(--accent,#10b981);box-shadow:0 2px 8px rgba(16,185,129,.15)}
+.pk-fs:disabled{opacity:.55;cursor:default}
+.pk-fn{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:15px;background:var(--surface-2,#eef2ef);color:var(--muted)}
+.pk-fb{display:flex;flex-direction:column;min-width:0}
+.pk-fb b{font-size:13.5px}
+.pk-fb small{font-size:11px;color:var(--muted)}
+.pk-fb em{font-style:normal;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pk-fs.ok .pk-fn{background:rgba(16,185,129,.15);color:#0e9d63}
+.pk-fs.ok em{color:#0e9d63}
+.pk-fs.next{border-color:var(--accent,#10b981);background:linear-gradient(0deg,rgba(16,185,129,.06),rgba(16,185,129,.06)),#fff}
+.pk-fs.next .pk-fn{background:var(--accent,#10b981);color:#fff}
+.pk-fs.warn em{color:#b45309;font-weight:600}
+.pk-sep{width:1px;align-self:stretch;background:var(--border,#dde5e0);margin:0 2px}

@@ -41,3 +41,16 @@ def test_workbook_layout(js):
     assert tot[7] == 7.86 and tot[8] == 2 and tot[9] == 921.52
     second = next(i for i, r in enumerate(rows) if r and r[0] == "BUNK NO." and "BB-L09-C02" in r)
     assert rows[second][0] == "BUNK NO."
+
+
+@P
+def test_loose_box_form(js):
+    """TC-PLF-loose กล่อง Ship loose = ฟอร์มกล่องจริง (Packing list ship Loose\01. Anchor\Anchor Packing List.xlsx):
+    BOX NO. / LOCATION: / LEVEL / PROJECT NO. (ชื่องาน · โปรเจค) · Part Name · Description · Length (Inch) = mm / 25.4 · Quantity · UoM"""
+    box = {"box_no": "BB-L01-A1", "kind": "loose", "title": "ANCHOR", "location": "TG05-101B", "level": "L01",
+           "items": [{"item": "SAAN04-001", "desc": "SUB-ASSEMBLY ANCHOR BASE PLATE", "len": 203.2, "qty": 78, "unit": "pcs."},
+                     {"item": "AN05-002", "desc": "SERRATED WASHER", "len": 44.45, "qty": 242}]}
+    p = js("packingListPages", [box], {"project": "Barrington Building B"}, m="pl")[0]
+    assert p["loose"] and (p["bunk"], p["elev"], p["level"], p["title"], p["project"]) == ("BB-L01-A1", "TG05-101B", "L01", "ANCHOR", "Barrington Building B")
+    assert [(r["unit"], r["inch"], r["len"], r["qty"], r["uom"]) for r in p["rows"]] == [("SAAN04-001", 8, 203.2, 78, "pcs."), ("AN05-002", 1.75, 44.45, 242, "pcs.")]
+    assert p["qty"] == 320

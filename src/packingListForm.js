@@ -32,12 +32,22 @@ export function packingListPages(boxes, { project = "", weightUnit = "lbs" } = {
     });
     const sum = (k) => r2(rows.reduce((s, r) => s + (Number(r[k]) || 0), 0));
     const wt = sum("wt");
+    // ★ 2026-12-07 กล่อง Ship loose = ฟอร์มกล่องจริง (Packing list ship Loose\…\Anchor Packing List.xlsx): BOX NO. / LOCATION: / LEVEL / PROJECT NO. (ชื่องาน · โปรเจค)
+    //   No. · Part Name · Description · Length (Inch) · Length (mm) · Quantity · UoM · Weight
+    if (b.kind === "loose") {
+      const lr = items.map((i, k) => { const len = n(i.len) ?? n(i.w), qty = n(i.qty) ?? 1, w2 = n(i.wt);
+        return { no: k + 1, unit: String(i.item || "").trim(), desc: String(i.desc || "").trim(), len, inch: len != null ? r2(len / 25.4) : null, qty, uom: String(i.unit || "").trim() || "pcs.", wt: w2 != null ? r2(w2 * toLbs) : null }; });
+      const ls = (k) => r2(lr.reduce((s, r) => s + (Number(r[k]) || 0), 0)); const lw = ls("wt");
+      return { loose: true, bunk: String(b.box_no).trim(), elev: String(b.location || "").trim(), level: String(b.level || "").trim(), project: String(project || "").trim(), title: String(b.title || "").trim(),
+        rows: lr, sqm: 0, qty: ls("qty"), wt: lw, kg: lw ? r2(lw * LB_TO_KG) : 0 };
+    }
     return { bunk: String(b.box_no).trim(), elev: ELEV[String(b.location || "").trim().toUpperCase()] || String(b.location || "").trim(), level: levelOf(b.level), project: String(project || "").trim() || String(b.title || "").trim(),
       rows, sqm: sum("sqm"), qty: sum("qty"), wt, kg: wt ? r2(wt * LB_TO_KG) : 0 };
   });
 }
 
 const HEAD = ["No.", "Unit  No.", "Bunk Position", "Address Sequence", "Description", " Width mm", " Height mm", "Sqm", "Quantity Unit", "Weight (Lbs)"];
+const HEAD_LOOSE = ["No.", "Part  Name", "Description", "", "", "Length (Inch)", "Length (mm)", "Quantity", "UoM", "Weight (Lbs)"];
 const WIDTHS = [8.3, 13.3, 12, 14.7, 25.7, 12.9, 12.9, 10.7, 12.7, 13.8];
 
 // Excel ตามฟอร์ม (ExcelJS) — ชีตเดียว ทุกบั้งต่อกัน ตัดหน้าทุกบั้ง · Sqm / TOTAL เป็นสูตรเหมือนไฟล์จริง
@@ -54,30 +64,39 @@ export function buildPackingListWorkbook(ExcelJS, pages, { sheetName = "Packing 
   pages.forEach((p, pi) => {
     const start = r;
     // หัว 4 แถว: ป้าย A:G · ค่า H:J
-    [["BUNK NO.", p.bunk, 45], ["ELEVATION", p.elev, 24.6], ["LEVEL", p.level, 24.6], ["PROJECT.", p.project, 26.25]].forEach(([k, v, ht]) => {
+    const L = !!p.loose;
+    (L ? [["BOX NO.", p.bunk, 45], ["LOCATION:", p.elev, 24.6], ["LEVEL", p.level, 24.6], ["PROJECT NO.", p.project, 26.25]] : [["BUNK NO.", p.bunk, 45], ["ELEVATION", p.elev, 24.6], ["LEVEL", p.level, 24.6], ["PROJECT.", p.project, 26.25]]).forEach(([k, v, ht], hi) => {
+      if (L && hi === 3) {   // PROJECT NO. │ ชื่องาน (C:G) │ โปรเจค (H:J)
+        ws.mergeCells(r, 1, r, 2); ws.mergeCells(r, 3, r, 7); ws.mergeCells(r, 8, r, 10);
+        [[1, k, "left"], [3, p.title || null, "center"], [8, v || null, "center"]].forEach(([col, val, al]) => { const c = ws.getCell(r, col); c.value = val; c.font = big; c.alignment = { horizontal: al, vertical: "middle", shrinkToFit: true }; c.border = box; });
+        ws.getRow(r).height = ht; r++; return;
+      }
       ws.mergeCells(r, 1, r, 7); ws.mergeCells(r, 8, r, 10);
       const a = ws.getCell(r, 1); a.value = k; a.font = big; a.alignment = { horizontal: "left", vertical: "middle" }; a.border = box;
       const c = ws.getCell(r, 8); c.value = v === "" || v == null ? null : v; c.font = big; c.alignment = { horizontal: "center", vertical: "middle", shrinkToFit: true }; c.border = box;
       ws.getRow(r).height = ht; r++;
     });
     // หัวตาราง
-    HEAD.forEach((t, i) => { const c = ws.getCell(r, i + 1); c.value = t; c.font = { name: "Arial", size: 16 }; c.alignment = { horizontal: "center", vertical: "middle", wrapText: true }; c.border = box;
+    if (L) ws.mergeCells(r, 3, r, 5);
+    (L ? HEAD_LOOSE : HEAD).forEach((t, i) => { const c = ws.getCell(r, i + 1); c.value = t; c.font = { name: "Arial", size: 16 }; c.alignment = { horizontal: "center", vertical: "middle", wrapText: true }; c.border = box;
       c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFD9D9D9" } }; });
     ws.getRow(r).height = 45; r++;
     const first = r;
     const nRows = Math.max(MIN_ROWS, p.rows.length);
     for (let k = 0; k < nRows; k++) {
       const x = p.rows[k];
-      const vals = x ? [String(x.no), x.unit, x.pos, x.addr, x.desc, x.w, x.h, null, x.qty, x.wt] : [null, null, null, null, null, null, null, null, null, null];
-      vals.forEach((v, i) => { const c = ws.getCell(r, i + 1); c.value = v; c.font = { name: "Calibri", size: 18 }; c.alignment = { horizontal: "center", vertical: "middle", shrinkToFit: i === 4 }; c.border = box; });
-      if (x && x.w != null && x.h != null) { const c = ws.getCell(r, 8); c.value = { formula: `F${r}*G${r}*I${r}/1000000`, result: x.sqm }; c.numFmt = "0.00"; }
+      if (L) ws.mergeCells(r, 3, r, 5);
+      const vals = !x ? [null, null, null, null, null, null, null, null, null, null] : L ? [String(x.no), x.unit, x.desc, null, null, x.inch, x.len, x.qty, x.uom, x.wt] : [String(x.no), x.unit, x.pos, x.addr, x.desc, x.w, x.h, null, x.qty, x.wt];
+      vals.forEach((v, i) => { const c = ws.getCell(r, i + 1); c.value = v; c.font = { name: "Calibri", size: 18 }; c.alignment = { horizontal: "center", vertical: "middle", shrinkToFit: i === (L ? 2 : 4) }; c.border = box; });
+      if (L && x && x.len != null) { const c = ws.getCell(r, 6); c.value = { formula: `G${r}/25.4`, result: x.inch }; c.numFmt = "0.00"; }
+      if (!L && x && x.w != null && x.h != null) { const c = ws.getCell(r, 8); c.value = { formula: `F${r}*G${r}*I${r}/1000000`, result: x.sqm }; c.numFmt = "0.00"; }
       ws.getRow(r).height = 27; r++;
     }
     const last = r - 1;
     ws.mergeCells(r, 2, r, 7);
     const tl = ws.getCell(r, 2); tl.value = "TOTAL"; tl.font = { name: "Arial", size: 18 }; tl.alignment = { horizontal: "center", vertical: "middle" };
     for (let i = 1; i <= 10; i++) ws.getCell(r, i).border = box;
-    [[8, p.sqm, "0.00"], [9, p.qty, "0"], [10, p.wt, "0.00"]].forEach(([col, res, fmt]) => { const L = "ABCDEFGHIJ"[col - 1];
+    (L ? [[8, p.qty, "0"], [10, p.wt, "0.00"]] : [[8, p.sqm, "0.00"], [9, p.qty, "0"], [10, p.wt, "0.00"]]).forEach(([col, res, fmt]) => { const L = "ABCDEFGHIJ"[col - 1];
       const c = ws.getCell(r, col); c.value = { formula: `SUM(${L}${first}:${L}${last})`, result: res }; c.numFmt = fmt; c.font = { name: "Arial", size: 18 }; c.alignment = { horizontal: "center", vertical: "middle" }; });
     ws.getRow(r).height = 30; r += 2;
     // น้ำหนักรวม: N.W. (จากน้ำหนักแผงในตาราง) · G.W. เว้นว่างให้กรอก
@@ -86,7 +105,7 @@ export function buildPackingListWorkbook(ExcelJS, pages, { sheetName = "Packing 
       s(2, "  Total"); const k = s(4, kg); k.numFmt = "#,##0.00"; k.border = { bottom: thin }; s(5, "Kg."); const l = s(6, lb); l.numFmt = "#,##0.00"; l.border = { bottom: thin }; s(7, "Lbs"); s(8, lab);
       ws.getRow(r).height = 27; r += 2;
     });
-    const bs = ws.getCell(r, 2); bs.value = "Bunk Size "; bs.font = { name: "Arial", size: 18 }; bs.alignment = { horizontal: "right" };
+    const bs = ws.getCell(r, 2); bs.value = L ? "Box Size " : "Bunk Size "; bs.font = { name: "Arial", size: 18 }; bs.alignment = { horizontal: "right" };
     ws.mergeCells(r, 5, r, 6); ws.getCell(r, 5).border = { bottom: thin };
     ws.getRow(r).height = 27;
     r = start + Math.max(48, r - start + 4);   // บั้งละ 48 แถวเท่าไฟล์จริง (รายการเกิน 11 = ยาวขึ้น)
@@ -102,20 +121,24 @@ export function packingListHtml(pages, { title = "Packing List" } = {}) {
   const fv = (v) => (v == null || v === "" ? "" : Number.isInteger(Number(v)) ? String(v) : String(Math.round(Number(v) * 100) / 100));
   const page = (p) => {
     const nRows = Math.max(MIN_ROWS, p.rows.length);
+    const L = !!p.loose;
     const body = Array.from({ length: nRows }, (_, k) => { const x = p.rows[k];
+      if (L) return x ? `<tr><td>${x.no}</td><td>${esc(x.unit)}</td><td class="d" colspan="3">${esc(x.desc)}</td><td>${x.inch != null ? f2(x.inch) : ""}</td><td>${fv(x.len)}</td><td>${fv(x.qty)}</td><td>${esc(x.uom)}</td><td>${x.wt != null ? f2(x.wt) : ""}</td></tr>`
+        : '<tr><td></td><td></td><td colspan="3"></td><td></td><td></td><td></td><td></td><td></td></tr>';
       return x ? `<tr><td>${x.no}</td><td>${esc(x.unit)}</td><td>${esc(x.pos)}</td><td>${esc(x.addr)}</td><td class="d">${esc(x.desc)}</td><td>${fv(x.w)}</td><td>${fv(x.h)}</td><td>${x.sqm != null ? f2(x.sqm) : ""}</td><td>${fv(x.qty)}</td><td>${x.wt != null ? f2(x.wt) : ""}</td></tr>`
         : "<tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>"; }).join("");
-    const hd = [["BUNK NO.", p.bunk], ["ELEVATION", p.elev], ["LEVEL", p.level], ["PROJECT.", p.project]].map(([k, v], i) => `<tr class="h${i ? "" : " h1"}"><th colspan="7">${k}</th><td colspan="3">${esc(v)}</td></tr>`).join("");
+    const hd = L ? [["BOX NO.", p.bunk], ["LOCATION:", p.elev], ["LEVEL", p.level]].map(([k, v], i) => `<tr class="h${i ? "" : " h1"}"><th colspan="7">${k}</th><td colspan="3">${esc(v)}</td></tr>`).join("") + `<tr class="h"><th colspan="2">PROJECT NO.</th><td colspan="5">${esc(p.title)}</td><td colspan="3">${esc(p.project)}</td></tr>`
+      : [["BUNK NO.", p.bunk], ["ELEVATION", p.elev], ["LEVEL", p.level], ["PROJECT.", p.project]].map(([k, v], i) => `<tr class="h${i ? "" : " h1"}"><th colspan="7">${k}</th><td colspan="3">${esc(v)}</td></tr>`).join("");
     return `<section class="pg"><table class="t">
       <colgroup>${[8.3, 13.3, 12, 14.7, 25.7, 12.9, 12.9, 10.7, 12.7, 13.8].map((w) => `<col style="width:${w}%">`).join("")}</colgroup>
       ${hd}
-      <tr class="th">${HEAD.map((t) => `<th>${esc(t.trim())}</th>`).join("")}</tr>
+      <tr class="th">${L ? ["No.", "Part Name", "Description", "Length (Inch)", "Length (mm)", "Quantity", "UoM", "Weight (Lbs)"].map((t, i) => `<th${i === 2 ? ' colspan="3"' : ""}>${t}</th>`).join("") : HEAD.map((t) => `<th>${esc(t.trim())}</th>`).join("")}</tr>
       ${body}
-      <tr class="tot"><td></td><td colspan="6">TOTAL</td><td>${f2(p.sqm)}</td><td>${fv(p.qty)}</td><td>${p.wt ? f2(p.wt) : ""}</td></tr>
+      ${L ? `<tr class="tot"><td></td><td colspan="6">TOTAL</td><td>${fv(p.qty)}</td><td></td><td>${p.wt ? f2(p.wt) : ""}</td></tr>` : `<tr class="tot"><td></td><td colspan="6">TOTAL</td><td>${f2(p.sqm)}</td><td>${fv(p.qty)}</td><td>${p.wt ? f2(p.wt) : ""}</td></tr>`}
     </table>
     <div class="w"><span>Total</span><b>${p.wt ? f2(p.kg) : ""}</b><span>Kg.</span><b>${p.wt ? f2(p.wt) : ""}</b><span>Lbs</span><span>(N.W.)</span></div>
     <div class="w"><span>Total</span><b></b><span>Kg.</span><b></b><span>Lbs</span><span>(G.W.)</span></div>
-    <div class="w bs"><span>Bunk Size</span><b class="wide"></b></div>
+    <div class="w bs"><span>${L ? "Box Size" : "Bunk Size"}</span><b class="wide"></b></div>
     </section>`;
   };
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title><style>
