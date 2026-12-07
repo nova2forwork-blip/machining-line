@@ -5488,6 +5488,9 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
   const dateChanges = useMemo(() => Object.keys(newDates).filter((sn) => (newDates[sn] || "") !== (dates[sn] || "")).sort().map((sn) => ({ type: "ship_date", box: sn, text: `วันที่ชิป ${sn}: ${dmy(dates[sn])} → ${dmy(newDates[sn])}` })), [newDates, dates]);   // eslint-disable-line react-hooks/exhaustive-deps
   const changes = useMemo(() => [...(lib ? lib.pf.diffPacking(base, plain(boxes)) : []), ...dateChanges], [lib, base, boxes, dateChanges]);   // eslint-disable-line react-hooks/exhaustive-deps
   const dirty = boxes.some((b) => b._dirty) || deleted.length > 0 || dateChanges.length > 0;
+  // ★ 2026-12-07 ผู้ใช้ "ลง pdf ทำมัยยังไม่มีชีป" — นำเข้าแล้วยังไม่บันทึก แท็บ Shipment Loading (อ่านจากที่บันทึกแล้ว) เลยว่าง → บอกแท็บนั้นว่ามีของค้างบันทึก
+  const dirtyN = boxes.filter((b) => b._dirty).length + deleted.length + dateChanges.length;
+  useEffect(() => { window.__pkState = { pid: projectId, dirty: dirtyN }; window.dispatchEvent(new CustomEvent("pk-state", { detail: window.__pkState })); }, [projectId, dirtyN]);
   async function changeProject(pid) {
     if (pid === projectId) return;
     if (!projectId) { pendingRef.current = boxes.length ? boxes : null; setProjectId(pid); return; }   // วางไฟล์ไว้ก่อน → ยกไปใส่โปรเจคที่เลือก
@@ -5739,6 +5742,7 @@ ${ls}${r.moves.length > 10 ? `
       mlsToast(mode === "modify" ? `บันทึกเป็น Modify M-${String(r.mod_no).padStart(3, "0")} แล้ว — ${nc(changes.length)} จุดที่เปลี่ยน` : `บันทึกตารางแพ็กกิ้งแล้ว — ${nc(r.saved || 0)} กล่อง${r.deleted ? ` · ลบ ${nc(r.deleted)}` : ""}`, "success");
       const keepOpen = new Set(boxes.filter((b) => open.has(b._k)).map((b) => lib.pf.boxKey(b.box_no)));
       setReason(""); setShowDiff(false); await load(projectId);
+      window.dispatchEvent(new CustomEvent("pk-saved", { detail: { pid: projectId } }));
       setBoxes((bs) => { setOpen(new Set(bs.filter((b) => keepOpen.has(lib.pf.boxKey(b.box_no))).map((b) => b._k))); return bs; });
     } catch (e) { setErr("บันทึกไม่สำเร็จ: " + (isForbiddenMsg(e?.message) ? NO_OFFICE_RIGHT_TH : (e?.message || e))); }
     setBusy(false);
@@ -12182,7 +12186,7 @@ function CutBendModal({ projects, allRels, ops = [], initialProject = "", onClos
 
 // ★ 2026-12-07 ผู้ใช้ "Shipment Loading … เอาตาม excel" · "ฟอม excel" — แท็บ Shipment Loading = ฟอร์มแผนส่งของแบบไฟล์ Excel จริง (Shipment Tower B)
 //   อ่านอย่างเดียวจากตารางแพ็กกิ้ง (ชิป / ตู้ ของแต่ละบั้ง + วันที่ชิป) · แก้ชิป / ตู้ / วันที่ ที่แท็บ Packing List · ส่งออก Excel / พิมพ์ ฟอร์มเดียวกัน
-function ShipmentLoadingTab({ projects }) {
+function ShipmentLoadingTab({ projects, active = true, onGoPacking }) {
   const opts = useMemo(() => [...(projects || [])].sort((a, b) => String(a.code).localeCompare(String(b.code), "en", { numeric: true })), [projects]);
   const [pid, setPid] = useState(() => { try { const v = localStorage.getItem(BS_PROJECT_KEY) || ""; return (projects || []).some((p) => p.id === v) ? v : ""; } catch { return ""; } });
   const proj = opts.find((p) => p.id === pid) || null;
@@ -12200,7 +12204,14 @@ function ShipmentLoadingTab({ projects }) {
     } catch (e) { setErr("โหลดไม่สำเร็จ: " + (e?.message || e)); }
     finally { setBusy(""); }
   }, [pid, lib]);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { if (active) load(); }, [load, active]);   // กลับมาที่แท็บนี้ = โหลดของล่าสุด
+  const [pk, setPk] = useState(() => window.__pkState || null);
+  useEffect(() => {
+    const st = (e) => setPk(e.detail); const sv = (e) => { if (e.detail?.pid === pid) load(); };
+    window.addEventListener("pk-state", st); window.addEventListener("pk-saved", sv);
+    return () => { window.removeEventListener("pk-state", st); window.removeEventListener("pk-saved", sv); };
+  }, [pid, load]);
+  const unsaved = pk && pk.pid === pid && pk.dirty > 0 ? pk.dirty : 0;
   const pick = (v) => { setPid(v); try { localStorage.setItem(BS_PROJECT_KEY, v); } catch { /* ไม่เป็นไร */ } };
   const title = proj ? `Plan Ship ${proj.name || proj.code}` : "Plan Ship";
   async function exportXlsx() {
@@ -12230,6 +12241,8 @@ function ShipmentLoadingTab({ projects }) {
           {res && res.rows.length ? <Btn variant="accent" size="sm" onClick={exportXlsx} data-testid="sl-xlsx"><Icon name="grid" size={14} /> ดาวน์โหลด Excel</Btn> : null}
         </div>
       </div>
+      {unsaved ? <div className="sl-unsaved" data-testid="sl-unsaved"><b>แท็บ Packing List มีที่แก้ / นำเข้ายังไม่บันทึก {nc(unsaved)} รายการ</b> — แผนนี้แสดงเฉพาะที่บันทึกแล้ว (ชิป / ตู้ที่ลงจาก PDF จะขึ้นหลังกดบันทึก)
+        {onGoPacking ? <Btn variant="accent" size="sm" onClick={onGoPacking} data-testid="sl-go-packing" style={{ marginLeft: 10 }}>ไปบันทึกที่ Packing List</Btn> : null}</div> : null}
       {err ? <div className="mat-sub" style={{ color: "var(--danger)", marginTop: 8 }}>{err}</div> : null}
       {res && !res.rows.length ? <div className="pk-empty"><b className="pk-empty-t">ยังไม่มีบั้งในตารางแพ็กกิ้ง</b><div className="pk-empty-s">ไปที่แท็บ Packing List → ① สร้างจาก Build Sheet → ② ใส่ชิป / ตู้ แล้วกดบันทึก</div></div> : null}
       {res && res.rows.length ? (
@@ -12296,7 +12309,7 @@ function PackingListPage({ user }) {
           <div className="pl-body">
             {seen.has("build") && <div hidden={tab !== "build"}><BuildSheetModal projects={projects} allRels={null} ops={ops} onClose={noop} /></div>}
             {seen.has("packing") && <div hidden={tab !== "packing"}><PackingTableModal user={user} projects={projects} initialProjectId={(() => { try { const v = localStorage.getItem(BS_PROJECT_KEY) || ""; return projects.some((p) => p.id === v) ? v : ""; } catch { return ""; } })()} onClose={noop} /></div>}
-            {seen.has("ship") && <div hidden={tab !== "ship"}><ShipmentLoadingTab projects={projects} /></div>}
+            {seen.has("ship") && <div hidden={tab !== "ship"}><ShipmentLoadingTab projects={projects} active={tab === "ship"} onGoPacking={() => pick("packing")} /></div>}
           </div>
         </ModalInline.Provider>
       )}

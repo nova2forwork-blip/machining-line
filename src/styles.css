@@ -2070,3 +2070,5 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: #92400e;
 .sl-table tr.sl-tot td.sl-pl { text-align: center; font-family: inherit; }
 .sl-table .sl-con { border: 0 !important; background: transparent !important; text-align: left; color: #444; }
 .sl-table td.sl-d { white-space: normal; max-width: 220px; min-width: 90px; }
+
+.sl-unsaved{margin:10px 0;padding:9px 12px;border-radius:8px;background:rgba(217,164,65,.14);border:1px solid rgba(217,164,65,.5);color:#92400e;font-size:13px;display:flex;align-items:center;flex-wrap:wrap;gap:4px}
