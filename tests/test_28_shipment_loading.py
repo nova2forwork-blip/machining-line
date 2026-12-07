@@ -118,3 +118,12 @@ def test_no_is_ship_number(js):
     assert [(r["no"], r["ship"]) for r in m["rows"] if r["t"] == "row"] == [(1, "#25"), ("", "#BB01"), (2, "#BB02"), (11, "#BB11")]
     m = js("shipmentLoadingModel", [panel("BP-L10-C01", "#20", "CNTR-001"), panel("BP-L11-C01", "#21", "CNTR-002")], {}, m="sl")
     assert [r["no"] for r in m["rows"] if r["t"] == "row"] == [20, 21]
+
+
+@P
+def test_loose_desc_levels(js):
+    """TC-SL-009 ไฟล์ทำมือ "ANCHOR  L5-15": แถวของ loose = ชื่องาน + ช่วงชั้น (ช่อง level "L05" หรือช่วง "L1-15" / "1-4") · ไม่มีชั้น = ชื่องานอย่างเดียว"""
+    lo = lambda no, lv, t="ANCHOR": {"box_no": no, "kind": "loose", "title": t, "level": lv, "ship": "#BB01", "cntr": "", "items": []}
+    m = js("shipmentLoadingModel", [lo("BB-L05-A1", "L05"), lo("BB-L06-A1", "L06"), lo("BB-L07-A1", "L07"), lo("BB-BM-01", "L1-15", "BIRD MESH"),
+                                    lo("BB-DJC-001", "1-4", "DOOR COVER"), lo("BB-CPG-001", "", "Care Package")], {}, m="sl")
+    assert [r["desc"] for r in m["rows"] if r["t"] == "row"] == ["ANCHOR L5-L7", "BIRD MESH L1-L15", "Care Package", "DOOR COVER L1-L4"]

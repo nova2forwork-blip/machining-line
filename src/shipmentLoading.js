@@ -16,7 +16,11 @@ export const conLabel = (c) => { const m = /(\d+)\s*$/.exec(String(c || "")); re
 // ชั้นของบั้ง: ช่อง level ("L01" / "L09 / L10") หรือจากเลขบั้ง (BB-L01-C02 · BB-LOB-L02-C01) → "L1"
 function levelsOf(b) {
   const out = []; const add = (n) => { const t = `L${Number(n)}`; if (!out.includes(t)) out.push(t); };
-  String(b.level || "").split(/[\s,/]+/).forEach((x) => { const m = /^L?0*(\d{1,3})$/i.exec(x); if (m) add(m[1]); });
+  String(b.level || "").split(/[\s,/]+/).forEach((x) => {
+    const m = /^L?0*(\d{1,3})$/i.exec(x); if (m) { add(m[1]); return; }
+    // ★ 2026-12-07 ช่วงชั้นของกล่อง loose: "L1-15" / "L01-15" / "1-4" (Bird mesh / Gasket / Door cover)
+    const r = /^L?0*(\d{1,3})-L?0*(\d{1,3})$/i.exec(x); if (r && Number(r[1]) <= Number(r[2]) && Number(r[2]) - Number(r[1]) <= 200) for (let n = Number(r[1]); n <= Number(r[2]); n++) add(n);
+  });
   if (!out.length) { const m = /-L0*(\d{1,3})(?=-|$)/i.exec(String(b.box_no || "")); if (m) add(m[1]); }
   return out;
 }
@@ -80,7 +84,8 @@ export function shipmentLoadingModel(boxes = [], dates = {}, sizes = {}, sites =
       for (const k of [...byT.keys()].sort((a, z) => (a === "\u0000panel" ? -1 : z === "\u0000panel" ? 1 : natCmp(a, z)))) {
         const its = byT.get(k).slice().sort((a, z) => natCmp(a.box_no, z.box_no));
         if (k === "\u0000panel") push({ desc: levelText(its.flatMap(levelsOf)), pallets: its.map((b) => b.box_no).join(","), bunk: its.length, unit: its.reduce((n, b) => n + units(b), 0) || null, box: null, size: "", con: "" });
-        else push({ desc: k, pallets: its.map((b) => b.box_no).join(","), bunk: null, unit: null, box: its.length, size: "", con: "" });
+        // ★ 2026-12-07 ไฟล์ทำมือเขียนชั้นต่อท้ายชื่องาน: "ANCHOR  L5-15" · "Silicone boot  L1-8" → ชื่องาน + ช่วงชั้นของกล่องในแถว
+        else push({ desc: [k, levelText(its.flatMap(levelsOf))].filter(Boolean).join(" "), pallets: its.map((b) => b.box_no).join(","), bunk: null, unit: null, box: its.length, size: "", con: "" });
       }
       // ★ 2026-12-07 ชิปที่ไม่มีเลขตู้เลย (ส่ง loose): ขนาดตู้ของทั้งชิป sizes["#BB01"] = "1X20'" อยู่แถวแรกของชิป แบบไฟล์ทำมือ
       if (!byC.size && rows[shipStart]) rows[shipStart].size = (sizes || {})[s] || "";
