@@ -1783,7 +1783,6 @@ function TakeOffImportModal({ to, setTo, busy, onSave, onClose, L, groups = [to]
   const ST = { new: L("ใหม่", "new"), fill: L("เติมช่องว่าง", "fill blanks"), change: L("ต่างจากเดิม", "differs"), same: L("เหมือนเดิม", "same") };
   const cnt = to.rows.reduce((a, r) => ((a[r.status] = (a[r.status] || 0) + 1), a), {});
   const rows = to.rows.filter((r) => (tab === "todo" ? r.status !== "same" : tab === r.status));
-  const on = to.rows.filter((r) => r.on && r.status !== "same").length;
   // ★ 2026-12-01 หลายโปรเจค: ยอดที่จะบันทึกทุกกลุ่ม (กลุ่มที่ยังไม่เลือกโปรเจคปลายทาง = ไม่บันทึก)
   const onAll = groups.reduce((s, g) => s + (g.targetId === "" ? 0 : g.rows.filter((r) => r.on && r.status !== "same").length), 0);
   const legendAll = groups.some((g) => g.targetId && (g.legend || []).length);
@@ -2994,7 +2993,6 @@ function AddReleaseModal({ user, projects, parts, onClose, onSaved, onNeedProjec
     });
   }
 
-  const project = projects.find((p) => p.id === projectId);
   const qtyOf = (r) => gnum(r.qty) || 1;                       // เว้นว่าง = 1 อัตโนมัติ
   const validRows = rows.filter((r) => r.code.trim());         // ขอแค่มีรหัส Code (จำนวนไม่บังคับ)
   const totalQty = validRows.reduce((s, r) => s + qtyOf(r), 0);
@@ -3410,7 +3408,6 @@ function AddReleaseModal({ user, projects, parts, onClose, onSaved, onNeedProjec
 // ตาม Qty เหมือนการ Release ทีละ Part ทุกประการ — ต่างกันที่ทำทีเดียวหลาย Part
 // และ Part ที่ยังไม่มีใน Part Master จะถูกสร้างให้อัตโนมัติจากข้อมูลในไฟล์
 function ImportReleaseModal({ user, projects, parts, onClose, onImported, initialProjectId = "" }) {
-  const [file, setFile] = useState(null);
   const [parsed, setParsed] = useState(null); // { releaseOrder, projectCode, items }
   const [projectId, setProjectId] = useState(initialProjectId || "");
   // ★ รอบ 12 (B33): เลข Release Order แก้ได้ (จัดรูปแบบ P-009 ให้) + วันที่ปล่อยงาน (เดิมอ่านอย่างเดียว · ไม่มีวันที่ · RO ว่าง = ทุกเบอร์แยกกลุ่ม)
@@ -3423,7 +3420,7 @@ function ImportReleaseModal({ user, projects, parts, onClose, onImported, initia
   async function handleFile(e) {
     const f = e.target.files?.[0];
     if (!f) return;
-    setFile(f); setErr(""); setParsed(null);
+    setErr(""); setParsed(null);
     try {
       const { parseReleaseExcel } = await import("./excelImport.js"); // โหลด xlsx เฉพาะตอนใช้จริง
       const result = await parseReleaseExcel(f);
@@ -5463,7 +5460,7 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
   // ★ 2026-12-07 ผู้ใช้ "ทำเป็นตารางรวมได้ไหม" — มุมมอง ตารางรวม (1 แถว = 1 แผง แบบชีต "Data L1-L4" ใน Pack Unit L1-4.xlsx) / ฟอร์ม Excel (1 กล่อง = 1 ฟอร์ม)
   const [view, setView] = useState("table");   // ★ 2026-12-07 ผู้ใช้ "ฟอม Packing List หายไปไหน" — เอาปุ่มสลับ ตาราง / ฟอร์ม Packing List กลับมา
   const [formLim, setFormLim] = useState(40); const lim = view === "form" ? formLim : formLim * 4;
-  const [q, setQ] = useState(""); const [ship, setShip] = useState("*"); const [kind, setKind] = useState("*");
+  const [q, setQ] = useState(""); const [ship, setShip] = useState("*"); const kind = "*";
   const [lib, setLib] = useState(null);         // { pf: packingForms, cp: containerPlan }
   const fileRef = useRef(null); const drop = useRef(null); const [over, setOver] = useState(false);
   // ★ 2026-11-23 ผู้ใช้: "ให้เอาไฟล์มาวางเลยได้ไหม แบบที่สร้าง release" → วางไฟล์ได้ทันทีโดยยังไม่เลือกโปรเจค
@@ -5834,8 +5831,6 @@ ${ls}${r.moves.length > 10 ? `
     && (!qq || b._new && !b.box_no || `${b.box_no} ${b.title} ${b.cntr} ${b.location} ${b.items.map((i) => `${i.item} ${i.addr || ""}`).join(" ")}`.toUpperCase().includes(qq)))
     .sort((a, b) => (!!b._new && !b.box_no) - (!!a._new && !a.box_no) || String(a.ship || "").localeCompare(String(b.ship || ""), "en", { numeric: true }) || String(a.cntr || "~").localeCompare(String(b.cntr || "~"), "en", { numeric: true }) || String(a.box_no).localeCompare(String(b.box_no), "en", { numeric: true })), [boxes, ship, kind, qq]);
   const allDates = { ...dates, ...newDates }; const thD = (d) => (d ? d.split("-").reverse().join("/") : "");
-  const th = { textAlign: "left", fontSize: 11.5, fontWeight: 700, color: "var(--muted)", padding: "3px 5px", whiteSpace: "nowrap" };
-  const td = { padding: "2px 5px", verticalAlign: "middle" };
   // ★ 2026-12-07 ผู้ใช้ "ทำเป็นแบบฟอร์ม excel" + ไฟล์จริง Pack Unit L1-4.xlsx (ชีต "L1 Ship#BB04") / Packing list ship Loose (Anchor Packing List.xlsx …)
   //   แต่ละกล่อง = ฟอร์มของมันเอง: บั้งแผง = BUNK NO. / ELEVATION / LEVEL / PROJECT. + No. · Unit No. · Bunk Position · Address Sequence · Description · Width · Height · Sqm · Quantity · Weight
   //   Ship loose = BOX NO. / LOCATION: / LEVEL / PROJECT NO. + No. · Part Name · Description · Length (Inch) · Length (mm) · Quantity · UoM · Weight · แก้ได้ในฟอร์ม
@@ -6105,7 +6100,7 @@ ${ls}${r.moves.length > 10 ? `
               </>)}
             </div>) : null}
           {view === "table" ? (ready ? tableView() : null) : (<div className="pk-sheets">
-          {ready && shown.slice(0, lim).map((b, bi, arr) => { const isOpen = open.has(b._k); const panel = b.kind === "panel"; const qty = b.items.reduce((s, i) => s + (Number(i.qty) || 0), 0);
+          {ready && shown.slice(0, lim).map((b, bi, arr) => {
             // หัวกลุ่ม: ชิป (วันที่) → ตู้ (ย้ายทั้งตู้) — กล่องใหม่ที่ยังไม่มีเลขอยู่บนสุด ไม่มีหัวกลุ่ม
             const blank = b._new && !b.box_no; const prev = bi > 0 && !(arr[bi - 1]._new && !arr[bi - 1].box_no) ? arr[bi - 1] : null;
             const sn = b.ship || "", cn = b.cntr || ""; const newShip = !blank && (!prev || (prev.ship || "") !== sn); const newCn = !blank && (newShip || (prev.cntr || "") !== cn);
@@ -6321,11 +6316,6 @@ function AssemblyVerifyPage({ initialQr, onConsumeInitial, initialFilter = null 
       .sort((a, b) => String(a).localeCompare(String(b), undefined, { numeric: true }))
       .map((c) => ({ value: c, label: c })),
     [parents]);
-  const partOptions = useMemo(
-    () => [...new Set(parents.filter((p) => !projSel || p.project_code === projSel).map((p) => p.part_no).filter(Boolean))]
-      .sort((a, b) => String(a).localeCompare(String(b), undefined, { numeric: true }))
-      .map((n) => ({ value: n, label: n })),
-    [parents, projSel]);
   const filtered = useMemo(() => {
     const s = q.trim().toLowerCase();
     return parents.filter((p) => {
@@ -6883,7 +6873,6 @@ function PartProgressModal({ release, user, goTo, onClose, siblings = [], onPick
   const Wrap = embed ? PartEmbedWrap : Modal;
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
-  const [opProg, setOpProg] = useState([]);   // [{op, seq, done, finished}] ความคืบหน้าแยกขั้นตอน (ใช้คิดยอดรวมบนสุด)
   const [machineProg, setMachineProg] = useState([]);   // [{code,name,done,finished,caps:[{name,seq,used}]}] แยกตามเครื่อง
   const [lang] = useLang();
   const [finished, setFinished] = useState(0);
@@ -6892,7 +6881,6 @@ function PartProgressModal({ release, user, goTo, onClose, siblings = [], onPick
   const [inProgress, setInProgress] = useState(0);
   const [totalUnits, setTotalUnits] = useState(release.qty || 0);
 
-  const routing = release.part_master?.routing || [];
   const partNo = release.part_master?.part_no || "-";
   // ★ 2026-11-12 ผู้ใช้: "เพิ่มปุ่มดูแบบด้วย" → เปิด PDF แบบของเบอร์นี้จากคลัง "ซับ / พาร์ท ของโปรเจค" (ไฟล์ที่อัพตอนลงแบบ)
   const [dwg, setDwg] = useState({ s: "idle", msg: "" });
@@ -6916,7 +6904,6 @@ function PartProgressModal({ release, user, goTo, onClose, siblings = [], onPick
       if (!hit) { if (w) w.close(); setDwg({ s: "none", msg: `ยังไม่มีไฟล์แบบของ ${partNo} ในคลังโปรเจค` }); return; }
       const url = realReleaseApi.pdfPageUrl(await realReleaseApi.getLibPdfUrl(hit.path), hit.page);   // ★ 2026-12-04 แบบจากไฟล์หลายหน้า → เปิดตรงหน้า
       realReleaseApi.showPdfTab(w, url, hit.code);
-      const newer = relRev(hit.code) > relRev(partNo);
       const fromTxt = hit.from ? ` · แบบจากตึกอื่นที่รหัสเดียวกัน (${hit.from}) — ตึกนี้ยังไม่มีแบบนี้ในคลัง` : "";
       const revTxt = newestDwg && newestDwg.path !== hit.path ? ` · เปิดแบบ Rev ${hit.rev || "—"} ที่ล็อตนี้ใช้ — ในคลังมีแบบใหม่กว่า (Rev ${newestDwg.rev || "—"})` : "";
       setDwg({ s: "idle", msg: ((relNC(hit.code) === relNC(partNo) ? "" : `เปิดแบบ ${hit.code} — ไม่มีไฟล์ของ ${partNo} ตรงตัว (แบบตระกูลเดียวกัน)`) + fromTxt + revTxt).replace(/^ · /, "") });
@@ -6949,7 +6936,6 @@ function PartProgressModal({ release, user, goTo, onClose, siblings = [], onPick
         const fk = (m) => firstOf.get(String(m.machine_id || m.code)) || "￿";
         setMachineProg((Array.isArray(mprog) ? mprog : []).slice().sort((a, b) => fk(a).localeCompare(fk(b))));
         setMachTimes(new Map((Array.isArray(stRows) ? stRows : []).map((x) => [String(x.machine_id || x.code), x])));
-        const ops = Array.isArray(prog[release.id]) ? prog[release.id] : [];
         // ── นิยาม "เสร็จ / กำลังทำ" เดียวกับการ์ดรวมและตารางแต่ละ Part (relProgress) ──
         //    เสร็จ = ชิ้นที่หน้าเครื่องกด Finished (ตามรูทของเครื่อง) หรือสแกนสำนักงานแบบเดิม — ค่าที่มากกว่า
         const p = relProgress(release, stats, prog);
@@ -6966,7 +6952,6 @@ function PartProgressModal({ release, user, goTo, onClose, siblings = [], onPick
         setFinished(fin);
         setOver(overFin);
         setInProgress(inProg);
-        setOpProg(ops);
         setLoading(false);
       } catch (e) {
         if (alive) { setErr("โหลดข้อมูลไม่สำเร็จ: " + e.message); setLoading(false); }
@@ -11181,7 +11166,7 @@ function ReleaseHeaderEditModal({ group, releases, projectId, modLocked = false,
 // - แก้น้ำหนัก/ความยาว → จ่ายค่าลงทุกชิ้นในล็อตนี้ใหม่ (เหมือนตอน Release ครั้งแรก)
 // ลบทั้ง Release → ลบ QR (part_units) และประวัติสแกน (scan_logs) ของล็อตนั้นทั้งหมด
 function ReleaseEditModal({ release, modLocked = false, onClose, onSaved, onDelete, canClearScans = true }) {
-  const [qty, setQty] = useState(release.qty);
+  const [qty] = useState(release.qty);
   const [unitWeight, setUnitWeight] = useState(release.unit_weight ?? "");
   const [lengthMm, setLengthMm] = useState(release.length_mm ?? "");
   const [note, setNote] = useState(release.note ?? "");

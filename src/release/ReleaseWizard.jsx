@@ -782,11 +782,10 @@ function UnitsStep({ units, total, setUnits: setUnitsRaw, usedAddr, ui, cnt, pdf
   async function importPdf(files) {
     try {
       const lib = await loadPdfJs();
-      let all = [], skippedLines = 0, empty = [];
+      let all = [], empty = [];
       for (const f of files) {
         const r = await readUnitsPdf(lib, await f.arrayBuffer());
         if (!r.found) empty.push(f.name); else { all.push(r.text); }
-        skippedLines += r.skipped;
       }
       if (!all.length) { setMsg(`ไม่พบแถว Unit (UAxxxx) ใน PDF${empty.length ? ` (${empty.join(", ")})` : ""} — ถ้าเป็นไฟล์สแกนรูป ต้องใช้ไฟล์ที่ก๊อปข้อความได้ หรือก๊อปจาก Excel แทน`); return; }
       apply(all.join("\n"), "append");
@@ -918,7 +917,7 @@ function PdfStep({ onReloadLib, pdfs, setPdfs, checks, cv, units, useLib, setUse
   const kindOrd = { panel: 0, sub: 1, part: 2, unknown: 3 };
   const list = checks.filter((r) => filt === "all" || (filt === "bad" ? r.open : !r.open)).sort((a, b) => kindOrd[a.d.kind] - kindOrd[b.d.kind] || ncmp(a.d.code, b.d.code));
   const R = checks.find((r) => r.d.file === sel) || checks.find((r) => r.open) || checks[0] || null;
-  const nPanel = pdfs.filter((d) => d.kind === "panel").length, nSub = pdfs.filter((d) => d.kind === "sub").length, nPart = pdfs.filter((d) => d.kind === "part").length;
+  const nPanel = pdfs.filter((d) => d.kind === "panel").length;
   const covRow = (lab, arr, what) => {
     const pdf = arr.filter((x) => x.src === "pdf").length, lb = arr.filter((x) => x.src === "lib").length, none = arr.filter((x) => x.src === "none"); const tot = arr.length || 1;
     return (

@@ -133,10 +133,9 @@ export function BomView({ plan, need, ed }) {
   // ★ 2026-12-01 ดู BOM ทีละชั้น (เหมือนชีต L13 / L14 ในไฟล์ Release): จำนวนแผง / ยอดรวม / การคิดเศษ = เฉพาะแผงของชั้นนั้น · "" = ทุกชั้น
   const [floor, setFloor] = useState("");
   const [q, setQ] = useState("");
-  const [lq, setLq] = useState("");
+  const [lq] = useState("");
   // ★ 2026-11-10 รายการแบบแผงด้านซ้าย: แคบ บรรทัดเดียว · พับได้ (พับ = เลือกแบบแผงจาก dropdown เหนือตาราง) — จำไว้
-  const [listOff] = useState(() => { try { return localStorage.getItem("bm-list-off") === "1"; } catch { return false; } });
-  const [lsort, setLsort] = useState({ k: "unit", d: 1 });
+  const [lsort] = useState({ k: "unit", d: 1 });
   const [closed, setClosed] = useState(() => new Set());
   const [limit, setLimit] = useState(PAGE);
   // ★ 2026-11-12 ผู้ใช้: "ทำเป็นตารางเหมือน Excel · SUB-01 SUB-02 ยังอยู่ · ตัวคำนวณเศษให้ย่อ-ขยายได้" — จำไว้ในเครื่อง
@@ -310,7 +309,6 @@ export function BomView({ plan, need, ed }) {
     const keep = (r) => !match || match.has(r.i) || rows.some((x) => match.has(x.i) && x.path.includes(r.code) && x.path.length > r.depth);
     const vis = rows.filter((r) => keep(r) && (Q || !hidden(r)));
     count = rows.length; shown = vis.length;
-    const direct = vis.filter((r) => !r.depth && r.kind !== "sub");
     // ★ 2026-11-12 ผู้ใช้: "ตารางนี้ยังไม่แก้" → โครงสร้างเป็นตารางแบบชีต Excel เหมือนตารางเต็ม (คอลัมน์เดิม · พับ/ขยายซับได้ · คลิกช่องเพื่อแก้)
     const tg = (key) => setClosed((s) => { const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n; });
     const T = (r, i) => { const key = `${cur.unit}|${[...r.path, r.code].join(">")}`; return { key, shut: closed.has(key), sub: r.kind === "sub", u: cur.unit + "#t" + i }; };

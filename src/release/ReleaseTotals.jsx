@@ -8,7 +8,7 @@ import "./i18n-release.js";
 // ══════════════════════════════════════════════════════════════════════════
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMatLens } from "./matLens.js";
-import { effMatOv, explodeLines, dwgKey, dwgRev, dwgAsOf, planDwgAsOf, readPdfFiles, docOfFile, modSheetRevs, sheetRevOf, revNewer, revLetter, baseOf, otherOf, partGroupsOf, UNCAT, PART_CATS, QR_CATS, NC, ncmp, nf, nlen, findKey, isStar, SHEETS, TOTALS, MAT_SHEETS, PART_DESTS, PROCS, cutMaterials, sheetMaterials, knownInvs, addrKey, KERF, destLabel, CAT_DEST, hwIssuedOf, floorKey, floorsOf, modVer, markingCodesOf } from "./releaseCore.js";
+import { effMatOv, explodeLines, dwgKey, dwgRev, dwgAsOf, planDwgAsOf, readPdfFiles, docOfFile, modSheetRevs, sheetRevOf, revNewer, revLetter, baseOf, otherOf, partGroupsOf, UNCAT, PART_CATS, QR_CATS, NC, ncmp, nf, nlen, findKey, isStar, SHEETS, TOTALS, MAT_SHEETS, PART_DESTS, PROCS, cutMaterials, sheetMaterials, knownInvs, addrKey, KERF, destLabel, CAT_DEST, hwIssuedOf, floorKey, floorsOf, markingCodesOf } from "./releaseCore.js";
 import { Pill, ModQty, Code, SUB_SHORT, PartGroupBar, MatEdit, LotTag } from "./releaseUi.jsx";
 import { getSession } from "../auth.js";
 import { askConfirm, askChoice } from "../confirm.jsx";
@@ -529,7 +529,6 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
   } else if (grp === "sub") {
     const rows = subs.filter(inSheet("sub", cur)).filter((s) => inFloor(s.code)).filter((s) => has(Q, s.code, s.d) || (kids && kidRows(s.code, 1).some((k) => has(Q, k.c, k.d))));
     total = rows.length; const vis = rows.slice(0, limit); shown = vis.length;
-    const all = cur === "ALL";
     const live = rows.filter((s) => !s.cancelled);
     const S = (x) => ({ ...x, kind: "sub" });
     // คลิกขวา: ซับ → เพิ่มซับใหม่ / เพิ่มลูกในซับนี้ / แก้จำนวน / ยกเลิก · ลูก → เพิ่มลูกใหม่ (แถวใต้นี้) / แก้ต่อซับ / ยกเลิกลูก

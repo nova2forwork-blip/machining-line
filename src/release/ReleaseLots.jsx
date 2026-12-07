@@ -1885,7 +1885,7 @@ function ProgressPop({ plan, need, rel, prod, rowSheets, onClose, onOpenLot, ini
   // ★ 2026-11-18 ผู้ใช้: "ทำไมถึงมีเบอร์อื่นๆ ที่ไม่เกี่ยวมาด้วย" — เปิดจากแถวของเบอร์ = ดูเฉพาะเบอร์นั้นทั้งหน้า (การ์ดสรุป / ตามล็อต / ตาราง เป็นของเบอร์นั้น)
   //   เดิม: การ์ดเป็นยอดทั้งใบ (66) แต่ตารางกรองเบอร์เดียว (6) → งง · ดูทั้งใบได้ด้วยปุ่ม "ดูทั้งใบ"
   useEffect(() => { const k = (e) => { if (e.key !== "Escape") return; const t = e.target; if (t && t.closest && t.closest("input, select, textarea")) return; if (document.querySelector(".mls-confirm-card")) return; onClose(); }; document.addEventListener("keydown", k); return () => document.removeEventListener("keydown", k); }, [onClose]);   // ★ 2026-11-18 Esc ปิดได้
-  const [only, setOnly] = useState(initQ || "");
+  const [only] = useState(initQ || "");
   const [flt, setFlt] = useState(initQ ? "all" : "left");
   const [q, setQ] = useState("");
   const data = useMemo(() => {

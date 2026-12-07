@@ -7,7 +7,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useUndoState } from "../undo.js";
 import Icon from "../icons.jsx";
 import { askConfirm } from "../confirm.jsx";
-import { dwgRev, NC, ncmp, nf, nlen, findKey, isStar, PART_CATS, QR_CATS, UNCAT, ruleCat, readPdfFiles, buildBom, makeCatOf, findLatest, newerRevOf, suspectLen, lenFromNewReader, lenConfirmed, pdfDocWarnings, pdfBatchWarnings, pasteInvRows } from "./releaseCore.js";
+import { dwgRev, NC, ncmp, nf, nlen, findKey, isStar, PART_CATS, UNCAT, readPdfFiles, buildBom, makeCatOf, findLatest, newerRevOf, suspectLen, lenFromNewReader, lenConfirmed, pdfDocWarnings, pdfBatchWarnings, pasteInvRows } from "./releaseCore.js";
 import { Pill, SubKids, MatEdit } from "./releaseUi.jsx";
 import FileBrowser from "./FileBrowser.jsx";
 import "./release-wizard.css";
@@ -25,9 +25,6 @@ export default function ProjectLib({ projectId, projectCode, api, user, onBack, 
   // ★ 2026-11-04 หมวด / งานซับ / ใบงาน / โหมดหมวด = state เดียวที่ Ctrl+Z ย้อนได้ (แก้หลายอย่างพร้อมกัน = 1 ขั้น)
   const [ov, setOv, resetOvHist] = useUndoState({ catOv: {}, procOv: {}, destOv: {}, partMode: "auto", partGroups: [] }, { label: "หมวด / งานของซับ / ใบงาน", coalesceMs: 300 });
   const { catOv, procOv, destOv, partMode, partGroups } = ov;
-  const field = (k) => (u) => setOv((o) => ({ ...o, [k]: typeof u === "function" ? u(o[k]) : u }));
-  const setCatOv = field("catOv"), setProcOv = field("procOv"), setDestOv = field("destOv"), setPartMode = field("partMode"), setPartGroups = field("partGroups");
-  const [grpFilter, setGrpFilter] = useState("ALL");
   const [tab, setTab] = useState("sub");
   const [q, setQ] = useState("");
   const [onlyNoKids, setOnlyNoKids] = useState(false);   // กรอง: ซับที่ยังไม่มีแบบ (ไม่มีเบอร์ลูก)
@@ -99,8 +96,6 @@ export default function ProjectLib({ projectId, projectCode, api, user, onBack, 
   const catOf = useMemo(() => makeCatOf(bom, catOv, { partMode, partGroups }), [bom, catOv, partMode, partGroups]);
   const subs = useMemo(() => Object.entries(bom.subs).map(([code, s]) => ({ code, ...s, items: (s.items || []).filter((it) => (it[4] || "") !== "ยกเลิก") })).sort((a, b) => ncmp(a.code, b.code)), [bom]);
   const parts = useMemo(() => Object.entries(bom.parts).map(([code, p]) => ({ code, ...p, cat: catOf(code, p.k || "part") })).sort((a, b) => ncmp(a.code, b.code)), [bom, catOf]);
-  const catCount = useMemo(() => { const m = new Map(); for (const p of parts) m.set(p.cat, (m.get(p.cat) || 0) + 1); return m; }, [parts]);
-  const usedIn = useMemo(() => { const m = new Map(); for (const s of subs) for (const it of s.items) (m.get(NC(it[1])) || m.set(NC(it[1]), []).get(NC(it[1]))).push(s.code); return m; }, [subs]);
   const Q = q.trim().toUpperCase();
   const has = (...xs) => !Q || xs.some((x) => String(x || "").toUpperCase().includes(Q));
 
@@ -143,7 +138,6 @@ export default function ProjectLib({ projectId, projectCode, api, user, onBack, 
 
   const grpNames = [...new Set([...partGroups.map((g) => g.name || g), ...PART_CATS, UNCAT])];
   const grpOrder = new Map(grpNames.map((k, i) => [k, i]));
-  const catOpts = (partMode === "setting" ? [...partGroups.map((g) => g.name || g)] : PART_CATS).filter((k) => k !== "SUB-ASSEMBLY PART");
   const isGlass = (p) => p.cat === "GLASS";
   const partRows = parts.filter((p) => (tab === "glass" ? isGlass(p) : !isGlass(p))).filter((p) => has(p.code, p.d, p.m || p.binv, p.cat)).sort((a, b) => ((grpOrder.get(a.cat) ?? 99) - (grpOrder.get(b.cat) ?? 99)) || ncmp(a.code, b.code));
   const noKids = (s) => !s.items.length && !(s.full || []).length;   // ยังไม่เคยลงแบบ PDF ของซับนี้ (มีแต่ชื่อเบอร์ที่แผง/ซับแม่อ้างถึง)
@@ -238,7 +232,7 @@ export default function ProjectLib({ projectId, projectCode, api, user, onBack, 
               <tbody>{partRows.slice(0, 2000).flatMap((p, i) => {
                 const rows = [];
                 if (p.cat !== lastCat) { lastCat = p.cat; rows.push(<tr key={"g" + p.cat} className="rt-grp"><td colSpan={6}><b>{p.cat}</b> <span className="rw-muted small">{nf(partRows.filter((x) => x.cat === p.cat).length)} เบอร์</span>{p.cat === UNCAT ? <> <Pill tone="warn">รอจัดหมวด</Pill></> : !PART_CATS.includes(p.cat) ? <> <Pill tone="mod">หมวดที่ตั้งเอง</Pill></> : null}</td></tr>); }
-                const qr = p.k !== "hw" && QR_CATS.has(PART_CATS.includes(p.cat) ? p.cat : ruleCat(p.code, p.k || "part")); const u = usedIn.get(NC(p.code)) || [];
+               
                 rows.push(
                   <tr key={p.code}>
                     <td className="r rw-num">{i + 1}</td>
