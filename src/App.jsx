@@ -5580,7 +5580,7 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
           if (r.moved.length) parts.push(`ย้ายชิป / ตู้ ${nc(r.moved.length)} บั้ง: ${r.moved.slice(0, 6).map((x) => x.replace(/^~/, "")).join(" · ")}${r.moved.length > 6 ? ` … (+${nc(r.moved.length - 6)})` : ""}`);
           if (r.near.length) parts.push(`จับคู่ชื่อใกล้เคียง ${nc(r.near.length)} บั้ง: ${r.near.slice(0, 4).join(" · ")}${r.near.length > 4 ? ` … (+${nc(r.near.length - 4)})` : ""}`);
           for (const [sn, d] of Object.entries(pl.dates || {})) if (shipsIn.has(sn) && d && (nd[sn] ?? dates[sn]) !== d) { nd[sn] = d; dN++; }
-          parts.push(`ชิป / ตู้ ${nc(pl.rows.length)} บั้ง → ใส่ให้ ${nc(r.n)} กล่อง${r.made ? ` · สร้างบั้งเปล่า ${nc(r.made)} (มีชิป / ตู้ แต่ยังไม่มีแผง — กด ① สร้างจาก Build Sheet แล้วแผงจะเข้าบั้งเหล่านี้ ชิป / ตู้ยังอยู่)` : ""}${dN ? ` · วันที่ชิป ${nc(dN)}` : ""}`);
+          parts.push(`ชิป / ตู้ ${nc(pl.rows.length)} บั้ง → ${r.n ? `ใส่ / เปลี่ยนให้ ${nc(r.n)} กล่อง` : "ตรงกับในตารางแล้ว ไม่มีอะไรเปลี่ยน"}${r.made ? ` · สร้างบั้งเปล่า ${nc(r.made)} (มีชิป / ตู้ แต่ยังไม่มีแผง — กด ① สร้างจาก Build Sheet แล้วแผงจะเข้าบั้งเหล่านี้ ชิป / ตู้ยังอยู่)` : ""}${dN ? ` · วันที่ชิป ${nc(dN)}` : ""}`);
           // ★ 2026-12-07 ผู้ใช้ "วันที่ ไม่ขึ้น" — แบบลงตู้ CNTR PDF ไม่มีวันที่โหลด (มีแค่ชิป / ตู้ / บั้ง) · วันที่อยู่ในไฟล์ Shipment Loading (Excel)
           const noDate = [...shipsIn].filter((sn) => sn && !(nd[sn] ?? dates[sn])).length;
           if (noDate && !Object.keys(pl.dates || {}).length) parts.push(`⚠ ไฟล์นี้ไม่มีวันที่โหลด — ${nc(noDate)} ชิปยังไม่มีวันที่: นำเข้าไฟล์ Shipment Loading (Excel) ด้วยปุ่ม ② เดียวกัน หรือใส่วันที่ที่หัวชิป`);
@@ -5679,7 +5679,7 @@ ${ls}${r.moves.length > 10 ? `
       }
       const m = lib.pf.mergeBoxes(base0, fresh); const list = withKeys(m.boxes);
       setBoxes(list); setOpen(new Set(list.filter((b) => b._new).slice(0, 3).map((b) => b._k)));
-      setNotes((n) => [{ file: "Build Sheet", text: `สร้าง ${nc(r.boxes.length)} บั้ง · ${nc(r.panels)} แผง จาก Build Sheet${r.auto ? ` (จัดอัตโนมัติ ${nc(r.auto)} บั้ง)` : ""}${mvTxt ? ` · ${mvTxt}` : ""}${fill.n ? ` · เติมขนาดแผงเดิม ${nc(fill.n)} แถว` : ""} — ยังไม่บันทึก` }, ...n]);
+      setNotes((n) => [{ file: "Build Sheet", text: `${(() => { const filled = r.boxes.filter((nb) => base0.some((b) => b && lib.pf.boxKey(b.box_no) === lib.pf.boxKey(nb.box_no))).length; return filled ? `ใส่แผงเข้าบั้งที่มีอยู่ ${nc(filled)} บั้ง${r.boxes.length - filled ? ` · สร้างบั้งใหม่ ${nc(r.boxes.length - filled)}` : ""}` : `สร้าง ${nc(r.boxes.length)} บั้ง`; })()} · ${nc(r.panels)} แผง จาก Build Sheet${r.auto ? ` (จัดอัตโนมัติ ${nc(r.auto)} บั้ง)` : ""}${mvTxt ? ` · ${mvTxt}` : ""}${fill.n ? ` · เติมขนาดแผงเดิม ${nc(fill.n)} แถว` : ""} — ยังไม่บันทึก` }, ...n]);
       if (sizeMsg) setErr(sizeMsg);
     } catch (e) { setErr("สร้างจาก Build Sheet ไม่สำเร็จ: " + (e?.message || e)); }
     finally { setBusy(false); }
