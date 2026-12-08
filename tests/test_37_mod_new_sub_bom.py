@@ -60,3 +60,17 @@ def test_renamed_codes_compare_as_renamed():
     assert "const ren = ent.fullRen || {}" in src and "เปลี่ยนชื่อในใบไว้แล้ว" in src
     be = (root / "bomEdit.jsx").read_text(encoding="utf-8")
     assert 'if (scope === "panel") { o.fullRen = fullRenSet(' in be
+
+
+def test_new_part_takes_library_fields(js):
+    """★ 2026-12-08 MAL531-5001 A (M-006) ไม่มี Material: ตารางในแบบแผงมีแค่เบอร์/จำนวน → ตอนบันทึกแนบข้อมูลคลัง (e.lib) · เติมเฉพาะช่องที่ว่าง"""
+    lib = js("libFillOf", {"d": "ANGLE (lib)", "m": "A10031-AL39700D", "l": 304.8, "f": "", "k": "part", "from": "X"})
+    assert lib == {"d": "ANGLE (lib)", "m": "A10031-AL39700D", "l": 304.8}
+    p = plan_of()
+    add = [{"scope": "panel", "owner": "MTG01", "type": "add", "kind": "part", "code": "MAL531-5001 A", "qty": 2, "d": "38.1 X 25.4 ANGLE", "lib": lib}]
+    part = js("applyBomEdits", p["bom"], add, "M-006")["parts"]["MAL531-5001 A"]
+    assert part == {"k": "part", "d": "38.1 X 25.4 ANGLE", "m": "A10031-AL39700D", "l": 304.8}
+    # ไม่มีในคลัง = เหมือนเดิม
+    plain = js("applyBomEdits", p["bom"], [{**add[0], "lib": None}], "M-006")["parts"]["MAL531-5001 A"]
+    assert plain == {"k": "part", "d": "38.1 X 25.4 ANGLE"}
+    assert js("libFillOf", {"m": "", "f": None}) is None

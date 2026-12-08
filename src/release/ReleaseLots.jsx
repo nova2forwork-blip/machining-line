@@ -10,7 +10,7 @@ import Icon from "../icons.jsx";
 import { askConfirm } from "../confirm.jsx";
 import { useRowMenu } from "./RowMenu.jsx";
 import { getSession } from "../auth.js";
-import { drawingNoteLines, guessKind, NC, normalizeRO, ncmp, nf, nlen, inchToMm, suspectLen, lenFromNewReader, lenConfirmed, staleReleasedRows, findKey, isStar, SHEETS, PART_DESTS, isPartSheet, TOTALS, PROCS, procList, needOf, releasedOf, nextLotNo, lotOf, lotRows, lotReadiness, dwgKey, explodeFrom, roKey, otherOf, planLeftOf, markingCodesOf, splitModify, bomGaps, pullBomFromPlans, modifyOps, modReviewRows, bomEditEffects, ruleDest, modVer, nextModNo, lotModMap, addrKey, addrsFromNote, lotMaterials, refreshBomFromLib, sheetKeyOf, markingAsPanel, fillInvFromReleased, ruleCat, destLabel, readPdfFiles, baseOf, hwIssuedOf, CAT_DEST, replayMods } from "./releaseCore.js";
+import { drawingNoteLines, guessKind, libFillOf, NC, normalizeRO, ncmp, nf, nlen, inchToMm, suspectLen, lenFromNewReader, lenConfirmed, staleReleasedRows, findKey, isStar, SHEETS, PART_DESTS, isPartSheet, TOTALS, PROCS, procList, needOf, releasedOf, nextLotNo, lotOf, lotRows, lotReadiness, dwgKey, explodeFrom, roKey, otherOf, planLeftOf, markingCodesOf, splitModify, bomGaps, pullBomFromPlans, modifyOps, modReviewRows, bomEditEffects, ruleDest, modVer, nextModNo, lotModMap, addrKey, addrsFromNote, lotMaterials, refreshBomFromLib, sheetKeyOf, markingAsPanel, fillInvFromReleased, ruleCat, destLabel, readPdfFiles, baseOf, hwIssuedOf, CAT_DEST, replayMods } from "./releaseCore.js";
 import { Pill, ModQty, Code, SUB_SHORT } from "./releaseUi.jsx";
 import { TotalsSection, DwgPutButton } from "./ReleaseTotals.jsx";
 import LotSheetPreview from "./LotSheetPreview.jsx";
@@ -1066,10 +1066,23 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
       catch (e) { setBusy(""); setErr(e?.message || String(e)); if (e?.code === "conflict" && onConflict) await onConflict(); }
       return;
     }
+    // ★ 2026-12-08 พาร์ทใหม่ที่ยังไม่มีในใบ → แนบวัสดุ / ความยาว / Finish จากคลังมากับ edit (ตารางในแบบแผงไม่มีวัสดุ) · โหลดคลังไม่ได้ = บันทึกต่อได้
+    let editsOut = edits;
+    const newParts = edits.filter((e) => (e.type === "add" && e.kind !== "sub") || (e.type === "replace" && e.newCode)).map((e) => (e.type === "add" ? e.code : e.newCode)).filter((c) => c && !findKey((plan.bom || {}).parts || {}, c));
+    if (newParts.length && api?.loadBomLibrary) {
+      try {
+        setBusy("ดึงข้อมูลพาร์ทใหม่จากคลัง…");
+        const panelCodes = [...new Set((plan.units || []).map((u) => u.unit).filter(Boolean))];
+        const lib = await api.loadBomLibrary(plan.projectId, panelCodes.length ? panelCodes : null, undefined, { fallback: true });
+        const lp = (c) => { const k = findKey((lib && lib.parts) || {}, c); return k ? libFillOf(lib.parts[k]) : null; };
+        editsOut = edits.map((e) => { const c = e.type === "add" ? e.code : e.type === "replace" ? e.newCode : null; const f = c && newParts.includes(c) ? lp(c) : null; return f ? { ...e, lib: f } : e; });
+      } catch (e) { console.warn("lib fill", e); }
+      setBusy("");
+    }
     const mod = {
       no, ver, date, by: user?.name || "", at: new Date().toISOString(), reason: reasonOut, ...(srcFiles.length ? { files: srcFiles } : {}),
       ...(sheet && sheet.kind === "modify" ? { sheet: { file: sheet.file, roRaw: sheet.roRaw, mVer: sheet.mVer, refRo: sheet.refRo, zone: sheet.zone, issuedBy: sheet.issuedBy, date: sheet.date, items: sheet.items, ...(sheet.part ? { part: sheet.part } : {}), ...(sheet.others && sheet.others.length ? { others: sheet.others.map((x) => ({ code: x.code, rev: x.rev || "", ro: x.ro || "" })) } : {}) } } : {}),   // ★ 2026-12-04 others = เบอร์ของใบอื่นในใบ Modify นี้ (หน้า Release เตือน Rev ที่ยังไม่ได้ Modify ตาม)
-      bomEdits: edits,
+      bomEdits: editsOut,
       items: [
         ...ops.items.filter((it) => !(it.type === "qty" && it.before === it.after)).map((it) => (derivedSet.has(NC(it.code)) ? { ...it, derived: true } : it)),
         ...bomFx.adds.filter((a) => !manualCodes.has(NC(a.code))).map((a) => ({ kind: a.kind, type: "add", code: a.code, d: a.d, l: a.l, inv: a.inv, dest: a.kind === "part" ? ruleDest(ruleCat(a.code, "part"), a.code) : undefined, before: 0, after: a.qty, derived: true })),

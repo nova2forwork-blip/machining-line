@@ -2123,6 +2123,11 @@ export function replayMods(plan, mods) {
 //   edit = { scope:"sub"|"panel", owner, idx, type:"qty"|"cancel"|"replace"|"add", kind?:"sub"|"part", code (ลูกเดิม), qty?, newCode?, d? }
 //   ลูกในรายการ BOM = [type, code, qty, ?, "ยกเลิก"?, ver, qtyเดิม, แทนด้วย, "add"?] — แก้แบบต่อท้าย (ไม่ลบ) เพื่อโชว์ประวัติ
 //   แก้ BOM ของแผงแบบไหน = มีผลกับแผงทุกใบของแบบนั้น · แก้ซับ = มีผลกับทุกที่ที่ใช้ซับนั้น
+// ★ 2026-12-08 ผู้ใช้ (A10042 P-005 M-006): "MAL531-5001 A ทำไมไม่มี Material" — พาร์ทใหม่ที่ Modify เพิ่มจากตารางในแบบแผงมีแค่เบอร์/จำนวน/คำอธิบาย
+//   → ตอนบันทึก Modify แนบข้อมูลจากคลัง (e.lib) มากับ edit · สร้างแถวพาร์ทใหม่ = เติมช่องที่ว่างจากคลัง (ไม่ทับค่าที่มี)
+export const LIB_FILL_KEYS = ["d", "m", "l", "h", "f", "bm", "bw", "bh", "binv", "u", "mm"];
+export function libFillOf(lp) { if (!lp) return null; const o = {}; for (const k of LIB_FILL_KEYS) { const v = lp[k]; if (v != null && v !== "") o[k] = v; } return Object.keys(o).length ? o : null; }
+const withLib = (row, lib) => { if (!lib) return row; const o = { ...row }; for (const [k, v] of Object.entries(lib)) if (o[k] == null || o[k] === "") o[k] = v; return o; };
 const pad9 = (it) => { const a = [...it]; while (a.length < 9) a.push(undefined); return a; };
 export function applyBomEdits(bom, edits, ver = "") {
   const out = { ...bom, panels: { ...bom.panels }, subs: { ...bom.subs }, parts: { ...bom.parts } };
@@ -2142,7 +2147,7 @@ export function applyBomEdits(bom, edits, ver = "") {
       // ★ 2026-11-18 ลูกใหม่ที่เป็นอุปกรณ์ (สกรู / ยาง จากแบบ MARKING) = hw ไม่มี QR — เดิมทุกอย่างที่ไม่ใช่ซับถูกเพิ่มเป็นพาร์ท (ได้ QR)
       const kind = e.kind === "sub" ? "sub" : e.kind === "hw" ? "hw" : "part";
       o.items.push([kind, e.code, Number(e.qty) || 0, "", "", ver, null, undefined, "add"]);
-      if (kind !== "sub" && !findKey(out.parts, e.code)) out.parts[e.code] = kind === "hw" ? { k: "hw", d: e.d || "", u: e.u || "pcs." } : { k: "part", d: e.d || "" };
+      if (kind !== "sub" && !findKey(out.parts, e.code)) out.parts[e.code] = withLib(kind === "hw" ? { k: "hw", d: e.d || "", u: e.u || "pcs." } : { k: "part", d: e.d || "" }, e.lib);
       continue;
     }
     if (!it) continue;
@@ -2153,7 +2158,7 @@ export function applyBomEdits(bom, edits, ver = "") {
       it[4] = "ยกเลิก"; it[5] = ver; it[7] = e.newCode;
       const q = e.qty != null && e.qty !== "" ? Number(e.qty) : it[6];
       o.items.push([it[0], e.newCode, q, "", "", ver, null, undefined, "add"]);
-      if (it[0] !== "sub" && !findKey(out.parts, e.newCode)) { const src = out.parts[findKey(out.parts, it[1])] || {}; out.parts[e.newCode] = { ...src, d: e.d || src.d || "" }; }
+      if (it[0] !== "sub" && !findKey(out.parts, e.newCode)) { const src = out.parts[findKey(out.parts, it[1])] || {}; out.parts[e.newCode] = withLib({ ...src, d: e.d || src.d || "" }, e.lib); }
     }
   }
   return out;
