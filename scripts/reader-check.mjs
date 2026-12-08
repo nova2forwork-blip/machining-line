@@ -37,7 +37,8 @@ async function readOne(rel) {
     const t = d.title || {};
     return { f: rel, code: d.code ?? null, kind: d.kind ?? null, title: Object.fromEntries(T.map((k) => [k, t[k] ?? null])),
       family: d.family ? d.family.map((x) => [x["PART NO."] ?? null, x.LENGTH ?? null, x["INV.CODE"] ?? null, x.DEVELOP ?? null]) : null,
-      bom: (d.bom || []).map((r) => [r.code ?? null, r.qty ?? null, r.len ?? null, r.ht ?? null]), site: d.site ? d.site.length : null, warn: d.warn_read || [] };
+      bom: (d.bom || []).map((r) => [r.code ?? null, r.qty ?? null, r.len ?? null, r.ht ?? null]), site: d.site ? d.site.map((r) => [r.code ?? null, r.qty ?? null, r.len ?? null]) : null,
+      hw: d.hw ? d.hw.map((r) => [r.code ?? null, r.qty ?? null]) : null, warn: d.warn_read || [] };   // ★ 2026-12-08 ตาราง Site Item / สกรู: เก็บทุกแถว (เดิมนับแค่จำนวนแถว → แบบพิมพ์ย่อที่ความยาวผิด / สกรูหาย ไม่ถูกจับ)
   } catch (e) { return { f: rel, error: String(e?.message || e) }; }
 }
 
@@ -63,7 +64,7 @@ const S = (v) => (v == null ? "—" : typeof v === "string" ? v : JSON.stringify
 function diff(a, b) {
   const d = [];
   if (a.error || b.error) { if (S(a.error) !== S(b.error)) d.push(`error: ${S(a.error)} → ${S(b.error)}`); return d; }
-  for (const k of ["code", "kind", "site"]) if (S(a[k]) !== S(b[k])) d.push(`${k}: ${S(a[k])} → ${S(b[k])}`);
+  for (const k of ["code", "kind", "site", "hw"]) if (S(a[k]) !== S(b[k])) d.push(`${k}: ${S(a[k])} → ${S(b[k])}`);
   for (const k of T) if (S(a.title?.[k]) !== S(b.title?.[k])) d.push(`${k}: ${S(a.title?.[k])} → ${S(b.title?.[k])}`);
   if (S(a.family) !== S(b.family)) d.push(`แผ่นหลายเบอร์: ${(a.family || []).length} → ${(b.family || []).length} เบอร์ ${S((b.family || []).map((x) => x[0]))}`);
   if (S(a.bom) !== S(b.bom)) {
