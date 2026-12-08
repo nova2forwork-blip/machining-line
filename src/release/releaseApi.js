@@ -913,7 +913,9 @@ export async function monthReleases(ym) {
   const y = +m[1], mo = +m[2]; const next = mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, "0")}`;
   let all = []; let from = 0;
   for (;;) {
-    const { data, error } = await supabase.from("releases").select("id, release_order, release_date, created_at, note, part_master(kind)")
+    // ★ 2026-12-08 จำลอง Release ครบวงจร: ตาราง releases ไม่มีคอลัมน์ created_at (มีแค่ release_date = วันเวลาที่ปล่อย) → เดิมขอ created_at = 400 ทุกครั้ง
+    //   ใบปะหน้าเลยไม่มี Instruction No. (ครั้งที่ปล่อยในเดือน) · coverSeqOf ใช้ release_date แทนอยู่แล้ว
+    const { data, error } = await supabase.from("releases").select("id, release_order, release_date, note, part_master(kind)")
       .gte("release_date", `${ym}-01`).lt("release_date", `${next}-01`).order("id", { ascending: true }).range(from, from + 999);
     if (error) throw error;
     all = all.concat(data || []); if (!data || data.length < 1000) break; from += 1000;
