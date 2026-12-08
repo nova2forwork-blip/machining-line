@@ -2118,6 +2118,9 @@ export function applyBomEdits(bom, edits, ver = "") {
     return col[k];
   };
   for (const e of edits || []) {
+    // ★ 2026-12-08 ผู้ใช้ (A10042 P-005 M-006): ซับใหม่ที่ Modify เพิ่มเข้าแผง (MSAAT550-5003) ยังไม่มีแถวใน BOM ซับ → ใส่ลูกให้ไม่ได้ (ยอดพาร์ทลูกขาด)
+    //   → ลูกที่เพิ่มเข้า "ซับ" ที่ยังไม่มีแถว = สร้างแถวซับว่างให้ก่อน แล้วค่อยเพิ่มลูก
+    if (e.type === "add" && e.scope === "sub" && !findKey(out.subs, e.owner)) { out.subs[e.owner] = { d: e.ownerD || "", l: e.ownerL ?? null, f: "", lvl: 1, items: [] }; done.add("sub" + e.owner); }
     const o = own(e.scope, e.owner); if (!o) continue;
     const it = o.items[e.idx];
     if (e.type === "add") {

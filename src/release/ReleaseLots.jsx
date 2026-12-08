@@ -10,7 +10,7 @@ import Icon from "../icons.jsx";
 import { askConfirm } from "../confirm.jsx";
 import { useRowMenu } from "./RowMenu.jsx";
 import { getSession } from "../auth.js";
-import { drawingNoteLines, NC, normalizeRO, ncmp, nf, nlen, inchToMm, suspectLen, lenFromNewReader, lenConfirmed, staleReleasedRows, findKey, isStar, SHEETS, PART_DESTS, isPartSheet, TOTALS, PROCS, procList, needOf, releasedOf, nextLotNo, lotOf, lotRows, lotReadiness, dwgKey, explodeFrom, roKey, otherOf, planLeftOf, markingCodesOf, splitModify, bomGaps, pullBomFromPlans, modifyOps, modReviewRows, bomEditEffects, ruleDest, modVer, nextModNo, lotModMap, addrKey, addrsFromNote, lotMaterials, refreshBomFromLib, sheetKeyOf, markingAsPanel, fillInvFromReleased, ruleCat, destLabel, readPdfFiles, baseOf, hwIssuedOf, CAT_DEST, replayMods } from "./releaseCore.js";
+import { drawingNoteLines, guessKind, NC, normalizeRO, ncmp, nf, nlen, inchToMm, suspectLen, lenFromNewReader, lenConfirmed, staleReleasedRows, findKey, isStar, SHEETS, PART_DESTS, isPartSheet, TOTALS, PROCS, procList, needOf, releasedOf, nextLotNo, lotOf, lotRows, lotReadiness, dwgKey, explodeFrom, roKey, otherOf, planLeftOf, markingCodesOf, splitModify, bomGaps, pullBomFromPlans, modifyOps, modReviewRows, bomEditEffects, ruleDest, modVer, nextModNo, lotModMap, addrKey, addrsFromNote, lotMaterials, refreshBomFromLib, sheetKeyOf, markingAsPanel, fillInvFromReleased, ruleCat, destLabel, readPdfFiles, baseOf, hwIssuedOf, CAT_DEST, replayMods } from "./releaseCore.js";
 import { Pill, ModQty, Code, SUB_SHORT } from "./releaseUi.jsx";
 import { TotalsSection, DwgPutButton } from "./ReleaseTotals.jsx";
 import LotSheetPreview from "./LotSheetPreview.jsx";
@@ -955,10 +955,13 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
       else if (v.type === "qty" && String(v.qty).trim() !== "" && Number(v.qty) >= 0 && Number(v.qty) !== it[2]) out.push({ scope, owner, idx: Number(idx), type: "qty", kind: it[0], code: it[1], before: it[2], qty: Number(v.qty), orig });
       else if (v.type === "replace" && String(v.newCode || "").trim() && NC(v.newCode) !== NC(it[1])) out.push({ scope, owner, idx: Number(idx), type: "replace", kind: it[0], code: it[1], before: it[2], newCode: v.newCode.trim().toUpperCase(), qty: String(v.qty ?? "").trim() === "" ? it[2] : Number(v.qty) });
     }
-    for (const a of badds) if (String(a.code || "").trim() && Number(a.qty) > 0) out.push({ scope: a.scope, owner: a.owner, type: "add", kind: a.kind, code: a.code, qty: Number(a.qty), d: a.d, ...(a.u ? { u: a.u } : {}), before: 0 });
+    for (const a of badds) if (String(a.code || "").trim() && Number(a.qty) > 0) out.push({ scope: a.scope, owner: a.owner, type: "add", kind: a.kind, code: a.code, qty: Number(a.qty), d: a.d, ...(a.u ? { u: a.u } : {}), ...(a.ownerD != null ? { ownerD: a.ownerD } : {}), ...(a.ownerL != null ? { ownerL: a.ownerL } : {}), before: 0 });
     return out;
   }, [bchg, badds, plan]);                       // eslint-disable-line react-hooks/exhaustive-deps
   const bomFx = useMemo(() => (edits.length ? bomEditEffects(plan, edits) : { changes: [], adds: [] }), [plan, edits]);
+  // ★ 2026-12-08 ผู้ใช้ (A10042 P-005 M-006): เพิ่มซับใหม่เข้าแผงแต่ซับยังไม่มีลูก → ยอดพาร์ทลูกของซับนั้นไม่ถูกนับ (ไม่มีใครเห็น) → เตือนก่อนบันทึก
+  const noBomSubs = bomFx.after ? edits.filter((e) => e.type === "add" && e.kind === "sub").map((e) => e.code)
+    .filter((c, i, a) => a.findIndex((x) => NC(x) === NC(c)) === i && !bomFx.after.subs.some((s) => NC(s.code) === NC(c) && s.hasBom)) : [];
   const manualCodes = new Set(changes.map((c) => NC(c.code)));
   const derivedChanges = bomFx.changes.filter((c) => !manualCodes.has(NC(c.code)));
   const derivedSet = new Set([...derivedChanges.map((c) => NC(c.code)), ...bomFx.adds.map((a) => NC(a.code))]);
@@ -1177,11 +1180,16 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
     const exists = (c) => need.parts.concat(need.subs).some((x) => NC(x.code) === NC(c)) || adds.some((a) => NC(a.code) === NC(c));
     for (const d of all) {
       const scope = d.kind === "panel" ? "panel" : d.kind === "sub" ? "sub" : null;
-      const col = scope ? bomCol(scope) : null; const ok = col ? findKey(col, d.code) : null;
+      const col = scope ? bomCol(scope) : null;
+      // ★ 2026-12-08 ผู้ใช้ (A10042 P-005 M-006): ซับใหม่ที่ Modify ก่อนหน้าเพิ่มเข้าแผง แต่ยังไม่มี BOM ซับในใบ → วางแบบซับ = ใส่ลูกตามแบบ (ถามทีละจุดเหมือนลูกใหม่)
+      //   (เดิมเข้าทาง "เบอร์มีในใบแล้ว" → ขึ้น "ตรงกับใบเดิม" แล้วไม่ใส่ลูก → ยอดพาร์ทลูกขาด)
+      const subNoRow = scope === "sub" && col && !findKey(col, d.code) && (d.bom || []).length > 0 && (need.subs.find((x) => NC(x.code) === NC(d.code) && !x.cancelled) || badds.find((x) => x.kind === "sub" && NC(x.code) === NC(d.code)) || bAdds.find((x) => x.kind === "sub" && NC(x.code) === NC(d.code)));
+      const ok = col ? findKey(col, d.code) || (subNoRow ? subNoRow.code : null) : null;
       if (scope && ok) {
         // เทียบ BOM: แถวเดิม (ไม่นับที่ยกเลิก) vs แถวใน PDF (รวมเบอร์ซ้ำ)
-        const items = col[ok].items || []; const pdfQ = new Map();
-        for (const b of d.bom || []) { const c = NC(b.code); if (!c) continue; const e = pdfQ.get(c) || { code: String(b.code).trim().toUpperCase(), qty: 0, d: b.desc || "", k: b._k || "", u: b.qty_unit === "m" || b.qty_unit === "mm" ? "m." : "pcs." }; e.qty += Number(b.qty) || 0; pdfQ.set(c, e); }
+        const ent = col[ok] || { items: [], full: [] };
+        const items = ent.items || []; const pdfQ = new Map();
+        for (const b of d.bom || []) { const c = NC(b.code); if (!c) continue; const e = pdfQ.get(c) || { code: String(b.code).trim().toUpperCase(), qty: 0, d: b.desc || "", k: b._k || (subNoRow ? guessKind(b) : ""), u: b.qty_unit === "m" || b.qty_unit === "mm" ? "m." : "pcs." }; e.qty += Number(b.qty) || 0; pdfQ.set(c, e); }
         let nq = 0, nc = 0, na = 0, npk = 0; const seen = new Set();
         // ใบเก่า (ก่อน 18/11/2026): แผง MARKING ไม่มีรายการลูก แต่ซับ / พาร์ทของรอบนั้นถูกปล่อยเป็น "รายการตรง" จากใบปะหน้าแล้ว → ไม่เสนอเพิ่มเป็นลูกซ้ำ (ยอดจะซ้อน)
         const picked = (c) => d.marking && (plan.picks || []).some((x) => NC(x.code) === c && Number(x.qty) > 0);
@@ -1194,9 +1202,9 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
         // ★ 2026-12-02 เล่นซ้ำใบ Modify จริง (A10042 M-006 / M-007): อุปกรณ์ / กระจกของซับอยู่ใน full (บรรทัดจากแบบที่ไม่มี QR — นับเข้า Total Mat. แล้ว)
         //   ไม่อยู่ใน items (BOM ระบบ) → วางแบบเดิมซ้ำ = ขึ้น "ลูกใหม่" ทุกตัว (สกรู / ยาง 5 รายการ) ทั้งที่ไม่มีอะไรเปลี่ยน
         //   → จำนวนเท่าเดิม = ตรงแล้ว · ต่าง = เสนอเป็นจำนวนใหม่ (บรรทัดใน items ชนะ full ตอนแตก BOM)
-        const fullQ = new Map(); const fullK = new Map(); for (const f of col[ok].full || []) { if ((f[4] || "") === "ยกเลิก" || f[0] === "sub") continue; const fc = NC(f[1]); if (!seen.has(fc)) { fullQ.set(fc, (fullQ.get(fc) || 0) + (Number(f[2]) || 0)); fullK.set(fc, f[0]); } }
+        const fullQ = new Map(); const fullK = new Map(); for (const f of ent.full || []) { if ((f[4] || "") === "ยกเลิก" || f[0] === "sub") continue; const fc = NC(f[1]); if (!seen.has(fc)) { fullQ.set(fc, (fullQ.get(fc) || 0) + (Number(f[2]) || 0)); fullK.set(fc, f[0]); } }
         for (const [c, e] of pdfQ) if (!seen.has(c) && e.qty > 0) { if (picked(c)) { npk++; continue; }
-          if (fullQ.has(c)) { if (Math.abs(fullQ.get(c) - e.qty) < 1e-9) continue; const hwL = fullK.get(c) === "hw" || e.k === "hw"; const na1 = { scope, owner: ok, kind: hwL ? "hw" : "part", code: e.code, qty: String(e.qty), d: e.d, ...(hwL ? { u: e.u } : {}) }; na++; foundL.push({ act: { t: "badd", a: na1 }, code: e.code, what: "จำนวนลูก/ชุด", from: nf(fullQ.get(c), 2), to: nf(e.qty, 2), where: `ลูกใน${scope === "panel" ? "แผง" : "ซับ"} ${ok}`, tone: "chg" }); continue; } const na1 = ({ scope, owner: ok, kind: e.k === "hw" ? "hw" : e.k === "sub" || /^M?SA/i.test(e.code) || findKey(plan.bom.subs, e.code) ? "sub" : "part", code: e.code, qty: String(e.qty), d: e.d, ...(e.k === "hw" ? { u: e.u } : {}) }); na++; foundL.push({ act: { t: "badd", a: na1 }, code: e.code, what: "ลูกใหม่", from: "—", to: `${nf(e.qty, 2)}/ชุด`, where: `ลูกใน${scope === "panel" ? "แผง" : "ซับ"} ${ok}`, tone: "new" }); }
+          if (fullQ.has(c)) { if (Math.abs(fullQ.get(c) - e.qty) < 1e-9) continue; const hwL = fullK.get(c) === "hw" || e.k === "hw"; const na1 = { scope, owner: ok, kind: hwL ? "hw" : "part", code: e.code, qty: String(e.qty), d: e.d, ...(hwL ? { u: e.u } : {}) }; na++; foundL.push({ act: { t: "badd", a: na1 }, code: e.code, what: "จำนวนลูก/ชุด", from: nf(fullQ.get(c), 2), to: nf(e.qty, 2), where: `ลูกใน${scope === "panel" ? "แผง" : "ซับ"} ${ok}`, tone: "chg" }); continue; } const na1 = ({ scope, owner: ok, ...(subNoRow ? { ownerD: d.title?.DESC || subNoRow.d || "", ownerL: Number.isFinite(parseFloat(d.title?.LENGTH)) ? parseFloat(d.title.LENGTH) : subNoRow.l ?? null } : {}), kind: e.k === "hw" ? "hw" : e.k === "sub" || /^M?SA/i.test(e.code) || findKey(plan.bom.subs, e.code) ? "sub" : "part", code: e.code, qty: String(e.qty), d: e.d, ...(e.k === "hw" ? { u: e.u } : {}) }); na++; foundL.push({ act: { t: "badd", a: na1 }, code: e.code, what: "ลูกใหม่", from: "—", to: `${nf(e.qty, 2)}/ชุด`, where: `ลูกใน${scope === "panel" ? "แผง" : "ซับ"} ${ok}`, tone: "new" }); }
         // ความยาวซับตามหัวกระดาษ
         if (scope === "sub") { const cs = need.subs.find((x) => NC(x.code) === NC(ok)); const Ls = parseFloat(d.title?.LENGTH); if (cs && Number.isFinite(Ls) && Ls > 0 && (cs.l == null || Math.abs(Ls - Number(cs.l)) > 0.05)) { const ent = { id: `${NC(ok)}|len`, code: ok, kind: "sub", field: "len", from: cs.l ?? "—", to: Ls, file: d.file, on: false }; setMatChg((m) => [...m.filter((x) => x.id !== ent.id), ent]); foundL.push({ code: ok, what: "ความยาวซับ", from: cs.l ?? "—", to: Ls, where: "ซับ", tone: "chg" }); } }
         const sum = [nq && `จำนวนเปลี่ยน ${nq}`, nc && `ยกเลิก ${nc}`, na && `ลูกใหม่ ${na}`, npk && `ปล่อยเป็นรายการตรงอยู่แล้ว ${npk}`].filter(Boolean).join(" · ") || "ตรงกับ BOM เดิม ไม่มีอะไรเปลี่ยน";
@@ -1581,6 +1589,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
           <div className="rl-sum">
             {addOnly ? <><b>เพิ่มรายการ:</b> พาร์ท/ซับ {adds.filter((a) => a.kind !== "hw").length} เบอร์ · อุปกรณ์ {adds.filter((a) => a.kind === "hw").length} รายการ <small className="rw-muted">· ไม่นับเป็น Modify</small></> : <><b>{ver}:</b> แก้จำนวน {realChanges.filter((c) => c.type === "qty").length} · ยกเลิกเบอร์ {realChanges.filter((c) => c.type === "cancel").length} · ยกเลิกที่อยู่ {addrs.size} · แก้ BOM ลูก {edits.length} · เพิ่ม {adds.length}{matOn.length ? <> · เปลี่ยนตามแบบ {matOn.length}</> : null}</>}
             {lotTouched.length ? <div className="rl-sum-chips">{lotTouched.map((x) => <Pill key={x.lot} tone="bad">{x.lot}: QR −{nf(x.qr)}</Pill>)}</div> : null}
+            {noBomSubs.length ? <div className="rw-msg warn small" data-testid="mod-nobom-sub">⚠ ซับใหม่ยังไม่มีลูกใน BOM: <b className="rw-mono">{noBomSubs.join(", ")}</b> — วางแบบซับ (PDF) ในช่องแบบด้านบนเพื่อใส่ลูก · ถ้าบันทึกเลย พาร์ทลูกของซับนี้จะยังไม่ถูกนับเข้ายอดต้องใช้</div> : null}
             {blockers.length ? <div className="rl-todo"><b className="rl-errtxt">ยังบันทึกไม่ได้ — เหลือ</b>{todos.map((x, i) => (x.go ? <button key={i} type="button" className="rl-todo-i go" onClick={x.go}>{x.t} →</button> : <span key={i} className="rl-todo-i">{x.t}</span>))}</div> : <div className="rw-ok small">✓ พร้อมบันทึก</div>}
           </div>
           <div className="rl-foot-btns">

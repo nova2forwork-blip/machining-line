@@ -1,0 +1,52 @@
+"""★ 2026-12-08 Modify เพิ่มซับใหม่เข้าแผง (แบบ A10042 MTG01-5001 rev 2026.11.23: แยก MSAAT550-5002 ×2 → 5002 ×1 + 5003 ×1)
+ซับใหม่ยังไม่มีแถวใน BOM ซับ → ลูกที่เพิ่มเข้าซับนั้น (จากแบบซับ) ต้องสร้างแถวซับให้ แล้วยอดพาร์ทลูกกลับมาครบ
+"""
+import copy
+from pathlib import Path
+
+BOM = {
+    "panels": {"MTG01": {"d": "", "items": [["sub", "MSA-5002", 2]]}},
+    "subs": {"MSA-5002": {"d": "TUBE ASSY", "l": 2463.8, "items": [["part", "MAT-A", 1], ["part", "MAT-B", 1]]}},
+    "parts": {"MAT-A": {"d": "TUBE", "k": "part"}, "MAT-B": {"d": "TUBE", "k": "part"}},
+}
+
+
+def plan_of():
+    return {"ro": "P-905", "units": [{"unit": "MTG01", "addr": "MOCK-1"}], "bom": copy.deepcopy(BOM)}
+
+
+def qty(rows):
+    return {r["code"]: r["qty"] for r in rows if not r.get("cancelled")}
+
+
+def test_split_sub_then_fill_new_sub(js):
+    """5002 2 → 1 + เพิ่ม 5003 ×1 (ยังไม่มี BOM = ยอด MAT-A ขาด) · ใส่ลูกให้ 5003 → MAT-A / MAT-B กลับเป็น 2 + MAL119 ×2"""
+    p = plan_of()
+    split = [{"scope": "panel", "owner": "MTG01", "idx": 0, "type": "qty", "kind": "sub", "code": "MSA-5002", "before": 2, "qty": 1},
+             {"scope": "panel", "owner": "MTG01", "type": "add", "kind": "sub", "code": "MSA-5003", "qty": 1, "before": 0}]
+    bom1 = js("applyBomEdits", p["bom"], split, "M-006")
+    p1 = {**p, "bom": bom1}
+    assert qty(js("needOf", p1)["parts"]) == {"MAT-A": 1, "MAT-B": 1}
+    assert js("bomGaps", p1)["subs"] == ["MSA-5003"]
+    kids = [{"scope": "sub", "owner": "MSA-5003", "type": "add", "kind": k, "code": c, "qty": q, "before": 0, "ownerD": "TUBE ASSY + CHAIR", "ownerL": 2425.7}
+            for k, c, q in [("part", "MAT-A", 1), ("part", "MAT-B", 1), ("part", "MAL119", 2), ("hw", "T1", 5)]]
+    bom2 = js("applyBomEdits", bom1, kids, "M-007")
+    assert bom2["subs"]["MSA-5003"]["l"] == 2425.7 and bom2["subs"]["MSA-5003"]["d"] == "TUBE ASSY + CHAIR"
+    p2 = {**p, "bom": bom2}
+    q = qty(js("needOf", p2)["parts"])
+    assert q["MAT-A"] == 2 and q["MAT-B"] == 2 and q["MAL119"] == 2
+    assert js("bomGaps", p2)["subs"] == []
+
+
+def test_child_add_to_unknown_panel_still_ignored(js):
+    """ลูกที่เพิ่มเข้า "แผง" ที่ไม่มีในใบ = ไม่สร้างแผงใหม่ให้ (สร้างแถวให้เฉพาะซับ)"""
+    p = plan_of()
+    bom = js("applyBomEdits", p["bom"], [{"scope": "panel", "owner": "NOPE", "type": "add", "kind": "part", "code": "X1", "qty": 1, "before": 0}], "M-001")
+    assert "NOPE" not in bom["panels"]
+
+
+def test_modify_warns_new_sub_without_bom():
+    """หน้า Modify: เพิ่มซับใหม่ที่ยังไม่มีลูก → มีคำเตือน · วางแบบซับที่ยังไม่มีแถว → ใส่ลูกตามแบบ"""
+    src = (Path(__file__).resolve().parents[1] / "src" / "release" / "ReleaseLots.jsx").read_text(encoding="utf-8")
+    assert "noBomSubs" in src and 'data-testid="mod-nobom-sub"' in src
+    assert "subNoRow" in src
