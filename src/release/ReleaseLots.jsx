@@ -515,21 +515,18 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
         <div className="rl-dr-head"><div className="rl-dr-title"><h2>ประวัติ Modify · {plan.ro}</h2><span className="rw-muted small">แถวที่มีสี = เบอร์ที่ Modify แก้ · ค่าเดิมขีดฆ่า → ค่าใหม่</span></div><button type="button" className="rl-x" onClick={() => setModsOpen(false)} aria-label="ปิด">×</button></div>
         <div className="rl-modsdr-body">
           <div className="rw-sec-head"><div><p>จำนวนเดิมขีดฆ่า → จำนวนใหม่ · เบอร์/ที่อยู่ที่ยกเลิกเป็น<b className="rl-cx">สีแดง</b> · ของที่ปล่อยแล้วแก้ในล็อตด้วย (QR ที่ยกเลิกเก็บเป็นหลักฐาน)</p></div></div>
-          {plan.bomFix?.length ? (
-            <div className="rl-mods rl-upds" data-testid="rl-upd-hist">
-              <h3 className="rl-upd-h">อัปเดต BOM (ไม่นับ M) · {plan.bomFix.length} ครั้ง</h3>
-              {[...plan.bomFix].reverse().map((u, i) => (
-                <div key={i} className="rl-mod">
+          <div className="rl-mods">
+            {/* ★ 2026-12-08 ผู้ใช้: "เรียงแก้ล่าสุดอยู่บน" — อัปเดต (ไม่นับ M) กับ Modify อยู่ในรายการเดียว เรียงตามเวลา ใหม่สุดบน */}
+            {[...(plan.mods || []).map((m) => ({ m, t: Date.parse(m.at || m.date || "") || 0 })), ...(plan.bomFix || []).map((u, i) => ({ u, i, t: Date.parse(u.at || "") || 0 }))].sort((a, b) => b.t - a.t).map((e) => { if (e.u) { const u = e.u, i = e.i; return (
+                <div key={"u" + i} className="rl-mod rl-upd" data-testid="rl-upd-hist">
                   <div className="rl-mod-h"><Pill tone="info">อัปเดต</Pill> <b>{fmtD(String(u.at || "").slice(0, 10))}</b>{u.by ? <span className="rw-muted"> · {u.by}</span> : null}</div>
                   {u.note ? <div className="rl-mod-reason">{u.note}</div> : null}
                   {(() => { const owners = [...new Set((u.items || []).map((it) => it.owner).filter(Boolean))]; return owners.length ? <div className="rl-upd-dwg">{owners.map((o) => { const ref = (u.dwg || []).find((x) => NC(x.code) === NC(o)) || {}; return <span key={o}>ดูแบบ <b className="rw-mono">{o}</b>: <button type="button" className="rw-link" data-testid="rl-upd-old" onClick={() => openDrawingAt(plan.projectId, o, u.at, "before", ref.before)} title={ref.before?.file || "แบบที่ใบใช้ก่อนอัปเดตนี้"}>แบบเดิม</button> · <button type="button" className="rw-link" onClick={() => openDrawingAt(plan.projectId, o, u.at, "after", ref.after)} title={ref.after?.file || "แบบที่ใช้อัปเดต"}>แบบใหม่</button></span>; })}</div> : null; })()}
                   <ul className="rl-smod-list">{(u.items || []).map((it, j) => <li key={j}><span className="rw-mono">{it.code}</span>{it.owner ? <span className="rw-muted"> ใน{it.scope === "panel" ? "แผง" : it.scope === "sub" ? "ซับ" : ""} {it.owner}</span> : null} {it.what === "add" || it.what === "nw" ? `+${it.to}/ชุด` : it.what === "cancel" ? "เอาออก" : it.what === "replace" || it.what === "code" ? `${it.from} → ${it.to}` : `${it.from ?? "—"} → ${it.to ?? "—"}`}</li>)}</ul>
-                </div>))}
-            </div>) : null}
-          <div className="rl-mods">
-            {[...(plan.mods || [])].reverse().map((m) => (
+                </div>
+            ); } const m = e.m; return (
               <div key={m.ver} className="rl-mod">
-                <div className="rl-mod-h"><button type="button" className={`rl-mlink big ${cmpOpen.has(m.ver) ? "on" : ""}`} onClick={() => setCmpOpen((o) => { const n = new Set(o); if (n.has(m.ver)) n.delete(m.ver); else n.add(m.ver); return n; })} aria-expanded={cmpOpen.has(m.ver)} title="กดเพื่อดู / ซ่อน ตารางก่อน → หลัง">{m.ver} {cmpOpen.has(m.ver) ? "▾" : "▸"}</button> <b>{fmtD(m.date)}</b> <span className="rw-muted">· {m.by} · {(m.bomEdits || []).length ? `แก้ BOM ${m.bomEdits.length} จุด · ` : ""}{m.items.length} รายการ{m.edited?.length ? ` · แก้ไขแล้ว ${m.edited.length} ครั้ง (ล่าสุด ${m.edited[m.edited.length - 1].by})` : ""}</span>{onPlanChange && modEdit !== m.ver ? <button type="button" className="btn btn-ghost btn-sm rl-mod-editbtn" onClick={() => setModEdit(m.ver)}>✎ แก้ {m.ver}</button> : null}</div>
+                <div className="rl-mod-h"><button type="button" className={`rl-mlink big ${cmpOpen.has(m.ver) ? "on" : ""}`} onClick={() => setCmpOpen((o) => { const n = new Set(o); if (n.has(m.ver)) n.delete(m.ver); else n.add(m.ver); return n; })} aria-expanded={cmpOpen.has(m.ver)} title="กดเพื่อดู / ซ่อน ตารางก่อน → หลัง">{m.ver} {cmpOpen.has(m.ver) ? "▾" : "▸"}</button> <b>{fmtD(m.date)}</b>{m.at && String(m.at).slice(0, 10) !== String(m.date || "").slice(0, 10) ? <span className="rw-muted small" title="วันที่ของ M ตามเอกสาร / วันที่บันทึกในระบบ (เรียงตามวันบันทึก)"> (บันทึก {fmtD(String(m.at).slice(0, 10))})</span> : null} <span className="rw-muted">· {m.by} · {(m.bomEdits || []).length ? `แก้ BOM ${m.bomEdits.length} จุด · ` : ""}{m.items.length} รายการ{m.edited?.length ? ` · แก้ไขแล้ว ${m.edited.length} ครั้ง (ล่าสุด ${m.edited[m.edited.length - 1].by})` : ""}</span>{onPlanChange && modEdit !== m.ver ? <button type="button" className="btn btn-ghost btn-sm rl-mod-editbtn" onClick={() => setModEdit(m.ver)}>✎ แก้ {m.ver}</button> : null}</div>
                 {m.reason && modEdit !== m.ver ? <div className="rl-mod-reason">เหตุผล: {m.reason}</div> : null}
                 {m.files?.length && modEdit !== m.ver ? <div className="rl-mod-reason" data-testid="rl-mod-files">ไฟล์ที่ใช้: {m.files.map((f, i) => <span key={i}>{i ? " · " : ""}<b className="rw-mono">{f.name}</b>{(f.dwg || []).length ? ` (${f.dwg.map((d) => [d.code, d.rev && `Rev ${d.rev}`, d.plot && `พิมพ์ ${d.plot}`].filter(Boolean).join(" ")).join(", ")})` : ""}{f.fileDate ? ` · ไฟล์ลงวันที่ ${fmtD(f.fileDate)}` : ""}</span>)}</div> : null}
                 {modEdit === m.ver ? <ModEditor m={m} need={need} doneOf={doneOf} onCancel={() => setModEdit(null)} onSave={async (nm) => {
@@ -562,7 +559,7 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
                       {(it.lots || []).map((l) => <span key={l.lot} className="rl-mod-lot"> · {l.lot}: {l.cancel ? <><span className="rl-cxq">{nf(l.before)}</span> ยกเลิก</> : <><s className="rl-old">{nf(l.before)}</s> → <b>{nf(l.after)}</b></>}</span>)}
                     </li>))}
                 </ul>
-              </div>))}
+              </div>); })}
           </div>
         </div>
         </aside>
