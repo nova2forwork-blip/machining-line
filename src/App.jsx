@@ -6483,6 +6483,9 @@ function AssemblyVerifyPage({ initialQr, onConsumeInitial, initialFilter = null 
           qty: Math.max(1, Math.floor(Number(x.qty) || 1)),   // จำนวนที่ใส่จริง (นับจำนวนรวม)
           qr: unitMap[x.child_unit_id]?.qr_code || "—",
           part_no: unitMap[x.child_unit_id]?.part_no || "",
+          // ★ 2026-12-08 จำลอง Release ครบวงจร: บั้ง → แผง / ซับข้างในที่ยังไม่มีบันทึกเสร็จที่สเตชัน (สเตชันแพ็กเตือนแล้วผู้ใช้กด "ใส่ต่อ")
+          //   สเตชันบอกว่า "หลังบ้านจะเห็นเป็นรายการที่ต้องตรวจ" แต่หน้านี้เดิมขึ้น ✓ ทำถูกและครบตามแผน
+          unbuilt: isPkg && ["panel", "subassembly"].includes(unitMap[x.child_unit_id]?.kind) && unitMap[x.child_unit_id]?.status !== "finished",
         });
       });
       const sumQty = (arr) => arr.reduce((s, u) => s + (Number(u.qty) || 1), 0);
@@ -6492,19 +6495,20 @@ function AssemblyVerifyPage({ initialQr, onConsumeInitial, initialFilter = null 
         const need = (Number(b.qty) || 0) * madeQty;   // แผน = ต่อชุด × จำนวนที่ทำ
         // เกิน (over) = ใช้มากกว่าแผน · ครบ = เท่ากับแผนเป๊ะ · ขาด = partial · ยังไม่สแกน = missing
         const status = used > need ? "over" : used === need ? "complete" : used > 0 ? "partial" : "missing";
-        return { part_no: b.part_no, part_name: b.part_name, planned: need, scanned: used, units: sc, status };
+        return { part_no: b.part_no, part_name: b.part_name, planned: need, scanned: used, units: sc, status, unbuilt: sc.filter((u) => u.unbuilt).length };
       });
       const bomSet = new Set(bom.map((b) => b.child_pm_id));
       const extra = [];
       Object.keys(byPm).forEach((pm) => { if (!bomSet.has(pm)) extra.push(...byPm[pm]); });
       const hasOver = rows.some((r) => r.status === "over");
       const complete = rows.length > 0 && rows.every((r) => r.status === "complete");
+      const unbuilt = Object.values(byPm).flat().filter((u) => u.unbuilt).map((u) => u.part_no || u.qr);
       setResult({
         parentNo: meta?.part_no || st.parent?.part_no || qr,
         parentName: meta?.part_name || "",
         finished: st.parent?.status === "finished",
         madeQty,
-        rows, extra, complete, hasOver, ok: complete && extra.length === 0 && !hasOver,
+        rows, extra, complete, hasOver, unbuilt, ok: complete && extra.length === 0 && !hasOver && !unbuilt.length,
         plannedTotal: bom.reduce((s, b) => s + (Number(b.qty) || 0) * madeQty, 0), scannedTotal: sumQty(installed),
         isPackage: isPkg,
         hist: hist && hist.ok ? hist : null, histMissing: !hist,
@@ -6568,8 +6572,8 @@ function AssemblyVerifyPage({ initialQr, onConsumeInitial, initialFilter = null 
   };
   const R = result;
   const cnt = R ? { complete: R.rows.filter((r) => r.status === "complete").length, partial: R.rows.filter((r) => r.status === "partial").length, missing: R.rows.filter((r) => r.status === "missing").length, over: R.rows.filter((r) => r.status === "over").length } : null;
-  const shownRows = R ? (rowFilter === "issue" ? R.rows.filter((r) => r.status !== "complete") : R.rows) : [];
-  const statusTxt = (r) => (r.status === "complete" ? "✓ ครบ" : r.status === "over" ? `เกิน +${nc(r.scanned - r.planned)}` : r.status === "partial" ? `ขาด ${nc(r.planned - r.scanned)}` : "✗ ยังไม่สแกน");
+  const shownRows = R ? (rowFilter === "issue" ? R.rows.filter((r) => r.status !== "complete" || r.unbuilt) : R.rows) : [];
+  const statusTxt = (r) => (r.unbuilt ? `⚠ ยังไม่ประกอบ${r.unbuilt > 1 ? ` ${nc(r.unbuilt)}` : ""}` : r.status === "complete" ? "✓ ครบ" : r.status === "over" ? `เกิน +${nc(r.scanned - r.planned)}` : r.status === "partial" ? `ขาด ${nc(r.planned - r.scanned)}` : "✗ ยังไม่สแกน");
   const pill = (c, t) => <span style={{ fontSize: 12, fontWeight: 700, padding: "3px 10px", borderRadius: 999, background: c.bg, color: c.fg, border: `1px solid ${c.bd}`, whiteSpace: "nowrap" }}>{t}</span>;
   const back = () => { setResult(null); setSel(null); setErr(""); setBusy(false); };
 
@@ -6594,7 +6598,7 @@ function AssemblyVerifyPage({ initialQr, onConsumeInitial, initialFilter = null 
         {R && !busy && (<>
           <Card title="ผลเทียบกับแผน">
             <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "11px 14px", borderRadius: 10, marginBottom: 12, fontWeight: 700, ...bannerStyle }}>
-              <span style={{ fontSize: 16 }}>{R.ok ? "✓ ทำถูกและครบตามแผน" : R.extra.length ? "⚠ มีชิ้นที่ไม่อยู่ในแผน (อาจใส่ผิด / เกิน)" : R.hasOver ? "⚠ มีชิ้นเกินจำนวนที่แผนกำหนด" : "◐ ยังไม่ครบตามแผน"}</span>
+              <span style={{ fontSize: 16 }}>{R.ok ? "✓ ทำถูกและครบตามแผน" : R.unbuilt && R.unbuilt.length ? `⚠ ใส่ของที่ยังไม่ประกอบ (ไม่มีบันทึกเสร็จที่สเตชัน): ${R.unbuilt.slice(0, 6).join(", ")}${R.unbuilt.length > 6 ? " …" : ""}` : R.extra.length ? "⚠ มีชิ้นที่ไม่อยู่ในแผน (อาจใส่ผิด / เกิน)" : R.hasOver ? "⚠ มีชิ้นเกินจำนวนที่แผนกำหนด" : "◐ ยังไม่ครบตามแผน"}</span>
               {R.madeQty > 1 ? <span style={{ marginLeft: "auto", fontFamily: "var(--font-mono)", opacity: .9 }}>ทำเบอร์แม่ {nc(R.madeQty)} ตัว · แผน = ต่อชุด × {nc(R.madeQty)}</span> : null}
             </div>
             <div style={{ maxWidth: 420, marginBottom: 12 }}><ProgressBar finished={R.scannedTotal} total={R.plannedTotal} /></div>
@@ -6611,7 +6615,7 @@ function AssemblyVerifyPage({ initialQr, onConsumeInitial, initialFilter = null 
           <Card title={`ของที่ต้องใส่ (${nc(R.rows.length)} เบอร์)`}>
             <div className="mat-kpis">
               <span className="mat-chips">
-                {[["all", "ทั้งหมด", R.rows.length], ["issue", "เฉพาะที่ต้องดู", R.rows.length - cnt.complete]].map(([k, lab, n]) => (
+                {[["all", "ทั้งหมด", R.rows.length], ["issue", "เฉพาะที่ต้องดู", R.rows.filter((r) => r.status !== "complete" || r.unbuilt).length]].map(([k, lab, n]) => (
                   <button key={k} type="button" className={"mat-chip" + (rowFilter === k ? " on" : "") + (k === "issue" && n ? " warn" : "")} onClick={() => setRowFilter(k)} aria-pressed={rowFilter === k}>{lab} <b>{nc(n)}</b></button>))}
               </span>
             </div>

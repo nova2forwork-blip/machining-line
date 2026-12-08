@@ -1874,12 +1874,12 @@ export async function getUnitsByIds(ids) {
   if (!list.length) return {};
   const { data, error } = await supabase
     .from("part_units")
-    .select("id, qr_code, part_master(part_no, part_name, kind, pkg_meta)")
+    .select("id, qr_code, status, part_master(part_no, part_name, kind, pkg_meta)")
     .in("id", list);
   if (error) { console.warn("getUnitsByIds error", error); return {}; }
   const m = {};
   (data || []).forEach((u) => { m[u.id] = { qr_code: u.qr_code, part_no: u.part_master?.part_no || "", part_name: u.part_master?.part_name || "",
-    kind: u.part_master?.kind || "part", bunk_no: u.part_master?.pkg_meta?.bunk_no || null }; });
+    kind: u.part_master?.kind || "part", bunk_no: u.part_master?.pkg_meta?.bunk_no || null, status: u.status || "" }; });
   return m;
 }
 

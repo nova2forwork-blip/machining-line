@@ -12,7 +12,8 @@ const up = (s) => String(s == null ? "" : s).trim().toUpperCase();
 // "#BB05-1" / "#BB08A" → "#BB05" (เลขชิปหลัก ใช้จัด No. / TOTAL)
 export const baseShip = (s) => { const m = /^(#?[A-Z]*\d+)/.exec(up(s)); return m ? m[1] : up(s); };
 // "CNTR-004" → "Con No.4" (แบบที่เขียนในไฟล์)
-export const conLabel = (c) => { const m = /(\d+)\s*$/.exec(String(c || "")); return c ? (m ? `Con No.${Number(m[1])}` : String(c)) : ""; };
+// ★ 2026-12-08 จำลอง Release ครบวงจร: เลขตู้จริง (ISO เช่น TGHU1234567) เดิมกลายเป็น "Con No.1234567" (ตัดตัวอักษรทิ้ง) → แปลงเฉพาะเลขลำดับตู้ (CNTR-004 / 4)
+export const conLabel = (c) => { const m = /^(?:CNTR-?)?0*(\d{1,3})$/i.exec(String(c || "").trim()); return c ? (m ? `Con No.${Number(m[1])}` : String(c).trim()) : ""; };
 // ชั้นของบั้ง: ช่อง level ("L01" / "L09 / L10") หรือจากเลขบั้ง (BB-L01-C02 · BB-LOB-L02-C01) → "L1"
 function levelsOf(b) {
   const out = []; const add = (n) => { const t = `L${Number(n)}`; if (!out.includes(t)) out.push(t); };

@@ -164,10 +164,12 @@ const bkkYmd = (t) => { if (!t) return ""; const d = new Date(t); return isNaN(d
 export function bunkStatusRows(boxes, dates, today) {
   const rows = (boxes || []).filter((b) => b && b.kind === "panel").map((b) => {
     const no = cleanBoxNo(b.box_no); const seg = no.split("-");
-    const lv = seg.find((g, i) => i > 0 && /^L\d/.test(g)) || ""; const last = seg.length > 1 ? seg[seg.length - 1] : "";
+    // ★ 2026-12-08 บั้งที่ระบบตั้งชื่อให้ (แผงไม่มีบั้งในไฟล์ Build Sheet: "L25-C01") เดิมได้ Project = L25 · Level ว่าง → ส่วนแรกเป็นชั้น = ไม่มีรหัสโปรเจค
+    const lead = seg.length > 1 && /^L\d+$/.test(seg[0]);
+    const lv = seg.find((g, i) => (i > 0 || lead) && /^L\d/.test(g)) || ""; const last = seg.length > 1 ? seg[seg.length - 1] : "";
     const m = /^([A-Z]*)(\d.*)$/.exec(last) || ["", last, ""];
     const ship = b.ship || ""; const sd = (dates || {})[ship] || "";
-    return { Project: seg.length > 1 ? seg[0] : "", Level: lv, Type: (seg.includes("LOB") ? "LOB " : "") + m[1], Number: m[2], "Bunk No.": no,
+    return { Project: seg.length > 1 && !lead ? seg[0] : "", Level: lv, Type: (seg.includes("LOB") ? "LOB " : "") + m[1], Number: m[2], "Bunk No.": no,
       "ARTCLAD Warehouse": bkkYmd(b.packed_at), "WANGNOI Warehouse": "", "Shipping Date": sd && today && sd <= today ? sd : "", Remark: ship };
   }).sort((a, b) => a["Bunk No."].localeCompare(b["Bunk No."], "en", { numeric: true }));
   const cnt = (k) => rows.filter((r) => r[k]).length;
