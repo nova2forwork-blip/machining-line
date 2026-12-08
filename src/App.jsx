@@ -4847,6 +4847,10 @@ function PackFormBtns({ getBoxes, project, ship = "", disabled }) {
   const [busy, setBusy] = useState(false);
   const run = async (kind) => {
     const boxes = getBoxes(); if (!boxes.length) { mlsToast("ไม่มีบั้งให้ส่งออก", "warn"); return; }
+    // ★ 2026-12-08 ผู้ใช้ "ตอนปริ้นทำให้โหลดเร็วกว่านี้ 3 เท่า" — PDF สร้างเองในเครื่อง (packingPdf.js) แล้วเปิดในตัวดู PDF ของเบราว์เซอร์ (ไม่ต้องรอ Chrome จัดหน้าตัวอย่างพิมพ์)
+    //   เปิดหน้าต่างทันทีตอนกด (ไม่โดนบล็อก popup) แล้วค่อยใส่ไฟล์ · ข้อความมีตัวอักษรที่ Helvetica วาดไม่ได้ (เช่น ไทย) = หน้าพิมพ์แบบเดิม
+    const win = kind === "print" ? window.open("", "_blank") : null;
+    if (win) { try { win.document.title = "Packing List"; win.document.body.innerHTML = '<p style="font:16px Arial,sans-serif;padding:24px">กำลังสร้าง PDF…</p>'; } catch { /* หน้าต่างใหม่ */ } }
     setBusy(true);
     try {
       const f = await import("./packingListForm.js");
@@ -4859,13 +4863,26 @@ function PackFormBtns({ getBoxes, project, ship = "", disabled }) {
         const url = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
         const a = document.createElement("a"); a.href = url; a.download = `${name}.xlsx`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 0);
         mlsToast(`ส่งออก Packing List แล้ว — ${nc(pages.length)} บั้ง`, "success");
-      } else if (!f.printPackingList(pages, { title: name })) mlsToast("เบราว์เซอร์บล็อกหน้าต่างพิมพ์ — อนุญาต popup แล้วลองใหม่", "warn");
-    } catch (e) { mlsToast("ส่งออกไม่สำเร็จ: " + (e?.message || e), "error"); }
+      } else {
+        const pdf = await import("./packingPdf.js");
+        if (!pdf.canEncode(pages)) {   // มีภาษาไทย / ตัวอักษรพิเศษ → หน้าพิมพ์ HTML แบบเดิม
+          if (win) { win.document.open(); win.document.write(f.packingListHtml(pages, { title: name })); win.document.close(); }
+          else if (!f.printPackingList(pages, { title: name })) mlsToast("เบราว์เซอร์บล็อกหน้าต่างพิมพ์ — อนุญาต popup แล้วลองใหม่", "warn");
+        } else {
+          const bytes = await pdf.packingListPdf(pages, { title: name, deflate: pdf.browserDeflate });
+          const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+          if (win && !win.closed) win.location.href = url;
+          else { const a = document.createElement("a"); a.href = url; a.download = `${name}.pdf`; document.body.appendChild(a); a.click(); a.remove(); }
+          setTimeout(() => URL.revokeObjectURL(url), 10 * 60 * 1000);
+          mlsToast(`สร้าง PDF แล้ว — ${nc(pages.length)} บั้ง`, "success");
+        }
+      }
+    } catch (e) { if (win && !win.closed) win.close(); mlsToast("ส่งออกไม่สำเร็จ: " + (e?.message || e), "error"); }
     setBusy(false);
   };
   return (<>
     <Btn type="button" variant="ghost" size="sm" onClick={() => run("xlsx")} disabled={disabled || busy} data-testid="pt-xlsx" title="ดาวน์โหลดไฟล์ Excel Packing List ตามฟอร์มจริง (แบบชีต L1 Ship#BB04 ใน Pack Unit): 1 บั้ง / 1 หน้า A4 — เฉพาะบั้งที่แสดงอยู่ (เลือกชิปด้านล่างก่อน = ได้ไฟล์ของชิปนั้น)"><Icon name="grid" size={14} /> ดาวน์โหลด Packing List</Btn>
-    <Btn type="button" variant="ghost" size="sm" onClick={() => run("print")} disabled={disabled || busy} data-testid="pt-print" title="พิมพ์ Packing List ตามฟอร์มจริง — เลือก “บันทึกเป็น PDF” ได้"><Icon name="printer" size={14} /> PDF</Btn>
+    <Btn type="button" variant="ghost" size="sm" onClick={() => run("print")} disabled={disabled || busy} data-testid="pt-print" title="สร้าง PDF Packing List ตามฟอร์มจริง (1 บั้ง / หน้า A4) — เปิดในแท็บใหม่ พิมพ์ / บันทึกได้ทันที"><Icon name="printer" size={14} /> PDF</Btn>
   </>);
 }
 function PackExportBtns({ getItems, title, disabled, testid }) {

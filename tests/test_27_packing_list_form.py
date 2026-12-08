@@ -78,3 +78,24 @@ def test_footer_migration_bundled():
     sql = (root / "migration-packing-foot-2026-12-08.sql").read_text(encoding="utf-8")
     assert "add column if not exists foot jsonb" in sql and "array['nw_kg', 'nw_lb', 'gw_kg', 'gw_lb', 'size']" in sql
     assert "migration-packing-foot-2026-12-08.sql" in (root / "go-live-all.sql").read_text(encoding="utf-8")
+
+
+@P
+def test_pdf_fast_print(js):
+    """TC-PLF-pdf ผู้ใช้ 2026-12-08 "ตอนปริ้นทำให้โหลดเร็วกว่านี้ 3 เท่า": ปุ่ม PDF สร้างไฟล์ PDF เอง (ไม่ผ่านหน้าตัวอย่างพิมพ์ของ Chrome)
+    1 บั้ง = 1 หน้า A4 · รายการเยอะ (60 แถว) = ต่อหน้าถัดไป · xref ถูกตำแหน่ง · ข้อความไทย = ใช้หน้าพิมพ์ HTML แบบเดิม"""
+    import re
+    big = {"box_no": "BB-T60", "kind": "panel", "level": "L09", "items": [{"item": f"UA{1000 + i}", "w": 1295.4, "h": 3124.2, "qty": 1, "wt": 400} for i in range(60)]}
+    pages = js("packingListPages", [BOX, big], {"project": "Barrington Building B"}, m="pl")
+    t = js("pdfLatin1", pages, {"title": "Packing List"}, m="pdf")
+    assert t.startswith("%PDF-1.4") and t.rstrip().endswith("%%EOF")
+    assert re.search(r"/Type /Pages /Count (\d+)", t).group(1) == "3"          # BB-L09-C01 = 1 หน้า · BB-T60 = 2 หน้า
+    assert "/MediaBox [0 0 595.28 841.89]" in t and "/BaseFont /Helvetica-Bold" in t
+    assert "(BB-L09-C01) Tj" in t and "(UA0929) Tj" in t and "(TOTAL) Tj" in t and "(\(N.W.\)) Tj" in t
+    assert t.count("continued on next page") == 1
+    xref = int(re.search(r"startxref\n(\d+)", t).group(1))
+    assert t[xref:xref + 4] == "xref"
+    offs = [int(x) for x in re.findall(r"^(\d{10}) 00000 n $", t, re.M)]
+    assert all(re.match(rf"{i + 1} 0 obj", t[o:]) for i, o in enumerate(offs))
+    assert js("canEncode", pages, m="pdf") is True
+    assert js("canEncode", [dict(pages[0], project="โปรเจคทดสอบ")], m="pdf") is False

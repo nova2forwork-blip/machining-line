@@ -18,6 +18,7 @@ fs.copyFileSync(path.join(src, "..", "capacity.js"), path.join(tmp, "capacity.mj
 fs.copyFileSync(path.join(src, "..", "packExport.js"), path.join(tmp, "packExport.mjs"));
 fs.copyFileSync(path.join(src, "..", "packingListForm.js"), path.join(tmp, "packingListForm.mjs")); fs.copyFileSync(path.join(src, "..", "shipmentLoading.js"), path.join(tmp, "shipmentLoading.mjs"));   // ★ 2026-12-07 ฟอร์ม Shipment Loading (m: "sl")   // ★ 2026-12-07 ฟอร์ม Packing List (m: "pl")         // ส่งออกแผนแพ็ก (m: "px")
 fs.copyFileSync(path.join(src, "..", "packingForms.js"), path.join(tmp, "packingForms.mjs"));
+fs.writeFileSync(path.join(tmp, "packingPdf.mjs"), fs.readFileSync(path.join(src, "..", "packingPdf.js"), "utf8").replace(/"\.\/packingListForm\.js"/g, '"./packingListForm.mjs"'));   // ★ 2026-12-08 PDF Packing List สร้างเอง (m: "pdf")
 fs.copyFileSync(path.join(src, "..", "invTakeOff.js"), path.join(tmp, "invTakeOff.mjs"));
 fs.copyFileSync(path.join(src, "postPaint.js"), path.join(tmp, "postPaint.mjs"));
 fs.copyFileSync(path.join(src, "..", "metrics.js"), path.join(tmp, "metrics.mjs"));   // ★ 2026-12-02 น้ำหนักในรายงานสแกน (m: "mt")
@@ -26,7 +27,7 @@ fs.writeFileSync(path.join(tmp, "buildSheet.mjs"), fs.readFileSync(path.join(src
 
 const mods = { mt: await import(pathToFileURL(path.join(tmp, "metrics.mjs")).href), core: await import(pathToFileURL(path.join(tmp, "releaseCore.mjs")).href), order: await import(pathToFileURL(path.join(tmp, "orderSheet.mjs")).href),
   cp: await import(pathToFileURL(path.join(tmp, "containerPlan.mjs")).href), px: await import(pathToFileURL(path.join(tmp, "packExport.mjs")).href), pl: await import(pathToFileURL(path.join(tmp, "packingListForm.mjs")).href), sl: await import(pathToFileURL(path.join(tmp, "shipmentLoading.mjs")).href),
-  pf: await import(pathToFileURL(path.join(tmp, "packingForms.mjs")).href), lot: await import(pathToFileURL(path.join(tmp, "lotSheetExport.mjs")).href),
+  pf: await import(pathToFileURL(path.join(tmp, "packingForms.mjs")).href), pdf: await import(pathToFileURL(path.join(tmp, "packingPdf.mjs")).href), lot: await import(pathToFileURL(path.join(tmp, "lotSheetExport.mjs")).href),
   plan: await import(pathToFileURL(path.join(tmp, "planningExport.mjs")).href), cap: await import(pathToFileURL(path.join(tmp, "capacity.mjs")).href),
   to: await import(pathToFileURL(path.join(tmp, "invTakeOff.mjs")).href), pp: await import(pathToFileURL(path.join(tmp, "postPaint.mjs")).href), cb: await import(pathToFileURL(path.join(tmp, "cutBendReport.mjs")).href), bs: await import(pathToFileURL(path.join(tmp, "buildSheet.mjs")).href) };
 // ไฟล์ Excel แบบ planning: สร้างด้วย ExcelJS จริง แล้วคืน ชื่อชีต + ค่าในชีต (ทดสอบหน้าตาไฟล์ได้โดยไม่ต้องเปิด Excel)
@@ -35,6 +36,8 @@ const mods = { mt: await import(pathToFileURL(path.join(tmp, "metrics.mjs")).hre
   mods.pp = { ...mods.pp, workbookSheets: (args) => buildSheets(mods.pp.buildPostPaintWorkbook(req("exceljs"), args)) };
   mods.lot = { ...mods.lot, workbookSheets: (args) => buildSheets(mods.lot.buildLotWorkbook(req("exceljs"), args)) };
   mods.cb = { ...mods.cb, workbookSheets: (model) => buildSheets(mods.cb.buildCutBendWorkbook(req("exceljs"), model)), workbookSummary: (args) => buildSheets(mods.cb.buildCutBendSummaryWorkbook(req("exceljs"), args)) };
+  // PDF เป็น byte → ส่งกลับเป็นข้อความ latin1 ให้ pytest อ่านโครงสร้าง (ไม่บีบอัด)
+  mods.pdf = { ...mods.pdf, pdfLatin1: async (pages, opt) => { const u = await mods.pdf.packingListPdf(pages, opt || {}); let t = ""; for (const b of u) t += String.fromCharCode(b); return t; } };
   mods.pl = { ...mods.pl, workbookSheets: (pages) => buildSheets(mods.pl.buildPackingListWorkbook(req("exceljs"), pages)) };
   mods.sl = { ...mods.sl, workbookSheets: (model) => buildSheets(mods.sl.buildShipmentWorkbook(req("exceljs"), model, { title: "Plan Ship T" })) };
   mods.bs = { ...mods.bs, workbookSheets: (model) => buildSheets(mods.bs.buildBuildSheetWorkbook(req("exceljs"), model)), sortRows: (rows) => [...rows].sort(mods.bs.buildRowCmp) }; }   // ★ 2026-12-01 Excel ใบปล่อย (ปุ่ม Excel ในหน้าตัวอย่าง)
