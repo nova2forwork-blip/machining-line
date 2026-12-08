@@ -1343,3 +1343,7 @@ tr.rl-flash > td { animation: rl-flash 1.5s ease-out; }
 .bm-draft .bm-in { min-width: 110px; }
 .bm-draft .bm-in.num { min-width: 70px; width: 80px; text-align: right; }
 .bm-draft .bm-in.bad { border-color: var(--bad, #b42318); }
+
+/* ★ 2026-12-08 ประวัติ อัปเดต BOM (ไม่นับ M) */
+.rl-upds { margin-bottom: 14px; }
+.rl-upd-h { font-size: 13px; margin: 0 0 6px; color: var(--muted, #667); font-weight: 600; }

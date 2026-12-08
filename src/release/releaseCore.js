@@ -2163,6 +2163,46 @@ export function applyBomEdits(bom, edits, ver = "") {
   }
   return out;
 }
+// ★ 2026-12-08 ผู้ใช้ (A10042 P-005 MTG01-5001): "เป็นการอัพเดท ไม่ใช่ modify" — แบบพิมพ์ใหม่ที่ REV. เท่าเดิม (OLD 23/10 → 6/11 ยัง REV. -)
+//   แก้ BOM ลูกเป็น "ของใบเอง" (ไม่มีเลข M · ไม่มีเครื่องหมายแก้) · ไม่ลบแถว (index ของ M เก่าใน bomEdits ยังชี้ถูก) — เอาออก = ยกเลิกไม่มีเลข M
+export function applyBomUpdate(bom, edits) {
+  const out = { ...bom, panels: { ...bom.panels }, subs: { ...bom.subs }, parts: { ...bom.parts } };
+  const done = new Set();
+  const own = (scope, code) => {
+    const col = scope === "panel" ? out.panels : out.subs; const k = findKey(col, code); if (!k) return null;
+    if (!done.has(scope + k)) { col[k] = { ...col[k], items: (col[k].items || []).map((x) => [...x]) }; done.add(scope + k); }
+    return col[k];
+  };
+  for (const e of edits || []) {
+    const o = own(e.scope, e.owner); if (!o) continue;
+    if (e.type === "add") {
+      const kind = e.kind === "sub" ? "sub" : e.kind === "hw" ? "hw" : "part";
+      o.items.push([kind, e.code, Number(e.qty) || 0]);
+      if (kind !== "sub" && !findKey(out.parts, e.code)) out.parts[e.code] = withLib(kind === "hw" ? { k: "hw", d: e.d || "", u: e.u || "pcs." } : { k: "part", d: e.d || "" }, e.lib);
+      continue;
+    }
+    const it = o.items[e.idx]; if (!it) continue;
+    if (e.type === "qty") it[2] = Number(e.qty) || 0;
+    else if (e.type === "cancel") it[4] = "ยกเลิก";
+    else if (e.type === "replace") {
+      const from = it[1]; it[1] = e.newCode; if (e.qty != null && e.qty !== "") it[2] = Number(e.qty);
+      if (it[0] !== "sub" && !findKey(out.parts, e.newCode)) { const src = out.parts[findKey(out.parts, from)] || {}; out.parts[e.newCode] = withLib({ ...src, d: e.d || src.d || "" }, e.lib); }
+    }
+  }
+  return out;
+}
+// Rev ล่าสุดของแบบเบอร์นี้ที่ใบรู้ (BOM ของใบ · แบบที่ Modify ก่อน ๆ ใช้ · ใบ Modify) — "" = ยังไม่มี Rev
+export function planDwgRev(plan, code) {
+  const c = (v) => { const x = String(v ?? "").trim().toUpperCase(); return x && x !== "-" && x !== "—" ? x : ""; };
+  const b = (plan && plan.bom) || {}; let best = "";
+  const take = (r) => { const x = c(r); if (x && revOrder(x) > revOrder(best)) best = x; };
+  for (const col of [b.panels, b.subs, b.parts]) { const k = findKey(col || {}, code); if (k) take(col[k].rev); }
+  for (const m of (plan && plan.mods) || []) {
+    for (const f of m.files || []) for (const d of f.dwg || []) if (NC(d.code) === NC(code)) take(d.rev);
+    for (const it of (m.sheet && m.sheet.items) || []) if (NC(it.code) === NC(code) || baseOf(it.code) === baseOf(code)) take(it.rev);
+  }
+  return best;
+}
 // BOM ก่อนถูกแก้ (ย้อนเครื่องหมายแก้) — ใช้คำนวณยอดเดิมโชว์ขีดฆ่า
 export function bomBefore(bom) {
   const fix = (col) => { const o = {}; for (const [k, v] of Object.entries(col || {})) o[k] = v.items && v.items.some((it) => it[6] !== undefined || it[8] === "add") ? { ...v, items: v.items.filter((it) => it[8] !== "add").map((it) => (it[6] != null ? [it[0], it[1], it[6], it[3], ""] : it)) } : v; return o; };

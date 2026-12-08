@@ -10,7 +10,7 @@ import Icon from "../icons.jsx";
 import { askConfirm } from "../confirm.jsx";
 import { useRowMenu } from "./RowMenu.jsx";
 import { getSession } from "../auth.js";
-import { drawingNoteLines, guessKind, libFillOf, NC, normalizeRO, ncmp, nf, nlen, inchToMm, suspectLen, lenFromNewReader, lenConfirmed, staleReleasedRows, findKey, isStar, SHEETS, PART_DESTS, isPartSheet, TOTALS, PROCS, procList, needOf, releasedOf, nextLotNo, lotOf, lotRows, lotReadiness, dwgKey, explodeFrom, roKey, otherOf, planLeftOf, markingCodesOf, splitModify, bomGaps, pullBomFromPlans, modifyOps, modReviewRows, bomEditEffects, ruleDest, modVer, nextModNo, lotModMap, addrKey, addrsFromNote, lotMaterials, refreshBomFromLib, sheetKeyOf, markingAsPanel, fillInvFromReleased, ruleCat, destLabel, readPdfFiles, baseOf, hwIssuedOf, CAT_DEST, replayMods } from "./releaseCore.js";
+import { drawingNoteLines, guessKind, libFillOf, NC, normalizeRO, ncmp, nf, nlen, inchToMm, suspectLen, lenFromNewReader, lenConfirmed, staleReleasedRows, findKey, isStar, SHEETS, PART_DESTS, isPartSheet, TOTALS, PROCS, procList, needOf, releasedOf, nextLotNo, lotOf, lotRows, lotReadiness, dwgKey, explodeFrom, roKey, otherOf, planLeftOf, markingCodesOf, splitModify, bomGaps, pullBomFromPlans, modifyOps, modReviewRows, bomEditEffects, ruleDest, modVer, nextModNo, lotModMap, addrKey, addrsFromNote, lotMaterials, refreshBomFromLib, sheetKeyOf, markingAsPanel, fillInvFromReleased, ruleCat, destLabel, readPdfFiles, baseOf, hwIssuedOf, CAT_DEST, replayMods, applyBomUpdate, planDwgRev, dwgRev, revNewer } from "./releaseCore.js";
 import { Pill, ModQty, Code, SUB_SHORT } from "./releaseUi.jsx";
 import { TotalsSection, DwgPutButton } from "./ReleaseTotals.jsx";
 import LotSheetPreview from "./LotSheetPreview.jsx";
@@ -493,6 +493,7 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
               <ul className="rl-smod-list">{m.items.filter((it) => !it.derived).slice(0, 4).map((it, i) => <li key={i}><span className="rw-mono">{it.code}</span> {it.type === "add" ? `+${nf(it.after)}` : it.type === "cancel" ? "ยกเลิก" : it.type === "addr" ? "ยกเลิกที่อยู่" : it.type === "mat" ? `วัสดุ → ${it.after}` : it.type === "len" ? `ยาว → ${it.after}` : `${nf(it.before)} → ${nf(it.after)}`}</li>)}{m.items.filter((it) => !it.derived).length > 4 ? <li className="rw-muted">… อีก {m.items.filter((it) => !it.derived).length - 4} รายการ</li> : null}</ul>
               {plan.mods.length > 1 ? <button type="button" className="rw-link small" onClick={(e) => { e.stopPropagation(); setCmpOpen(new Set()); setModsOpen(true); }}>ประวัติทั้งหมด {plan.mods.length} ครั้ง</button> : null}
             </div>); })() : <div className="rw-muted small">ยังไม่เคย Modify</div>}
+          {plan.bomFix?.length ? <button type="button" className="rw-link small" data-testid="rl-upd-link" onClick={() => { setCmpOpen(new Set()); setModsOpen(true); }} title="แก้ BOM ที่ไม่นับเป็น Modify (แบบ REV. เดิม / แก้ตารางไม่นับ M)">อัปเดต (ไม่นับ M) {plan.bomFix.length} ครั้ง ›</button> : null}
           <button type="button" className="rl-sadd" onClick={() => setModify("add")} title="เพิ่มเบอร์ / Site Item / อุปกรณ์ ที่ยังไม่มีในใบ — ไม่นับเป็น Modify">+ เพิ่มรายการ (ไม่นับ Modify)</button>
           {plan.projectId ? <DwgPutButton plan={plan} onPlanChange={onPlanChange} /> : null}
         </div>
@@ -508,14 +509,24 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
       {rowMsg ? <div className="rl-rowmsg" role="status">{rowMsg}</div> : null}
       {progOpen ? <ProgressPop plan={plan} need={need} rel={rel} prod={prod} rowSheets={rowSheets} initQ={typeof progOpen === "string" ? progOpen : ""} renderPart={renderPart} onClose={() => setProgOpen(false)} onOpenLot={onOpenLot} /> : null}
       {progOther ? <ProgressPop plan={{ ...plan, ro: progOther.ros.join(", ") }} need={need} rel={progOther.rel} prod={progOther.prod} rowSheets={rowSheets} initQ={progOther.code} renderPart={renderPart} onClose={() => setProgOther(null)} onOpenLot={onOpenLot} /> : null}
-      {modsOpen && plan.mods?.length ? (<>
+      {modsOpen && (plan.mods?.length || plan.bomFix?.length) ? (<>
         <div className="rl-back" onClick={() => setModsOpen(false)} />
         <aside className="rl-drawer rl-modsdr" role="dialog" aria-modal="true" aria-label="ประวัติ Modify">
         <div className="rl-dr-head"><div className="rl-dr-title"><h2>ประวัติ Modify · {plan.ro}</h2><span className="rw-muted small">แถวที่มีสี = เบอร์ที่ Modify แก้ · ค่าเดิมขีดฆ่า → ค่าใหม่</span></div><button type="button" className="rl-x" onClick={() => setModsOpen(false)} aria-label="ปิด">×</button></div>
         <div className="rl-modsdr-body">
           <div className="rw-sec-head"><div><p>จำนวนเดิมขีดฆ่า → จำนวนใหม่ · เบอร์/ที่อยู่ที่ยกเลิกเป็น<b className="rl-cx">สีแดง</b> · ของที่ปล่อยแล้วแก้ในล็อตด้วย (QR ที่ยกเลิกเก็บเป็นหลักฐาน)</p></div></div>
+          {plan.bomFix?.length ? (
+            <div className="rl-mods rl-upds" data-testid="rl-upd-hist">
+              <h3 className="rl-upd-h">อัปเดต BOM (ไม่นับ M) · {plan.bomFix.length} ครั้ง</h3>
+              {[...plan.bomFix].reverse().map((u, i) => (
+                <div key={i} className="rl-mod">
+                  <div className="rl-mod-h"><Pill tone="info">อัปเดต</Pill> <b>{fmtD(String(u.at || "").slice(0, 10))}</b>{u.by ? <span className="rw-muted"> · {u.by}</span> : null}</div>
+                  {u.note ? <div className="rl-mod-reason">{u.note}</div> : null}
+                  <ul className="rl-smod-list">{(u.items || []).map((it, j) => <li key={j}><span className="rw-mono">{it.code}</span>{it.owner ? <span className="rw-muted"> ใน{it.scope === "panel" ? "แผง" : it.scope === "sub" ? "ซับ" : ""} {it.owner}</span> : null} {it.what === "add" || it.what === "nw" ? `+${it.to}/ชุด` : it.what === "cancel" ? "เอาออก" : it.what === "replace" || it.what === "code" ? `${it.from} → ${it.to}` : `${it.from ?? "—"} → ${it.to ?? "—"}`}</li>)}</ul>
+                </div>))}
+            </div>) : null}
           <div className="rl-mods">
-            {[...plan.mods].reverse().map((m) => (
+            {[...(plan.mods || [])].reverse().map((m) => (
               <div key={m.ver} className="rl-mod">
                 <div className="rl-mod-h"><button type="button" className={`rl-mlink big ${cmpOpen.has(m.ver) ? "on" : ""}`} onClick={() => setCmpOpen((o) => { const n = new Set(o); if (n.has(m.ver)) n.delete(m.ver); else n.add(m.ver); return n; })} aria-expanded={cmpOpen.has(m.ver)} title="กดเพื่อดู / ซ่อน ตารางก่อน → หลัง">{m.ver} {cmpOpen.has(m.ver) ? "▾" : "▸"}</button> <b>{fmtD(m.date)}</b> <span className="rw-muted">· {m.by} · {(m.bomEdits || []).length ? `แก้ BOM ${m.bomEdits.length} จุด · ` : ""}{m.items.length} รายการ{m.edited?.length ? ` · แก้ไขแล้ว ${m.edited.length} ครั้ง (ล่าสุด ${m.edited[m.edited.length - 1].by})` : ""}</span>{onPlanChange && modEdit !== m.ver ? <button type="button" className="btn btn-ghost btn-sm rl-mod-editbtn" onClick={() => setModEdit(m.ver)}>✎ แก้ {m.ver}</button> : null}</div>
                 {m.reason && modEdit !== m.ver ? <div className="rl-mod-reason">เหตุผล: {m.reason}</div> : null}
@@ -996,6 +1007,14 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
       else if (adds.filter((x) => same(x.code)).length > 1) e.push(`${a.code}: เพิ่มซ้ำ 2 แถว`); }
     if (a.kind !== "hw" && l != null && (!Number.isFinite(l) || l <= 0 || l > 30000)) e.push(`${a.code}: ความยาวต้องมากกว่า 0 และไม่เกิน 30,000 มม. (ใส่ ${a.l})`);
     return e; });
+  // ★ 2026-12-08 ผู้ใช้ (A10042 P-005 MTG01-5001 OLD → พิมพ์ใหม่ REV. เดิม): "เป็นการอัพเดท ไม่ใช่ modify" · "แก้ไม่ให้เกิดขึ้นอีก"
+  //   ลูกในแผง / ซับที่แก้ตามแบบ REV. เท่าเดิม (และใบ Modify ไม่ได้สั่งเบอร์นั้น) = อัปเดต BOM ของใบ ไม่ใช่ M
+  //   ปนกับการแก้อื่น / ลดของที่ปล่อยแล้ว → ต้องแยกบันทึก หรือกด "นับเป็น M" เอง
+  const onSheetM = (c) => !!sheet && sheet.kind === "modify" && (sheet.items || []).some((it) => baseOf(it.code) === baseOf(c));
+  const updEdits = addOnly ? [] : edits.filter((e) => !!sameRev[`${e.scope}|${NC(e.owner)}`] && !onSheetM(e.owner));
+  const updOwners = [...new Set(updEdits.map((e) => e.owner))];
+  const mixedUpd = updEdits.length > 0 && (updEdits.length < edits.length || realChanges.length > 0 || addrs.size > 0 || adds.length > 0 || matOn.length > 0 || ops.lotOps.size > 0);
+  const asUpdate = updEdits.length > 0 && !mixedUpd && !forceM;
   const blockers = addOnly ? [
     !adds.length && "ยังไม่ได้เพิ่มอะไร",
     adds.some((a) => !String(a.code || "").trim()) && `ใส่ Code อีก ${adds.filter((a) => !String(a.code || "").trim()).length} แถว (หรือลบแถวว่าง)`,
@@ -1008,7 +1027,8 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
     badds.some((a) => !String(a.code || "").trim() || !(Number(a.qty) > 0)) && `ลูกที่เพิ่มยังไม่ครบ ${badds.filter((a) => !String(a.code || "").trim() || !(Number(a.qty) > 0)).length} แถว (ใส่เบอร์ + จำนวน/ชุด หรือลบแถว)`,
     adds.some((a) => !(Number(a.qty) > 0)) && `ใส่จำนวนเบอร์ใหม่ ${adds.filter((a) => !(Number(a.qty) > 0)).length} เบอร์`,
     ...addErrs,
-    verErr,
+    !asUpdate && verErr,
+    mixedUpd && !forceM && `แบบ ${updOwners.join(", ")} REV. ไม่ได้เปลี่ยน = อัปเดต (ไม่นับ M) แต่รอบนี้${ops.lotOps.size ? "ลดของที่ปล่อยแล้ว" : "มีการแก้อื่น"}ด้วย — บันทึกอัปเดตแยก (เอาการแก้อื่นออกก่อน) หรือกด "นับเป็น M"`,
     ops.errors.length && `${ops.errors.length} รายการลดไม่ได้ (ดูแถวสีแดง)`,
     needAdmin && "แก้ของที่ปล่อยแล้ว (ลด/ยกเลิกในล็อต) ต้องเป็นออฟฟิศหรือแอดมิน",
     lim.s === "loading" && ops.lotOps.size && "กำลังโหลดยอดที่ทำแล้วของล็อต…",
@@ -1045,6 +1065,37 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
   }
   // ★ 2026-11-12 ผู้ใช้: "ไม่ใส่เหตุผล save ไม่ได้" → เหตุผลไม่บังคับ · เว้นว่าง = ระบบสรุปให้จากสิ่งที่แก้
   const autoReason = () => [realChanges.length && `แก้จำนวน/ยกเลิก ${realChanges.length} เบอร์`, edits.length && `แก้ BOM ${edits.length} จุด`, matOn.length && `เปลี่ยนวัสดุ/ความยาว ${matOn.length} จุด`, adds.length && `เพิ่ม ${adds.length} เบอร์`, addrs.size && `ยกเลิกแผง ${addrs.size} ที่`, sheet ? `ตามใบ ${sheet.roRaw || sheet.mVer || sheet.file || ""}` : ""].filter(Boolean).join(" · ") || "แก้ไข";
+  // ★ 2026-12-08 พาร์ทใหม่ที่ยังไม่มีในใบ → แนบวัสดุ / ความยาว / Finish จากคลังมากับ edit (ตารางในแบบแผงไม่มีวัสดุ) · โหลดคลังไม่ได้ = บันทึกต่อได้
+  async function libEdits(list) {
+    const newParts = list.filter((e) => (e.type === "add" && e.kind !== "sub") || (e.type === "replace" && e.newCode)).map((e) => (e.type === "add" ? e.code : e.newCode)).filter((c) => c && !findKey((plan.bom || {}).parts || {}, c));
+    if (!newParts.length || !api?.loadBomLibrary) return list;
+    let out = list;
+    try {
+      setBusy("ดึงข้อมูลพาร์ทใหม่จากคลัง…");
+      const panelCodes = [...new Set((plan.units || []).map((u) => u.unit).filter(Boolean))];
+      const lib = await api.loadBomLibrary(plan.projectId, panelCodes.length ? panelCodes : null, undefined, { fallback: true });
+      const lp = (c) => { const k = findKey((lib && lib.parts) || {}, c); return k ? libFillOf(lib.parts[k]) : null; };
+      out = list.map((e) => { const c = e.type === "add" ? e.code : e.type === "replace" ? e.newCode : null; const f = c && newParts.includes(c) ? lp(c) : null; return f ? { ...e, lib: f } : e; });
+    } catch (e) { console.warn("lib fill", e); }
+    setBusy("");
+    return out;
+  }
+  // ★ 2026-12-08 อัปเดต (ไม่นับ M): แบบ REV. เดิมที่ตารางลูกเปลี่ยน → แก้ BOM ของใบตรง ๆ + จดใน plan.bomFix (ประวัติ "อัปเดต")
+  async function saveUpdate(reasonOut) {
+    const list = await libEdits(updEdits);
+    const srs = [...new Set(list.map((e) => `${e.scope}|${NC(e.owner)}`))].map((k) => sameRev[k]).filter(Boolean);
+    const note = `อัปเดตตามแบบ ${srs.map((x) => `${x.code} (REV. ${x.rev || "-"}${x.plot ? ` · พิมพ์ ${x.plot}` : ""})`).join(", ")} · REV. ไม่ได้เปลี่ยน — ไม่นับ M`;
+    const line = (e) => `${e.code}${e.type === "replace" ? ` → ${e.newCode}` : ""} ใน${e.scope === "panel" ? "แผง" : "ซับ"} ${e.owner}: ${e.type === "add" ? `เพิ่ม ${nf(e.qty, 2)}/ชุด` : e.type === "cancel" ? "เอาออก" : e.type === "qty" ? `${nf(e.before, 2)} → ${nf(e.qty, 2)}/ชุด` : "เปลี่ยนเบอร์"}`;
+    const fx = [...bomFx.changes.map((c) => { const r = (c.kind === "sub" ? need.subs : need.parts).find((x) => NC(x.code) === NC(c.code)); return `${c.code} ${nf(r ? r.qty : 0)} → ${c.type === "cancel" ? 0 : nf(c.qty)}`; }), ...bomFx.adds.map((x) => `${x.code} +${nf(x.qty)}`)];
+    const ok = await askConfirm({ title: `บันทึกเป็นอัปเดต (ไม่นับ M) ของ Release ${plan.ro}?`, message: [note, "", ...list.map((e) => "• " + line(e)), fx.length ? `\nยอดทั้งใบ: ${fx.join(" · ")}` : "", "\nไม่มีเลข M · ล็อตที่ปล่อยแล้วไม่เปลี่ยน · ดูย้อนหลังได้ที่ประวัติ (อัปเดต)"].filter((x) => x !== "").join("\n"), confirmText: "บันทึกอัปเดต", cancelText: "กลับไปแก้" });
+    if (!ok) return;
+    const entry = { at: new Date().toISOString(), by: user?.name || "", kind: "update", note, reason: reasonOut, ...(srcFiles.length ? { files: srcFiles } : {}),
+      items: list.map((e) => ({ what: e.type, code: e.code, scope: e.scope, owner: e.owner, from: e.type === "add" ? 0 : e.type === "replace" ? e.code : e.before, to: e.type === "cancel" ? 0 : e.type === "replace" ? e.newCode : e.qty })) };
+    const np = { ...plan, bom: applyBomUpdate(plan.bom, list), bomFix: [...(plan.bomFix || []), entry] };
+    setBusy("บันทึก…"); setErr("");
+    try { await api.updatePlan(np); await keepDrawings(); setBusy(""); onAdded && onAdded(np, list.length); }
+    catch (e) { setBusy(""); setErr(e?.message || String(e)); if (e?.code === "conflict" && onConflict) await onConflict(); }
+  }
   async function save() {
     if (blockers.length || busy) return;
     // ★ 2026-12-07 จำนวนที่แก้เอง + หมายเหตุต่อแถว (เช่น "ทาสีหัว F1B") ไปกับเหตุผลของ Modify — ตรวจย้อนหลังรู้ว่าไม่ได้มาจากแบบ
@@ -1066,19 +1117,8 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
       catch (e) { setBusy(""); setErr(e?.message || String(e)); if (e?.code === "conflict" && onConflict) await onConflict(); }
       return;
     }
-    // ★ 2026-12-08 พาร์ทใหม่ที่ยังไม่มีในใบ → แนบวัสดุ / ความยาว / Finish จากคลังมากับ edit (ตารางในแบบแผงไม่มีวัสดุ) · โหลดคลังไม่ได้ = บันทึกต่อได้
-    let editsOut = edits;
-    const newParts = edits.filter((e) => (e.type === "add" && e.kind !== "sub") || (e.type === "replace" && e.newCode)).map((e) => (e.type === "add" ? e.code : e.newCode)).filter((c) => c && !findKey((plan.bom || {}).parts || {}, c));
-    if (newParts.length && api?.loadBomLibrary) {
-      try {
-        setBusy("ดึงข้อมูลพาร์ทใหม่จากคลัง…");
-        const panelCodes = [...new Set((plan.units || []).map((u) => u.unit).filter(Boolean))];
-        const lib = await api.loadBomLibrary(plan.projectId, panelCodes.length ? panelCodes : null, undefined, { fallback: true });
-        const lp = (c) => { const k = findKey((lib && lib.parts) || {}, c); return k ? libFillOf(lib.parts[k]) : null; };
-        editsOut = edits.map((e) => { const c = e.type === "add" ? e.code : e.type === "replace" ? e.newCode : null; const f = c && newParts.includes(c) ? lp(c) : null; return f ? { ...e, lib: f } : e; });
-      } catch (e) { console.warn("lib fill", e); }
-      setBusy("");
-    }
+    if (asUpdate) return saveUpdate(reasonOut);
+    const editsOut = await libEdits(edits);
     const mod = {
       no, ver, date, by: user?.name || "", at: new Date().toISOString(), reason: reasonOut, ...(srcFiles.length ? { files: srcFiles } : {}),
       ...(sheet && sheet.kind === "modify" ? { sheet: { file: sheet.file, roRaw: sheet.roRaw, mVer: sheet.mVer, refRo: sheet.refRo, zone: sheet.zone, issuedBy: sheet.issuedBy, date: sheet.date, items: sheet.items, ...(sheet.part ? { part: sheet.part } : {}), ...(sheet.others && sheet.others.length ? { others: sheet.others.map((x) => ({ code: x.code, rev: x.rev || "", ro: x.ro || "" })) } : {}) } } : {}),   // ★ 2026-12-04 others = เบอร์ของใบอื่นในใบ Modify นี้ (หน้า Release เตือน Rev ที่ยังไม่ได้ Modify ตาม)
@@ -1124,6 +1164,9 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
   // ★ 2026-12-08 ผู้ใช้: "Modify บันทึกชื่อไฟล์และ Rev ของแบบที่ใช้" (M-006 ทดสอบใช้แบบชุด 11.23 แต่ดูย้อนหลังไม่ได้ว่ามาจากไฟล์ไหน)
   //   ไฟล์ที่วางในรอบนี้: ชื่อ · ขนาด · วันที่ของไฟล์ · แบบในไฟล์ (เบอร์ · Rev · ตราพิมพ์ของ CAD) → ไปกับ M ตอนบันทึก (mod.files)
   const [srcFiles, setSrcFiles] = useState(() => (init && init.srcFiles) || []);
+  // ★ 2026-12-08 แบบแผง / ซับที่วางแล้ว REV. ไม่ใหม่กว่าที่ใบรู้ แต่ตารางลูกต่าง = อัปเดต (ไม่นับ M) · key `${scope}|${NC(owner)}`
+  const [sameRev, setSameRev] = useState({});
+  const [forceM, setForceM] = useState(false);
   const dropPdfs = useRef([]);   // ★ 2026-11-12 แบบที่วางในรอบนี้ → เก็บลงคลังโปรเจคตอนบันทึก (ปุ่ม "ดูแบบ" จะเปิดตัวใหม่)
   const [pdfDrag, setPdfDrag] = useState(false);
   const pdfRef = useRef(null);
@@ -1203,6 +1246,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
         return { name: f.name, size: f.size || 0, ...(f.lastModified ? { fileDate: day(f.lastModified) } : {}), ...(dw.length ? { dwg: dw } : {}) }; });
       setSrcFiles((o) => [...o.filter((x) => !ent.some((y) => y.name === x.name)), ...ent]); }
     const exists = (c) => need.parts.concat(need.subs).some((x) => NC(x.code) === NC(c)) || adds.some((a) => NC(a.code) === NC(c));
+    const srN = {};
     for (const d of all) {
       const scope = d.kind === "panel" ? "panel" : d.kind === "sub" ? "sub" : null;
       const col = scope ? bomCol(scope) : null;
@@ -1243,6 +1287,9 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
         // ★ 2026-12-08 ผู้ใช้: แบบ MTG01-5001 ที่พิมพ์ย่อ อ่านแถวสกรูไม่ออก → ขึ้นเป็น "ลูกถูกเอาออก" ทั้งที่แบบยังมี — ให้ตรวจกับแบบก่อนเลือกยกเลิก
         if (nc) notes.push(`⚠ ${ok}: ในแบบไม่เจอลูก ${nc} ตัวที่ใบมีอยู่ — เปิดแบบดูก่อนเลือก "ใช้ตามแบบ" (ถ้าระบบอ่านตารางไม่ครบ แถวจะหายได้)`);
         if (nq || nc || na) jump = jump || { scope, owner: ok };
+        { const k = `${scope}|${NC(ok)}`; const dr = String(dwgRev(d) || "").toUpperCase(); const cr = planDwgRev(plan, ok);
+          if ((nq || nc || na) && !revNewer(dr, cr)) { srN[k] = { code: ok, rev: dr, plot: d.plot || "", file: String(d.file || "").split(" › ")[0] }; notes.push(`ℹ ${ok}: REV. ${dr || "-"} ไม่ได้เปลี่ยน (ใบมีอยู่ ${cr ? "REV. " + cr : "REV. -"}) แต่ตารางต่างจากใบ = แบบพิมพ์ใหม่ไม่เปลี่ยน REV. → บันทึกเป็น "อัปเดต" (ไม่นับ M · ไม่มีเลข M)`); }
+          else srN[k] = null; }
       } else if (d.kind === "loose") {
         // ★ 2026-11-09 แบบ Site Item + อุปกรณ์ (เช่น MTG01-001 mock-up): BILL SITE ITEM → พาร์ทหมวด SITE ITEM (มี QR · ใบงานตามรหัสเบอร์)
         //   FASTENER COMPONENT LIST → อุปกรณ์ (ไม่มี QR · เบิกที่แท็บ ACCESSORIES ตอนปล่อยล็อต) · จำนวนตามตาราง (ไม่คูณแผง)
@@ -1306,6 +1353,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
       // ★ 2026-12-07 (ต่อ) โน้ตที่ไม่มีแถวในตาราง (เบอร์ไม่เปลี่ยน · หรือโน้ตทั่วไปของแบบ) → บอกในข้อความหลังอ่านไฟล์ ให้รู้ว่าแบบสั่งทำสี / ของสำรอง
       notes.push(...drawingNoteLines(all, placed)); }
     if (foundL.length) setFound((f) => { const same = (x, y) => y.code === x.code && y.what === x.what && y.where === x.where; return [...f.filter((x) => !foundL.some((y) => same(x, y))), ...foundL.map((y) => { const o = f.find((x) => same(x, y) && String(x.to) === String(y.to)); if (!o) return y; const k = { ...y }; if (o.dec) { k.dec = o.dec; if (o.own != null) k.own = o.own; } if (o.note && !o.noteFromPdf) { k.note = o.note; k.noteFromPdf = false; } return k; })]; });
+    if (Object.keys(srN).length) setSameRev((o) => { const n = { ...o }; for (const [k, v] of Object.entries(srN)) { if (v) n[k] = v; else delete n[k]; } return n; });
     if (Object.keys(drops).length) setDropped((o) => ({ ...o, ...drops }));
     if (Object.keys(bChg).length) setBchg((o) => ({ ...o, ...bChg }));
     if (bAdds.length) setBadds((a) => [...a.filter((x) => !bAdds.some((y) => y.scope === x.scope && NC(y.owner) === NC(x.owner) && NC(y.code) === NC(x.code))), ...bAdds]);
@@ -1521,6 +1569,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
         </div>
         {addOnly ? <p className="rl-dr-sub">เพิ่มเบอร์ / Site Item / อุปกรณ์ ที่ยังไม่มีในใบนี้ — วาง PDF แบบ (เช่น แบบ mock-up ที่มี BILL SITE ITEM + FASTENER COMPONENT LIST) หรือพิมพ์เอง · <b>ไม่นับเป็น Modify</b> ไม่มีเลข M · ของเดิมไม่เปลี่ยน · ถ้าต้องแก้จำนวน/ยกเลิกของเดิม ใช้ ✎ Modify</p> : null}
         {addOnly ? null : <p className="rl-dr-sub">{ver}{verErr ? <b className="rl-errtxt"> · {verErr}</b> : null} · แก้ยอดต้องใช้ทั้งใบ / ยกเลิกเบอร์ / ยกเลิกที่อยู่แผงที่ยังไม่ปล่อย / เพิ่มเบอร์ใหม่ · ของที่ปล่อยแล้วเกินยอดใหม่ ระบบลด/ยกเลิกในล็อตให้ (ล็อตล่าสุดก่อน · ไม่ต่ำกว่าที่ทำแล้ว) · จำนวนเดิมขีดฆ่า · เบอร์ที่ยกเลิกเป็นสีแดง{lim.s === "err" ? ` · ⚠ อ่านยอดที่ทำแล้วไม่ได้ (${lim.err})` : ""}</p>}
+        {!addOnly && updEdits.length ? <p className="rl-dr-sub" data-testid="rl-upd-note"><b>{asUpdate ? "อัปเดต (ไม่นับ M)" : forceM ? `นับเป็น ${ver} (เลือกเอง)` : "ต้องแยกบันทึก"}:</b> แบบ {updOwners.map((c) => `${c} REV. ${(sameRev[Object.keys(sameRev).find((k) => k.endsWith("|" + NC(c)))] || {}).rev || "-"}`).join(", ")} ไม่ได้เปลี่ยน REV. แต่ตารางลูกต่างจากใบ — แก้เป็น BOM ของใบเอง ไม่มีเลข M · ดูย้อนหลังที่ประวัติ (อัปเดต)</p> : null}
         {addOnly ? null : <div className="rl-tabs" role="tablist">
           {[["part", "พาร์ท", need.parts.length], ["sub", "ซับ", need.subs.length], ["bom", "BOM แผง", null], ["add", "เพิ่มเบอร์ใหม่", null], ["addr", "ที่อยู่แผง", plan.units.length]].map(([k, l, n]) => (
             <button key={k} type="button" role="tab" aria-selected={tab === k} className={`rl-tab ${tab === k ? "on" : ""}`} onClick={() => { setTab(k); if (k === "bom") { setBscope("panel"); setBowner(""); } else if (k === "sub") { setBscope("sub"); setBowner(""); } }}>
@@ -1627,7 +1676,8 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
           <div className="rl-foot-btns">
             <button type="button" className="btn btn-ghost" onClick={tryClose} disabled={!!busy}>ยกเลิก</button>
             {/* ★ 2026-11-17 ผู้ใช้: "บันทึกไม่ได้" — ปุ่มเทาเฉยๆ ไม่บอกอะไร → ยังกดได้ กดแล้วพาไปจุดที่ยังค้าง */}
-            <button type="button" className={`btn btn-accent ${blockers.length ? "is-blocked" : ""}`} aria-disabled={!!blockers.length} title={blockers.length ? `ยังบันทึกไม่ได้ — ${blockers.join(" · ")}` : undefined} onClick={() => { if (!blockers.length) return save(); const t = todos.find((x) => x.go); if (t) t.go(); }} disabled={!!busy || (!!blockers.length && !todos.some((x) => x.go))}>{busy || (addOnly ? `เพิ่ม ${adds.length} รายการ` : `บันทึก ${ver}`)}</button>
+            <button type="button" className={`btn btn-accent ${blockers.length ? "is-blocked" : ""}`} aria-disabled={!!blockers.length} title={blockers.length ? `ยังบันทึกไม่ได้ — ${blockers.join(" · ")}` : undefined} onClick={() => { if (!blockers.length) return save(); const t = todos.find((x) => x.go); if (t) t.go(); }} disabled={!!busy || (!!blockers.length && !todos.some((x) => x.go))}>{busy || (addOnly ? `เพิ่ม ${adds.length} รายการ` : asUpdate ? "บันทึกเป็นอัปเดต (ไม่นับ M)" : `บันทึก ${ver}`)}</button>
+            {!addOnly && updEdits.length ? <button type="button" className="btn btn-ghost btn-sm" data-testid="rl-upd-toggle" onClick={() => setForceM((v) => !v)} disabled={!!busy} title={forceM ? "กลับไปบันทึกเป็นอัปเดต (แบบ REV. ไม่ได้เปลี่ยน)" : "แบบ REV. ไม่ได้เปลี่ยน แต่จะนับเป็น Modify (มีเลข M) เอง"}>{forceM ? "กลับเป็นอัปเดต" : `นับเป็น ${ver}`}</button> : null}
           </div>
         </div>
       </aside>
