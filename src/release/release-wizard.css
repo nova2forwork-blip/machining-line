@@ -1347,3 +1347,4 @@ tr.rl-flash > td { animation: rl-flash 1.5s ease-out; }
 /* ★ 2026-12-08 ประวัติ อัปเดต BOM (ไม่นับ M) */
 .rl-upds { margin-bottom: 14px; }
 .rl-upd-h { font-size: 13px; margin: 0 0 6px; color: var(--muted, #667); font-weight: 600; }
+.rl-upd-dwg { font-size: 12px; margin: 4px 0; display: flex; gap: 14px; flex-wrap: wrap; }

@@ -12,7 +12,7 @@ import { useRowMenu } from "./RowMenu.jsx";
 import { getSession } from "../auth.js";
 import { drawingNoteLines, guessKind, libFillOf, NC, normalizeRO, ncmp, nf, nlen, inchToMm, suspectLen, lenFromNewReader, lenConfirmed, staleReleasedRows, findKey, isStar, SHEETS, PART_DESTS, isPartSheet, TOTALS, PROCS, procList, needOf, releasedOf, nextLotNo, lotOf, lotRows, lotReadiness, dwgKey, explodeFrom, roKey, otherOf, planLeftOf, markingCodesOf, splitModify, bomGaps, pullBomFromPlans, modifyOps, modReviewRows, bomEditEffects, ruleDest, modVer, nextModNo, lotModMap, addrKey, addrsFromNote, lotMaterials, refreshBomFromLib, sheetKeyOf, markingAsPanel, fillInvFromReleased, ruleCat, destLabel, readPdfFiles, baseOf, hwIssuedOf, CAT_DEST, replayMods, applyBomUpdate, planDwgRev, dwgRev, revNewer } from "./releaseCore.js";
 import { Pill, ModQty, Code, SUB_SHORT } from "./releaseUi.jsx";
-import { TotalsSection, DwgPutButton } from "./ReleaseTotals.jsx";
+import { TotalsSection, DwgPutButton, openDrawingAt } from "./ReleaseTotals.jsx";
 import LotSheetPreview from "./LotSheetPreview.jsx";
 import { compareOrder, readOrderFile, readOrderPdf } from "./orderSheet.js";
 import DwgFinder from "./DwgFinder.jsx";
@@ -522,6 +522,7 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
                 <div key={i} className="rl-mod">
                   <div className="rl-mod-h"><Pill tone="info">อัปเดต</Pill> <b>{fmtD(String(u.at || "").slice(0, 10))}</b>{u.by ? <span className="rw-muted"> · {u.by}</span> : null}</div>
                   {u.note ? <div className="rl-mod-reason">{u.note}</div> : null}
+                  {(() => { const owners = [...new Set((u.items || []).map((it) => it.owner).filter(Boolean))]; return owners.length ? <div className="rl-upd-dwg">{owners.map((o) => { const ref = (u.dwg || []).find((x) => NC(x.code) === NC(o)) || {}; return <span key={o}>ดูแบบ <b className="rw-mono">{o}</b>: <button type="button" className="rw-link" data-testid="rl-upd-old" onClick={() => openDrawingAt(plan.projectId, o, u.at, "before", ref.before)} title={ref.before?.file || "แบบที่ใบใช้ก่อนอัปเดตนี้"}>แบบเดิม</button> · <button type="button" className="rw-link" onClick={() => openDrawingAt(plan.projectId, o, u.at, "after", ref.after)} title={ref.after?.file || "แบบที่ใช้อัปเดต"}>แบบใหม่</button></span>; })}</div> : null; })()}
                   <ul className="rl-smod-list">{(u.items || []).map((it, j) => <li key={j}><span className="rw-mono">{it.code}</span>{it.owner ? <span className="rw-muted"> ใน{it.scope === "panel" ? "แผง" : it.scope === "sub" ? "ซับ" : ""} {it.owner}</span> : null} {it.what === "add" || it.what === "nw" ? `+${it.to}/ชุด` : it.what === "cancel" ? "เอาออก" : it.what === "replace" || it.what === "code" ? `${it.from} → ${it.to}` : `${it.from ?? "—"} → ${it.to ?? "—"}`}</li>)}</ul>
                 </div>))}
             </div>) : null}

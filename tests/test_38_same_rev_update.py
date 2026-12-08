@@ -51,3 +51,24 @@ def test_modify_drawer_wires_update():
     assert "saveUpdate" in src and "applyBomUpdate(plan.bom" in src and "bomFix" in src
     assert "!revNewer(dr, cr)" in src            # REV. ไม่ใหม่กว่า = อัปเดต
     assert 'data-testid="rl-upd-hist"' in src     # ประวัติอัปเดตขึ้นในแผงประวัติ
+
+
+def test_overwritten_drawing_kept_in_history(js):
+    """★ 2026-12-08 "กดดูแบบเดิมได้ไหม": แบบพิมพ์ใหม่ REV. เดิม (ชื่อไฟล์เดียวกัน) เคยทับไฟล์ OLD หาย → สำเนาไฟล์เดิมไว้ แล้วรายการเดิมย้ายไปประวัติ"""
+    p = "A10042-US/sub/MTG01-5001.pdf"
+    hp = js("libHistPath", p, "2026-11-24T04:30:00.000Z")
+    assert hp == "A10042-US/sub/MTG01-5001@20261124043000.pdf"
+    old = {"pdfs": [{"code": "MTG01-5001", "kind": "panel", "path": p, "at": "2026-11-24T04:30:00.000Z"}], "pdfHist": []}
+    src = (Path(__file__).resolve().parents[1] / "src/release/releaseApi.js").read_text(encoding="utf-8")
+    assert "remapLibPaths(old, takeLibMoves())" in src and ".copy(path, hp)" in src
+    # remap ด้วยมือ (Map ส่งผ่าน js ไม่ได้) → merge แล้วตัวเดิมอยู่ในประวัติ
+    old2 = {"pdfs": [{**old["pdfs"][0], "path": hp}], "pdfHist": []}
+    out = js("mergeLibPdfs", old2, [{"code": "MTG01-5001", "kind": "panel", "path": p, "at": "2026-12-08T04:20:00.000Z"}])
+    assert [d["path"] for d in out["pdfs"]] == [p]
+    assert [d["path"] for d in out["pdfHist"]] == [hp]
+    assert js("dwgAsOf", out["pdfs"] + out["pdfHist"], "MTG01-5001", "2026-12-01T00:00:00.000Z")["path"] == hp
+
+
+def test_update_history_open_buttons():
+    src = (Path(__file__).resolve().parents[1] / "src/release/ReleaseLots.jsx").read_text(encoding="utf-8")
+    assert 'data-testid="rl-upd-old"' in src and "openDrawingAt(plan.projectId, o, u.at, \"before\"" in src

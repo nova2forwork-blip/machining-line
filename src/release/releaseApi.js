@@ -15,7 +15,7 @@ import {
 } from "../supabase.js";
 import { getSession } from "../auth.js";
 import { getCachedPlans, putCachedPlans } from "./planCache.js";
-import { dwgRev, libPdfName, mergeLibPdfs, NC, findKey, mergeGluedTwins, QR_CATS, ruleCat, addrNote, projectContext, applyModToPlan, baseOf, findLatest, needOf, roKey, glassQrRows, readPdfFiles, docOfFile, buildBom, healDimB, fillStarFromBase, learnCatPatch, attachProjMat } from "./releaseCore.js";
+import { dwgRev, libPdfName, mergeLibPdfs, remapLibPaths, libHistPath, NC, findKey, mergeGluedTwins, QR_CATS, ruleCat, addrNote, projectContext, applyModToPlan, baseOf, findLatest, needOf, roKey, glassQrRows, readPdfFiles, docOfFile, buildBom, healDimB, fillStarFromBase, learnCatPatch, attachProjMat } from "./releaseCore.js";
 
 // ทำทีละ n งานพร้อมกัน (กันยิง RPC ถล่มทีเดียวหลายร้อยตัว)
 async function pool(items, n, fn, onTick) {
@@ -205,10 +205,27 @@ async function uploadLibPdf(projectKey, d) {
   // ★ 2026-12-01 replay: ไฟล์ที่เบราว์เซอร์ไม่รู้ชนิด (type "" — เช่นนามสกุล .PDF บางเครื่อง / ไฟล์จากโฟลเดอร์แชร์) ถูกส่งเป็น octet-stream แล้วที่เก็บไม่รับ
   //   (supabase-js ใช้ชนิดของไฟล์เอง ไม่ใช้ contentType ที่ส่งไป) → ห่อเป็น application/pdf เสมอ
   const body = d._file && d._file.type === "application/pdf" ? d._file : new Blob([d._file], { type: "application/pdf" });
+  // ★ 2026-12-08 ผู้ใช้: "กดดูแบบเดิมได้ไหม" (A10042 MTG01-5001: แบบพิมพ์ใหม่ REV. เดิม ชื่อไฟล์เดียวกัน → ทับไฟล์ OLD หายไป)
+  //   มีไฟล์เดิมที่ path นี้และขนาดต่าง (คนละไฟล์) → สำเนาเก็บเป็น <เบอร์>@<เวลา>.pdf ก่อนทับ · คืน moved ให้คลังย้ายรายการเดิมไปประวัติ
+  let moved = null;
+  try {
+    const i = path.lastIndexOf("/"); const dir = path.slice(0, i), name = path.slice(i + 1);
+    const { data: ls } = await supabase.storage.from(PDF_BUCKET).list(dir, { search: name, limit: 20 });
+    const cur = (ls || []).find((x) => x.name === name);
+    const size = cur && cur.metadata ? Number(cur.metadata.size) : null;
+    if (cur && size != null && size !== Number(body.size)) {
+      const hp = libHistPath(path, cur.updated_at || cur.created_at);
+      const { error: ce } = await supabase.storage.from(PDF_BUCKET).copy(path, hp);
+      if (!ce) moved = hp; else console.warn("keep old drawing", ce);
+    }
+  } catch (e) { console.warn("keep old drawing", e); }
   const { error } = await supabase.storage.from(PDF_BUCKET).upload(path, body, { contentType: "application/pdf", upsert: true });
   if (error) throw error;
+  if (moved) _libMoves.set(path, moved);
   return path;
 }
+const _libMoves = new Map();   // path ที่ถูกทับรอบนี้ → path สำเนาไฟล์เดิม (รายการคลังเดิมชี้ไปสำเนา = ยังเปิดแบบเดิมได้)
+const takeLibMoves = () => { const m = new Map(_libMoves); _libMoves.clear(); return m; };
 // ดูโฟลเดอร์ใน Storage (เฉพาะ bucket ที่ระบุ) · คืน [{ name, file:boolean, size, updated }] โฟลเดอร์มาก่อน
 const BROWSE_OK = new Set([PDF_BUCKET, "packing-photos"]);
 // ★ 2026-11-24 ผู้ใช้: "ตอนลบ release หรือตอนลบ project pdf ไม่ลบด้วย" — ลบตัวไฟล์ในที่เก็บ (ต้องรัน migration-pdf-delete-2026-11-24.sql ให้มีสิทธิ์ลบ)
@@ -658,7 +675,7 @@ export async function saveLibrary({ projectId, projectCode, bom, newCodes, catOv
   if (upErrs.length) { const m = String(upErrs[0].e?.message || upErrs[0].e || ""); st.errors.push(/bucket|not found|404/i.test(m) ? "ยังไม่ได้รัน migration-release-pdfs.sql — ไม่ได้เก็บตัวไฟล์ PDF (ข้อมูลที่อ่านได้บันทึกแล้ว)" : `เก็บไฟล์ PDF ไม่สำเร็จ ${upErrs.length} ไฟล์ (${m.slice(0, 80)})`); }
   const subItems = { ...(old?.subItems || {}) };
   for (const c of subCodes) { if (newCodes && !newCodes.has(NC(c))) continue; subItems[c] = (bom.subs[c].items || []).filter((it) => (it[4] || "") !== "ยกเลิก").map((it) => [it[0], it[1], it[2]]); }
-  const body = { v: 1, kind: "lib", subItems, projectCode, catOv, procOv, destOv, partMode: partMode || "auto", partGroups: partGroups || [], kinds: { ...(old?.kinds || {}), ...hwKinds }, units: { ...(old?.units || {}), ...hwUnits }, dev: { ...(old?.dev || {}), ...devs }, fin: { ...(old?.fin || {}), ...fins }, ...(old?.lenOk ? { lenOk: old.lenOk } : {}), ...(old?.bsheet ? { bsheet: old.bsheet } : {}), ...mergeLibPdfs(old, pdfsOut), by, updatedAt: new Date().toISOString() };
+  const body = { v: 1, kind: "lib", subItems, projectCode, catOv, procOv, destOv, partMode: partMode || "auto", partGroups: partGroups || [], kinds: { ...(old?.kinds || {}), ...hwKinds }, units: { ...(old?.units || {}), ...hwUnits }, dev: { ...(old?.dev || {}), ...devs }, fin: { ...(old?.fin || {}), ...fins }, ...(old?.lenOk ? { lenOk: old.lenOk } : {}), ...(old?.bsheet ? { bsheet: old.bsheet } : {}), ...mergeLibPdfs(remapLibPaths(old, takeLibMoves()), pdfsOut), by, updatedAt: new Date().toISOString() };
   await planRpc(projectId, "LIB", body, old ? old.id : null);
   return st;
 }
@@ -675,7 +692,7 @@ export async function storeLibPdfs({ projectId, projectCode, pdfs, ro = "" }, on
   if (!out.length) { const m = errs.length ? String(errs[0].e?.message || errs[0].e || "") : ""; throw new Error(m || "เก็บไฟล์แบบไม่สำเร็จ"); }
   const old = (await listPlans(projectId)).lib;
   const { id: _i, projectId: _p, ro: _r, status: _s, ...keep } = old || {};
-  const body = { ...(old ? keep : { v: 1, kind: "lib", projectCode }), ...mergeLibPdfs(old, out), updatedAt: new Date().toISOString() };
+  const body = { ...(old ? keep : { v: 1, kind: "lib", projectCode }), ...mergeLibPdfs(remapLibPaths(old, takeLibMoves()), out), updatedAt: new Date().toISOString() };
   await planRpc(projectId, "LIB", body, old ? old.id : null);
   return { n: out.length, failed: errs.length };
 }

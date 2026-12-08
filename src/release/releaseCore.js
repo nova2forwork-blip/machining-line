@@ -2523,6 +2523,13 @@ export function modSheetRevs(plans) {
 }
 // เบอร์ในใบ ("MAL132-5001 A") ↔ เบอร์ในใบ Modify (มักไม่มีตัวอักษรท้าย "MAL132-5001") — ตัวอักษรท้ายเป็นส่วนของเบอร์ จึงลองตัดออกเมื่อไม่ตรงตัว
 export function sheetRevOf(map, code) { if (!map || !map.size) return null; const k = NC(code); return map.get(k) || map.get(k.replace(/\s+[A-Z]$/, "")) || null; }
+// ★ 2026-12-08 ไฟล์ที่ถูกทับ (แบบพิมพ์ใหม่ REV. เดิม · ชื่อไฟล์เดียวกัน) ถูกสำเนาไว้ที่ path ใหม่ → รายการคลังเดิมชี้ไปสำเนา แล้ว mergeLibPdfs ย้ายไปประวัติ
+export const libHistPath = (path, at) => { const t = String(at || new Date().toISOString()).replace(/[^0-9]/g, "").slice(0, 14) || "0"; return String(path).replace(/(\.pdf)?$/i, `@${t}.pdf`); };
+export function remapLibPaths(lib, moves) {
+  if (!lib || !moves || !moves.size) return lib;
+  const fix = (l) => (l || []).map((d) => (d && d.path && moves.has(d.path) ? { ...d, path: moves.get(d.path) } : d));
+  return { ...lib, pdfs: fix(lib.pdfs), pdfHist: fix(lib.pdfHist) };
+}
 export function mergeLibPdfs(old, out) {
   const same = (a, b) => NC(a.code) === NC(b.code) && a.kind === b.kind;
   // ★ 2026-12-04 รอบเดียวกันมีเบอร์ซ้ำ (เช่น ไฟล์หลายหน้าถูกส่งซ้ำ) → เก็บรายการเดียว (ตัวหลังสุด)

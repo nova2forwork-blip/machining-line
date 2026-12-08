@@ -45,6 +45,25 @@ async function openDrawingOf(projectId, code, plan = null) {
     if (notes.length) dwgToast(notes.join(" · "));
   } catch (e) { if (w) w.close(); dwgToast("เปิดแบบไม่ได้: " + (e?.message || e), "error"); }
 }
+// ★ 2026-12-08 ผู้ใช้: "กดดูแบบเดิมได้ไหม" (ประวัติอัปเดต MTG01-5001) — เปิดแบบของเบอร์ ณ เวลาหนึ่ง
+//   ref = { path, page } ตรงตัว (จดไว้ในประวัติ) · ไม่มี → ไฟล์ล่าสุดในคลัง (รวมประวัติ) ที่เก็บก่อน / หลังเวลานั้น
+export async function openDrawingAt(projectId, code, at, when = "before", ref = null) {
+  const w = window.open("", "mls-dwg-" + when + "-" + NC(code).replace(/[^A-Z0-9]+/g, "_"));
+  try { if (w) w.focus(); } catch { /* ignore */ }
+  try {
+    if (ref && ref.path) { showPdfTab(w, pdfPageUrl(await getLibPdfUrl(ref.path), ref.page), `${code} (${when === "before" ? "แบบเดิม" : "แบบใหม่"})`); return; }
+    if (!projectId) throw new Error("ไม่รู้โปรเจคของใบนี้");
+    const all = await libPdfsWithFallback(projectId, { hist: true });
+    const t = Date.parse(at || "") || Date.now(); const tOf = (e) => (e && e.at ? Date.parse(e.at) || 0 : 0);
+    const k = dwgKey(code); const mine = all.filter((x) => !x.from && dwgKey(x.code) === k), theirs = all.filter((x) => x.from && dwgKey(x.code) === k);
+    let hit = null;
+    if (when === "before") hit = dwgAsOf(mine, code, t - 1) || dwgAsOf(theirs, code, t - 1);
+    else { const aft = (l) => l.filter((e) => tOf(e) >= t).sort((a, b) => tOf(a) - tOf(b))[0]; hit = aft(mine) || aft(theirs) || dwgAsOf(mine, code) || dwgAsOf(theirs, code); }
+    if (!hit) { if (w) w.close(); dwgToast(`ไม่มีไฟล์แบบของ ${code} ในคลัง`, "error"); return; }
+    if (when === "before" && tOf(hit) >= t) { if (w) w.close(); dwgToast(`ไม่มีไฟล์แบบเดิมของ ${code} ในคลัง — ไฟล์เดิมถูกเก็บทับไปก่อนมีระบบเก็บแบบเดิม (เปิดจากโฟลเดอร์แบบแทน)`, "error"); return; }
+    showPdfTab(w, pdfPageUrl(await getLibPdfUrl(hit.path), hit.page), `${hit.code} (${when === "before" ? "แบบเดิม" : "แบบใหม่"})`);
+  } catch (e) { if (w) w.close(); dwgToast("เปิดแบบไม่ได้: " + (e?.message || e), "error"); }
+}
 const RevBtn = ({ projectId, code, rev, plan = null, note = "" }) => (
   <button type="button" className={`rt-revbtn${note ? " rt-revbtn-warn" : ""}`} title={`ดูแบบ ${code} · ${rev ? `Rev ${rev}` : "ยังไม่มี Rev (ช่อง REV. ในแบบเป็น -)"}${note ? `
 ⚠ ${note}` : ""} — กดเพื่อเปิด PDF ในแท็บใหม่`} aria-label={`ดูแบบ ${code}`} onClick={(e) => { e.stopPropagation(); openDrawingOf(projectId, code, plan); }}>{rev || "—"}{note ? " ⚠" : ""}</button>);
