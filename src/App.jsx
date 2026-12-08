@@ -12206,6 +12206,7 @@ function BuildSheetModal({ projects, allRels, ops = [], initialProject = "", onC
   const [floorSel, setFloorSel] = useState("*");
   // ★ 2026-12-08 ผู้ใช้ "หน้านี้ให้โหลดเร็วขึ้น 10 เท่า" — วัดแล้ว: ข้อมูลมาเร็ว (~0.4 วิ) แต่วาดตาราง 1,995 แถว (~37,000 element) ทุกครั้งที่เปิด / เปลี่ยนชั้น / เรียง
   //   → วาดเฉพาะแถวที่อยู่ในช่องเลื่อน (+ เผื่อบน-ล่าง) · ที่เหลือเป็นช่องว่างความสูงเท่ากัน (เลื่อนได้เหมือนเดิม)
+  const [bsQ, setBsQ] = useState("");   // ★ 2026-12-08 ผู้ใช้ "เพิ่มช่องค้นหา" (ตารางวาดเฉพาะแถวที่เห็น → Ctrl+F ของเบราว์เซอร์หาแถวนอกจอไม่เจอ)
   const bsWrap = useRef(null); const [bsTop, setBsTop] = useState(0); const [bsRowH, setBsRowH] = useState(26.5); const [bsViewH, setBsViewH] = useState(800); const bsRaf = useRef(0);
   const [sheetInfo, setSheetInfo] = useState(null);   // ★ 2026-12-07 ไฟล์ Build Sheet ที่นำเข้า (LIB.bsheet) — { rows, files }
   const [sort, setSort] = useState(null);             // ★ 2026-12-07 ผู้ใช้ "คอลัมให้ sort ได้เหมือน excel" — { k, dir: 1 | -1 } · null = เรียงตาม Bunk # → Position
@@ -12298,22 +12299,33 @@ function BuildSheetModal({ projects, allRels, ops = [], initialProject = "", onC
     { k: "seq", t: "Install Sequence", v: (x) => x.seq, num: true }, { k: "qty", t: "Unit QTY", v: () => 1, num: true },
     { k: "asm", t: "Unit Assembly", v: (x) => x.asm }, { k: "glz", t: "Unit Glazing", v: (x) => x.glz }, { k: "bunked", t: "Unit Bunked", v: (x) => x.bunked },
     { k: "load", t: "Load Date", v: (x) => (x.shipped ? x.load : "") }, { k: "ship", t: "Shipment", v: (x) => x.shipment }, { k: "comment", t: "Comment", v: (x) => x.comment || "" }];
+  const ELEV = { N: "NORTH", S: "SOUTH", E: "EAST", W: "WEST" };   // เหมือน buildSheet.elevName (ไฟล์นั้นโหลดทีหลัง)
   const shown0 = res ? res.rows.filter((x) => floorSel === "*" || (x.floor || "-") === floorSel) : [];
   const sc = sort && COLS.find((c) => c.k === sort.k);
   // ว่างไปท้ายเสมอ (ทั้ง A→Z และ Z→A แบบ Excel) · ค่าเท่ากัน = คงลำดับเดิม (Bunk # → Position)
-  const shown = !sc ? shown0 : shown0.map((x, i) => [x, i]).sort(([a, ia], [b, ib]) => {
+  const shownS = !sc ? shown0 : shown0.map((x, i) => [x, i]).sort(([a, ia], [b, ib]) => {
     const va = sc.v(a), vb = sc.v(b); const ea = va == null || va === "", eb = vb == null || vb === "";
     if (ea || eb) return ea === eb ? ia - ib : ea ? 1 : -1;
     const c = sc.num ? Number(va) - Number(vb) : String(va).localeCompare(String(vb), "en", { numeric: true, sensitivity: "base" });
     return (c * sort.dir) || ia - ib;
   }).map(([x]) => x);
+  // ค้นหา: หลายคำ (เว้นวรรค) ต้องเจอทุกคำ · ดูที่อยู่ / Unit / ชั้น / ด้าน / บั้ง / ตำแหน่ง / ลำดับ / ชิป / หมายเหตุ · ไม่สนตัวพิมพ์เล็ก-ใหญ่
+  const bsTerms = bsQ.trim().toUpperCase().split(/\s+/).filter(Boolean);
+  const shown = !bsTerms.length ? shownS : shownS.filter((x) => { const t = [x.addr, x.unit, x.floor, ELEV[x.elev] || x.elev, x.bunk, x.pos, x.seq, x.shipment, x.comment].map((v) => String(v ?? "")).join(" ").toUpperCase();
+    return bsTerms.every((w) => t.includes(w)); });
   const bsN = shown.length; const bsVis = Math.ceil(bsViewH / bsRowH);
   const bsA = Math.max(0, Math.min(bsN, Math.floor(bsTop / bsRowH)) - 30), bsB = Math.min(bsN, bsA + bsVis + 60);
   const bsTopPad = Math.round(bsA * bsRowH), bsBotPad = Math.round((bsN - bsB) * bsRowH);
   useLayoutEffect(() => { const el = bsWrap.current; if (!el) return; const r = el.querySelector("tr[data-bsr]");
     if (r && r.offsetHeight && Math.abs(r.offsetHeight - bsRowH) > 0.5) setBsRowH(r.offsetHeight); if (el.clientHeight && el.clientHeight !== bsViewH) setBsViewH(el.clientHeight); });
+  // ★ 2026-12-08 ผู้ใช้ "ลงมาให้ชิดขอบล่าง" — กล่องตารางสูงเต็มจอ: จอ − แถบบน − ช่องค้นหา − ของที่อยู่ใต้ตาราง
+  const [bsMaxH, setBsMaxH] = useState(0);
+  useLayoutEffect(() => { const fit = () => { const el = bsWrap.current; if (!el) return;
+      const below = document.documentElement.scrollHeight - (el.getBoundingClientRect().bottom + window.scrollY);
+      const bar = document.querySelector(".topbar"); const top = bar && getComputedStyle(bar).position === "sticky" ? bar.offsetHeight : 0;
+      setBsMaxH(Math.max(220, Math.floor(window.innerHeight - top - 56 - below))); };
+    fit(); window.addEventListener("resize", fit); return () => window.removeEventListener("resize", fit); }, [!!res, busy]);
   const clickSort = (k) => setSort((o) => (!o || o.k !== k ? { k, dir: 1 } : o.dir === 1 ? { k, dir: -1 } : null));   // A→Z → Z→A → กลับลำดับเดิม
-  const ELEV = { N: "NORTH", S: "SOUTH", E: "EAST", W: "WEST" };   // เหมือน buildSheet.elevName (ไฟล์นั้นโหลดทีหลัง)
   return (
     <Modal title="Build Sheet" sub={L("1 แถว / ที่อยู่แผง · ระบบสร้างให้เองจากใบหลัก ตารางแพ็กกิ้ง การสแกน QR และแผนลงตู้", "One row per panel address · built from plans, packing, QR scans and the container plan")} onClose={onClose} locked={!!busy} wide>
       {/* ★ 2026-12-07 ผู้ใช้ "ออกแบบใหม่ให้ดูง่าย สะดวก และสวยงาม" (รอบ 2)
@@ -12369,7 +12381,15 @@ function BuildSheetModal({ projects, allRels, ops = [], initialProject = "", onC
                   {st.map(([t, v]) => { const pct = n ? Math.round((v / n) * 100) : 0; return (
                     <div key={t} className={"bs-step" + (n && v >= n ? " done" : v ? " part" : "")}><span>{t}</span><b>{nc(v)}<em> / {nc(n)}</em></b><small>{pct}%</small><i style={{ width: `${pct}%` }} /></div>); })}
                 </div>); })()}
-            <div className="table-wrap" ref={bsWrap} style={{ maxHeight: "calc(100vh - 360px)", minHeight: 220, overflow: "auto" }}
+            <div className="bs-search">
+              <Icon name="search" size={14} />
+              <input className="input" type="search" value={bsQ} placeholder={L("ค้นหา: ที่อยู่ / Unit / บั้ง / ชิป / หมายเหตุ … (หลายคำเว้นวรรค)", "Search: address / unit / bunk / shipment / comment … (several words)")}
+                onChange={(e) => { setBsQ(e.target.value); if (bsWrap.current) bsWrap.current.scrollTop = 0; setBsTop(0); }} data-testid="bs-search" aria-label={L("ค้นหาในตาราง", "Search the table")} />
+              {bsTerms.length ? <span className="mat-sub" data-testid="bs-search-n">{L(`พบ ${nc(shown.length)} จาก ${nc(shown0.length)} แถว`, `${shown.length} of ${shown0.length} rows`)}</span> : null}
+              {bsQ ? <button type="button" className="linklike" onClick={() => { setBsQ(""); setBsTop(0); }} data-testid="bs-search-clear">{L("ล้าง", "Clear")}</button> : null}
+            </div>
+            {bsTerms.length && !shown.length ? <div className="mat-sub" style={{ margin: "6px 0" }}>{L("ไม่พบแถวที่ตรงกับคำค้นหา", "No rows match the search")}</div> : null}
+            <div className="table-wrap" ref={bsWrap} style={{ maxHeight: bsMaxH || "calc(100vh - 360px)", minHeight: 220, overflow: "auto" }}
               onScroll={(e) => { const el = e.currentTarget; cancelAnimationFrame(bsRaf.current); bsRaf.current = requestAnimationFrame(() => { setBsTop(el.scrollTop); setBsViewH(el.clientHeight || 800); }); }}>
               <table className="data-table bs-table" data-testid="bs-table" data-rows={shown.length}>
                 <thead><tr>{COLS.map((c) => (
