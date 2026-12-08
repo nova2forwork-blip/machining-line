@@ -942,7 +942,6 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
   const autoNo = nextModNo(plan, lim.next);
   const no = parseInt(verRaw, 10) > 0 ? parseInt(verRaw, 10) : autoNo;
   const ver = modVer(no);
-  const verErr = (plan.mods || []).some((m) => m.no === no) ? `${ver} มีอยู่แล้ว — ใช้เลขอื่น` : no < lim.next ? `ล็อตบางล็อตใช้ถึง ${modVer(lim.next - 1)} แล้ว — ใช้ ${modVer(autoNo)} ขึ้นไป` : "";
   const key = (kind, code) => `${kind}|${code}`;
   const changes = useMemo(() => Object.entries(chg).map(([k, v]) => { const i = k.indexOf("|"); return { kind: k.slice(0, i), code: k.slice(i + 1), type: v.type, qty: v.qty }; })
     .filter((c) => c.type === "cancel" || (c.type === "qty" && String(c.qty).trim() !== "" && Number(c.qty) >= 0)), [chg]);
@@ -971,6 +970,9 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
   const errOf = (code) => ops.errors.find((e) => e.startsWith(code + ":"));
   const noop = (c) => { const r = (c.kind === "sub" ? need.subs : need.parts).find((x) => NC(x.code) === NC(c.code)); return c.type === "qty" && r && Number(c.qty) === r.qty; };
   const realChanges = changes.filter((c) => !noop(c));
+  // ★ 2026-12-08 ผู้ใช้ "M-006 สิ ดูใบปะ" (A10042 P-005: M-006 ทดสอบถูกย้อน → ล็อตยังจำเลข 6) — เลขที่ล็อตใช้แล้วห้ามซ้ำเฉพาะ M ที่ต้องแก้ล็อต (ฐานข้อมูลเก็บเลข M ต่อล็อต)
+  //   M ที่แก้แค่ใบหลัก (เพิ่มจำนวน / เพิ่มลูก ไม่ลดของที่ปล่อยแล้ว) ใช้เลขตามใบ Modify ได้ · เลขที่ยังใช้อยู่ในใบ (ไม่ได้ย้อน) ห้ามซ้ำเหมือนเดิม
+  const verErr = (plan.mods || []).some((m) => m.no === no) ? `${ver} มีอยู่แล้ว — ใช้เลขอื่น` : no < lim.next && ops.lotOps.size > 0 ? `ล็อตบางล็อตใช้ถึง ${modVer(lim.next - 1)} แล้ว — M ที่แก้ของในล็อตต้องใช้ ${modVer(autoNo)} ขึ้นไป` : "";
   const lotTouched = [...ops.lotOps.entries()].map(([lot, list]) => ({ lot, n: list.length, qr: list.reduce((s, o) => s + (o.type === "cancel" ? o.before - o.after : o.n), 0) }));
   // ★ 2026-11-12 ผู้ใช้: office แก้ / ลด / ยกเลิกของที่ปล่อยแล้วผ่าน Modify ได้ (ฝั่ง DB apply_release_modify รับ office อยู่แล้ว) — เหลือแค่ role ที่ไม่ใช่ออฟฟิศ
   const needAdmin = ops.lotOps.size > 0 && user && user.role && !["admin", "office", "supervisor"].includes(user.role);
