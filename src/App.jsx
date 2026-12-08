@@ -6912,6 +6912,26 @@ async function getReleaseOpProgressFin(ids) {
   try { Object.defineProperty(out, "__fin", { value: fin, enumerable: false, configurable: true }); } catch { /* ignore */ }
   return out;
 }
+// ★ 2026-12-08 ความเร็ว (ผู้ใช้ "แก้เลย"): ยอดความคืบหน้าทั้งโปรเจค / ทุกโปรเจค ในคำขอเดียว — RPC release_stats_bulk
+//   เดิม: ก้อนละ 400 ใบ × 3 RPC → หน้า Release ~9,800 ใบ = 150 คำขอ (เน็ตหน่วง 150 ms ≈ 8 วินาที) · หน้าโปรเจคใหญ่ = 78 คำขอ
+//   projectIds = null → ทุกโปรเจค · คืน [unitStats, opProg(+__fin)] รูปเดียวกับ getUnitStatsChunked + getReleaseOpProgressFin
+//   ยังไม่ได้รัน migration-release-stats-bulk-2026-12-08.sql (หรือ RPC พัง) → ใช้วิธีเดิมแบ่งก้อน (ตัวเลขเท่ากัน)
+let _bulkStatsMissing = false;
+async function getReleaseStatsAll(ids, projectIds) {
+  if (!_bulkStatsMissing) {
+    const { data, error } = await supabase.rpc("release_stats_bulk", { p_project_ids: projectIds });
+    if (!error && data && typeof data === "object") {
+      const s = {};
+      for (const [rid, a] of Object.entries(data.units || {})) s[rid] = { total: Number(a?.[0]) || 0, finished: Number(a?.[1]) || 0, inProgress: Number(a?.[2]) || 0 };
+      const op = data.ops && typeof data.ops === "object" ? data.ops : {};
+      try { Object.defineProperty(op, "__fin", { value: data.fin && typeof data.fin === "object" ? data.fin : null, enumerable: false, configurable: true }); } catch { /* ignore */ }
+      return [s, op];
+    }
+    if (error && /PGRST202|could not find the function|42883/i.test(String(error.message || "") + " " + String(error.code || ""))) _bulkStatsMissing = true;
+    else console.warn("release_stats_bulk error — ใช้วิธีแบ่งก้อน", error);
+  }
+  return Promise.all([getUnitStatsChunked(ids), getReleaseOpProgressFin(ids)]);
+}
 // ยอดหน้าเครื่องของ 1 release: fin = ชิ้นที่กด Finished · done = ชิ้นที่ถูกสแกน (ทุกสถานะ) · has = มีงานหน้าเครื่อง
 function stationRelProg(opProg, rid) {
   const f = opProg && opProg.__fin ? opProg.__fin[rid] : undefined;
@@ -10127,7 +10147,7 @@ function ReleasePage({ user, goTo }) {
     if (releases.length > 0) {
       const ids = releases.map((r) => r.id);
       // โหลดทั้งสแกนออฟฟิศ + งานหน้าเครื่อง พร้อมกัน → คิด "เสร็จ" แบบ MAX(ออฟฟิศ, หน้าเครื่อง) ให้ตรงกับหน้ารายละเอียด
-      Promise.all([getUnitStatsChunked(ids), getReleaseOpProgressFin(ids)])
+      getReleaseStatsAll(ids, null)
         .then(([s, op]) => { setAllUnitStats(s); setAllOpProg(op || {}); setStatsLoaded(true); pageMerge("rel:page", { stats: { s, op: op || {} } }); })
         .catch(() => setStatsLoaded(true));
     }
@@ -15348,7 +15368,7 @@ function ProjectReleasesView({ project, user, goTo, onBack }) {
     setStatsReady(false);
     if (ids.length) {
       // โหลดทั้งสแกนสำนักงาน + งานหน้าเครื่อง เพื่อคำนวณ %เสร็จ ให้ตรงกับหน้าอื่น
-      Promise.all([getUnitStatsChunked(ids), getReleaseOpProgressFin(ids)])
+      getReleaseStatsAll(ids, [project.id])
         .then(([s, op]) => { setStats(s); setOpProg(op || {}); setStatsReady(true); })
         .catch((e) => { setStatsReady(true); mlsToast("โหลดความคืบหน้า (% เสร็จ) ไม่สำเร็จ — ตัวเลขเสร็จแล้วอาจไม่ตรง: " + (e?.message || e), "warning"); });
     } else { setStats({}); setOpProg({}); setStatsReady(true); }
