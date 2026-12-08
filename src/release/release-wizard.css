@@ -316,7 +316,9 @@
 .rl-tw table.data-table { min-width: 760px; }
 /* ══ Modify: ค่าเดิมขีดฆ่า → ค่าใหม่ · เบอร์ยกเลิกขีดฆ่า ══ */
 .rw-pill.mod { background: rgba(109,74,255,.10); color: #5b3ce0; border-color: rgba(109,74,255,.28); }
-.rl-old { text-decoration: line-through; text-decoration-thickness: 1.5px; text-decoration-color: #c02630; color: var(--muted); font-weight: 500; }
+/* ★ 2026-12-08 ผู้ใช้ "ดูไม่ออกว่า 8 หรือ 0" — เส้นขีดฆ่าแนวนอนทับเอวของเลข 8 พอดี → ใช้เส้นทแยงบาง (ตัวเลขยังอ่านออก · ยังเห็นว่าเป็นค่าเดิมที่ถูกแทน) */
+.rl-old { text-decoration: none; color: var(--muted); font-weight: 500; padding: 0 2px;
+  background: linear-gradient(to top right, transparent calc(50% - 0.5px), rgba(192, 38, 48, .5) calc(50% - 0.5px), rgba(192, 38, 48, .5) calc(50% + 0.5px), transparent calc(50% + 0.5px)); }
 .rl-new { color: #5b3ce0; font-weight: 700; }
 /* ยกเลิก = เปลี่ยนสี (ไม่ขีดฆ่า) · แก้จำนวน = ยอดเดิมขีดฆ่า → ยอดใหม่ */
 .rl-cx, .rl-done td .rl-cx { color: var(--rw-bad); font-weight: 700; text-decoration: none; }
