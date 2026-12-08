@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback, useMemo, forwardRef, Component, Fragment, lazy, Suspense, createContext, useContext } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, forwardRef, Component, Fragment, lazy, Suspense, createContext, useContext } from "react";
 import { createPortal } from "react-dom";
 import { QRCodeSVG } from "qrcode.react";
 import {
@@ -12204,6 +12204,9 @@ function BuildSheetModal({ projects, allRels, ops = [], initialProject = "", onC
   const [pid, setPid] = useState(() => { if (initialProject) return initialProject; try { const v = localStorage.getItem(BS_PROJECT_KEY) || ""; return (projects || []).some((p) => p.id === v) ? v : ""; } catch { return ""; } });
   const [busy, setBusy] = useState(""); const [err, setErr] = useState(""); const [res, setRes] = useState(null);
   const [floorSel, setFloorSel] = useState("*");
+  // ★ 2026-12-08 ผู้ใช้ "หน้านี้ให้โหลดเร็วขึ้น 10 เท่า" — วัดแล้ว: ข้อมูลมาเร็ว (~0.4 วิ) แต่วาดตาราง 1,995 แถว (~37,000 element) ทุกครั้งที่เปิด / เปลี่ยนชั้น / เรียง
+  //   → วาดเฉพาะแถวที่อยู่ในช่องเลื่อน (+ เผื่อบน-ล่าง) · ที่เหลือเป็นช่องว่างความสูงเท่ากัน (เลื่อนได้เหมือนเดิม)
+  const bsWrap = useRef(null); const [bsTop, setBsTop] = useState(0); const [bsRowH, setBsRowH] = useState(26.5); const [bsViewH, setBsViewH] = useState(800); const bsRaf = useRef(0);
   const [sheetInfo, setSheetInfo] = useState(null);   // ★ 2026-12-07 ไฟล์ Build Sheet ที่นำเข้า (LIB.bsheet) — { rows, files }
   const [sort, setSort] = useState(null);             // ★ 2026-12-07 ผู้ใช้ "คอลัมให้ sort ได้เหมือน excel" — { k, dir: 1 | -1 } · null = เรียงตาม Bunk # → Position
   const fileRef = useRef(null); const [showStatus, setShowStatus] = useState(false);
@@ -12304,6 +12307,11 @@ function BuildSheetModal({ projects, allRels, ops = [], initialProject = "", onC
     const c = sc.num ? Number(va) - Number(vb) : String(va).localeCompare(String(vb), "en", { numeric: true, sensitivity: "base" });
     return (c * sort.dir) || ia - ib;
   }).map(([x]) => x);
+  const bsN = shown.length; const bsVis = Math.ceil(bsViewH / bsRowH);
+  const bsA = Math.max(0, Math.min(bsN, Math.floor(bsTop / bsRowH)) - 30), bsB = Math.min(bsN, bsA + bsVis + 60);
+  const bsTopPad = Math.round(bsA * bsRowH), bsBotPad = Math.round((bsN - bsB) * bsRowH);
+  useLayoutEffect(() => { const el = bsWrap.current; if (!el) return; const r = el.querySelector("tr[data-bsr]");
+    if (r && r.offsetHeight && Math.abs(r.offsetHeight - bsRowH) > 0.5) setBsRowH(r.offsetHeight); if (el.clientHeight && el.clientHeight !== bsViewH) setBsViewH(el.clientHeight); });
   const clickSort = (k) => setSort((o) => (!o || o.k !== k ? { k, dir: 1 } : o.dir === 1 ? { k, dir: -1 } : null));   // A→Z → Z→A → กลับลำดับเดิม
   const ELEV = { N: "NORTH", S: "SOUTH", E: "EAST", W: "WEST" };   // เหมือน buildSheet.elevName (ไฟล์นั้นโหลดทีหลัง)
   return (
@@ -12361,17 +12369,18 @@ function BuildSheetModal({ projects, allRels, ops = [], initialProject = "", onC
                   {st.map(([t, v]) => { const pct = n ? Math.round((v / n) * 100) : 0; return (
                     <div key={t} className={"bs-step" + (n && v >= n ? " done" : v ? " part" : "")}><span>{t}</span><b>{nc(v)}<em> / {nc(n)}</em></b><small>{pct}%</small><i style={{ width: `${pct}%` }} /></div>); })}
                 </div>); })()}
-            <div className="table-wrap" style={{ maxHeight: "calc(100vh - 360px)", minHeight: 220, overflow: "auto" }}>
-              <table className="data-table bs-table" data-testid="bs-table">
+            <div className="table-wrap" ref={bsWrap} style={{ maxHeight: "calc(100vh - 360px)", minHeight: 220, overflow: "auto" }}
+              onScroll={(e) => { const el = e.currentTarget; cancelAnimationFrame(bsRaf.current); bsRaf.current = requestAnimationFrame(() => { setBsTop(el.scrollTop); setBsViewH(el.clientHeight || 800); }); }}>
+              <table className="data-table bs-table" data-testid="bs-table" data-rows={shown.length}>
                 <thead><tr>{COLS.map((c) => (
                   <th key={c.k} className={"bs-th" + (c.num || c.k === "pos" ? " bs-c" : "")} aria-sort={sort && sort.k === c.k ? (sort.dir === 1 ? "ascending" : "descending") : "none"}
                     title={L("กดเพื่อเรียง A→Z · กดอีกครั้ง Z→A · ครั้งที่ 3 กลับลำดับเดิม (Bunk # → Position)", "Click to sort A→Z · again Z→A · third time back to Bunk # → Position")}
                     onClick={() => clickSort(c.k)} data-testid={"bs-sort-" + c.k}>{c.t}<span className="bs-sort-ic">{sort && sort.k === c.k ? (sort.dir === 1 ? " ▲" : " ▼") : ""}</span></th>))}</tr></thead>
-                <tbody>{shown.map((x) => (
-                  <tr key={x.addr} className={x.released ? "" : "bs-unrel"} title={x.sheetOnly ? L("มีในไฟล์ Build Sheet แต่ไม่มีในใบหลัก", "In the build-sheet file but not in any plan") : x.released ? undefined : L("ยังไม่ปล่อยงาน", "Not released yet")}>
+                <tbody>{bsTopPad ? <tr aria-hidden="true" className="bs-pad" style={{ height: bsTopPad }}><td colSpan={COLS.length} /></tr> : null}{shown.slice(bsA, bsB).map((x) => (
+                  <tr key={x.addr} data-bsr="" className={x.released ? "" : "bs-unrel"} title={x.sheetOnly ? L("มีในไฟล์ Build Sheet แต่ไม่มีในใบหลัก", "In the build-sheet file but not in any plan") : x.released ? undefined : L("ยังไม่ปล่อยงาน", "Not released yet")}>
                     <td><b>{x.addr}</b></td><td>{x.unit}</td><td>{fl(x.floor)}</td><td>{ELEV[x.elev] || x.elev}</td><td className={x.autoBunk ? "bs-auto" : undefined}>{x.bunk}</td><td className={"bs-c" + (x.autoBunk ? " bs-auto" : "")}>{x.pos}</td><td className={"bs-c" + (x.autoSeq ? " bs-auto" : "")}>{x.seq ?? ""}</td><td className="bs-c">1</td>
                     <td>{dd(x.asm)}</td><td>{dd(x.glz)}</td><td>{dd(x.bunked)}</td><td>{x.shipped ? dd(x.load) : ""}</td><td>{x.shipped ? x.shipment : (x.shipment ? `(${x.shipment})` : "")}</td><td className="mat-sub">{x.comment || ""}</td>
-                  </tr>))}</tbody>
+                  </tr>))}{bsBotPad ? <tr aria-hidden="true" className="bs-pad" style={{ height: bsBotPad }}><td colSpan={COLS.length} /></tr> : null}</tbody>
               </table>
             </div>
             {/* ★ 2026-12-08 ผู้ใช้ "ลบ" กล่อง "ที่มาของข้อมูล / ช่องที่ยังไม่มีข้อมูลจริง" ใต้ตาราง Build Sheet */}
