@@ -5449,7 +5449,7 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
   // ★ 2026-12-07 ผู้ใช้ "ใส่ ship มันหายไป" — ใส่ชิป / ตู้แล้วกล่องย้ายไปอยู่ในกลุ่มชิป / ตู้นั้น (ที่อื่นในหน้า) → เลื่อนตามไปที่กล่อง + กระพริบให้เห็น
   const [flashK, setFlashK] = useState(null);
   const follow = (k) => { setFlashK(k); requestAnimationFrame(() => requestAnimationFrame(() => { const el = document.querySelector(`[data-k="${k}"]`); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); })); setTimeout(() => setFlashK((x) => (x === k ? null : x)), 2200); };
-  const [boxes, setBoxes] = useState([]);       // [{ _k, id?, box_no, kind, title, location, level, ship, cntr, items: [{ _k, … }], has_bunk, packed, _dirty, _new }]
+  const [boxes, setBoxes] = useState([]); const boxesRef = useRef([]); boxesRef.current = boxes;       // [{ _k, id?, box_no, kind, title, location, level, ship, cntr, items: [{ _k, … }], has_bunk, packed, _dirty, _new }]
   const [base, setBase] = useState([]);         // สำเนาตอนโหลด — ใช้หาสิ่งที่เปลี่ยน
   const [deleted, setDeleted] = useState([]);
   const [dates, setDates] = useState({}); const [newDates, setNewDates] = useState({});
@@ -5490,7 +5490,25 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
       if (pend && pend.length && libRef.current) {   // กล่องที่วางไว้ก่อนเลือกโปรเจค → รวมเข้า (ของที่ตรงกับที่มีอยู่แล้วไม่นับว่าแก้)
         const m = libRef.current.pf.mergeBoxes(list, pend.map(({ _k, _dirty, _new, id, ...b }) => ({ ...b, items: (b.items || []).map(({ _k: k2, ...i }) => i) })));
         list = withKeys(m.boxes);
-      } else { setNewDates({}); setNewSizes({}); }
+      } else if (!opt.snap) { setNewDates({}); setNewSizes({}); }
+      if (opt.snap) {
+        // ★ 2026-12-08 ทดสอบหน้าจอ: หลังบันทึกอัตโนมัติ โหลดใหม่ทั้งตาราง → แถวรายการได้ key ใหม่ ช่องที่กำลังพิมพ์ปิดเอง (ตัวอักษรหาย)
+        //   และของที่แก้ระหว่างกำลังบันทึกถูกทับด้วยค่าจากฐานข้อมูล → คง key เดิม (กล่อง / แถว) + กล่องที่แก้ระหว่างบันทึก ใช้ของบนจอ (รอบันทึกรอบถัดไป)
+        const bk = (v) => libRef.current ? libRef.current.pf.boxKey(v) : String(v || "").trim().toUpperCase();
+        const savedDel = new Set(opt.snapDel || []);
+        setDeleted((d) => d.filter((x) => !savedDel.has(x)));
+        const cur = boxesRef.current;
+        if (cur && cur.length) {
+          const byId = new Map(cur.filter((b) => b.id).map((b) => [b.id, b])); const byNo = new Map(cur.map((b) => [bk(b.box_no), b]));
+          const used = new Set(); const delNow = new Set(cur.filter((b) => b._del && b.id).map((b) => b.id));
+          list = list.filter((nb) => !delNow.has(nb.id)).map((nb) => {
+            const o = (nb.id && byId.get(nb.id)) || byNo.get(bk(nb.box_no)); if (!o) return nb; used.add(o);
+            if (!opt.snap.has(o)) return { ...o, id: nb.id, at: nb.at, _new: false, _dirty: true };   // แก้ระหว่างบันทึก → เก็บของบนจอไว้
+            return { ...nb, _k: o._k, items: nb.items.map((it, i) => ({ ...it, _k: o.items[i] && String(o.items[i].item || "").toUpperCase() === String(it.item || "").toUpperCase() ? o.items[i]._k : it._k })) };
+          });
+          list = [...cur.filter((b) => !used.has(b) && !b._del && !b.id && !opt.snap.has(b)), ...list];   // กล่องใหม่ที่เพิ่มระหว่างบันทึก
+        }
+      }
       skipHist.current = true; setBoxes(list); setState("ready");
       if (!opt.quiet) setOpen(new Set(list.length <= 6 ? list.map((b) => b._k) : []));
     } catch (e) { setState("error"); setErr(isForbiddenMsg(e?.message) ? NO_OFFICE_RIGHT_TH : "โหลดตารางแพ็กกิ้งไม่สำเร็จ: " + (e?.message || e)); }
@@ -5643,8 +5661,19 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
 
   // ── แก้ไข ──
   const editBox = (k, patch) => setBoxes((bs) => bs.map((b) => (b._k === k ? { ...b, ...patch, _dirty: true } : b)));
+  // ★ 2026-12-08 ทดสอบหน้าจอ: เปลี่ยนเลขกล่องเป็นเลขที่มีอยู่แล้ว → เดิมหน้าจอรับไว้ แล้วบันทึกอัตโนมัติไม่ผ่าน (ข้อความอยู่บนสุด มองไม่เห็น)
+  //   → ไม่รับตั้งแต่ตอนพิมพ์ + บอกทันทีว่าซ้ำกับกล่องไหน
+  const boxKey = (v) => String(v || "").trim().toUpperCase().replace(/\s+/g, " ");
+  const renameBox = (k, v) => {
+    const nv = String(v || "").trim().toUpperCase();
+    const other = nv && boxes.find((x) => x._k !== k && !x._del && boxKey(x.box_no) === boxKey(nv));
+    if (other) { mlsToast(`เลขกล่อง ${nv} มีอยู่แล้ว${other.ship ? ` (ชิป ${other.ship})` : ""} — ไม่ได้เปลี่ยน · ถ้าจะรวมของ ย้ายรายการไปกล่องนั้นแทน`, "warn"); return; }
+    editBox(k, { box_no: nv });
+  };
   const editItem = (k, ik, patch) => setBoxes((bs) => bs.map((b) => (b._k === k ? { ...b, _dirty: true, items: b.items.map((i) => (i._k === ik ? { ...i, ...patch } : i)) } : b)));
-  const addItem = (k) => { if (!lib) return; setBoxes((bs) => bs.map((b) => (b._k === k ? { ...b, _dirty: true, items: [...b.items, { ...lib.pf.blankItem(), _k: cpKey() }] } : b))); };
+  const addItem = (k) => { if (!lib) return; const ik = cpKey(); setBoxes((bs) => bs.map((b) => (b._k === k ? { ...b, _dirty: true, items: [...b.items, { ...lib.pf.blankItem(), _k: ik }] } : b)));
+    // ★ 2026-12-08 เปิดช่องเบอร์ของแถวใหม่ให้พิมพ์ทันที (แถวสุดท้ายของกล่องนี้)
+    setTimeout(() => { const r = document.querySelector(`[data-testid="pt-box"][data-k="${k}"]`); let n = r && r.nextElementSibling; while (n && !n.querySelector('[data-testid="pt-row"]') && !n.matches('[data-testid="pt-box"]')) n = n.nextElementSibling; const rows = n ? n.querySelectorAll('[data-testid="pt-row"]') : []; const last = rows[rows.length - 1]; const el = last && (last.querySelector('[data-testid="pt-item"]') || last.querySelector('[role="button"]')); if (el) el.click(); }, 60); };
   const delItemNow = (k, ik) => setBoxes((bs) => bs.map((b) => (b._k === k ? { ...b, _dirty: true, items: b.items.filter((i) => i._k !== ik) } : b)));
   async function delItem(k, ik) {
     const b = boxes.find((x) => x._k === k); const it = b && b.items.find((i) => i._k === ik); if (!it) return;
@@ -5727,7 +5756,8 @@ ${ls}${r.moves.length > 10 ? `
     } catch (e) { setErr("สร้างจาก Build Sheet ไม่สำเร็จ: " + (e?.message || e)); }
     finally { setBusy(false); }
   }
-  function addBox() { const k = cpKey(); setBoxes((bs) => [{ _k: k, box_no: "", kind: "loose", title: "", location: "", level: "", ship: ship !== "*" ? ship : "", cntr: "", items: [], _dirty: true, _new: true }, ...bs]); setOpen((o) => new Set([...o, k])); }
+  function addBox() { const k = cpKey(); setBoxes((bs) => [{ _k: k, box_no: "", kind: "loose", title: "", location: "", level: "", ship: ship !== "*" ? ship : "", cntr: "", items: [], _dirty: true, _new: true }, ...bs]); setOpen((o) => new Set([...o, k]));
+    setTimeout(() => { const el = document.querySelector(`[data-testid="pt-box"][data-k="${k}"] [data-testid="pt-boxno"]`); if (el) { el.scrollIntoView({ block: "center" }); el.click(); } }, 60); }   // ★ 2026-12-08 เปิดช่องเลขกล่องให้พิมพ์ทันที
   // ★ 2026-12-07 ผู้ใช้ "กดลบแล้วมันไม่เตือน" — ลบกล่อง / ลบแถว ถามก่อนทุกครั้ง (บอกว่าลบอะไร · ยังไม่หายจริงจนกดบันทึก)
   async function delBox(b) {
     const name = b.box_no || "(ยังไม่มีเลข)"; const n = b.items.length;
@@ -5817,6 +5847,7 @@ ${ls}${r.moves.length > 10 ? `
     const payload = boxes.filter((b) => b._dirty).map((b) => ({ ...(b.id ? { id: b.id, at: b.at || "" } : {}), box_no: b.box_no, kind: b.kind, title: b.title || "", location: b.location || "", level: b.level || "", ship: b.ship || "", cntr: b.cntr || "",
       items: b.items.map((i) => ({ item: String(i.item || "").trim().toUpperCase(), desc: i.desc || "", pos: i.pos || "", addr: i.addr || "", len: i.len ?? null, w: i.w ?? null, h: i.h ?? null, unit: i.unit || "", qty: Number(i.qty) || 1, wt: i.wt ?? null })) }));
     setBusy(true); setErr("");
+    const snapBoxes = new Set(boxes); const snapDel = [...deleted];   // ของที่ส่งไปบันทึกรอบนี้ (ของที่แก้หลังจากนี้ = รอบถัดไป)
     try {
       const r = await packingSave(projectId, payload, deleted, "normal", "", changes);
       if (!r || r.ok === false) {
@@ -5835,7 +5866,7 @@ ${ls}${r.moves.length > 10 ? `
       if (!quiet) mlsToast(`บันทึกตารางแพ็กกิ้งแล้ว — ${nc(r.saved || 0)} กล่อง${r.deleted ? ` · ลบ ${nc(r.deleted)}` : ""}`, "success");
       setSavedAt(new Date());
       const keepOpen = new Set(boxes.filter((b) => open.has(b._k)).map((b) => lib.pf.boxKey(b.box_no)));
-      await load(projectId, { quiet: true });
+      await load(projectId, { quiet: true, snap: snapBoxes, snapDel });
       window.dispatchEvent(new CustomEvent("pk-saved", { detail: { pid: projectId } }));
       setBoxes((bs) => { setOpen(new Set(bs.filter((b) => keepOpen.has(lib.pf.boxKey(b.box_no))).map((b) => b._k))); return bs; });
     } catch (e) { setErr("บันทึกไม่สำเร็จ: " + (isForbiddenMsg(e?.message) ? NO_OFFICE_RIGHT_TH : (e?.message || e))); setSaveFail(true); }
@@ -5879,7 +5910,7 @@ ${ls}${r.moves.length > 10 ? `
         <table className={`xs-t${panel ? "" : " loose"}`}>
           <colgroup>{(panel ? [6, 11, 9, 12, 20, 9, 9, 8, 8, 8] : [6, 14, 30, 10, 10, 10, 8, 12]).map((w, k) => <col key={k} style={{ width: w + "%" }} />)}<col className="xs-xc" /><col className="xs-xc2" /></colgroup>
           <tbody>
-            {head(panel ? "BUNK NO." : "BOX NO.", <XCell value={b.box_no} placeholder="เลขกล่อง *" testid="pt-boxno" onCommit={(v) => editBox(b._k, { box_no: v.toUpperCase() })} />)}
+            {head(panel ? "BUNK NO." : "BOX NO.", <XCell value={b.box_no} placeholder="เลขกล่อง *" testid="pt-boxno" onCommit={(v) => renameBox(b._k, v)} />)}
             {head(panel ? "ELEVATION" : "LOCATION:", <XCell value={b.location} placeholder="—" onCommit={(v) => editBox(b._k, { location: v })} />)}
             {head("LEVEL", <XCell value={b.level} placeholder="—" onCommit={(v) => editBox(b._k, { level: v })} />)}
             {panel ? head("PROJECT.", projName)
@@ -5939,6 +5970,11 @@ ${ls}${r.moves.length > 10 ? `
     const nz = {}; for (const [c, z] of Object.entries(snap.newSizes || {})) if ((sizes[c] || "") !== (z || "")) nz[c] = z; setNewSizes(nz);
     setHistN(hist.current.length); setSaveFail(false); mlsToast("ย้อนกลับแล้ว (Ctrl+Z)", "info");
   }
+  // ★ 2026-12-08 ทดสอบหน้าจอ (2 แท็บแก้กล่องเดียวกัน): ขึ้น "มีคนอื่นแก้ … ปิดแล้วเปิดใหม่" แต่ท้ายบอก "แก้แล้วระบบบันทึกให้อีกครั้ง" (แก้อีกก็ไม่ผ่าน) → ปุ่มโหลดของล่าสุดแทน
+  async function reloadLatest() {
+    if (!(await askConfirm({ title: "โหลดของล่าสุด?", message: "ที่แก้ไว้ในหน้านี้ที่ยังไม่ได้บันทึกจะหาย — โหลดตารางล่าสุดจากฐานข้อมูล แล้วแก้ใหม่อีกครั้ง", confirmText: "โหลดของล่าสุด" }))) return;
+    setSaveFail(false); await load(projectId);
+  }
   const undoRef = useRef(null); undoRef.current = undo;
   useEffect(() => {
     const on = (e) => {
@@ -5952,19 +5988,28 @@ ${ls}${r.moves.length > 10 ? `
   // บันทึกอัตโนมัติ: แก้แล้วหยุด ~1 วินาที → บันทึก (ไม่มี Modify)
   const saveRef = useRef(null); saveRef.current = save;
   useEffect(() => { setSaveFail(false); }, [dirtyN]);
+  // ★ 2026-12-08 ทดสอบหน้าจอ: แก้แล้วรีเฟรช / ปิดแท็บก่อนบันทึกอัตโนมัติเสร็จ (รอ 1 วิ · กล่องใหม่ยังไม่มีเลข · บันทึกไม่สำเร็จ) → ที่แก้หายเงียบ → เบราว์เซอร์ถามก่อน
   useEffect(() => {
-    if (!dirty || busy || saveFail || !projectId || state !== "ready") return undefined;
+    if (!dirty) return undefined;
+    const leave = (e) => { e.preventDefault(); e.returnValue = ""; return ""; };
+    window.addEventListener("beforeunload", leave);
+    return () => window.removeEventListener("beforeunload", leave);
+  }, [dirty]);
+  // ★ 2026-12-08 ทดสอบหน้าจอ: กด "เพิ่มกล่องเอง" แล้วขึ้นแดง "บันทึกไม่สำเร็จ — มีกล่องที่ไม่มีเลขกล่อง" ทันทีก่อนได้พิมพ์ → รอจนใส่เลขกล่องก่อน
+  const noNo = boxes.some((b) => !b._del && (!String(b.box_no || "").trim() || b.items.some((i) => !String(i.item || "").trim())));   // กล่องใหม่ยังไม่มีเลข / แถวใหม่ยังไม่มีเบอร์
+  useEffect(() => {
+    if (!dirty || busy || saveFail || noNo || !projectId || state !== "ready") return undefined;
     const t = setTimeout(async () => { await saveRef.current(true); }, 1000);
     return () => clearTimeout(t);
-  }, [dirty, dirtyN, busy, saveFail, projectId, state, boxes, newDates, newSizes]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [dirty, dirtyN, busy, saveFail, noNo, projectId, state, boxes, newDates, newSizes]);   // eslint-disable-line react-hooks/exhaustive-deps
   // ★ 2026-12-07 ช่องขนาดตู้ (1X40') — ตู้ = ตามเลขตู้ · ชิปที่ไม่มีเลขตู้เลย (#BB01 Anchor / #BB02 Starter Sill) = ตามเลขชิป (ไฟล์ทำมือใส่ 1X20' / 1X40')
   //   เก็บที่เดียวกัน (container_size) key = "CNTR-004" หรือ "#BB01"
   const looseShip = (sn) => !!sn && !boxes.some((x) => !x._del && (x.ship || "") === sn && x.cntr);
   const sizeBox = (k, testid, title) => (<label className="pt-cnsize" title={title}>{testid === "pt-shipsize" ? "ขนาดตู้ของชิป" : "ขนาด"} <input list="pt-size-list" value={(k in newSizes ? newSizes[k] : sizes[k]) || ""} placeholder="1X40'"
-    onChange={(e) => { const v = e.target.value.toUpperCase(); setNewSizes((o) => ({ ...o, [k]: v })); }} data-testid={testid} disabled={busy} className={k in newSizes && (newSizes[k] || "") !== (sizes[k] || "") ? "chg" : ""} /></label>);
+    onChange={(e) => { const v = e.target.value.toUpperCase(); setNewSizes((o) => ({ ...o, [k]: v })); }} data-testid={testid} className={k in newSizes && (newSizes[k] || "") !== (sizes[k] || "") ? "chg" : ""} /></label>);
   // ★ 2026-12-07 ที่โหลดของชิป — ไฟล์ทำมือเขียนแถวปิดชิปว่า "Total – Loading at Artclad" / "… at Wangnoi"
   const siteBox = (sn) => { const k = "site:" + sn; return (<label className="pt-cnsize pt-site" title="โหลดขึ้นตู้ที่ไหน — ไปแถว TOTAL ของชิปใน Shipment Loading (Total – Loading at …)">โหลดที่ <input list="pt-site-list" value={(k in newSizes ? newSizes[k] : sizes[k]) || ""} placeholder="Artclad"
-    onChange={(e) => { const v = e.target.value; setNewSizes((o) => ({ ...o, [k]: v })); }} data-testid="pt-shipsite" disabled={busy} className={k in newSizes && (newSizes[k] || "") !== (sizes[k] || "") ? "chg" : ""} /></label>); };
+    onChange={(e) => { const v = e.target.value; setNewSizes((o) => ({ ...o, [k]: v })); }} data-testid="pt-shipsite" className={k in newSizes && (newSizes[k] || "") !== (sizes[k] || "") ? "chg" : ""} /></label>); };
   function tableView() {
     const out = []; let pShip = null, pCn = null;
     const toggle = (k) => setOpen((o) => { const n = new Set(o); if (n.has(k)) n.delete(k); else n.add(k); return n; });
@@ -5973,7 +6018,7 @@ ${ls}${r.moves.length > 10 ? `
       if (!blank && sn !== pShip) {
         const inShip = boxes.filter((x) => (x.ship || "") === sn);
         out.push(<tr key={"s" + b._k} className="pt-shiprow" data-testid="pt-shiphead" data-ship={sn}><td colSpan={10}><b>Shipment {sn || "(ยังไม่ระบุชิป)"}</b>
-          {sn ? <label>วันที่ <input type="date" value={allDates[sn] || ""} onChange={(e) => setShipDate(sn, e.target.value)} data-testid="pt-shipdate" disabled={busy} className={sn in newDates ? "chg" : ""} /></label> : null}
+          {sn ? <label>วันที่ <input type="date" value={allDates[sn] || ""} onChange={(e) => setShipDate(sn, e.target.value)} data-testid="pt-shipdate" className={sn in newDates ? "chg" : ""} /></label> : null}
           {sn ? siteBox(sn) : null}
           <span>{nc(new Set(inShip.map((x) => x.cntr).filter(Boolean)).size)} ตู้ · {nc(inShip.length)} กล่อง</span></td></tr>);
         pShip = sn; pCn = null;
@@ -5991,7 +6036,7 @@ ${ls}${r.moves.length > 10 ? `
       out.push(
         <tr key={b._k} className={`pt-r${b._dirty ? " dirty" : ""}${isOpen ? " open" : ""}${flashK === b._k ? " flash" : ""}`} data-testid="pt-box" data-box={b.box_no} data-k={b._k}>
           <td className="tg"><button type="button" onClick={() => toggle(b._k)} data-testid="pt-toggle" title={isOpen ? "ย่อ" : "ดูแผง / รายการในกล่อง"}>{isOpen ? "▾" : "▸"}</button></td>
-          <td className="bunk"><XCell value={b.box_no} mono placeholder="เลขกล่อง *" testid="pt-boxno" onCommit={(v) => editBox(b._k, { box_no: v.toUpperCase() })} /></td>
+          <td className="bunk"><XCell value={b.box_no} mono placeholder="เลขกล่อง *" testid="pt-boxno" onCommit={(v) => renameBox(b._k, v)} /></td>
           <td><select className="pt-kind" value={b.kind} onChange={(e) => editBox(b._k, { kind: e.target.value })} title="ชนิดกล่อง"><option value="panel">บั้งแผง</option><option value="loose">Ship loose</option></select></td>
           <td className="l"><XCell value={b.title} placeholder={panel ? "—" : "ชื่องาน (เช่น ANCHOR)"} onCommit={(v) => editBox(b._k, { title: v })} /></td>
           <td><XCell value={b.location} placeholder="—" onCommit={(v) => editBox(b._k, { location: v })} /></td>
@@ -6093,7 +6138,7 @@ ${ls}${r.moves.length > 10 ? `
             <option value="*">ทุกชิป ({nc(boxes.length)})</option>{ships.map((s) => <option key={s || "-"} value={s}>{s || "ยังไม่ระบุชิป"}{allDates[s] ? ` · ${thD(allDates[s])}` : ""} ({nc(boxes.filter((b) => (b.ship || "") === s).length)})</option>)}</select>
             <div className="pk-search"><Icon name="search" size={15} /><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ค้นหา กล่อง / เบอร์ / ที่อยู่ / ตู้"  data-testid="pt-search" /></div>
             {q.trim() && shown.length ? <label className="pk-bulkship" title="พิมพ์เลขชิปแล้วกด Enter = ใส่ชิปนี้ให้ทุกกล่องที่ค้นเจอ (ผิดกด Ctrl+Z)">ใส่ชิปให้ {nc(shown.length)} กล่องที่ค้นเจอ
-              <input className="input mono" list="pt-ship-list" placeholder="#BB01" style={{ width: 92 }} disabled={busy} data-testid="pt-bulkship"
+              <input className="input mono" list="pt-ship-list" placeholder="#BB01" style={{ width: 92 }} data-testid="pt-bulkship"
                 onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); setShipFor(shown, e.currentTarget.value); e.currentTarget.value = ""; } }} /></label> : null}
             <span className="pk-actions">
             <span className="pk-view" role="group" aria-label="มุมมอง"><button type="button" className={view === "table" ? "on" : ""} onClick={() => setView("table")} data-testid="pt-view-table" title="ตารางรวมทั้งตู้ — 1 แถว = 1 บั้ง · ▸ ดูแผงในบั้ง">ตาราง</button><button type="button" className={view === "form" ? "on" : ""} onClick={() => setView("form")} data-testid="pt-view-form" title="ดูเป็นฟอร์ม Packing List (1 บั้ง = 1 ใบ แบบไฟล์ Excel) แก้ในฟอร์มได้">ฟอร์ม Packing List</button></span>
@@ -6146,7 +6191,7 @@ ${ls}${r.moves.length > 10 ? `
             {newShip ? (
               <div data-testid="pt-shiphead" data-ship={sn} className="pk-ship">
                 <b>Shipment {sn || "(ยังไม่ระบุชิป)"}</b>
-                {sn ? <label style={{ display: "flex", gap: 5, alignItems: "center", fontSize: 12 }}>วันที่ <input type="date" value={allDates[sn] || ""} onChange={(e) => setShipDate(sn, e.target.value)} data-testid="pt-shipdate" disabled={busy}
+                {sn ? <label style={{ display: "flex", gap: 5, alignItems: "center", fontSize: 12 }}>วันที่ <input type="date" value={allDates[sn] || ""} onChange={(e) => setShipDate(sn, e.target.value)} data-testid="pt-shipdate"
                   style={{ height: 26, padding: "2px 6px", fontSize: 12.5, borderRadius: 6, border: "1px solid #456", background: sn in newDates ? "#fff3d6" : "#fff", color: "#10201a" }} /></label> : null}
                 {sn ? siteBox(sn) : null}
                 <span style={{ fontSize: 12, opacity: 0.8 }}>{nc(new Set(inShip.map((x) => x.cntr).filter(Boolean)).size)} ตู้ · {nc(inShip.length)} กล่อง</span>
@@ -6167,7 +6212,8 @@ ${ls}${r.moves.length > 10 ? `
         {projectId || boxes.length ? <div className="modal-actions pk-foot">
           <Btn type="button" variant="ghost" onClick={tryClose} disabled={busy} data-inline-hide>ปิด</Btn>
           <Btn type="button" variant="ghost" size="sm" onClick={undo} disabled={busy || !histN} data-testid="pt-undo" title="ย้อนการแก้ล่าสุด (Ctrl+Z)">↶ ย้อนกลับ{histN ? ` (${nc(histN)})` : ""}</Btn>
-          <span className="pk-autosave" data-testid="pt-autosave">{saveFail ? <b className="bad">บันทึกไม่สำเร็จ — แก้ตามข้อความด้านบน แล้วระบบจะบันทึกให้อีกครั้ง</b> : busy && dirty ? "กำลังบันทึก…" : dirty ? "รอบันทึก…" : savedAt ? `บันทึกอัตโนมัติแล้ว ${savedAt.toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}` : "บันทึกอัตโนมัติ — แก้แล้วบันทึกให้เลย · Ctrl+Z ย้อนกลับ"}</span>
+          <span className="pk-autosave" data-testid="pt-autosave">{saveFail ? (/คนอื่น/.test(String(err)) ? <b className="bad">{String(err).replace(/\s*[—·]?\s*ปิด(หน้านี้)?แล้วเปิดใหม่[^(]*/g, " ").trim()} <Btn type="button" size="sm" variant="ghost" data-testid="pt-reload" onClick={reloadLatest}>โหลดของล่าสุด</Btn></b>
+            : <b className="bad">บันทึกไม่สำเร็จ{err ? ` — ${String(err).replace(/^บันทึกไม่(ได้|สำเร็จ)\s*[—:-]?\s*/, "")}` : ""} · แก้แล้วระบบบันทึกให้อีกครั้ง (หรือ Ctrl+Z ย้อน)</b>) : noNo && dirty ? <b className="warn">ใส่เลขกล่อง / เบอร์ของแถวใหม่ก่อน แล้วระบบบันทึกให้</b> : busy && dirty ? "กำลังบันทึก…" : dirty ? "รอบันทึก…" : savedAt ? `บันทึกอัตโนมัติแล้ว ${savedAt.toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}` : "บันทึกอัตโนมัติ — แก้แล้วบันทึกให้เลย · Ctrl+Z ย้อนกลับ"}</span>
         </div> : null}
       </div>
     </Modal>
