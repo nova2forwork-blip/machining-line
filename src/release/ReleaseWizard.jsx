@@ -109,6 +109,7 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
   // ร่างที่คุ้มจะเสนอ "ทำต่อ": มีแผง / PDF / รายการที่เลือก หรืออย่างน้อยใส่เลขและเลือกโปรเจคแล้ว (แค่พิมพ์เลข P อย่างเดียว = ไม่เสนอ · กดทำต่อแล้วเหมือนไม่มีอะไรเกิดขึ้น)
   const draftWorth = (d) => !!d && !!(d.units?.length || d.pdfs?.length || d.picks?.length || d.order || (d.hdr?.ro && d.hdr?.projectId));
   const [draftOffer, setDraftOffer] = useState(() => { const d = loadDraft(); return draftWorth(d) ? d : null; });
+  const offerSrv = useRef(null);   // ร่างบนระบบที่ตรงกับแถบ "มีร่างค้างไว้" (ผูกตอนกด ทำต่อ · ลบตอนกด เริ่มใหม่)
   const [draftSrv, setDraftSrv] = useState({ id: null, at: 0 });   // ★ 2026-11-10 ร่างบนเซิร์ฟเวอร์ (ทำต่อจากเครื่องอื่นได้) · id = แถว release_plans
   // เปิดหน้ามา → ดูร่างบนเซิร์ฟเวอร์ของผู้ใช้คนนี้ ถ้าใหม่กว่าร่างในเครื่อง (หรือเครื่องนี้ไม่มี) → เสนออันนั้น
   useEffect(() => {
@@ -119,7 +120,8 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
       const best = list.filter(draftWorth).sort((a, b) => (b.at || 0) - (a.at || 0))[0]; if (!best) return;
       if (startedRef.current) return;   // ★ 2026-11-18 sim-test S8: ผู้ใช้เริ่มทำงานในหน้านี้ไปแล้ว → ไม่เสนอร่างเก่า (เดิมแถบโผล่ทีหลัง กด "ทำต่อ" แล้วงานที่ทำอยู่หาย)
       setDraftOffer((cur) => { if (cur && (cur.at || 0) >= (best.at || 0)) return cur; return { ...best, fromServer: true }; });
-      setDraftSrv((v) => (v.id ? v : { id: best.serverId, at: best.at || 0, pid: best.projectId || "" }));
+      // ★ 2026-12-08 ผู้ใช้ "Wizard บันทึกร่าง": ยังไม่ผูกร่างบนระบบจนกว่าจะกด "ทำต่อ" (เดิมผูกเลย → งานใหม่ที่ทำระหว่างแถบยังโชว์ไปเขียนทับร่างเก่า)
+      offerSrv.current = { id: best.serverId, at: best.at || 0, pid: best.projectId || "" };
     }).catch(() => { /* ยังไม่รัน SQL / ออฟไลน์ — ใช้ร่างในเครื่องอย่างเดียว */ });
     return () => { alive = false; };
   }, [api, user?.id]);
@@ -204,7 +206,9 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
 
   // ── ร่างอัตโนมัติ ──
   useEffect(() => {
-    if (draftOffer || saving.done) return;
+    // ★ 2026-12-08 ผู้ใช้ "Wizard บันทึกร่าง" (จำลอง Release ครบวงจร): เดิมแถบ "มีร่างค้างไว้" ยังโชว์ = ไม่บันทึกร่างเลย
+    //   → ทำงานต่อโดยไม่กด ทำต่อ / เริ่มใหม่ แล้วหน้าโหลดใหม่ งานหายหมด · ตอนนี้เริ่มกรอกแล้ว = บันทึกร่างของงานใหม่เสมอ (ร่างเก่ายังกด ทำต่อ ได้จนปิดหน้า)
+    if (saving.done) return;
     if (!hdr.ro && !unitsRaw.length && !pdfsRaw.length && !picks.length && !order) return;
     const t = setTimeout(() => {
       try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ v: 1, at: Date.now(), step, hdr, units: unitsRaw, pdfs: pdfsRaw, ack, ackMeta, useLib, catOv, procOv, destOv, afterSave, mode, picks, order, orderHw, by: userName })); setDraftAt(new Date()); } catch { /* เต็ม/ปิดไว้ = ข้าม */ }
@@ -230,6 +234,8 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
     setUseLib(true); setCatOv(d.catOv || {}); setProcOv(d.procOv || {}); setDestOv(d.destOv || {}); setAfterSave(d.afterSave || "lots");
     setStep(Math.min(3, d.step === 2 && d.mode === "items" ? 1 : d.step || 0)); setDraftOffer(null);
     if (d.serverId) setDraftSrv({ id: d.serverId, at: d.at || 0, pid: d.projectId || "" });
+    else if (offerSrv.current?.id) setDraftSrv(offerSrv.current);   // ร่างในเครื่อง = ใช้แถวบนระบบเดิมต่อ (ไม่สร้างร่างซ้ำ)
+    offerSrv.current = null;
   }
   // ลบร่างบนเซิร์ฟเวอร์ (บันทึกใบสำเร็จ / กดเริ่มใหม่)
   const dropSrvDraft = (id) => { const k = id || draftSrv.id; if (k && api?.dropDraft) api.dropDraft(k).catch(() => {}); setDraftSrv({ id: null, at: 0 }); };
@@ -280,7 +286,14 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, []);
-  function dropDraft() { try { localStorage.removeItem(DRAFT_KEY); } catch { /* ignore */ } dropSrvDraft(draftOffer?.serverId || null); setDraftOffer(null); }
+  function dropDraft() {
+    // เริ่มกรอกงานใหม่ไปแล้ว → ร่างในเครื่อง / แถวบนระบบของงานใหม่ต้องอยู่ (ลบเฉพาะร่างเก่า)
+    if (!startedRef.current) { try { localStorage.removeItem(DRAFT_KEY); } catch { /* ignore */ } }
+    const old = draftOffer?.serverId || offerSrv.current?.id || null;
+    if (old && old !== draftSrv.id) { if (api?.dropDraft) api.dropDraft(old).catch(() => {}); }
+    else if (!startedRef.current) dropSrvDraft(old);
+    offerSrv.current = null; setDraftOffer(null);
+  }
 
   // ── ใบปะหน้า: อ่านไฟล์ → เติมหัวใบ (เลข / โปรเจค / หมายเหตุ) ที่ยังว่าง ──
   const [orderMsg, setOrderMsg] = useState(null);

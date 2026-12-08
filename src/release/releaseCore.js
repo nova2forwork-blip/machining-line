@@ -1723,6 +1723,8 @@ export function releasedOf(releases, plan) {
   const lots = new Map(); const byCode = new Map(); const addrLot = new Map(); const other = new Map();
   for (const r of releases || []) {
     if (plan.projectCode && r.part_master?.projects?.code && r.part_master.projects.code !== plan.projectCode) continue;
+    // ★ 2026-12-08 ผู้ใช้ "QR บั้งไม่นับรวม" — ใบ QR บั้ง (สร้างที่ Packing List) ได้เลขล็อตของแผง แต่ไม่ใช่ของที่ปล่อยผลิต → ไม่นับในล็อต / ยอดพาร์ท
+    if (r.part_master?.kind === "package") continue;
     const no = String(r.release_order || "").trim();
     const gq = glassOfNote(r.note);   // ★ 2026-11-19 แถว QR กระจกของแผง — ไม่ใช่พาร์ทที่ต้องผลิต (ไม่นับยอด / ไม่เป็น "ปล่อยไว้ในใบอื่น")
     if (gq) {
@@ -2234,7 +2236,9 @@ export function bomGaps(plan) {
   const need = needOf(plan);
   const panels = [...new Set((plan.units || []).filter((u) => !(plan.cancelAddr || {})[addrKey(u.addr)]).map((u) => String(u.unit || "").trim()).filter(Boolean))]
     .filter((u) => !hasItems(plan.bom.panels[findKey(plan.bom.panels, u)]));
-  const subs = need.subs.filter((s) => !s.cancelled && !s.added && !hasItems(plan.bom.subs[findKey(plan.bom.subs, s.code)])).map((s) => s.code);
+  // ★ 2026-12-08 ผู้ใช้ "นับซับที่ยังไม่มี BOM ให้ถูก": ซับที่ในแบบมีแต่อุปกรณ์ (สกรู / พุก — ไม่มีพาร์ทที่มี QR) เดิมนับเป็น "ยังไม่มี BOM"
+  //   หน้า Release ขึ้น ซับ 3 เบอร์ แต่ตอนปล่อยล็อต (lotReadiness) ขึ้น 1 เบอร์ → ใช้กติกาเดียวกับ lotReadiness (subLines: items + บรรทัดจากแบบ)
+  const subs = need.subs.filter((s) => !s.cancelled && !s.added && !subLines(plan.bom.subs[findKey(plan.bom.subs, s.code)]).length).map((s) => s.code);
   return { panels, subs };
 }
 export function pullBomFromPlans(plan, others) {

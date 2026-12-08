@@ -6815,6 +6815,15 @@ function AssemblyStationHistory({ hist, missing, isPackage = false }) {
 // จัดกลุ่ม release หลายแถวที่มาจากไฟล์ Excel เดียวกัน (release_order เดียวกัน) ให้เป็น
 // "การปล่อยงาน 1 ครั้ง" 1 แถวในตารางสรุป — ส่วน release เดี่ยวที่ไม่มี release_order
 // (ปล่อยทีละ Part ตามปกติ) ก็ยังคงแยกเป็นคนละแถวเหมือนเดิม
+// ★ 2026-12-08 ผู้ใช้ "QR บั้งไม่นับรวม" — ใบ QR บั้ง (ปุ่ม "สร้างบั้ง + QR" ที่ Packing List) ได้เลขล็อตเดียวกับแผงในบั้ง
+//   → แท็บ "ทั้งหมด" / แถวใบหลัก / หน้าล็อต เดิมนับบั้งรวมเป็น Part / ชิ้น / เสร็จแล้ว (เช่น เสร็จแล้ว 13 = แผง 11 + บั้ง 2)
+//   ตัดบั้งออกจากล็อตที่มีของอื่น · ล็อตที่มีแต่บั้ง (แพ็กแบบเดิม) ยังแสดงตามเดิม · แท็บ "แพ็ก" ยังเห็นบั้งครบ
+function groupReleasesNoBunk(list) {
+  const isPkg = (r) => r.part_master?.kind === "package";
+  const main = groupReleases(list.filter((r) => !isPkg(r)));
+  const keys = new Set(main.map((g) => g.key));
+  return [...main, ...groupReleases(list.filter(isPkg)).filter((g) => !keys.has(g.key))];
+}
 function groupReleases(list) {
   const map = new Map();
   for (const r of list) {
@@ -9877,7 +9886,7 @@ function ReleasePlanPage({ view, setView, releases, plans = [], user, setPlans, 
         onOpenLot={onOpenGroup ? (lotNo) => {
           // ★ 2026-11-04 เปิดหน้าล็อต (ReleaseGroupDetail) จากหน้าใบหลัก — กด "กลับ" แล้วกลับมาที่ใบหลัก
           const k = String(lotNo || "").trim().toUpperCase().replace(/\s+/g, "");
-          const g = groupReleases(releases.filter((r) => String(r.release_order || "").trim().toUpperCase().replace(/\s+/g, "") === k && (!view.plan.projectCode || r.part_master?.projects?.code === view.plan.projectCode || !r.part_master?.projects?.code)))[0];
+          const g = groupReleasesNoBunk(releases.filter((r) => String(r.release_order || "").trim().toUpperCase().replace(/\s+/g, "") === k && (!view.plan.projectCode || r.part_master?.projects?.code === view.plan.projectCode || !r.part_master?.projects?.code)))[0];
           if (g) onOpenGroup(g); else mlsToast("ไม่พบรายการของล็อตนี้", "error");
         } : null}
         onBack={() => setView(null)} onPlanChange={onPlanChange} onConflict={() => { clearTimeout(timer.current); pending.current = null; return reloadLatest(); }}
@@ -10150,7 +10159,7 @@ function ReleasePage({ user, goTo }) {
   };
   const hasFilter = fromDate || toDate || projectFilter || orderSearch;
   const groups = useMemo(() => {
-    const all = groupReleases(deptReleases);
+    const all = deptFilter && deptFilter !== "all" ? groupReleases(deptReleases) : groupReleasesNoBunk(deptReleases);
     if (!hasFilter) return all;
     return all.filter((g) => g.releases.some(matchRel)).map((g) => {
       const hits = g.releases.filter(matchRel).length;
@@ -10163,7 +10172,7 @@ function ReleasePage({ user, goTo }) {
   const refreshAfterLot = usePlanRefresh(load, loadPlans, setPlanView);
   // จำนวนใบต่อแผนก (ป้ายตัวเลขบนแท็บ) — นับตามตัวกรองโปรเจค/วันที่/ค้นหาเดียวกับตาราง
   const relDeptCounts = useMemo(() => {
-    const src = hasFilter ? recent.filter(matchRel) : recent; const c = { all: groupReleases(src).length };
+    const src = hasFilter ? recent.filter(matchRel) : recent; const c = { all: groupReleasesNoBunk(src).length };
     DEPT_TABS.forEach((d) => { c[d.value] = groupReleases(src.filter((r) => deptOfKind(r.part_master?.kind) === d.value)).length; });
     return c;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -15346,7 +15355,7 @@ function ProjectReleasesView({ project, user, goTo, onBack }) {
     const c = { all: 0, machine: 0, sub: 0, panel: 0, packing: 0 };
     if (!rels) return c;
     DEPT_TABS.forEach((d) => { c[d.value] = groupReleases(rels.filter((r) => deptOfKind(r.part_master?.kind) === d.value)).length; });
-    c.all = groupReleases(rels).length;
+    c.all = groupReleasesNoBunk(rels).length;
     return c;
   }, [rels]);
   const curDept = dept || "all";
@@ -15359,7 +15368,7 @@ function ProjectReleasesView({ project, user, goTo, onBack }) {
   //   เดิมกรองทีละเบอร์ก่อนจัดกลุ่ม → ค้น AN04-001 แล้วเข้าล็อตเห็นแค่ 1 เบอร์ (ยอด/สถานะผิด · "แก้หัวเอกสาร" แก้แค่เบอร์ที่เห็น → ใบแตกเป็น 2)
   const groups = useMemo(() => {
     if (!rels) return null;
-    const all = groupReleases(curDept === "all" ? rels : rels.filter((r) => deptOfKind(r.part_master?.kind) === curDept));
+    const all = curDept === "all" ? groupReleasesNoBunk(rels) : groupReleases(rels.filter((r) => deptOfKind(r.part_master?.kind) === curDept));
     if (!relTokens.length) return all;
     return all.filter((g) => g.releases.some(relHit)).map((g) => { const hits = g.releases.filter(relHit).length; return hits < g.releases.length ? { ...g, matchCount: hits } : g; });
   }, [rels, curDept, relTokens]);   // eslint-disable-line react-hooks/exhaustive-deps
