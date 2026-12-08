@@ -168,9 +168,10 @@ export function bunkStatusRows(boxes, dates, today) {
     const lead = seg.length > 1 && /^L\d+$/.test(seg[0]);
     const lv = seg.find((g, i) => (i > 0 || lead) && /^L\d/.test(g)) || ""; const last = seg.length > 1 ? seg[seg.length - 1] : "";
     const m = /^([A-Z]*)(\d.*)$/.exec(last) || ["", last, ""];
+    // ★ 2026-12-08 ผู้ใช้ "Only when packed": บั้งที่ยังไม่แพ็ก (ไม่มีวันที่แพ็กจากสแกน QR) ไม่ขึ้น Shipping Date แม้ชิปถึงวันโหลดแล้ว (เดิมขึ้น = ดูเหมือนส่งไปแล้ว)
     const ship = b.ship || ""; const sd = (dates || {})[ship] || "";
     return { Project: seg.length > 1 && !lead ? seg[0] : "", Level: lv, Type: (seg.includes("LOB") ? "LOB " : "") + m[1], Number: m[2], "Bunk No.": no,
-      "ARTCLAD Warehouse": bkkYmd(b.packed_at), "WANGNOI Warehouse": "", "Shipping Date": sd && today && sd <= today ? sd : "", Remark: ship };
+      "ARTCLAD Warehouse": bkkYmd(b.packed_at), "WANGNOI Warehouse": "", "Shipping Date": sd && today && sd <= today && b.packed_at ? sd : "", Remark: ship };
   }).sort((a, b) => a["Bunk No."].localeCompare(b["Bunk No."], "en", { numeric: true }));
   const cnt = (k) => rows.filter((r) => r[k]).length;
   return [{ Project: "TOTAL", Level: "", Type: "", Number: "", "Bunk No.": rows.length, "ARTCLAD Warehouse": cnt("ARTCLAD Warehouse"), "WANGNOI Warehouse": cnt("WANGNOI Warehouse"), "Shipping Date": cnt("Shipping Date"), Remark: "" }, ...rows];
