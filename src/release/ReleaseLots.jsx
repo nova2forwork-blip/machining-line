@@ -519,6 +519,7 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
               <div key={m.ver} className="rl-mod">
                 <div className="rl-mod-h"><button type="button" className={`rl-mlink big ${cmpOpen.has(m.ver) ? "on" : ""}`} onClick={() => setCmpOpen((o) => { const n = new Set(o); if (n.has(m.ver)) n.delete(m.ver); else n.add(m.ver); return n; })} aria-expanded={cmpOpen.has(m.ver)} title="กดเพื่อดู / ซ่อน ตารางก่อน → หลัง">{m.ver} {cmpOpen.has(m.ver) ? "▾" : "▸"}</button> <b>{fmtD(m.date)}</b> <span className="rw-muted">· {m.by} · {(m.bomEdits || []).length ? `แก้ BOM ${m.bomEdits.length} จุด · ` : ""}{m.items.length} รายการ{m.edited?.length ? ` · แก้ไขแล้ว ${m.edited.length} ครั้ง (ล่าสุด ${m.edited[m.edited.length - 1].by})` : ""}</span>{onPlanChange && modEdit !== m.ver ? <button type="button" className="btn btn-ghost btn-sm rl-mod-editbtn" onClick={() => setModEdit(m.ver)}>✎ แก้ {m.ver}</button> : null}</div>
                 {m.reason && modEdit !== m.ver ? <div className="rl-mod-reason">เหตุผล: {m.reason}</div> : null}
+                {m.files?.length && modEdit !== m.ver ? <div className="rl-mod-reason" data-testid="rl-mod-files">ไฟล์ที่ใช้: {m.files.map((f, i) => <span key={i}>{i ? " · " : ""}<b className="rw-mono">{f.name}</b>{(f.dwg || []).length ? ` (${f.dwg.map((d) => [d.code, d.rev && `Rev ${d.rev}`, d.plot && `พิมพ์ ${d.plot}`].filter(Boolean).join(" ")).join(", ")})` : ""}{f.fileDate ? ` · ไฟล์ลงวันที่ ${fmtD(f.fileDate)}` : ""}</span>)}</div> : null}
                 {modEdit === m.ver ? <ModEditor m={m} need={need} doneOf={doneOf} onCancel={() => setModEdit(null)} onSave={async (nm) => {
                   const nmods = plan.mods.map((x) => (x.ver === m.ver ? nm : x));
                   const ok = await askConfirm({ title: `บันทึกการแก้ ${m.ver}?`, message: `ยอดต้องใช้ / ของที่เพิ่ม / วัสดุ / ความยาว ในใบจะคำนวณใหม่ตาม ${m.ver} ที่แก้\nล็อตที่ปล่อยแล้วไม่เปลี่ยน · ประวัติการแก้เก็บไว้ใน ${m.ver}`, tone: "warn", confirmText: "บันทึกการแก้", cancelText: "กลับ" });
@@ -1064,7 +1065,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
       return;
     }
     const mod = {
-      no, ver, date, by: user?.name || "", at: new Date().toISOString(), reason: reasonOut,
+      no, ver, date, by: user?.name || "", at: new Date().toISOString(), reason: reasonOut, ...(srcFiles.length ? { files: srcFiles } : {}),
       ...(sheet && sheet.kind === "modify" ? { sheet: { file: sheet.file, roRaw: sheet.roRaw, mVer: sheet.mVer, refRo: sheet.refRo, zone: sheet.zone, issuedBy: sheet.issuedBy, date: sheet.date, items: sheet.items, ...(sheet.part ? { part: sheet.part } : {}), ...(sheet.others && sheet.others.length ? { others: sheet.others.map((x) => ({ code: x.code, rev: x.rev || "", ro: x.ro || "" })) } : {}) } } : {}),   // ★ 2026-12-04 others = เบอร์ของใบอื่นในใบ Modify นี้ (หน้า Release เตือน Rev ที่ยังไม่ได้ Modify ตาม)
       bomEdits: edits,
       items: [
@@ -1105,6 +1106,9 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
 
   // ★ 2026-11-04 วาง PDF ใน Modify: แบบซับ/แผงที่มีในใบ → เทียบ BOM ให้เอง (จำนวนเพิ่ม-ลด · ยกเลิก · ลูกใหม่) · แบบพาร์ท/ซับใหม่ → เพิ่มเบอร์ใหม่ (ลงข้อมูลให้ ใส่แค่จำนวน · แก้ได้)
   const [pdfMsg, setPdfMsg] = useState(null);
+  // ★ 2026-12-08 ผู้ใช้: "Modify บันทึกชื่อไฟล์และ Rev ของแบบที่ใช้" (M-006 ทดสอบใช้แบบชุด 11.23 แต่ดูย้อนหลังไม่ได้ว่ามาจากไฟล์ไหน)
+  //   ไฟล์ที่วางในรอบนี้: ชื่อ · ขนาด · วันที่ของไฟล์ · แบบในไฟล์ (เบอร์ · Rev · ตราพิมพ์ของ CAD) → ไปกับ M ตอนบันทึก (mod.files)
+  const [srcFiles, setSrcFiles] = useState(() => (init && init.srcFiles) || []);
   const dropPdfs = useRef([]);   // ★ 2026-11-12 แบบที่วางในรอบนี้ → เก็บลงคลังโปรเจคตอนบันทึก (ปุ่ม "ดูแบบ" จะเปิดตัวใหม่)
   const [pdfDrag, setPdfDrag] = useState(false);
   const pdfRef = useRef(null);
@@ -1177,6 +1181,12 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
       all = markingAsPanel(rest, new Set([...Object.keys(plan.bom.panels || {}), ...(plan.units || []).map((u) => u.unit)].map(NC).filter(Boolean)), plan.bom);
       for (const d of all) if (d && d._file && d.code && ["part", "sub", "panel"].includes(d.kind)) { dropPdfs.current = [...dropPdfs.current.filter((x) => !(NC(x.code) === NC(d.code) && x.kind === d.kind)), d]; }
     } catch (e) { setPdfMsg({ bad: "อ่านไฟล์ไม่ได้: " + (e?.message || e) }); return; }
+    { const day = (t) => (t ? new Date(t).toISOString().slice(0, 10) : "");
+      const ent = files.map((f) => { const ds = all.filter((d) => d && (d._file === f || String(d.file || "").split(" › ")[0] === f.name) && d.code);
+        const dw = ds.map((d) => ({ code: String(d.code).trim().toUpperCase(), ...(String(d.title?.["REV."] || "").trim() && !/^-+$/.test(String(d.title["REV."]).trim()) ? { rev: String(d.title["REV."]).trim() } : {}), ...(d.plot ? { plot: d.plot } : {}) }))
+          .filter((x, i, a) => a.findIndex((y) => y.code === x.code) === i);
+        return { name: f.name, size: f.size || 0, ...(f.lastModified ? { fileDate: day(f.lastModified) } : {}), ...(dw.length ? { dwg: dw } : {}) }; });
+      setSrcFiles((o) => [...o.filter((x) => !ent.some((y) => y.name === x.name)), ...ent]); }
     const exists = (c) => need.parts.concat(need.subs).some((x) => NC(x.code) === NC(c)) || adds.some((a) => NC(a.code) === NC(c));
     for (const d of all) {
       const scope = d.kind === "panel" ? "panel" : d.kind === "sub" ? "sub" : null;

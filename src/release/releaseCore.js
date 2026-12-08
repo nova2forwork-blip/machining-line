@@ -237,6 +237,11 @@ export function mergePdfPages(pages, nPages) {
   for (const d of out) { delete d._nameCode; if (d.pages && d.pages.length < 2) delete d.pages; }
   return out;
 }
+// ตราพิมพ์ของ CAD ในแบบ: "<ผู้พิมพ์> - <ด/ว/ปปปป> <ชม:นาที> <AM|PM>" → ข้อความเดิม (ตัดช่องว่างซ้ำ) · ไม่เจอ = ""
+export function plotStampOf(texts) {
+  for (const t of texts || []) { const m = /([A-Za-z][\w.]*)\s+-\s+(\d{1,2}\/\d{1,2}\/\d{4})\s+(\d{1,2}:\d{2})\s*([AP]M)\b/i.exec(String(t || "")); if (m) return `${m[1]} - ${m[2]} ${m[3]} ${m[4].toUpperCase()}`; }
+  return "";
+}
 async function readShopPage(pdfjsLib, doc, pageNo, fileName) {
   const page = await doc.getPage(pageNo);
   // ★ 2026-12-08 ผู้ใช้ (A10042 MTG01-5001 ที่พิมพ์ย่อเป็น A3 · 1191×842 ตัวหนังสือ ~5.7 แทน ~12.6): ระยะห่างที่ใช้แยกคอลัมน์ / แถว ตั้งไว้ตามขนาดตัวหนังสือปกติ
@@ -269,6 +274,8 @@ async function readShopPage(pdfjsLib, doc, pageNo, fileName) {
   }
   const num = (v) => { const n = parseFloat(String(v).replace(/,/g, "")); return isNaN(n) ? null : n; };
   const out = { file: fileName, title: {}, bom: [], warn_read: [] };
+  // ★ 2026-12-08 ผู้ใช้: Modify ต้องรู้ว่าใช้แบบชุดไหน → เก็บตราพิมพ์ของ CAD ("naluban.h - 11/11/2026 2:43 PM") = ใคร / วันเวลาที่พิมพ์แบบ (แยกชุด 11.11 กับ 11.23 ได้ แม้ชื่อไฟล์เหมือนกัน)
+  { const pm = plotStampOf(noteItems.map((x) => x.s)); if (pm) out.plot = pm; }
   { const ud = unitDimsOf(rawItems); if (ud) { if (ud.w) out.title.UNIT_W = ud.w; if (ud.h) out.title.UNIT_H = ud.h; } }
   // ★ 2026-11-05 หัวกระดาษอีกแบบ (งาน US): "INV. CODE" มีเว้นวรรค → รวมเป็นคำเดียว · "PART NO." / "M.D." แยกคำก็รวมเหมือนกัน
   for (let i = 0; i < words.length; i++) {

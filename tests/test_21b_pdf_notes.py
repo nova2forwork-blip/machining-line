@@ -81,3 +81,17 @@ def test_TC_PDFN_008_note_lines(js):
     assert js("drawingNoteLines", docs) == [f"โน้ตในแบบ MTG01-5001: MAL132-5001 A, 202SD: {n}",
                                            "โน้ตในแบบ MSAAT550-5004: 250SD: PAINT HEAD F1B · NOTE : PAINT ALL AROUND"]
     assert js("drawingNoteLines", docs[:1], {"$set": ["MAL132-5001 A", "202SD"]}) == []
+
+
+def test_TC_PDFN_plot_stamp(js):
+    """★ 2026-12-08 ตราพิมพ์ของ CAD ในแบบ → แยกชุดแบบที่ชื่อไฟล์เหมือนกันได้ (MTG01-5001 ชุด 11.11 กับ 11.23)"""
+    assert js("plotStampOf", ["GENERAL NOTES", "naluban.h - 11/24/2026 10:15 AM"]) == "naluban.h - 11/24/2026 10:15 AM"
+    assert js("plotStampOf", ["x  naluban.h  -  11/11/2026  2:43 pm"]) == "naluban.h - 11/11/2026 2:43 PM"
+    assert js("plotStampOf", ["16'-2\" - 4927.6", "REV. A 11/11/2026"]) == ""
+
+
+def test_TC_PDFN_modify_keeps_files():
+    """Modify บันทึกไฟล์ที่ใช้ (ชื่อ · วันที่ไฟล์ · เบอร์ · Rev · ตราพิมพ์) ไปกับ M และโชว์ในประวัติ"""
+    from pathlib import Path
+    src = (Path(__file__).resolve().parents[1] / "src" / "release" / "ReleaseLots.jsx").read_text(encoding="utf-8")
+    assert "files: srcFiles" in src and 'data-testid="rl-mod-files"' in src
