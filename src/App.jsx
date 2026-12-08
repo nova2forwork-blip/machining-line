@@ -5902,6 +5902,8 @@ ${ls}${r.moves.length > 10 ? `
       <td className="xs-x"><button type="button" title="ลบแถวนี้" data-testid="pt-delrow" onClick={() => delItem(b._k, i._k)}>✕</button></td></>);
     // ★ 2026-12-08 ผู้ใช้ "ทำมัยฟอมไม่เหมือนของจริง" — กล่อง loose: คอลัมน์ตามไฟล์จริงของกล่อง (b.cols) หัวตารางพื้นเหลือง · ไม่มี = ฟอร์มมาตรฐาน
     const lcols = panel || !lib ? null : lib.plf.looseCols(b); const deflt = lcols === lib?.plf.LOOSE_COLS; const edC = !!lcols && colEd === b._k;
+    // ★ 2026-12-08 ผู้ใช้ "ทำมัยตกขอบดูยาก" — ฟอร์มคอลัมน์เยอะ (Anchor 10 ช่อง) กว้างกว่าครึ่งแถว → ใช้เต็มแถว แทนเลื่อนข้าง
+    const lw = lcols ? lcols.reduce((s2, c) => s2 + lib.plf.colWeight(c.k), 0) : 0; const wide = lw > 100;
     const nCol = panel ? 10 : lcols ? lcols.length : 8; const lh = lib && !panel ? lib.plf.looseHead(nCol) : { lab: 5, v: 3, th: 2, title: 3 };
     const head = (k, v, extra) => <tr className="xs-h"><th colSpan={panel ? 7 : lh.lab}>{k}</th><td colSpan={nCol - (panel ? 7 : lh.lab)}>{v}</td>{extra}</tr>;
     const cfmt = (c, v) => (v == null || v === "" ? "" : typeof v === "number" ? (lib.plf.DEC2.has(c.k) ? f2(v) : fv(v)) : v);
@@ -5923,7 +5925,7 @@ ${ls}${r.moves.length > 10 ? `
       // นิ้ว (ว่าง = คิดจาก mm) · ช่องอื่นตามไฟล์ = ข้อความ
       return <td key={j} className={has || c.k === "x" ? "" : "xs-calc"}><XCell value={calc} placeholder={c.k === "x" ? "" : undefined} onCommit={(v) => { const t = String(v || "").trim(); editItem(b._k, i._k, { x: setX(i, c.h, c.k !== "x" && !has && t === calc ? "" : t) }); }} /></td>; };
     return (
-      <div data-testid="pt-box" data-box={b.box_no} data-k={b._k} className={`xs${b._dirty ? " dirty" : ""}${flashK === b._k ? " flash" : ""}`}>
+      <div data-testid="pt-box" data-box={b.box_no} data-k={b._k} className={`xs${wide ? " wide" : ""}${b._dirty ? " dirty" : ""}${flashK === b._k ? " flash" : ""}`}>
         <div className="xs-bar">
           <span>ชิป</span><CpCell value={b.ship} width={84} list="pt-ship-list" placeholder="—" testid="pt-setship" onCommit={(v) => { const ns = lib ? lib.cp.normShipment(v) : v; editBox(b._k, { ship: ns }); if (ship !== "*" && (ns || "") !== ship) setShip("*"); follow(b._k); }} />
           <span>ตู้</span><CpCell value={b.cntr} width={94} list="pt-cntr-list" placeholder="—" testid="pt-setcntr" onCommit={(v) => { const c = lib ? lib.cp.normContainer(v) : v; const o = c ? boxes.find((x) => x._k !== b._k && (x.cntr || "") === c) : null; editBox(b._k, { cntr: c, ...(o ? { ship: o.ship || "" } : {}) }); follow(b._k); }} />
@@ -5937,7 +5939,7 @@ ${ls}${r.moves.length > 10 ? `
             {b.cols && b.cols.length ? <option value="reset">↺ กลับเป็นฟอร์มมาตรฐาน</option> : null}</select> : null}
           <button type="button" className="xs-del" title="ลบกล่องนี้ออกจากตาราง" data-testid="pt-delbox" onClick={() => delBox(b)}>✕ ลบกล่อง</button>
         </div>
-        <table className={`xs-t${panel ? "" : " loose"}`} style={lcols ? { minWidth: Math.max(640, lcols.reduce((s2, c) => s2 + lib.plf.colWeight(c.k), 0) * 7.2) + 60 } : undefined}>
+        <table className={`xs-t${panel ? "" : " loose"}`} style={lcols ? { minWidth: Math.max(600, lw * 6) + 60 } : undefined}>
           <colgroup>{(panel ? [6, 11, 9, 12, 20, 9, 9, 8, 8, 8] : lcols ? lcols.map((c) => lib.plf.colWeight(c.k)) : [6, 14, 30, 10, 10, 10, 8, 12]).map((w, k, a) => <col key={k} style={{ width: (w * 100) / a.reduce((s2, x2) => s2 + x2, 0) + "%" }} />)}<col className="xs-xc" /><col className="xs-xc2" /></colgroup>
           <tbody>
             {head(panel ? "BUNK NO." : "BOX NO.", <XCell value={b.box_no} placeholder="เลขกล่อง *" testid="pt-boxno" onCommit={(v) => renameBox(b._k, v)} />)}

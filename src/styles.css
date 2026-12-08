@@ -1845,6 +1845,7 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: #92400e;
 /* ★ 2026-12-08 แก้คอลัมน์: ปุ่ม "✎ แก้คอลัมน์" → แถวปุ่ม ◀ ✕ ▶ เหนือหัวทุกช่อง · หัวไม่ตัดกลางคำ */
 .xs-t tr.xs-th th{overflow-wrap:normal;word-break:normal;hyphens:none}
 .pk-sheets>.xs{min-width:0;overflow-x:auto}   /* คอลัมน์เยอะ = เลื่อนข้างในกล่อง ไม่บีบหัว */
+.pk-sheets>.xs.wide{grid-column:1/-1}   /* ฟอร์มคอลัมน์เยอะ = เต็มแถว (ไม่ตกขอบ) */
 .xs-t tr.xs-colrow td{border:0;background:none;height:auto;padding:0 0 3px;white-space:nowrap}
 .xs-colrow button{border:1px solid #b8c4cc;background:#fff;border-radius:4px;font-size:11px;line-height:1;padding:3px 5px;margin:0 1px;cursor:pointer;color:#456}
 .xs-colrow button.del{color:var(--danger-hi,#c0392b);border-color:#e3b3ad}
