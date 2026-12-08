@@ -5895,13 +5895,13 @@ ${ls}${r.moves.length > 10 ? `
   const numC = (b, i, f, ph) => <XCell value={i[f]} num fmt={fv} placeholder={ph} onCommit={(v) => { if (v !== "" && !isFinite(Number(v))) { mlsToast(`"${v}" ไม่ใช่ตัวเลข`, "warn"); return; } editItem(b._k, i._k, { [f]: v === "" ? null : Number(v) }); }} />;
   function sheet(b) {
     const panel = b.kind === "panel"; const its = b.items;
-    const qty = its.reduce((s2, i) => s2 + (Number(i.qty) || 0), 0); const wt = Math.round(its.reduce((s2, i) => s2 + Math.round((Number(i.wt) || 0) * 100) / 100, 0) * 100) / 100;   // ★ 2026-12-08 รวมค่าที่ปัดทีละแถว (2 ตำแหน่ง) เหมือนช่อง SUM ใน Excel — เดิมจอ 316.06 / Excel 316.07
+    const qty = its.reduce((s2, i) => s2 + (panel || !lib ? Number(i.qty) || 0 : lib.plf.looseQty(b, i)), 0); const wt = Math.round(its.reduce((s2, i) => s2 + Math.round((Number(i.wt) || 0) * 100) / 100, 0) * 100) / 100;   // ★ 2026-12-08 รวมค่าที่ปัดทีละแถว (2 ตำแหน่ง) เหมือนช่อง SUM ใน Excel — เดิมจอ 316.06 / Excel 316.07
     const sqm = its.reduce((s2, i) => { const w = Number(i.w ?? i.len), h = Number(i.h), q = Number(i.qty) || 1; return s2 + (w && h ? (w * h * q) / 1e6 : 0); }, 0);
     const act = (i) => (<>
       <td className="xs-x"><XCell value="" list="pt-box-list" placeholder="ย้าย →" testid="pt-moveitem" title="พิมพ์ / เลือกเลขกล่องแล้วกด Enter = ย้ายรายการนี้ไป" onCommit={(v) => moveItem(b._k, i._k, v)} /></td>
       <td className="xs-x"><button type="button" title="ลบแถวนี้" data-testid="pt-delrow" onClick={() => delItem(b._k, i._k)}>✕</button></td></>);
     // ★ 2026-12-08 ผู้ใช้ "ทำมัยฟอมไม่เหมือนของจริง" — กล่อง loose: คอลัมน์ตามไฟล์จริงของกล่อง (b.cols) หัวตารางพื้นเหลือง · ไม่มี = ฟอร์มมาตรฐาน
-    const lcols = panel || !lib ? null : lib.plf.looseCols(b); const deflt = lcols === lib?.plf.LOOSE_COLS;
+    const lcols = panel || !lib ? null : lib.plf.looseCols(b); const deflt = lcols === lib?.plf.LOOSE_COLS; const edC = !!lcols && colEd === b._k;
     const nCol = panel ? 10 : lcols ? lcols.length : 8; const lh = lib && !panel ? lib.plf.looseHead(nCol) : { lab: 5, v: 3, th: 2, title: 3 };
     const head = (k, v, extra) => <tr className="xs-h"><th colSpan={panel ? 7 : lh.lab}>{k}</th><td colSpan={nCol - (panel ? 7 : lh.lab)}>{v}</td>{extra}</tr>;
     const cfmt = (c, v) => (v == null || v === "" ? "" : typeof v === "number" ? (lib.plf.DEC2.has(c.k) ? f2(v) : fv(v)) : v);
@@ -5910,7 +5910,7 @@ ${ls}${r.moves.length > 10 ? `
       if (c.k === "no") return <td key={j}>{n + 1}</td>;
       if (c.k === "item") return <td key={j}><XCell value={i.item} testid="pt-item" mono onCommit={(v) => editItem(b._k, i._k, { item: v.toUpperCase() })} /></td>;
       if (c.k === "desc") return <td key={j} className="xs-l"><XCell value={i.desc} onCommit={(v) => editItem(b._k, i._k, { desc: v })} /></td>;
-      if (c.k === "qty") return <td key={j}><XCell value={i.qty} num testid="pt-qty" onCommit={(v) => editItem(b._k, i._k, { qty: v === "" ? 0 : Number(v) })} /></td>;
+      if (c.k === "qty") return <td key={j}><XCell value={xv === "" ? "" : i.qty} num testid="pt-qty" onCommit={(v) => editItem(b._k, i._k, { qty: v === "" ? 0 : Number(v), x: setX(i, c.h, "") })} /></td>;
       if (c.k === "unit") return <td key={j}><XCell value={i.unit} placeholder={deflt ? "pcs." : "—"} onCommit={(v) => editItem(b._k, i._k, { unit: v })} /></td>;
       if (c.k === "wt") return <td key={j}>{numC(b, i, "wt")}</td>;
       if (c.k === "len" || c.k === "w" || c.k === "h") {   // mm: ตัวเลข = ช่องตัวเลข (นิ้วคิดใหม่) · ข้อความ ("Continuous") = เก็บตามที่พิมพ์
@@ -5930,9 +5930,14 @@ ${ls}${r.moves.length > 10 ? `
           <select className="select" value={b.kind} onChange={(e) => editBox(b._k, { kind: e.target.value })} title="ชนิด: บั้งแผง (ฟอร์ม Pack Unit) / Ship loose (ฟอร์มกล่อง)"><option value="panel">บั้งแผง</option><option value="loose">Ship loose</option></select>
           {b.has_bunk ? <span className="xs-tag ok" title="กล่องนี้เป็นบั้งของหน้าเครื่อง (มี QR)">บั้งหน้าเครื่อง · แพ็กแล้ว {nc(b.packed)}</span> : null}
           {b._new ? <span className="xs-tag">ใหม่</span> : b._dirty ? <span className="xs-tag">แก้แล้ว</span> : null}
+          {/* ★ 2026-12-08 ผู้ใช้ "เพิ่มคอลัมแล้วลบยังไง" — ปุ่มแก้คอลัมน์ชัด ๆ: กดแล้วมีแถวปุ่ม ◀ ✕ ▶ เหนือหัวทุกคอลัมน์ · คลิกชื่อหัว = เปลี่ยนชื่อ · เพิ่ม / กลับฟอร์มมาตรฐาน */}
+          {lcols ? <button type="button" className={`xs-coledit${edC ? " on" : ""}`} data-testid="pt-coledit" onClick={() => setColEd(edC ? null : b._k)}>{edC ? "✓ แก้คอลัมน์เสร็จ" : "✎ แก้คอลัมน์"}</button> : null}
+          {edC ? <select className="select xs-coladd" value="" data-testid="pt-coladd" title="เพิ่มคอลัมน์ (ใส่หน้าช่อง Quantity)" onChange={(e) => { const v = e.target.value; if (v === "reset") colEdit(b, "reset"); else if (v) colEdit(b, "add", 0, v); }}>
+            <option value="">+ เพิ่มคอลัมน์…</option>{(lib ? lib.plf.LOOSE_ADD : []).filter(([k]) => k === "x" || !lcols.some((c) => c.k === k)).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+            {b.cols && b.cols.length ? <option value="reset">↺ กลับเป็นฟอร์มมาตรฐาน</option> : null}</select> : null}
           <button type="button" className="xs-del" title="ลบกล่องนี้ออกจากตาราง" data-testid="pt-delbox" onClick={() => delBox(b)}>✕ ลบกล่อง</button>
         </div>
-        <table className={`xs-t${panel ? "" : " loose"}`}>
+        <table className={`xs-t${panel ? "" : " loose"}`} style={lcols ? { minWidth: Math.max(640, lcols.reduce((s2, c) => s2 + lib.plf.colWeight(c.k), 0) * 7.2) + 60 } : undefined}>
           <colgroup>{(panel ? [6, 11, 9, 12, 20, 9, 9, 8, 8, 8] : lcols ? lcols.map((c) => lib.plf.colWeight(c.k)) : [6, 14, 30, 10, 10, 10, 8, 12]).map((w, k, a) => <col key={k} style={{ width: (w * 100) / a.reduce((s2, x2) => s2 + x2, 0) + "%" }} />)}<col className="xs-xc" /><col className="xs-xc2" /></colgroup>
           <tbody>
             {head(panel ? "BUNK NO." : "BOX NO.", <XCell value={b.box_no} placeholder="เลขกล่อง *" testid="pt-boxno" onCommit={(v) => renameBox(b._k, v)} />)}
@@ -5940,17 +5945,17 @@ ${ls}${r.moves.length > 10 ? `
             {head("LEVEL", <XCell value={b.level} placeholder="—" onCommit={(v) => editBox(b._k, { level: v })} />)}
             {panel ? head("PROJECT.", projName)
               : <tr className="xs-h"><th colSpan={lh.th}>PROJECT NO.</th><td colSpan={lh.title} className="xs-title"><XCell value={b.title} placeholder="ชื่องาน (เช่น ANCHOR)" onCommit={(v) => editBox(b._k, { title: v })} /></td><td colSpan={lh.v}>{projName}</td></tr>}
+            {edC ? <tr className="xs-colrow" data-testid="pt-colrow">{lcols.map((c, j) => <td key={j}>
+                <button type="button" title="ย้ายไปซ้าย" disabled={!j} onClick={() => colEdit(b, "move", j, -1)}>◀</button>
+                <button type="button" title={c.k === "qty" ? "ช่องจำนวนลบไม่ได้ (ใช้รวม TOTAL)" : "ลบคอลัมน์นี้"} data-testid="pt-coldel" className="del" disabled={c.k === "qty"} onClick={async () => { const has = b.items.some((i) => i.x && String(i.x[c.h] ?? "").trim());
+                  if (!has || await askConfirm({ title: `ลบคอลัมน์ "${c.h}"?`, message: "ค่าที่อยู่ในคอลัมน์นี้จะหายไปด้วย (ย้อนกลับได้ด้วยปุ่ม ↶ ย้อนกลับ / Ctrl+Z)", confirmText: "ลบคอลัมน์", tone: "warn" })) colEdit(b, "del", j); }}>✕</button>
+                <button type="button" title="ย้ายไปขวา" disabled={j === lcols.length - 1} onClick={() => colEdit(b, "move", j, 1)}>▶</button></td>)}
+              <td className="xs-x" colSpan={2} /></tr> : null}
             <tr className="xs-th">{(panel ? ["No.", "Unit No.", "Bunk Position", "Address Sequence", "Description", "Width mm", "Height mm", "Sqm", "Quantity Unit", "Weight (Lbs)"]
               : []).map((t, k) => <th key={k}>{t}</th>)}
-              {(lcols || []).map((c, j) => <th key={"c" + j} className="xs-colh" data-testid="pt-colh">
-                <XCell value={c.h} testid="pt-colname" title="คลิกเพื่อเปลี่ยนชื่อหัวคอลัมน์" onCommit={(v) => colEdit(b, "rename", j, v)} />
-                <span className="xs-colctl">{j > 0 ? <button type="button" title="ย้ายไปซ้าย" onClick={() => colEdit(b, "move", j, -1)}>◀</button> : null}
-                  {c.k !== "qty" ? <button type="button" title="ลบคอลัมน์นี้" data-testid="pt-coldel" onClick={async () => { const has = b.items.some((i) => i.x && String(i.x[c.h] ?? "").trim());
-                    if (!has || await askConfirm({ title: `ลบคอลัมน์ "${c.h}"?`, message: "ค่าที่อยู่ในคอลัมน์นี้จะหายไปด้วย (ย้อนกลับได้ด้วย Ctrl+Z)", confirmText: "ลบคอลัมน์", tone: "warn" })) colEdit(b, "del", j); }}>✕</button> : null}
-                  {j < lcols.length - 1 ? <button type="button" title="ย้ายไปขวา" onClick={() => colEdit(b, "move", j, 1)}>▶</button> : null}</span></th>)}
-              <th className="xs-x" colSpan={2}>{lcols ? <select className="xs-coladd" value="" data-testid="pt-coladd" title="เพิ่มคอลัมน์ (ใส่หน้าช่อง Quantity)" onChange={(e) => { const v = e.target.value; if (v === "reset") colEdit(b, "reset"); else if (v) colEdit(b, "add", 0, v); }}>
-                <option value="">+ คอลัมน์</option>{(lib ? lib.plf.LOOSE_ADD : []).filter(([k]) => k === "x" || !lcols.some((c) => c.k === k)).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-                {b.cols && b.cols.length ? <option value="reset">↺ กลับเป็นฟอร์มมาตรฐาน</option> : null}</select> : null}</th></tr>
+              {(lcols || []).map((c, j) => <th key={"c" + j} className="xs-colh" data-testid="pt-colh">{edC
+                ? <XCell value={c.h} testid="pt-colname" title="คลิกเพื่อเปลี่ยนชื่อหัวคอลัมน์" onCommit={(v) => colEdit(b, "rename", j, v)} /> : c.h}</th>)}
+              <th className="xs-x" /><th className="xs-x" /></tr>
             {its.map((i, n) => panel ? (
               <tr key={i._k} data-testid="pt-row" data-item={i.item}>
                 <td>{n + 1}</td>
@@ -5990,6 +5995,7 @@ ${ls}${r.moves.length > 10 ? `
       </div>);
   }
   // ★ 2026-12-07 ผู้ใช้ "ในตู้เป็นตารางเดียวกัน มีดรอปดาวน์ปกติ แค่ทำให้มันสวย" — 1 แถว = 1 บั้ง (เหมือนเดิม) อยู่ในตารางเดียวกันทั้งตู้ · ▶ = กางดูแผง / รายการในบั้ง
+  const [colEd, setColEd] = useState(null);   // กล่องที่กำลังแก้คอลัมน์ (_k)
   const [mvCn, setMvCn] = useState(""); const [savedAt, setSavedAt] = useState(null); const [saveFail, setSaveFail] = useState(false); const [histN, setHistN] = useState(0);
   // ประวัติสำหรับ Ctrl+Z: ทุกครั้งที่ตาราง / วันที่ชิปเปลี่ยนจากการแก้ (ไม่ใช่โหลดใหม่) เก็บสภาพก่อนหน้า
   useEffect(() => {
@@ -12195,7 +12201,7 @@ function BuildSheetModal({ projects, allRels, ops = [], initialProject = "", onC
   // ★ 2026-12-04 ผู้ใช้: "สร้างให้เอง … แสดงเป็นตารางเลย" → เลือกโปรเจคแล้วสร้างทันที (จำโปรเจคล่าสุดไว้) · ตาราง 1 แถว / ที่อยู่แผง
   const [pid, setPid] = useState(() => { if (initialProject) return initialProject; try { const v = localStorage.getItem(BS_PROJECT_KEY) || ""; return (projects || []).some((p) => p.id === v) ? v : ""; } catch { return ""; } });
   const [busy, setBusy] = useState(""); const [err, setErr] = useState(""); const [res, setRes] = useState(null);
-  const [floorSel, setFloorSel] = useState("*"); const [gaps, setGaps] = useState([]);
+  const [floorSel, setFloorSel] = useState("*");
   const [sheetInfo, setSheetInfo] = useState(null);   // ★ 2026-12-07 ไฟล์ Build Sheet ที่นำเข้า (LIB.bsheet) — { rows, files }
   const [sort, setSort] = useState(null);             // ★ 2026-12-07 ผู้ใช้ "คอลัมให้ sort ได้เหมือน excel" — { k, dir: 1 | -1 } · null = เรียงตาม Bunk # → Position
   const fileRef = useRef(null); const [showStatus, setShowStatus] = useState(false);
@@ -12209,10 +12215,9 @@ function BuildSheetModal({ projects, allRels, ops = [], initialProject = "", onC
     if (!proj) return; const my = ++runRef.current; setErr(""); setRes(null);
     try { localStorage.setItem(BS_PROJECT_KEY, pid); } catch { /* จำไม่ได้ก็ไม่เป็นไร */ }
     try {
-      const core = await import("./release/buildSheet.js");
       const { model, bsheet } = await loadBuildSheet(proj, { allRels, ops, onStep: (t) => setBusy(t === "scans" ? L("โหลดการสแกน…", "Loading scans…") : L("โหลดใบหลัก / QR แผง…", "Loading plans / panel QRs…")) });
       if (my === runRef.current) setSheetInfo(bsheet);
-      if (my === runRef.current) { setRes(model); setGaps(core.buildSheetGaps(model.rows)); }
+      if (my === runRef.current) { setRes(model); }
     } catch (e) { if (my === runRef.current) setErr(L("สร้างรายงานไม่สำเร็จ: ", "Couldn't build the report: ") + (e?.message || e)); }
     finally { if (my === runRef.current) setBusy(""); }
   }
@@ -12298,13 +12303,6 @@ function BuildSheetModal({ projects, allRels, ops = [], initialProject = "", onC
     return (c * sort.dir) || ia - ib;
   }).map(([x]) => x);
   const clickSort = (k) => setSort((o) => (!o || o.k !== k ? { k, dir: 1 } : o.dir === 1 ? { k, dir: -1 } : null));   // A→Z → Z→A → กลับลำดับเดิม
-  const GAP_TXT = { elev: "Elevation", auto: "Bunk # · Bunk Position · Install Sequence", seq: "Install Sequence", packing: L("จากตารางแพ็กกิ้ง", "From the packing table"), sheet: L("จากไฟล์ที่นำเข้า", "From the imported file"), sheetOnly: L("ไม่มีในใบหลัก", "Not in any plan") };
-  const GAP_WHY = { elev: L("อ่านจากที่อยู่ (เช่น 13-E-264 → EAST)", "read from the address (13-E-264 → EAST)"),
-    auto: L("ยังไม่ได้จัดบั้งจริง → ระบบจัดให้ตามกฎ Build Sheet จริง: เรียงด้าน N → E → S → W → LO แล้วเลขที่อยู่ · บั้งละ 4 แผง ตำแหน่ง A B C D (ตัวเอียง) · ลงใบบั้ง / ใบแพ็กที่แท็บ Packing List แล้วจะใช้บั้งจริงแทน", "no real bunks yet → assigned by the build-sheet rule: elevations N → E → S → W → LO, then address number · 4 panels per bunk, positions A B C D (italic) · import bunk / packing sheets in the Packing List tab to use real bunks"),
-    seq: L("ระบบยังไม่มีลำดับติดตั้ง", "not stored in the app yet"),
-    packing: L("บั้ง / ตำแหน่ง ตามตารางแพ็กกิ้งที่บันทึกแล้ว (แท็บ Packing List)", "bunk / position from the saved packing table (Packing List tab)"),
-    sheet: L("บั้ง / ตำแหน่ง / ลำดับ ตามไฟล์ Build Sheet ที่นำเข้า (ตัวปกติ)", "bunk / position / sequence from the imported build sheet"),
-    sheetOnly: L("ที่อยู่มีในไฟล์ Build Sheet แต่ยังไม่มีในใบหลัก / ล็อตที่ปล่อย (แถวจาง)", "addresses in the build-sheet file but not in any plan yet (faded rows)") };
   const ELEV = { N: "NORTH", S: "SOUTH", E: "EAST", W: "WEST" };   // เหมือน buildSheet.elevName (ไฟล์นั้นโหลดทีหลัง)
   return (
     <Modal title="Build Sheet" sub={L("1 แถว / ที่อยู่แผง · ระบบสร้างให้เองจากใบหลัก ตารางแพ็กกิ้ง การสแกน QR และแผนลงตู้", "One row per panel address · built from plans, packing, QR scans and the container plan")} onClose={onClose} locked={!!busy} wide>
@@ -12374,11 +12372,7 @@ function BuildSheetModal({ projects, allRels, ops = [], initialProject = "", onC
                   </tr>))}</tbody>
               </table>
             </div>
-            {gaps.length ? (
-              <div className="bs-gaps" data-testid="bs-gaps">
-                <b>{L("ที่มาของข้อมูล / ช่องที่ยังไม่มีข้อมูลจริง:", "Data sources / columns without real data yet:")}</b>
-                <ul>{gaps.map((g) => <li key={g.key}><b>{GAP_TXT[g.key]}</b> — {g.key === "sheet" || g.key === "sheetOnly" || g.key === "packing" ? L(`${nc(g.count)} แถว`, `${g.count} rows`) : g.key === "auto" ? (g.all ? L("จัดอัตโนมัติทุกแถว", "auto-assigned in every row") : L(`จัดอัตโนมัติ ${nc(g.count)} จาก ${nc(res.rows.length)} แถว`, `auto-assigned in ${g.count} of ${res.rows.length} rows`)) : g.all ? L("ว่างทุกแถว", "blank in every row") : L(`ว่าง ${nc(g.count)} จาก ${nc(res.rows.length)} แถว`, `blank in ${g.count} of ${res.rows.length} rows`)} · {GAP_WHY[g.key]}</li>)}</ul>
-              </div>) : null}
+            {/* ★ 2026-12-08 ผู้ใช้ "ลบ" กล่อง "ที่มาของข้อมูล / ช่องที่ยังไม่มีข้อมูลจริง" ใต้ตาราง Build Sheet */}
             <div className="mat-sub" style={{ marginTop: 6 }}>{L("เรียงตาม Bunk # → Bunk Position · แถวจาง = ยังไม่ปล่อยงาน · Shipment ในวงเล็บ = อยู่ในแผนชิปแต่ยังไม่ถึงวันโหลด", "Sorted by Bunk # → Bunk Position · faded = not released · shipment in brackets = planned, not loaded yet")}</div>
             <button type="button" className="btn btn-ghost btn-sm" style={{ marginTop: 10 }} onClick={() => setShowStatus((v) => !v)} data-testid="bs-status-toggle">{showStatus ? "▾" : "▸"} {L("สรุปต่อชั้น (Production Status)", "Per-level summary (Production Status)")}</button>
             {showStatus ? (

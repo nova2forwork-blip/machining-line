@@ -38,9 +38,15 @@ export function looseCols(box) {
   const c = Array.isArray(box && box.cols) ? box.cols.filter((x) => x && x.h && x.k) : [];
   return c.length ? c : LOOSE_COLS;   // ไฟล์จริงไม่มีช่องน้ำหนักในพื้นที่พิมพ์ — น้ำหนักรายแถว (ถ้ามี) ไปรวมที่ N.W. ท้ายฟอร์ม
 }
+// จำนวนของแถว · ช่องจำนวนในไฟล์ว่าง (x[หัว Quantity] = "") = ว่าง / ไม่นับในยอดรวม
+export function looseQty(box, i) {
+  const qc = looseCols(box).find((c) => c.k === "qty"); if (qc && i && i.x && i.x[qc.h] === "") return 0;
+  return n(i && i.qty) ?? 1;
+}
 // ค่าของช่อง: ตัวเลข (number) หรือข้อความ · no = ลำดับ
 export function looseCell(c, i, idx, { deflt = false, toLbs = 1 } = {}) {
   const x = (i && i.x) || {}; const t = x[c.h];
+  if (t === "" && (c.k === "inch" || c.k === "win" || c.k === "hin" || c.k === "qty")) return "";   // ว่างตามไฟล์
   if (t != null && t !== "" && c.k !== "no" && c.k !== "item" && c.k !== "desc" && c.k !== "qty" && c.k !== "unit") return String(t);
   const mm = (k) => n(i[k]) ?? (k === "len" ? n(i.w) : k === "w" ? n(i.len) : null);
   switch (c.k) {
@@ -118,7 +124,7 @@ export function packingListPages(boxes, { project = "", weightUnit = "lbs" } = {
     //   No. · Part Name · Description · Length (Inch) · Length (mm) · Quantity · UoM · Weight
     if (b.kind === "loose") {
       const cols = looseCols(b); const deflt = cols === LOOSE_COLS;
-      const lr = items.map((i, k) => { const len = n(i.len) ?? n(i.w), qty = n(i.qty) ?? 1, w2 = n(i.wt);
+      const lr = items.map((i, k) => { const len = n(i.len) ?? n(i.w), qty = looseQty(b, i), w2 = n(i.wt);
         return { no: k + 1, unit: String(i.item || "").trim(), desc: String(i.desc || "").trim(), len, inch: len != null ? r2(len / 25.4) : null, qty, uom: String(i.unit || "").trim() || (deflt ? "pcs." : ""), wt: w2 ? r2(w2 * toLbs) : null,
           cells: cols.map((c) => looseCell(c, i, k, { deflt, toLbs })) }; });
       const ls = (k) => r2(lr.reduce((s, r) => s + (Number(r[k]) || 0), 0)); const lw = ls("wt");

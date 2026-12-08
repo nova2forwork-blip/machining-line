@@ -177,3 +177,17 @@ def test_edit_loose_columns(js):
     std = js("editLooseCols", {"kind": "loose", "items": []}, "rename", 7, "Weight (Kg.)", m="pl")["cols"]
     assert len(std) == 8 and std[7] == {"h": "Weight (Kg.)", "k": "wt"}
     assert js("editLooseCols", bx, "reset", 0, None, m="pl")["cols"] == []
+
+
+@B
+def test_blank_cells_stay_blank(js):
+    """TC-PLF-blank ผู้ใช้ 2026-12-08 "เช็คตัวอื่นๆด้วย ... ความถูกต้อง": ใบ Starter Sill จริง — HA401-B ไม่มี Length / Qty. (หมายเหตุใน Remark) ·
+    *AL01-001 A ไม่มี Length (Inch) → ฟอร์มต้องว่างเหมือนไฟล์ (เดิมคิดนิ้วจาก mm = 2.62 และใส่จำนวน 1) · TOTAL ไม่นับแถวที่จำนวนว่าง"""
+    rows = [["BOX NO.", None, "BB-L02-SW"], ["No.", "Part Name", "Description", "Length (Inch)", "Length (mm)", "Qty.", "UoM", "Remark"],
+            [1, "HA401-B", "PRIMARY AIR SEAL GASKET AT WD. HEAD", None, None, None, None, "TAKEN FROM BUILDING A"],
+            [2, "*AL01-001 A", "50x50x5mmt. ALUMINUM ANGLE", None, 66.67, 6, "pcs.", None],
+            [3, "HA401-N2", "PRIMARY AIR SEAL GASKET AT WD. HEAD", "0'-5 31/32\"", 152, 3, "pcs.", None]]
+    bx = js("parseBoxRows", rows, "", m="pf")[0]
+    p = js("packingListPages", [bx], {}, m="pl")[0]
+    assert [r["cells"][3:6] for r in p["rows"]] == [["", None, ""], ["", 66.67, 6], ["0'-5 31/32\"", 152, 3]]
+    assert p["qty"] == 9

@@ -129,7 +129,8 @@ export function parseBoxRows(rows, src = "", { printCol = null } = {}) {
       it.unit = col.unit != null ? txt(r[col.unit]) : ""; it.wt = col.wt != null ? numOf(r[col.wt]) : null;
       const q = col.qty != null ? numOf(r[col.qty]) : null; it.qty = q != null && q > 0 ? q : 1;
       if (cols) { const x = {};
-        cols.forEach((c) => { const v = r[c.j]; const t = cellText(v); if (!t) return;
+        cols.forEach((c) => { const v = r[c.j]; const t = cellText(v);
+          if (!t) { if (c.k === "inch" || c.k === "win" || c.k === "hin" || c.k === "qty") x[c.h] = ""; return; }   // ★ ช่องว่างในไฟล์ = ว่างในฟอร์ม (ไม่คิดนิ้วจาก mm / ไม่ใส่จำนวน 1)
           if (c.k === "x" || c.k === "inch" || c.k === "win" || c.k === "hin") x[c.h] = t;
           else if ((c.k === "len" || c.k === "w" || c.k === "h") && numOf(v) == null) x[c.h] = t; });   // "Continuous" / 4" TYP(8" AS NOTED)
         if (Object.keys(x).length) it.x = x; }
