@@ -8674,16 +8674,127 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
         if (used.length) { await askConfirm({ title: "ยกเลิกการปล่อยไม่ได้", message: `กระจกของแผงที่เลือกถูกสแกน / ใช้งานแล้ว:\n${used.slice(0, 8).join("\n")}\n\nเอาแผงนั้นออกจากที่เลือก หรือแจ้งแอดมิน`, tone: "warn", confirmText: "ตกลง", cancelText: false }); return; }
       }
     }
+    // ★ 2026-12-08 ผู้ใช้ "แก้ 1 2": ยกเลิกแผงแล้ว (1) ซับ/พาร์ทที่ล็อตนี้ดึงมาให้แผงนั้นค้างอยู่ (หน้างานทำเกิน) (2) QR บั้งที่มีแผงนั้นค้างอยู่
+    //   (1) ยอดที่แผงนั้นใช้ = explodeFrom(BOM ใบหลัก) สูตรเดียวกับตอนปล่อยล็อต ("ดึงลูกมาด้วย") · ลดเฉพาะแถวซับ/พาร์ทในล็อตนี้ ไม่เกินจำนวนแถว
+    //       ลบเฉพาะ QR ที่ยังไม่สแกน / ไม่มีบันทึกหน้าเครื่อง (ใหม่สุดก่อน) · ลดไม่ครบ = บอกไว้ · ยอดที่ลดกลับไปเป็น "เหลือ" ในใบหลัก → ปล่อยแผงใหม่ ดึงกลับมาได้
+    //       ถามก่อนว่าจะถอนด้วยไหม (บางทีตั้งใจปล่อยซับ/พาร์ทไว้ใช้ที่อื่น)
+    //   (2) บั้ง (QR บั้ง ในล็อตนี้) ที่มีที่อยู่ของแผงที่ยกเลิก: ไม่เหลือแผงอื่น = ลบ QR บั้ง · ยังมีแผงอื่น = เอาที่อยู่นั้นออกจากรายการในบั้ง (ตรวจบั้งจะไม่รอแผงที่ยกเลิก)
+    //       QR บั้งถูกสแกนแล้ว (แพ็กแล้ว) = ไม่แตะ แจ้งให้จัดการเอง
+    const panelRows = okRows.filter((r) => r.part_master?.kind === "panel");
+    const childCuts = [], childShort = [], bunkDel = [], bunkEdit = [], bunkSkip = [];
+    if (panelRows.length) {
+      setBulkBusy("กำลังคิดซับ / พาร์ท / บั้ง ของแผงที่ยกเลิก…");
+      try {
+        const core = await import("./release/releaseCore.js");
+        const picked = new Set([...okRows.map((r) => r.id), ...glassGo.map((g) => g.id)]);
+        const rest = releases.filter((r) => !picked.has(r.id) && !r.mod_cancelled_at);
+        // (1) ซับ / พาร์ท
+        let plan = null;
+        if (projectId) { try { const { plans } = await realReleaseApi.listPlans(projectId); plan = (plans || []).find((p) => core.inPlan(hdr.ro, p.ro)) || null; } catch (_) { plan = null; } }
+        if (plan && plan.bom) {
+          const pq = new Map(); for (const r of panelRows) { const c = r.part_master?.part_no; if (c) pq.set(c, (pq.get(c) || 0) + (Number(r.qty) || 0)); }
+          const ex = core.explodeFrom(plan.bom, pq, null);
+          const want = new Map(); for (const [c, n] of [...ex.subs, ...ex.parts]) want.set(core.NC(c), (want.get(core.NC(c)) || 0) + n);
+          // เบอร์เดียวกันอาจมีหลายแถวในล็อต (ปล่อยเพิ่มเข้าล็อตเดิม = แถวใหม่) → ยอดที่ต้องถอนต่อเบอร์ใช้ร่วมกัน (หักทีละแถว · แถวใหม่สุดก่อน)
+          const cand = [];
+          for (const r of rest) {
+            const k = r.part_master?.kind; if (k !== "subassembly" && k !== "part" && k) continue; if (glassOfNote(r.note)) continue;
+            if (!(want.get(core.NC(r.part_master?.part_no)) > 0)) continue;
+            const units = await listRows("part_units", { filters: { release_id: r.id }, strict: true });
+            cand.push({ r, units, at: units.reduce((m, u) => (String(u.created_at || "") > m ? String(u.created_at || "") : m), "") });
+          }
+          cand.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+          for (const { r, units } of cand) {
+            const key = core.NC(r.part_master?.part_no);
+            const need = Math.min(Number(r.qty) || 0, Math.round(want.get(key) || 0)); if (!(need > 0)) continue;
+            const { data: mr, error: mrErr } = await supabase.from("machine_records").select("part_unit_id").eq("release_id", r.id).gt("quantity", 0);
+            if (mrErr) throw mrErr;
+            const busyU = new Set((mr || []).map((x) => x.part_unit_id).filter(Boolean));
+            // QR ที่ถูกใช้ประกอบแผง / ซับอื่นไปแล้ว (assembly_links · อ่านจากหน้าเว็บไม่ได้) / มีประวัติสแกน → ฐานข้อมูลไม่ยอมให้ลบ (FK RESTRICT)
+            //   ตอนถอนจริงลบทีละ QR (ใหม่สุดก่อน) ข้ามดวงที่ลบไม่ได้ · จำนวนแถวลดตามที่ลบได้จริง
+            const free = units.filter((u) => u.status === "released" && !busyU.has(u.id)).sort((a, b) => b.unit_no - a.unit_no);
+            const cut = Math.min(need, free.length);
+            want.set(key, (want.get(key) || 0) - cut);
+            if (cut > 0) childCuts.push({ r, cut, cand: free.map((u) => u.id), nUnits: units.length });
+          }
+          const seen = new Set(cand.map((x) => core.NC(x.r.part_master?.part_no)));
+          for (const [key, left] of want) if (seen.has(key) && left >= 1) childShort.push(`${key} (ขาด ${nc(Math.round(left))} — ปล่อยไว้ไม่ถึง / สแกนแล้ว)`);
+        }
+        // (2) บั้ง
+        const addrOut = new Set(); for (const r of panelRows) for (const a of addrsFromNote(r.note)) addrOut.add(String(a).trim().toUpperCase());
+        if (addrOut.size) {
+          // QR บั้งไม่อยู่ในรายการของหน้าล็อต (groupReleasesNoBunk) → ดึงบั้งทั้งโปรเจคจากฐานข้อมูล (บั้งอาจอยู่คนละล็อตกับแผง)
+          const pkgs = [], pmById = new Map();
+          if (projectId) {
+            const { data: pk, error: pkErr } = await supabase.from("releases").select("id, release_order, part_master_id, part_master!inner(id, part_no, kind, project_id, pkg_manifest, pkg_meta)").eq("part_master.kind", "package").eq("part_master.project_id", projectId);
+            if (pkErr) throw pkErr;
+            for (const x of pk || []) { if (picked.has(x.id)) continue; pkgs.push(x); pmById.set(x.part_master_id, x.part_master || {}); }
+          }
+          for (const b of pkgs) {
+            const pmb = pmById.get(b.part_master_id) || {};
+            const man = Array.isArray(pmb.pkg_manifest) ? pmb.pkg_manifest : [];
+            const hit = man.filter((it) => addrOut.has(String(it?.address_seq || "").trim().toUpperCase())); if (!hit.length) continue;
+            const units = await listRows("part_units", { filters: { release_id: b.id }, strict: true });
+            const recs = await countReleaseStationRecords(b.id);
+            const bno = b.part_master?.part_no || "";
+            if (units.some((u) => u.status !== "released") || recs > 0) { bunkSkip.push(`${bno} (แพ็ก/สแกนแล้ว)`); continue; }
+            const keep = man.filter((it) => !hit.includes(it));
+            if (!keep.length) bunkDel.push(b); else bunkEdit.push({ b, keep, meta: pmb.pkg_meta || {}, gone: hit.map((it) => it.address_seq) });
+          }
+        }
+      } catch (e) { setBulkBusy(""); mlsToast("ตรวจซับ / พาร์ท / บั้ง ของแผงไม่สำเร็จ: " + (e?.message || e), "error"); return; }
+      setBulkBusy("");
+    }
+    let doChild = false;
+    if (childCuts.length) {
+      const cq = childCuts.reduce((a, x) => a + x.cut, 0);
+      doChild = await askConfirm({ title: `ถอนซับ / พาร์ทของแผงที่ยกเลิกด้วยไหม?`, message: `แผง ${panelRows.map((r) => r.part_master?.part_no).join(", ")} ใช้ของที่ปล่อยอยู่ในล็อตนี้ ${nc(childCuts.length)} เบอร์ (${nc(cq)} ชิ้น):\n${childCuts.slice(0, 12).map((x) => `${x.r.part_master?.part_no} −${fmtNum(x.cut)}${x.cut >= (Number(x.r.qty) || 0) ? " (ทั้งแถว)" : ` (เหลือ ${fmtNum((Number(x.r.qty) || 0) - x.cut)})`}`).join("\n")}${childCuts.length > 12 ? `\n… +${childCuts.length - 12} เบอร์` : ""}${childShort.length ? `\n\nถอนได้ไม่ครบ: ${childShort.join(", ")}` : ""}\n\nถอน = ลบ QR ที่ยังไม่สแกน ยอดกลับไปเป็น "เหลือ" ในใบหลัก (หน้างานไม่ต้องทำของเกิน) · ชิ้นที่ถูกใช้ประกอบแผงอื่นไปแล้ว ระบบข้ามให้`, tone: "warn", confirmText: "ถอนด้วย", cancelText: "ไม่ถอน (ยกเลิกแค่แผง)" });
+    }
     const gq = glassGo.reduce((a, r) => a + (Number(r.qty) || 0), 0);
-    const q = okRows.reduce((a, r) => a + (Number(r.qty) || 0), 0) + gq;
-    const ok = await askConfirm({ title: `ยกเลิกการปล่อย ${nc(okRows.length)} แถวของ ${hdr.ro}?`, message: `${okRows.map((r) => `${r.part_master?.part_no} (${fmtNum(r.qty)})`).join(", ")}${gq ? `\n+ QR กระจกของแผงที่ยกเลิก ${nc(gq)} แผ่น` : ""}\n\nลบแถวพร้อม QR ${nc(q)} ดวง (ยังไม่มีการสแกน) · ยอดกลับไปเป็น "เหลือ" ในใบหลัก → ปล่อยใหม่ในใบ/ล็อตที่ถูกได้${blocked.length ? `\n\nข้าม ${blocked.length} แถวที่มีประวัติแล้ว: ${blocked.join(", ")}` : ""}`, tone: "danger", confirmText: "ยกเลิกการปล่อย", cancelText: "กลับ" });
+    const cq = doChild ? childCuts.reduce((a, x) => a + x.cut, 0) : 0;
+    const q = okRows.reduce((a, r) => a + (Number(r.qty) || 0), 0) + gq + cq + bunkDel.length;
+    const bunkTxt = [bunkDel.length ? `+ ลบ QR บั้งที่ไม่เหลือแผง: ${bunkDel.map((b) => b.part_master?.part_no).join(", ")}` : "", bunkEdit.length ? `+ เอาแผงออกจากบั้ง: ${bunkEdit.map((x) => `${x.b.part_master?.part_no} (${x.gone.join(", ")})`).join(", ")} — พิมพ์ป้ายบั้งใหม่` : "", bunkSkip.length ? `⚠ บั้งที่แพ็กแล้ว ไม่ได้แตะ (จัดการเอง): ${bunkSkip.join(", ")}` : ""].filter(Boolean).join("\n");
+    const ok = await askConfirm({ title: `ยกเลิกการปล่อย ${nc(okRows.length)} แถวของ ${hdr.ro}?`, message: `${okRows.map((r) => `${r.part_master?.part_no} (${fmtNum(r.qty)})`).join(", ")}${gq ? `\n+ QR กระจกของแผงที่ยกเลิก ${nc(gq)} แผ่น` : ""}${cq ? `\n+ ถอนซับ / พาร์ทของแผง ${nc(childCuts.length)} เบอร์ (${nc(cq)} ชิ้น)` : ""}${bunkTxt ? `\n${bunkTxt}` : ""}\n\nลบแถวพร้อม QR ${nc(q)} ดวง (ยังไม่มีการสแกน) · ยอดกลับไปเป็น "เหลือ" ในใบหลัก → ปล่อยใหม่ในใบ/ล็อตที่ถูกได้${blocked.length ? `\n\nข้าม ${blocked.length} แถวที่มีประวัติแล้ว: ${blocked.join(", ")}` : ""}`, tone: "danger", confirmText: "ยกเลิกการปล่อย", cancelText: "กลับ" });
     if (!ok) return;
     setBulkBusy("กำลังยกเลิก…");
-    let n = 0; const ids = new Set();
+    let n = 0; const ids = new Set(); const qtyNow = new Map(); const manNow = new Map();
     for (const g of glassGo) { try { await deleteReleaseCascade(g.id); ids.add(g.id); auditRecord("unrelease", "release", g.id, { part_no: g.part_master?.part_no, release_order: g.release_order, qty: g.qty, glass_of: g.note }); } catch (e) { mlsToast(`${g.part_master?.part_no}: ${e?.message || e}`, "error"); setBulkBusy(""); return; } }
     for (const r of okRows) { try { await deleteReleaseCascade(r.id); ids.add(r.id); n++; auditRecord("unrelease", "release", r.id, { part_no: r.part_master?.part_no, release_order: r.release_order, qty: r.qty }); } catch (e) { mlsToast(`${r.part_master?.part_no}: ${e?.message || e}`, "error"); break; } }
+    const panelGone = panelRows.filter((r) => ids.has(r.id)).map((r) => r.part_master?.part_no);
+    if (panelGone.length) {
+      if (doChild) {
+        let cutDone = 0; const kept = [];
+        for (const x of childCuts) {
+          setBulkBusy(`กำลังถอน ${x.r.part_master?.part_no}…`);
+          let d = 0;
+          // ลบทีละ QR ใหม่สุดก่อน · ดวงที่ใช้ประกอบไปแล้ว ฐานข้อมูลปฏิเสธ (409) → ข้ามไปดวงถัดไป
+          for (const uid of x.cand) { if (d >= x.cut) break; try { await deleteRows("part_units", [uid]); d++; } catch (_) { /* ใช้ประกอบ / สแกนแล้ว */ } }
+          try {
+            const nq = (Number(x.r.qty) || 0) - d;
+            if (d > 0) {
+              if (nq <= 0 && d >= x.nUnits) { await deleteReleaseCascade(x.r.id); ids.add(x.r.id); }
+              else { await updateRow("releases", x.r.id, { qty: Math.max(0, nq) }); qtyNow.set(x.r.id, Math.max(0, nq)); }
+              auditRecord("unrelease_child", "release", x.r.id, { part_no: x.r.part_master?.part_no, release_order: x.r.release_order, qty: x.r.qty, cut: d, of_panels: panelGone });
+            }
+          } catch (e) { mlsToast(`ถอน ${x.r.part_master?.part_no} ไม่สำเร็จ: ${e?.message || e}`, "error"); }
+          cutDone += d; if (d < x.cut) kept.push(`${x.r.part_master?.part_no} ${nc(d)}/${nc(x.cut)}`);
+        }
+        if (kept.length) mlsToast(`ถอนซับ / พาร์ทได้ ${nc(cutDone)} ชิ้น — บางเบอร์ถอนไม่ครบเพราะชิ้นถูกใช้ประกอบแผงอื่นไปแล้ว: ${kept.join(", ")}`, "warning");
+      }
+      for (const b of bunkDel) { try { await deleteReleaseCascade(b.id); ids.add(b.id); auditRecord("unrelease_bunk", "release", b.id, { bunk: b.part_master?.part_no, release_order: b.release_order, of_panels: panelGone }); } catch (e) { mlsToast(`ลบ QR บั้ง ${b.part_master?.part_no} ไม่สำเร็จ: ${e?.message || e}`, "error"); } }
+      for (const x of bunkEdit) {
+        try {
+          const meta = { ...(x.meta || {}) };
+          meta.total_qty = x.keep.reduce((a, it) => a + (Number(it?.qty) || 1), 0);
+          if (meta.total_sqm != null) meta.total_sqm = Math.round(x.keep.reduce((a, it) => a + (Number(it?.sqm) || 0), 0) * 1e4) / 1e4;
+          await updateRow("part_master", x.b.part_master_id, { pkg_manifest: x.keep, pkg_meta: meta });
+          manNow.set(x.b.id, { pkg_manifest: x.keep, pkg_meta: meta });
+          auditRecord("bunk_remove_panel", "part_master", x.b.part_master_id, { bunk: x.b.part_master?.part_no, removed: x.gone, of_panels: panelGone });
+        } catch (e) { mlsToast(`แก้รายการบั้ง ${x.b.part_master?.part_no} ไม่สำเร็จ: ${e?.message || e}`, "error"); }
+      }
+    }
     setBulkBusy("");
-    const next = releases.filter((r) => !ids.has(r.id)); setReleases(next); setSel(new Set());
+    const next = releases.filter((r) => !ids.has(r.id)).map((r) => (qtyNow.has(r.id) ? { ...r, qty: qtyNow.get(r.id) } : manNow.has(r.id) ? { ...r, part_master: { ...r.part_master, ...manNow.get(r.id) } } : r)); setReleases(next); setSel(new Set());
     if (n) mlsToast(`ยกเลิกการปล่อย ${nc(n)} แถวแล้ว — ปล่อยใหม่ได้ที่ใบหลัก ${hdr.ro.replace(/\.\d+$/, "")}`, "success");
     onChanged && onChanged();
     if (!next.length) onBack();
