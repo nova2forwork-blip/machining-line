@@ -39,7 +39,6 @@ import { buildPostPaint, postPaintTotals, buildPostPaintWorkbook, editPostPaintR
 const LotSheetPreviewLazy = lazy(() => import("./release/LotSheetPreview.jsx"));
 const ReleaseWizard = lazy(() => import("./release/ReleaseWizard.jsx"));
 const ProjectLibLazy = lazy(() => import("./release/ProjectLib.jsx"));
-const PanelSizeFinderLazy = lazy(() => import("./release/PanelSizeFinder.jsx"));   // ★ 2026-12-07 แท็บ Packing: อ่านขนาดแผงจากแบบ (ตัวเดียวกับหน้า Release)
 const CapacityViewLazy = lazy(() => import("./CapacityView.jsx"));   // ★ 2026-12-01 กำลังการผลิต
 const ReleasePlanViewLazy = lazy(() => import("./release/ReleaseLots.jsx").then((m) => ({ default: m.ReleasePlanView })));
 const ReleaseInboxLazy = lazy(() => import("./release/ReleaseInbox.jsx"));   // ★ 2026-11-10 กล่องรับเอกสาร (ใบ Modify / ใบปะหน้า / แบบ) หน้าปล่อยงาน
@@ -5424,26 +5423,6 @@ function BunkBoardModal({ projects, initialProjectId = "", onClose }) {
 //   บันทึกปกติ = บันทึกเฉย ๆ · บันทึกเป็น Modify = ต้องใส่เหตุผล แล้วระบบเก็บ "M-เลขที่ + เหตุผล + สิ่งที่เปลี่ยน" เป็นประวัติ (ลบ / แก้ไม่ได้)
 //   ตัวอ่านไฟล์ + กติกา: packingForms.js / containerPlan.js · ฐานข้อมูล: migration-packing-table-2026-11-23.sql
 // ══════════════════════════════════════════════════════════════════════════
-// ★ 2026-12-07 ผู้ใช้ "ขนาดทำมัยไม่มี" (ตารางแพ็กกิ้ง) — ขนาดแผงมาจาก BOM แผงของใบหลัก · ใบที่บันทึกก่อนมีตัวอ่าน UNIT DIM ยังไม่มีขนาด
-//   → ปุ่มอ่านขนาดแผงจากโฟลเดอร์แบบ ในแท็บ Packing เลย (ต่อใบหลักที่ยังขาด) · กดใช้ = บันทึกขนาดลงใบหลัก แล้วเติมกว้าง / สูง ที่ยังว่างในตาราง (ยังไม่บันทึกตาราง)
-function PackPanelSizes({ projectId, projectCode, onSizes }) {
-  const [plans, setPlans] = useState([]);
-  useEffect(() => { let on = true; setPlans([]); if (projectId) realReleaseApi.listPlans(projectId).then((r) => { if (on) setPlans(((r && r.plans) || []).filter((p) => p && p.status !== "cancelled" && (p.units || []).length)); }).catch(() => {}); return () => { on = false; }; }, [projectId]);
-  async function save(np) {
-    try {
-      await realReleaseApi.updatePlan(np); setPlans((ps) => ps.map((x) => (x.id === np.id ? np : x)));
-      const sizes = {}; for (const [c, v] of Object.entries((np.bom && np.bom.panels) || {})) if (v && Number(v.w) > 0 && Number(v.h) > 0) sizes[c] = { w: Number(v.w), h: Number(v.h) };
-      onSizes(sizes, np.ro);
-    } catch (e) { mlsToast("บันทึกขนาดแผงลงใบหลักไม่สำเร็จ: " + (e?.message || e), "error"); }
-  }
-  if (!plans.length) return null;
-  return (
-    <div className="pk-size" data-testid="pt-sizefix">
-      {plans.map((p) => (
-        <div key={p.id} className="pk-size-row"><span className="pk-size-ro">{p.ro}</span>
-          <Suspense fallback={null}><PanelSizeFinderLazy plan={p} onPlanChange={save} projectCode={projectCode} /></Suspense></div>))}
-    </div>);
-}
 function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
   const [projectId, setProjectId] = useState(initialProjectId || (projects.length === 1 ? projects[0].id : ""));
   // ★ 2026-12-07 ผู้ใช้ "ใส่ ship มันหายไป" — ใส่ชิป / ตู้แล้วกล่องย้ายไปอยู่ในกลุ่มชิป / ตู้นั้น (ที่อื่นในหน้า) → เลื่อนตามไปที่กล่อง + กระพริบให้เห็น
@@ -6152,11 +6131,7 @@ ${ls}${r.moves.length > 10 ? `
           <span className="pk-hint">ย้ายแผง: ▸ แล้วพิมพ์เลขบั้งที่ "ย้ายไปกล่อง" · ย้ายบั้ง: แก้ช่อง ชิป / ตู้ ของบั้ง · ย้ายตู้: ปุ่ม ⇄ ที่หัวตู้</span></div> : null}
         {/* ★ 2026-12-07 ผู้ใช้ "สิ่งที่ไม่จำเป็นเอาออกให้หมด" — เครื่องมือที่ใช้ไม่บ่อย รวมไว้ใน "เพิ่มเติม" */}
         {/* ★ 2026-12-07 ผู้ใช้ "เอาไปรวมกัน เอาเพิ่มเติมออก" — เครื่องมืออยู่ในแถบเดียวกับค้นหา · ขนาดแผงขึ้นเองเมื่อยังขาด */}
-            {ready && projectId && lib && boxes.some((b) => b.kind === "panel" && b.items.some((i) => i.item && (!(Number(i.w) > 0) || !(Number(i.h) > 0)))) ? <div className="pk-sizes" data-testid="pt-sizes"><h4>ขนาดแผง (กว้าง × สูง) — ยังขาด</h4>
-            {(
-          <PackPanelSizes projectId={projectId} projectCode={projects.find((x) => x.id === projectId)?.code || ""}
-            onSizes={(sizes, ro) => { const f = lib.pf.fillSizes(boxes, sizes); if (!f.n) return; setBoxes(withKeys(f.boxes)); setNotes((n) => [{ file: `ขนาดแผง ${ro || ""}`.trim(), text: `เติมกว้าง × สูง ${nc(f.n)} แถว — บันทึกเองอัตโนมัติ · ผิดกด Ctrl+Z / ↶ ย้อนกลับ` }, ...n]); }} />)}
-            </div> : null}
+            {/* ★ 2026-12-08 ผู้ใช้ "ไม่มีปุ่ม ให้เพิ่มมือเองเลย เกะกะ" — เอาส่วน "ขนาดแผง — ยังขาด" (ปุ่มอ่านขนาดจากโฟลเดอร์แบบ ทีละใบหลัก) ออก · ใส่กว้าง / สูงเองในแถวแผงได้เลย */}
 
         <datalist id="pt-box-list">{boxes.filter((b) => b.box_no).map((b) => <option key={b._k} value={b.box_no}>{`${b.ship || "ไม่ระบุชิป"} · ${b.cntr || "ไม่ระบุตู้"} · ${b.items.length} รายการ`}</option>)}</datalist>
         <datalist id="pt-cntr-list">{cntrs.map((c) => <option key={c} value={c} />)}</datalist>

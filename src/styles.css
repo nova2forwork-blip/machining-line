@@ -1925,12 +1925,9 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: #92400e;
 .pk-qr{display:inline-flex;gap:6px;align-items:center}
 .pk-sizes{border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin:8px 0;background:var(--surface,#fff)}
 .pk-sizes h4{margin:0 0 6px;font-size:13px;color:#b45309}
-/* ★ 2026-12-08 ทดสอบหน้าจอ (มือถือ 375px): แถวปุ่ม Packing List (เพิ่มกล่องเอง / รายงานสถานะบั้ง / QR) และแถวขนาดแผงล้นขวา กดไม่ได้ → ขึ้นบรรทัดใหม่ */
+/* ★ 2026-12-08 ทดสอบหน้าจอ (มือถือ 375px): แถวปุ่ม Packing List (เพิ่มกล่องเอง / รายงานสถานะบั้ง / QR) ล้นขวา กดไม่ได้ → ขึ้นบรรทัดใหม่ */
 @media (max-width: 700px) {
   .pk-actions { flex-wrap: wrap; margin-left: 0; }
-  .pk-size-row { flex-direction: column; gap: 4px; }
-  .pk-size-row > div { width: 100%; }
-  .pk-size [data-testid="panel-size-find"] { white-space: normal; height: auto; }
 }
 /* ★ 2026-12-08 ทดสอบหน้าจอ (1280px): คอลัมน์ความกว้างตายตัวรวม 1008px → ช่อง "ชื่องาน" เหลือ 0px (หายทั้งช่อง) และปุ่มลบกล่องโดนตัด
    → ตารางกว้างอย่างน้อย 1150px (ชื่องาน ≥ 140px) · กรอบตารางเลื่อนซ้ายขวาได้แทนตัดทิ้ง */
