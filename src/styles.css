@@ -1943,3 +1943,9 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: #92400e;
 .xs-nw b .xc{min-height:20px;padding:0 2px;justify-content:flex-end}
 .xs-nw b.wide .xc{justify-content:flex-start}
 .xs-nw b.auto .xc{color:#555;font-weight:400}
+/* ★ 2026-12-08 ผู้ใช้ "เวลากรอก มันเด่งขยาย" — ช่องท้ายฟอร์ม (N.W. / G.W. / Box Size) ตอนพิมพ์: กว้าง / สูงเท่าเส้นเดิม ไม่มีกรอบเขียวมนเด้งออกมา */
+.xs-nw b{flex:0 0 90px;width:90px;min-width:0}
+.xs-nw b.wide{flex-basis:220px;width:220px}
+.xs-nw b .cp-cell{display:block;width:100% !important}
+.xs-nw b .cp-cell input{width:100% !important;height:20px !important;min-height:0;padding:0 4px;border:0 !important;border-radius:0 !important;box-shadow:none !important;background:#eef7f2;font:inherit;font-weight:700;text-align:right}
+.xs-nw b.wide .cp-cell input{text-align:left}
