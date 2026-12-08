@@ -239,8 +239,16 @@ export function mergePdfPages(pages, nPages) {
 }
 async function readShopPage(pdfjsLib, doc, pageNo, fileName) {
   const page = await doc.getPage(pageNo);
-  const vp = page.getViewport({ scale: 1 });
+  // ★ 2026-12-08 ผู้ใช้ (A10042 MTG01-5001 ที่พิมพ์ย่อเป็น A3 · 1191×842 ตัวหนังสือ ~5.7 แทน ~12.6): ระยะห่างที่ใช้แยกคอลัมน์ / แถว ตั้งไว้ตามขนาดตัวหนังสือปกติ
+  //   แบบที่พิมพ์ย่อ → ความยาวอ่านได้ครึ่งเดียว (16'-2" → "16") · แถวสกรู 202SD / 250SD หาย
+  //   → ตัวหนังสือส่วนใหญ่ (ค่ากลาง) เล็กกว่า 7 = แบบพิมพ์ย่อ → ขยายให้ค่ากลางเป็น ~12.6 ก่อนอ่าน (ค่าในแบบเป็นตัวหนังสือ — ขยายแล้วค่าไม่เปลี่ยน)
+  //   (แบบซับขนาดปกติ 1224×792 ตัวหนังสือ ~9.4 · แบบแผงเต็ม 2592×1728 ~12.6 → ไม่ขยาย)
+  const vp1 = page.getViewport({ scale: 1 });
   const tc = await page.getTextContent();
+  const med = (() => { const z = tc.items.filter((it) => it.str && it.str.trim()).map((it) => { const t = pdfjsLib.Util.transform(vp1.transform, it.transform); return Math.hypot(t[2], t[3]); }).sort((a, b) => a - b); return z.length >= 20 ? z[z.length >> 1] : 0; })();
+  //   ขยายเฉพาะแผ่นที่มีตาราง BILL OF EXTRUSION (แบบ MARKING / Site Item) — ลองขยายทุกแผ่นที่มีตาราง BILL OF … แล้ว ผลอ่านแบบจริงเปลี่ยน 1,168 แผ่น (ยังไม่ได้ตรวจว่าดีขึ้นหรือแย่ลง) → ยังไม่แตะ
+  const hasBill = med > 0 && med < 7 && tc.items.some((it) => /BILL\s+OF\s+EXTRUSION/i.test(it.str || ""));
+  const vp = hasBill ? page.getViewport({ scale: 12.6 / med }) : vp1;
   try { page.cleanup(); } catch { /* ignore */ }
   const words = [];
   const rawItems = [];   // ★ 2026-12-01 ข้อความทั้งก้อน + มุม (ขนาดแผง UNIT DIM)

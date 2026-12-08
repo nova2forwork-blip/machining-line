@@ -45,7 +45,11 @@ const mods = { mt: await import(pathToFileURL(path.join(tmp, "metrics.mjs")).hre
 { const mul = (a, b) => [a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1], a[0] * b[2] + a[2] * b[3], a[1] * b[2] + a[3] * b[3], a[0] * b[4] + a[2] * b[5] + a[4], a[1] * b[4] + a[3] * b[5] + a[5]];
   const fake = (items) => ({ Util: { transform: mul }, getDocument: () => ({ promise: Promise.resolve({ destroy() {}, getPage: async () => ({ getViewport: () => ({ transform: [1, 0, 0, 1, 0, 0], scale: 1 }), getTextContent: async () => ({ items: items.map((i) => ({ str: i.str, width: i.w ?? i.str.length * (i.size || 6) * 0.5, transform: [i.size || 6, 0, 0, i.size || 6, i.x, i.y] })) }) }) }) }) });
   mods.core = { ...mods.core, makeCatOfCall: (bom, catOv, code, kind = "part", plan = null) => mods.core.makeCatOf(bom, catOv, plan)(code, kind), coverageCall: (units, bom, pdfs = []) => mods.core.coverage(units, bom, pdfs, mods.core.makeCatOf(bom, {}, null)) };   // ★ 2026-12-03 coverage (ซับ / พาร์ทที่แผงใช้)   // ★ 2026-12-02 หมวดของเบอร์ (makeCatOf คืนฟังก์ชัน)
-  mods.core = { ...mods.core, shopPdfFromItems: (items, name) => mods.core.readShopPdf(fake(items), null, name || "fake.pdf") }; }
+  mods.core = { ...mods.core, shopPdfFromItems: (items, name) => mods.core.readShopPdf(fake(items), null, name || "fake.pdf") };
+  // ★ 2026-12-08 แบบพิมพ์ย่อ: ตัวอ่านขอ viewport ขยายเท่าไร (ตัวหนังสือค่ากลาง < 7 → 12.6 / ค่ากลาง · ปกติ = ไม่ขยาย)
+  mods.core.shopPdfScaleAsked = async (items) => { const f = fake(items); const asked = []; const gd = f.getDocument;
+    f.getDocument = () => ({ promise: gd().promise.then((d) => ({ ...d, getPage: async () => { const pg = await d.getPage(); return { ...pg, getViewport: (o) => { asked.push(o && o.scale); return pg.getViewport(o); } }; } })) });
+    await mods.core.readShopPdf(f, null, "fake.pdf"); return asked; }; }
 function buildSheets(wb) { return wb.worksheets.map((ws) => { const rows = []; ws.eachRow({ includeEmpty: false }, (r) => { rows.push(r.values.slice(1).map((v) => (v && typeof v === "object" ? (v.richText ? v.richText.map((t) => t.text).join("") : v.result ?? String(v)) : v ?? null))); }); return { name: ws.name, rows }; }); }
 const steps = JSON.parse(fs.readFileSync(process.argv[2], "utf8")).steps || [];
 const out = [];

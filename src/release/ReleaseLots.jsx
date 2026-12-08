@@ -1210,6 +1210,8 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
         const sum = [nq && `จำนวนเปลี่ยน ${nq}`, nc && `ยกเลิก ${nc}`, na && `ลูกใหม่ ${na}`, npk && `ปล่อยเป็นรายการตรงอยู่แล้ว ${npk}`].filter(Boolean).join(" · ") || "ตรงกับ BOM เดิม ไม่มีอะไรเปลี่ยน";
         drops[NC(ok)] = sum;
         notes.push(`${scope === "panel" ? "แผง" : "ซับ"} ${ok}: ${sum}`);
+        // ★ 2026-12-08 ผู้ใช้: แบบ MTG01-5001 ที่พิมพ์ย่อ อ่านแถวสกรูไม่ออก → ขึ้นเป็น "ลูกถูกเอาออก" ทั้งที่แบบยังมี — ให้ตรวจกับแบบก่อนเลือกยกเลิก
+        if (nc) notes.push(`⚠ ${ok}: ในแบบไม่เจอลูก ${nc} ตัวที่ใบมีอยู่ — เปิดแบบดูก่อนเลือก "ใช้ตามแบบ" (ถ้าระบบอ่านตารางไม่ครบ แถวจะหายได้)`);
         if (nq || nc || na) jump = jump || { scope, owner: ok };
       } else if (d.kind === "loose") {
         // ★ 2026-11-09 แบบ Site Item + อุปกรณ์ (เช่น MTG01-001 mock-up): BILL SITE ITEM → พาร์ทหมวด SITE ITEM (มี QR · ใบงานตามรหัสเบอร์)

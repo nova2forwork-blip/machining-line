@@ -77,3 +77,19 @@ def test_heal_leaves_real_finishes_alone(js):
     out = js("healDimB", bom)["parts"]
     assert out == bom["parts"]
     assert js("healDimB", None) is None and js("healDimB", {"panels": {}}) == {"panels": {}}
+
+
+def _txt(n, size, bill=True):
+    return [{"str": f"W{i}", "x": 10 + i * 30, "y": 100, "size": size} for i in range(n)] +         ([{"str": "MTG01-5001 BILL OF EXTRUSION", "x": 10, "y": 80, "size": size}] if bill else [])
+
+
+@R
+def test_shrunk_print_is_scaled_up(js):
+    """TC-PDFDIM-SCALE ผู้ใช้ 2026-12-08: แบบ MTG01-5001 ที่พิมพ์ย่อเป็น A3 (ตัวหนังสือ ~5.7 แทน ~12.6) → ความยาวอ่านครึ่งเดียว · สกรูหาย
+    ตัวหนังสือค่ากลาง < 7 → ขยายหน้าให้ค่ากลาง ~12.6 ก่อนอ่าน · แบบซับปกติ (~9.4) / แบบแผงเต็ม (~12.6) ไม่ขยาย · ตัวหนังสือน้อย (< 20 คำ) / ไม่มีตารางรายการ ไม่ขยาย"""
+    asked = js("shopPdfScaleAsked", _txt(30, 5.7))
+    assert len(asked) == 2 and asked[0] == 1 and abs(asked[1] - 12.6 / 5.7) < 1e-6
+    assert js("shopPdfScaleAsked", _txt(30, 9.4)) == [1]
+    assert js("shopPdfScaleAsked", _txt(30, 12.6)) == [1]
+    assert js("shopPdfScaleAsked", _txt(10, 5.7)) == [1]
+    assert js("shopPdfScaleAsked", _txt(30, 5.7, bill=False)) == [1]   # แบบพาร์ท (ไม่มีตารางรายการ) ตัวหนังสือเล็กโดยปกติ = ไม่ขยาย
