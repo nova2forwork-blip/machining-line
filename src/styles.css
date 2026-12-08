@@ -1842,6 +1842,14 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: #92400e;
 .xs-t tr.xs-h td.xs-title{font-size:14px}
 .xs-t tr.xs-th th{font-size:11.5px;font-weight:700;background:#f2f2f2;padding:2px;white-space:normal;line-height:1.15}
 .xs-t.loose tr.xs-th th{background:#ffff99}   /* ★ 2026-12-08 หัวตารางใบ ship loose พื้นเหลืองเหมือนไฟล์จริง */
+/* ★ 2026-12-08 แก้หัวคอลัมน์ได้: ชี้ที่หัว = ปุ่ม ◀ ✕ ▶ · "+ คอลัมน์" ด้านขวา */
+.xs-t th.xs-colh{position:relative}
+.xs-colctl{position:absolute;top:1px;left:0;right:0;display:none;justify-content:center;gap:2px}
+.xs-t th.xs-colh:hover .xs-colctl,.xs-t th.xs-colh:focus-within .xs-colctl{display:flex}
+.xs-colctl button{border:1px solid #bbb;background:#fff;border-radius:3px;font-size:9px;line-height:1;padding:1px 3px;cursor:pointer;color:#555}
+.xs-colctl button[data-testid=pt-coldel]{color:var(--danger-hi,#c0392b)}
+.xs-t th.xs-x .xs-coladd{font-size:11px;padding:1px 2px;max-width:92px;border:1px dashed #9ab;border-radius:4px;background:#fff;color:var(--muted,#567)}
+@media print{.xs-colctl,.xs-coladd{display:none}}
 .xs-t td.xs-l .xc{text-align:left;justify-content:flex-start}
 .xs-t td.xs-calc{color:#333;background:#fafafa}
 .xs-t tr.xs-tot td{font-weight:700;background:#f8f8f8}

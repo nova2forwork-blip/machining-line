@@ -5755,6 +5755,14 @@ ${ls}${r.moves.length > 10 ? `
   function addBox() { const k = cpKey(); setBoxes((bs) => [{ _k: k, box_no: "", kind: "loose", title: "", location: "", level: "", ship: ship !== "*" ? ship : "", cntr: "", items: [], _dirty: true, _new: true }, ...bs]); setOpen((o) => new Set([...o, k]));
     setTimeout(() => { const el = document.querySelector(`[data-testid="pt-box"][data-k="${k}"] [data-testid="pt-boxno"]`); if (el) { el.scrollIntoView({ block: "center" }); el.click(); } }, 60); }   // ★ 2026-12-08 เปิดช่องเลขกล่องให้พิมพ์ทันที
   // ★ 2026-12-07 ผู้ใช้ "กดลบแล้วมันไม่เตือน" — ลบกล่อง / ลบแถว ถามก่อนทุกครั้ง (บอกว่าลบอะไร · ยังไม่หายจริงจนกดบันทึก)
+  // ★ 2026-12-08 ผู้ใช้ "แก้คอลัมเองได้ไหม" — กล่อง Ship loose: เปลี่ยนชื่อหัวคอลัมน์ / เพิ่ม / ลบ / ย้ายซ้ายขวา (บันทึกที่กล่อง · Excel / PDF ตามนี้)
+  //   กล่องที่ยังเป็นฟอร์มมาตรฐาน = แก้ครั้งแรกจะเก็บคอลัมน์มาตรฐานเป็นของกล่องก่อน · ค่าข้อความในช่อง (item.x[หัว]) ย้ายตามชื่อใหม่
+  function colEdit(b, op, j, v) {
+    if (!lib) return; const r = lib.plf.editLooseCols(b, op, j, v);
+    if (r.err) { mlsToast(r.err, "warn"); return; }
+    editBox(b._k, { cols: r.cols, items: r.items });
+  }
+
   async function delBox(b) {
     const name = b.box_no || "(ยังไม่มีเลข)"; const n = b.items.length;
     if (!(await askConfirm({ title: `ลบกล่อง ${name}?`, message: (b.has_bunk ? `กล่อง ${name} เป็นบั้งของหน้าเครื่อง — ลบได้เฉพาะแถวในตารางนี้ (ชิป / ตู้) ตัวบั้งและ QR ยังอยู่ และจะกลับมาแสดงอีก`
@@ -5933,7 +5941,16 @@ ${ls}${r.moves.length > 10 ? `
             {panel ? head("PROJECT.", projName)
               : <tr className="xs-h"><th colSpan={lh.th}>PROJECT NO.</th><td colSpan={lh.title} className="xs-title"><XCell value={b.title} placeholder="ชื่องาน (เช่น ANCHOR)" onCommit={(v) => editBox(b._k, { title: v })} /></td><td colSpan={lh.v}>{projName}</td></tr>}
             <tr className="xs-th">{(panel ? ["No.", "Unit No.", "Bunk Position", "Address Sequence", "Description", "Width mm", "Height mm", "Sqm", "Quantity Unit", "Weight (Lbs)"]
-              : lcols ? lcols.map((c) => c.h) : []).map((t, k) => <th key={k}>{t}</th>)}<th className="xs-x" /><th className="xs-x" /></tr>
+              : []).map((t, k) => <th key={k}>{t}</th>)}
+              {(lcols || []).map((c, j) => <th key={"c" + j} className="xs-colh" data-testid="pt-colh">
+                <XCell value={c.h} testid="pt-colname" title="คลิกเพื่อเปลี่ยนชื่อหัวคอลัมน์" onCommit={(v) => colEdit(b, "rename", j, v)} />
+                <span className="xs-colctl">{j > 0 ? <button type="button" title="ย้ายไปซ้าย" onClick={() => colEdit(b, "move", j, -1)}>◀</button> : null}
+                  {c.k !== "qty" ? <button type="button" title="ลบคอลัมน์นี้" data-testid="pt-coldel" onClick={async () => { const has = b.items.some((i) => i.x && String(i.x[c.h] ?? "").trim());
+                    if (!has || await askConfirm({ title: `ลบคอลัมน์ "${c.h}"?`, message: "ค่าที่อยู่ในคอลัมน์นี้จะหายไปด้วย (ย้อนกลับได้ด้วย Ctrl+Z)", confirmText: "ลบคอลัมน์", tone: "warn" })) colEdit(b, "del", j); }}>✕</button> : null}
+                  {j < lcols.length - 1 ? <button type="button" title="ย้ายไปขวา" onClick={() => colEdit(b, "move", j, 1)}>▶</button> : null}</span></th>)}
+              <th className="xs-x" colSpan={2}>{lcols ? <select className="xs-coladd" value="" data-testid="pt-coladd" title="เพิ่มคอลัมน์ (ใส่หน้าช่อง Quantity)" onChange={(e) => { const v = e.target.value; if (v === "reset") colEdit(b, "reset"); else if (v) colEdit(b, "add", 0, v); }}>
+                <option value="">+ คอลัมน์</option>{(lib ? lib.plf.LOOSE_ADD : []).filter(([k]) => k === "x" || !lcols.some((c) => c.k === k)).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                {b.cols && b.cols.length ? <option value="reset">↺ กลับเป็นฟอร์มมาตรฐาน</option> : null}</select> : null}</th></tr>
             {its.map((i, n) => panel ? (
               <tr key={i._k} data-testid="pt-row" data-item={i.item}>
                 <td>{n + 1}</td>

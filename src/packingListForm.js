@@ -58,6 +58,42 @@ export function looseCell(c, i, idx, { deflt = false, toLbs = 1 } = {}) {
     default: return t == null ? "" : String(t);
   }
 }
+// ★ 2026-12-08 ผู้ใช้ "แก้คอลัมเองได้ไหม" — แก้คอลัมน์ของกล่อง loose: rename / move / del / add / reset
+//   คืน { cols, items } (ของใหม่ · items ย้ายค่าข้อความ x[หัว] ตามชื่อใหม่ / ลบทิ้งตามคอลัมน์ที่ลบ) หรือ { err: "ข้อความ" } · ไม่แตะของเดิม
+export const LOOSE_ADD = [["x", "ช่องข้อความ (ตั้งชื่อเอง)", "Column"], ["inch", "Length (Inch)", "Length (Inch)"], ["len", "Length (mm)", "Length (mm)"], ["win", "Width (Inch)", "Width (Inch)"], ["w", "Width (mm)", "Width (mm)"],
+  ["hin", "Height (Inch)", "Height (Inch)"], ["h", "Height (mm)", "Height (mm)"], ["sqm", "Sqm (คิดให้)", "SQM."], ["unit", "Unit / UoM", "Unit"], ["wt", "Weight (Lbs)", "Weight (Lbs)"],
+  ["item", "Part Name", "Part Name"], ["desc", "Description", "Description"], ["no", "No.", "No."], ["qty", "Quantity", "Quantity"]];
+export function editLooseCols(box, op, j, v) {
+  const cs = looseCols(box).map((c) => ({ h: c.h, k: c.k })); const items = (box && box.items) || []; const c = cs[j];
+  const same = (a, x) => String(a).trim().toUpperCase() === String(x).trim().toUpperCase();
+  const dropX = (h) => (i) => { if (!i.x || !(h in i.x)) return i; const rest = { ...i.x }; delete rest[h]; const o = { ...i, x: rest }; if (!Object.keys(rest).length) delete o.x; return o; };
+  if (op === "rename") {
+    const h = String(v == null ? "" : v).trim().replace(/\s+/g, " ").slice(0, 60);
+    if (!c) return { err: "ไม่มีคอลัมน์นี้" }; if (!h) return { err: "ชื่อคอลัมน์ว่างไม่ได้" }; if (h === c.h) return { cols: cs, items };
+    if (cs.some((o, k) => k !== j && same(o.h, h))) return { err: `มีคอลัมน์ชื่อ "${h}" อยู่แล้ว` };
+    cs[j] = { ...c, h };
+    return { cols: cs, items: items.map((i) => { if (!i.x || !(c.h in i.x)) return i; const nx = {}; Object.entries(i.x).forEach(([k2, val]) => { nx[k2 === c.h ? h : k2] = val; }); return { ...i, x: nx }; }) };
+  }
+  if (op === "move") { const t = j + v; if (!c || t < 0 || t >= cs.length) return { cols: cs, items }; [cs[j], cs[t]] = [cs[t], cs[j]]; return { cols: cs, items }; }
+  if (op === "del") {
+    if (!c) return { err: "ไม่มีคอลัมน์นี้" };
+    if (c.k === "qty") return { err: "ช่องจำนวน (Quantity) ลบไม่ได้ — ใช้รวมยอด TOTAL" };
+    if (cs.length <= 3) return { err: "ต้องมีอย่างน้อย 3 คอลัมน์" };
+    cs.splice(j, 1); return { cols: cs, items: items.map(dropX(c.h)) };
+  }
+  if (op === "add") {
+    const a = LOOSE_ADD.find((x) => x[0] === v); if (!a) return { err: "ไม่รู้จักชนิดคอลัมน์" };
+    if (cs.length >= 20) return { err: "ได้ไม่เกิน 20 คอลัมน์" };
+    if (a[0] !== "x" && cs.some((o) => o.k === a[0])) return { err: `มีคอลัมน์ ${a[1]} อยู่แล้ว` };
+    let h = a[2]; if (a[0] === "x") { let n = 1; while (cs.some((o) => same(o.h, `${a[2]} ${n}`))) n++; h = `${a[2]} ${n}`; }
+    else if (cs.some((o) => same(o.h, h))) h += " 2";
+    const at = cs.findIndex((o) => o.k === "qty"); cs.splice(at < 0 ? cs.length : at, 0, { h, k: a[0] });   // แทรกหน้าช่อง Quantity
+    return { cols: cs, items };
+  }
+  if (op === "reset") return { cols: [], items };
+  return { err: "op?" };
+}
+
 // หัวกล่อง 4 แถวของฟอร์ม loose แบ่งตามจำนวนคอลัมน์: ป้าย │ ค่า (v ช่องท้าย) · แถว PROJECT NO. = ป้าย (th) │ ชื่องาน (title) │ โปรเจค (v)
 export function looseHead(nc) { const v = nc >= 8 ? 3 : nc >= 4 ? 2 : 1; const th = nc >= 6 ? 2 : 1; return { v, lab: nc - v, th, title: Math.max(1, nc - v - th) }; }
 

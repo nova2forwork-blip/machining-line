@@ -156,3 +156,24 @@ def test_loose_print_area(js):
     assert [c["h"] for c in sh["cols"]][-2:] == ["Quantity", "UoM"] and sh["items"][0]["x"] == {"Length (Inch)": "8", "TG05-101B": "28", "TG05-102B": "20", "TG05-103B": "30"}
     gk = [r[:6] + [None, None, None, None, "ลูกค้าต้องการ"] if k == 4 else r for k, r in enumerate(CARE)]
     assert [c["h"] for c in js("parseBoxRows", gk, "", m="pf")[0]["cols"]] == ["No.", "Part Name", "Description", "Length", "Unit", "Quantity"]
+
+
+@P
+def test_edit_loose_columns(js):
+    """TC-PLF-coledit ผู้ใช้ 2026-12-08 "แก้คอลัมเองได้ไหม": เปลี่ยนชื่อหัว (ค่าข้อความย้ายตาม) · เพิ่ม (แทรกหน้า Quantity · ชื่อไม่ซ้ำ) · ย้าย · ลบ (ค่าหายด้วย) ·
+    ลบ Quantity ไม่ได้ · ชื่อซ้ำไม่ได้ · กล่องฟอร์มมาตรฐานแก้ครั้งแรก = เริ่มจากคอลัมน์มาตรฐาน · reset = กลับเป็นมาตรฐาน"""
+    bx = js("parseBoxRows", CARE, "", m="pf")[0]
+    r = js("editLooseCols", bx, "rename", 3, "  Length   (Roll) ", m="pl")
+    assert r["cols"][3] == {"h": "Length (Roll)", "k": "len"} and r["items"][0]["x"] == {"Length (Roll)": "Continuous"}
+    assert js("editLooseCols", bx, "rename", 3, "unit", m="pl")["err"].startswith("มีคอลัมน์ชื่อ")
+    a = js("editLooseCols", bx, "add", 0, "x", m="pl")
+    assert [c["h"] for c in a["cols"]] == ["No.", "Part Name", "Description", "Length", "Unit", "Column 1", "Quantity"]
+    bx2 = dict(bx, cols=a["cols"]); a2 = js("editLooseCols", bx2, "add", 0, "x", m="pl")
+    assert a2["cols"][6]["h"] == "Column 2" and js("editLooseCols", bx2, "add", 0, "unit", m="pl")["err"]
+    assert [c["h"] for c in js("editLooseCols", bx, "move", 3, 1, m="pl")["cols"]][3:5] == ["Unit", "Length"]
+    d = js("editLooseCols", bx, "del", 3, None, m="pl")
+    assert "Length" not in [c["h"] for c in d["cols"]] and "x" not in d["items"][0]
+    assert js("editLooseCols", bx, "del", 5, None, m="pl")["err"].startswith("ช่องจำนวน")
+    std = js("editLooseCols", {"kind": "loose", "items": []}, "rename", 7, "Weight (Kg.)", m="pl")["cols"]
+    assert len(std) == 8 and std[7] == {"h": "Weight (Kg.)", "k": "wt"}
+    assert js("editLooseCols", bx, "reset", 0, None, m="pl")["cols"] == []
