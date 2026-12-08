@@ -6,14 +6,13 @@
 //   ขนาด / ตำแหน่งตามหน้าพิมพ์เดิม (packingListHtml): A4 ขอบ 12 / 9 มม. · หัว 15 + 9 + 9 + 9 มม. · หัวตาราง 15 มม. · แถว 9.3 มม. (อย่างน้อย 11 แถว) · TOTAL 10.5 มม.
 //   รายการเยอะเกินหน้า: แถวเตี้ยลงได้ถึง 5.5 มม. · ยังไม่พอ = ต่อหน้าถัดไป (หัวซ้ำ · TOTAL / น้ำหนักอยู่หน้าสุดท้ายของบั้ง)
 // ══════════════════════════════════════════════════════════════════════════
-import { MIN_ROWS, packFoot } from "./packingListForm.js";
+import { MIN_ROWS, packFoot, LOOSE_COLS, colWeight, DEC2 } from "./packingListForm.js";
 
 const MM = 72 / 25.4, PX = 0.75;                 // 1 มม. / 1 px (CSS) เป็นพอยต์
 const PW = 595.28, PH = 841.89;                  // A4 (pt)
 const ML = 9 * MM, MT = 12 * MM, CW = PW - 2 * ML;   // ขอบซ้าย / บน · ความกว้างเนื้อหา
 const COLS = (() => { const w = [8.3, 13.3, 12, 14.7, 25.7, 12.9, 12.9, 10.7, 12.7, 13.8]; const s = w.reduce((a, b) => a + b, 0); let x = 0; return w.map((v) => { const c = { x, w: (v / s) * CW }; x += c.w; return c; }); })();
 const HEAD = ["No.", "Unit No.", "Bunk Position", "Address Sequence", "Description", "Width mm", "Height mm", "Sqm", "Quantity Unit", "Weight (Lbs)"];
-const HEAD_L = [["No.", 1], ["Part Name", 1], ["Description", 3], ["Length (Inch)", 1], ["Length (mm)", 1], ["Quantity", 1], ["UoM", 1], ["Weight (Lbs)", 1]];
 
 // ความกว้างตัวอักษร Helvetica / Helvetica-Bold (AFM มาตรฐาน · ต่อ 1000) ตัวที่ 32–126 · ตัวอื่น = 556
 const W_R = [278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584];
@@ -30,7 +29,8 @@ const encChar = (ch) => { const c = ch.charCodeAt(0); return c < 256 && (c >= 32
 export function canEncode(pages) {
   const ok = (v) => { for (const ch of String(v == null ? "" : v)) if (encChar(ch) == null) return false; return true; };
   return (pages || []).every((p) => [p.bunk, p.elev, p.level, p.project, p.title, p.foot && p.foot.size].every(ok)
-    && (p.rows || []).every((r) => [r.unit, r.pos, r.addr, r.desc, r.uom].every(ok)));
+    && (p.cols || []).every((c) => ok(c.h))
+    && (p.rows || []).every((r) => [r.unit, r.pos, r.addr, r.desc, r.uom, ...(r.cells || [])].every(ok)));
 }
 const pdfStr = (s) => { let o = "("; for (const ch of String(s)) { const c = encChar(ch) ?? 63; const b = String.fromCharCode(c); o += b === "(" || b === ")" || b === "\\" ? "\\" + b : b; } return o + ")"; };
 
@@ -44,7 +44,7 @@ function Canvas() {
   const Y = (y) => n2(PH - y);
   return {
     out,
-    rect(x, y, w, h, fill) { if (fill) out.push(`${fill} g ${n2(x)} ${Y(y + h)} ${n2(w)} ${n2(h)} re f 0 g`); out.push(`${n2(x)} ${Y(y + h)} ${n2(w)} ${n2(h)} re S`); },
+    rect(x, y, w, h, fill) { if (fill) out.push(`${/rg$/.test(fill) ? fill : fill + " g"} ${n2(x)} ${Y(y + h)} ${n2(w)} ${n2(h)} re f 0 g`); out.push(`${n2(x)} ${Y(y + h)} ${n2(w)} ${n2(h)} re S`); },
     line(x1, y1, x2, y2) { out.push(`${n2(x1)} ${Y(y1)} m ${n2(x2)} ${Y(y2)} l S`); },
     // ข้อความในกล่อง: ยาวเกิน = ย่อตัวลง (ไม่ต่ำกว่า 55%) แล้วตัดท้าย
     text(s, x, y, w, h, { size = 11, bold = false, align = "center", pad = 3 * PX } = {}) {
@@ -92,6 +92,10 @@ const span = (c0, n) => ({ x: ML + COLS[c0].x, w: COLS.slice(c0, c0 + n).reduce(
 
 function drawBox(p) {
   const L = !!p.loose; const ft = p.foot || packFoot(null, p.wt);
+  // ★ 2026-12-08 กล่อง loose: คอลัมน์ตามไฟล์จริงของกล่อง (p.cols) · กว้างตามชนิดช่อง · หัวตารางพื้นเหลืองเหมือนไฟล์จริง
+  const lcols = L ? p.cols || LOOSE_COLS : null;
+  const lx = L ? (() => { const ws = lcols.map((c) => colWeight(c.k)); const sw = ws.reduce((a, b) => a + b, 0); let x = ML; return ws.map((w) => { const o = { x, w: (w / sw) * CW }; x += o.w; return o; }); })() : null;
+  const cfmt = (c, v) => (v == null || v === "" ? "" : typeof v === "number" ? (DEC2.has(c.k) ? f2(v) : fv(v)) : String(v));
   const H1 = 15 * MM, HR = 9 * MM, TH = 15 * MM, TOT = 10.5 * MM, FOOT = 3 * 14 * MM;
   const avail = PH - 2 * MT - (H1 + 3 * HR) - TH;
   const rows = p.rows || []; const nAll = Math.max(MIN_ROWS, rows.length);
@@ -114,22 +118,28 @@ function drawBox(p) {
     } else { hdr("BUNK NO.", p.bunk, H1); hdr("ELEVATION", p.elev, HR); hdr("LEVEL", p.level, HR); hdr("PROJECT.", p.project, HR); }
     // หัวตาราง (พื้นเทา)
     let col = 0;
-    for (const [t, n] of L ? HEAD_L : HEAD.map((t) => [t, 1])) { const s = span(col, n); c.rect(s.x, y, s.w, TH, "0.851"); c.wrap(t, s.x, y, s.w, TH, { size: 12.5 * PX }); col += n; }
+    if (L) lcols.forEach((h, j) => { const s = lx[j]; c.rect(s.x, y, s.w, TH, "1 1 0.6 rg"); c.wrap(h.h, s.x, y, s.w, TH, { size: 12.5 * PX }); });
+    else for (const t of HEAD) { const s = span(col, 1); c.rect(s.x, y, s.w, TH, "0.851"); c.wrap(t, s.x, y, s.w, TH, { size: 12.5 * PX }); col += 1; }
     y += TH;
     // แถวรายการ
     const fs = Math.min(15 * PX, rh * 0.62), fsd = Math.min(13 * PX, rh * 0.6);
     for (let k = a; k < b; k++) {
       const x = rows[k];
-      const cells = L ? (x ? [[x.no, 1], [x.unit, 1], [x.desc, 3, "d"], [x.inch != null ? f2(x.inch) : "", 1], [fv(x.len), 1], [fv(x.qty), 1], [x.uom, 1], [x.wt != null ? f2(x.wt) : "", 1]] : [["", 1], ["", 1], ["", 3], ["", 1], ["", 1], ["", 1], ["", 1], ["", 1]])
-        : (x ? [x.no, x.unit, x.pos, x.addr, [x.desc, 1, "d"], fv(x.w), fv(x.h), x.sqm != null ? f2(x.sqm) : "", fv(x.qty), x.wt != null ? f2(x.wt) : ""] : Array(10).fill("")).map((v) => (Array.isArray(v) ? v : [v, 1]));
+      if (L) { lcols.forEach((h, j) => { const s = lx[j]; const v = x ? cfmt(h, x.cells[j]) : ""; c.rect(s.x, y, s.w, rh);
+        if (h.k === "desc" || h.k === "x") c.fit(v, s.x, y, s.w, rh, { size: fsd, minSize: Math.min(7, fsd) }); else c.text(v, s.x, y, s.w, rh, { size: fs }); }); y += rh; continue; }
+      const cells = (x ? [x.no, x.unit, x.pos, x.addr, [x.desc, 1, "d"], fv(x.w), fv(x.h), x.sqm != null ? f2(x.sqm) : "", fv(x.qty), x.wt != null ? f2(x.wt) : ""] : Array(10).fill("")).map((v) => (Array.isArray(v) ? v : [v, 1]));
       col = 0;
       for (const [v, n, d] of cells) { const s = span(col, n); c.rect(s.x, y, s.w, rh); if (d) c.fit(v, s.x, y, s.w, rh, { size: fsd, minSize: Math.min(7, fsd) }); else c.text(v, s.x, y, s.w, rh, { size: fs }); col += n; }
       y += rh;
     }
     if (last) {
       // TOTAL
-      const tc = L ? [["", 1], ["TOTAL", 6], [fv(p.qty), 1], ["", 1], [p.wt ? f2(p.wt) : "", 1]] : [["", 1], ["TOTAL", 6], [f2(p.sqm), 1], [fv(p.qty), 1], [p.wt ? f2(p.wt) : "", 1]];
-      col = 0; for (const [v, n] of tc) { const s = span(col, n); c.rect(s.x, y, s.w, TOT); c.text(v, s.x, y, s.w, TOT, { size: 16 * PX }); col += n; }
+      if (L) { const t0 = lcols.findIndex((h) => h.k === "qty" || h.k === "wt"); const pre = t0 < 0 ? lcols.length : t0;
+        const box = (x0, x1, v) => { c.rect(x0, y, x1 - x0, TOT); c.text(v, x0, y, x1 - x0, TOT, { size: 16 * PX }); };
+        if (pre > 1) { box(lx[0].x, lx[1].x, ""); box(lx[1].x, lx[pre - 1].x + lx[pre - 1].w, "TOTAL"); } else if (pre === 1) box(lx[0].x, lx[0].x + lx[0].w, "TOTAL");
+        lcols.slice(pre).forEach((h, j) => { const s = lx[pre + j]; box(s.x, s.x + s.w, h.k === "qty" ? fv(p.qty) : h.k === "wt" && p.wt ? f2(p.wt) : ""); });
+      } else { const tc = [["", 1], ["TOTAL", 6], [f2(p.sqm), 1], [fv(p.qty), 1], [p.wt ? f2(p.wt) : "", 1]];
+        col = 0; for (const [v, n] of tc) { const s = span(col, n); c.rect(s.x, y, s.w, TOT); c.text(v, s.x, y, s.w, TOT, { size: 16 * PX }); col += n; } }
       y += TOT;
       // Total Kg. / Lbs (N.W.) · (G.W.) · Bunk Size — grid 22% 18% 9% 18% 9% 14% (ช่องว่าง 6px)
       const gap = 6 * PX; const grid = (pcts) => { let x = ML; return pcts.map((pc) => { const g = { x, w: (CW * pc) / 100 }; x += g.w + gap; return g; }); };   // คอลัมน์ % ของความกว้าง + ช่องว่าง 6px (เหมือน CSS grid เดิม)

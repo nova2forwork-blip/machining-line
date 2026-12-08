@@ -5840,8 +5840,9 @@ ${ls}${r.moves.length > 10 ? `
     if (!projectId) { setErr("เลือกโปรเจคที่ช่องด้านบนก่อนบันทึก"); return; }
     const errs = lib.pf.validateBoxes(boxes);
     if (errs.length) { setErr("บันทึกไม่ได้ — " + errs.slice(0, 6).join(" · ") + (errs.length > 6 ? ` … (+${errs.length - 6})` : "")); setSaveFail(true); return; }
-    const payload = boxes.filter((b) => b._dirty).map((b) => ({ ...(b.id ? { id: b.id, at: b.at || "" } : {}), box_no: b.box_no, kind: b.kind, title: b.title || "", location: b.location || "", level: b.level || "", ship: b.ship || "", cntr: b.cntr || "", foot: b.foot || {},
-      items: b.items.map((i) => ({ item: String(i.item || "").trim().toUpperCase(), desc: i.desc || "", pos: i.pos || "", addr: i.addr || "", len: i.len ?? null, w: i.w ?? null, h: i.h ?? null, unit: i.unit || "", qty: Number(i.qty) || 1, wt: i.wt ?? null })) }));
+    const payload = boxes.filter((b) => b._dirty).map((b) => ({ ...(b.id ? { id: b.id, at: b.at || "" } : {}), box_no: b.box_no, kind: b.kind, title: b.title || "", location: b.location || "", level: b.level || "", ship: b.ship || "", cntr: b.cntr || "", foot: b.foot || {}, cols: b.cols || [],
+      items: b.items.map((i) => ({ item: String(i.item || "").trim().toUpperCase(), desc: i.desc || "", pos: i.pos || "", addr: i.addr || "", len: i.len ?? null, w: i.w ?? null, h: i.h ?? null, unit: i.unit || "", qty: Number(i.qty) || 1, wt: i.wt ?? null,
+        ...(i.x && Object.keys(i.x).length ? { x: i.x } : {}) })) }));
     setBusy(true); setErr("");
     const snapBoxes = new Set(boxes); const snapDel = [...deleted];   // ของที่ส่งไปบันทึกรอบนี้ (ของที่แก้หลังจากนี้ = รอบถัดไป)
     try {
@@ -5891,8 +5892,28 @@ ${ls}${r.moves.length > 10 ? `
     const act = (i) => (<>
       <td className="xs-x"><XCell value="" list="pt-box-list" placeholder="ย้าย →" testid="pt-moveitem" title="พิมพ์ / เลือกเลขกล่องแล้วกด Enter = ย้ายรายการนี้ไป" onCommit={(v) => moveItem(b._k, i._k, v)} /></td>
       <td className="xs-x"><button type="button" title="ลบแถวนี้" data-testid="pt-delrow" onClick={() => delItem(b._k, i._k)}>✕</button></td></>);
-    const nCol = panel ? 10 : 8;
-    const head = (k, v, extra) => <tr className="xs-h"><th colSpan={panel ? 7 : 5}>{k}</th><td colSpan={nCol - (panel ? 7 : 5)}>{v}</td>{extra}</tr>;
+    // ★ 2026-12-08 ผู้ใช้ "ทำมัยฟอมไม่เหมือนของจริง" — กล่อง loose: คอลัมน์ตามไฟล์จริงของกล่อง (b.cols) หัวตารางพื้นเหลือง · ไม่มี = ฟอร์มมาตรฐาน
+    const lcols = panel || !lib ? null : lib.plf.looseCols(b); const deflt = lcols === lib?.plf.LOOSE_COLS;
+    const nCol = panel ? 10 : lcols ? lcols.length : 8; const lh = lib && !panel ? lib.plf.looseHead(nCol) : { lab: 5, v: 3, th: 2, title: 3 };
+    const head = (k, v, extra) => <tr className="xs-h"><th colSpan={panel ? 7 : lh.lab}>{k}</th><td colSpan={nCol - (panel ? 7 : lh.lab)}>{v}</td>{extra}</tr>;
+    const cfmt = (c, v) => (v == null || v === "" ? "" : typeof v === "number" ? (lib.plf.DEC2.has(c.k) ? f2(v) : fv(v)) : v);
+    const setX = (i, h, v) => { const nx = { ...(i.x || {}) }; if (v) nx[h] = v; else delete nx[h]; return Object.keys(nx).length ? nx : undefined; };
+    const lcell = (c, i, n, j) => { const xv = i.x?.[c.h]; const has = xv != null && xv !== "";
+      if (c.k === "no") return <td key={j}>{n + 1}</td>;
+      if (c.k === "item") return <td key={j}><XCell value={i.item} testid="pt-item" mono onCommit={(v) => editItem(b._k, i._k, { item: v.toUpperCase() })} /></td>;
+      if (c.k === "desc") return <td key={j} className="xs-l"><XCell value={i.desc} onCommit={(v) => editItem(b._k, i._k, { desc: v })} /></td>;
+      if (c.k === "qty") return <td key={j}><XCell value={i.qty} num testid="pt-qty" onCommit={(v) => editItem(b._k, i._k, { qty: v === "" ? 0 : Number(v) })} /></td>;
+      if (c.k === "unit") return <td key={j}><XCell value={i.unit} placeholder={deflt ? "pcs." : "—"} onCommit={(v) => editItem(b._k, i._k, { unit: v })} /></td>;
+      if (c.k === "wt") return <td key={j}>{numC(b, i, "wt")}</td>;
+      if (c.k === "len" || c.k === "w" || c.k === "h") {   // mm: ตัวเลข = ช่องตัวเลข (นิ้วคิดใหม่) · ข้อความ ("Continuous") = เก็บตามที่พิมพ์
+        const mmKey = c.k === "len" && i.len == null && i.w != null ? "w" : c.k;
+        return <td key={j}><XCell value={has ? xv : i[mmKey]} fmt={(v) => (typeof v === "number" ? fv(v) : v)} onCommit={(v) => { const t = String(v || "").trim(); let nx = setX(i, c.h, "");
+          lcols.filter((o) => o.k === { len: "inch", w: "win", h: "hin" }[c.k] && isFinite(Number(String(nx?.[o.h] ?? "x").replace(/,/g, "")))).forEach((o) => { nx = setX({ x: nx }, o.h, ""); });   // ค่านิ้วจากไฟล์ (ตัวเลข) → คิดใหม่จาก mm
+          if (t === "") editItem(b._k, i._k, { [mmKey]: null, x: nx }); else if (isFinite(Number(t.replace(/,/g, "")))) editItem(b._k, i._k, { [mmKey]: Number(t.replace(/,/g, "")), x: nx }); else editItem(b._k, i._k, { [mmKey]: null, x: setX({ x: nx }, c.h, t) }); }} /></td>; }
+      const calc = cfmt(c, lib.plf.looseCell(c, i, n, { deflt }));
+      if (c.k === "sqm") return <td key={j} className="xs-calc">{calc}</td>;
+      // นิ้ว (ว่าง = คิดจาก mm) · ช่องอื่นตามไฟล์ = ข้อความ
+      return <td key={j} className={has || c.k === "x" ? "" : "xs-calc"}><XCell value={calc} placeholder={c.k === "x" ? "" : undefined} onCommit={(v) => { const t = String(v || "").trim(); editItem(b._k, i._k, { x: setX(i, c.h, c.k !== "x" && !has && t === calc ? "" : t) }); }} /></td>; };
     return (
       <div data-testid="pt-box" data-box={b.box_no} data-k={b._k} className={`xs${b._dirty ? " dirty" : ""}${flashK === b._k ? " flash" : ""}`}>
         <div className="xs-bar">
@@ -5904,15 +5925,15 @@ ${ls}${r.moves.length > 10 ? `
           <button type="button" className="xs-del" title="ลบกล่องนี้ออกจากตาราง" data-testid="pt-delbox" onClick={() => delBox(b)}>✕ ลบกล่อง</button>
         </div>
         <table className={`xs-t${panel ? "" : " loose"}`}>
-          <colgroup>{(panel ? [6, 11, 9, 12, 20, 9, 9, 8, 8, 8] : [6, 14, 30, 10, 10, 10, 8, 12]).map((w, k) => <col key={k} style={{ width: w + "%" }} />)}<col className="xs-xc" /><col className="xs-xc2" /></colgroup>
+          <colgroup>{(panel ? [6, 11, 9, 12, 20, 9, 9, 8, 8, 8] : lcols ? lcols.map((c) => lib.plf.colWeight(c.k)) : [6, 14, 30, 10, 10, 10, 8, 12]).map((w, k, a) => <col key={k} style={{ width: (w * 100) / a.reduce((s2, x2) => s2 + x2, 0) + "%" }} />)}<col className="xs-xc" /><col className="xs-xc2" /></colgroup>
           <tbody>
             {head(panel ? "BUNK NO." : "BOX NO.", <XCell value={b.box_no} placeholder="เลขกล่อง *" testid="pt-boxno" onCommit={(v) => renameBox(b._k, v)} />)}
             {head(panel ? "ELEVATION" : "LOCATION:", <XCell value={b.location} placeholder="—" onCommit={(v) => editBox(b._k, { location: v })} />)}
             {head("LEVEL", <XCell value={b.level} placeholder="—" onCommit={(v) => editBox(b._k, { level: v })} />)}
             {panel ? head("PROJECT.", projName)
-              : <tr className="xs-h"><th colSpan={2}>PROJECT NO.</th><td colSpan={3} className="xs-title"><XCell value={b.title} placeholder="ชื่องาน (เช่น ANCHOR)" onCommit={(v) => editBox(b._k, { title: v })} /></td><td colSpan={3}>{projName}</td></tr>}
+              : <tr className="xs-h"><th colSpan={lh.th}>PROJECT NO.</th><td colSpan={lh.title} className="xs-title"><XCell value={b.title} placeholder="ชื่องาน (เช่น ANCHOR)" onCommit={(v) => editBox(b._k, { title: v })} /></td><td colSpan={lh.v}>{projName}</td></tr>}
             <tr className="xs-th">{(panel ? ["No.", "Unit No.", "Bunk Position", "Address Sequence", "Description", "Width mm", "Height mm", "Sqm", "Quantity Unit", "Weight (Lbs)"]
-              : ["No.", "Part Name", "Description", "Length (Inch)", "Length (mm)", "Quantity", "UoM", "Weight (Lbs)"]).map((t) => <th key={t}>{t}</th>)}<th className="xs-x" /><th className="xs-x" /></tr>
+              : lcols ? lcols.map((c) => c.h) : []).map((t, k) => <th key={k}>{t}</th>)}<th className="xs-x" /><th className="xs-x" /></tr>
             {its.map((i, n) => panel ? (
               <tr key={i._k} data-testid="pt-row" data-item={i.item}>
                 <td>{n + 1}</td>
@@ -5927,18 +5948,13 @@ ${ls}${r.moves.length > 10 ? `
                 <td>{numC(b, i, "wt")}</td>{act(i)}
               </tr>) : (
               <tr key={i._k} data-testid="pt-row" data-item={i.item}>
-                <td>{n + 1}</td>
-                <td><XCell value={i.item} testid="pt-item" mono onCommit={(v) => editItem(b._k, i._k, { item: v.toUpperCase() })} /></td>
-                <td className="xs-l"><XCell value={i.desc} onCommit={(v) => editItem(b._k, i._k, { desc: v })} /></td>
-                <td className="xs-calc">{i.len ? fv(Number(i.len) / 25.4) : ""}</td>
-                <td>{numC(b, i, "len")}</td>
-                <td><XCell value={i.qty} num testid="pt-qty" onCommit={(v) => editItem(b._k, i._k, { qty: v === "" ? 0 : Number(v) })} /></td>
-                <td><XCell value={i.unit} placeholder="pcs." onCommit={(v) => editItem(b._k, i._k, { unit: v })} /></td>
-                <td>{numC(b, i, "wt")}</td>{act(i)}
+                {(lcols || []).map((c, j) => lcell(c, i, n, j))}{act(i)}
               </tr>))}
             <tr className="xs-add"><td colSpan={nCol}><button type="button" onClick={() => addItem(b._k)} data-testid="pt-addrow">+ เพิ่มแถว</button></td><td className="xs-x" /><td className="xs-x" /></tr>
             {panel ? <tr className="xs-tot"><td /><td colSpan={6}>TOTAL</td><td>{sqm ? f2(sqm) : ""}</td><td>{nc(qty)}</td><td>{wt ? f2(wt) : ""}</td><td className="xs-x" /><td className="xs-x" /></tr>
-              : <tr className="xs-tot"><td colSpan={5}>TOTAL</td><td>{nc(qty)}</td><td /><td>{wt ? f2(wt) : ""}</td><td className="xs-x" /><td className="xs-x" /></tr>}
+              : (() => { const cs = lcols || []; const t0 = cs.findIndex((c) => c.k === "qty" || c.k === "wt"); const pre = t0 < 0 ? cs.length : t0;
+                return <tr className="xs-tot">{pre > 1 ? <><td /><td colSpan={pre - 1}>TOTAL</td></> : pre === 1 ? <td>TOTAL</td> : null}
+                  {cs.slice(pre).map((c, k) => <td key={k}>{c.k === "qty" ? nc(qty) : c.k === "wt" && wt ? f2(wt) : ""}</td>)}<td className="xs-x" /><td className="xs-x" /></tr>; })()}
           </tbody>
         </table>
         {/* ★ 2026-12-08 ผู้ใช้ "ฟอมทำมัยไม่ตรงกัน" — ท้ายฟอร์มให้เหมือนไฟล์ Excel / PDF: N.W. · G.W. (เว้นว่างให้กรอก) · Bunk Size / Box Size */}
@@ -6004,7 +6020,7 @@ ${ls}${r.moves.length > 10 ? `
     return () => window.removeEventListener("beforeunload", leave);
   }, [dirty]);
   // ★ 2026-12-08 ทดสอบหน้าจอ: กด "เพิ่มกล่องเอง" แล้วขึ้นแดง "บันทึกไม่สำเร็จ — มีกล่องที่ไม่มีเลขกล่อง" ทันทีก่อนได้พิมพ์ → รอจนใส่เลขกล่องก่อน
-  const noNo = boxes.some((b) => !b._del && (!String(b.box_no || "").trim() || b.items.some((i) => !String(i.item || "").trim())));   // กล่องใหม่ยังไม่มีเลข / แถวใหม่ยังไม่มีเบอร์
+  const noNo = boxes.some((b) => !b._del && (!String(b.box_no || "").trim() || b.items.some((i) => !String(i.item || "").trim() && !(b.kind === "loose" && String(i.desc || "").trim()))));   // loose: ไม่มีเบอร์แต่มีคำอธิบาย (PROTECTION FILM 6") = รายการ   // กล่องใหม่ยังไม่มีเลข / แถวใหม่ยังไม่มีเบอร์
   useEffect(() => {
     if (!dirty || busy || saveFail || noNo || !projectId || state !== "ready") return undefined;
     const t = setTimeout(async () => { await saveRef.current(true); }, 1000);

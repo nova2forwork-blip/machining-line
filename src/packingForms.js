@@ -49,6 +49,26 @@ function fieldOf(h) {
   if (/^(WEIGHT.*|TOTAL KG)$/.test(t)) return "wt";
   return null;
 }
+// ★ 2026-12-08 หัวคอลัมน์ตามไฟล์ → [{ h: หัวตามไฟล์, k: ช่อง, j: คอลัมน์ }] · k: no / item / desc / len / w / h / inch / win / hin / sqm / unit / qty / wt / x (ข้อความอื่น ๆ)
+const cellText = (v) => { if (v == null || v === "") return ""; if (typeof v === "number") return String(Math.round(v * 1000) / 1000); return txt(v); };
+function colsOf(hdr, lastCol) {
+  const out = []; const used = new Set();
+  for (let j = 0; j <= lastCol; j++) {
+    const h = txt(hdr[j]); if (!h) continue;
+    const t = up(h).replace(/[.:]+$/, "");
+    let k = fieldOf(h);
+    if (/^(LENGTH|DIM)\b.*\bINC(H|HES)?\b/.test(t)) k = "inch";
+    else if (/^WIDTH\b.*\bINC(H|HES)?\b/.test(t)) k = "win";
+    else if (/^HEIGHT\b.*\bINC(H|HES)?\b/.test(t)) k = "hin";
+    else if (/^SQM$/.test(t)) k = "sqm";
+    else if (k === "total") k = out.some((c) => c.k === "qty") || hdr.slice(j + 1, lastCol + 1).some((v) => fieldOf(v) === "qty") ? "x" : "qty";
+    if (!k || k === "pos" || k === "addr") k = "x";
+    if (k !== "x" && used.has(k)) k = "x";   // ช่องซ้ำ (เช่น 2 คอลัมน์ Quantity) = ข้อความ
+    if (k !== "x") used.add(k);
+    out.push({ h, k, j });
+  }
+  return out.length >= 3 && out.some((c) => c.k === "qty") ? out : null;
+}
 const isBoxHead = (v) => /^(BOX|BUNK)\s*(NO|ID)\b/.test(up(v));
 
 // ── Excel ── rows = แถวของ 1 ชีต ([[เซลล์…]…]) → กล่องทั้งหมดในชีต
@@ -61,7 +81,7 @@ export function autoTitle(box) {
   if (ds.length === 1 && (box.items || []).every((i) => txt(i.desc))) box.title = ds[0];
   return box;
 }
-export function parseBoxRows(rows, src = "") {
+export function parseBoxRows(rows, src = "", { printCol = null } = {}) {
   const out = []; const starts = [];
   for (let i = 0; i < (rows || []).length; i++) if (isBoxHead((rows[i] || [])[0])) starts.push(i);
   for (let b = 0; b < starts.length; b++) {
@@ -90,18 +110,32 @@ export function parseBoxRows(rows, src = "") {
     // ★ 2026-12-01 ใบจริง A10035 (Pack Ship Anchor): ด้านขวาของชีตมีตารางสรุป (PART No. │ DESCRIPTION │ … │ TOTAL) วางข้างกัน
     //   เดิมเจอคำ TOTAL ของตารางข้าง ๆ = จบตาราง → ได้รายการไม่ครบ / ว่าง · ดูเฉพาะคอลัมน์ของตารางหลัก (ถึงหัวคอลัมน์สุดท้าย)
     let lastCol = 0; for (let j = 0; j < hdr.length; j++) if (txt(hdr[j])) lastCol = j;
+    // ★ 2026-12-08 ผู้ใช้ "ทำมัยฟอมไม่เหมือนของจริง" — ใบ ship loose แต่ละชนิดคอลัมน์ไม่เหมือนกัน (Care Package: Length (ข้อความ) / Unit / Quantity ·
+    //   Boot Gasket: Unit / Quantity · Anchor: Length (Inch) / (mm) / ช่องจำนวนต่อตำแหน่ง TG05-101B … / Quantity / UoM · Louver: LV Name / Length / Height (mm) …)
+    //   → เก็บหัวคอลัมน์ตามไฟล์ไว้ที่กล่อง (cols) แล้วฟอร์มบนจอ / Excel / PDF วาดตามนั้น · ค่าที่ไม่ใช่ช่องหลัก / ไม่ใช่ตัวเลข ("Continuous", 4" TYP) เก็บเป็นข้อความใน item.x[หัวคอลัมน์]
+    //   ช่องหัวว่างติดกัน ≥ 3 ช่อง = จบตารางที่พิมพ์ (ใบ Gasket & Tape มีช่องจดเอง "ลูกค้าต้องการ" ห่างออกไปที่ K) · Description รวมเซลล์ C:E เว้นแค่ 2
+    let tblEnd = 0; for (let j = 0, gap = 0; j <= lastCol; j++) { if (txt(hdr[j])) { tblEnd = j; gap = 0; } else if (++gap >= 3 && tblEnd) break; }
+    if (printCol != null && printCol >= 2) tblEnd = Math.min(tblEnd, printCol);   // นอกพื้นที่พิมพ์ = ไม่ใช่ฟอร์ม
+    const cols = box.kind === "loose" ? colsOf(hdr, tblEnd) : null;
     for (let i = hi + 1; i < seg.length; i++) {
       const r = seg[i] || [];
       if (r.slice(0, lastCol + 1).some((c) => /^TOTAL$/.test(up(c)))) break;   // แถวรวมท้ายตาราง
-      const item = txt(r[col.item ?? 1]); if (!item) continue;
+      const item = txt(r[col.item ?? 1]);
+      if (!item && !(cols && col.desc != null && txt(r[col.desc]) && col.no != null && /^\d+(\.0+)?$/.test(txt(r[col.no])))) continue;   // แถวไม่มีเบอร์แต่มีคำอธิบาย + มีเลขลำดับ (PROTECTION FILM 6") = รายการ
       if (col.no != null && !/^\d+(\.0+)?$/.test(txt(r[col.no]))) continue;
       const it = blankItem();
       it.item = up(item); it.desc = col.desc != null ? txt(r[col.desc]) : ""; it.pos = col.pos != null ? up(r[col.pos]) : ""; it.addr = col.addr != null ? txt(r[col.addr]) : "";
       it.len = col.len != null ? numOf(r[col.len]) : null; it.w = col.w != null ? numOf(r[col.w]) : null; it.h = col.h != null ? numOf(r[col.h]) : null;
       it.unit = col.unit != null ? txt(r[col.unit]) : ""; it.wt = col.wt != null ? numOf(r[col.wt]) : null;
       const q = col.qty != null ? numOf(r[col.qty]) : null; it.qty = q != null && q > 0 ? q : 1;
+      if (cols) { const x = {};
+        cols.forEach((c) => { const v = r[c.j]; const t = cellText(v); if (!t) return;
+          if (c.k === "x" || c.k === "inch" || c.k === "win" || c.k === "hin") x[c.h] = t;
+          else if ((c.k === "len" || c.k === "w" || c.k === "h") && numOf(v) == null) x[c.h] = t; });   // "Continuous" / 4" TYP(8" AS NOTED)
+        if (Object.keys(x).length) it.x = x; }
       box.items.push(it);
     }
+    if (cols) box.cols = cols.map(({ h, k }) => ({ h, k }));
     out.push(autoTitle(box));
   }
   return out;
@@ -162,7 +196,7 @@ export function parseBoxSheets(sheets) {
     if (hasReal && SUMMARY_SHEET.test(name)) { info.push({ name, n: 0, skipped: "SUM" }); continue; }
     const m = /SHIP\s*#\s*([A-Z0-9-]+)/i.exec(name); const ship = m ? "#" + up(m[1]).replace(/^#/, "") : "";
     let n = 0;
-    for (const b of parseBoxRows(sh.rows || [], name)) {
+    for (const b of parseBoxRows(sh.rows || [], name, { printCol: sh.printCol ?? null })) {
       const k = boxKey(b.box_no);
       if (seen.has(k)) { if (!seen.get(k)._w) { seen.get(k)._w = true; warn.push(`${b.box_no} มีมากกว่า 1 ใบ (ชีต ${seen.get(k).src.trim()} และ ${name.trim()}) — ใช้ใบแรก`); } continue; }
       if (ship) b.ship = ship;
@@ -236,7 +270,8 @@ export async function readBoxPdfWith(pdfjsLib, data, src = "") {
 
 // ── รวมกล่องที่นำเข้าเข้ากับตารางที่มี (เทียบด้วยเลขกล่อง) ──
 //   กล่องใหม่ = เพิ่ม · กล่องเดิม = แทนรายการข้างในด้วยของไฟล์ (หัวกล่องที่ไฟล์ไม่มีค่า คงของเดิม) · คืน { boxes, added, replaced, same }
-export const itemsEqual = (a, b) => (a || []).length === (b || []).length && (a || []).every((x, i) => ITEM_FIELDS.every((f) => String(x[f] ?? "") === String(b[i][f] ?? "")));
+export const itemsEqual = (a, b) => (a || []).length === (b || []).length && (a || []).every((x, i) => ITEM_FIELDS.every((f) => String(x[f] ?? "") === String(b[i][f] ?? "")) && JSON.stringify(x.x || {}) === JSON.stringify(b[i].x || {}));
+const colsEqual = (a, b) => JSON.stringify(a || []) === JSON.stringify(b || []);
 export function mergeBoxes(cur, incoming) {
   const boxes = (cur || []).map((b) => ({ ...b, items: (b.items || []).map((i) => ({ ...i })) })); const idx = new Map();
   boxes.forEach((b, i) => { if (!b._del) idx.set(boxKey(b.box_no), i); });
@@ -246,6 +281,7 @@ export function mergeBoxes(cur, incoming) {
     if (!idx.has(k)) { idx.set(k, boxes.length); boxes.push({ ...n, items: (n.items || []).map((i) => ({ ...i })), _dirty: true, _new: true }); added++; continue; }
     const o = boxes[idx.get(k)]; let diff = false;
     for (const f of ["title", "location", "level", "ship", "cntr", "kind"]) if (n[f] && n[f] !== o[f]) { o[f] = n[f]; diff = true; }
+    if (Array.isArray(n.cols) && n.cols.length && !colsEqual(n.cols, o.cols)) { o.cols = n.cols.map((c) => ({ ...c })); diff = true; }   // ★ 2026-12-08 คอลัมน์ตามไฟล์จริง
     if ((n.items || []).length && !itemsEqual(o.items, n.items)) { o.items = n.items.map((i) => ({ ...i })); diff = true; }
     if (diff) { o._dirty = true; replaced++; } else same++;
   }
@@ -305,7 +341,7 @@ export function validateBoxes(boxes) {
     if (k.length > 60) errs.push(`เลขกล่องยาวเกิน 60 ตัวอักษร: ${b.box_no}`);
     if (seen.has(k)) errs.push(`เลขกล่องซ้ำ: ${up(b.box_no)}`); seen.add(k);
     (b.items || []).forEach((i, n) => {
-      if (!txt(i.item)) errs.push(`${up(b.box_no)}: แถวที่ ${n + 1} ไม่มีเบอร์`);
+      if (!txt(i.item) && !(b.kind === "loose" && txt(i.desc))) errs.push(`${up(b.box_no)}: แถวที่ ${n + 1} ไม่มีเบอร์`);   // ★ 2026-12-08 กล่อง loose: แถวไม่มีเบอร์แต่มีคำอธิบายได้ (PROTECTION FILM 6" / FOIL TAPE)
       if (!(Number(i.qty) > 0 && Number(i.qty) <= 1000000)) errs.push(`${up(b.box_no)}: ${i.item || `แถวที่ ${n + 1}`} จำนวนต้องมากกว่า 0`);
       for (const f of ["len", "w", "h", "wt"]) if (i[f] != null && i[f] !== "" && !(Number(i[f]) >= 0 && Number(i[f]) <= 1000000)) errs.push(`${up(b.box_no)}: ${i.item} ตัวเลขไม่ถูกต้อง`);
     });

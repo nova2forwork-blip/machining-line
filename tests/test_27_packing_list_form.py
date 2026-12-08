@@ -99,3 +99,60 @@ def test_pdf_fast_print(js):
     assert all(re.match(rf"{i + 1} 0 obj", t[o:]) for i, o in enumerate(offs))
     assert js("canEncode", pages, m="pdf") is True
     assert js("canEncode", [dict(pages[0], project="โปรเจคทดสอบ")], m="pdf") is False
+
+
+# ใบจริง Packing list ship Loose\Tower B\04. Care Package (ชีต Gasket & Tape): หัวตาราง No. │ Part Name │ Description │ Length (ข้อความ) │ Unit │ Quantity (พื้นเหลือง)
+#   แถว PROTECTION FILM 6" / FOIL TAPE 2.5" ไม่มีเบอร์ (Part Name ว่าง) · Length = "Continuous"
+CARE = [["BOX NO.", None, "BB-CPG-003"], ["LOCATION:", None, "ALL"], ["LEVEL", None, "1"], ["PROJECT NO.", "CARE PACKAGE", "Barrington Building B"],
+        ["No.", "Part Name", "Description", "Length", "Unit", "Quantity"],
+        [1, "GK-101", "GLAZING GASKET", "Continuous", "Roll", 4],
+        [2, None, 'PROTECTION FILM 6"', "Continuous", "Roll", 2],
+        [3, None, 'FOIL TAPE 2.5"', None, "Roll", 1],
+        [None, None, "TOTAL", None, None, 7]]
+
+
+@P
+def test_loose_real_columns(js):
+    """TC-PLF-cols ผู้ใช้ 2026-12-08 "ทำมัยฟอมไม่เหมือนของจริง": กล่อง ship loose เก็บหัวคอลัมน์ตามไฟล์ (cols) · ข้อความ "Continuous" เก็บตามไฟล์ ·
+    แถวไม่มีเบอร์แต่มีคำอธิบาย = รายการ · ฟอร์ม (หน้า / Excel / PDF) วาดคอลัมน์ตามไฟล์ ไม่มีช่อง Weight / Length (Inch) ที่ไฟล์ไม่มี"""
+    bx = js("parseBoxRows", CARE, "Care Package.xlsx", m="pf")[0]
+    assert bx["kind"] == "loose" and bx["box_no"] == "BB-CPG-003"
+    assert [(c["h"], c["k"]) for c in bx["cols"]] == [("No.", "no"), ("Part Name", "item"), ("Description", "desc"), ("Length", "len"), ("Unit", "unit"), ("Quantity", "qty")]
+    assert [(i["item"], i["desc"], i.get("x", {}).get("Length"), i["qty"]) for i in bx["items"]] == \
+        [("GK-101", "GLAZING GASKET", "Continuous", 4), ("", 'PROTECTION FILM 6"', "Continuous", 2), ("", 'FOIL TAPE 2.5"', None, 1)]
+    assert js("validateBoxes", [bx], m="pf") == []
+    p = js("packingListPages", [bx], {"project": "Barrington Building B"}, m="pl")[0]
+    assert [c["h"] for c in p["cols"]] == ["No.", "Part Name", "Description", "Length", "Unit", "Quantity"]
+    assert p["rows"][0]["cells"] == [1, "GK-101", "GLAZING GASKET", "Continuous", "Roll", 4] and p["rows"][2]["cells"][3] is None and p["qty"] == 7
+    rows = js("workbookSheets", [p], m="pl")[0]["rows"]
+    hd = [x for x in rows[4] if x not in (None, "")]
+    assert [x for k, x in enumerate(hd) if not k or hd[k - 1] != x] == ["No.", "Part Name", "Description", "Length", "Unit", "Quantity"]   # ช่องที่รวมเซลล์ = ค่าซ้ำ
+    assert "Continuous" in rows[5] and 'PROTECTION FILM 6"' in rows[6] and "Weight (Lbs)" not in rows[4]
+    t = js("pdfLatin1", [p], {}, m="pdf")
+    assert "(Continuous) Tj" in t and "(Part Name) Tj" in t and "1 1 0.6 rg" in t and "(Weight (Lbs" not in t.replace("\\", "") and "(Length (Inch" not in t.replace("\\", "")
+    # น้ำหนักรายแถว (คอลัมน์ total kg นอกพื้นที่พิมพ์) ไม่เพิ่มช่องในตาราง → ไปรวมที่ N.W. · กล่องเก่าไม่มี cols = ฟอร์มมาตรฐาน
+    bx["items"][0]["wt"] = 12.5
+    p2 = js("packingListPages", [bx], {}, m="pl")[0]
+    assert [c["k"] for c in p2["cols"]][-1] == "qty" and p2["foot"]["nw"][1] == 12.5
+    assert [c["h"] for c in js("looseCols", {"kind": "loose", "items": []}, m="pl")] == ["No.", "Part Name", "Description", "Length (Inch)", "Length (mm)", "Quantity", "UoM", "Weight (Lbs)"]
+
+
+@B
+def test_cols_migration(js):
+    """TC-PLF-cols-sql packing_box.cols อยู่ใน migration (ยังไม่ขึ้นจริง) · packing_save รับเฉพาะชนิดช่องที่รู้จัก · loose ไม่มีเบอร์แต่มีคำอธิบายบันทึกได้"""
+    import pathlib
+    sql = (pathlib.Path(__file__).resolve().parents[1] / "migration-packing-foot-2026-12-08.sql").read_text(encoding="utf-8")
+    assert "add column if not exists cols jsonb" in sql and "'sqm', 'unit', 'qty', 'wt', 'x')" in sql
+    assert "not (v_kind = 'loose' and btrim(coalesce(i->>'desc', '')) <> '')" in sql
+
+
+@B
+def test_loose_print_area(js):
+    """TC-PLF-print ใบ Anchor / Starter Sill จริง: คอลัมน์คำนวณ kg/mm. · kg/pcs · total kg อยู่ข้างตารางนอกพื้นที่พิมพ์ (A:J) → ไม่ใช่คอลัมน์ของฟอร์ม
+    ใบ Gasket & Tape: ช่องจดเอง "ลูกค้าต้องการ" ห่างออกไป (K) หลังช่องว่าง 4 ช่อง → ไม่ใช่คอลัมน์ของฟอร์ม"""
+    hdr = ["No.", "Part Name", "Description", "Length (Inch)", "Length (mm)", "TG05-101B", "TG05-102B", "TG05-103B", "Quantity", "UoM", "kg/mm.", "kg/pcs", "total kg"]
+    rows = [["BOX NO.", None, "BB-L01-A1"], hdr, [1, "SAAN04-001", "SUB-ASSEMBLY ANCHOR BASE PLATE", 8, 203.2, 28, 20, 30, 78, "pcs.", 0.01, 2.1, 163.8]]
+    sh = js("parseBoxSheets", [{"name": "BB-L01-A1", "rows": rows, "printCol": 9}], m="pf")["boxes"][0]
+    assert [c["h"] for c in sh["cols"]][-2:] == ["Quantity", "UoM"] and sh["items"][0]["x"] == {"Length (Inch)": "8", "TG05-101B": "28", "TG05-102B": "20", "TG05-103B": "30"}
+    gk = [r[:6] + [None, None, None, None, "ลูกค้าต้องการ"] if k == 4 else r for k, r in enumerate(CARE)]
+    assert [c["h"] for c in js("parseBoxRows", gk, "", m="pf")[0]["cols"]] == ["No.", "Part Name", "Description", "Length", "Unit", "Quantity"]

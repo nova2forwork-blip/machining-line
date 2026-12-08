@@ -26,6 +26,41 @@ export function packFoot(foot, wtLbs) {
   return { nw: nwT || (wt ? [r2(wt * LB_TO_KG), r2(wt)] : null), nwAuto: !nwT && !!wt, gw: pair(num(f.gw_kg), num(f.gw_lb)), size: String(f.size || "").trim() };
 }
 
+// ★ 2026-12-08 ผู้ใช้ "ทำมัยฟอมไม่เหมือนของจริง" — กล่อง Ship loose วาดคอลัมน์ตามไฟล์จริงของกล่องนั้น (box.cols = [{ h, k }] จากตอนนำเข้า)
+//   ไม่มี cols (กล่องเก่า / สร้างเอง) = ฟอร์มมาตรฐานเดิม · ใช้ชุดเดียวกันทั้งหน้าจอ / Excel / PDF
+//   k: no · item · desc · len / w / h (mm) · inch / win / hin (นิ้ว · คิดจาก mm ถ้าไฟล์ไม่ได้ให้มา) · sqm · unit · qty · wt · x (ข้อความตามไฟล์ใน item.x[h])
+export const LOOSE_COLS = [{ h: "No.", k: "no" }, { h: "Part Name", k: "item" }, { h: "Description", k: "desc" }, { h: "Length (Inch)", k: "inch" }, { h: "Length (mm)", k: "len" },
+  { h: "Quantity", k: "qty" }, { h: "UoM", k: "unit" }, { h: "Weight (Lbs)", k: "wt" }];
+const COL_W = { no: 6, item: 14, desc: 30, len: 10, w: 10, h: 10, inch: 10, win: 10, hin: 10, sqm: 8, unit: 8, qty: 10, wt: 12, x: 10 };
+export const colWeight = (k) => COL_W[k] || 10;
+export const DEC2 = new Set(["inch", "win", "hin", "sqm", "wt"]);   // แสดงทศนิยม 2 ตำแหน่ง
+export function looseCols(box) {
+  const c = Array.isArray(box && box.cols) ? box.cols.filter((x) => x && x.h && x.k) : [];
+  return c.length ? c : LOOSE_COLS;   // ไฟล์จริงไม่มีช่องน้ำหนักในพื้นที่พิมพ์ — น้ำหนักรายแถว (ถ้ามี) ไปรวมที่ N.W. ท้ายฟอร์ม
+}
+// ค่าของช่อง: ตัวเลข (number) หรือข้อความ · no = ลำดับ
+export function looseCell(c, i, idx, { deflt = false, toLbs = 1 } = {}) {
+  const x = (i && i.x) || {}; const t = x[c.h];
+  if (t != null && t !== "" && c.k !== "no" && c.k !== "item" && c.k !== "desc" && c.k !== "qty" && c.k !== "unit") return String(t);
+  const mm = (k) => n(i[k]) ?? (k === "len" ? n(i.w) : k === "w" ? n(i.len) : null);
+  switch (c.k) {
+    case "no": return idx + 1;
+    case "item": return String(i.item || "").trim();
+    case "desc": return String(i.desc || "").trim();
+    case "len": case "w": case "h": return mm(c.k);
+    case "inch": { const v = mm("len"); return v != null ? r2(v / 25.4) : null; }
+    case "win": { const v = mm("w"); return v != null ? r2(v / 25.4) : null; }
+    case "hin": { const v = n(i.h); return v != null ? r2(v / 25.4) : null; }
+    case "sqm": { const w = mm("w"), h = n(i.h); return w != null && h != null ? r2((w * h * (n(i.qty) ?? 1)) / 1e6) : null; }
+    case "unit": return String(i.unit || "").trim() || (deflt ? "pcs." : "");
+    case "qty": return n(i.qty) ?? 1;
+    case "wt": { const w = n(i.wt); return w ? r2(w * toLbs) : null; }
+    default: return t == null ? "" : String(t);
+  }
+}
+// หัวกล่อง 4 แถวของฟอร์ม loose แบ่งตามจำนวนคอลัมน์: ป้าย │ ค่า (v ช่องท้าย) · แถว PROJECT NO. = ป้าย (th) │ ชื่องาน (title) │ โปรเจค (v)
+export function looseHead(nc) { const v = nc >= 8 ? 3 : nc >= 4 ? 2 : 1; const th = nc >= 6 ? 2 : 1; return { v, lab: nc - v, th, title: Math.max(1, nc - v - th) }; }
+
 // LEVEL ในฟอร์มจริงเป็นตัวเลข (9) · "L09" → 9 · หลายชั้น / อื่น ๆ = ตามที่พิมพ์
 const levelOf = (s) => { const t = String(s || "").trim(); const m = /^L?0*(\d+)$/i.exec(t); return m ? Number(m[1]) : t; };
 
@@ -46,11 +81,13 @@ export function packingListPages(boxes, { project = "", weightUnit = "lbs" } = {
     // ★ 2026-12-07 กล่อง Ship loose = ฟอร์มกล่องจริง (Packing list ship Loose\…\Anchor Packing List.xlsx): BOX NO. / LOCATION: / LEVEL / PROJECT NO. (ชื่องาน · โปรเจค)
     //   No. · Part Name · Description · Length (Inch) · Length (mm) · Quantity · UoM · Weight
     if (b.kind === "loose") {
+      const cols = looseCols(b); const deflt = cols === LOOSE_COLS;
       const lr = items.map((i, k) => { const len = n(i.len) ?? n(i.w), qty = n(i.qty) ?? 1, w2 = n(i.wt);
-        return { no: k + 1, unit: String(i.item || "").trim(), desc: String(i.desc || "").trim(), len, inch: len != null ? r2(len / 25.4) : null, qty, uom: String(i.unit || "").trim() || "pcs.", wt: w2 ? r2(w2 * toLbs) : null }; });
+        return { no: k + 1, unit: String(i.item || "").trim(), desc: String(i.desc || "").trim(), len, inch: len != null ? r2(len / 25.4) : null, qty, uom: String(i.unit || "").trim() || (deflt ? "pcs." : ""), wt: w2 ? r2(w2 * toLbs) : null,
+          cells: cols.map((c) => looseCell(c, i, k, { deflt, toLbs })) }; });
       const ls = (k) => r2(lr.reduce((s, r) => s + (Number(r[k]) || 0), 0)); const lw = ls("wt");
       return { loose: true, bunk: String(b.box_no).trim(), elev: String(b.location || "").trim(), level: String(b.level || "").trim(), project: String(project || "").trim(), title: String(b.title || "").trim(),
-        rows: lr, sqm: 0, qty: ls("qty"), wt: lw, kg: lw ? r2(lw * LB_TO_KG) : 0, foot: packFoot(b.foot, lw) };
+        cols: cols.map((c) => ({ h: c.h, k: c.k })), rows: lr, sqm: 0, qty: ls("qty"), wt: lw, kg: lw ? r2(lw * LB_TO_KG) : 0, foot: packFoot(b.foot, lw) };
     }
     return { bunk: String(b.box_no).trim(), elev: ELEV[String(b.location || "").trim().toUpperCase()] || String(b.location || "").trim(), level: levelOf(b.level), project: String(project || "").trim() || String(b.title || "").trim(),
       rows, sqm: sum("sqm"), qty: sum("qty"), wt, kg: wt ? r2(wt * LB_TO_KG) : 0, foot: packFoot(b.foot, wt) };
@@ -58,8 +95,15 @@ export function packingListPages(boxes, { project = "", weightUnit = "lbs" } = {
 }
 
 const HEAD = ["No.", "Unit  No.", "Bunk Position", "Address Sequence", "Description", " Width mm", " Height mm", "Sqm", "Quantity Unit", "Weight (Lbs)"];
-const HEAD_LOOSE = ["No.", "Part  Name", "Description", "", "", "Length (Inch)", "Length (mm)", "Quantity", "UoM", "Weight (Lbs)"];
 const WIDTHS = [8.3, 13.3, 12, 14.7, 25.7, 12.9, 12.9, 10.7, 12.7, 13.8];
+const XL = (c) => String.fromCharCode(64 + c);
+// คอลัมน์ของกล่อง loose บนตาราง G ช่อง (Excel) → [{ c: ช่องเริ่ม (1-based), n: กี่ช่อง }] · ช่องที่เหลือให้ช่องกว้าง (Description) ก่อน
+export function looseSpans(cols, G) {
+  const sp = cols.map(() => 1); let extra = G - cols.length;
+  while (extra-- > 0) { let best = 0; cols.forEach((c, j) => { if (colWeight(c.k) / sp[j] > colWeight(cols[best].k) / sp[best]) best = j; }); sp[best]++; }
+  let at = 1; return sp.map((n2) => { const o = { c: at, n: n2 }; at += n2; return o; });
+}
+const looseGrid = (p) => Math.max(10, (p.cols || LOOSE_COLS).length);
 
 // Excel ตามฟอร์ม (ExcelJS) — ชีตเดียว ทุกบั้งต่อกัน ตัดหน้าทุกบั้ง · Sqm / TOTAL เป็นสูตรเหมือนไฟล์จริง
 export function buildPackingListWorkbook(ExcelJS, pages, { sheetName = "Packing List" } = {}) {
@@ -67,48 +111,68 @@ export function buildPackingListWorkbook(ExcelJS, pages, { sheetName = "Packing 
   const ws = wb.addWorksheet(String(sheetName).replace(/[\\/?*[\]:]/g, " ").slice(0, 31) || "Packing List", {
     pageSetup: { paperSize: 9, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true,
       margins: { left: 0.43, right: 0.3, top: 0.75, bottom: 0.5, header: 0.3, footer: 0.3 } } });
+  const GMAX = Math.max(10, ...pages.filter((p) => p.loose).map(looseGrid));
   WIDTHS.forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+  for (let j = 11; j <= GMAX; j++) ws.getColumn(j).width = 12.9;   // ใบที่คอลัมน์เกิน 10 (เช่น Louver: ช่องจำนวนต่อตำแหน่ง)
   const thin = { style: "thin" };
   const box = { top: thin, left: thin, bottom: thin, right: thin };
   const big = { name: "Arial", size: 18, bold: true };
   let r = 1;
   pages.forEach((p, pi) => {
     const start = r;
-    // หัว 4 แถว: ป้าย A:G · ค่า H:J
     const L = !!p.loose;
+    const G = L ? looseGrid(p) : 10; const lh = looseHead(G);
+    // หัว 4 แถว: ป้าย │ ค่า (3 ช่องท้าย) · loose แถว PROJECT NO. = ป้าย │ ชื่องาน │ โปรเจค
     (L ? [["BOX NO.", p.bunk, 45], ["LOCATION:", p.elev, 24.6], ["LEVEL", p.level, 24.6], ["PROJECT NO.", p.project, 26.25]] : [["BUNK NO.", p.bunk, 45], ["ELEVATION", p.elev, 24.6], ["LEVEL", p.level, 24.6], ["PROJECT.", p.project, 26.25]]).forEach(([k, v, ht], hi) => {
-      if (L && hi === 3) {   // PROJECT NO. │ ชื่องาน (C:G) │ โปรเจค (H:J)
-        ws.mergeCells(r, 1, r, 2); ws.mergeCells(r, 3, r, 7); ws.mergeCells(r, 8, r, 10);
-        [[1, k, "left"], [3, p.title || null, "center"], [8, v || null, "center"]].forEach(([col, val, al]) => { const c = ws.getCell(r, col); c.value = val; c.font = big; c.alignment = { horizontal: al, vertical: "middle", shrinkToFit: true }; c.border = box; });
+      if (L && hi === 3) {
+        const t0 = lh.th + 1, v0 = G - lh.v + 1;
+        if (lh.th > 1) ws.mergeCells(r, 1, r, lh.th); if (v0 - 1 > t0) ws.mergeCells(r, t0, r, v0 - 1); if (G > v0) ws.mergeCells(r, v0, r, G);
+        [[1, k, "left"], [t0, p.title || null, "center"], [v0, v || null, "center"]].forEach(([col, val, al]) => { const c = ws.getCell(r, col); c.value = val; c.font = big; c.alignment = { horizontal: al, vertical: "middle", shrinkToFit: true }; c.border = box; });
         ws.getRow(r).height = ht; r++; return;
       }
-      ws.mergeCells(r, 1, r, 7); ws.mergeCells(r, 8, r, 10);
+      const v0 = L ? lh.lab + 1 : 8;
+      ws.mergeCells(r, 1, r, v0 - 1); ws.mergeCells(r, v0, r, G);
       const a = ws.getCell(r, 1); a.value = k; a.font = big; a.alignment = { horizontal: "left", vertical: "middle" }; a.border = box;
-      const c = ws.getCell(r, 8); c.value = v === "" || v == null ? null : v; c.font = big; c.alignment = { horizontal: "center", vertical: "middle", shrinkToFit: true }; c.border = box;
+      const c = ws.getCell(r, v0); c.value = v === "" || v == null ? null : v; c.font = big; c.alignment = { horizontal: "center", vertical: "middle", shrinkToFit: true }; c.border = box;
       ws.getRow(r).height = ht; r++;
     });
-    // หัวตาราง
-    if (L) ws.mergeCells(r, 3, r, 5);
-    (L ? HEAD_LOOSE : HEAD).forEach((t, i) => { const c = ws.getCell(r, i + 1); c.value = t; c.font = { name: "Arial", size: 16 }; c.alignment = { horizontal: "center", vertical: "middle", wrapText: true }; c.border = box;
+    // หัวตาราง · loose = หัวคอลัมน์ตามไฟล์จริงของกล่อง พื้นเหลือง (FFFF99 เหมือนไฟล์จริง) · บั้งแผง = พื้นเทาตามไฟล์ Pack Unit
+    const cols = L ? p.cols || LOOSE_COLS : null; const sp = L ? looseSpans(cols, G) : null;
+    const cellAt = (row, s) => { if (s.n > 1) ws.mergeCells(row, s.c, row, s.c + s.n - 1); return ws.getCell(row, s.c); };
+    if (L) cols.forEach((col, j) => { const c = cellAt(r, sp[j]); c.value = col.h; c.font = { name: "Arial", size: 16 }; c.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+      for (let q = sp[j].c; q < sp[j].c + sp[j].n; q++) { ws.getCell(r, q).border = box; ws.getCell(r, q).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFFF99" } }; } });
+    else HEAD.forEach((t, i) => { const c = ws.getCell(r, i + 1); c.value = t; c.font = { name: "Arial", size: 16 }; c.alignment = { horizontal: "center", vertical: "middle", wrapText: true }; c.border = box;
       c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFD9D9D9" } }; });
     ws.getRow(r).height = 45; r++;
     const first = r;
     const nRows = Math.max(MIN_ROWS, p.rows.length);
+    const lenAt = L ? cols.findIndex((c) => c.k === "len") : -1;
     for (let k = 0; k < nRows; k++) {
       const x = p.rows[k];
-      if (L) ws.mergeCells(r, 3, r, 5);
-      const vals = !x ? [null, null, null, null, null, null, null, null, null, null] : L ? [String(x.no), x.unit, x.desc, null, null, x.inch, x.len, x.qty, x.uom, x.wt] : [String(x.no), x.unit, x.pos, x.addr, x.desc, x.w, x.h, null, x.qty, x.wt];
-      vals.forEach((v, i) => { const c = ws.getCell(r, i + 1); c.value = v; c.font = { name: "Calibri", size: 18 }; c.alignment = { horizontal: "center", vertical: "middle", shrinkToFit: i === (L ? 2 : 4) }; c.border = box; });
-      if (L && x && x.len != null) { const c = ws.getCell(r, 6); c.value = { formula: `G${r}/25.4`, result: x.inch }; c.numFmt = "0.00"; }
-      if (!L && x && x.w != null && x.h != null) { const c = ws.getCell(r, 8); c.value = { formula: `F${r}*G${r}*I${r}/1000000`, result: x.sqm }; c.numFmt = "0.00"; }
+      if (L) {
+        cols.forEach((col, j) => { const c = cellAt(r, sp[j]); const v = x ? x.cells[j] : null;
+          c.value = v === "" || v == null ? null : col.k === "no" ? String(v) : v; c.font = { name: "Calibri", size: 18 }; c.alignment = { horizontal: "center", vertical: "middle", shrinkToFit: col.k === "desc" || col.k === "x" || col.k === "item" };
+          for (let q = sp[j].c; q < sp[j].c + sp[j].n; q++) ws.getCell(r, q).border = box;
+          if (typeof v === "number" && DEC2.has(col.k)) c.numFmt = "0.00";
+          if (x && col.k === "inch" && typeof v === "number" && lenAt >= 0 && typeof x.cells[lenAt] === "number") c.value = { formula: `${XL(sp[lenAt].c)}${r}/25.4`, result: v }; });
+      } else {
+        const vals = !x ? Array(10).fill(null) : [String(x.no), x.unit, x.pos, x.addr, x.desc, x.w, x.h, null, x.qty, x.wt];
+        vals.forEach((v, i) => { const c = ws.getCell(r, i + 1); c.value = v; c.font = { name: "Calibri", size: 18 }; c.alignment = { horizontal: "center", vertical: "middle", shrinkToFit: i === 4 }; c.border = box; });
+        if (x && x.w != null && x.h != null) { const c = ws.getCell(r, 8); c.value = { formula: `F${r}*G${r}*I${r}/1000000`, result: x.sqm }; c.numFmt = "0.00"; }
+      }
       ws.getRow(r).height = 27; r++;
     }
     const last = r - 1;
-    ws.mergeCells(r, 2, r, 7);
-    const tl = ws.getCell(r, 2); tl.value = "TOTAL"; tl.font = { name: "Arial", size: 18 }; tl.alignment = { horizontal: "center", vertical: "middle" };
-    for (let i = 1; i <= 10; i++) ws.getCell(r, i).border = box;
-    (L ? [[8, p.qty, "0"], [10, p.wt, "0.00"]] : [[8, p.sqm, "0.00"], [9, p.qty, "0"], [10, p.wt, "0.00"]]).forEach(([col, res, fmt]) => { const L = "ABCDEFGHIJ"[col - 1];
-      const c = ws.getCell(r, col); c.value = { formula: `SUM(${L}${first}:${L}${last})`, result: res }; c.numFmt = fmt; c.font = { name: "Arial", size: 18 }; c.alignment = { horizontal: "center", vertical: "middle" }; });
+    // TOTAL: บั้งแผง = Sqm / จำนวน / น้ำหนัก · loose = จำนวน / น้ำหนัก (ช่องตามไฟล์)
+    const tots = L ? cols.map((c, j) => [c.k, sp[j]]).filter(([k2]) => k2 === "qty" || k2 === "wt").map(([k2, s2]) => [s2, k2 === "qty" ? p.qty : p.wt, k2 === "qty" ? "0" : "0.00"])
+      : [[{ c: 8, n: 1 }, p.sqm, "0.00"], [{ c: 9, n: 1 }, p.qty, "0"], [{ c: 10, n: 1 }, p.wt, "0.00"]];
+    const t0 = tots.length ? Math.min(...tots.map(([s2]) => s2.c)) : G + 1;
+    const tAt = t0 > 2 ? 2 : 1; if (t0 - 1 > tAt) ws.mergeCells(r, tAt, r, t0 - 1);
+    const tl = ws.getCell(r, tAt); tl.value = "TOTAL"; tl.font = { name: "Arial", size: 18 }; tl.alignment = { horizontal: "center", vertical: "middle" };
+    for (let i = 1; i <= G; i++) ws.getCell(r, i).border = box;
+    tots.forEach(([s2, res, fmt]) => { const col = XL(s2.c); const c = cellAt(r, s2);
+      c.value = { formula: `SUM(${col}${first}:${col}${last})`, result: res }; c.numFmt = fmt; c.font = { name: "Arial", size: 18 }; c.alignment = { horizontal: "center", vertical: "middle" };
+      for (let q = s2.c; q < s2.c + s2.n; q++) ws.getCell(r, q).border = box; });
     ws.getRow(r).height = 30; r += 2;
     // น้ำหนักรวม: N.W. (กรอกเอง / ผลรวมน้ำหนักในตาราง) · G.W. (กรอกเอง) · Bunk Size (กรอกเอง)
     const ft = p.foot || packFoot(null, p.wt);
@@ -124,7 +188,7 @@ export function buildPackingListWorkbook(ExcelJS, pages, { sheetName = "Packing 
     r = start + Math.max(48, r - start + 4);   // บั้งละ 48 แถวเท่าไฟล์จริง (รายการเกิน 11 = ยาวขึ้น)
     if (pi < pages.length - 1) ws.getRow(r - 1).addPageBreak();
   });
-  ws.pageSetup.printArea = `A1:J${Math.max(1, r - 1)}`;
+  ws.pageSetup.printArea = `A1:${XL(GMAX)}${Math.max(1, r - 1)}`;
   return wb;
 }
 
@@ -135,19 +199,21 @@ export function packingListHtml(pages, { title = "Packing List" } = {}) {
   const page = (p) => {
     const nRows = Math.max(MIN_ROWS, p.rows.length);
     const L = !!p.loose; const ft = p.foot || packFoot(null, p.wt);
+    const cols = L ? p.cols || LOOSE_COLS : null; const nc = L ? cols.length : 10; const lh = looseHead(nc);
+    const cv = (c, v) => (v == null || v === "" ? "" : typeof v === "number" ? (DEC2.has(c.k) ? f2(v) : fv(v)) : esc(v));
     const body = Array.from({ length: nRows }, (_, k) => { const x = p.rows[k];
-      if (L) return x ? `<tr><td>${x.no}</td><td>${esc(x.unit)}</td><td class="d" colspan="3">${esc(x.desc)}</td><td>${x.inch != null ? f2(x.inch) : ""}</td><td>${fv(x.len)}</td><td>${fv(x.qty)}</td><td>${esc(x.uom)}</td><td>${x.wt != null ? f2(x.wt) : ""}</td></tr>`
-        : '<tr><td></td><td></td><td colspan="3"></td><td></td><td></td><td></td><td></td><td></td></tr>';
+      if (L) return `<tr>${cols.map((c, j) => `<td${c.k === "desc" ? ' class="d"' : ""}>${x ? cv(c, x.cells[j]) : ""}</td>`).join("")}</tr>`;
       return x ? `<tr><td>${x.no}</td><td>${esc(x.unit)}</td><td>${esc(x.pos)}</td><td>${esc(x.addr)}</td><td class="d">${esc(x.desc)}</td><td>${fv(x.w)}</td><td>${fv(x.h)}</td><td>${x.sqm != null ? f2(x.sqm) : ""}</td><td>${fv(x.qty)}</td><td>${x.wt != null ? f2(x.wt) : ""}</td></tr>`
         : "<tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>"; }).join("");
-    const hd = L ? [["BOX NO.", p.bunk], ["LOCATION:", p.elev], ["LEVEL", p.level]].map(([k, v], i) => `<tr class="h${i ? "" : " h1"}"><th colspan="7">${k}</th><td colspan="3">${esc(v)}</td></tr>`).join("") + `<tr class="h"><th colspan="2">PROJECT NO.</th><td colspan="5">${esc(p.title)}</td><td colspan="3">${esc(p.project)}</td></tr>`
+    const hd = L ? [["BOX NO.", p.bunk], ["LOCATION:", p.elev], ["LEVEL", p.level]].map(([k, v], i) => `<tr class="h${i ? "" : " h1"}"><th colspan="${lh.lab}">${k}</th><td colspan="${lh.v}">${esc(v)}</td></tr>`).join("") + `<tr class="h"><th colspan="${lh.th}">PROJECT NO.</th><td colspan="${lh.title}">${esc(p.title)}</td><td colspan="${lh.v}">${esc(p.project)}</td></tr>`
       : [["BUNK NO.", p.bunk], ["ELEVATION", p.elev], ["LEVEL", p.level], ["PROJECT.", p.project]].map(([k, v], i) => `<tr class="h${i ? "" : " h1"}"><th colspan="7">${k}</th><td colspan="3">${esc(v)}</td></tr>`).join("");
     return `<section class="pg"><table class="t">
-      <colgroup>${[8.3, 13.3, 12, 14.7, 25.7, 12.9, 12.9, 10.7, 12.7, 13.8].map((w) => `<col style="width:${w}%">`).join("")}</colgroup>
+      <colgroup>${(L ? cols.map((c) => colWeight(c.k)) : WIDTHS).map((w, _, a) => `<col style="width:${(w / a.reduce((s2, x2) => s2 + x2, 0)) * 100}%">`).join("")}</colgroup>
       ${hd}
-      <tr class="th">${L ? ["No.", "Part Name", "Description", "Length (Inch)", "Length (mm)", "Quantity", "UoM", "Weight (Lbs)"].map((t, i) => `<th${i === 2 ? ' colspan="3"' : ""}>${t}</th>`).join("") : HEAD.map((t) => `<th>${esc(t.trim())}</th>`).join("")}</tr>
+      <tr class="th${L ? " y" : ""}">${(L ? cols.map((c) => c.h) : HEAD).map((t) => `<th>${esc(t.trim())}</th>`).join("")}</tr>
       ${body}
-      ${L ? `<tr class="tot"><td></td><td colspan="6">TOTAL</td><td>${fv(p.qty)}</td><td></td><td>${p.wt ? f2(p.wt) : ""}</td></tr>` : `<tr class="tot"><td></td><td colspan="6">TOTAL</td><td>${f2(p.sqm)}</td><td>${fv(p.qty)}</td><td>${p.wt ? f2(p.wt) : ""}</td></tr>`}
+      ${L ? (() => { const t0 = cols.findIndex((c) => c.k === "qty" || c.k === "wt"); const pre = t0 < 0 ? nc : t0;
+        return `<tr class="tot">${pre > 1 ? `<td></td><td colspan="${pre - 1}">TOTAL</td>` : pre === 1 ? "<td>TOTAL</td>" : ""}${cols.slice(pre).map((c) => `<td>${c.k === "qty" ? fv(p.qty) : c.k === "wt" && p.wt ? f2(p.wt) : ""}</td>`).join("")}</tr>`; })() : `<tr class="tot"><td></td><td colspan="6">TOTAL</td><td>${f2(p.sqm)}</td><td>${fv(p.qty)}</td><td>${p.wt ? f2(p.wt) : ""}</td></tr>`}
     </table>
     <div class="w"><span>Total</span><b>${ft.nw ? f2(ft.nw[0]) : ""}</b><span>Kg.</span><b>${ft.nw ? f2(ft.nw[1]) : ""}</b><span>Lbs</span><span>(N.W.)</span></div>
     <div class="w"><span>Total</span><b>${ft.gw ? f2(ft.gw[0]) : ""}</b><span>Kg.</span><b>${ft.gw ? f2(ft.gw[1]) : ""}</b><span>Lbs</span><span>(G.W.)</span></div>
@@ -165,6 +231,7 @@ export function packingListHtml(pages, { title = "Packing List" } = {}) {
     .h th { text-align: left; font-size: 17px; font-weight: 700; height: 9mm; padding-left: 6px; }
     .h td { font-size: 17px; font-weight: 700; }
     .h1 th, .h1 td { height: 15mm; }
+    .th.y th { background: #ffff99; }
     .th th { background: #d9d9d9; font-weight: 400; font-size: 12.5px; height: 15mm; white-space: normal; line-height: 1.15; }
     .t tr:not(.h):not(.th) td { font-family: Calibri, Arial, sans-serif; font-size: 15px; height: 9.3mm; }
     .t td.d { font-size: 13px; text-overflow: ellipsis; }

@@ -530,6 +530,9 @@ export async function readSheetsRaw(file) {
   const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
   const meta = wb.Workbook && Array.isArray(wb.Workbook.Sheets) ? wb.Workbook.Sheets : null;
   const out = [];
-  wb.SheetNames.forEach((name, i) => { if (meta && meta[i] && meta[i].Hidden) return; out.push({ name, rows: XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: "", raw: true }) }); });
+  // ★ 2026-12-08 ใบ ship loose: คอลัมน์คำนวณน้ำหนัก (kg/mm. · kg/pcs · total kg) อยู่ข้างตารางนอกพื้นที่พิมพ์ → ส่งคอลัมน์สุดท้ายของ Print_Area ไปด้วย (printCol · นับจาก 0)
+  const pa = {}; ((wb.Workbook && wb.Workbook.Names) || []).forEach((nm) => { if (!/_xlnm\.Print_Area|^Print_Area$/i.test(nm.Name || "") || nm.Sheet == null) return;
+    const m = /:\$?([A-Z]{1,3})(?:\$?\d+)?\s*$/.exec(String(nm.Ref || "").split(",")[0]); if (m) pa[nm.Sheet] = XLSX.utils.decode_col(m[1]); });
+  wb.SheetNames.forEach((name, i) => { if (meta && meta[i] && meta[i].Hidden) return; out.push({ name, rows: XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: "", raw: true }), ...(pa[i] != null ? { printCol: pa[i] } : {}) }); });
   return out;
 }
