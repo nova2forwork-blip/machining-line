@@ -1201,7 +1201,11 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
         // เทียบ BOM: แถวเดิม (ไม่นับที่ยกเลิก) vs แถวใน PDF (รวมเบอร์ซ้ำ)
         const ent = col[ok] || { items: [], full: [] };
         const items = ent.items || []; const pdfQ = new Map();
-        for (const b of d.bom || []) { const c = NC(b.code); if (!c) continue; const e = pdfQ.get(c) || { code: String(b.code).trim().toUpperCase(), qty: 0, d: b.desc || "", k: b._k || (subNoRow ? guessKind(b) : ""), u: b.qty_unit === "m" || b.qty_unit === "mm" ? "m." : "pcs." }; e.qty += Number(b.qty) || 0; pdfQ.set(c, e); }
+        // ★ 2026-12-08 ผู้ใช้ (A10042 MSAAT550-5004): เบอร์สกรูที่เปลี่ยนชื่อในใบแล้ว (308HC → 307HC · 400N → 300N …) ขึ้นเป็น "ลูกถูกเอาออก" + "ลูกใหม่" 8 จุด
+        //   ทั้งที่จำนวนเท่าเดิม → เบอร์ตามแบบที่จดไว้ว่าเปลี่ยนชื่อแล้ว (fullRen) เทียบเป็นเบอร์ใหม่ในใบ
+        const ren = ent.fullRen || {}; const nRen = new Set();
+        for (const b0 of d.bom || []) { const to = ren[NC(b0.code)]; if (to) nRen.add(NC(b0.code)); const b = to ? { ...b0, code: to } : b0;
+          const c = NC(b.code); if (!c) continue; const e = pdfQ.get(c) || { code: String(b.code).trim().toUpperCase(), qty: 0, d: b.desc || "", k: b._k || (subNoRow ? guessKind(b) : ""), u: b.qty_unit === "m" || b.qty_unit === "mm" ? "m." : "pcs." }; e.qty += Number(b.qty) || 0; pdfQ.set(c, e); }
         let nq = 0, nc = 0, na = 0, npk = 0; const seen = new Set();
         // ใบเก่า (ก่อน 18/11/2026): แผง MARKING ไม่มีรายการลูก แต่ซับ / พาร์ทของรอบนั้นถูกปล่อยเป็น "รายการตรง" จากใบปะหน้าแล้ว → ไม่เสนอเพิ่มเป็นลูกซ้ำ (ยอดจะซ้อน)
         const picked = (c) => d.marking && (plan.picks || []).some((x) => NC(x.code) === c && Number(x.qty) > 0);
@@ -1220,6 +1224,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
         // ความยาวซับตามหัวกระดาษ
         if (scope === "sub") { const cs = need.subs.find((x) => NC(x.code) === NC(ok)); const Ls = parseFloat(d.title?.LENGTH); if (cs && Number.isFinite(Ls) && Ls > 0 && (cs.l == null || Math.abs(Ls - Number(cs.l)) > 0.05)) { const ent = { id: `${NC(ok)}|len`, code: ok, kind: "sub", field: "len", from: cs.l ?? "—", to: Ls, file: d.file, on: false }; setMatChg((m) => [...m.filter((x) => x.id !== ent.id), ent]); foundL.push({ code: ok, what: "ความยาวซับ", from: cs.l ?? "—", to: Ls, where: "ซับ", tone: "chg" }); } }
         const sum = [nq && `จำนวนเปลี่ยน ${nq}`, nc && `ยกเลิก ${nc}`, na && `ลูกใหม่ ${na}`, npk && `ปล่อยเป็นรายการตรงอยู่แล้ว ${npk}`].filter(Boolean).join(" · ") || "ตรงกับ BOM เดิม ไม่มีอะไรเปลี่ยน";
+        if (nRen.size) notes.push(`${ok}: เบอร์ในแบบ ${[...nRen].map((c) => `${c} = ${ren[c]}`).join(" · ")} (เปลี่ยนชื่อในใบไว้แล้ว — เทียบเป็นเบอร์ในใบ)`);
         drops[NC(ok)] = sum;
         notes.push(`${scope === "panel" ? "แผง" : "ซับ"} ${ok}: ${sum}`);
         // ★ 2026-12-08 ผู้ใช้: แบบ MTG01-5001 ที่พิมพ์ย่อ อ่านแถวสกรูไม่ออก → ขึ้นเป็น "ลูกถูกเอาออก" ทั้งที่แบบยังมี — ให้ตรวจกับแบบก่อนเลือกยกเลิก

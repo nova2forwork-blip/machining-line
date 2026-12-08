@@ -192,6 +192,8 @@ export function useBomEdit({ plan, rel = null, onSaveDirect = null, onModify = n
       const src = fxLine(owner, idx); if (!src) return null; const it = [src[0], src[1], src[2]]; o.items.push(it); promoted.set(pk, it); return it; };
     const setCode = (scope, owner, idx, from, to) => { const o = own(scope, owner); const it = itemAt(scope, owner, idx); if (!it) return;
       // ซับ: เปลี่ยนเบอร์ในบรรทัดจากแบบ (full) ด้วย — เบอร์เดิมไม่โผล่กลับมาเป็นบรรทัดแยก (BOM / ใบเบิก) · จดไว้ใน fullRen → "อัปเดต BOM จากคลัง" ทีหลังยังเป็นเบอร์ใหม่
+      // ★ 2026-12-08 แผงก็จดไว้ (o.fullRen) — วางแบบใน Modify จะได้รู้ว่าเบอร์ตามแบบถูกเปลี่ยนชื่อในใบแล้ว ไม่ขึ้นเป็น "ลูกถูกเอาออก + ลูกใหม่"
+      if (scope === "panel") { o.fullRen = fullRenSet(o.fullRen, from, to); if (!Object.keys(o.fullRen).length) delete o.fullRen; }
       if (scope === "sub") { o.fullRen = fullRenSet(o.fullRen, from, to); if (!Object.keys(o.fullRen).length) delete o.fullRen; if ((o.full || []).some((f) => NC(f[1]) === NC(from))) o.full = applyFullRen(o.full, { [NC(from)]: to }); }
       if (it[0] === "sub") { if (!findKey(bom.subs, to)) { errs.push(`${to}: ยังไม่มี BOM ของซับนี้ในใบ — เปลี่ยนเป็นซับใหม่ทำผ่าน ✎ Modify (เพิ่มเบอร์ / วางแบบ)`); return; } }
       else if (!findKey(bom.parts, to)) { const src = bom.parts[findKey(bom.parts, from)] || {}; bom.parts[to] = { ...src }; }

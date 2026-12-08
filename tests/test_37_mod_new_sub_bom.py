@@ -50,3 +50,13 @@ def test_modify_warns_new_sub_without_bom():
     src = (Path(__file__).resolve().parents[1] / "src" / "release" / "ReleaseLots.jsx").read_text(encoding="utf-8")
     assert "noBomSubs" in src and 'data-testid="mod-nobom-sub"' in src
     assert "subNoRow" in src
+
+
+def test_renamed_codes_compare_as_renamed():
+    """★ 2026-12-08 A10042 MSAAT550-5004: เบอร์สกรูที่เปลี่ยนชื่อในใบ (fullRen 308HC → 307HC …) วางแบบใน Modify = เทียบเป็นเบอร์ในใบ
+    (เดิมขึ้น ลูกถูกเอาออก 4 + ลูกใหม่ 4 ทั้งที่จำนวนเท่าเดิม) · เปลี่ยนชื่อในแผงก็จด fullRen"""
+    root = Path(__file__).resolve().parents[1] / "src" / "release"
+    src = (root / "ReleaseLots.jsx").read_text(encoding="utf-8")
+    assert "const ren = ent.fullRen || {}" in src and "เปลี่ยนชื่อในใบไว้แล้ว" in src
+    be = (root / "bomEdit.jsx").read_text(encoding="utf-8")
+    assert 'if (scope === "panel") { o.fullRen = fullRenSet(' in be
