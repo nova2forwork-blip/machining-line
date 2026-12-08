@@ -72,3 +72,18 @@ def test_overwritten_drawing_kept_in_history(js):
 def test_update_history_open_buttons():
     src = (Path(__file__).resolve().parents[1] / "src/release/ReleaseLots.jsx").read_text(encoding="utf-8")
     assert 'data-testid="rl-upd-old"' in src and "openDrawingAt(plan.projectId, o, u.at, \"before\"" in src
+
+
+def test_plan_trash_wired():
+    """★ 2026-12-08 "ให้หายไปได้ แต่ก็สามารถกู้คืนได้" — ลบใบ = ถังขยะ (ไฟล์แบบยังอยู่) · กู้คืน / ลบถาวรจากหน้าโปรเจค"""
+    root = Path(__file__).resolve().parents[1]
+    api = (root / "src/release/releaseApi.js").read_text(encoding="utf-8")
+    i = api.index("export async function deletePlan("); body = api[i:api.index("\n}\n", i)]
+    assert "removePdfFiles" not in body and "planOnlyPdfs" not in body      # ลบใบไม่ลบไฟล์แบบแล้ว
+    assert "realReleaseApi = { listDeletedPlans, restorePlan, purgePlan," in api
+    app = (root / "src/App.jsx").read_text(encoding="utf-8")
+    assert "function DeletedPlansModal(" in app and "<DeletedPlansModal project={project}" in app
+    sql = (root / "migration-plan-trash-2026-12-08.sql").read_text(encoding="utf-8")
+    for f in ["release_plan_list_deleted", "release_plan_restore", "release_plan_purge", "ro_taken"]:
+        assert f in sql
+    assert "migration-plan-trash-2026-12-08.sql" in (root / "scripts/go-live-bundle.mjs").read_text(encoding="utf-8")

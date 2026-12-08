@@ -1,9 +1,9 @@
 -- go-live-all.sql — สร้างอัตโนมัติจาก scripts/go-live-bundle.mjs (ห้ามแก้ไฟล์นี้ตรงๆ)
--- รวม 27 ไฟล์ · รันครั้งเดียวใน Supabase › SQL Editor · ไฟล์ไหนพัง = ย้อนทั้งหมด
+-- รวม 28 ไฟล์ · รันครั้งเดียวใน Supabase › SQL Editor · ไฟล์ไหนพัง = ย้อนทั้งหมด
 -- รันเสร็จแล้ว → รัน go-live-check.sql ต้องได้ "ครบ" ทุกแถว
 begin;
 
--- ═══ 01/27  migration-release-plans.sql  (md5 3628624b) ═══
+-- ═══ 01/28  migration-release-plans.sql  (md5 3628624b) ═══
 -- ══════════════════════════════════════════════════════════════════════════
 -- migration-release-plans.sql — ปล่อยงานแบบใหม่: แผน Release + ปล่อยเป็นล็อต (2026-10-13)
 --   รัน 1 ครั้งใน Supabase SQL Editor · รันซ้ำได้ (idempotent)
@@ -137,7 +137,7 @@ grant execute on function public.release_plan_set_status(uuid, uuid, text, boole
 --   select has_table_privilege('anon', 'public.release_plans', 'select');  -- false (อ่านผ่าน RPC เท่านั้น)
 ;
 
--- ═══ 02/27  migration-release-pdfs.sql  (md5 dda8d4be) ═══
+-- ═══ 02/28  migration-release-pdfs.sql  (md5 dda8d4be) ═══
 -- ═══════════════════════════════════════════════════════════════════════
 -- เก็บตัวไฟล์ PDF แบบซับ/พาร์ท ของโปรเจค (หน้า "ซับ / พาร์ท ของโปรเจค")
 --   ที่เก็บไฟล์ = Storage bucket "release-pdfs" (ไม่เปิดสาธารณะ — เปิดดูผ่านลิงก์ชั่วคราว 10 นาที)
@@ -162,7 +162,7 @@ create policy release_pdfs_update on storage.objects for update to anon, authent
   using (bucket_id = 'release-pdfs') with check (bucket_id = 'release-pdfs');
 ;
 
--- ═══ 03/27  migration-glazing-optype.sql  (md5 7bd04951) ═══
+-- ═══ 03/28  migration-glazing-optype.sql  (md5 7bd04951) ═══
 -- ════════════════════════════════════════════════════════════════════
 -- migration-glazing-optype.sql  (2026-10-26)
 -- แก้ "บันทึกไม่สำเร็จ: bad_type" ตอนติ๊กขั้นตอน "ติดกระจก" ที่ ตั้งค่า → เครื่อง/สถานี
@@ -250,7 +250,7 @@ from pg_proc p join pg_namespace n on n.oid = p.pronamespace
 where n.nspname = 'public' and p.proname in ('create_operation', 'set_operation_type');
 ;
 
--- ═══ 04/27  migration-label-scope.sql  (md5 bdafa326) ═══
+-- ═══ 04/28  migration-label-scope.sql  (md5 bdafa326) ═══
 -- ═══════════════════════════════════════════════════════════════════════
 -- ชนิดป้าย QR ของแต่ละ Release (หน้า "พิมพ์ QR / ป้าย")
 --   releases.label_scope = 'unit' (ป้ายรายชิ้น 1 OF N — 1 ใบแทน 1 ชิ้น)
@@ -292,7 +292,7 @@ end $$;
 grant execute on function public.release_set_label_scope(uuid, jsonb) to anon, authenticated;
 ;
 
--- ═══ 05/27  migration-delete-project-fix.sql  (md5 d92f2c75) ═══
+-- ═══ 05/28  migration-delete-project-fix.sql  (md5 d92f2c75) ═══
 -- ═══════════════════════════════════════════════════════════════════════
 -- ★ 2026-11-12 แก้ "ลบโปรเจคไม่ได้"
 --   อาการ: กด ลบโปรเจคนี้ → ลบไม่สำเร็จ: update or delete on table "part_master" violates foreign key
@@ -353,7 +353,7 @@ begin
 end $$;
 ;
 
--- ═══ 06/27  migration-critical-fixes-2026-11-12.sql  (md5 f9659d3a) ═══
+-- ═══ 06/28  migration-critical-fixes-2026-11-12.sql  (md5 f9659d3a) ═══
 -- ══ 2026-11-12 แก้ปัญหาร้ายแรงจากการทดสอบจำลอง (R1 R3 R4) ══
 -- รันใน Supabase (SQL editor) ได้ซ้ำหลายครั้ง · ไม่ลบข้อมูล
 --
@@ -487,7 +487,7 @@ end $function$;
 grant execute on function public.release_plan_save(uuid, uuid, text, jsonb, uuid, timestamptz) to anon, authenticated;
 ;
 
--- ═══ 07/27  migration-office-rights-2026-11-12.sql  (md5 8096de12) ═══
+-- ═══ 07/28  migration-office-rights-2026-11-12.sql  (md5 8096de12) ═══
 -- ══ 2026-11-12 สิทธิ์ office (ผู้ใช้: "ให้สิทธิ์ทุกอย่างในการแก้ เพิ่ม ลด แต่ห้ามลบทั้ง release กับโปรเจค") ══
 -- รันใน Supabase (SQL editor) ได้ซ้ำหลายครั้ง · ไม่ลบข้อมูล
 --
@@ -601,7 +601,7 @@ begin
 end $function$;
 ;
 
--- ═══ 08/27  migration-floor-fixes-2026-11-17.sql  (md5 0942f83e) ═══
+-- ═══ 08/28  migration-floor-fixes-2026-11-17.sql  (md5 0942f83e) ═══
 -- ══ 2026-11-17 แก้ปัญหาร้ายแรงจากการทดสอบหน้าเครื่อง (SIM4) ══
 -- รันใน Supabase (SQL editor) ได้ซ้ำหลายครั้ง · ไม่ลบข้อมูล
 --
@@ -730,7 +730,7 @@ as $function$
 $function$;
 ;
 
--- ═══ 09/27  migration-sim-fixes-2026-11-18.sql  (md5 ef305762) ═══
+-- ═══ 09/28  migration-sim-fixes-2026-11-18.sql  (md5 ef305762) ═══
 -- ══════════════════════════════════════════════════════════════════════════
 -- migration-sim-fixes-2026-11-18.sql — จากรอบทดสอบจำลองฝั่ง office 18/11/2026
 -- รันซ้ำได้ (create or replace / drop if exists) · ไม่แก้ข้อมูลเดิม
@@ -808,7 +808,7 @@ create trigger rel_units_follow after update of unit_weight, length_mm on public
 notify pgrst, 'reload schema';
 ;
 
--- ═══ 10/27  migration-ro-key-2026-11-18.sql  (md5 3c306f21) ═══
+-- ═══ 10/28  migration-ro-key-2026-11-18.sql  (md5 3c306f21) ═══
 -- ══════════════════════════════════════════════════════════════════════════
 -- migration-ro-key-2026-11-18.sql — จากชุดทดสอบ pytest (TC-DB-033) 18/11/2026
 -- รันซ้ำได้ (create or replace) · ไม่แก้ข้อมูลเดิม
@@ -890,7 +890,7 @@ end $function$;
 notify pgrst, 'reload schema';
 ;
 
--- ═══ 11/27  migration-operator-rights-2026-11-18.sql  (md5 0a66892f) ═══
+-- ═══ 11/28  migration-operator-rights-2026-11-18.sql  (md5 0a66892f) ═══
 -- ══════════════════════════════════════════════════════════════════════════
 -- migration-operator-rights-2026-11-18.sql — จากรอบทดสอบจำลองฝั่งหน้าเครื่อง (SIM4) 18/11/2026
 -- รันซ้ำได้ (create or replace) · ไม่แก้ข้อมูลเดิม
@@ -1004,7 +1004,7 @@ end $function$;
 notify pgrst, 'reload schema';
 ;
 
--- ═══ 12/27  migration-wrong-station-2026-11-18.sql  (md5 13788fd9) ═══
+-- ═══ 12/28  migration-wrong-station-2026-11-18.sql  (md5 13788fd9) ═══
 -- ══════════════════════════════════════════════════════════════════════════
 -- migration-wrong-station-2026-11-18.sql — จากรอบทดสอบจำลองฝั่งหน้าเครื่อง (SIM4) 18/11/2026 · ผู้ใช้: "ข้อ 3: กัน"
 -- รันซ้ำได้ (create or replace) · ไม่แก้ข้อมูลเดิม
@@ -1173,7 +1173,7 @@ $function$;
 notify pgrst, 'reload schema';
 ;
 
--- ═══ 13/27  migration-login-probe-2026-11-19.sql  (md5 36439c24) ═══
+-- ═══ 13/28  migration-login-probe-2026-11-19.sql  (md5 36439c24) ═══
 -- ══════════════════════════════════════════════════════════════════════════
 -- migration-login-probe-2026-11-19.sql — จากรอบทดสอบจำลองฝั่งหน้าเครื่อง รอบ 2 (SIM4) 19/11/2026
 -- รันซ้ำได้ (create or replace) · ไม่แก้ข้อมูลเดิม
@@ -1251,7 +1251,7 @@ $function$;
 notify pgrst, 'reload schema';
 ;
 
--- ═══ 14/27  migration-container-plan-2026-11-23.sql  (md5 a0922915) ═══
+-- ═══ 14/28  migration-container-plan-2026-11-23.sql  (md5 a0922915) ═══
 -- ══════════════════════════════════════════════════════════════════════════
 -- migration-container-plan-2026-11-23.sql — แผนลงตู้ (Container loading plan) 23/11/2026
 --   รัน 1 ครั้งใน Supabase SQL Editor · รันซ้ำได้ · ไม่แตะตาราง / ข้อมูลเดิม
@@ -1469,7 +1469,7 @@ grant execute on function public.shipment_dates_get(uuid, uuid) to anon, authent
 grant execute on function public.shipment_dates_set(uuid, uuid, jsonb) to anon, authenticated, service_role;
 ;
 
--- ═══ 15/27  migration-bunk-edit-2026-11-23.sql  (md5 52834e2d) ═══
+-- ═══ 15/28  migration-bunk-edit-2026-11-23.sql  (md5 52834e2d) ═══
 -- ══════════════════════════════════════════════════════════════════════════
 -- migration-bunk-edit-2026-11-23.sql — ออฟฟิศย้ายแผงข้ามบั้งได้เอง (23/11/2026)
 --   รัน 1 ครั้งใน Supabase SQL Editor · รันซ้ำได้ (create or replace) · ไม่แก้ข้อมูลเดิม
@@ -1625,7 +1625,7 @@ grant execute on function public.bunk_board(uuid, uuid) to anon, authenticated, 
 grant execute on function public.bunk_move_units(uuid, uuid, uuid, uuid, jsonb) to anon, authenticated, service_role;
 ;
 
--- ═══ 16/27  migration-packing-table-2026-11-23.sql  (md5 c5e9ca2a) ═══
+-- ═══ 16/28  migration-packing-table-2026-11-23.sql  (md5 c5e9ca2a) ═══
 -- ══════════════════════════════════════════════════════════════════════════
 -- migration-packing-table-2026-11-23.sql — ตารางแพ็กกิ้ง (ลงข้อมูลแพ็กคล้ายหน้าปล่อยงาน) 23/11/2026
 --   รัน 1 ครั้งใน Supabase SQL Editor · รันซ้ำได้ · ไม่แก้ข้อมูลเดิม
@@ -1866,7 +1866,7 @@ grant execute on function public.packing_list(uuid, uuid) to anon, authenticated
 grant execute on function public.packing_save(uuid, uuid, jsonb, jsonb, text, text, jsonb) to anon, authenticated, service_role;
 ;
 
--- ═══ 17/27  migration-pdf-delete-2026-11-24.sql  (md5 e4a300d2) ═══
+-- ═══ 17/28  migration-pdf-delete-2026-11-24.sql  (md5 e4a300d2) ═══
 -- ═══════════════════════════════════════════════════════════════════════
 -- 2026-11-24 ลบไฟล์ PDF แบบ (bucket "release-pdfs") ได้จากแอป
 --   ผู้ใช้: "ตอนลบ release หรือตอนลบ project pdf ไม่ลบด้วย" — เดิม bucket นี้มีสิทธิ์ ดู / เพิ่ม / แก้ แต่ไม่มีสิทธิ์ลบ
@@ -1878,7 +1878,7 @@ create policy release_pdfs_delete on storage.objects for delete to anon, authent
   using (bucket_id = 'release-pdfs');
 ;
 
--- ═══ 18/27  migration-sheet-width-2026-11-30.sql  (md5 46ca29ff) ═══
+-- ═══ 18/28  migration-sheet-width-2026-11-30.sql  (md5 46ca29ff) ═══
 -- ★ 2026-11-30 ขนาดแผ่นวัตถุดิบ (งานพับ) — หน้า บันทึก Material มีช่อง "กว้าง/แผ่น (มม.)"
 --   ใช้คู่กับ length_mm (= ยาว/แผ่น) · Total Mat. › วัตถุดิบงานพับ (แผ่น) จัดแผ่นคลี่ (DEVELOP SIZE) ลงแผ่นขนาดนี้
 --   ไม่กรอก = อ่านจากรหัส INV (เช่น DA122350 = 1220 × 3500)
@@ -2064,7 +2064,7 @@ end; $function$;
 notify pgrst, 'reload schema';
 ;
 
--- ═══ 19/27  migration-capacity-backlog-2026-12-01.sql  (md5 5bd0c91b) ═══
+-- ═══ 19/28  migration-capacity-backlog-2026-12-01.sql  (md5 5bd0c91b) ═══
 -- ★ 2026-12-01 กำลังการผลิต: (1) งานค้างต่อแผนก · (2) [เอาออกแล้ว] · (3) ตารางเมตรงานประกอบ / แพ็ก (capacity_area)
 -- (1) งานค้างต่อแผนก เทียบกับกำลังการผลิต (หน้า รายงานข้อมูลสแกน › กำลังการผลิต)
 --   งานค้าง = ของที่ปล่อยแล้ว (releases ที่ยังไม่ถูกยกเลิก) − ที่สแกนทำแล้วในขั้นของแผนกนั้น (ไม่เกินยอดปล่อยของแต่ละแถว)
@@ -2239,7 +2239,7 @@ end; $function$;
 grant execute on function public.capacity_area(text, timestamptz, timestamptz, jsonb) to anon, authenticated;
 ;
 
--- ═══ 20/27  migration-material-paint-2026-12-01.sql  (md5 d52ac6ef) ═══
+-- ═══ 20/28  migration-material-paint-2026-12-01.sql  (md5 d52ac6ef) ═══
 -- ════════════════════════════════════════════════════════════════════════════
 -- migration-material-paint-2026-12-01.sql — บันทึก Material: Painting Perimeter (พื้นที่พ่นสี) + นำเข้าจาก take-off
 --   รัน 1 ครั้งใน Supabase SQL Editor · รันซ้ำได้ · ไม่แก้ข้อมูลเดิม · ต้องรัน migration-sheet-width-2026-11-30.sql ก่อน
@@ -2611,7 +2611,7 @@ grant execute on function public.finishes_save(text, uuid, jsonb) to anon, authe
 grant execute on function public.finishes_list(uuid) to anon, authenticated;
 ;
 
--- ═══ 21/27  migration-weight-rollup-2026-12-02.sql  (md5 e19ecf5b) ═══
+-- ═══ 21/28  migration-weight-rollup-2026-12-02.sql  (md5 e19ecf5b) ═══
 -- ════════════════════════════════════════════════════════════════════════════
 -- migration-weight-rollup-2026-12-02.sql — น้ำหนักของแผง / ซับ = ผลรวมน้ำหนักลูกใน BOM · หา INV ได้กว้างขึ้น
 --   รัน 1 ครั้งใน Supabase SQL Editor · รันซ้ำได้ · ต้องรัน migration-material-paint-2026-12-01.sql ก่อน
@@ -2773,7 +2773,7 @@ revoke all on function public.apply_material_weights(text, uuid, boolean) from p
 grant execute on function public.apply_material_weights(text, uuid, boolean) to anon, authenticated;
 ;
 
--- ═══ 22/27  migration-station-fixes-2026-12-03.sql  (md5 d5473df3) ═══
+-- ═══ 22/28  migration-station-fixes-2026-12-03.sql  (md5 d5473df3) ═══
 -- migration-station-fixes-2026-12-03.sql
 -- ★ 2026-12-03 ทดสอบหน้าเครื่อง (tablet): ตารางหน้าเครื่องช่อง INVENTORY CODE ขึ้น "-" หลังรีเฟรช
 --   machine_day คืน part_master.inventory_code (ว่างในงานส่วนใหญ่) · วัสดุจริงอยู่ที่ machine_records.snap_inv (ตอนบันทึก) / part_master.material
@@ -2871,7 +2871,7 @@ end;
 $function$;
 ;
 
--- ═══ 23/27  migration-marking-flag-2026-12-03.sql  (md5 961b6991) ═══
+-- ═══ 23/28  migration-marking-flag-2026-12-03.sql  (md5 961b6991) ═══
 -- 2026-12-03 ผู้ใช้: "อันนี้คือมาร์กกิ้ง ไม่จำเป็นต้องปล่อย"
 -- แผงที่แบบเป็น MARKING DRAWING (เบอร์ MTG… ที่ลงเป็นแบบแผงของใบ) → ใส่ marking: true ใน plan.pdfs
 -- แอปจะไม่นับแผงนี้เป็น "ยังไม่ปล่อย" (ใบที่สร้างใหม่ใส่ธงให้เองตอนบันทึก) · รันซ้ำได้
@@ -2883,7 +2883,7 @@ where jsonb_typeof(rp.plan->'pdfs') = 'array'
   and exists (select 1 from jsonb_array_elements(rp.plan->'pdfs') d where d->>'kind' = 'panel' and d->>'code' ilike 'MTG%' and coalesce((d->>'marking')::boolean, false) = false);
 ;
 
--- ═══ 24/27  migration-plan-by-ro-2026-12-04.sql  (md5 825f83b3) ═══
+-- ═══ 24/28  migration-plan-by-ro-2026-12-04.sql  (md5 825f83b3) ═══
 -- ★ 2026-12-04 ความเร็ว: ร่าง "ปล่อยงานใหม่" ของผู้ใช้ (ro = DRAFT:<employee id>) อยู่ได้หลายโปรเจค
 --   เดิมหน้าเว็บดึงใบ Release ทุกใบทุกโปรเจค (หลาย MB) เพื่อหาร่างของตัวเอง → ฟังก์ชันนี้ดึงเฉพาะเลขใบที่ระบุ (ทุกโปรเจค)
 --   สิทธิ์เหมือน release_plan_list (office) · รันซ้ำได้
@@ -2911,7 +2911,7 @@ end $$;
 grant execute on function public.release_plan_list_ro(uuid, text) to anon, authenticated;
 ;
 
--- ═══ 25/27  migration-plan-delta-2026-12-04.sql  (md5 b2468327) ═══
+-- ═══ 25/28  migration-plan-delta-2026-12-04.sql  (md5 b2468327) ═══
 -- ★ 2026-12-04 ความเร็ว (รอบ 3): ใบ Release เก็บไว้ในเครื่อง (IndexedDB) แล้วถามเซิร์ฟเวอร์แค่ "ใบไหนเปลี่ยน"
 --   release_plan_meta     = รายการใบ (id · เวลาแก้ล่าสุด · รหัสโปรเจคปัจจุบัน) ไม่มีเนื้อใบ — ไม่กี่ KB
 --   release_plan_list_ids = เนื้อใบเฉพาะ id ที่ขอ (ใบที่เปลี่ยน / ยังไม่มีในเครื่อง)
@@ -2959,7 +2959,7 @@ end $$;
 grant execute on function public.release_plan_list_ids(uuid, uuid[]) to anon, authenticated;
 ;
 
--- ═══ 26/27  migration-container-size-2026-12-07.sql  (md5 b98745d0) ═══
+-- ═══ 26/28  migration-container-size-2026-12-07.sql  (md5 b98745d0) ═══
 -- ★ 2026-12-07 ขนาดตู้ของแต่ละตู้ (ผู้ใช้ "ต่อเลย" — ไฟล์ Shipment Loading ที่แอปสร้างต้องมีช่อง Q'ty Container "1X45'" เหมือนฟอร์มทำมือ)
 --   ที่มา: แบบลงตู้ CNTR PDF บอกความยาวในตู้ "OP_L of Container = 531.5" [13500]" → 1X45' · 11980 → 1X40' (แอปอ่านให้) · แก้เองที่หัวตู้ในแท็บ Packing List ได้
 --   1 แถว = 1 ตู้ของโปรเจค (แบบเดียวกับ container_shipment = วันที่ของชิป) · รันซ้ำได้
@@ -3080,7 +3080,7 @@ grant execute on function public.shipment_sites_get(uuid, uuid) to anon, authent
 grant execute on function public.shipment_sites_set(uuid, uuid, jsonb) to anon, authenticated, service_role;
 ;
 
--- ═══ 27/27  migration-packing-foot-2026-12-08.sql  (md5 4db6498b) ═══
+-- ═══ 27/28  migration-packing-foot-2026-12-08.sql  (md5 4db6498b) ═══
 -- ★ 2026-12-08 ผู้ใช้ "ให้กรอกเองได้ด้วย" — ท้ายฟอร์ม Packing List: Total Kg. / Lbs (N.W.) · Total Kg. / Lbs (G.W.) · Bunk Size / Box Size
 --   เก็บต่อกล่องใน packing_box.foot = { nw_kg, nw_lb, gw_kg, gw_lb, size } (ข้อความ · ว่าง = ไม่มี / N.W. ใช้ผลรวมน้ำหนักในตาราง)
 --   packing_list ส่ง foot กลับ · packing_save รับ foot (คีย์อื่นทิ้ง · ยาวไม่เกิน 60 ตัว) · รันซ้ำได้
@@ -3237,6 +3237,74 @@ exception
     end if;
     raise;
 end $function$;
+;
+
+-- ═══ 28/28  migration-plan-trash-2026-12-08.sql  (md5 8377ba56) ═══
+-- ★ 2026-12-08 ผู้ใช้ "ให้หายไปได้ แต่ก็สามารถกู้คืนได้" — ลบใบหลัก (Release) แล้วกู้คืนได้
+--   ลบ = status 'cancelled' เหมือนเดิม (หายจากรายการ) · ถังขยะ = รายการใบที่ลบของโปรเจค
+--   release_plan_list_deleted : ใบที่ลบแล้ว (ไม่รวม LIB / DRAFT) — office ดูได้
+--   release_plan_restore      : กู้คืน (แอดมิน) · เลขใบนี้มีใบใช้งานอยู่แล้ว = ไม่ให้กู้ (reason ro_taken)
+--   release_plan_purge        : ลบถาวร (แอดมิน · เฉพาะใบที่อยู่ในถังขยะ)
+--   รันซ้ำได้
+create or replace function public.release_plan_list_deleted(p_token uuid, p_project_id uuid)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform public._require(p_token, 'office');
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+             'id', p.id, 'project_id', p.project_id, 'release_order', p.release_order, 'plan', p.plan,
+             'deleted_at', p.updated_at, 'deleted_by_name', e.name, 'created_at', p.created_at,
+             'date', p.plan->>'date', 'units', coalesce(jsonb_array_length(case when jsonb_typeof(p.plan->'units') = 'array' then p.plan->'units' end), 0),
+             'mods', coalesce(jsonb_array_length(case when jsonb_typeof(p.plan->'mods') = 'array' then p.plan->'mods' end), 0),
+             'taken', exists (select 1 from public.release_plans q
+                               where q.project_id = p.project_id and q.id <> p.id and q.status <> 'cancelled'
+                                 and public._ro_key(q.release_order) = public._ro_key(p.release_order)))
+           order by p.updated_at desc)
+      from public.release_plans p
+      left join public.employees e on e.id = p.updated_by
+     where p.project_id = p_project_id
+       and p.status = 'cancelled'
+       and upper(btrim(p.release_order)) <> 'LIB'
+       and upper(p.release_order) not like 'DRAFT:%'
+       and coalesce(p.plan->>'kind', '') not in ('lib', 'draft')
+  ), '[]'::jsonb);
+end $$;
+
+create or replace function public.release_plan_restore(p_token uuid, p_id uuid)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_emp uuid; v_prj uuid; v_ro text;
+begin
+  perform public._require(p_token, 'admin');
+  select s.employee_id into v_emp from public.sessions s where s.token = p_token limit 1;
+  select project_id, release_order into v_prj, v_ro from public.release_plans where id = p_id and status = 'cancelled';
+  if v_prj is null then return jsonb_build_object('ok', false, 'reason', 'not_found'); end if;
+  perform pg_advisory_xact_lock(hashtextextended('relplan:' || v_prj::text || ':' || public._ro_key(v_ro), 0));
+  if exists (select 1 from public.release_plans
+              where project_id = v_prj and id <> p_id and status <> 'cancelled'
+                and public._ro_key(release_order) = public._ro_key(v_ro)) then
+    return jsonb_build_object('ok', false, 'reason', 'ro_taken');
+  end if;
+  update public.release_plans set status = 'active', updated_by = v_emp, updated_at = now() where id = p_id;
+  return jsonb_build_object('ok', true);
+end $$;
+
+create or replace function public.release_plan_purge(p_token uuid, p_id uuid)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform public._require(p_token, 'admin');
+  delete from public.release_plans where id = p_id and status = 'cancelled'
+     and upper(btrim(release_order)) <> 'LIB';
+  if not found then return jsonb_build_object('ok', false, 'reason', 'not_found'); end if;
+  return jsonb_build_object('ok', true);
+end $$;
+
+grant execute on function public.release_plan_list_deleted(uuid, uuid) to anon, authenticated;
+grant execute on function public.release_plan_restore(uuid, uuid) to anon, authenticated;
+grant execute on function public.release_plan_purge(uuid, uuid) to anon, authenticated;
 ;
 
 commit;

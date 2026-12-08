@@ -494,8 +494,8 @@ async function planRpc(projectId, ro, plan0, id = null, baseAt = null) {
 //   (ต้องรัน migration-release-plans.sql รอบใหม่ — ฝั่ง DB เช็คล็อต + ปลดเลขซ้ำ)
 //   keepLots = ลบเฉพาะใบหลัก ล็อตที่ปล่อยแล้ว (QR) อยู่ครบ — เช่น สร้างใบหลักซ้ำโดยไม่ตั้งใจ
 export async function deletePlan(plan, { keepLots = false } = {}) {
-  // ★ 2026-11-24 ลบใบที่ไม่มีล็อตเหลือ → ลบไฟล์ PDF ของเบอร์ที่ใบนี้ใช้ใบเดียวด้วย (เก็บล็อตไว้ = ไม่ลบไฟล์ · ล็อตยังต้องดูแบบ)
-  let pdfDrop = null; if (!keepLots) { try { pdfDrop = await planOnlyPdfs(plan); } catch (_) { pdfDrop = null; } }
+  // ★ 2026-12-08 ผู้ใช้ "ให้หายไปได้ แต่ก็สามารถกู้คืนได้" → ลบ = ย้ายไปถังขยะ (status cancelled) · ไฟล์แบบยังเก็บไว้ (กู้คืนแล้วดูแบบได้)
+  //   ไฟล์ PDF ที่ใบนี้ใช้ใบเดียว ลบตอน "ลบถาวร" จากถังขยะ (purgePlan) — เดิมลบทันทีตอนลบใบ (2026-11-24)
   invalidatePlans();
   const { data, error } = await supabase.rpc("release_plan_set_status", { p_token: tok(), p_id: plan.id, p_status: "cancelled", ...(keepLots ? { p_keep_lots: true } : {}) });
   if (error) { if (missingFn(error)) throw notInstalled(); throw error; }
@@ -503,6 +503,29 @@ export async function deletePlan(plan, { keepLots = false } = {}) {
     const e = new Error(data.reason === "has_lots" ? `${plan.ro} ยังมีล็อตที่ปล่อยแล้ว — ลบล็อตทั้งหมดก่อน แล้วจึงลบใบหลัก` : data.reason === "admin_only" ? `ลบใบหลัก ${plan.ro} ได้เฉพาะแอดมิน` : `ลบใบ ${plan.ro} ไม่สำเร็จ (${data.reason})`);
     e.code = data.reason; throw e;
   }
+  return true;
+}
+// ★ 2026-12-08 ถังขยะใบหลัก: รายการใบที่ลบ · กู้คืน · ลบถาวร (ต้องรัน migration-plan-trash-2026-12-08.sql)
+export async function listDeletedPlans(projectId) {
+  if (!projectId) return [];
+  const { data, error } = await supabase.rpc("release_plan_list_deleted", { p_token: tok(), p_project_id: projectId });
+  if (error) { if (missingFn(error)) throw notInstalled(); throw error; }
+  return (data || []).map((r) => ({ id: r.id, projectId: r.project_id, ro: r.release_order, deletedAt: r.deleted_at, deletedBy: r.deleted_by_name || "", createdAt: r.created_at, date: r.date || "", units: r.units || 0, mods: r.mods || 0, taken: !!r.taken, plan: { ...(r.plan || {}), id: r.id, projectId: r.project_id, ro: r.release_order } }));
+}
+export async function restorePlan(id) {
+  invalidatePlans();
+  const { data, error } = await supabase.rpc("release_plan_restore", { p_token: tok(), p_id: id });
+  if (error) { if (missingFn(error)) throw notInstalled(); throw error; }
+  if (data && data.ok === false) { const e = new Error(data.reason === "ro_taken" ? "เลขใบนี้มีใบใช้งานอยู่แล้ว — ลบหรือเปลี่ยนเลขใบนั้นก่อน แล้วค่อยกู้คืน" : data.reason === "not_found" ? "ไม่พบใบนี้ในถังขยะ (อาจถูกกู้คืน / ลบถาวรไปแล้ว)" : `กู้คืนไม่สำเร็จ (${data.reason})`); e.code = data.reason; throw e; }
+  invalidatePlans();
+  return true;
+}
+export async function purgePlan(plan) {
+  let pdfDrop = null; try { pdfDrop = await planOnlyPdfs(plan); } catch (_) { pdfDrop = null; }
+  invalidatePlans();
+  const { data, error } = await supabase.rpc("release_plan_purge", { p_token: tok(), p_id: plan.id });
+  if (error) { if (missingFn(error)) throw notInstalled(); throw error; }
+  if (data && data.ok === false) throw new Error(data.reason === "not_found" ? "ไม่พบใบนี้ในถังขยะ" : `ลบถาวรไม่สำเร็จ (${data.reason})`);
   if (pdfDrop) {
     try {
       const rm = await removePdfFiles(pdfDrop.paths);
@@ -510,7 +533,7 @@ export async function deletePlan(plan, { keepLots = false } = {}) {
       return { pdfs: 0, pdfErr: "no_rights" };
     } catch (e) { return { pdfs: 0, pdfErr: String(e?.message || e) }; }
   }
-  return true;
+  return { pdfs: 0 };
 }
 // แก้แผน (เช่น office เปลี่ยนงานของซับ / ใบงานพาร์ทตอนปล่อยล็อต)
 // ★ 2026-11-12 R1: ส่ง plan._at (เวอร์ชันที่ใบนี้แก้ต่อมา) ไปเทียบ · สำเร็จ = อัปเดต plan._at ให้ (แก้ต่อจากใบเดิมได้โดยไม่ชนตัวเอง)
@@ -1010,4 +1033,4 @@ export async function libFinishes(projectId, codes, { read = false, onTick = () 
   return { fin: { ...fin, ...got }, missing: noPdf, noPdf, read: Object.keys(got).length };
 }
 
-export const realReleaseApi = { saveBuildSheet, confirmLens, pdfPageUrl, releasedRosOf, libFinishes, removePdfFiles, projectPdfPaths, syncModDate, weightIndex, showPdfTab, pdfFolderOf, siblingProjects, libPdfsWithFallback, checkUnrelease, unreleaseRows, moveReleasedSheet, syncReleasedRows, monthReleases, projectContext, loadBomLibrary, saveLibrary, getLibPdfUrl, downloadLibPdf, listStorage, signedUrls, orderExists, saveRelease, savePlan, updatePlan, deletePlan, listPlans, listDrafts, saveDraft, dropDraft, releaseLot, lotLimits, modifyRelease, undoModify, storeLibPdfs };
+export const realReleaseApi = { listDeletedPlans, restorePlan, purgePlan, saveBuildSheet, confirmLens, pdfPageUrl, releasedRosOf, libFinishes, removePdfFiles, projectPdfPaths, syncModDate, weightIndex, showPdfTab, pdfFolderOf, siblingProjects, libPdfsWithFallback, checkUnrelease, unreleaseRows, moveReleasedSheet, syncReleasedRows, monthReleases, projectContext, loadBomLibrary, saveLibrary, getLibPdfUrl, downloadLibPdf, listStorage, signedUrls, orderExists, saveRelease, savePlan, updatePlan, deletePlan, listPlans, listDrafts, saveDraft, dropDraft, releaseLot, lotLimits, modifyRelease, undoModify, storeLibPdfs };

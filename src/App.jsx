@@ -9597,16 +9597,48 @@ async function planUsingOrder(projectId, ro) {
 //   คืน true เมื่อลบแล้ว
 // ★ 2026-11-24 ข้อความท้ายหลังลบใบ: ไฟล์ PDF ที่ลบไปด้วย / ลบไม่ได้
 const pdfDelNote = (dr) => (dr && dr.pdfs ? ` · ลบไฟล์ PDF ของใบนี้ ${dr.pdfs} เบอร์` : dr && dr.pdfErr ? " · ไฟล์ PDF ยังไม่ถูกลบ (ฐานข้อมูลยังไม่เปิดสิทธิ์ลบไฟล์)" : "");
+// ★ 2026-12-08 ผู้ใช้ "ให้หายไปได้ แต่ก็สามารถกู้คืนได้" — ใบหลักที่ลบ (ถังขยะ) ของโปรเจค: กู้คืน / ลบถาวร (แอดมิน)
+function DeletedPlansModal({ project, user, onClose, onChanged }) {
+  const [rows, setRows] = useState(null); const [err, setErr] = useState(""); const [busy, setBusy] = useState("");
+  const admin = isAdmin(user);
+  const load = useCallback(async () => { try { setErr(""); setRows(await realReleaseApi.listDeletedPlans(project.id)); } catch (e) { setErr(String(e?.message || e)); setRows([]); } }, [project.id]);
+  useEffect(() => { load(); }, [load]);
+  const fmt = (t) => { try { return new Date(t).toLocaleString("th-TH", { dateStyle: "short", timeStyle: "short" }); } catch { return ""; } };
+  const restore = async (r) => {
+    if (!(await askConfirm({ title: `กู้คืนใบ ${r.ro}?`, message: `ใบ ${r.ro} จะกลับมาในรายการ Release ของ ${project.code} พร้อม BOM / ที่อยู่แผง / ประวัติ Modify เดิม`, confirmText: "กู้คืน", cancelText: "ยกเลิก" }))) return;
+    setBusy(r.id);
+    try { await realReleaseApi.restorePlan(r.id); auditRecord("restore_release_plan", "release_plan", r.id, { release_order: r.ro, project: project.code }); mlsToast(`กู้คืนใบ ${r.ro} แล้ว`, "success"); await load(); onChanged && (await onChanged()); }
+    catch (e) { mlsToast("กู้คืนไม่สำเร็จ: " + (e?.message || e), "error"); }
+    setBusy("");
+  };
+  const purge = async (r) => {
+    if (!(await askConfirm({ title: `ลบใบ ${r.ro} ถาวร?`, message: `กู้คืนไม่ได้อีก · ไฟล์ PDF แบบที่ใบนี้ใช้ใบเดียวจะถูกลบด้วย (เบอร์ที่ใบอื่นยังใช้ = เก็บไว้) · ล็อต / QR ที่ปล่อยแล้วไม่ถูกลบ`, tone: "danger", confirmText: "ลบถาวร", cancelText: "ยกเลิก" }))) return;
+    setBusy(r.id);
+    try { const dr = await realReleaseApi.purgePlan(r.plan); auditRecord("purge_release_plan", "release_plan", r.id, { release_order: r.ro, project: project.code, pdfs_removed: (dr && dr.pdfs) || 0 }); mlsToast(`ลบใบ ${r.ro} ถาวรแล้ว${pdfDelNote(dr)}`, "success"); await load(); }
+    catch (e) { mlsToast("ลบถาวรไม่สำเร็จ: " + (e?.message || e), "error"); }
+    setBusy("");
+  };
+  return (
+    <Modal title={`ใบที่ลบ · ${project.code}`} sub={admin ? "กู้คืน = ใบกลับมาในรายการ · ลบถาวร = กู้คืนไม่ได้อีก" : "กู้คืน / ลบถาวร ได้เฉพาะแอดมิน"} onClose={onClose} wide>
+      {err ? <div className="rw-err">{/not_installed|ยังไม่ได้รัน/.test(err) ? "ฐานข้อมูลยังไม่มีถังขยะ — ต้องรัน migration-plan-trash-2026-12-08.sql" : err}</div> : null}
+      {rows == null ? <div className="rw-muted">กำลังโหลด…</div> : !rows.length ? (err ? null : <div className="rw-muted" data-testid="trash-empty">ไม่มีใบที่ลบ</div>) : (
+        <table className="data-table" data-testid="trash-table"><thead><tr><th>ใบ</th><th>ลบเมื่อ</th><th>โดย</th><th>แผง</th><th>Modify</th><th></th></tr></thead>
+          <tbody>{rows.map((r) => (
+            <tr key={r.id}><td className="rw-mono"><b>{r.ro}</b>{r.taken ? <div className="rw-muted small">เลขนี้มีใบใหม่ใช้อยู่ — กู้คืนไม่ได้จนกว่าจะลบใบนั้น</div> : null}</td><td>{fmt(r.deletedAt)}</td><td>{r.deletedBy || "—"}</td><td>{r.units}</td><td>{r.mods || "—"}</td>
+              <td style={{ whiteSpace: "nowrap" }}>{admin ? <><button type="button" className="btn btn-sm" data-testid="trash-restore" disabled={!!busy || r.taken} onClick={() => restore(r)}>{busy === r.id ? "…" : "กู้คืน"}</button> <button type="button" className="btn btn-ghost btn-sm rl-danger" disabled={!!busy} onClick={() => purge(r)}>ลบถาวร</button></> : null}</td></tr>))}</tbody></table>)}
+    </Modal>
+  );
+}
 async function confirmDeletePlan(p, lots = []) {
   const nQty = lots.reduce((a, L) => a + (Number(L.qty) || 0), 0);
   const ok = await askConfirm(lots.length
     ? { title: `${p.ro} เป็นใบต้นทางของงานที่ปล่อยแล้ว — ลบจริงไหม?`, message: `ใบนี้คือที่มาของ ${lots.map((L) => L.no).join(", ")} (${nc(nQty)} ชิ้น) — ไม่ใช่ใบซ้ำ\n\nลบแล้ว: QR / ประวัติสแกน อยู่ครบ แต่หน้าล็อตจะดู BOM / "ใช้ใน / มาจากแผง" / ใบปล่อย PDF-Excel ไม่ได้ และหายไป: ที่อยู่แผง / ใบปล่อยที่แก้ไว้ / ประวัติ Modify\n\nลบเฉพาะเมื่อแน่ใจว่าไม่ต้องใช้ข้อมูลใบนี้แล้ว`, tone: "danger", confirmText: "ลบใบต้นทาง", cancelText: "ไม่ลบ" }
-    : { title: `ลบใบ ${p.ro}?`, message: `ใบนี้ยังไม่มีล็อตที่ปล่อย — ลบแล้วใช้เลข ${p.ro} ลงใหม่ได้\n\nเบอร์ / BOM ในคลังของโปรเจคยังอยู่ · ไฟล์ PDF ของเบอร์ที่ใบนี้ใช้ใบเดียวจะถูกลบด้วย (เบอร์ที่ใบอื่นยังใช้ = เก็บไว้)`, tone: "danger", confirmText: "ลบใบนี้", cancelText: "ยกเลิก" });
+    : { title: `ลบใบ ${p.ro}?`, message: `ใบนี้ยังไม่มีล็อตที่ปล่อย — ลบแล้วใช้เลข ${p.ro} ลงใหม่ได้\n\nเบอร์ / BOM ในคลังของโปรเจคยังอยู่ · ใบที่ลบไปอยู่ที่ "ใบที่ลบ" ในหน้าโปรเจค — กู้คืนได้ (ไฟล์แบบยังเก็บไว้จนกว่าจะลบถาวร)`, tone: "danger", confirmText: "ลบใบนี้", cancelText: "ยกเลิก" });
   if (!ok) return false;
   try {
     const dr = await realReleaseApi.deletePlan(p, { keepLots: lots.length > 0 });
     auditRecord("delete_release_plan", "release_plan", p.id, { release_order: p.ro, project: p.projectCode, kept_lots: lots.map((L) => L.no), pdfs_removed: (dr && dr.pdfs) || 0 });
-    mlsToast(lots.length ? `ลบใบหลัก ${p.ro} แล้ว — ล็อตที่ปล่อยแล้วอยู่ครบ` : `ลบใบ ${p.ro} แล้ว — ใช้เลขนี้ลงใหม่ได้${pdfDelNote(dr)}`, "success");
+    mlsToast((lots.length ? `ลบใบหลัก ${p.ro} แล้ว — ล็อตที่ปล่อยแล้วอยู่ครบ` : `ลบใบ ${p.ro} แล้ว — ใช้เลขนี้ลงใหม่ได้${pdfDelNote(dr)}`) + " · กู้คืนได้ที่ “ใบที่ลบ” ในหน้าโปรเจค", "success");
     return true;
   } catch (e) { mlsToast("ลบไม่สำเร็จ: " + (e?.message || e), "error"); return false; }
 }
@@ -15280,6 +15312,7 @@ function ProjectReleasesView({ project, user, goTo, onBack }) {
   useNavKeep("plan", planView, setPlanView, plans, (v) => v?.plan?.id, (p) => ({ plan: p }));   // ★ F5 = กลับมาที่ใบเดิม
   const [openPlans, setOpenPlans] = useState(() => new Set());   // ★ 2026-11-04 ใบหลักที่กางดูล็อต
   const [libOpen, setLibOpen] = useState(false);   // ★ ซับ / พาร์ท ของโปรเจค (คลัง — Release ลงแค่แผง)
+  const [trashOpen, setTrashOpen] = useState(false);   // ★ 2026-12-08 ใบที่ลบ (กู้คืน)
   const [showNewProject, setShowNewProject] = useState(false);
   const loadLists = useCallback(async () => {
     try {
@@ -15402,7 +15435,8 @@ function ProjectReleasesView({ project, user, goTo, onBack }) {
           <div className="page-sub">{L("Release ทั้งหมดในโปรเจคนี้ · แตะแถวเพื่อดู Part และรายละเอียด · สร้างงานใหม่ในโปรเจคนี้ได้จากปุ่ม เพิ่ม / นำเข้า",
             "All releases in this project · tap a row to view parts and details · create new work in this project with the Add / Import buttons")}</div>
         </div>
-        <PageActions menuLabel="+ เพิ่ม / นำเข้า" items={[...releaseCreateItems(setCreateOpen, !lists), { key: "lib", variant: "ghost", icon: <Icon name="grid" size={15} />, label: "ซับ / พาร์ท ของโปรเจค", title: "ลงแบบซับ/พาร์ท แยกหมวดไว้ที่โปรเจค — Release ลงแค่แผง แล้วดึงจากที่นี่", onClick: () => setLibOpen(true) }]} />
+        <PageActions menuLabel="+ เพิ่ม / นำเข้า" items={[...releaseCreateItems(setCreateOpen, !lists), { key: "lib", variant: "ghost", icon: <Icon name="grid" size={15} />, label: "ซับ / พาร์ท ของโปรเจค", title: "ลงแบบซับ/พาร์ท แยกหมวดไว้ที่โปรเจค — Release ลงแค่แผง แล้วดึงจากที่นี่", onClick: () => setLibOpen(true) }, { key: "trash", variant: "ghost", icon: <Icon name="trash" size={15} />, label: "ใบที่ลบ (กู้คืน)", title: "ใบหลัก (Release) ที่ลบไปของโปรเจคนี้ — กู้คืนได้", onClick: () => setTrashOpen(true) }]} />
+        {trashOpen ? <DeletedPlansModal project={project} user={user} onClose={() => setTrashOpen(false)} onChanged={refreshAfterLot} /> : null}
       </div>
       {project.status === "closed" ? (
         <div className="proj-closed-note">{L("⚠ โปรเจคนี้ปิดแล้ว (เสร็จ) — สร้างงานได้ แต่หน้าเครื่องบันทึกงานเพิ่มไม่ได้จนกว่าจะเปิดโปรเจคอีกครั้ง",
