@@ -54,3 +54,27 @@ def test_loose_box_form(js):
     assert p["loose"] and (p["bunk"], p["elev"], p["level"], p["title"], p["project"]) == ("BB-L01-A1", "TG05-101B", "L01", "ANCHOR", "Barrington Building B")
     assert [(r["unit"], r["inch"], r["len"], r["qty"], r["uom"]) for r in p["rows"]] == [("SAAN04-001", 8, 203.2, 78, "pcs."), ("AN05-002", 1.75, 44.45, 242, "pcs.")]
     assert p["qty"] == 320
+
+
+@P
+def test_footer_typed_by_user(js):
+    """TC-PLF-foot ผู้ใช้ 2026-12-08 "ให้กรอกเองได้ด้วย" + "0 ไม่ต้องแสดง": ท้ายฟอร์ม N.W. / G.W. / Box Size กรอกเองต่อกล่อง (packing_box.foot)
+    กรอก Kg. อย่างเดียว → Lbs = Kg / 0.45359237 · N.W. ไม่กรอก = ผลรวมน้ำหนักในตาราง · น้ำหนัก 0 = ช่องว่าง"""
+    box = {"box_no": "BB-L01-SE", "kind": "loose", "foot": {"gw_kg": "160", "size": "1200 x 800 x 600 mm"},
+           "items": [{"item": "A", "len": 100, "qty": 1, "wt": 19.21}, {"item": "B", "len": 50, "qty": 2, "wt": 0}]}
+    p = js("packingListPages", [box], {}, m="pl")[0]
+    assert [r["wt"] for r in p["rows"]] == [19.21, None]
+    assert p["foot"]["nw"] == [8.71, 19.21] and p["foot"]["nwAuto"] is True
+    assert p["foot"]["gw"] == [160, 352.74] and p["foot"]["size"] == "1200 x 800 x 600 mm"
+    f = js("packFoot", {"nw_lb": "300"}, 19.21, m="pl")
+    assert f["nw"] == [136.08, 300] and f["nwAuto"] is False and f["gw"] is None
+
+
+@B
+def test_footer_migration_bundled():
+    """TC-PLF-foot-sql migration ท้ายฟอร์มอยู่ใน go-live bundle และ packing_save รับเฉพาะคีย์ที่รู้จัก"""
+    import pathlib
+    root = pathlib.Path(__file__).resolve().parents[1]
+    sql = (root / "migration-packing-foot-2026-12-08.sql").read_text(encoding="utf-8")
+    assert "add column if not exists foot jsonb" in sql and "array['nw_kg', 'nw_lb', 'gw_kg', 'gw_lb', 'size']" in sql
+    assert "migration-packing-foot-2026-12-08.sql" in (root / "go-live-all.sql").read_text(encoding="utf-8")

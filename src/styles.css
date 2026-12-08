@@ -1938,3 +1938,8 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: #92400e;
 .xs-nw + .xs-nw{margin-top:4px}
 /* ★ 2026-12-08 ผู้ใช้ "ตกขอบ" — ฟอร์มกว้างขั้นต่ำ 700px ล้นกรอบบนจอแคบ (ปุ่ม ✕ ลบกล่อง โดนตัด) → ย่อตามจอ · เล็กมากจริง ๆ เลื่อนในฟอร์ม */
 .xs{min-width:0;overflow-x:auto}
+/* ★ 2026-12-08 ท้ายฟอร์มกรอกเองได้ — ช่องที่คิดให้อัตโนมัติ (N.W. จากผลรวมในตาราง) สีจาง · กรอกเองแล้วสีปกติ */
+.xs-nw b{font-weight:700}
+.xs-nw b .xc{min-height:20px;padding:0 2px;justify-content:flex-end}
+.xs-nw b.wide .xc{justify-content:flex-start}
+.xs-nw b.auto .xc{color:#555;font-weight:400}

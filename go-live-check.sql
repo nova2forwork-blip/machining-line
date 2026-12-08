@@ -1,6 +1,6 @@
 -- go-live-check.sql — ตรวจหลังรัน go-live-all.sql (อ่านอย่างเดียว ไม่แก้อะไร)
 -- สร้างจากการซ้อมรันบนสำเนาโครงสร้างเว็บจริง (schema 15 ต.ค.) + go-live-all.sql แล้วดูว่ามีอะไรเพิ่ม/เปลี่ยน
--- ผลที่ถูก: แถวเดียว "✓ ครบ 144/144"  · ถ้ามีแถว ✗ = ยังไม่ได้รัน หรือรันไม่ครบ (บอกชื่อไว้)
+-- ผลที่ถูก: แถวเดียว "✓ ครบ 145/145"  · ถ้ามีแถว ✗ = ยังไม่ได้รัน หรือรันไม่ครบ (บอกชื่อไว้)
 --   fn  = ฟังก์ชัน (เทียบเนื้อโค้ดด้วย md5 — "เวอร์ชันเก่า" = มีแต่ยังไม่ใช่ตัวล่าสุด)
 --   gone_fn = ฟังก์ชันเก่าที่ต้องถูกลบแล้ว (ถ้ายังอยู่ เรียกแบบเดิมจะชนกัน 2 ตัว)
 with expect(kind, name, h) as (values
@@ -37,6 +37,7 @@ with expect(kind, name, h) as (values
   ('col', 'materials.weight_per_m2', null),
   ('col', 'materials.width_mm', null),
   ('col', 'packing_box.box_no', null),
+  ('col', 'packing_box.foot', null),
   ('col', 'packing_box.id', null),
   ('col', 'packing_box.items', null),
   ('col', 'packing_box.kind', null),
@@ -97,8 +98,8 @@ with expect(kind, name, h) as (values
   ('fn', 'material_save(p_token text, p_id uuid, p_project_id uuid, p_inv text, p_wpm text, p_len text, p_qty text, p_note text, p_desc text, p_width text, p_paint text, p_wpm2 text)', 'f4153f06b5f32e824c3e7d98eda46cce'),
   ('fn', 'materials_list(p_project_id uuid)', '455a75a394d26417994d61328692fc12'),
   ('fn', 'materials_upsert_many(p_token text, p_project_id uuid, p_items jsonb, p_on_dup text)', '9a241da6c884f2699bcbba05223c2b73'),
-  ('fn', 'packing_list(p_token uuid, p_project_id uuid)', '798d49382d94ec8450e5e60d47b4947c'),
-  ('fn', 'packing_save(p_token uuid, p_project_id uuid, p_boxes jsonb, p_delete jsonb, p_mode text, p_reason text, p_changes jsonb)', 'd6db782adfaacedc79914109e77e7766'),
+  ('fn', 'packing_list(p_token uuid, p_project_id uuid)', '96a29bca4d5b9de9fccf3f4a910040db'),
+  ('fn', 'packing_save(p_token uuid, p_project_id uuid, p_boxes jsonb, p_delete jsonb, p_mode text, p_reason text, p_changes jsonb)', 'decc99abb1be2bb510a338bdfd226691'),
   ('fn', 'part_summary()', 'e926d4ec97f048d089a0bf577591a4b7'),
   ('fn', 'project_summary()', '5394cee4964d40bf9e13b7703944cf90'),
   ('fn', 'record_machine_work(p_token text, p_qr text, p_quantity integer, p_material_length numeric, p_process_seconds integer, p_status text, p_client_id uuid, p_recorded_at timestamp with time zone, p_operation_id uuid)', 'c3122dd07241d2373432b946b7a7ab4b'),

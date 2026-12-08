@@ -5449,7 +5449,7 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
   //   กล่องที่วางไว้ก่อน (pending) ถูกรวมเข้ากับข้อมูลของโปรเจคเมื่อเลือกโปรเจค
   const libRef = useRef(null); const pendingRef = useRef(null);
   useEffect(() => { libRef.current = lib; }, [lib]);
-  useEffect(() => { Promise.all([import("./packingForms.js"), import("./containerPlan.js")]).then(([pf, cp]) => setLib({ pf, cp })).catch((e) => setErr("โหลดตัวอ่านไม่สำเร็จ: " + (e?.message || e))); }, []);
+  useEffect(() => { Promise.all([import("./packingForms.js"), import("./containerPlan.js"), import("./packingListForm.js")]).then(([pf, cp, plf]) => setLib({ pf, cp, plf })).catch((e) => setErr("โหลดตัวอ่านไม่สำเร็จ: " + (e?.message || e))); }, []);
   const withKeys = (list) => list.map((b) => ({ ...b, _k: b._k || b.id || cpKey(), items: (b.items || []).map((i) => ({ ...i, _k: i._k || cpKey() })) }));
   const plain = (list) => list.filter((b) => !b._del).map((b) => ({ box_no: b.box_no, ship: b.ship || "", cntr: b.cntr || "", title: b.title || "", location: b.location || "", level: b.level || "", items: (b.items || []).map(({ _k, ...i }) => i) }));
 
@@ -5823,7 +5823,7 @@ ${ls}${r.moves.length > 10 ? `
     if (!projectId) { setErr("เลือกโปรเจคที่ช่องด้านบนก่อนบันทึก"); return; }
     const errs = lib.pf.validateBoxes(boxes);
     if (errs.length) { setErr("บันทึกไม่ได้ — " + errs.slice(0, 6).join(" · ") + (errs.length > 6 ? ` … (+${errs.length - 6})` : "")); setSaveFail(true); return; }
-    const payload = boxes.filter((b) => b._dirty).map((b) => ({ ...(b.id ? { id: b.id, at: b.at || "" } : {}), box_no: b.box_no, kind: b.kind, title: b.title || "", location: b.location || "", level: b.level || "", ship: b.ship || "", cntr: b.cntr || "",
+    const payload = boxes.filter((b) => b._dirty).map((b) => ({ ...(b.id ? { id: b.id, at: b.at || "" } : {}), box_no: b.box_no, kind: b.kind, title: b.title || "", location: b.location || "", level: b.level || "", ship: b.ship || "", cntr: b.cntr || "", foot: b.foot || {},
       items: b.items.map((i) => ({ item: String(i.item || "").trim().toUpperCase(), desc: i.desc || "", pos: i.pos || "", addr: i.addr || "", len: i.len ?? null, w: i.w ?? null, h: i.h ?? null, unit: i.unit || "", qty: Number(i.qty) || 1, wt: i.wt ?? null })) }));
     setBusy(true); setErr("");
     const snapBoxes = new Set(boxes); const snapDel = [...deleted];   // ของที่ส่งไปบันทึกรอบนี้ (ของที่แก้หลังจากนี้ = รอบถัดไป)
@@ -5865,11 +5865,11 @@ ${ls}${r.moves.length > 10 ? `
   //   Ship loose = BOX NO. / LOCATION: / LEVEL / PROJECT NO. + No. · Part Name · Description · Length (Inch) · Length (mm) · Quantity · UoM · Weight · แก้ได้ในฟอร์ม
   const projObj = projects.find((x) => x.id === projectId) || null; const projName = projObj ? projObj.name || projObj.code : "";
   const f2 = (v) => (v == null || v === "" || !isFinite(Number(v)) ? "" : Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
-  const fv = (v) => (v == null || v === "" ? "" : String(Math.round(Number(v) * 100) / 100));
+  const fv = (v) => (v == null || v === "" || Number(v) === 0 ? "" : String(Math.round(Number(v) * 100) / 100));   // ★ 2026-12-08 ผู้ใช้ "0 ไม่ต้องแสดง"
   const numC = (b, i, f, ph) => <XCell value={i[f]} num fmt={fv} placeholder={ph} onCommit={(v) => { if (v !== "" && !isFinite(Number(v))) { mlsToast(`"${v}" ไม่ใช่ตัวเลข`, "warn"); return; } editItem(b._k, i._k, { [f]: v === "" ? null : Number(v) }); }} />;
   function sheet(b) {
     const panel = b.kind === "panel"; const its = b.items;
-    const qty = its.reduce((s2, i) => s2 + (Number(i.qty) || 0), 0); const wt = its.reduce((s2, i) => s2 + (Number(i.wt) || 0), 0);
+    const qty = its.reduce((s2, i) => s2 + (Number(i.qty) || 0), 0); const wt = Math.round(its.reduce((s2, i) => s2 + Math.round((Number(i.wt) || 0) * 100) / 100, 0) * 100) / 100;   // ★ 2026-12-08 รวมค่าที่ปัดทีละแถว (2 ตำแหน่ง) เหมือนช่อง SUM ใน Excel — เดิมจอ 316.06 / Excel 316.07
     const sqm = its.reduce((s2, i) => { const w = Number(i.w ?? i.len), h = Number(i.h), q = Number(i.qty) || 1; return s2 + (w && h ? (w * h * q) / 1e6 : 0); }, 0);
     const act = (i) => (<>
       <td className="xs-x"><XCell value="" list="pt-box-list" placeholder="ย้าย →" testid="pt-moveitem" title="พิมพ์ / เลือกเลขกล่องแล้วกด Enter = ย้ายรายการนี้ไป" onCommit={(v) => moveItem(b._k, i._k, v)} /></td>
@@ -5925,9 +5925,18 @@ ${ls}${r.moves.length > 10 ? `
           </tbody>
         </table>
         {/* ★ 2026-12-08 ผู้ใช้ "ฟอมทำมัยไม่ตรงกัน" — ท้ายฟอร์มให้เหมือนไฟล์ Excel / PDF: N.W. · G.W. (เว้นว่างให้กรอก) · Bunk Size / Box Size */}
-        <div className="xs-nw">Total <b>{wt ? f2(wt * 0.45359237) : ""}</b> Kg. <b>{wt ? f2(wt) : ""}</b> Lbs (N.W.)</div>
-        <div className="xs-nw">Total <b /> Kg. <b /> Lbs (G.W.)</div>
-        <div className="xs-nw">{panel ? "Bunk Size" : "Box Size"} <b className="wide" /></div>
+        {/* ★ 2026-12-08 ผู้ใช้ "ให้กรอกเองได้ด้วย" — ท้ายฟอร์มกรอกเองได้ (บันทึกอัตโนมัติ · ไปไฟล์ Excel / PDF ด้วย) · กรอก Kg. อย่างเดียว Lbs คิดให้ (กลับกันก็ได้) · N.W. ว่าง = ผลรวมน้ำหนักในตาราง */}
+        {(() => { const ft = lib ? lib.plf.packFoot(b.foot, wt) : null; const fo = b.foot || {};
+          const setF = (k, other, shown) => (v) => { const t = String(v || "").replace(/,/g, "").trim();
+            if (fo[k] == null && shown != null && t !== "" && Number(t) === Number(shown)) return;   // เปิดช่องแล้วไม่ได้แก้ค่าที่คิดให้ = ไม่นับว่ากรอก
+            if (other && t !== "" && !isFinite(Number(t))) { mlsToast(`"${v}" ไม่ใช่ตัวเลข`, "warn"); return; }
+            const nf2 = { ...fo, [k]: t }; if (other) delete nf2[other]; Object.keys(nf2).forEach((x) => { if (!nf2[x]) delete nf2[x]; }); editBox(b._k, { foot: nf2 }); };
+          const cell = (k, other, shown, ph, cls) => <b className={cls}><XCell value={fo[k] ?? (shown == null ? "" : shown)} fmt={(v) => (v === "" || v == null ? "" : other && isFinite(Number(v)) ? f2(v) : v)} placeholder={ph} testid={`pt-foot-${k}`} onCommit={setF(k, other, shown)} /></b>;
+          return (<>
+            <div className="xs-nw">Total {cell("nw_kg", "nw_lb", ft && ft.nw ? ft.nw[0] : null, " ", ft && ft.nwAuto ? "auto" : "")} Kg. {cell("nw_lb", "nw_kg", ft && ft.nw ? ft.nw[1] : null, " ", ft && ft.nwAuto ? "auto" : "")} Lbs (N.W.)</div>
+            <div className="xs-nw">Total {cell("gw_kg", "gw_lb", ft && ft.gw ? ft.gw[0] : null, " ")} Kg. {cell("gw_lb", "gw_kg", ft && ft.gw ? ft.gw[1] : null, " ")} Lbs (G.W.)</div>
+            <div className="xs-nw">{panel ? "Bunk Size" : "Box Size"} {cell("size", null, null, " ", "wide")}</div></>);
+        })()}
       </div>);
   }
   // ★ 2026-12-07 ผู้ใช้ "ในตู้เป็นตารางเดียวกัน มีดรอปดาวน์ปกติ แค่ทำให้มันสวย" — 1 แถว = 1 บั้ง (เหมือนเดิม) อยู่ในตารางเดียวกันทั้งตู้ · ▶ = กางดูแผง / รายการในบั้ง

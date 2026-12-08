@@ -15,6 +15,17 @@ export const LB_TO_KG = 0.45359237;
 export const MIN_ROWS = 11;
 const ELEV = { N: "NORTH", S: "SOUTH", E: "EAST", W: "WEST" };
 
+// ★ 2026-12-08 ผู้ใช้ "ให้กรอกเองได้ด้วย" — ท้ายฟอร์ม: กรอกเองต่อกล่อง (packing_box.foot = { nw_kg, nw_lb, gw_kg, gw_lb, size })
+//   กรอก Kg. อย่างเดียว → Lbs คิดให้ (และกลับกัน) · N.W. ไม่ได้กรอก = ผลรวมน้ำหนักในตาราง (Lbs) · G.W. ไม่ได้กรอก = ว่าง
+//   คืน { nw: [kg, lb] | null, gw: [kg, lb] | null, size, nwAuto } — ใช้ทั้งหน้าจอ / Excel / PDF ให้ตรงกัน
+export function packFoot(foot, wtLbs) {
+  const f = foot || {}; const num = (v) => { const t = String(v == null ? "" : v).replace(/,/g, "").trim(); return t !== "" && Number.isFinite(Number(t)) ? Number(t) : null; };
+  const pair = (kg, lb) => (kg == null && lb == null ? null : [kg != null ? kg : r2(lb * LB_TO_KG), lb != null ? lb : r2(kg / LB_TO_KG)]);
+  const nwT = pair(num(f.nw_kg), num(f.nw_lb));
+  const wt = Number(wtLbs) || 0;
+  return { nw: nwT || (wt ? [r2(wt * LB_TO_KG), r2(wt)] : null), nwAuto: !nwT && !!wt, gw: pair(num(f.gw_kg), num(f.gw_lb)), size: String(f.size || "").trim() };
+}
+
 // LEVEL ในฟอร์มจริงเป็นตัวเลข (9) · "L09" → 9 · หลายชั้น / อื่น ๆ = ตามที่พิมพ์
 const levelOf = (s) => { const t = String(s || "").trim(); const m = /^L?0*(\d+)$/i.exec(t); return m ? Number(m[1]) : t; };
 
@@ -28,7 +39,7 @@ export function packingListPages(boxes, { project = "", weightUnit = "lbs" } = {
     const rows = items.map((i, k) => {
       const w = n(i.w) ?? n(i.len), h = n(i.h), qty = n(i.qty) ?? 1, wt = n(i.wt);
       return { no: k + 1, unit: String(i.item || "").trim(), pos: String(i.pos || "").trim(), addr: String(i.addr || "").trim(), desc: String(i.desc || "").trim() || (panel ? "Curtain Wall Unit" : ""),
-        w, h, sqm: w != null && h != null ? r2((w * h * qty) / 1e6) : null, qty, wt: wt != null ? r2(wt * toLbs) : null };
+        w, h, sqm: w != null && h != null ? r2((w * h * qty) / 1e6) : null, qty, wt: wt ? r2(wt * toLbs) : null };
     });
     const sum = (k) => r2(rows.reduce((s, r) => s + (Number(r[k]) || 0), 0));
     const wt = sum("wt");
@@ -36,13 +47,13 @@ export function packingListPages(boxes, { project = "", weightUnit = "lbs" } = {
     //   No. · Part Name · Description · Length (Inch) · Length (mm) · Quantity · UoM · Weight
     if (b.kind === "loose") {
       const lr = items.map((i, k) => { const len = n(i.len) ?? n(i.w), qty = n(i.qty) ?? 1, w2 = n(i.wt);
-        return { no: k + 1, unit: String(i.item || "").trim(), desc: String(i.desc || "").trim(), len, inch: len != null ? r2(len / 25.4) : null, qty, uom: String(i.unit || "").trim() || "pcs.", wt: w2 != null ? r2(w2 * toLbs) : null }; });
+        return { no: k + 1, unit: String(i.item || "").trim(), desc: String(i.desc || "").trim(), len, inch: len != null ? r2(len / 25.4) : null, qty, uom: String(i.unit || "").trim() || "pcs.", wt: w2 ? r2(w2 * toLbs) : null }; });
       const ls = (k) => r2(lr.reduce((s, r) => s + (Number(r[k]) || 0), 0)); const lw = ls("wt");
       return { loose: true, bunk: String(b.box_no).trim(), elev: String(b.location || "").trim(), level: String(b.level || "").trim(), project: String(project || "").trim(), title: String(b.title || "").trim(),
-        rows: lr, sqm: 0, qty: ls("qty"), wt: lw, kg: lw ? r2(lw * LB_TO_KG) : 0 };
+        rows: lr, sqm: 0, qty: ls("qty"), wt: lw, kg: lw ? r2(lw * LB_TO_KG) : 0, foot: packFoot(b.foot, lw) };
     }
     return { bunk: String(b.box_no).trim(), elev: ELEV[String(b.location || "").trim().toUpperCase()] || String(b.location || "").trim(), level: levelOf(b.level), project: String(project || "").trim() || String(b.title || "").trim(),
-      rows, sqm: sum("sqm"), qty: sum("qty"), wt, kg: wt ? r2(wt * LB_TO_KG) : 0 };
+      rows, sqm: sum("sqm"), qty: sum("qty"), wt, kg: wt ? r2(wt * LB_TO_KG) : 0, foot: packFoot(b.foot, wt) };
   });
 }
 
@@ -99,14 +110,16 @@ export function buildPackingListWorkbook(ExcelJS, pages, { sheetName = "Packing 
     (L ? [[8, p.qty, "0"], [10, p.wt, "0.00"]] : [[8, p.sqm, "0.00"], [9, p.qty, "0"], [10, p.wt, "0.00"]]).forEach(([col, res, fmt]) => { const L = "ABCDEFGHIJ"[col - 1];
       const c = ws.getCell(r, col); c.value = { formula: `SUM(${L}${first}:${L}${last})`, result: res }; c.numFmt = fmt; c.font = { name: "Arial", size: 18 }; c.alignment = { horizontal: "center", vertical: "middle" }; });
     ws.getRow(r).height = 30; r += 2;
-    // น้ำหนักรวม: N.W. (จากน้ำหนักแผงในตาราง) · G.W. เว้นว่างให้กรอก
-    [["(N.W.)", p.wt ? p.kg : null, p.wt || null], ["(G.W.)", null, null]].forEach(([lab, kg, lb]) => {
+    // น้ำหนักรวม: N.W. (กรอกเอง / ผลรวมน้ำหนักในตาราง) · G.W. (กรอกเอง) · Bunk Size (กรอกเอง)
+    const ft = p.foot || packFoot(null, p.wt);
+    [["(N.W.)", ft.nw ? ft.nw[0] : null, ft.nw ? ft.nw[1] : null], ["(G.W.)", ft.gw ? ft.gw[0] : null, ft.gw ? ft.gw[1] : null]].forEach(([lab, kg, lb]) => {
       const s = (col, v, al = "center") => { const c = ws.getCell(r, col); c.value = v; c.font = { name: "Arial", size: 18 }; c.alignment = { horizontal: al, vertical: "middle" }; return c; };
       s(2, "  Total"); const k = s(4, kg); k.numFmt = "#,##0.00"; k.border = { bottom: thin }; s(5, "Kg."); const l = s(6, lb); l.numFmt = "#,##0.00"; l.border = { bottom: thin }; s(7, "Lbs"); s(8, lab);
       ws.getRow(r).height = 27; r += 2;
     });
     const bs = ws.getCell(r, 2); bs.value = L ? "Box Size " : "Bunk Size "; bs.font = { name: "Arial", size: 18 }; bs.alignment = { horizontal: "right" };
     ws.mergeCells(r, 5, r, 6); ws.getCell(r, 5).border = { bottom: thin };
+    if (ft.size) { const c = ws.getCell(r, 5); c.value = ft.size; c.font = { name: "Arial", size: 18 }; c.alignment = { horizontal: "center", vertical: "middle" }; }
     ws.getRow(r).height = 27;
     r = start + Math.max(48, r - start + 4);   // บั้งละ 48 แถวเท่าไฟล์จริง (รายการเกิน 11 = ยาวขึ้น)
     if (pi < pages.length - 1) ws.getRow(r - 1).addPageBreak();
@@ -121,7 +134,7 @@ export function packingListHtml(pages, { title = "Packing List" } = {}) {
   const fv = (v) => (v == null || v === "" ? "" : Number.isInteger(Number(v)) ? String(v) : String(Math.round(Number(v) * 100) / 100));
   const page = (p) => {
     const nRows = Math.max(MIN_ROWS, p.rows.length);
-    const L = !!p.loose;
+    const L = !!p.loose; const ft = p.foot || packFoot(null, p.wt);
     const body = Array.from({ length: nRows }, (_, k) => { const x = p.rows[k];
       if (L) return x ? `<tr><td>${x.no}</td><td>${esc(x.unit)}</td><td class="d" colspan="3">${esc(x.desc)}</td><td>${x.inch != null ? f2(x.inch) : ""}</td><td>${fv(x.len)}</td><td>${fv(x.qty)}</td><td>${esc(x.uom)}</td><td>${x.wt != null ? f2(x.wt) : ""}</td></tr>`
         : '<tr><td></td><td></td><td colspan="3"></td><td></td><td></td><td></td><td></td><td></td></tr>';
@@ -136,9 +149,9 @@ export function packingListHtml(pages, { title = "Packing List" } = {}) {
       ${body}
       ${L ? `<tr class="tot"><td></td><td colspan="6">TOTAL</td><td>${fv(p.qty)}</td><td></td><td>${p.wt ? f2(p.wt) : ""}</td></tr>` : `<tr class="tot"><td></td><td colspan="6">TOTAL</td><td>${f2(p.sqm)}</td><td>${fv(p.qty)}</td><td>${p.wt ? f2(p.wt) : ""}</td></tr>`}
     </table>
-    <div class="w"><span>Total</span><b>${p.wt ? f2(p.kg) : ""}</b><span>Kg.</span><b>${p.wt ? f2(p.wt) : ""}</b><span>Lbs</span><span>(N.W.)</span></div>
-    <div class="w"><span>Total</span><b></b><span>Kg.</span><b></b><span>Lbs</span><span>(G.W.)</span></div>
-    <div class="w bs"><span>${L ? "Box Size" : "Bunk Size"}</span><b class="wide"></b></div>
+    <div class="w"><span>Total</span><b>${ft.nw ? f2(ft.nw[0]) : ""}</b><span>Kg.</span><b>${ft.nw ? f2(ft.nw[1]) : ""}</b><span>Lbs</span><span>(N.W.)</span></div>
+    <div class="w"><span>Total</span><b>${ft.gw ? f2(ft.gw[0]) : ""}</b><span>Kg.</span><b>${ft.gw ? f2(ft.gw[1]) : ""}</b><span>Lbs</span><span>(G.W.)</span></div>
+    <div class="w bs"><span>${L ? "Box Size" : "Bunk Size"}</span><b class="wide">${esc(ft.size)}</b></div>
     </section>`;
   };
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title><style>
