@@ -114,8 +114,13 @@ function drawBox(p) {
       const s1 = span(0, 2), s2 = span(2, 5), s3 = span(7, 3);
       [s1, s2, s3].forEach((s) => c.rect(s.x, y, s.w, HR));
       c.text("PROJECT NO.", s1.x, y, s1.w, HR, { size: 17 * PX, bold: true, align: "left", pad: 6 * PX });
-      c.text(p.title, s2.x, y, s2.w, HR, { size: 17 * PX, bold: true }); c.text(p.project, s3.x, y, s3.w, HR, { size: 17 * PX, bold: true }); y += HR;
-    } else { hdr("BUNK NO.", p.bunk, H1); hdr("ELEVATION", p.elev, HR); hdr("LEVEL", p.level, HR); hdr("PROJECT.", p.project, HR); }
+      // ★ 2026-12-08 จำลอง Release ครบวงจร: ชื่องาน / ชื่อโปรเจคยาว (เช่น "Barrington Plaza Building B") เดิมย่อแล้วยังโดนตัดท้ายเงียบ ๆ → ขึ้น 2 บรรทัดในช่องก่อน แล้วค่อยย่อ
+      c.fit(p.title, s2.x, y, s2.w, HR, { size: 17 * PX, minSize: 7, bold: true }); c.fit(p.project, s3.x, y, s3.w, HR, { size: 17 * PX, minSize: 7, bold: true }); y += HR;
+    } else {
+      hdr("BUNK NO.", p.bunk, H1); hdr("ELEVATION", p.elev, HR); hdr("LEVEL", p.level, HR);
+      const l = span(0, 7), r = span(7, 3); c.rect(l.x, y, l.w, HR); c.rect(r.x, y, r.w, HR);
+      c.text("PROJECT.", l.x, y, l.w, HR, { size: 17 * PX, bold: true, align: "left", pad: 6 * PX }); c.fit(p.project, r.x, y, r.w, HR, { size: 17 * PX, minSize: 7, bold: true }); y += HR;
+    }
     // หัวตาราง (พื้นเทา)
     let col = 0;
     if (L) lcols.forEach((h, j) => { const s = lx[j]; c.rect(s.x, y, s.w, TH, "1 1 0.6 rg"); c.wrap(h.h, s.x, y, s.w, TH, { size: 12.5 * PX }); });
