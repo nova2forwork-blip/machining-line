@@ -1822,7 +1822,7 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: #92400e;
 .pk-view{display:inline-flex;border:1px solid var(--line,#cfd8d3);border-radius:8px;overflow:hidden}
 .pk-view button{border:0;background:#fff;padding:5px 10px;font-size:12.5px;cursor:pointer;color:var(--muted)}
 .pk-view button.on{background:var(--accent,#10b981);color:#fff;font-weight:600}
-.pk-sheets{display:grid;grid-template-columns:repeat(auto-fill,minmax(700px,1fr));gap:14px 18px;align-items:start}
+.pk-sheets{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(700px,100%),1fr));gap:14px 18px;align-items:start}
 .pk-sheets>.pk-ship,.pk-sheets>.pk-cn{grid-column:1/-1}
 .xs{background:#fff;border:1px solid #d6ddd9;border-radius:6px;padding:8px 8px 10px;font-family:Arial,Helvetica,sans-serif;color:#000;box-shadow:0 1px 2px rgba(0,0,0,.04)}
 .xs.dirty{border-color:#e0b25a;background:#fffdf6}
@@ -1931,3 +1931,10 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: #92400e;
 }
 /* ★ 2026-12-08 ทดสอบหน้าจอ (1280px): คอลัมน์ความกว้างตายตัวรวม 1008px → ช่อง "ชื่องาน" เหลือ 0px (หายทั้งช่อง) และปุ่มลบกล่องโดนตัด
    → ตารางกว้างอย่างน้อย 1150px (ชื่องาน ≥ 140px) · กรอบตารางเลื่อนซ้ายขวาได้แทนตัดทิ้ง */
+/* ★ 2026-12-08 ผู้ใช้ "พวกที่ตกขอบ" — ฟอร์มกล่อง: ข้อความยาว (ชื่องาน / LOCATION / Description) ขึ้นบรรทัดใหม่ แทนตัดทิ้ง */
+.xs-t .xc{white-space:normal;overflow-wrap:anywhere;text-overflow:clip;line-height:1.25;padding-top:2px;padding-bottom:2px}
+.xs-t td.xs-x .xc{white-space:nowrap}
+.xs-nw b.wide{min-width:220px}
+.xs-nw + .xs-nw{margin-top:4px}
+/* ★ 2026-12-08 ผู้ใช้ "ตกขอบ" — ฟอร์มกว้างขั้นต่ำ 700px ล้นกรอบบนจอแคบ (ปุ่ม ✕ ลบกล่อง โดนตัด) → ย่อตามจอ · เล็กมากจริง ๆ เลื่อนในฟอร์ม */
+.xs{min-width:0;overflow-x:auto}

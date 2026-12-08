@@ -5924,7 +5924,10 @@ ${ls}${r.moves.length > 10 ? `
               : <tr className="xs-tot"><td colSpan={5}>TOTAL</td><td>{nc(qty)}</td><td /><td>{wt ? f2(wt) : ""}</td><td className="xs-x" /><td className="xs-x" /></tr>}
           </tbody>
         </table>
+        {/* ★ 2026-12-08 ผู้ใช้ "ฟอมทำมัยไม่ตรงกัน" — ท้ายฟอร์มให้เหมือนไฟล์ Excel / PDF: N.W. · G.W. (เว้นว่างให้กรอก) · Bunk Size / Box Size */}
         <div className="xs-nw">Total <b>{wt ? f2(wt * 0.45359237) : ""}</b> Kg. <b>{wt ? f2(wt) : ""}</b> Lbs (N.W.)</div>
+        <div className="xs-nw">Total <b /> Kg. <b /> Lbs (G.W.)</div>
+        <div className="xs-nw">{panel ? "Bunk Size" : "Box Size"} <b className="wide" /></div>
       </div>);
   }
   // ★ 2026-12-07 ผู้ใช้ "ในตู้เป็นตารางเดียวกัน มีดรอปดาวน์ปกติ แค่ทำให้มันสวย" — 1 แถว = 1 บั้ง (เหมือนเดิม) อยู่ในตารางเดียวกันทั้งตู้ · ▶ = กางดูแผง / รายการในบั้ง
