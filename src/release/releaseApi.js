@@ -160,7 +160,8 @@ async function healPartsFromLibPdfs(lib, pms) {
     // แบบพาร์ทถูกวางเก็บเข้าคลังไว้เฉยๆ (ยังไม่เคยมีเบอร์นี้ในระบบ) → ให้มีเบอร์ในคลังรอบนี้ด้วย ข้อมูลอ่านจากไฟล์
     const pk = findKey(lib.parts, d.code) || (d.path ? (lib.parts[String(d.code).trim()] = { d: "", l: null, m: "", k: "part", rev: d.rev || "" }, String(d.code).trim()) : null); if (!pk) continue;
     const p = lib.parts[pk]; p.lp = 1;
-    if (d.path && !p.m && !_healSeen.has(d.path + "|" + NC(d.code))) { _healSeen.add(d.path + "|" + NC(d.code)); todo.push([d, pk]); }
+    // ★ 2026-12-08 ผู้ใช้ (A10042 MAL531-5001 A): "สีหายไปไหน" — เดิมอ่านแบบเฉพาะเบอร์ที่ยังไม่มีวัสดุ · มีวัสดุแล้วแต่ไม่มีสี (Finish) / คำอธิบาย = ไม่เคยอ่าน → อ่านด้วย
+    if (d.path && (!p.m || !p.f || !p.d) && !_healSeen.has(d.path + "|" + NC(d.code))) { _healSeen.add(d.path + "|" + NC(d.code)); todo.push([d, pk]); }
   }
   if (!todo.length || typeof File === "undefined" || typeof fetch === "undefined") return;
   const pmBy = new Map((pms || []).map((x) => [NC(x.part_no), x])); const byPath = new Map();
