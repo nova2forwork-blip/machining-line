@@ -206,6 +206,14 @@ a { color: var(--accent-dk); }
   .pl-body > div:not([hidden]) { flex: 1; display: flex; flex-direction: column; }
   .pl-body .modal-inline { flex: 1; margin-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 }
+/* แท็บเล็ต / มือถือ: การ์ดยาวถึงขอบบนของแถบเมนูล่าง (สูง 62px + ขอบล่างของ iPad) — เดิมเว้น 100px เห็นแถบเทาระหว่างการ์ดกับเมนู */
+@media (max-width: 900px) {
+  .content:has(> .content-inner > .pl-page) { padding-bottom: calc(62px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; }
+  .content-inner:has(> .pl-page) { flex: 1; display: flex; flex-direction: column; }
+  .pl-page, .pl-body { flex: 1; display: flex; flex-direction: column; }
+  .pl-body > div:not([hidden]) { flex: 1; display: flex; flex-direction: column; }
+  .pl-body .modal-inline { flex: 1; margin-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+}
 
 .bottom-nav {
   display: none; position: fixed; bottom: 0; left: 0; right: 0; z-index: 40;
