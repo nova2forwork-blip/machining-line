@@ -57,6 +57,27 @@ function Canvas() {
       const ty = y + h / 2 + sz * 0.35;
       out.push(`BT /${bold ? "F2" : "F1"} ${n2(sz)} Tf ${n2(tx)} ${Y(ty)} Td ${pdfStr(t)} Tj ET`);
     },
+    // ★ 2026-12-08 ผู้ใช้ "เล็กจนมองไม่เห็น" — Description ยาว: ขึ้นบรรทัดใหม่ในช่อง (2–3 บรรทัด) ก่อน · ยังไม่พอค่อยย่อ (ไม่ต่ำกว่า minSize) · สุดท้ายตัดท้าย …
+    fit(s, x, y, w, h, { size = 9.75, minSize = 7, bold = false } = {}) {
+      const t = String(s == null ? "" : s).trim(); if (!t) return;
+      const room = w - 4 * PX;
+      const wrapAt = (sz) => { const lines = []; let cur = "";
+        for (let word of t.split(/\s+/)) {
+          while (textWidth(word, sz, bold) > room && word.length > 1) {   // คำยาวกว่าช่อง → ตัดเป็นท่อน
+            let k = word.length; while (k > 1 && textWidth(word.slice(0, k), sz, bold) > room) k--;
+            if (cur) { lines.push(cur); cur = ""; } lines.push(word.slice(0, k)); word = word.slice(k);
+          }
+          const nx = cur ? cur + " " + word : word;
+          if (cur && textWidth(nx, sz, bold) > room) { lines.push(cur); cur = word; } else cur = nx;
+        }
+        if (cur) lines.push(cur); return lines; };
+      let sz = size, lines = wrapAt(sz);
+      while (sz > minSize && lines.length * sz * 1.12 > h - 2) { sz = Math.max(minSize, sz - 0.25); lines = wrapAt(sz); }
+      const maxL = Math.max(1, Math.floor((h - 2) / (sz * 1.12)));
+      if (lines.length > maxL) { lines = lines.slice(0, maxL); let lastL = lines[maxL - 1] + "…"; while (lastL.length > 1 && textWidth(lastL, sz, bold) > room) lastL = lastL.slice(0, -2) + "…"; lines[maxL - 1] = lastL; }
+      const lh = sz * 1.12, top = y + (h - lh * lines.length) / 2;
+      lines.forEach((ln, i) => this.text(ln, x, top + i * lh, w, lh, { size: sz, bold, pad: 2 * PX }));
+    },
     // หัวตาราง: ตัดคำเป็นหลายบรรทัด (white-space: normal)
     wrap(s, x, y, w, h, { size = 9.4, bold = false } = {}) {
       const room = w - 4 * PX; const lines = []; let cur = "";
@@ -102,7 +123,7 @@ function drawBox(p) {
       const cells = L ? (x ? [[x.no, 1], [x.unit, 1], [x.desc, 3, "d"], [x.inch != null ? f2(x.inch) : "", 1], [fv(x.len), 1], [fv(x.qty), 1], [x.uom, 1], [x.wt != null ? f2(x.wt) : "", 1]] : [["", 1], ["", 1], ["", 3], ["", 1], ["", 1], ["", 1], ["", 1], ["", 1]])
         : (x ? [x.no, x.unit, x.pos, x.addr, [x.desc, 1, "d"], fv(x.w), fv(x.h), x.sqm != null ? f2(x.sqm) : "", fv(x.qty), x.wt != null ? f2(x.wt) : ""] : Array(10).fill("")).map((v) => (Array.isArray(v) ? v : [v, 1]));
       col = 0;
-      for (const [v, n, d] of cells) { const s = span(col, n); c.rect(s.x, y, s.w, rh); c.text(v, s.x, y, s.w, rh, { size: d ? fsd : fs }); col += n; }
+      for (const [v, n, d] of cells) { const s = span(col, n); c.rect(s.x, y, s.w, rh); if (d) c.fit(v, s.x, y, s.w, rh, { size: fsd, minSize: Math.min(7, fsd) }); else c.text(v, s.x, y, s.w, rh, { size: fs }); col += n; }
       y += rh;
     }
     if (last) {
