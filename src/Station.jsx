@@ -2031,8 +2031,11 @@ Add anyway?`),
         const inBom = bom.find((b) => b.child_pm_id === u.part_master_id);
         const made = Math.max(1, (Number(asmParent.madeSum) || 0) + Math.max(0, Math.floor(Number(asmParentQty) || 0)));
         const warns = [];
-        if (!inBom) warns.push(t(`${cno} ไม่อยู่ในแบบของ ${asmParent.unit?.part_master?.part_no || "เบอร์แม่"} — อาจหยิบผิดเบอร์`, `${cno} is not in ${asmParent.unit?.part_master?.part_no || "the parent"}'s BOM — wrong part?`));
-        else {
+        // ★ 2026-12-08 จำลอง Release ครบวงจร: กระจกของแผง (แถว QR "กระจกของแผง:") ไม่อยู่ใน BOM ระบบ (BOM ใส่เฉพาะซับ / พาร์ท)
+        //   → ที่สเตชันติดกระจก สแกนกระจกที่ถูกแผง / ถูกที่อยู่ (ผ่านเช็ก "กระจกของแผงอื่น" ข้างบนแล้ว) เดิมขึ้น "ไม่อยู่ในแบบ — อาจหยิบผิดเบอร์" ทุกแผ่น
+        const panelGlass = dept === "glazing" && asmParent.parentKind === "panel" && !!glassOfNote(u.release?.note);
+        if (!inBom) { if (!panelGlass) warns.push(t(`${cno} ไม่อยู่ในแบบของ ${asmParent.unit?.part_master?.part_no || "เบอร์แม่"} — อาจหยิบผิดเบอร์`, `${cno} is not in ${asmParent.unit?.part_master?.part_no || "the parent"}'s BOM — wrong part?`));
+        } else {
           const need = Math.max(1, Math.floor(Number(inBom.qty) || 1)) * made;
           if (pmHave(u.part_master_id) + 1 > need) warns.push(t(`${cno} ใส่ครบตามแบบแล้ว (${nc(need)} ชิ้น) — ชิ้นนี้จะเกิน`, `${cno} already has the ${nc(need)} in the BOM — this one is extra`));
         }
@@ -2129,7 +2132,9 @@ Add anyway?`),
     if (ok && (!hadParent || !keepOpen)) closeScan();
     return false;
   };
-  const asmManual  = async (text) => { await asmScan(text); return { ok: false }; };
+  // ★ 2026-12-08 จำลอง Release ครบวงจร: พิมพ์ QR เองที่หน้ากล้อง (ป้ายสแกนไม่ติด / ไม่มีกล้อง) → เดิมเปิดเบอร์แม่ได้แต่กล้องค้างทับหน้าจอ
+  //   ต้องกด ✕ เอง (สแกนด้วยกล้องปิดให้) → ใช้กติกาเดียวกับ asmDecoded (เบอร์แม่ / ลูกโหมดประกอบ = ปิดกล้อง · แพ็กทีละแผ่น = เปิดค้าง)
+  const asmManual  = async (text) => { await asmDecoded(text); return { ok: false }; };
 
   // ★ รอบ 22: ติดกระจก — (1) ผูกกระจก/ชิ้นที่สแกนเข้าเบอร์แม่ (ถ้ามี · เบอร์แม่เสร็จแล้ว = ไม่นับยอดประกอบซ้ำ)
   //   (2) บันทึก "ยอดติดกระจก" เป็นงานของสเตชันนี้ (ขั้นตอน Glazing · จำนวน = ชิ้นที่ติดกระจกรอบนี้) → ขึ้นรายงาน/TV/รายงานประจำวัน
