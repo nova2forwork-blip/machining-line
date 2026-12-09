@@ -6,35 +6,43 @@
    machine, landscape orientation.
    ═══════════════════════════════════════════════════════════════ */
 :root {
-  /* ── Clean blue theme (royal blue + white cards + soft lines) ── */
-  --st-ink: #17203a;        /* navy text */
-  --st-line: #e3e9f5;       /* soft hairline (แทนเส้นดำ) */
-  --st-line-soft: #eef2fb;
-  --st-paper: #ffffff;
-  --st-panel: #f4f7fe;
-  --st-muted: #6b7896;
-  /* --st-red = สีเน้น (ตอนนี้เป็นน้ำเงิน) ใช้กับ live/ปุ่ม/ไฮไลต์ทั้งหมด */
-  --st-red: #4361ee;
-  --st-red-dk: #2f49c8;
-  --st-red-hi: #5f7cff;
-  --st-tint: #e8ecff;
-  --st-green: #22c55e;
-  --st-alert: #ef4444;      /* แดงจริง — ใช้เฉพาะแจ้งเตือน error */
-  --st-shadow: 0 1px 2px rgba(40,60,120,.05), 0 10px 22px -14px rgba(40,60,120,.22);
+  /* ★ 2026-12-09 ธีมสลับได้ (ปุ่มข้างปุ่มภาษา · theme.js) — ตัวแปรหน้าเครื่องชี้ไปตัวแปรธีมกลางใน styles.css
+     soft = คราม/พาสเทล (ค่าเริ่มต้น) · night = โหมดมืด · หน้าแผนก ประกอบ/แพ็ก/ติดกระจก (.stn-asm-shell) ยังเป็นธีมมืดเดิม */
+  --st-ink: var(--text);
+  --st-line: var(--border);
+  --st-line-soft: var(--border-soft);
+  --st-paper: var(--surface);
+  --st-panel: var(--surface-2);
+  --st-muted: var(--muted);
+  --st-bg: var(--bg);
+  /* --st-red = สีเน้น (ชื่อเดิม) ใช้กับ live/ปุ่ม/ไฮไลต์ทั้งหมด */
+  --st-red: var(--accent);
+  --st-red-dk: var(--accent-dk);
+  --st-red-hi: var(--accent-hi);
+  --st-tint: var(--accent-tint);
+  --st-on: var(--accent-ink);       /* ตัวหนังสือบนพื้นสีเน้น */
+  --st-green: var(--ok);
+  --st-start: #0d9f6e;              /* ปุ่ม "เริ่ม" (พร้อมกด) */
+  --st-start-ink: #ffffff;
+  --st-alert: var(--bad);           /* แดงจริง — ใช้เฉพาะแจ้งเตือน error */
+  --st-radius: 20px;
+  --st-gap: 12px;
+  --st-shadow: 0 0 0 1px var(--border), 0 12px 26px -18px rgba(40,40,110,.25);
 }
+@media screen { :root[data-theme="night"] { --st-start: #34d399; --st-start-ink: #03291a; --st-shadow: 0 0 0 1px var(--border), 0 14px 30px -18px rgba(0,0,0,.6); } }
 
 .stn-body {
   margin: 0;
   min-height: 100vh;
   min-height: 100dvh;
-  background: #eef2fb;
+  background: var(--st-bg);
   color: var(--st-ink);
-  font-family: 'Aptos Narrow', 'Leelawadee UI', 'IBM Plex Sans Thai', sans-serif;
+  font-family: var(--font-body);
   -webkit-font-smoothing: antialiased;
   display: flex;
   flex-direction: column;
 }
-.stn-mono { font-family: 'Aptos Narrow', 'Leelawadee UI', 'IBM Plex Sans Thai', sans-serif; }
+.stn-mono { font-family: var(--font-body); }
 
 /* ── Login (station) ─────────────────────────────────────────── */
 .stn-login-wrap {
@@ -51,22 +59,22 @@
 .stn-login h1 { font-size: 20px; font-weight: 700; margin: 0 0 2px; }
 .stn-login p { font-size: 12.5px; color: var(--st-muted); margin: 0 0 20px; }
 .stn-field { margin-bottom: 14px; }
-.stn-field label { display: block; font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: #333; margin-bottom: 5px; }
+.stn-field label { display: block; font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--text); margin-bottom: 5px; }
 .stn-input {
   width: 100%; border: 1px solid var(--st-line); border-radius: 12px; padding: 12px 14px;
   font-size: 15px; font-family: inherit; outline: none; background: var(--st-panel); color: var(--st-ink);
 }
-.stn-input:focus { border-color: var(--st-red); background: #fff; box-shadow: 0 0 0 3px rgba(67,97,238,.15); }
+.stn-input:focus { border-color: var(--st-red); background: var(--surface); box-shadow: 0 0 0 3px var(--accent-tint); }
 .stn-btn {
-  width: 100%; border: 1px solid var(--st-red); background: var(--st-red); color: #fff;
+  width: 100%; border: 1px solid var(--st-red); background: var(--st-red); color: var(--accent-ink);
   border-radius: 14px; padding: 14px; font-size: 15px; font-weight: 700; cursor: pointer; font-family: inherit;
-  box-shadow: 0 10px 22px -10px rgba(67,97,238,.6);
+  box-shadow: 0 10px 22px -10px var(--accent-glow);
 }
 .stn-btn:hover { background: var(--st-red-hi); }
 .stn-btn:active { transform: scale(.99); }
 .stn-btn:disabled { opacity: .5; cursor: not-allowed; }
 .stn-err { color: var(--st-alert); font-size: 13px; margin-bottom: 12px; }
-.stn-notice { background: #fff4e5; border: 1px solid #ffd8a8; color: #9a5b00; font-size: 13px; font-weight: 600; border-radius: 10px; padding: 9px 12px; margin-bottom: 14px; }
+.stn-notice { background: var(--warn-bg); border: 1px solid var(--warn-line); color: var(--warn-fg); font-size: 13px; font-weight: 600; border-radius: 10px; padding: 9px 12px; margin-bottom: 14px; }
 .stn-login-foot { font-size: 11.5px; color: var(--st-muted); margin-top: 16px; text-align: center; line-height: 1.6; }
 .stn-link-normal { display: inline-block; margin-top: 10px; font-size: 12px; color: var(--st-red-dk); text-decoration: underline; cursor: pointer; }
 .stn-login-link { text-align: center; margin-top: 14px; border-top: 1px solid var(--st-line); padding-top: 14px; }
@@ -173,7 +181,7 @@ html, body, #root { max-width: 100%; overflow-x: clip; }
   /* ปุ่มออกใหญ่ด้านล่างมักถูกตัดในจอเตี้ย → ใช้ปุ่มออกมุมบนซ้าย (เห็นตลอด) แทน */
   .stn-exit { display: none; }
   .stn-code .stn-toplogout { display: inline-flex; top: 8px; left: 8px; }
-  .stn-code .stn-lang { left: auto; right: 8px; }   /* ภาษาไปขวาบน กันชนปุ่มออก */
+  .stn-code .stn-tools { left: auto; right: 8px; }   /* ภาษา/ธีมไปขวาบน กันชนปุ่มออก */
   /* ครบทุกคอลัมน์เหมือนคอม แต่บีบพอดีกรอบ ไม่ล้นแนวนอน */
   /* มือถือแนวนอนจอเตี้ย: คงคำเต็ม + ข้อมูลเต็มบรรทัดเดียว เหมือนคอม — ย่อฟอนต์ · เลื่อนแนวนอนในกรอบได้ */
   .stn-table table.stn-rec th { font-size: 8.5px; letter-spacing: 0; padding: 0.4vh 0.4vh; }
@@ -221,11 +229,11 @@ html, body, #root { max-width: 100%; overflow-x: clip; }
 }
 .stn-code .stn-logout {
   position: absolute; top: 14px; left: 16px; font-size: 12px; color: var(--st-muted);
-  border: 1px solid var(--st-line-soft); background: #fff; border-radius: 5px; padding: 4px 10px; cursor: pointer;
+  border: 1px solid var(--st-line-soft); background: var(--surface); border-radius: 5px; padding: 4px 10px; cursor: pointer;
 }
 .stn-code .stn-fs { left: auto; right: 16px; }
 /* ปุ่มออกจากระบบมุมบนซ้าย — ซ่อนบนแท็บเล็ต/จอใหญ่ (ใช้ปุ่มใหญ่ด้านล่าง), โผล่บนมือถือ */
-.stn-code .stn-toplogout { display: none; align-items: center; gap: 4px; color: var(--st-red-dk); border-color: #f2c2c2; background: #fff; font-weight: 600; z-index: 5; }
+.stn-code .stn-toplogout { display: none; align-items: center; gap: 4px; color: var(--st-red-dk); border-color: var(--bad-line); background: var(--surface); font-weight: 600; z-index: 5; }
 @media (max-width: 600px) { .stn-code .stn-logout { top: 8px; left: 8px; padding: 3px 8px; } .stn-code .stn-fs { right: 8px; } .stn-code .stn-toplogout { display: inline-flex; } 
 }
 /* ติดตั้ง PWA แล้ว (เปิดจากไอคอนโฮม) เต็มจออัตโนมัติอยู่แล้ว → ซ่อนปุ่ม "เต็มจอ" */
@@ -235,15 +243,15 @@ html, body, #root { max-width: 100%; overflow-x: clip; }
 
 /* ── Records table ───────────────────────────────────────────── */
 .stn-table { border-bottom: 2px solid var(--st-line); overflow: auto; min-width: 0; max-width: 100%; }
-table.stn-rec { border-collapse: collapse; width: 100%; font-family: 'Aptos Narrow', 'Leelawadee UI', 'IBM Plex Sans Thai', sans-serif; font-size: 12.5px; white-space: nowrap; }
+table.stn-rec { border-collapse: collapse; width: 100%; font-family: var(--font-body); font-size: 12.5px; white-space: nowrap; }
 /* มือถือ: แสดงทุกคอลัมน์เหมือนบนคอม — ตารางเลื่อนแนวนอนได้ใน .stn-table (overflow:auto)
    (เดิมซ่อนคอลัมน์รองบนจอเล็ก แต่ผู้ใช้ต้องการให้เหมือนคอมทุกคอลัมน์) */
 table.stn-rec th {
-  font-family: 'Aptos Narrow', 'Leelawadee UI', 'IBM Plex Sans Thai', sans-serif; font-weight: 600; font-size: 10.5px; color: #111;
+  font-family: var(--font-body); font-weight: 600; font-size: 10.5px; color: var(--text);
   text-align: center; padding: 4px 5px; border-bottom: 1.5px solid var(--st-line);
   line-height: 1.15; text-transform: uppercase; position: sticky; top: 0; background: var(--st-paper);
 }
-table.stn-rec td { padding: 3px 6px; text-align: center; border-bottom: 1px solid #e6e9ee; color: #1a1d22; }
+table.stn-rec td { padding: 3px 6px; text-align: center; border-bottom: 1px solid var(--border-soft); color: var(--text); }
 table.stn-rec td.l { text-align: left; }
 /* ★ รอบ 15: ตารางงานล่าสุดตัวใหญ่ขึ้นบนจอที่กว้างพอ (ยังแสดงครบทุกคอลัมน์ — ผู้ใช้ต้องการให้เหมือนคอม)
    จอแคบกว่า 1200 px คงขนาดเดิม (ไม่ให้ต้องเลื่อนซ้ายขวามากขึ้น) */
@@ -258,20 +266,20 @@ table.stn-rec td.l { text-align: left; }
 }
 table.stn-rec tr.stn-new td { color: var(--st-red); font-weight: 600; background: var(--st-tint); }
 .stn-st-fin { color: var(--st-green); font-weight: 600; }
-.stn-st-inp { color: #1a1d22; }
+.stn-st-inp { color: var(--text); }
 .stn-empty-row td { color: var(--st-muted); padding: 18px; }
 
 /* ── Daily report ────────────────────────────────────────────── */
 .stn-daily { border-right: 2px solid var(--st-line); padding: 18px 16px; display: flex; flex-direction: column; }
 .stn-daily-head { flex-shrink: 0; }
 .stn-daily h2 { font-size: 15px; font-weight: 600; margin: 0; }
-.stn-daily .stn-date { font-family: 'Aptos Narrow', 'Leelawadee UI', 'IBM Plex Sans Thai', sans-serif; font-size: 12px; color: var(--st-muted); }
+.stn-daily .stn-date { font-family: var(--font-body); font-size: 12px; color: var(--st-muted); }
 /* กระจาย KPI เต็มความสูงคอลัมน์ให้สมดุล (ไม่กระจุกด้านบน) */
 .stn-kpis { flex: 1; display: flex; flex-direction: column; justify-content: space-evenly; }
 .stn-kpi { text-align: center; }
-.stn-kpi .lbl { font-size: 11.5px; letter-spacing: .05em; color: #2a2d31; text-transform: uppercase; }
+.stn-kpi .lbl { font-size: 11.5px; letter-spacing: .05em; color: var(--text); text-transform: uppercase; }
 .stn-kpi .val { font-weight: 600; color: var(--st-red); line-height: 1.05; margin-top: 2px; font-size: clamp(20px, 2.6vw, 32px); }
-.stn-kpi .val.mono { font-family: 'Aptos Narrow', 'Leelawadee UI', 'IBM Plex Sans Thai', sans-serif; }
+.stn-kpi .val.mono { font-family: var(--font-body); }
 
 /* ── Work zone (work area + control column) ──────────────────── */
 .stn-work-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 220px; min-width: 0; min-height: 0; }
@@ -286,22 +294,22 @@ table.stn-rec tr.stn-new td { color: var(--st-red); font-weight: 600; background
 .stn-control { padding: 12px 14px; display: flex; flex-direction: column; gap: 12px; }
 /* กระจายปุ่มควบคุมเต็มความสูง (ปุ่มออกอยู่ล่างสุด) */
 .stn-ctl-main { flex: 1; display: flex; flex-direction: column; justify-content: space-evenly; gap: 12px; }
-.stn-clock { font-family: 'Aptos Narrow', 'Leelawadee UI', 'IBM Plex Sans Thai', sans-serif; font-weight: 600; font-size: clamp(24px, 3vw, 38px); text-align: right; letter-spacing: .02em; }
+.stn-clock { font-family: var(--font-body); font-weight: 600; font-size: clamp(24px, 3vw, 38px); text-align: right; letter-spacing: .02em; }
 .stn-clock.live { color: var(--st-red); }
 
 .stn-mat { border: 1px solid var(--st-line); border-radius: 14px; padding: 8px 12px; background: var(--st-paper); box-shadow: var(--st-shadow); }
-.stn-mat .lbl { font-size: 9px; letter-spacing: .04em; color: #333; text-transform: uppercase; }
-.stn-mat input { border: none; outline: none; width: 100%; font-family: 'Aptos Narrow', 'Leelawadee UI', 'IBM Plex Sans Thai', sans-serif; font-size: 17px; font-weight: 600; text-align: right; background: transparent; color: var(--st-ink); }
+.stn-mat .lbl { font-size: 9px; letter-spacing: .04em; color: var(--text); text-transform: uppercase; }
+.stn-mat input { border: none; outline: none; width: 100%; font-family: var(--font-body); font-size: 17px; font-weight: 600; text-align: right; background: transparent; color: var(--st-ink); }
 .stn-mat.live { border-color: var(--st-red); } .stn-mat.live input { color: var(--st-red); }
-.stn-mat input:disabled { color: #9aa0a8; }
+.stn-mat input:disabled { color: var(--muted-2); }
 
 /* ★ 2026-10-09: โหมดสแกนครั้งเดียว (ไม่จับเวลา) — ยอด "เสร็จวันนี้" แทนนาฬิกา/ความยาว/ปุ่มเริ่ม */
 .stn-quick-today { border: 1px solid var(--st-line); border-radius: 14px; padding: 12px 14px; background: var(--st-paper);
   box-shadow: var(--st-shadow); text-align: right; }
-.stn-quick-today .lbl { font-size: 11px; letter-spacing: .04em; color: #333; text-transform: uppercase; }
-.stn-quick-today .val { font-family: 'Aptos Narrow', 'Leelawadee UI', 'IBM Plex Sans Thai', sans-serif; font-weight: 700; font-size: clamp(28px, 3.6vw, 46px); line-height: 1.1; color: #4361ee; }
-.stn-quick-today .val small { font-size: .42em; font-weight: 600; color: #555; }
-.stn-quick-today .mode { margin-top: 4px; font-size: 11px; font-weight: 600; color: #0e9d63; }
+.stn-quick-today .lbl { font-size: 11px; letter-spacing: .04em; color: var(--text); text-transform: uppercase; }
+.stn-quick-today .val { font-family: var(--font-body); font-weight: 700; font-size: clamp(28px, 3.6vw, 46px); line-height: 1.1; color: var(--accent); }
+.stn-quick-today .val small { font-size: .42em; font-weight: 600; color: var(--muted); }
+.stn-quick-today .mode { margin-top: 4px; font-size: 11px; font-weight: 600; color: var(--ok-fg); }
 
 .stn-ctl-btn {
   border: 1px solid var(--st-line); border-radius: 14px; background: var(--st-paper); cursor: pointer;
@@ -318,22 +326,22 @@ table.stn-rec tr.stn-new td { color: var(--st-red); font-weight: 600; background
 @keyframes stnpulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
 .stn-scan-cell { flex-direction: column; align-items: stretch; gap: 4px; }
 .stn-scan-cell .row1 { display: flex; align-items: center; justify-content: space-between; }
-.stn-scan-cell .qty { font-size: 10px; color: #333; text-align: center; text-transform: uppercase; letter-spacing: .03em; }
-.stn-scan-cell .qty b { font-family: 'Aptos Narrow', 'Leelawadee UI', 'IBM Plex Sans Thai', sans-serif; font-size: 14px; color: var(--st-ink); }
+.stn-scan-cell .qty { font-size: 10px; color: var(--text); text-align: center; text-transform: uppercase; letter-spacing: .03em; }
+.stn-scan-cell .qty b { font-family: var(--font-body); font-size: 14px; color: var(--st-ink); }
 .stn-scan-cell.armed { border-color: var(--st-red); color: var(--st-red); }
 .stn-scan-cell.armed .qty b { color: var(--st-red); }
 /* ★ รอบ 15: ปุ่ม "ขั้นถัดไป" = สีทึบ + เรืองแสงเบาๆ (เริ่ม → สแกน → OK) */
 .stn-ctl-btn.next, .stn-ctl-btn.stn-scan-cell.next {
-  background: var(--st-red); border-color: var(--st-red); color: #fff;
+  background: var(--st-red); border-color: var(--st-red); color: var(--accent-ink);
   animation: stnNextGlow 2s ease-in-out infinite;
 }
 .stn-ctl-btn.next:hover { background: var(--st-red-dk); }
-.stn-ctl-btn.next .qty, .stn-ctl-btn.next .qty b, .stn-ctl-btn.next .row1 span { color: #fff; }
-.stn-ctl-btn.next .stn-rec-dot { background: #fff; border-color: #fff; }
+.stn-ctl-btn.next .qty, .stn-ctl-btn.next .qty b, .stn-ctl-btn.next .row1 span { color: var(--accent-ink); }
+.stn-ctl-btn.next .stn-rec-dot { background: var(--surface); border-color: var(--surface); }
 .stn-pill.ok.next { animation: stnNextGlow 2s ease-in-out infinite; }
 @keyframes stnNextGlow {
-  0%, 100% { box-shadow: 0 10px 22px -10px rgba(67, 97, 238, .75), 0 0 0 0 rgba(67, 97, 238, .35); }
-  50% { box-shadow: 0 10px 22px -10px rgba(67, 97, 238, .75), 0 0 0 7px rgba(67, 97, 238, 0); }
+  0%, 100% { box-shadow: 0 10px 22px -10px var(--accent-glow), 0 0 0 0 var(--accent-glow); }
+  50% { box-shadow: 0 10px 22px -10px var(--accent-glow), 0 0 0 7px transparent; }
 }
 @media (prefers-reduced-motion: reduce) { .stn-ctl-btn.next, .stn-pill.ok.next { animation: none; } }
 /* หน้าจำนวน: ยังไม่เลือกสถานะ → ปุ่มสถานะขอบประ + ข้อความบอก */
@@ -342,25 +350,25 @@ table.stn-rec tr.stn-new td { color: var(--st-red); font-weight: 600; background
 /* ปุ่มออกจากระบบ — แถบเต็มความกว้าง ชิดขอบล่างสุดของจอ โทนแดงอ่อน */
 .stn-exit {
   margin: auto -14px -12px; justify-content: center; gap: 8px;
-  color: var(--st-red-dk); background: #fdf3f3; font-weight: 600;
-  border: none; border-top: 1px solid #f0c9c9; border-radius: 0;
+  color: var(--st-red-dk); background: var(--bad-bg); font-weight: 600;
+  border: none; border-top: 1px solid var(--bad-line); border-radius: 0;
   padding: 13px 12px calc(13px + env(safe-area-inset-bottom));
 }
-.stn-exit:hover { background: #fbe6e6; }
+.stn-exit:hover { background: var(--bad-bg); }
 .stn-exit svg { stroke: var(--st-red-dk); }
 @media (max-width: 600px) { .stn-exit { margin: auto -8px -8px; padding: 11px 10px calc(11px + env(safe-area-inset-bottom)); } 
 }
 
 /* ── Work-area states ────────────────────────────────────────── */
 .stn-hint { color: var(--st-muted); font-size: 13.5px; line-height: 1.6; max-width: 300px; }
-.stn-hint b { color: #33383e; }
+.stn-hint b { color: var(--text); }
 .stn-hint .big { font-size: 15px; color: var(--st-red); font-weight: 600; margin-bottom: 8px; }
 
 /* สแกน 2 รอบ: ป้ายบอกรอบ (① เริ่ม · ② จบงาน) เหนือกล้อง */
 .stn-scan-stack { display: flex; flex-direction: column; align-items: center; max-width: 100%; }
 .stn-scan-phase { max-width: 560px; width: 100%; margin: 0 auto 8px; padding: 7px 12px; border-radius: 10px; text-align: center;
-  font-size: 15px; font-weight: 800; line-height: 1.35; background: var(--st-tint); color: var(--st-red-dk); border: 1px solid rgba(67,97,238,.25); }
-.stn-scan-phase.fin { background: rgba(34,197,94,.12); color: #0e7a4a; border-color: rgba(34,197,94,.35); }
+  font-size: 15px; font-weight: 800; line-height: 1.35; background: var(--st-tint); color: var(--st-red-dk); border: 1px solid var(--accent-glow); }
+.stn-scan-phase.fin { background: var(--ok-bg); color: var(--ok-fg); border-color: var(--ok-line); }
 @media (max-height: 560px) and (orientation: landscape) { .stn-scan-phase { font-size: 12.5px; padding: 4px 10px; margin-bottom: 4px; } }
 .stn-cam { width: min(96%, 560px); max-height: 74vh; aspect-ratio: 1; position: relative; margin: 0 auto; background: #0d1512; border-radius: 12px; overflow: hidden; touch-action: none; }
 /* แถบซูมต้องลากได้ตามปกติ (ไม่ให้ touch-action:none ของกรอบกล้องมาบล็อก) */
@@ -400,27 +408,27 @@ table.stn-rec tr.stn-new td { color: var(--st-red); font-weight: 600; background
 /* scanned-part panel */
 .stn-part-panel { width: 100%; max-width: 440px; }
 /* ป้ายกำกับตัวใหม่ — โครงเดียวกับป้ายพิมพ์ (QR ซ้าย | ข้อมูล 2 คอลัมน์) */
-.stn-part-label { border: 1.5px solid var(--st-ink); border-radius: 12px; display: flex; gap: 12px; padding: 12px 14px; text-align: left; margin-bottom: 14px; align-items: center; background: #fff; box-shadow: var(--st-shadow); }
+.stn-part-label { border: 1.5px solid var(--st-ink); border-radius: 12px; display: flex; gap: 12px; padding: 12px 14px; text-align: left; margin-bottom: 14px; align-items: center; background: var(--surface); box-shadow: var(--st-shadow); }
 .stn-lbl-qr { width: 58px; height: 58px; flex-shrink: 0; border: 1.5px solid var(--st-line); border-radius: 4px; background: conic-gradient(#111 0 25%, #fff 0 50%, #111 0 75%, #fff 0); background-size: 13px 13px; }
 .stn-lbl-body { flex: 1; display: flex; gap: 12px; align-items: center; min-width: 0; }
 .stn-lbl-col { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
 .stn-lbl-col.left { flex: 1; }
-.stn-lbl-col.right { text-align: right; align-items: flex-end; flex-shrink: 0; font-family: 'Aptos Narrow', 'Leelawadee UI', 'IBM Plex Sans Thai', sans-serif; }
+.stn-lbl-col.right { text-align: right; align-items: flex-end; flex-shrink: 0; font-family: var(--font-body); }
 .stn-lbl-vline { width: 1px; align-self: stretch; margin: 4px 0; background: var(--st-line); flex-shrink: 0; }
-.stn-lbl-num { font-size: 12px; font-family: 'Aptos Narrow', 'Leelawadee UI', 'IBM Plex Sans Thai', sans-serif; color: #7a8296; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-.stn-lbl-name { font-size: 13px; font-family: 'Aptos Narrow', 'Leelawadee UI', 'IBM Plex Sans Thai', sans-serif; color: var(--st-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.stn-lbl-num { font-size: 12px; font-family: var(--font-body); color: var(--muted-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.stn-lbl-name { font-size: 13px; font-family: var(--font-body); color: var(--st-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .stn-lbl-part { font-size: 22px; font-weight: 700; letter-spacing: .02em; color: var(--st-ink); line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-.stn-lbl-mat { font-size: 11px; color: #666; }
+.stn-lbl-mat { font-size: 11px; color: var(--muted); }
 /* ตาราง MDF/REL/REV — ตัว M R ตรงกัน คอลัมน์ค่าตรงกัน */
 .stn-lbl-kv { display: grid; grid-template-columns: auto auto; column-gap: 6px; row-gap: 1px; align-items: baseline; justify-content: end; }
-.stn-lbl-kv .k { font-size: 11px; color: #777; white-space: nowrap; text-align: left; }
+.stn-lbl-kv .k { font-size: 11px; color: var(--muted); white-space: nowrap; text-align: left; }
 .stn-lbl-kv .v { font-size: 11px; color: var(--st-ink); font-weight: 700; white-space: nowrap; text-align: left; }
-.stn-lbl-of { margin-top: 5px; padding-top: 4px; border-top: 1px solid var(--st-line); align-self: stretch; text-align: right; font-size: 17px; font-weight: 700; font-family: 'Aptos Narrow', 'Leelawadee UI', 'IBM Plex Sans Thai', sans-serif; color: var(--st-red); white-space: nowrap; }
+.stn-lbl-of { margin-top: 5px; padding-top: 4px; border-top: 1px solid var(--st-line); align-self: stretch; text-align: right; font-size: 17px; font-weight: 700; font-family: var(--font-body); color: var(--st-red); white-space: nowrap; }
 .stn-lbl-approx { font-size: 10px; color: var(--st-alert); font-weight: 600; margin-top: 1px; white-space: nowrap; }
 .stn-lbl-dup { font-size: 10.5px; color: var(--st-red, #e11d1d); font-weight: 700; margin-top: 2px; white-space: nowrap; }
 /* Modify: แถบบอกการแก้ไขล่าสุดของเบอร์นี้ (ใต้ป้าย) */
 .stn-mod-note { margin: -6px 0 10px; padding: 6px 10px; border-radius: 9px; font-size: 13px; font-weight: 700; line-height: 1.35; text-align: left; background: var(--st-tint); color: var(--st-red-dk); }
-.stn-mod-note.moved { background: #efeaff; color: #5b3fd6; }
+.stn-mod-note.moved { background: var(--accent-tint); color: var(--accent-dk); }
 
 /* popup แจ้งเวอร์ชันใหม่ (หน้าเครื่อง) — การ์ดมุมขวาล่าง กดอัปเดตเอง */
 .stn-update {
@@ -435,29 +443,29 @@ table.stn-rec tr.stn-new td { color: var(--st-red); font-weight: 600; background
 @keyframes stnUbIn { from { opacity: 0; transform: translateY(2vh); } to { opacity: 1; transform: translateY(0); } }
 .stn-update > span { font-size: 1.7vh; line-height: 1.5; font-weight: 600; }
 .stn-update button {
-  background: #14e39a; color: #05271b; border: none; border-radius: 1vh;
+  background: var(--ok); color: var(--text); border: none; border-radius: 1vh;
   padding: 1.1vh 2vh; font-weight: 800; font-size: 1.8vh; cursor: pointer;
 }
 .stn-update button:disabled { opacity: .7; }
-.stn-qty-lbl { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: #333; }
+.stn-qty-lbl { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--text); }
 .stn-qty-stepper { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 6px 0 16px; }
-.stn-qty-stepper button { width: 46px; height: 46px; border: 1.5px solid var(--st-line); background: #fff; border-radius: 6px; font-size: 24px; cursor: pointer; line-height: 1; }
-.stn-qty-stepper input { width: 120px; text-align: center; font-family: 'Aptos Narrow', 'Leelawadee UI', 'IBM Plex Sans Thai', sans-serif; font-size: 28px; font-weight: 600; border: 1.5px solid var(--st-line); border-radius: 6px; padding: 8px; color: var(--st-red); outline: none; }
+.stn-qty-stepper button { width: 46px; height: 46px; border: 1.5px solid var(--st-line); background: var(--surface); border-radius: 6px; font-size: 24px; cursor: pointer; line-height: 1; }
+.stn-qty-stepper input { width: 120px; text-align: center; font-family: var(--font-body); font-size: 28px; font-weight: 600; border: 1.5px solid var(--st-line); border-radius: 6px; padding: 8px; color: var(--st-red); outline: none; }
 .stn-row-btns { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
 .stn-status-row { margin-bottom: 14px; }   /* ระยะห่างแถวสถานะ↔OK (ย่อได้ในจอเตี้ย ผ่าน media query) */
-.stn-pill { border: 1px solid var(--st-line); background: #fff; border-radius: 14px; padding: 12px 22px; font-size: 14px; font-weight: 600; cursor: pointer; font-family: inherit; color: var(--st-ink); box-shadow: var(--st-shadow); }
+.stn-pill { border: 1px solid var(--st-line); background: var(--surface); border-radius: 14px; padding: 12px 22px; font-size: 14px; font-weight: 600; cursor: pointer; font-family: inherit; color: var(--st-ink); box-shadow: var(--st-shadow); }
 .stn-pill:active { transform: scale(.97); }
-.stn-pill.sel-fin { border-color: var(--st-green); color: var(--st-green); background: #eefaf0; }
+.stn-pill.sel-fin { border-color: var(--st-green); color: var(--st-green); background: var(--ok-bg); }
 .stn-pill.sel-inp { border-color: var(--st-red); color: var(--st-red); background: var(--st-tint); }
-.stn-pill.ok { background: var(--st-red); color: #fff; border-color: var(--st-red); min-width: 120px; box-shadow: 0 8px 18px -8px rgba(67,97,238,.6); }
+.stn-pill.ok { background: var(--st-red); color: var(--accent-ink); border-color: var(--st-red); min-width: 120px; box-shadow: 0 8px 18px -8px var(--accent-glow); }
 .stn-pill.ok:disabled { opacity: .4; cursor: not-allowed; }
-.stn-pill.yes { background: var(--st-red); color: #fff; border-color: var(--st-red); min-width: 90px; }
-.stn-pill.no { background: #fff; min-width: 90px; }
+.stn-pill.yes { background: var(--st-red); color: var(--accent-ink); border-color: var(--st-red); min-width: 90px; }
+.stn-pill.no { background: var(--surface); min-width: 90px; }
 
 /* confirmation */
-.stn-confirm { border: 1px solid var(--st-line); border-radius: 18px; padding: 22px 26px; background: #fff; max-width: 360px; box-shadow: var(--st-shadow); }
+.stn-confirm { border: 1px solid var(--st-line); border-radius: 18px; padding: 22px 26px; background: var(--surface); max-width: 360px; box-shadow: var(--st-shadow); }
 .stn-confirm h3 { font-size: 17px; font-weight: 600; margin: 0 0 6px; }
-.stn-confirm p { margin: 0 0 18px; font-size: 12.5px; color: #444; line-height: 1.5; }
+.stn-confirm p { margin: 0 0 18px; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
 
 /* toast */
 .stn-toast { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); color: #fff; padding: 9px 18px; border-radius: 22px; font-size: 13.5px; font-weight: 600; box-shadow: 0 6px 16px rgba(0,0,0,.25); white-space: nowrap; z-index: 20; animation: stnpop .18s ease; }
@@ -465,37 +473,37 @@ table.stn-rec tr.stn-new td { color: var(--st-red); font-weight: 600; background
 .stn-toast.warn { background: var(--st-alert); }
 @keyframes stnpop { from { opacity: 0; transform: translateX(-50%) scale(.9); } to { opacity: 1; transform: translateX(-50%) scale(1); } }
 /* แถบเตือน "ซิงค์ไม่สำเร็จถาวร" (QR ถูกลบ/แก้ฝั่งออฟฟิศ) — แตะเพื่อลองใหม่ */
-.stn-rejected { position: fixed; top: 44px; right: 16px; max-width: 60vw; font-family: 'Aptos Narrow', 'Leelawadee UI', 'IBM Plex Sans Thai', sans-serif; font-size: 12px; font-weight: 600; color: #fff; background: var(--st-alert); border-radius: 12px; padding: 6px 12px; z-index: 31; cursor: pointer; box-shadow: 0 8px 18px -8px rgba(200,40,40,.6); }
+.stn-rejected { position: fixed; top: 44px; right: 16px; max-width: 60vw; font-family: var(--font-body); font-size: 12px; font-weight: 600; color: var(--on-strong); background: var(--st-alert); border-radius: 12px; padding: 6px 12px; z-index: 31; cursor: pointer; box-shadow: 0 8px 18px -8px rgba(200,40,40,.6); }
 .stn-rejected:active { transform: scale(.98); }
-.stn-rejected { border: none; font-family: 'Aptos Narrow', 'Leelawadee UI', 'IBM Plex Sans Thai', sans-serif; }   /* reset ปุ่มให้เหมือนชิปเดิม */
+.stn-rejected { border: none; font-family: var(--font-body); }   /* reset ปุ่มให้เหมือนชิปเดิม */
 
 /* ── แถบสถานะเน็ต (ออฟไลน์ / กำลังซิงค์) ── อยู่ในโฟลว์บนสุด โชว์เฉพาะตอนจำเป็น (ปกติซ่อน ไม่กินที่) */
 .stn-netbar {
   flex: 0 0 auto; width: 100%; text-align: center; color: #fff;
-  font-family: 'Aptos Narrow', 'Leelawadee UI', 'IBM Plex Sans Thai', sans-serif; font-size: 13px; font-weight: 600;
+  font-family: var(--font-body); font-size: 13px; font-weight: 600;
   padding: 6px 12px; letter-spacing: .01em; line-height: 1.35;
 }
 /* ไอคอน SVG แทน emoji บนแถบ/ปุ่มหน้าเครื่อง — จัด baseline ให้ตรงกับข้อความ (context ส่วนใหญ่เป็น inline ไม่ใช่ flex) */
 .stn-ico { display: inline-block; vertical-align: -0.15em; margin-inline-end: 0.35em; flex: none; }
-.stn-netbar.offline { background: #b45309; }        /* ส้มเข้ม = ออฟไลน์ */
+.stn-netbar.offline { background: var(--warn); }        /* ส้มเข้ม = ออฟไลน์ */
 .stn-netbar.syncing { background: var(--st-red); }  /* น้ำเงินแบรนด์ = กำลังดันงานค้างขึ้น */
 
 /* ── แผงจัดการคิว "ซิงค์ไม่สำเร็จ" (rejected) ── */
 .stn-rej-backdrop { position: fixed; inset: 0; z-index: 60; background: rgba(10,15,30,.55);
   display: flex; align-items: center; justify-content: center; padding: 16px; }
-.stn-rej-modal { background: #fff; border-radius: 16px; width: min(560px, 94vw); max-height: 86vh;
+.stn-rej-modal { background: var(--surface); border-radius: 16px; width: min(560px, 94vw); max-height: 86vh;
   display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 24px 60px -18px rgba(20,30,80,.5); }
 .stn-rej-head { display: flex; align-items: center; justify-content: space-between; gap: 10px;
   padding: 13px 16px; border-bottom: 1px solid var(--st-line); font-size: 15px; color: var(--st-ink); }
 .stn-rej-x { border: none; background: none; font-size: 18px; cursor: pointer; color: var(--st-muted);
   width: 32px; height: 32px; border-radius: 8px; flex: 0 0 auto; }
 .stn-rej-x:active { background: var(--st-panel); }
-.stn-rej-note { padding: 10px 16px; font-size: 12.5px; line-height: 1.55; color: #9a5b00;
-  background: #fff7ed; border-bottom: 1px solid var(--st-line-soft); }
+.stn-rej-note { padding: 10px 16px; font-size: 12.5px; line-height: 1.55; color: var(--warn-fg);
+  background: var(--warn-bg); border-bottom: 1px solid var(--st-line-soft); }
 .stn-rej-list { overflow-y: auto; padding: 4px 10px; min-height: 40px; }
 .stn-rej-empty { text-align: center; color: var(--st-muted); padding: 22px; font-size: 13px; }
 .stn-rej-item { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px;
-  padding: 8px 6px; border-bottom: 1px solid #eef1f6; align-items: center; }
+  padding: 8px 6px; border-bottom: 1px solid var(--border-soft); align-items: center; }
 .stn-rej-what { font-size: 13px; font-weight: 600; color: var(--st-ink); }
 .stn-rej-reason { grid-column: 1 / 2; font-size: 11.5px; color: var(--st-alert); }
 .stn-rej-when { grid-column: 2; grid-row: 1 / 3; font-size: 11px; color: var(--st-muted); text-align: right; align-self: center; }
@@ -508,10 +516,10 @@ table.stn-rec tr.stn-new td { color: var(--st-red); font-weight: 600; background
 /* ── ตัวเลือก Release (พิมพ์เบอร์พาร์ทแล้วมีหลายใบ) ── */
 .stn-pick-backdrop { position: fixed; inset: 0; z-index: 62; background: rgba(10,15,30,.55);
   display: flex; align-items: center; justify-content: center; padding: 16px; }
-.stn-pick { background: #fff; border-radius: 16px; width: min(460px, 94vw); max-height: 84vh;
+.stn-pick { background: var(--surface); border-radius: 16px; width: min(460px, 94vw); max-height: 84vh;
   display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 24px 60px -18px rgba(20,30,80,.5); padding: 14px; gap: 10px; }
 .stn-pick-head { display: flex; flex-direction: column; gap: 2px; }
-.stn-pick-head b { font-family: 'Aptos Narrow', 'Leelawadee UI', 'IBM Plex Sans Thai', sans-serif; font-size: 16px; color: var(--st-ink); }
+.stn-pick-head b { font-family: var(--font-body); font-size: 16px; color: var(--st-ink); }
 .stn-pick-head span { font-size: 12.5px; color: var(--st-muted); }
 .stn-pick-list { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
 .stn-pick-item { display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
@@ -520,10 +528,10 @@ table.stn-rec tr.stn-new td { color: var(--st-red); font-weight: 600; background
 .stn-pick-item:active { transform: scale(.99); background: var(--st-tint); }
 .stn-pick-item b { font-size: 15px; color: var(--st-ink); }
 .stn-pick-item span { font-size: 12.5px; color: var(--st-muted); }
-.stn-pick-item .stn-pick-len { font-family: 'Aptos Narrow', 'Leelawadee UI', 'IBM Plex Sans Thai', sans-serif; font-size: 14px; font-weight: 700; color: var(--st-red-dk); }
+.stn-pick-item .stn-pick-len { font-family: var(--font-body); font-size: 14px; font-weight: 700; color: var(--st-red-dk); }
 .stn-pick-item.done { opacity: .72; }                                  /* ทำแล้ว → หรี่ลง (ดันขึ้นความสำคัญให้ตัวที่ยังไม่ทำ) */
 .stn-pick-item .stn-pick-fresh { color: var(--st-green); font-weight: 700; }
-.stn-pick-item .stn-pick-done { color: #9a5b00; font-weight: 600; }
+.stn-pick-item .stn-pick-done { color: var(--warn-fg); font-weight: 600; }
 .stn-pick-search { width: 100%; font-size: 14px; }
 .stn-pick-empty { text-align: center; color: var(--st-muted); font-size: 13px; padding: 18px; }
 
@@ -628,14 +636,14 @@ table.stn-rec tr.stn-new td { color: var(--st-red); font-weight: 600; background
 
 /* ── ปุ่มสลับภาษา ไทย/EN บนหน้าเครื่อง ────────────────────────────────────── */
 .stn-lang {
-  appearance: none; border: 1.5px solid #3a4a5a; background: #16202b; color: #cdd9e5;
+  appearance: none; border: 1.5px solid var(--st-line); background: var(--st-panel); color: var(--st-ink);
   font-size: 13px; font-weight: 800; padding: 5px 12px; border-radius: 8px;
   cursor: pointer; font-family: inherit; line-height: 1; letter-spacing: .03em;
 }
 .stn-lang:active { transform: scale(.95); }
 /* บนจอเครื่อง วางมุมบนซ้ายของเซลล์รหัสเครื่อง (มุมขวามีปุ่ม "เต็มจอ" อยู่แล้ว)
    จอใหญ่/แท็บเล็ต: ซ้ายบนว่าง (ปุ่มออกล่างขวา) · มือถือ <600px: ปุ่มออกโผล่ซ้ายบน → เลื่อนหลบ */
-.stn-code .stn-lang { position: absolute; top: 8px; left: 16px; z-index: 5; }
+.stn-code .stn-tools { position: absolute; top: 8px; left: 16px; z-index: 5; display: flex; gap: 14px; }
 
 /* ═══════════════════════════════════════════════════════════════════════
    หัวเครื่อง (.stn-code) บนมือถือ — ทั้งโหมดหมุนจอ + แนวนอนเตี้ย
@@ -647,7 +655,7 @@ table.stn-rec tr.stn-new td { color: var(--st-red); font-weight: 600; background
        (orientation: landscape) and (max-height: 600px) {
   .stn-code { flex-direction: column; justify-content: flex-end; align-items: center; padding-top: 42px; }
   .stn-code .stn-toplogout { display: inline-flex; top: 7px; left: 7px; right: auto; padding: 4px 10px; z-index: 6; }
-  .stn-code .stn-lang { top: 7px; left: 50%; right: auto; transform: translateX(-50%); z-index: 6; }
+  .stn-code .stn-tools { top: 7px; left: 50%; right: auto; transform: translateX(-50%); z-index: 6; }
   .stn-code .stn-fs { top: 7px; right: 7px; left: auto; z-index: 6; }
   .stn-exit { display: none; }   /* ปุ่มออกใหญ่ด้านล่างถูกตัด → ใช้ปุ่มมุมบนซ้ายแทน */
 
@@ -740,7 +748,7 @@ table.stn-rec tr.stn-new td { color: var(--st-red); font-weight: 600; background
   padding: 5px 14px; border-radius: 999px; color: #06251a; background: #16b877;
 }
 .stn-asm-badge.dept-packing { color: #04203f; background: #2b8cff; }
-.stn-asm-machine { font-family: 'Aptos Narrow', 'Leelawadee UI', 'IBM Plex Sans Thai', sans-serif; font-size: 22px; font-weight: 800; color: #eafff5; white-space: nowrap; }
+.stn-asm-machine { font-family: var(--font-body); font-size: 22px; font-weight: 800; color: #eafff5; white-space: nowrap; }
 .stn-asm-mname { font-size: 13px; color: #9fb0a8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* ยอด "วันนี้" บนแถบประกอบ/แพ็ก — ดึงจาก machine_day (record_assembly เขียนลง machine_records) */
 .stn-asm-today {
@@ -749,7 +757,7 @@ table.stn-rec tr.stn-new td { color: var(--st-red); font-weight: 600; background
   background: rgba(22,184,119,.10); border: 1px solid rgba(22,184,119,.30);
 }
 .stn-asm-shell.dept-packing .stn-asm-today { background: rgba(43,140,255,.10); border-color: rgba(43,140,255,.30); }
-.stn-asm-today .n { font-family: 'Aptos Narrow', 'Leelawadee UI', 'IBM Plex Sans Thai', sans-serif; font-size: 22px; font-weight: 800; color: #eafff5; }
+.stn-asm-today .n { font-family: var(--font-body); font-size: 22px; font-weight: 800; color: #eafff5; }
 .stn-asm-today .u { font-size: 10px; letter-spacing: .08em; color: #9fb0a8; text-transform: uppercase; margin-top: 3px; }
 .stn-asm-tools { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .stn-asm-topbar .stn-logout {
@@ -771,9 +779,9 @@ table.stn-rec tr.stn-new td { color: var(--st-red); font-weight: 600; background
 .stn-deptredir-links { display: flex; flex-direction: column; gap: 10px; margin: 18px 0 6px; }
 .stn-deptredir-go {
   display: block; text-decoration: none; text-align: center; font-family: inherit;
-  border: 1px solid var(--st-red); background: var(--st-red); color: #fff;
+  border: 1px solid var(--st-red); background: var(--st-red); color: var(--accent-ink);
   border-radius: 14px; padding: 13px; font-size: 15px; font-weight: 700;
-  box-shadow: 0 10px 22px -10px rgba(67,97,238,.6);
+  box-shadow: 0 10px 22px -10px var(--accent-glow);
 }
 .stn-deptredir-go:active { transform: scale(.99); }
 .stn-deptredir-out {
@@ -823,12 +831,12 @@ table.stn-rec tr.stn-new td { color: var(--st-red); font-weight: 600; background
   background: #12352a; border: 1px solid #1e5a45; border-radius: 12px; padding: 10px 14px; }
 .asw-hgrow { flex: 1; min-width: 0; }
 .asw-hlabel { font-size: 10px; letter-spacing: 1.4px; color: #6fd3a6; font-weight: 700; text-transform: uppercase; }
-.asw-hno { font-size: 20px; font-weight: 800; color: #eafff5; font-family: 'Aptos Narrow', 'Leelawadee UI', 'IBM Plex Sans Thai', sans-serif; line-height: 1.15; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
-.asw-hname { font-size: 12px; color: #9fb0a8; font-weight: 500; font-family: 'Aptos Narrow', 'Leelawadee UI', 'IBM Plex Sans Thai', sans-serif; }
+.asw-hno { font-size: 20px; font-weight: 800; color: #eafff5; font-family: var(--font-body); line-height: 1.15; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.asw-hname { font-size: 12px; color: #9fb0a8; font-weight: 500; font-family: var(--font-body); }
 .asw-change { flex-shrink: 0; background: #24302a; color: #cfe7dc; border: 1px solid #3a6b55; border-radius: 9px; padding: 8px 14px; font-size: 13px; font-weight: 600; cursor: pointer; }
 .asw-change:active { transform: scale(.97); }
 .asw > .asw-head .asw-scount { flex-shrink: 0; text-align: center; padding: 2px 16px; border-left: 1px solid #1e5a45; }
-.asw > .asw-head .asw-scount b { display: block; font-family: 'Aptos Narrow', 'Leelawadee UI', 'IBM Plex Sans Thai', sans-serif; font-size: 22px; font-weight: 800; color: #eafff5; line-height: 1.15; }
+.asw > .asw-head .asw-scount b { display: block; font-family: var(--font-body); font-size: 22px; font-weight: 800; color: #eafff5; line-height: 1.15; }
 .asw > .asw-head .asw-scount span { font-size: 10px; color: #6fd3a6; letter-spacing: .05em; text-transform: uppercase; }
 .asw-stitle { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: #7fd6ac; }
 .asw-stitle .hint { font-weight: 400; text-transform: none; letter-spacing: 0; color: #6b7a72; font-size: 11px; }
@@ -841,14 +849,14 @@ table.asw-tab td { padding: 7px 10px; border-bottom: 1px solid #16241d; color: #
 .asw-r { cursor: pointer; } .asw-r:last-child td { border-bottom: none; }
 .asw-r.done { background: rgba(22,184,119,.07); } .asw-r.partial { background: rgba(217,164,65,.06); }
 .asw-r.hl { background: rgba(255,209,92,.13) !important; box-shadow: inset 3px 0 0 var(--hl); }
-.asw-tab .c-n { width: 34px; } .asw-tab .nb { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; background: #0f1c17; border: 1px solid #2a3a33; font-family: 'Aptos Narrow', 'Leelawadee UI', 'IBM Plex Sans Thai', sans-serif; font-size: 11px; font-weight: 700; color: #9fb0a8; }
+.asw-tab .c-n { width: 34px; } .asw-tab .nb { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; background: #0f1c17; border: 1px solid #2a3a33; font-family: var(--font-body); font-size: 11px; font-weight: 700; color: #9fb0a8; }
 .asw-r.done .nb { background: var(--green); border-color: var(--green); color: #06251a; }
 .asw-r.hl .nb { background: var(--hl); border-color: var(--hl); color: #3a2c00; }
-.asw-tab .c-pn { font-family: 'Aptos Narrow', 'Leelawadee UI', 'IBM Plex Sans Thai', sans-serif; font-weight: 700; color: #eafff5; white-space: nowrap; }
+.asw-tab .c-pn { font-family: var(--font-body); font-weight: 700; color: #eafff5; white-space: nowrap; }
 .asw-tab .c-desc { color: #93a49c; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.asw-tab .c-len { font-family: 'Aptos Narrow', 'Leelawadee UI', 'IBM Plex Sans Thai', sans-serif; text-align: right; white-space: nowrap; color: #cfe0d8; } .asw-tab .c-len .u { color: #6b7a72; font-size: 11px; }
-.asw-tab .c-qty { font-family: 'Aptos Narrow', 'Leelawadee UI', 'IBM Plex Sans Thai', sans-serif; font-weight: 700; text-align: center; width: 48px; }
-.asw-tab .c-prog { font-family: 'Aptos Narrow', 'Leelawadee UI', 'IBM Plex Sans Thai', sans-serif; font-weight: 800; text-align: right; white-space: nowrap; width: 78px; }
+.asw-tab .c-len { font-family: var(--font-body); text-align: right; white-space: nowrap; color: #cfe0d8; } .asw-tab .c-len .u { color: #6b7a72; font-size: 11px; }
+.asw-tab .c-qty { font-family: var(--font-body); font-weight: 700; text-align: center; width: 48px; }
+.asw-tab .c-prog { font-family: var(--font-body); font-weight: 800; text-align: right; white-space: nowrap; width: 78px; }
 .asw-tab .c-prog .chk { margin-right: 6px; color: #6b7a72; } .asw-r.done .c-prog .chk { color: #22e39a; } .asw-r.partial .c-prog .chk { color: #d9a441; }
 table.asw-tab th.c-len, table.asw-tab th.c-qty, table.asw-tab th.c-prog { text-align: right; } table.asw-tab th.c-qty { text-align: center; }
 .asw-tabempty { text-align: center !important; color: #7fae97 !important; padding: 32px 16px !important; line-height: 1.6; font-size: 13px; }
@@ -873,7 +881,7 @@ table.asw-tab th.c-len, table.asw-tab th.c-qty, table.asw-tab th.c-prog { text-a
 /* actions */
 .asw-actions { flex-shrink: 0; display: flex; flex-direction: column; gap: 8px; }
 .asw-scanned { display: flex; flex-wrap: wrap; gap: 6px; }
-.asw-chip { font-size: 11px; background: #1a2b24; border: 1px solid #2f6b52; border-radius: 999px; padding: 3px 9px; color: #bfe9d6; cursor: pointer; font-family: 'Aptos Narrow', 'Leelawadee UI', 'IBM Plex Sans Thai', sans-serif; }
+.asw-chip { font-size: 11px; background: #1a2b24; border: 1px solid #2f6b52; border-radius: 999px; padding: 3px 9px; color: #bfe9d6; cursor: pointer; font-family: var(--font-body); }
 .asw-photos { display: flex; flex-direction: column; gap: 8px; }
 .asw-photobtn { background: #163049; color: #dbeafe; border: 1px solid #2a5a8a; border-radius: 10px; padding: 11px; font-size: 15px; font-weight: 700; cursor: pointer; } .asw-photobtn .opt { font-size: 11px; font-weight: 400; color: #8fb0d0; }
 .asw-thumbs { display: flex; flex-wrap: wrap; gap: 6px; } .asw-thumb { position: relative; width: 56px; height: 56px; border-radius: 8px; overflow: hidden; border: 1px solid #2a5a8a; cursor: pointer; } .asw-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; } .asw-thumb .x { position: absolute; top: 1px; right: 1px; background: rgba(200,30,30,.9); color: #fff; font-size: 11px; width: 16px; height: 16px; line-height: 16px; text-align: center; border-radius: 4px; }
@@ -912,7 +920,7 @@ table.asw-tab th.c-len, table.asw-tab th.c-qty, table.asw-tab th.c-prog { text-a
 .asw-pick-srow { display: flex; gap: 10px; }
 .asw-pick-search { flex: 1; display: flex; align-items: center; gap: 10px; background: #0b1410; border: 1px solid #2a3a33; border-radius: 13px; padding: 0 14px; }
 .asw-pick-search .stn-ico { color: #5b6f66; flex-shrink: 0; }
-.asw-pick-search input { flex: 1; min-width: 0; background: transparent; border: none; outline: none; color: #eaf2ee; font-size: 16px; font-family: 'Aptos Narrow', 'Leelawadee UI', 'IBM Plex Sans Thai', sans-serif; padding: 13px 0; }
+.asw-pick-search input { flex: 1; min-width: 0; background: transparent; border: none; outline: none; color: #eaf2ee; font-size: 16px; font-family: var(--font-body); padding: 13px 0; }
 .asw-pick-search input::placeholder { color: #5b6f66; }
 .asw-pick-scan { flex-shrink: 0; display: inline-flex; align-items: center; gap: 8px; background: linear-gradient(180deg, #1a9f74, #0e8a5b); color: #fff; border: none; border-radius: 13px; padding: 0 20px; font-size: 15px; font-weight: 800; cursor: pointer; box-shadow: 0 4px 0 #0a6b47; font-family: inherit; }
 .asw-pick-scan:active { transform: translateY(2px); box-shadow: 0 2px 0 #0a6b47; }
@@ -928,13 +936,13 @@ table.asw-tab th.c-len, table.asw-tab th.c-qty, table.asw-tab th.c-prog { text-a
 .asw-pick-kind.panel { background: rgba(22,184,119,.16); color: #7fe3b8; border: 1px solid #2f6b52; }
 .asw-pick-kind.sub { background: rgba(201,154,43,.16); color: #e6c35a; border: 1px solid #7a6224; }
 .asw-pick-mid { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.asw-pick-pno { font-family: 'Aptos Narrow', 'Leelawadee UI', 'IBM Plex Sans Thai', sans-serif; font-size: 18px; font-weight: 800; color: #eafff5; line-height: 1.15; }
+.asw-pick-pno { font-family: var(--font-body); font-size: 18px; font-weight: 800; color: #eafff5; line-height: 1.15; }
 .asw-pick-name { font-size: 12.5px; color: #93a49c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.asw-pick-name .proj { color: #6fae90; font-family: 'Aptos Narrow', 'Leelawadee UI', 'IBM Plex Sans Thai', sans-serif; font-weight: 600; }
-.asw-pick-pill { flex-shrink: 0; font-size: 11.5px; font-weight: 700; padding: 4px 12px; border-radius: 999px; font-family: 'Aptos Narrow', 'Leelawadee UI', 'IBM Plex Sans Thai', sans-serif; white-space: nowrap; }
+.asw-pick-name .proj { color: #6fae90; font-family: var(--font-body); font-weight: 600; }
+.asw-pick-pill { flex-shrink: 0; font-size: 11.5px; font-weight: 700; padding: 4px 12px; border-radius: 999px; font-family: var(--font-body); white-space: nowrap; }
 .asw-pick-pill.doing { background: rgba(217,164,65,.15); color: #f0c667; border: 1px solid #7a6224; }
 .asw-pick-pill.todo { background: rgba(120,140,190,.12); color: #9fb0c8; border: 1px solid #3a4358; }
-.asw-pick-go { flex-shrink: 0; color: #3a6b55; font-size: 22px; font-weight: 700; font-family: 'Aptos Narrow', 'Leelawadee UI', 'IBM Plex Sans Thai', sans-serif; }
+.asw-pick-go { flex-shrink: 0; color: #3a6b55; font-size: 22px; font-weight: 700; font-family: var(--font-body); }
 @media (max-width: 560px) { .asw-pick-name { display: none } .asw-pick-h span { display: none } 
 }
 
@@ -944,7 +952,7 @@ table.asw-tab th.c-len, table.asw-tab th.c-qty, table.asw-tab th.c-prog { text-a
 .stn-crash-card { max-width: 540px; width: 100%; background: #0e1a15; border: 1px solid #22332c; border-radius: 16px; padding: 26px 24px; box-shadow: 0 14px 44px -14px #000; }
 .stn-crash-title { font-size: 19px; font-weight: 800; color: #eafff5; margin-bottom: 8px; }
 .stn-crash-sub { font-size: 13.5px; color: #9fb0a8; line-height: 1.7; margin-bottom: 16px; }
-.stn-crash-pre { font-size: 11.5px; color: #f0a9a2; background: #1a1210; border: 1px solid #4a2a26; border-radius: 8px; padding: 10px 12px; white-space: pre-wrap; word-break: break-word; max-height: 200px; overflow: auto; margin: 0 0 18px; font-family: 'Aptos Narrow', 'Leelawadee UI', 'IBM Plex Sans Thai', sans-serif; }
+.stn-crash-pre { font-size: 11.5px; color: #f0a9a2; background: #1a1210; border: 1px solid #4a2a26; border-radius: 8px; padding: 10px 12px; white-space: pre-wrap; word-break: break-word; max-height: 200px; overflow: auto; margin: 0 0 18px; font-family: var(--font-body); }
 .stn-crash-btns { display: flex; gap: 10px; flex-wrap: wrap; }
 .stn-crash-reload { background: linear-gradient(180deg, #1a9f74, #0e8a5b); color: #fff; border: none; border-radius: 11px; padding: 13px 22px; font-size: 15px; font-weight: 800; cursor: pointer; box-shadow: 0 3px 0 #0a6b47; }
 .stn-crash-reload:active { transform: translateY(2px); box-shadow: 0 1px 0 #0a6b47; }
@@ -952,21 +960,21 @@ table.asw-tab th.c-len, table.asw-tab th.c-qty, table.asw-tab th.c-prog { text-a
 
 /* ═══ รายงานปัญหาหน้าเครื่อง (REPORT) ═══════════════════════════════════════ */
 /* ปุ่มรายงาน — โทนเหลืองอำพัน แยกจาก START/SCAN (กันกดพลาด) */
-.stn-ctl-btn.stn-report { border-color: #f0c27a; }
-.stn-ctl-btn.stn-report .row1 span { color: #b5730a; }
-.stn-ctl-btn.stn-report svg { color: #e6912a; }
-.stn-ctl-btn.stn-report .qty { color: #8a5c12; }
-.stn-ctl-btn.stn-report.armed { background: #fff6e7; border-color: #e6912a; }
+.stn-ctl-btn.stn-report { border-color: var(--warn-line); }
+.stn-ctl-btn.stn-report .row1 span { color: var(--warn-fg); }
+.stn-ctl-btn.stn-report svg { color: var(--warn-fg); }
+.stn-ctl-btn.stn-report .qty { color: var(--warn-fg); }
+.stn-ctl-btn.stn-report.armed { background: var(--warn-bg); border-color: var(--warn); }
 
 /* ป็อปอัพเลือกเหตุผล */
 .stn-rep-ov { position: fixed; inset: 0; z-index: 400; background: rgba(10,18,40,.5);
   display: flex; align-items: center; justify-content: center; padding: 3vh; }
-.stn-rep-modal { background: #fff; width: min(680px, 94vw); max-height: 92vh; overflow: auto;
+.stn-rep-modal { background: var(--surface); width: min(680px, 94vw); max-height: 92vh; overflow: auto;
   border-radius: 20px; padding: 3vh 3vh 2.4vh; box-shadow: 0 24px 60px rgba(10,18,40,.4); }
 .stn-rep-h { display: flex; align-items: flex-start; gap: 1.6vh; margin-bottom: .6vh; }
 .stn-rep-ico { width: 6vh; height: 6vh; border-radius: 1.4vh; display: flex; align-items: center;
   justify-content: center; font-size: 3vh; flex-shrink: 0; }
-.stn-rep-ico.stop { background: #fdeaea; } .stn-rep-ico.work { background: #fff6e7; }
+.stn-rep-ico.stop { background: var(--bad-bg); } .stn-rep-ico.work { background: var(--warn-bg); }
 .stn-rep-title { font-size: 2.6vh; font-weight: 700; color: var(--st-ink); }
 .stn-rep-sub { font-size: 1.7vh; color: var(--st-muted); margin-top: .4vh; line-height: 1.4; }
 .stn-rep-close { margin-left: auto; width: 5vh; height: 5vh; border-radius: 1.2vh;
@@ -974,12 +982,12 @@ table.asw-tab th.c-len, table.asw-tab th.c-qty, table.asw-tab th.c-prog { text-a
 .stn-rep-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.4vh; margin: 1.8vh 0; }
 @media (max-width: 640px) { .stn-rep-grid { grid-template-columns: 1fr; } }
 .stn-rep-reason { display: flex; align-items: center; gap: 1.4vh; padding: 2vh 1.8vh;
-  border: 2px solid var(--st-line); border-radius: 1.6vh; background: #fff; font-family: inherit;
+  border: 2px solid var(--st-line); border-radius: 1.6vh; background: var(--surface); font-family: inherit;
   font-size: 2.2vh; font-weight: 600; color: var(--st-ink); cursor: pointer; text-align: left; }
 .stn-rep-reason:active { transform: scale(.98); }
 .stn-rep-reason .em { font-size: 3vh; flex-shrink: 0; }
-.stn-rep-reason.sel.stop { border-color: var(--st-alert); background: #fdeaea; color: #c0292e; }
-.stn-rep-reason.sel.work { border-color: #e6912a; background: #fff6e7; color: #95610a; }
+.stn-rep-reason.sel.stop { border-color: var(--st-alert); background: var(--bad-bg); color: var(--bad-fg); }
+.stn-rep-reason.sel.work { border-color: var(--warn); background: var(--warn-bg); color: var(--warn-fg); }
 .stn-rep-note { width: 100%; border: 2px solid var(--st-line); border-radius: 1.4vh; padding: 1.6vh;
   font-family: inherit; font-size: 2.1vh; resize: vertical; min-height: 8vh; margin-bottom: 1.8vh; box-sizing: border-box; color: var(--st-ink); }
 .stn-rep-note:focus { outline: none; border-color: var(--st-red); }
@@ -987,31 +995,31 @@ table.asw-tab th.c-len, table.asw-tab th.c-qty, table.asw-tab th.c-prog { text-a
 .stn-rep-btn { flex: 1; border: none; border-radius: 1.6vh; padding: 2.2vh; font-family: inherit;
   font-weight: 700; font-size: 2.4vh; cursor: pointer; }
 .stn-rep-btn.cancel { background: var(--st-panel); border: 1px solid var(--st-line); color: var(--st-ink); }
-.stn-rep-btn.go-stop { background: var(--st-alert); color: #fff; }
-.stn-rep-btn.go-work { background: #e6912a; color: #fff; }
+.stn-rep-btn.go-stop { background: var(--st-alert); color: var(--on-strong); }
+.stn-rep-btn.go-work { background: var(--warn); color: var(--on-strong); }
 .stn-rep-btn:disabled { opacity: .4; cursor: not-allowed; }
 
 /* บังหน้าจอทำงานตอน "เครื่องหยุด" (ไม่มีตัวจับเวลาโชว์) */
-.stn-down { position: absolute; inset: 0; z-index: 60; background: rgba(253,234,234,.97);
+.stn-down { position: absolute; inset: 0; z-index: 60; background: color-mix(in srgb, var(--bad) 12%, var(--st-paper));
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.6vh;
   padding: 3vh; text-align: center; }
 .stn-down .ico { font-size: 8vh; line-height: 1; }
-.stn-down .ttl { font-size: 3.4vh; font-weight: 800; color: #c0292e; }
+.stn-down .ttl { font-size: 3.4vh; font-weight: 800; color: var(--bad-fg); }
 .stn-down .rsn { font-size: 2.6vh; color: var(--st-ink); font-weight: 600; }
 .stn-down .ready { margin-top: 1.4vh; border: none; border-radius: 2vh; background: var(--st-green);
-  color: #fff; font-family: inherit; font-weight: 800; font-size: 2.8vh; padding: 2.4vh 4vh; cursor: pointer;
-  display: flex; align-items: center; gap: 1.2vh; box-shadow: 0 8px 20px -6px rgba(34,197,94,.6); }
+  color: var(--on-strong); font-family: inherit; font-weight: 800; font-size: 2.8vh; padding: 2.4vh 4vh; cursor: pointer;
+  display: flex; align-items: center; gap: 1.2vh; box-shadow: 0 8px 20px -6px var(--ok-line); }
 .stn-down .ready:active { transform: scale(.98); }
 .stn-down .ready:disabled { opacity: .5; cursor: not-allowed; }
 
 /* แถบเหตุผล "รอบช้า" ที่ตั้งค้างไว้ */
 .stn-armed { position: absolute; left: 1.4vh; right: 1.4vh; bottom: 1.4vh; z-index: 40;
-  display: flex; align-items: center; gap: 1.4vh; background: #fff6e7; border: 1.5px solid #f0c27a;
+  display: flex; align-items: center; gap: 1.4vh; background: var(--warn-bg); border: 1.5px solid var(--warn-line);
   border-radius: 1.6vh; padding: 1.4vh 1.6vh; box-shadow: 0 6px 16px -8px rgba(160,110,20,.4); }
 .stn-armed .em { font-size: 2.8vh; flex-shrink: 0; }
-.stn-armed .tx { flex: 1; font-size: 1.9vh; color: #8a5c12; line-height: 1.4; text-align: left; }
-.stn-armed .tx b { color: #6f4a0e; }
-.stn-armed .x { border: 1px solid #f0c27a; background: #fff; color: #8a5c12; border-radius: 1.2vh;
+.stn-armed .tx { flex: 1; font-size: 1.9vh; color: var(--warn-fg); line-height: 1.4; text-align: left; }
+.stn-armed .tx b { color: var(--warn-fg); }
+.stn-armed .x { border: 1px solid var(--warn-line); background: var(--surface); color: var(--warn-fg); border-radius: 1.2vh;
   padding: 1.2vh 1.6vh; font-family: inherit; font-weight: 700; font-size: 1.7vh; cursor: pointer; flex-shrink: 0; }
 
 /* รายงานวันนี้ ท้าย DAILY REPORT (หน้าเครื่อง) — โชว์ว่ามีรายงานอะไรบ้าง (ไม่โชว์ระยะเวลาหยุด) */
@@ -1023,11 +1031,11 @@ table.asw-tab th.c-len, table.asw-tab th.c-qty, table.asw-tab th.c-prog { text-a
 .stn-dr-list { display: flex; flex-direction: column; gap: .7vh; }
 .stn-dr-item { display: flex; align-items: center; gap: .8vh; font-size: 1.5vh; }
 .stn-dr-tag { flex-shrink: 0; font-size: 1.15vh; font-weight: 700; padding: .3vh .8vh; border-radius: .8vh; white-space: nowrap; }
-.stn-dr-tag.stop { background: #fdeaea; color: #c0292e; }
-.stn-dr-tag.slow { background: #fff6e7; color: #95610a; }
+.stn-dr-tag.stop { background: var(--bad-bg); color: var(--bad-fg); }
+.stn-dr-tag.slow { background: var(--warn-bg); color: var(--warn-fg); }
 .stn-dr-reason { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   color: var(--st-ink); font-weight: 500; }
-.stn-dr-time { flex-shrink: 0; font-family: 'Aptos Narrow', 'Leelawadee UI', 'IBM Plex Sans Thai', sans-serif; font-size: 1.3vh; color: var(--st-muted); }
+.stn-dr-time { flex-shrink: 0; font-family: var(--font-body); font-size: 1.3vh; color: var(--st-muted); }
 @media (max-width: 640px) { .stn-daily-reports { display: none; } }  /* จอเล็ก/มือถือ: ซ่อน (พื้นที่ไม่พอ) */
 
 /* ── รอบ 11 (2026-09-25) ───────────────────────────────────────────────── */
@@ -1050,28 +1058,28 @@ table.asw-tab th.c-len, table.asw-tab th.c-qty, table.asw-tab th.c-prog { text-a
 .stn-rep-modes { display: flex; gap: 1.2vh; margin: 1.4vh 0 .2vh; flex-wrap: wrap; }
 .stn-rep-modes:empty { display: none; }
 .stn-rep-mode { flex: 1 1 220px; display: flex; align-items: center; gap: 1.2vh; text-align: left; cursor: pointer;
-  border: 2px dashed var(--st-line); border-radius: 1.4vh; background: #f7f9fc; padding: 1.5vh 1.6vh;
+  border: 2px dashed var(--st-line); border-radius: 1.4vh; background: var(--surface-2); padding: 1.5vh 1.6vh;
   font-family: inherit; color: var(--st-ink); }
 .stn-rep-mode .em { font-size: 3vh; flex-shrink: 0; }
 .stn-rep-mode b { display: block; font-size: 1.9vh; }
 .stn-rep-mode small { display: block; font-size: 1.45vh; color: var(--st-muted); margin-top: .2vh; }
-.stn-rep-mode.brk { border-color: #7aa7e8; background: #eef4ff; }
-.stn-rep-mode.brk b { color: #1f4f9a; }
-.stn-rep-mode.on.stop { border-style: solid; border-color: var(--st-alert); background: #fdeaea; }
+.stn-rep-mode.brk { border-color: var(--info-line); background: var(--info-bg); }
+.stn-rep-mode.brk b { color: var(--info-fg); }
+.stn-rep-mode.on.stop { border-style: solid; border-color: var(--st-alert); background: var(--bad-bg); }
 .stn-rep-mode:disabled { opacity: .5; cursor: not-allowed; }
 .stn-rep-mode:active { transform: scale(.99); }
 /* บังจอ "พักงาน" (ฟ้า) · ข้อความรอง */
-.stn-down.brk { background: rgba(236,243,255,.97); }
-.stn-down.brk .ttl { color: #1f4f9a; }
+.stn-down.brk { background: color-mix(in srgb, var(--info) 12%, var(--st-paper)); }
+.stn-down.brk .ttl { color: var(--info-fg); }
 .stn-down .sub { font-size: 1.7vh; color: var(--st-muted); max-width: 46ch; line-height: 1.45; }
-.stn-down .sub.q { color: #8a5c12; font-weight: 600; }
+.stn-down .sub.q { color: var(--warn-fg); font-weight: 600; }
 /* ยอดวันนี้แยกขั้นตอน (ใต้ KPI) */
 .stn-dayops { flex-shrink: 0; display: flex; flex-wrap: wrap; align-items: center; gap: .6vh .8vh;
   border-top: 1px solid var(--st-line); padding-top: 1vh; margin-top: .6vh; }
 .stn-dayops .lbl { font-size: 1.2vh; font-weight: 700; color: var(--st-muted); text-transform: uppercase; letter-spacing: .04em; margin-right: .2vh; }
-.stn-dayop { font-size: 1.6vh; background: #f3f5f8; border: 1px solid var(--st-line); border-radius: 1vh; padding: .4vh .9vh; white-space: nowrap; }
+.stn-dayop { font-size: 1.6vh; background: var(--surface-2); border: 1px solid var(--st-line); border-radius: 1vh; padding: .4vh .9vh; white-space: nowrap; }
 .stn-dayop b { font-weight: 700; color: var(--st-ink); }
-.stn-dayop em { font-style: normal; color: #8a5c12; font-size: 1.35vh; }
+.stn-dayop em { font-style: normal; color: var(--warn-fg); font-size: 1.35vh; }
 .stn-build { margin-left: 8px; font-size: 10px; opacity: .55; }
 
 /* ═══ รอบ 16: กลางจอ — ตอนว่าง = ขั้นตอนเป็นลำดับตัวใหญ่ · ตอนกำลังทำ = ป้ายชิ้นงานใหญ่ + แถบความคืบหน้า ═══ */
@@ -1080,19 +1088,19 @@ table.asw-tab th.c-len, table.asw-tab th.c-qty, table.asw-tab th.c-prog { text-a
 .stn-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .stn-steps li {
   display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 12px;
-  border: 1px solid var(--st-line); background: var(--st-paper); color: #4a5470; font-size: 15px; line-height: 1.3;
+  border: 1px solid var(--st-line); background: var(--st-paper); color: var(--st-ink); font-size: 15px; line-height: 1.3;
 }
 .stn-steps li b { color: inherit; }
 .stn-steps li .n {
   flex-shrink: 0; width: 30px; height: 30px; border-radius: 50%; display: inline-grid; place-items: center;
-  font-family: 'Aptos Narrow', 'Leelawadee UI', 'IBM Plex Sans Thai', sans-serif; font-weight: 700; font-size: 15px; background: var(--st-panel); color: var(--st-muted);
+  font-family: var(--font-body); font-weight: 700; font-size: 15px; background: var(--st-panel); color: var(--st-muted);
 }
 .stn-steps li .tx { display: flex; flex-direction: column; min-width: 0; }
 .stn-steps li small { font-size: 12px; color: var(--st-muted); margin-top: 1px; }
-.stn-steps li.cur { border-color: var(--st-red); box-shadow: 0 0 0 2px rgba(67,97,238,.18), var(--st-shadow); color: var(--st-ink); font-weight: 600; }
-.stn-steps li.cur .n { background: var(--st-red); color: #fff; }
+.stn-steps li.cur { border-color: var(--st-red); box-shadow: 0 0 0 2px var(--accent-tint), var(--st-shadow); color: var(--st-ink); font-weight: 600; }
+.stn-steps li.cur .n { background: var(--st-red); color: var(--accent-ink); }
 .stn-steps li.done { color: var(--st-muted); }
-.stn-steps li.done .n { background: var(--st-green); color: #fff; }
+.stn-steps li.done .n { background: var(--st-green); color: var(--on-strong); }
 
 .stn-run-view { width: 100%; display: flex; flex-direction: column; align-items: center; }
 .stn-run-view .stn-part-label { width: 100%; max-width: 420px; }
@@ -1160,16 +1168,16 @@ table.asw-tab th.c-len, table.asw-tab th.c-qty, table.asw-tab th.c-prog { text-a
 .stn-asm-shell.dept-glazing .stn-netbar.syncing { background: #1597a8; }
 
 /* ★ 2026-10-26: แจ้งว่าถูกเด้งมาจากหน้าแผนกอื่น (?from=) */
-.stn-moved { position: fixed; left: 50%; transform: translateX(-50%); bottom: 16px; z-index: 60; width: min(640px, calc(100vw - 32px)); display: flex; gap: 10px; align-items: flex-start; background: #fff7e6; color: #7a4b00; border: 1px solid #f3c66b; border-radius: 14px; padding: 12px 14px; box-shadow: 0 12px 28px -12px rgba(0,0,0,.35); font-family: 'Aptos Narrow', 'Leelawadee UI', 'IBM Plex Sans Thai', sans-serif; }
-.stn-moved .stn-ico { flex: none; margin-top: 2px; color: #d98a00; }
+.stn-moved { position: fixed; left: 50%; transform: translateX(-50%); bottom: 16px; z-index: 60; width: min(640px, calc(100vw - 32px)); display: flex; gap: 10px; align-items: flex-start; background: var(--warn-bg); color: var(--warn-fg); border: 1px solid var(--warn-line); border-radius: 14px; padding: 12px 14px; box-shadow: 0 12px 28px -12px rgba(0,0,0,.35); font-family: var(--font-body); }
+.stn-moved .stn-ico { flex: none; margin-top: 2px; color: var(--warn-fg); }
 .stn-moved-tx { display: flex; flex-direction: column; gap: 3px; font-size: 13px; line-height: 1.45; flex: 1; }
-.stn-moved-tx b { font-size: 14px; color: #5c3800; }
-.stn-moved-x { flex: none; border: none; background: transparent; font-size: 22px; line-height: 1; color: #7a4b00; cursor: pointer; padding: 0 4px; }
+.stn-moved-tx b { font-size: 14px; color: var(--warn-fg); }
+.stn-moved-x { flex: none; border: none; background: transparent; font-size: 22px; line-height: 1; color: var(--warn-fg); cursor: pointer; padding: 0 4px; }
 /* ★ 2026-11-17 (SIM4 F8): ไว้ด้านบน (ไม่บังปุ่มบันทึกด้านล่าง) · ปุ่มปิด 44px */
 .stn-moved { bottom: auto; top: 12px; }
 .stn-moved-x { min-width: 44px; min-height: 44px; font-size: 26px; }
 /* ★ 2026-11-17 (SIM4 F9) ปุ่ม "ใช้เครื่องนี้แทน" ที่หน้าล็อกอินเครื่อง */
-.stn-takeover { display: block; width: 100%; min-height: 48px; margin: 10px 0 0; border-radius: 12px; border: 2px solid #f0b429; background: transparent; color: #f0b429; font: inherit; font-size: 16px; font-weight: 800; cursor: pointer; }
+.stn-takeover { display: block; width: 100%; min-height: 48px; margin: 10px 0 0; border-radius: 12px; border: 2px solid var(--warn); background: transparent; color: var(--warn); font: inherit; font-size: 16px; font-weight: 800; cursor: pointer; }
 
 /* ═══════════════════════════════════════════════════════════════════════
    ★ 2026-11-18 sim-test SIM4: ปุ่มรองบนหน้าเครื่องเล็กกว่า 44 px (ใส่ถุงมือ / นิ้วกดพลาด)
@@ -1216,3 +1224,40 @@ label.stn-mat { display: block; cursor: text; }
   .stn-ctl-main > .stn-report { margin-top: auto; min-height: 72px; }
   .stn-ctl-main > .stn-ctl-btn:not(.stn-scan-cell) > span:first-child { font-size: 17px; font-weight: 700; }
 }
+
+/* ═══════════════════════════════════════════════════════════════════════
+   ★ 2026-12-09 ธีม Soft / Night (ภาพตัวอย่าง 2 + 3) — หน้าเครื่องจักรเป็นการ์ดแยก มีช่องไฟ มุมมน
+   ปุ่ม/ช่อง/ข้อมูลเหมือนเดิมทุกตัว · ปุ่มยังใหญ่ ≥ 44 px · หน้าแผนกมืด (.stn-asm-shell) ไม่เปลี่ยน
+   ═══════════════════════════════════════════════════════════════════════ */
+@media (orientation: portrait) and (max-width: 1024px), (orientation: landscape) and (max-height: 600px) { :root { --st-gap: 6px; --st-radius: 12px; } }
+.stn-asm-shell .stn-lang { border-color: #3a4a5a; background: #16202b; color: #cdd9e5; }
+.stn-theme { display: inline-flex; align-items: center; justify-content: center; padding: 5px 9px; }
+.stn-theme svg { stroke: currentColor; }
+/* แถบเลือกขั้นตอน = การ์ดบน */
+.stn-oppick { background: var(--st-paper); border: 1px solid var(--st-line); border-radius: var(--st-radius); margin: var(--st-gap) var(--st-gap) 0; box-shadow: var(--st-shadow); }
+.stn-oppick-lbl { color: var(--st-muted); }
+.stn-oppick-btn { border-color: var(--st-line); background: var(--st-panel); color: var(--st-muted); }
+.stn-oppick-btn.sel { background: var(--st-tint); border-color: var(--st-red); color: var(--st-red-dk); }
+.stn-oppick-btn.primary { box-shadow: inset 0 0 0 2px var(--st-paper); }
+.stn-oppick-now { color: var(--st-muted); }
+.stn-oppick-now b { color: var(--st-red-dk); }
+.stn-oppick-hint { color: var(--warn-fg); }
+/* ตารางกริดหลัก → การ์ด 4 ใบ */
+.stn-screen { background: transparent; border: 0; gap: var(--st-gap); padding: var(--st-gap); }
+.stn-screen > .stn-code, .stn-screen > .stn-table, .stn-screen > .stn-daily, .stn-work-area {
+  background: var(--st-paper); border: 1px solid var(--st-line); border-radius: var(--st-radius); box-shadow: var(--st-shadow);
+}
+.stn-work-wrap { gap: var(--st-gap); }
+.stn-control { padding: 0; }
+.stn-code { font-weight: 700; letter-spacing: -.01em; }
+.stn-kpi .val { font-weight: 700; }
+.stn-clock { font-weight: 700; }
+/* ปุ่ม "เริ่ม" ตอนพร้อมกด = เขียว (สแกน / OK ยังใช้สีหลัก) */
+.stn-ctl-btn.next:not(.stn-scan-cell) { background: var(--st-start); border-color: var(--st-start); color: var(--st-start-ink); }
+.stn-ctl-btn.next:not(.stn-scan-cell):hover { background: var(--st-start); filter: brightness(1.05); }
+.stn-ctl-btn.next:not(.stn-scan-cell) .stn-rec-dot { background: var(--st-start-ink); border-color: var(--st-start-ink); }
+/* แจ้งปัญหา = การ์ดโทนเตือน · ออกจากระบบ = ปุ่มขอบแดงอ่อน */
+.stn-ctl-btn.stn-report { background: var(--warn-bg); }
+.stn-exit { margin: 0; border-radius: 14px; border: 1px solid var(--bad-line); background: var(--st-paper); color: var(--bad-fg); padding: 13px 12px; }
+.stn-exit:hover { background: var(--bad-bg); }
+.stn-exit svg { stroke: var(--bad-fg); }

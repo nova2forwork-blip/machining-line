@@ -25,6 +25,7 @@ export function setTheme(t) {
   THEME = t;
   try { localStorage.setItem(KEY, t); } catch { /* ignore */ }
   applyTheme();
+  try { document.body.style.background = ""; } catch { /* ignore */ }   // สีพื้นตอนโหลด (index.html) → ให้ CSS ของธีมคุมแทน
   subs.forEach((fn) => fn(t));
 }
 

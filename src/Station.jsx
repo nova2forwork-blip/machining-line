@@ -29,6 +29,7 @@ const panelAddrOf = (u) => (u && u.part_master?.kind === "panel" ? addrsFromNote
 const addrsFromNote = (note) => { const TAG = "ที่อยู่:"; const x = String(note || ""); const i = x.indexOf(TAG); if (i < 0) return []; return x.slice(i + TAG.length).split(/[,\n]/).map((v) => v.trim().toUpperCase()).filter(Boolean); };
 import Icon from "./icons.jsx";
 import { useLang } from "./i18n-dom.js";
+import { useTheme } from "./theme.js";
 import "./i18n-app.js";   // ★ 2026-10-26 คำแปลอังกฤษ (หน้าเครื่องโหลดแยกจากแอปสำนักงาน)
 import { newClientId, setCachedAsmState } from "./offline.js";   // UUID ปลอดภัย + แคชสถานะประกอบ/แพ็ก (offline)
 
@@ -39,6 +40,19 @@ function StnLangToggle() {
     <button className="stn-lang" onClick={() => setLang(lang === "th" ? "en" : "th")}
       title="สลับภาษา / Switch language">
       {lang === "th" ? "ไทย" : "EN"}
+    </button>
+  );
+}
+
+// ★ 2026-12-09 ปุ่มสลับธีม (Soft คราม/พาสเทล ↔ Night โหมดมืด) ข้างปุ่มภาษา · จำต่อเครื่อง (theme.js)
+function StnThemeToggle() {
+  const [theme, setTheme] = useTheme();
+  const [lang] = useLang();
+  const night = theme === "night";
+  const label = night ? (lang === "en" ? "Light mode" : "โหมดสว่าง") : (lang === "en" ? "Dark mode" : "โหมดมืด");
+  return (
+    <button className="stn-lang stn-theme" onClick={() => setTheme(night ? "soft" : "night")} title={label} aria-label={label}>
+      <Icon name={night ? "sun" : "moon"} size={16} />
     </button>
   );
 }
@@ -372,7 +386,7 @@ function StnDeptRedirect({ dept, acctDepts, onLogout, t }) {
   return (
     <div className="stn-login-wrap">
       <div className="stn-login stn-deptredir" style={{ position: "relative" }}>
-        <div style={{ position: "absolute", top: 14, right: 14 }}><StnLangToggle /></div>
+        <div style={{ position: "absolute", top: 14, right: 14, display: "flex", gap: 14 }}><StnLangToggle /><StnThemeToggle /></div>
         <div className="stn-deptredir-emoji"><Icon name="warn" size={40} /></div>
         <h1>{t(`บัญชีนี้ไม่ใช่แผนก “${here.word}”`, `This account isn't a ${here.wordEn} station`)}</h1>
         <p>{targets.length
@@ -452,7 +466,7 @@ function StationLogin({ onLogin, notice, dept = "machine" }) {
   return (
     <div className="stn-login-wrap">
       <form className={`stn-login dept-${themeDept(dept)}`} onSubmit={submit} style={{ position: "relative" }}>
-        <div style={{ position: "absolute", top: 14, right: 14 }}><StnLangToggle /></div>
+        <div style={{ position: "absolute", top: 14, right: 14, display: "flex", gap: 14 }}><StnLangToggle /><StnThemeToggle /></div>
         <div className="stn-login-brand"><img src="/brand/artclad-logo.png" alt="Artclad Production" /></div>
         <h1>{meta.th} — เข้าสู่ระบบ</h1>
         <p>{dept === "machine"
@@ -2762,7 +2776,7 @@ Add anyway?`),
         <div className="stn-cell stn-code" style={{ position: "relative" }}>
           {/* ปุ่มออกจากระบบมุมบนซ้าย — โผล่เฉพาะมือถือจอเล็ก (แท็บเล็ตใช้ปุ่มใหญ่ด้านล่าง) */}
           <button className="stn-logout stn-toplogout" onClick={onLogout} title="ออกจากระบบ" aria-label="ออกจากระบบ"><Icon name="logout" size={15} className="stn-ico" />ออก</button>
-          <StnLangToggle />
+          <span className="stn-tools"><StnLangToggle /><StnThemeToggle /></span>
           {/* ซ่อนปุ่มเต็มจอเมื่อเปิดแบบติดตั้ง (PWA standalone — รวม iPad/iOS) */}
           {!isStandalone() && (
             <button className="stn-logout stn-fs" onClick={toggleFullscreen} title="เต็มจอ" aria-label="เต็มจอ"><Icon name="expand" size={15} className="stn-ico" />เต็มจอ</button>
