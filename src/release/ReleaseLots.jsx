@@ -1242,7 +1242,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
     } catch (e) { setPdfMsg({ bad: "อ่านไฟล์ไม่ได้: " + (e?.message || e) }); return; }
     { const day = (t) => (t ? new Date(t).toISOString().slice(0, 10) : "");
       const ent = files.map((f) => { const ds = all.filter((d) => d && (d._file === f || String(d.file || "").split(" › ")[0] === f.name) && d.code);
-        const dw = ds.map((d) => ({ code: String(d.code).trim().toUpperCase(), ...(String(d.title?.["REV."] || "").trim() && !/^-+$/.test(String(d.title["REV."]).trim()) ? { rev: String(d.title["REV."]).trim() } : {}), ...(d.plot ? { plot: d.plot } : {}) }))
+        const dw = ds.map((d) => ({ code: String(d.code).trim().toUpperCase(), ...(dwgRev(d) ? { rev: dwgRev(d) } : {}), ...(d.plot ? { plot: d.plot } : {}) }))   // ★ 2026-12-09 รวม Rev จากกรอบชื่อแบบ / ตารางประวัติแก้ไข (แบบ MARKING) — ไม่งั้นใบไม่รู้ว่าใช้ REV 2 แล้ว
           .filter((x, i, a) => a.findIndex((y) => y.code === x.code) === i);
         return { name: f.name, size: f.size || 0, ...(f.lastModified ? { fileDate: day(f.lastModified) } : {}), ...(dw.length ? { dwg: dw } : {}) }; });
       setSrcFiles((o) => [...o.filter((x) => !ent.some((y) => y.name === x.name)), ...ent]); }
