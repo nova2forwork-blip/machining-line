@@ -20,6 +20,7 @@
 - แก้เสร็จ → **verifier** (build + lint + pytest) แทนการรันเองในบทสนทนาหลัก
 - แก้ข้อความบนหน้าจอออฟฟิศ → **i18n-checker**
 - แก้หน้าตา → `node .sim/uitest/shots.mjs <url> <ชื่อชุด>` (ภาพ 3 ขนาด + วัดปุ่มเล็ก/ล้นจอ · สคริปต์อยู่ใน .sim เครื่องนี้) แล้วส่ง path ภาพ + ผลวัดให้ **ui-reviewer**
+  หน้าออฟฟิศ `--tab=release` · หน้าเครื่อง `--machine=CT-001` · คลิกต่อ `--click="text=…"` · ผลอยู่ `.sim/uitest/out/<ชื่อชุด>/`
 - เพิ่ม/แก้ `migration-*.sql` → **migration-guard**
 - ก่อน commit / push ทุกครั้ง → **public-repo-guard**
 - ก่อน "ขึ้นจริง" หรือหลังฟีเจอร์ใหญ่ → **coverage-auditor** (หาจุดบอด) แล้ว `/sim-test` ตามจุดที่มันชี้
