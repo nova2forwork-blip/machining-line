@@ -6,6 +6,7 @@
 - ห้าม commit `package-lock.json`
 - ห้าม commit `roles.sql`, `schema.sql`, `data.sql`, `.env*`, `.sim/` (ข้อมูลจริง)
 - repo เป็น public — ห้ามใส่ข้อมูลลับ รหัสผ่าน อีเมล หรือข้อมูลลูกค้าในโค้ด/commit
+- หน้าจอใหม่ใช้สไตล์เดิมใน `styles.css` (`.card`, `.btn`, `table.data` …) ให้เข้าชุดกับหน้าอื่น ปรับแค่ความเรียบร้อย ไม่คิดธีม/สี/ฟอนต์ใหม่ (หน้าเครื่องใช้ `station.css`)
 - แก้เสร็จ → `npx vite build` ให้ผ่าน → commit + push ทันที
 - `local-test` ต่อ Supabase ในเครื่อง (`supabase start`, ดู `vite.config.js`) ทดสอบกับข้อมูลในเครื่องได้เต็มที่
   ห้ามต่อ Supabase ตัวจริงบนเว็บ
