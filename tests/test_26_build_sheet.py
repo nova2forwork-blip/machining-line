@@ -2,9 +2,9 @@ r"""TC-BS — Build Sheet + Production Status ของแผง จากกา
 
 ที่มาของผลที่คาด
 - ผู้ใช้ 2026-12-02: "ต่อเลย" หลัง Daily Cutting & Bending (เสนอ Build Sheet + Status เป็นงานถัดไป)
-- ไฟล์จริง Y:\A10035-US-Barrington Pacific\00. Weekly Report to ENCLOS\2026.11.30 ...\(BLDG B) Build Sheet Report.xlsx ชีต L01:
+- ไฟล์จริง Y:\A10035-US-Sample Project\00. Weekly Report to ENCLOS\2026.11.30 ...\(BLDG B) Build Sheet Report.xlsx ชีต L01:
   01-E-234 │ UA0123 │ B01 │ EAST │ BB-L01-C02 │ D │ 8 │ 1 │ 22-Jul-26 │ 23-Oct-26 │ 24-Oct-26 │ 29-Oct-26 │ #BB04
-- Production Status Report.xls ชีต Tower B: L2 │ P-165 │ UA │ 125 │ 125 │ 0 │ 119 │ 6 │ 119 │ 6 │ 119 │ 6 │ 119 │ 6
+- Production Status Report.xls ชีต Tower 2: L2 │ P-165 │ UA │ 125 │ 125 │ 0 │ 119 │ 6 │ 119 │ 6 │ 119 │ 6 │ 119 │ 6
 """
 import pytest
 
@@ -38,7 +38,7 @@ LINKS = [{"child_unit_id": "u1", "parent_no": "BB-L01-C02", "parent_kind": "pack
          {"child_unit_id": "u3", "parent_no": "SUB-X", "parent_kind": "subassembly", "recorded_at": "2026-10-24T03:00:00Z"}]
 BUNKS = [{"part_no": "BB-L01-C02", "bunk_no": "BB-L01-C02", "manifest": [{"no": 4, "position": "D", "address_seq": "01-E-234", "unit_no": "UA0123", "install_seq": 8}, {"no": 1, "position": "A", "address_seq": "01-E-235", "unit_no": "UA0124"}],
           "plan": {"shipment": "#BB04", "container_no": "CNTR-001"}}]
-ARGS = {"plans": PLANS, "releases": RELEASES, "units": UNITS, "logs": LOGS, "ops": OPS, "links": LINKS, "bunks": BUNKS, "shipDates": {"#BB04": "2026-10-29"}, "today": "2026-11-30", "project": {"name": "Barrington Plaza"}}
+ARGS = {"plans": PLANS, "releases": RELEASES, "units": UNITS, "logs": LOGS, "ops": OPS, "links": LINKS, "bunks": BUNKS, "shipDates": {"#BB04": "2026-10-29"}, "today": "2026-11-30", "project": {"name": "Sample Plaza"}}
 
 
 @P
@@ -172,7 +172,7 @@ def test_auto_bunk_positions(js):
 
 
 BLDG_B_SHEET = {"name": "L09", "rows": [
-    ["Barrington Plaza", "", "", "", "", "", "", ""],
+    ["Sample Plaza", "", "", "", "", "", "", ""],
     ["BLDG B - Build Sheet", "", "", "", "", "", "", 4],
     [46000, "", "R1", "", "", "", "", ""],
     ["Address #", "Unit #", "Floor", "Elevation ", "Bunk #", "Bunk Position", "Install Sequence", "Unit QTY", "Unit Assembly (Date)", "Comment / Unique Unit ID"],
@@ -181,7 +181,7 @@ BLDG_B_SHEET = {"name": "L09", "rows": [
     ["09-W-214", "UA0950", "B09", "WEST", "BB-L09-W03", "A", 84, 1, "", "CW"],
     ["15-N-261A", "UA1531A", "B15", "NORTH", "BB-L15-C01A", "A", 1, 1, "", ""],
     ["", "", "", "", "", "", "", ""]]}
-TOWER_A_SHEET = {"name": "L02", "rows": [   # Tower A รุ่นเก่า: Unit # มาก่อน Address # · ไม่มี Install Sequence (QA/QC # เป็นที่อยู่)
+TOWER_A_SHEET = {"name": "L02", "rows": [   # Tower 1 รุ่นเก่า: Unit # มาก่อน Address # · ไม่มี Install Sequence (QA/QC # เป็นที่อยู่)
     ["BLDG A - Build Sheet"], [45900, "", "R6"],
     ["Unit #", "Address #", "Elevation ", "Floor", "Bunk #", "Bunk Position", "QA/QC #", "Unit QTY"],
     ["UA2001", "02-LO-001", "WEST", "LEVEL 02", "BP-L02-LOB-C01", "A", "02-LO-001", 1]]}

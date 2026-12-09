@@ -472,8 +472,8 @@ def test_db_project_delete_removes_plan(db, actors, need_cp):
 
 
 # ───────────────────────── Excel แผนส่งของ (Shipment / Pallet No.) ─────────────────────────
-PLAN_SHEET = {"name": "Shipment Tower B", "rows": [
-    ["Plan Ship", "", "", "", "TOWER B"],
+PLAN_SHEET = {"name": "Shipment Tower 2", "rows": [
+    ["Plan Ship", "", "", "", "TOWER 2"],
     ["No.", "Shipment", "LOADING", "Description", "Pallet No.", "Q'ty  (Bunk)", "Q'ty  (Unit)", "Q'ty  (Box)", "Q'ty Container"],
     [1, "#BB02", "16 Jul 2026", "Starter Sill", "BB-L01-SE, BB-L01-SW  (ไปกับ Shipment 25)", "", "", "", "1X40'"],
     ["", "", "", "", "BB-L02-SW", "", "", 3],
@@ -507,10 +507,10 @@ def test_excel_plan_sheet_skips_total_and_notes(js):
 @R
 def test_excel_plan_sheets_are_tagged_for_choice(js):
     """TC-CNTR-102 ไฟล์มี 2 ตึกคนละชีต → แถวติดชื่อชีต + ชีตถูกระบุว่าเป็นแผนส่งของ (ให้หน้าจอถามว่าจะเอาชีตไหน)"""
-    a = {"name": "Shipment Tower A", "rows": [["No.", "Shipment", "LOADING", "Description", "Pallet No."], [1, "#6", "", "ANCHOR", "BP-L2-A1, BP-L3-A1"]]}
+    a = {"name": "Shipment Tower 1", "rows": [["No.", "Shipment", "LOADING", "Description", "Pallet No."], [1, "#6", "", "ANCHOR", "BP-L2-A1, BP-L3-A1"]]}
     r = cp(js, "parseContainerSheets", [a, PLAN_SHEET])
-    assert [(s["name"], s["n"], s.get("kind")) for s in r["sheets"]] == [("Shipment Tower A", 2, "plan"), ("Shipment Tower B", 9, "plan")]
-    assert {x["sheet"] for x in r["rows"]} == {"Shipment Tower A", "Shipment Tower B"}
+    assert [(s["name"], s["n"], s.get("kind")) for s in r["sheets"]] == [("Shipment Tower 1", 2, "plan"), ("Shipment Tower 2", 9, "plan")]
+    assert {x["sheet"] for x in r["rows"]} == {"Shipment Tower 1", "Shipment Tower 2"}
     assert [x["shipment"] for x in r["rows"][:2]] == ["#06", "#06"]
 
 
@@ -788,7 +788,7 @@ def test_parse_load_date(js, tid, raw, exp):
 @P
 def test_excel_plan_sheet_dates(js):
     """TC-CNTR-158 แผนส่งของ: วันที่อยู่คอลัมน์ LOADING แถวเดียวกับเลขชิป → ได้วันที่ต่อชิป · ชิปที่อ่านวันที่ไม่ออกไม่มีค่า"""
-    sh = {"name": "Shipment Tower B", "rows": [
+    sh = {"name": "Shipment Tower 2", "rows": [
         ["No.", "Shipment", "LOADING", "Description", "Pallet No."],
         [1, "#BB02", "16 Jul 2026", "Starter Sill", "BB-L01-SE"],
         ["", "", "", "", "BB-L02-SW"],
@@ -797,7 +797,7 @@ def test_excel_plan_sheet_dates(js):
     ]}
     r = cp(js, "parseContainerSheets", [sh])
     assert r["dates"] == {"#BB02": "2026-07-16", "#BB06": "2026-11-14"}
-    assert r["dateSheet"]["#BB06"] == "Shipment Tower B"
+    assert r["dateSheet"]["#BB06"] == "Shipment Tower 2"
 
 
 DSET = "select public.shipment_dates_set(%s,%s,%s::jsonb)"
@@ -867,7 +867,7 @@ def test_db_shipment_dates_need_office_and_are_per_project(db, actors, project, 
 @R
 def test_excel_plan_sheet_abbreviated_bunks(js):
     """TC-CNTR-170 แผนส่งของเขียนย่อในช่องเดียว "BP-L10-C01, C02, W-05, BP-L11-W01, W02" → ตัวย่อใช้คำนำหน้าของเลขเต็มตัวล่าสุด · ของที่ไม่ใช่รูปแบบบั้งคงเดิม"""
-    sh = {"name": "Shipment Tower A", "rows": [["No.", "Shipment", "LOADING", "Description", "Pallet No."],
+    sh = {"name": "Shipment Tower 1", "rows": [["No.", "Shipment", "LOADING", "Description", "Pallet No."],
           [1, "#20", "", "CW L10", "BP-L10-C01, C02, C03, W-05, C09A"], ["", "", "", "WW", "BP-L10-W13, BP-L11-W01, W02"], ["", "", "", "CAGE", "C05, CAGE-01 #01"]]}
     got = [x["bunk_no"] for x in cp(js, "parseContainerSheets", [sh])["rows"]]
     assert got == ["BP-L10-C01", "BP-L10-C02", "BP-L10-C03", "BP-L10-W05", "BP-L10-C09A", "BP-L10-W13", "BP-L11-W01", "BP-L11-W02", "C05", "CAGE-01 #01"]

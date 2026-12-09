@@ -1,6 +1,6 @@
 // ══════════════════════════════════════════════════════════════════════════
 // ★ 2026-12-07 ผู้ใช้ "Packing List ใช้ฟอร์มที่ทำอยู่สิ" — Excel / พิมพ์ ของตารางแพ็กกิ้ง ตามฟอร์มจริงที่ใช้อยู่
-//   ต้นแบบ: Y:\A10035-US-Barrington Pacific\Packing List Unit\Pack Units Tower B\Pack Unit L9-12.xlsx ชีต "L09 Ship#BB12"
+//   ต้นแบบ: Y:\A10035-US-Sample Project\Packing List Unit\Pack Units Tower 2\Pack Unit L9-12.xlsx ชีต "L09 Ship#BB12"
 //   1 บั้ง = 1 หน้า A4 แนวตั้ง:
 //     BUNK NO. │ ELEVATION │ LEVEL │ PROJECT.            (Arial 18 หนา · ค่าอยู่ช่อง H:J)
 //     No. · Unit No. · Bunk Position · Address Sequence · Description · Width mm · Height mm · Sqm · Quantity Unit · Weight (Lbs)

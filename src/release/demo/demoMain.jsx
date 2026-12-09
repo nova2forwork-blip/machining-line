@@ -14,13 +14,13 @@ import DATA from "./demoData.json";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const PROJECTS = [
-  { id: "p1", code: "A10035-US", name: "BARRINGTON" },
+  { id: "p1", code: "A10035-US", name: "SAMPLE" },
   { id: "p2", code: "A10024-E", name: "RIVERSIDE TOWER" },
 ];
 const user = { id: "u1", name: "DEW", role: "admin" };
 const addrs = (base, n, from = 1) => Array.from({ length: n }, (_, i) => `${base}${String(i + from).padStart(2, "0")}`);
 function seedReleases() {
-  const pj = { code: "A10035-US", name: "BARRINGTON" };
+  const pj = { code: "A10035-US", name: "SAMPLE" };
   const mk = (ro, date, kind, code, qty, note = "") => ({ id: ro + code, release_order: ro, release_date: date, qty, note, part_master: { part_no: code, kind, projects: pj } });
   return [
     mk("P-139", "2026-09-02T09:00:00Z", "panel", "UA2401A", 60, addrNote(addrs("25-W-2", 60))),
@@ -38,7 +38,7 @@ function seedPlan() {
   const need = needOf(base);
   const plan = { ...base, bom: trimBom(DATA.lib, need) };
   const sel = { addrs: new Set(), subs: new Map(), parts: new Map(need.parts.filter((p) => p.dest === "CUTTING").map((p) => [p.code, p.qty])) };
-  const pj = { code: "A10035-US", name: "BARRINGTON" };
+  const pj = { code: "A10035-US", name: "SAMPLE" };
   const lot = lotRows(plan, need, sel, "ปล่อยพาร์ทก่อน").map((r) => ({ id: "P-142.1" + r.code, release_order: "P-142.1", release_date: "2026-10-09T09:00:00Z", qty: r.qty, note: r.remark || "", part_master: { part_no: r.code, kind: r.kind, projects: pj } }));
   // Release อื่นของโปรเจคเดียวกัน (P-141 ปล่อยซับ 4 เบอร์ไปแล้ว) → P-142 ใช้เป็นเบอร์ลูก ไม่ต้องปล่อยใหม่
   const early = need.subs.slice(0, 4).map((x) => ({ id: "P-141" + x.code, release_order: "P-141", release_date: "2026-09-20T09:00:00Z", qty: x.qty, note: "ใบ: SUB-ASSEMBLY (งานพับ)", part_master: { part_no: x.code, kind: "subassembly", projects: pj } }));

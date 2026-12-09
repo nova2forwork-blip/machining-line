@@ -156,7 +156,7 @@ export async function parseReleaseExcel(file) {
 // คืน { projectName, releaseOrder, groups:[{ parentCode, parentDesc, parentLen, parentQty,
 //        children:[{ code, desc, len, totalQty }] }] }
 
-// ดึงค่าท้าย label ที่อาจอยู่ "ในเซลล์เดียวกัน" (เช่น "PROJECT: Barrington") หรือ "เซลล์ถัดไป"
+// ดึงค่าท้าย label ที่อาจอยู่ "ในเซลล์เดียวกัน" (เช่น "PROJECT: Sample") หรือ "เซลล์ถัดไป"
 function extractLabeled(rows, patterns) {
   for (const row of rows) {
     for (let i = 0; i < row.length; i++) {

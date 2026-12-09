@@ -114,7 +114,7 @@ function drawBox(p) {
       const s1 = span(0, 2), s2 = span(2, 5), s3 = span(7, 3);
       [s1, s2, s3].forEach((s) => c.rect(s.x, y, s.w, HR));
       c.text("PROJECT NO.", s1.x, y, s1.w, HR, { size: 17 * PX, bold: true, align: "left", pad: 6 * PX });
-      // ★ 2026-12-08 จำลอง Release ครบวงจร: ชื่องาน / ชื่อโปรเจคยาว (เช่น "Barrington Plaza Building B") เดิมย่อแล้วยังโดนตัดท้ายเงียบ ๆ → ขึ้น 2 บรรทัดในช่องก่อน แล้วค่อยย่อ
+      // ★ 2026-12-08 จำลอง Release ครบวงจร: ชื่องาน / ชื่อโปรเจคยาว (เช่น "Sample Plaza Building 2") เดิมย่อแล้วยังโดนตัดท้ายเงียบ ๆ → ขึ้น 2 บรรทัดในช่องก่อน แล้วค่อยย่อ
       c.fit(p.title, s2.x, y, s2.w, HR, { size: 17 * PX, minSize: 7, bold: true }); c.fit(p.project, s3.x, y, s3.w, HR, { size: 17 * PX, minSize: 7, bold: true }); y += HR;
     } else {
       hdr("BUNK NO.", p.bunk, H1); hdr("ELEVATION", p.elev, HR); hdr("LEVEL", p.level, HR);

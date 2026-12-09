@@ -1,5 +1,5 @@
 // ══════════════════════════════════════════════════════════════════════════
-// แท็บ Shipment Loading — ฟอร์มแผนส่งของแบบไฟล์ Excel "Shipment Loading" ของจริง (ชีต "Shipment Tower B")
+// แท็บ Shipment Loading — ฟอร์มแผนส่งของแบบไฟล์ Excel "Shipment Loading" ของจริง (ชีต "Shipment Tower 2")
 //   ★ 2026-12-07 ผู้ใช้ "Shipment Loading … เอาตาม excel" · "ฟอม excel"
 //   คอลัมน์: No. | Shipment | LOADING | Description | Pallet No. | Q'ty (Bunk) | Q'ty (Unit) | Q'ty (Box) | Q'ty Container | (Con No.)
 //   1 แถว = 1 ตู้ (บั้งในตู้คั่นด้วย ,) · ของที่ไม่ใช่บั้งแผงไม่มีตู้ = 1 แถวต่อชื่องาน · ปิดท้ายแต่ละชิปด้วยแถว TOTAL (สีส้มอ่อน)
@@ -48,7 +48,7 @@ export function shipmentLoadingModel(boxes = [], dates = {}, sizes = {}, sites =
   for (const b of list) { const s = up(b.ship); if (!byShip.has(s)) byShip.set(s, []); byShip.get(s).push(b); }
   const ships = [...byShip.keys()].filter(Boolean).sort((a, z) => natCmp(baseShip(a), baseShip(z)) || natCmp(a, z));
   const groups = []; for (const s of ships) { const g = baseShip(s); const last = groups[groups.length - 1]; if (last && last.base === g) last.ships.push(s); else groups.push({ base: g, ships: [s] }); }
-  // ★ 2026-12-07 No. = เลขของชิปแบบไฟล์ทำมือ (#BB04 → 4) · ชิปของตึกอื่นที่ไม่มีอักษรนำ (#25 ไปกับ Shipment 25 Tower A)
+  // ★ 2026-12-07 No. = เลขของชิปแบบไฟล์ทำมือ (#BB04 → 4) · ชิปของตึกอื่นที่ไม่มีอักษรนำ (#25 ไปกับ Shipment 25 Tower 1)
   //   รวมอยู่ No. เดียวกับชิปถัดไป (ไฟล์ทำมือ: #25 = No. 1 แล้ว #BB01 ต่อใต้ No. เดียวกัน) · ไม่มีเลข = นับต่อ
   const hasPre = (b) => /^#?[A-Z]+\d/.test(b);
   if (groups.some((g) => hasPre(g.base))) for (let i = groups.length - 2; i >= 0; i--) if (!hasPre(groups[i].base) && hasPre(groups[i + 1].base)) { groups[i + 1].ships = [...groups[i].ships, ...groups[i + 1].ships]; groups.splice(i, 1); }

@@ -46,7 +46,7 @@ ANCHOR = [
     ["BOX NO.", "", "", "", "", "BB-L01-A1"],
     ["LOCATION:", "", "", "", "", "TG05-101B, TG05-102B"],
     ["LEVEL", "", "", "", "", "L01"],
-    ["PROJECT NO.", "", "ANCHOR", "", "", "Sample Building B"],
+    ["PROJECT NO.", "", "ANCHOR", "", "", "Sample Building 2"],
     ["No.", "Part Name", "Description", "Length (Inch)", "Length (mm)", "TG05-101B", "TG05-102B", "", "Quantity", "UoM", "", "kg/mm.", "kg/pcs", "total kg"],
     [1, "SAAN04-001", "SUB-ASSEMBLY ANCHOR BASE PLATE", 8, 203.2, 28, 50, "", 78, "pcs.", "", "", 0, 0],
     [2, "an05-002", "SERRATED WASHER", 1.75, 44.45, 92, 150, "", 242, "pcs.", "", "", 0, 0],
@@ -148,7 +148,7 @@ def _t(s, x, y):
 
 PDF_PAGE = [
     _t("BOX NO.", 60, 60), _t("BB-L01-LV1", 420, 60), _t("LOCATION:", 60, 78), _t("TG04-100,101", 420, 78), _t("LEVEL", 60, 96), _t("1", 420, 96),
-    _t("PROJECT NO.", 60, 114), _t("Sample Tower B", 420, 114),
+    _t("PROJECT NO.", 60, 114), _t("Sample Tower 2", 420, 114),
     _t("Length", 330, 136), _t("Height", 400, 136),
     _t("No.", 60, 146), _t("LV Name", 110, 146), _t("Description", 200, 146), _t("Unit", 460, 146), _t("TG04-100", 520, 146), _t("TG04-101", 590, 146), _t("TOTAL", 660, 146),
     _t("(mm)", 332, 156), _t("(mm)", 402, 156),
@@ -570,12 +570,12 @@ PROJ = [{"id": "p1", "code": "Z90001-US", "name": "Zephyrwood Plaza"}, {"id": "p
 @P
 def test_box_form_keeps_project_name(js):
     """TC-PACK-100 ใบแพ็ก: เก็บชื่อโปรเจคจากแถว PROJECT NO. (ค่าท้ายสุดของแถว) ทั้ง Excel และ PDF"""
-    assert pf(js, "parseBoxRows", ANCHOR, "s")[0]["project"] == "Sample Building B"
+    assert pf(js, "parseBoxRows", ANCHOR, "s")[0]["project"] == "Sample Building 2"
     # ใบจริงมีหัวตารางข้าง ๆ ("Estimate Weight") อยู่ท้ายแถว PROJECT NO. — ต้องไม่ถูกอ่านเป็นชื่อโปรเจค (เจอจากการลองไฟล์จริง 23/11/2026)
     rows = [list(r) for r in ANCHOR]; rows[3] = rows[3] + ["", "", "", "", "", "Estimate Weight"]
-    assert pf(js, "parseBoxRows", rows, "s")[0]["project"] == "Sample Building B"
+    assert pf(js, "parseBoxRows", rows, "s")[0]["project"] == "Sample Building 2"
     assert pf(js, "parseBoxRows", [["BOX NO.", "", "", "", "BX-1"], ["PROJECT NO.", "", "", "", "Sample"]], "s")[0]["project"] == "Sample"
-    assert pf(js, "parseBoxPdfPage", PDF_PAGE, "x")[0]["project"] == "Sample Tower B"
+    assert pf(js, "parseBoxPdfPage", PDF_PAGE, "x")[0]["project"] == "Sample Tower 2"
 
 
 @P
@@ -591,7 +591,7 @@ def test_guess_project_single_match(js, tid, names, exp):
 
 @N
 @pytest.mark.parametrize("tid,names", [
-    ("TC-PACK-105", ["Tower B"]),                                 # คำทั่วไป (TOWER) ไม่ใช้จับคู่ — ไม่งั้นได้หลายโปรเจค
+    ("TC-PACK-105", ["Tower 2"]),                                 # คำทั่วไป (TOWER) ไม่ใช้จับคู่ — ไม่งั้นได้หลายโปรเจค
     ("TC-PACK-106", ["Qwertyplex Building"]),                     # ไม่ตรงโปรเจคไหน
     ("TC-PACK-107", ["Zephyrwood", "Harbour"]),                   # ไฟล์พูดถึง 2 โปรเจค = กำกวม ไม่เดา
     ("TC-PACK-108", []),
@@ -680,7 +680,7 @@ def test_file_newness_rev_and_date(js):
 
 @R
 def test_oldest_first_newer_file_read_last(js):
-    """TC-PACK-134 ใบเดิม + REV.1 (เลือกมาในลำดับไหนก็ได้) → อ่านใบเดิมก่อน REV.1 ทีหลัง (ไฟล์ใหม่ทับ) — A10035 Tower B Starter Sill"""
+    """TC-PACK-134 ใบเดิม + REV.1 (เลือกมาในลำดับไหนก็ได้) → อ่านใบเดิมก่อน REV.1 ทีหลัง (ไฟล์ใหม่ทับ) — A10035 Tower 2 Starter Sill"""
     files = [{"name": "Starter Sill & Head Track Packing List REV.1.xlsx", "lastModified": 300},
              {"name": "Starter Sill & Head Track Packing List.xlsx", "lastModified": 100},
              {"name": "BB-Lxx-Sx 2026.06.01.pdf", "lastModified": 50},
@@ -704,7 +704,7 @@ def test_oldest_first_same_rank_keeps_order(js):
     ("BP-08-W010", "BP-L08-W10"),              # ศูนย์นำหน้า
     ("BP-CPG-002ใส่ลังเดียวกัน", "BP-CPG-002"),  # หมายเหตุไทยต่อท้าย
     ("bb-l01-c01 ", "BB-L01-C01"),
-    ("BB-L15-C-10A", "BB-L15-C10A"),           # 2026-12-07 Shipment Loding ชีต Tower B เขียนขีดเกิน
+    ("BB-L15-C-10A", "BB-L15-C10A"),           # 2026-12-07 Shipment Loding ชีต Tower 2 เขียนขีดเกิน
 ])
 def test_box_alias_same(js, a, b):
     """TC-PACK-136 ชื่อบั้งในแผนส่งของจริง (A10035 Shipment Loding / CNTR-BRT-B) ที่เขียนต่างจากใบแพ็ก = บั้งเดียวกัน"""
@@ -748,9 +748,9 @@ def test_bunk_status_rows(js):
 
 @P
 def test_folder_files(js):
-    r"""TC-PACK-160 ผู้ใช้ 2026-12-07 "ทำเลย" — นำเข้าทั้งโฟลเดอร์ Packing list ship Loose\Tower B:
+    r"""TC-PACK-160 ผู้ใช้ 2026-12-07 "ทำเลย" — นำเข้าทั้งโฟลเดอร์ Packing list ship Loose\Tower 2:
     อ่าน Excel ทุกโฟลเดอร์ย่อย · ข้าม ~$ (ไฟล์ล็อก) / Thumbs.db · โฟลเดอร์ที่มี Excel แล้วข้าม PDF (ใบพิมพ์) · โฟลเดอร์ที่มีแต่ PDF ยังอ่าน"""
-    T = "Tower B/"
+    T = "Tower 2/"
     files = [{"name": n, "webkitRelativePath": T + d + "/" + n} for d, n in [
         ("01. Anchor", "Anchor Packing List.xlsx"), ("01. Anchor", "BB-Lxx-A1 2026.05.07.pdf"), ("01. Anchor", "Thumbs.db"),
         ("03. Silicone Boot & Gasket", "~$Pack Ship Loose  Boot Gasket.xlsx"), ("03. Silicone Boot & Gasket", "Pack Ship Loose  Boot Gasket.xlsx"),

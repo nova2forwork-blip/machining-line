@@ -2,7 +2,7 @@
 
 ที่มาของผลที่คาด
 - ผู้ใช้ 2026-12-01: "planning จะให้ทำงานผ่านแอปเลย … จะ export excel แทน" · เลือก "เหมือนไฟล์ planning เดิม"
-- ไฟล์จริง Y:\\A10035-US-Barrington Pacific\\Release Production\\Release P- L24.xlsx ชีต L24:
+- ไฟล์จริง Y:\\A10035-US-Sample Project\\Release Production\\Release P- L24.xlsx ชีต L24:
     VE03-003 A  L 3162.3  23VE03345A  เส้น 3450  Qty 1  Sum 1  → A 1.09  B 1  C 3162.3  D 287.7  USE 1
     CC01-001 A  L 208.2   23CC01600C  เส้น 6000  Qty 10 Sum 10 → A 28.82 B 28 C 5829.6  D 170.4  USE 0.36
     SAVE03-003  (ซับ) Material = SUB
@@ -62,14 +62,14 @@ def test_whole_release_lot(js):
 def test_workbook_sheets(js):
     """TC-PXLS-004 ไฟล์จริง (ExcelJS): ชีตเรียง Unit → Release → ใบปล่อย ชื่อแบบไฟล์ planning · หัว 4 บรรทัด + หัวตาราง"""
     types = [{"unit": "UA1201", "desc": "UNIT ASSEMBLY", "n": 2, "rows": [{"code": "CC01-001 A", "kind": "part", "d": "ANTI-BUCKLING CLIP", "l": 208.2, "m": "23CC01600C", "per": 10}]}]
-    sheets = js("workbookSheets", {"plan": PLAN, "need": NEED, "types": types, "projectName": "BARRINGTON"}, m="plan")
+    sheets = js("workbookSheets", {"plan": PLAN, "need": NEED, "types": types, "projectName": "SAMPLE"}, m="plan")
     names = [s["name"] for s in sheets]
     assert names[:2] == ["Unit", "P-101"]
     assert "Cutting" in names and "Material Ext." in names and "Assembly" in names
     unit = sheets[0]["rows"]
     assert unit[0] == ["PANEL", "L24"] and unit[1] == ["UA1201", 2]
     rel = sheets[1]["rows"]
-    assert [r[0] for r in rel[:4]] == ["PROJECT NAME : BARRINGTON", "PROJECT CODE : A10035-US", "RELEASE: P-101", "Location/Zone: L24"]
+    assert [r[0] for r in rel[:4]] == ["PROJECT NAME : SAMPLE", "PROJECT CODE : A10035-US", "RELEASE: P-101", "Location/Zone: L24"]
     assert rel[4][:10] == ["Panel", "Description", "Quantity", "U.M.1", "Rev", "Code", "Description", "L", "H", "Material"]
     assert rel[5][5] == "CC01-001 A" and rel[5][12] == 20
 

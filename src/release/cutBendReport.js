@@ -1,6 +1,6 @@
 // ═════════════════════════════════════════════════════════════════════════════
 // ★ 2026-12-02 ผู้ใช้: "Daily Cutting & Bending" — รายงานรายวันงานตัด / งานพับ จากการสแกน QR (แทนไฟล์ทำมือบนไดร์ฟ Y:)
-//   ไฟล์ต้นแบบ: Y:\A10035-US-Barrington Pacific\Daily Cutting & Bending Report\Machining  Daily Report Tower A & B.xlsx
+//   ไฟล์ต้นแบบ: Y:\A10035-US-Sample Project\Daily Cutting & Bending Report\Machining  Daily Report Tower 1 & 2.xlsx
 //     1 ชีตต่อ Release · แถว = เบอร์: Item │ Part No. │ Re'qy Q'ty │ Length │ (Weight/M) │ Weight Total
 //     │ คอลัมน์รายวัน (Pcs │ Kg.) … │ Total PCS. │ Total Kg. │ Balance Machine (= ทำแล้ว − ต้องทำ · ติดลบ = ยังขาด)
 //   + Summary Cutting & Bending Report: 1 แถวต่อ Release — Q'ty Required / Finish / Balance / % Completion / DONE
@@ -37,7 +37,7 @@ export function cbLineOf(r) {
 }
 
 // ★ 2026-12-02 ผู้ใช้ "ดูตารางนี้ด้วย" (ให้เหมือนไฟล์ Summary เดิม): LEVEL / Description ต่อเลข Release
-//   ไฟล์จริง Machining & Bending Tower B: P-184 │ L13 - L15 │ 558 Units · P-143 │ L01 - L15 │ Anchors · P-180 │ Spare │ Care Package
+//   ไฟล์จริง Machining & Bending Tower 2: P-184 │ L13 - L15 │ 558 Units · P-143 │ L01 - L15 │ Anchors · P-180 │ Spare │ Care Package
 //   ใบที่มีแผง = ชั้นจากที่อยู่ของแผงในล็อต (ต่ำสุด - สูงสุด) + "<จำนวนแผง> Units" · ไม่มีแผง = โซนในใบปะหน้า (ใบหลัก) / วงเล็บในเลข Release
 const LEVEL_RE = /\bL\s*\d{1,3}\b|\bLEVEL\b|\bSPARE\b/i;
 const fl2 = (f) => String(f || "").replace(/^L(\d)$/, "L0$1");

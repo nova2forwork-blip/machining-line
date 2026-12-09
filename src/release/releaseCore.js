@@ -444,7 +444,7 @@ async function readShopPage(pdfjsLib, doc, pageNo, fileName) {
     for (const x of line) { if (stop.includes(x.text) || x.x0 - (res.length ? res[res.length - 1].x1 : w.x1) > 60) break; res.push(x); }
     return res.map((x) => x.text).join(" ") || null;
   };
-  // ★ 2026-11-10 โปรเจคของแบบ (ใช้เลือกโปรเจคให้เองตอนเก็บเข้าคลังจากกล่องรับเอกสาร): "PROJECT NO.: A10042-US" · "PROJECT: BARRINGTON PLAZA" · path "...\\A10035-US Barrington Plaza\\..."
+  // ★ 2026-11-10 โปรเจคของแบบ (ใช้เลือกโปรเจคให้เองตอนเก็บเข้าคลังจากกล่องรับเอกสาร): "PROJECT NO.: A10042-US" · "PROJECT: SAMPLE PLAZA" · path "...\\A10035-US Sample Plaza\\..."
   {
     const pn = words.find((w) => /^PROJECT$/i.test(w.text) && words.some((x) => /^NO\.?:?$/i.test(x.text) && Math.abs(x.top - w.top) < 2 && x.x0 - w.x1 < 8));
     if (pn) { const no = words.find((x) => /^NO\.?:?$/i.test(x.text) && Math.abs(x.top - pn.top) < 2 && x.x0 > pn.x0); const v = words.filter((x) => Math.abs(x.top - pn.top) < 3 && x.x0 > (no || pn).x1 && x.x0 - (no || pn).x1 < 80).sort((a, b) => a.x0 - b.x0)[0]; if (v && /[A-Z0-9]/i.test(v.text)) out.title.PROJECT_NO = v.text.replace(/[:,]$/, ""); }
@@ -2471,7 +2471,7 @@ export function glassQrRows(plan, need, rows) {
 //   sel = { addrs:Set, subs:Map(code→qty), parts:Map(code→qty) } · หมายเหตุ "ใบ: …" = ใบงานที่ส่งไป (ดูย้อนหลังได้)
 // ══ หาแบบที่ขาดจากโฟลเดอร์โปรเจค (แชร์ไดร์ฟ Z:\Design\Project\<รหัส ชื่อ>) ══
 // ★ 2026-11-30 ผู้ใช้: "ตัวช่วยหาแบบที่ขาด pdf ที่ใช้จริงอยู่ในแชร์ไดร์ฟ แยกเป็นโปรเจค" · เลือกโฟลเดอร์เองตอนสร้าง Release ใหม่
-//   ไฟล์เบอร์เดียวกันมีหลายที่ (For K.Tanin… / Assembly Drawing\7. For Plangrid / 0. OLD …) → ข้ามโฟลเดอร์ OLD · อ่านเบอร์ + Rev ในไฟล์
+//   ไฟล์เบอร์เดียวกันมีหลายที่ (For Design… / Assembly Drawing\7. For Plangrid / 0. OLD …) → ข้ามโฟลเดอร์ OLD · อ่านเบอร์ + Rev ในไฟล์
 //   เอา Rev สูงสุด → Rev เท่ากัน = ไฟล์ที่แก้ล่าสุด · ค่าในไฟล์ (ยาว / INV / แผ่นคลี่ / BOM) ไม่ตรงกัน = ให้ผู้ใช้เลือกเอง
 // โฟลเดอร์ / ไฟล์ที่ชื่อมีคำว่า OLD เป็นคำ ("0. OLD", "01_Old", "SAHZ03-002_OLD.1-Fab.pdf") = รุ่นเก่า ไม่ใช้
 export const isOldDwgPath = (p) => String(p || "").split(/[\/]/).some((seg) => /(^|[^a-z])old([^a-z]|$)/i.test(seg));

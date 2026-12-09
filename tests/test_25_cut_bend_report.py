@@ -2,7 +2,7 @@
 
 ที่มาของผลที่คาด
 - ผู้ใช้ 2026-12-02: เลือก "Daily Cutting & Bending" หลังดูรายงานบนไดร์ฟ Production
-- ไฟล์จริง Y:\\A10035-US-Barrington Pacific\\Daily Cutting & Bending Report\\Machining  Daily Report Tower A & B.xlsx
+- ไฟล์จริง Y:\\A10035-US-Sample Project\\Daily Cutting & Bending Report\\Machining  Daily Report Tower 1 & 2.xlsx
   ชีต "P-038 (ANCHORS L2-7)": Item │ Part No. │ Re'qy Q'ty │ Length │ (Weight/M) │ Weight Total │ วัน (Pcs │ Kg.) … │ Total PCS. │ Total Kg. │ Balance Machine
   AN04-001A 588 ชิ้น × 203.20 มม. × 11.747 กก./ม. = 1,403.55 กก. · ทำครบ Balance 0 · ชีต M-003 ยังไม่ทำ: Total 0 / Re'qy 12 → Balance -12
 - Summary Cutting & Bending Report: Q'ty Required / Q'ty Finish / Balance / % Completion / DONE ต่อ Release
@@ -55,7 +55,7 @@ def test_line_of_release_row(js):
 @P
 def test_cutting_sheet_matches_manual_layout(js):
     """TC-CB-002 ชีตต่อ Release: Weight/M = กก./ชิ้น ÷ ยาว (11.747) · Weight Total · รายวันตามวันไทย · Balance = ทำแล้ว − ต้องทำ"""
-    m = cb(js, "cutBendModel", {"releases": RELS, "logs": LOGS, "line": "CUTTING", "project": {"name": "Barrington Plaza"}})
+    m = cb(js, "cutBendModel", {"releases": RELS, "logs": LOGS, "line": "CUTTING", "project": {"name": "Sample Plaza"}})
     ros = [s["ro"] for s in m["sheets"]]
     assert ros == ["M-003", "P-038"] or ros == ["P-038", "M-003"]
     s = next(x for x in m["sheets"] if x["ro"] == "P-038")
@@ -97,12 +97,12 @@ def test_over_scan_does_not_cover_other_parts(js):
 @R
 def test_workbook_layout(js):
     """TC-CB-005 Excel: ชีต Summary + ชีตต่อ Release · หัวตาราง / วัน "17-Jun" / Pcs Kg. / แถว TOTAL"""
-    m = cb(js, "cutBendModel", {"releases": RELS, "logs": LOGS, "line": "CUTTING", "project": {"name": "Barrington Plaza"}, "updated": "2026-12-02"})
+    m = cb(js, "cutBendModel", {"releases": RELS, "logs": LOGS, "line": "CUTTING", "project": {"name": "Sample Plaza"}, "updated": "2026-12-02"})
     sheets = cb(js, "workbookSheets", m)
     assert {s["name"] for s in sheets} == {"P-038", "M-003"}                 # ไฟล์รายวันเดิมไม่มีชีตสรุป (สรุปอยู่ไฟล์ Summary แยก)
     p = next(s for s in sheets if s["name"] == "P-038")
     flat = [[v for v in r if v not in (None, "")] for r in p["rows"]]
-    assert flat[0] == ["Project : Barrington Plaza"] and flat[1] == ["Machining Line : CUTTING Rel. P-038"]
+    assert flat[0] == ["Project : Sample Plaza"] and flat[1] == ["Machining Line : CUTTING Rel. P-038"]
     assert flat[2][:6] == ["Item", "Part No.", "Re'qy Q'ty", "Length", "(Weight/M)", "Weight Total"] and flat[2][-3:] == ["Total PCS.", "Total Kg.", "Balance Machine"]
     assert "17-Jun" in flat[3] and "Pcs" in flat[4] and "Kg." in flat[4]      # หัวคอลัมน์ซ้าย / ขวา รวมเซลล์ 3 แถว
     assert flat[5][:6] == [1, "AN04-001A", 588, 203.2, 11.747, 1403.55] and flat[5][-3:] == [588, 1403.55, 0]
@@ -144,7 +144,7 @@ def test_sub_assembly_daily(js):
 @R
 def test_sub_workbook_layout(js):
     """TC-CB-008 Excel สาย SUB: Item │ Part No. │ Length │ Qty │ วัน │ Total │ Balance (ไม่มีคอลัมน์ กก.)"""
-    m = cb(js, "cutBendModel", {"releases": RELS, "logs": SUB_LOGS, "line": "SUB", "ops": OPS, "project": {"name": "Barrington Plaza"}})
+    m = cb(js, "cutBendModel", {"releases": RELS, "logs": SUB_LOGS, "line": "SUB", "ops": OPS, "project": {"name": "Sample Plaza"}})
     p = next(s for s in cb(js, "workbookSheets", m) if s["name"] == "P-038")
     flat = [[v for v in r if v not in (None, "")] for r in p["rows"]]
     assert flat[1] == ["Sub Assembly Rel.P-038"]
@@ -154,7 +154,7 @@ def test_sub_workbook_layout(js):
 
 
 # ───────── ให้เหมือนไฟล์ Summary เดิม — ผู้ใช้ 2026-12-02 "Daily Cutting & Bending · Sub Ass'y ดูตารางนี้ด้วย" ─────────
-# ไฟล์จริง Summary Cutting & Bending Report\Machining Sumary Report & Bending  Sumary Report.xlsx ชีต "Machining & Bending Tower B":
+# ไฟล์จริง Summary Cutting & Bending Report\Machining Sumary Report & Bending  Sumary Report.xlsx ชีต "Machining & Bending Tower 2":
 #   ITEM │ RELEASE │ LEVEL │ Description │ Rev. │ Q'ty Required (Pcs) │ Q'ty Finish (Pcs) │ Balance (Pcs) │ % Completion │ Status
 #   P-184 │ L13 - L15 │ 558 Units │ │ 18769 │ 18,769 │ 0 │ 100% │ DONE   ·   (Bending) P-184 │ L13 - L15 │ 558 Units │ │ 2,660 │ 2,151 │ -509 │ 81% │ (ว่าง)
 PANEL_RELS = RELS + [
@@ -185,11 +185,11 @@ def test_summary_workbook_like_manual(js):
     cut = cb(js, "cutBendModel", {"releases": RELS, "logs": LOGS, "line": "CUTTING", "plans": PLANS})
     bend = cb(js, "cutBendModel", {"releases": RELS, "logs": LOGS, "line": "BENDING", "plans": PLANS})
     sub = cb(js, "cutBendModel", {"releases": RELS, "logs": SUB_LOGS, "line": "SUB", "ops": OPS})
-    wb = js("workbookSummary", {"project": {"name": "Barrington Plaza"}, "updated": "2026-11-30",
+    wb = js("workbookSummary", {"project": {"name": "Sample Plaza"}, "updated": "2026-11-30",
                                 "groups": [{"name": "Machining & Bending", "models": [cut, bend]}, {"name": "Sub Assembly", "models": [sub]}]}, m="cb")
     assert [s["name"] for s in wb] == ["Machining & Bending", "Sub Assembly"]
     flat = [[v for v in r if v not in (None, "")] for r in wb[0]["rows"]]
-    assert flat[0] == ["Project Barrington Plaza"] and flat[1] == ["UPDATE :", "30 Nov 2026"]
+    assert flat[0] == ["Project Sample Plaza"] and flat[1] == ["UPDATE :", "30 Nov 2026"]
     heads = [i for i, r in enumerate(flat) if r[:2] == ["ITEM", "RELEASE"]]
     assert len(heads) == 2 and flat[heads[0] - 1] == ["Machining"] and flat[heads[1] - 1] == ["Bending"]
     assert flat[heads[0]] == ["ITEM", "RELEASE", "LEVEL", "Description", "Rev.", "Q'ty Required (Pcs)", "Q'ty Finish (Pcs)", "Balance (Pcs)", "% Completion", "Status"]

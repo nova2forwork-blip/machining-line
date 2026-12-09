@@ -43,7 +43,7 @@ function ChoosePlan({ j, onPick, projects = [] }) {
 }
 
 // docs/setDocs เก็บที่หน้าแม่ (ReleasePage) — เปิดใบไปทำแล้วกดกลับมา งานที่เหลือยังอยู่
-// โปรเจคของแบบ: PROJECT NO. ในหัวกระดาษ (A10042-US) → เทียบรหัสโปรเจค · ไม่มี = ชื่อโปรเจค (BARRINGTON PLAZA) เทียบชื่อ
+// โปรเจคของแบบ: PROJECT NO. ในหัวกระดาษ (A10042-US) → เทียบรหัสโปรเจค · ไม่มี = ชื่อโปรเจค (SAMPLE PLAZA) เทียบชื่อ
 function projectOfDrawing(d, projects) {
   const t = d.title || {}; const nm = String(t.PROJECT || "").trim().toLowerCase();
   for (const no of [NC(t.PROJECT_CODE || ""), NC(t.PROJECT_NO || "")].filter(Boolean)) { const base = no.replace(/-[A-Z]{2}$/, ""); const hit = projects.find((p) => NC(p.code) === no) || projects.find((p) => NC(p.code) === base || NC(p.code).startsWith(base + "-")); if (hit) return hit; }

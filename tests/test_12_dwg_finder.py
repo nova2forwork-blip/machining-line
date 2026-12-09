@@ -1,7 +1,7 @@
 """TC-DWG — หาแบบที่ขาดจากโฟลเดอร์โปรเจค (แชร์ไดร์ฟ): ข้ามโฟลเดอร์ OLD · ชื่อไฟล์ → เบอร์ · เลือกไฟล์ Rev ล่าสุด · ไฟล์ค่าไม่ตรงกัน
 
 ที่มาของผลที่คาด
-- ผู้ใช้ 30/11/2026: "pdf ที่ใช้จริงอยู่ในแชร์ไดร์ฟ แยกเป็นโปรเจค" (Z:\\Design\\Project\\A10035-US Barrington Plaza …)
+- ผู้ใช้ 30/11/2026: "pdf ที่ใช้จริงอยู่ในแชร์ไดร์ฟ แยกเป็นโปรเจค" (Z:\\Design\\Project\\A10035-US Sample Plaza …)
   เลือก: อ่าน Rev ในไฟล์ (ข้าม OLD · Rev สูงสุด · Rev เท่ากันเอาไฟล์แก้ล่าสุด · ค่าในไฟล์ไม่ตรงกัน = ให้เลือกเอง) · โชว์รายการให้ตรวจก่อนใช้
 - ชื่อไฟล์จริงในไดร์ฟ: "0. OLD", "01_Old", "SAHZ03-002_OLD.1-Fab.pdf", "SAHZ03-075_A.pdf" (ในแบบเป็น SAHZ03-075 · _A = รุ่นของแบบ),
   "AP2-025.pdf" (ในแบบเป็น AP2-025 A), "AN01-5001--Fab.pdf"
@@ -19,7 +19,7 @@ P, N, B, R = pytest.mark.positive, pytest.mark.negative, pytest.mark.boundary, p
     ("TC-DWG-002", "Part Drawing-Alum Panel&Pressing/01_Old/DA01-5000-.pdf", True),
     ("TC-DWG-003", "HZ03/SAHZ03-002_OLD.1-Fab.pdf", True),
     ("TC-DWG-004", "OLD", True),
-    ("TC-DWG-005", "For K.Tanin 20-07-2026_Drawing For Building B/SAHZ03-071.pdf", False),
+    ("TC-DWG-005", "For Design 20-07-2026_Drawing For Building 2/SAHZ03-071.pdf", False),
     ("TC-DWG-006", "HOLDER BRACKET/GOLD-01.pdf", False),          # มีตัวอักษร old ในคำอื่น ≠ OLD
     ("TC-DWG-007", "Assembly Drawing/7. For Plangrid/TOWER_B/SAS/SAHZ03-071.pdf", False),
 ])

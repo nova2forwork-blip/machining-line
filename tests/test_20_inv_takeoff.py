@@ -153,7 +153,7 @@ def test_db_fill_weights_operator_forbidden(db, actors, project, need_aw):
 
 # ───────────────────────── วัสดุแผ่น (Alum Panel / Galvanized) ─────────────────────────
 PANEL = [
-    ["", "", "Project", "", "BARRINGTON PLAZA", "", "", "", "", "", "", "", "", "A10035-TW-INV-D03"],
+    ["", "", "Project", "", "SAMPLE PLAZA", "", "", "", "", "", "", "", "", "A10035-TW-INV-D03"],
     ["", "MATERIAL :", "", "ALUMINIUM SHEET"],
     ["", "Alum Sheet Legend"],
     ["", "DA", "-", "3mm thk. Alum SHEET 3003 H14"],

@@ -2,7 +2,7 @@ r"""TC-SL — แท็บ Shipment Loading = ฟอร์มแผนส่ง�
 
 ที่มาของผลที่คาด
 - ผู้ใช้ 2026-12-07: "Shipment Loading … เอาตาม excel" · "ฟอม excel"
-- ไฟล์จริง Y:\A10035-US-Barrington Pacific\Shipment Loding.xlsx ชีต "Shipment Tower B":
+- ไฟล์จริง Y:\A10035-US-Sample Project\Shipment Loding.xlsx ชีต "Shipment Tower 2":
   หัว No. / Shipment / LOADING / Description / Pallet No. / Q'ty (Bunk) / Q'ty (Unit) / Q'ty (Box) / Q'ty Container · ท้ายแถว Con No.
   แถว 18: 4 │ #BB04 │ 29 Oct 26 │ L1 ,L3 │ BB-L01-C01,… │ 6 │ 24 │ │ 1X45' │ Con No.4
   ชิปย่อย #BB05-1 / #BB05-2 อยู่ใต้ No. 5 เดียวกัน แล้วปิดด้วย TOTAL (SUM) 1 แถว · ของอื่น (Care Package) ไม่มีตู้ นับใน Q'ty (Box)
@@ -111,7 +111,7 @@ def test_total_loading_at(js):
 
 @P
 def test_no_is_ship_number(js):
-    """TC-SL-008 ไฟล์ทำมือ: No. = เลขชิป (#BB04 = 4, #BB11 = 11) · #25 (ไปกับ Shipment 25 ของ Tower A) = No. 1 แล้ว #BB01 ต่อใต้ No. เดียวกัน ·
+    """TC-SL-008 ไฟล์ทำมือ: No. = เลขชิป (#BB04 = 4, #BB11 = 11) · #25 (ไปกับ Shipment 25 ของ Tower 1) = No. 1 แล้ว #BB01 ต่อใต้ No. เดียวกัน ·
     โปรเจคที่ชิปเป็นเลขล้วน (#20) ใช้เลขนั้น"""
     lo = lambda no, ship: {"box_no": no, "kind": "loose", "title": "ANCHOR", "ship": ship, "cntr": "", "items": []}
     m = js("shipmentLoadingModel", [lo("BB-01-A1", "#25"), lo("BB-05-A1", "#BB01"), lo("BB-L01-SW", "#BB02"), panel("BB-L09-C01", "#BB11", "CNTR-040")], {}, m="sl")

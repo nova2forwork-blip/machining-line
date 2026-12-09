@@ -1945,7 +1945,7 @@ function PostPaintModal({ args, onClose }) {
         <Field label="PO#"><Input value={meta.po} onChange={(e) => setMeta((m) => ({ ...m, po: e.target.value }))} placeholder="2610-032" /></Field>
         <Field label="DO NO."><Input value={meta.doNo} onChange={(e) => setMeta((m) => ({ ...m, doNo: e.target.value }))} placeholder="031" /></Field>
         <Field label={L("วันที่", "Date")}><Input value={meta.date} onChange={(e) => setMeta((m) => ({ ...m, date: e.target.value }))} /></Field>
-        <Field label={L("หัวข้อ (เช่น TOWER B L13-15)", "Subtitle (e.g. TOWER B L13-15)")}><Input value={meta.sub} onChange={(e) => setMeta((m) => ({ ...m, sub: e.target.value }))} /></Field>
+        <Field label={L("หัวข้อ (เช่น TOWER 2 L13-15)", "Subtitle (e.g. TOWER 2 L13-15)")}><Input value={meta.sub} onChange={(e) => setMeta((m) => ({ ...m, sub: e.target.value }))} /></Field>
       </div>
       {warn ? <div className="mat-sub" style={{ color: "var(--warning)", margin: "4px 0 8px" }}>{warn}</div> : null}
       {finMiss.length ? <div className="mat-sub" style={{ margin: "4px 0 8px", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }} data-testid="pp-finmiss">
@@ -6184,7 +6184,7 @@ ${ls}${r.moves.length > 10 ? `
             <Btn type="button" variant="accent" size="sm" onClick={() => ready && !busy && fileRef.current?.click()} disabled={busy || !ready || !lib} data-testid="pt-importfile"
               title="Excel Build Sheet (ลูกค้า) → บั้ง / แผง · CNTR PDF / Shipment Loading Excel → ชิป / ตู้ / วันที่ · เลือกหลายไฟล์พร้อมกันได้ · ลากไฟล์มาวางที่หัวนี้ก็ได้"><Icon name="folder" size={14} /> นำเข้าไฟล์</Btn>
             <Btn type="button" size="sm" onClick={() => ready && !busy && folderRef.current?.click()} disabled={busy || !ready || !lib} data-testid="pt-importfolder"
-              title="เลือกทั้งโฟลเดอร์ เช่น Packing list ship Loose\Tower B → อ่านใบแพ็กทุกโฟลเดอร์ย่อย (Anchor, Starter Sill, Care Package …) เป็นกล่อง loose"><Icon name="folder" size={14} /> นำเข้าโฟลเดอร์</Btn>
+              title="เลือกทั้งโฟลเดอร์ เช่น Packing list ship Loose\Tower 2 → อ่านใบแพ็กทุกโฟลเดอร์ย่อย (Anchor, Starter Sill, Care Package …) เป็นกล่อง loose"><Icon name="folder" size={14} /> นำเข้าโฟลเดอร์</Btn>
             <PackFormBtns disabled={busy || !ready || !boxes.length} project={projects.find((x) => x.id === projectId) || null} ship={ship !== "*" ? ship || "" : ""} getBoxes={() => shown.filter((b) => b.box_no)} />
           </div>
         </div>
@@ -12724,7 +12724,7 @@ function CutBendModal({ projects, allRels, ops = [], initialProject = "", onClos
   );
 }
 
-// ★ 2026-12-07 ผู้ใช้ "Shipment Loading … เอาตาม excel" · "ฟอม excel" — แท็บ Shipment Loading = ฟอร์มแผนส่งของแบบไฟล์ Excel จริง (Shipment Tower B)
+// ★ 2026-12-07 ผู้ใช้ "Shipment Loading … เอาตาม excel" · "ฟอม excel" — แท็บ Shipment Loading = ฟอร์มแผนส่งของแบบไฟล์ Excel จริง (Shipment Tower 2)
 //   อ่านอย่างเดียวจากตารางแพ็กกิ้ง (ชิป / ตู้ ของแต่ละบั้ง + วันที่ชิป) · แก้ชิป / ตู้ / วันที่ ที่แท็บ Packing List · ส่งออก Excel / พิมพ์ ฟอร์มเดียวกัน
 function ShipmentLoadingTab({ projects, active = true, onGoPacking }) {
   const opts = useMemo(() => [...(projects || [])].sort((a, b) => String(a.code).localeCompare(String(b.code), "en", { numeric: true })), [projects]);

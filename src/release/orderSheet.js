@@ -22,7 +22,7 @@ export function splitRelease(raw) {
   if (m[2].toUpperCase() === "M") return { project, full, ro: "", mNo: +m[3], mVer: `M-${String(m[3]).padStart(3, "0")}` };
   return { project, full, ro: normalizeRO(`P-${m[3]}${m[4] || ""}`) };
 }
-// "Barrington Plaza - (A10035-US)" → { name, code: "A10035-US" }
+// "Sample Plaza - (A10035-US)" → { name, code: "A10035-US" }
 const splitTitle = (raw) => { const t = S(raw); const m = /^(.*?)\s*-?\s*\(([A-Z0-9-]+)\)\s*$/i.exec(t); return m ? { name: m[1].trim(), code: m[2].toUpperCase() } : { name: t, code: "" }; };
 // วันที่ Excel (serial) หรือข้อความ "16/9/2025" → "YYYY-MM-DD" (ไม่รู้ = "")
 const dateOf = (v) => {

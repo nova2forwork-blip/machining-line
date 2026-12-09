@@ -182,7 +182,7 @@ export function bunkStatusRows(boxes, dates, today) {
 // ★ 2026-12-01 ชีตสรุป (Sum / SUM (2) / SUM SW L2-13 / Estimate Weight) = รวมจากชีตอื่น ไม่ใช่กล่องจริง — ใบ Anchor เขียนเลขต่างจากชีตจริง
 //   (BP-2-A1 แทน BP-L2-A1) → เดิมได้กล่องเกินมา 25 ใบ · ข้ามเมื่อชีตอื่นในไฟล์มีกล่องแล้ว (ไฟล์ที่มีแต่ชีตสรุป = ยังอ่าน)
 const SUMMARY_SHEET = /^\s*(SUM|SUMMARY|TOTAL|ESTIMATE)\b/i;
-// ★ 2026-12-07 เลือกทั้งโฟลเดอร์ (Packing list ship Loose\Tower B\01. Anchor, 02. Starter Sill …) → ไฟล์ที่จะอ่าน
+// ★ 2026-12-07 เลือกทั้งโฟลเดอร์ (Packing list ship Loose\Tower 2\01. Anchor, 02. Starter Sill …) → ไฟล์ที่จะอ่าน
 //   เฉพาะ Excel / PDF · ข้ามไฟล์ล็อกของ Excel (~$…) · โฟลเดอร์ย่อยที่มี Excel แล้ว ข้าม PDF (ใบพิมพ์ของ Excel เดียวกัน)
 export function folderFiles(files = []) {
   const dirOf = (f) => String(f.webkitRelativePath || f.path || f.name || "").replace(/\\/g, "/").replace(/\/[^/]*$/, "");

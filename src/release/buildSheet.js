@@ -1,6 +1,6 @@
 // ═════════════════════════════════════════════════════════════════════════════
 // ★ 2026-12-02 ผู้ใช้ "ต่อเลย" (หลัง Daily Cutting & Bending): Build Sheet + Production Status ของแผง จากการสแกน QR
-//   ไฟล์ต้นแบบบนไดร์ฟ Y: (A10035 Barrington):
+//   ไฟล์ต้นแบบบนไดร์ฟ Y: (A10035 Sample):
 //   - 00. Weekly Report to ENCLOS\<วันที่>\Build Sheet Report\(BLDG B) Build Sheet Report.xlsx — 1 ชีตต่อชั้น (L01 …)
 //       Address # │ Unit # │ Floor │ Elevation │ Bunk # │ Bunk Position │ Install Sequence │ Unit QTY │ Unit Assembly (Date)
 //       │ Unit Glazing (Date) │ Unit Bunked (Date) │ Load Date │ Shipment Number │ NCR / Missing Material │ Comments
@@ -77,7 +77,7 @@ export function autoBunks(rows = [], size = BUNK_SIZE) {
 
 // ★ 2026-12-07 ผู้ใช้ "Build Sheet ให้ลงไฟล์ excel ให้ดูข้อมูลตามนี้": นำเข้าไฟล์ Build Sheet จริง (บั้ง / ตำแหน่ง / ลำดับติดตั้ง / หมายเหตุ)
 //   รองรับ 2 แบบบนไดร์ฟ Y: — BLDG B: Address # │ Unit # │ Floor │ Elevation │ Bunk # │ Bunk Position │ Install Sequence │ … │ Comment / Unique Unit ID
-//   · Tower A รุ่นเก่า: Unit # │ Address # │ Elevation │ Floor │ Bunk # │ Bunk Position │ QA/QC # … (จับคอลัมน์ตามชื่อหัว ไม่ใช่ตำแหน่ง)
+//   · Tower 1 รุ่นเก่า: Unit # │ Address # │ Elevation │ Floor │ Bunk # │ Bunk Position │ QA/QC # … (จับคอลัมน์ตามชื่อหัว ไม่ใช่ตำแหน่ง)
 //   หัวกระดาษ: แถว 2 "BLDG B - Build Sheet" · แถว 3 วันที่ + Rev "R2" · ชีตซ้ำ (เช่น "L25 (2)") ที่อยู่ซ้ำ = ใช้ชีตแรก
 //   sheets = [{ name, rows: [[ค่าเซลล์ …], …] }] (อ่านจาก ExcelJS ฝั่งหน้าเว็บ) → { rows: { AK: { addr, unit, bunk, pos, seq, comment, sheet } }, sheets, title, rev, dup, skipped }
 const HK = (v) => String(v ?? "").toUpperCase().replace(/[^A-Z0-9#]/g, "");
@@ -190,7 +190,7 @@ export function buildSheetModel({ plans = [], releases = [], units = [], logs = 
   autoBunks(live);
   const list = live.sort(buildRowCmp);
   // ต่อชั้น (Production Status) — ★ 2026-12-02 ผู้ใช้ "ทำไมไม่เหมือนเดิม": Bal to … ทุกช่อง = ยอดต้องผลิต (Qty of Unit Req) − ยอดของขั้นนั้น
-  //   ตามไฟล์จริง Production Status Report Tower B L5: Req 123 · Ass'd 117 / Bal 6 · Glazed 117 / Bal 6 · Packed 117 / Bal 6 · Shipped 64 / Bal 59 (เดิมคิดเป็นขั้นก่อนหน้า − ขั้นนี้ ผิด)
+  //   ตามไฟล์จริง Production Status Report Tower 2 L5: Req 123 · Ass'd 117 / Bal 6 · Glazed 117 / Bal 6 · Packed 117 / Bal 6 · Shipped 64 / Bal 59 (เดิมคิดเป็นขั้นก่อนหน้า − ขั้นนี้ ผิด)
   const fm = new Map();
   for (const x of list) {
     const f = x.floor || "-"; const e = fm.get(f) || fm.set(f, { floor: f, ros: new Set(), units: new Set(), req: 0, rel: 0, asm: 0, glz: 0, pack: 0, ship: 0 }).get(f);

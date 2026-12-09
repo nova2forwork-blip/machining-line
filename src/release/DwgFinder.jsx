@@ -1,5 +1,5 @@
 // ★ 2026-11-30 ผู้ใช้: "ตัวช่วยหาแบบที่ขาด — pdf ที่ใช้จริงอยู่ในแชร์ไดร์ฟ แยกเป็นโปรเจค" · "ให้เลือกไดร์ฟโปรเจคเองตอนสร้าง release ใหม่"
-//   1) กดปุ่ม → เลือกโฟลเดอร์ของโปรเจค (เช่น Z:\Design\Project\A10035-US Barrington Plaza) — เบราว์เซอร์จำโฟลเดอร์ล่าสุดต่อโปรเจค
+//   1) กดปุ่ม → เลือกโฟลเดอร์ของโปรเจค (เช่น Z:\Design\Project\A10035-US Sample Plaza) — เบราว์เซอร์จำโฟลเดอร์ล่าสุดต่อโปรเจค
 //   2) ไล่ชื่อไฟล์ PDF ทั้งโฟลเดอร์ (ข้ามโฟลเดอร์ OLD · มีโฟลเดอร์ "…Fabication Drawing" = ไล่เฉพาะในนั้น) → ไฟล์ที่ชื่อตรงกับเบอร์ที่ขาด
 //   3) เปิดอ่านทุกไฟล์ที่น่าจะใช่ → เบอร์ในแบบต้องตรง · เลือก Rev สูงสุด → Rev เท่ากัน = แก้ล่าสุด · ค่าในแบบไม่ตรงกัน = ให้เลือกเอง
 //   4) ซับที่เจอ → เบอร์ลูกที่ยังไม่มีในคลัง หาต่ออีกรอบ (สูงสุด 4 ชั้น)
@@ -11,7 +11,7 @@ import { Pill } from "./releaseUi.jsx";
 
 const FAB_DIR = /fab[a-z]*cation\s*drawing/i;   // "11.Fabication Drawing" (สะกดตามไดร์ฟจริง) / "Fabrication Drawing"
 const fmtD = (ms) => { if (!ms) return ""; const d = new Date(ms); return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`; };
-// ทางไฟล์ยาวมาก (For K.Tanin … / Fabication Drawing_Building B / Part Drawing-… / <โฟลเดอร์เบอร์> / ไฟล์) → ชื่อไฟล์ตัวหนา + โฟลเดอร์บนสุด … โฟลเดอร์แม่ (เต็มอยู่ใน title)
+// ทางไฟล์ยาวมาก (For Design … / Fabication Drawing_Building 2 / Part Drawing-… / <โฟลเดอร์เบอร์> / ไฟล์) → ชื่อไฟล์ตัวหนา + โฟลเดอร์บนสุด … โฟลเดอร์แม่ (เต็มอยู่ใน title)
 const PathCell = ({ path }) => { const seg = String(path || "").split("/"); const f = seg.pop(); return <span title={path}><b className="rw-mono">{f}</b>{seg.length ? <div className="rw-muted small">{seg[0]}{seg.length > 2 ? " / … / " : seg.length > 1 ? " / " : ""}{seg.length > 1 ? seg[seg.length - 1] : ""}</div> : null}</span>; };
 const pickerId = (code) => ("dwg-" + String(code || "x").replace(/[^A-Za-z0-9_-]+/g, "")).slice(0, 32);
 
