@@ -46,10 +46,10 @@
       (function () {
         try {
           var p = location.pathname.replace(/\/+$/, "").toLowerCase();
-          // ★ 2026-12-09 ธีมสลับได้ (localStorage "mls-theme": soft | night) — สำนักงาน + หน้าเครื่องจักรตามธีม · TV / หน้าแผนกประกอบ-แพ็ก มืดเสมอ
+          // ★ 2026-12-09 ธีมสลับได้ (localStorage "mls-theme": soft | night) — สำนักงาน + หน้าเครื่อง/หน้าแผนกตามธีม · จอ TV (/dashboard) มืดเสมอ
           var th = "soft"; try { if (localStorage.getItem("mls-theme") === "night") th = "night"; } catch (e2) { /* ignore */ }
           document.documentElement.setAttribute("data-theme", th);
-          var dark = p.indexOf("/dashboard") === 0 || p.indexOf("/assembly") === 0 || p.indexOf("/packing") === 0 || p.indexOf("/panel") === 0 || p.indexOf("/glazing") === 0;
+          var dark = p.indexOf("/dashboard") === 0;
           var night = !dark && th === "night";
           var bg = dark ? "#0b0f0d" : night ? "#0b0e13" : "#eceffa";
           var fg = dark ? "#14e39a" : night ? "#5cc8ff" : "#4f46e5";

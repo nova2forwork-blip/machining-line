@@ -2648,6 +2648,7 @@ Add anyway?`),
           </div>
           <div className="stn-asm-tools">
             <StnLangToggle />
+            <StnThemeToggle />
             {!isStandalone() && (
               <button className="stn-logout stn-fs" onClick={toggleFullscreen} title={t("เต็มจอ", "Fullscreen")}><Icon name="expand" size={15} className="stn-ico" />{t("เต็มจอ", "Full")}</button>
             )}
@@ -2864,11 +2865,11 @@ Add anyway?`),
               <div onClick={() => setAsmDone(null)}
                 style={{ position: "fixed", inset: 0, zIndex: 300, background: "rgba(4,20,12,.72)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
                 <div onClick={(e) => e.stopPropagation()}
-                  style={{ width: "min(92vw, 420px)", background: "linear-gradient(180deg,#12241a,#0e1b14)", border: "1px solid #2f7d55", borderRadius: 20, padding: "30px 26px 22px", textAlign: "center", boxShadow: "0 20px 60px rgba(0,0,0,.6)" }}>
-                  <div style={{ width: 78, height: 78, margin: "0 auto 14px", borderRadius: "50%", background: "#1f9d5a", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 46, color: "#fff", boxShadow: "0 0 0 6px rgba(31,157,90,.22)" }}>✓</div>
-                  <div style={{ fontSize: 21, fontWeight: 800, color: "#eafff5" }}>{asmDone.isGlz ? t("ติดกระจกเสร็จแล้ว", "Glazing done") : asmDone.isPack ? t("แพ็กเสร็จแล้ว", "Packing done") : t("ประกอบเสร็จแล้ว", "Assembly done")}</div>
-                  <div style={{ fontSize: 24, fontWeight: 800, fontFamily: "'Aptos Narrow', 'Leelawadee UI', 'IBM Plex Sans Thai', sans-serif", color: "#8ff0c0", margin: "10px 0 4px", wordBreak: "break-all" }}>{asmDone.partNo}</div>
-                  <div style={{ fontSize: 13.5, color: "#bfe6d3" }}>{asmDone.isGlz ? t("ติดกระจก", "Glazed") : asmDone.isSub ? t("ทำเสร็จ", "Made") : t("ใส่ลูกเข้าไป", "Assembled")} {asmDone.count} {t("ชิ้น", "pcs")} · {t("ปิดงานแล้ว", "closed")}{asmDone.queued ? t(" · รอซิงค์", " · queued") : ""}</div>
+                  style={{ width: "min(92vw, 420px)", background: "var(--surface)", border: "1px solid var(--dp-line)", borderRadius: 20, padding: "30px 26px 22px", textAlign: "center", boxShadow: "0 20px 60px rgba(0,0,0,.6)" }}>
+                  <div style={{ width: 78, height: 78, margin: "0 auto 14px", borderRadius: "50%", background: "var(--dp-dk)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 46, color: "#fff", boxShadow: "0 0 0 6px color-mix(in srgb, var(--dp) 22%, transparent)" }}>✓</div>
+                  <div style={{ fontSize: 21, fontWeight: 800, color: "var(--text)" }}>{asmDone.isGlz ? t("ติดกระจกเสร็จแล้ว", "Glazing done") : asmDone.isPack ? t("แพ็กเสร็จแล้ว", "Packing done") : t("ประกอบเสร็จแล้ว", "Assembly done")}</div>
+                  <div style={{ fontSize: 24, fontWeight: 800, fontFamily: "var(--font-body)", color: "var(--dp-fg)", margin: "10px 0 4px", wordBreak: "break-all" }}>{asmDone.partNo}</div>
+                  <div style={{ fontSize: 13.5, color: "var(--dp-fg)" }}>{asmDone.isGlz ? t("ติดกระจก", "Glazed") : asmDone.isSub ? t("ทำเสร็จ", "Made") : t("ใส่ลูกเข้าไป", "Assembled")} {asmDone.count} {t("ชิ้น", "pcs")} · {t("ปิดงานแล้ว", "closed")}{asmDone.queued ? t(" · รอซิงค์", " · queued") : ""}</div>
                   <button onClick={() => setAsmDone(null)} className="stn-pill ok" style={{ marginTop: 18, width: "100%" }}>{t("ตกลง", "OK")}</button>
                 </div>
               </div>
@@ -3076,42 +3077,42 @@ function PendConfirm({ pending, onAdd, onCancel, busy, t }) {
   const nq = Math.max(1, Math.floor(Number(q) || 0));
   const has = Math.max(0, Math.floor(Number(pending.existingQty) || 0));   // มีอยู่แล้วในแถวเดิม (กรณีสแกนเบอร์เดิมซ้ำ)
   const prev = Math.max(0, Math.floor(Number(pending.prevQty) || 0));      // ใส่ไปแล้วในรอบก่อน (บันทึกแล้ว)
-  const stepBtn = { width: 46, height: 46, borderRadius: 10, border: "1px solid #2f5f49", background: "#0f1b15", color: "#eafff5", fontSize: 26, fontWeight: 800, cursor: "pointer", lineHeight: 1 };
+  const stepBtn = { width: 46, height: 46, borderRadius: 10, border: "1px solid var(--dp-line)", background: "var(--surface-2)", color: "var(--text)", fontSize: 26, fontWeight: 800, cursor: "pointer", lineHeight: 1 };
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 200, background: "rgba(0,0,0,.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
       {/* ล็อกหน้าจอ: แตะพื้นหลังไม่ปิด — ต้องกด "ใส่เข้าเบอร์แม่" หรือ "ยกเลิก" เท่านั้น (กันเผลอแตะแล้วหลุด) */}
-      <div style={{ width: "min(92vw, 380px)", background: "#17231d", border: "1px solid #2f5f49", borderRadius: 16, padding: "22px 22px 18px", boxShadow: "0 16px 48px rgba(0,0,0,.55)" }}>
+      <div style={{ width: "min(92vw, 380px)", background: "var(--surface)", border: "1px solid var(--dp-line)", borderRadius: 16, padding: "22px 22px 18px", boxShadow: "0 16px 48px rgba(0,0,0,.55)" }}>
         <div style={{ textAlign: "center", marginBottom: 14 }}>
-          <div style={{ fontSize: 11, color: "#6fd3a6", letterSpacing: ".06em", textTransform: "uppercase" }}>{pending.pack ? t("สแกนของเข้าบั้ง", "Scanned item") : t("สแกนลูกได้", "Scanned child")}</div>
-          <div style={{ fontSize: 26, fontWeight: 800, fontFamily: "'Aptos Narrow', 'Leelawadee UI', 'IBM Plex Sans Thai', sans-serif", color: "#eafff5", margin: "8px 0 2px", wordBreak: "break-all" }}>{pending.part_no}</div>
-          {pending.part_name ? <div style={{ fontSize: 13.5, color: "#cfe7dc" }}>{pending.part_name}</div> : null}
-          <div style={{ fontSize: 12.5, color: "#9fd8bf", marginTop: 3 }}>
+          <div style={{ fontSize: 11, color: "var(--dp-fg)", letterSpacing: ".06em", textTransform: "uppercase" }}>{pending.pack ? t("สแกนของเข้าบั้ง", "Scanned item") : t("สแกนลูกได้", "Scanned child")}</div>
+          <div style={{ fontSize: 26, fontWeight: 800, fontFamily: "var(--font-body)", color: "var(--text)", margin: "8px 0 2px", wordBreak: "break-all" }}>{pending.part_no}</div>
+          {pending.part_name ? <div style={{ fontSize: 13.5, color: "var(--dp-fg)" }}>{pending.part_name}</div> : null}
+          <div style={{ fontSize: 12.5, color: "var(--dp-fg)", marginTop: 3 }}>
             {pending.len != null && !isNaN(Number(pending.len)) ? <>{t("ยาว", "Len")} {Number(pending.len).toLocaleString()} {t("มม.", "mm")}{pending.wt != null ? " · " : ""}</> : null}
             {pending.wt != null && !isNaN(Number(pending.wt)) ? <>{t("น้ำหนัก", "Wt")} {Number(pending.wt).toLocaleString()} {t("กก.", "kg")}</> : null}
           </div>
-          <div style={{ fontSize: 11.5, color: "#7fa694", fontFamily: "monospace", marginTop: 6, wordBreak: "break-all" }}>{pending.qr}</div>
+          <div style={{ fontSize: 11.5, color: "var(--muted)", fontFamily: "monospace", marginTop: 6, wordBreak: "break-all" }}>{pending.qr}</div>
         </div>
         {/* สแกนเบอร์เดิมซ้ำ — บอกว่ามีอยู่แล้วเท่าไร แล้วให้กรอก "จำนวนที่จะเพิ่ม" */}
         {has > 0 ? (
-          <div style={{ textAlign: "center", fontSize: 13, color: "#e6c67a", fontWeight: 700, margin: "0 0 12px", padding: "8px 10px", background: "#241f10", border: "1px solid #5c4a1f", borderRadius: 10 }}>
+          <div style={{ textAlign: "center", fontSize: 13, color: "var(--warn)", fontWeight: 700, margin: "0 0 12px", padding: "8px 10px", background: "var(--warn-bg)", border: "1px solid var(--warn-line)", borderRadius: 10 }}>
             {t(`เบอร์นี้มีอยู่แล้ว ${nc(has)} ชิ้น — กรอกจำนวนที่จะเพิ่ม`, `already ${nc(has)} pcs — enter amount to add`)}
           </div>
         ) : prev > 0 ? (
-          <div className="pend-prev" style={{ textAlign: "center", fontSize: 13, color: "#bfe6d3", fontWeight: 700, margin: "0 0 12px", padding: "8px 10px", background: "#12261c", border: "1px solid #2f5f49", borderRadius: 10 }}>
+          <div className="pend-prev" style={{ textAlign: "center", fontSize: 13, color: "var(--dp-fg)", fontWeight: 700, margin: "0 0 12px", padding: "8px 10px", background: "var(--dp-bg)", border: "1px solid var(--dp-line)", borderRadius: 10 }}>
             {t(`รอบก่อนใส่ไปแล้ว ${nc(prev)} ชิ้น — กรอกจำนวนที่ใส่รอบนี้`, `${nc(prev)} pcs saved earlier — enter this round's amount`)}
           </div>
         ) : null}
         {/* กรอกจำนวน (มีปุ่ม +/− ให้กดง่ายบนแท็บเล็ต) */}
         <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 12, margin: "4px 0 16px" }}>
-          <span style={{ fontSize: 14, color: "#cfe7dc", fontWeight: 600 }}>{t("จำนวน", "Qty")}</span>
+          <span style={{ fontSize: 14, color: "var(--dp-fg)", fontWeight: 600 }}>{t("จำนวน", "Qty")}</span>
           <button type="button" onClick={() => setQ(String(Math.max(1, nq - 1)))} disabled={busy} style={stepBtn}>−</button>
           <NumInput strict inputMode="numeric" min={1} value={q} disabled={busy}
             onFocus={(e) => e.target.select()}
             onChange={(e) => setQ(e.target.value.replace(/[^0-9]/g, ""))}
-            style={{ width: 96, padding: "10px", fontSize: 26, fontWeight: 800, textAlign: "center", borderRadius: 10, border: "1px solid #2f5f49", background: "#0f1b15", color: "#eafff5", fontFamily: "'Aptos Narrow', 'Leelawadee UI', 'IBM Plex Sans Thai', sans-serif" }} />
+            style={{ width: 96, padding: "10px", fontSize: 26, fontWeight: 800, textAlign: "center", borderRadius: 10, border: "1px solid var(--dp-line)", background: "var(--surface-2)", color: "var(--text)", fontFamily: "var(--font-body)" }} />
           <button type="button" onClick={() => setQ(String(nq + 1))} disabled={busy} style={stepBtn}>+</button>
         </div>
-        <div style={{ textAlign: "center", fontSize: 11.5, color: "#7fa694", marginBottom: 9, display: "flex", alignItems: "center", justifyContent: "center", gap: 5 }}>
+        <div style={{ textAlign: "center", fontSize: 11.5, color: "var(--muted)", marginBottom: 9, display: "flex", alignItems: "center", justifyContent: "center", gap: 5 }}>
           <Icon name="lock" size={12} className="stn-ico" />{t("แตะปุ่มด้านล่างเท่านั้น", "use the buttons below only")}
         </div>
         <div className="stn-row-btns">
@@ -3143,7 +3144,7 @@ function AsmWorksheet({ asmParent, asmChildren, asmType, asmComplete, asmReset, 
     const subNo = asmParent.unit?.part_master?.part_no || asmParent.unit?.qr_code;
     const pqIn = Math.max(1, pq);   // ช่องกรอก (อย่างน้อย 1 · "ไม่ทำเพิ่ม" ใช้ปุ่มด้านล่าง)
     const subName = asmParent.unit?.part_master?.part_name || "";
-    const stepBtn = { width: 56, height: 56, borderRadius: 12, border: "1px solid #2f5f49", background: "#0f1b15", color: "#eafff5", fontSize: 30, fontWeight: 800, cursor: "pointer", lineHeight: 1 };
+    const stepBtn = { width: 56, height: 56, borderRadius: 12, border: "1px solid var(--dp-line)", background: "var(--surface-2)", color: "var(--text)", fontSize: 30, fontWeight: 800, cursor: "pointer", lineHeight: 1 };
     // ★ 2026-10-10 ตรวจรอบ 3: ใช้การ์ดยืนยันในแอป (window.confirm ถูกบล็อกบน kiosk/PWA)
     const subBack = async () => { if (asmChildren.length > 0 && !(await askConfirm({ message: t("ทิ้งลูกที่สแกนไว้ แล้วย้อนกลับ?", "Discard scanned children and go back?"), tone: "warn", confirmText: t("ทิ้ง", "Discard"), cancelText: t("ยกเลิก", "Cancel") }))) return; asmReset && asmReset(); };
     return (
@@ -3156,11 +3157,11 @@ function AsmWorksheet({ asmParent, asmChildren, asmType, asmComplete, asmReset, 
           </div>
           <button className="asw-change" onClick={subBack}>{t("เปลี่ยนเบอร์", "Change")}</button>
         </div>
-        <div style={{ maxWidth: 520, margin: "8px auto 0", width: "100%", background: "#17231d", border: "1px solid #2f5f49", borderRadius: 16, padding: "26px 20px 22px", textAlign: "center" }}>
-          <div className="asw-q-title" style={{ fontSize: 15, color: "#9fd8bf", fontWeight: 700, marginBottom: 4 }}>{isGlz ? t("ติดกระจกกี่ชิ้น?", "How many to glaze?")
+        <div style={{ maxWidth: 520, margin: "8px auto 0", width: "100%", background: "var(--surface)", border: "1px solid var(--dp-line)", borderRadius: 16, padding: "26px 20px 22px", textAlign: "center" }}>
+          <div className="asw-q-title" style={{ fontSize: 15, color: "var(--dp-fg)", fontWeight: 700, marginBottom: 4 }}>{isGlz ? t("ติดกระจกกี่ชิ้น?", "How many to glaze?")
             : reMore ? t("รอบนี้ทำเพิ่มกี่ชิ้น?", "How many more this round?")
             : isPnl ? t("จะทำแผงนี้กี่ชิ้น?", "How many panels to make?") : t("จะทำเบอร์นี้กี่ชิ้น?", "How many to make?")}</div>
-          <div className="asw-q-sub" style={{ fontSize: 12.5, color: "#7fa694", marginBottom: 18 }}>{isGlz
+          <div className="asw-q-sub" style={{ fontSize: 12.5, color: "var(--muted)", marginBottom: 18 }}>{isGlz
             ? t(`ประกอบไว้ ${nc(asmParent.madeQty || 1)} ชิ้น · ใส่จำนวนที่ติดกระจกรอบนี้`, `${asmParent.madeQty || 1} assembled · enter how many you glaze now`)
             : reMore
               ? (madeSum != null
@@ -3172,20 +3173,20 @@ function AsmWorksheet({ asmParent, asmChildren, asmType, asmComplete, asmReset, 
             <NumInput strict inputMode="numeric" min={1} value={pqIn} disabled={busy}
               onFocus={(e) => e.target.select()}
               onChange={(e) => setParentQty && setParentQty(Math.max(1, Math.floor(Number(String(e.target.value).replace(/[^0-9]/g, "")) || 1)))}
-              style={{ width: 130, padding: "12px", fontSize: 40, fontWeight: 800, textAlign: "center", borderRadius: 12, border: "1px solid #2f5f49", background: "#0f1b15", color: "#eafff5", fontFamily: "'Aptos Narrow', 'Leelawadee UI', 'IBM Plex Sans Thai', sans-serif" }} />
+              style={{ width: 130, padding: "12px", fontSize: 40, fontWeight: 800, textAlign: "center", borderRadius: 12, border: "1px solid var(--dp-line)", background: "var(--surface-2)", color: "var(--text)", fontFamily: "var(--font-body)" }} />
             <button type="button" aria-label="plus" onClick={() => setParentQty && setParentQty(pqIn + 1)} disabled={busy} style={stepBtn}>+</button>
           </div>
           <button type="button" className="asw-q-go" onClick={() => { setParentQty && setParentQty(pqIn); setQtyLocked && setQtyLocked(true); }} disabled={busy}
-            style={{ marginTop: 22, width: "100%", padding: "15px", borderRadius: 12, border: "none", background: "#2f9e64", color: "#fff", fontSize: 18, fontWeight: 800, cursor: "pointer" }}>
+            style={{ marginTop: 22, width: "100%", padding: "15px", borderRadius: 12, border: "none", background: "var(--dp)", color: "#fff", fontSize: 18, fontWeight: 800, cursor: "pointer" }}>
             {isGlz ? t(`ต่อไป (ติดกระจก ${nc(pqIn)} ชิ้น)`, `Next (glaze ${pqIn})`)
               : reMore ? t(`เริ่มสแกนลูก (ทำเพิ่ม ${nc(pqIn)} ชิ้น)`, `Start scanning (make ${pqIn} more)`)
               : t(`เริ่มสแกนลูก (จะทำ ${nc(pqIn)} ชิ้น)`, `Start scanning (make ${pqIn})`)}
           </button>
           {reMore ? (
             <button type="button" className="asw-q-nomore" onClick={() => { setParentQty && setParentQty(0); setQtyLocked && setQtyLocked(true); }} disabled={busy}
-              style={{ marginTop: 10, width: "100%", padding: "13px", borderRadius: 12, border: "1px solid #2f5f49", background: "#0f1b15", color: "#cfe7dc", fontSize: 15, fontWeight: 700, cursor: "pointer", lineHeight: 1.45 }}>
+              style={{ marginTop: 10, width: "100%", padding: "13px", borderRadius: 12, border: "1px solid var(--dp-line)", background: "var(--surface-2)", color: "var(--dp-fg)", fontSize: 15, fontWeight: 700, cursor: "pointer", lineHeight: 1.45 }}>
               {t("ใส่ของเพิ่มในชิ้นเดิม (ไม่ได้ทำเพิ่ม)", "Add parts to the existing ones (no new pieces)")}
-              <span style={{ display: "block", fontSize: 12, fontWeight: 500, color: "#7fa694" }}>{t("ยอดทำไม่เพิ่ม · บันทึกแค่ของที่ใส่", "count stays the same · saves only what goes in")}</span>
+              <span style={{ display: "block", fontSize: 12, fontWeight: 500, color: "var(--muted)" }}>{t("ยอดทำไม่เพิ่ม · บันทึกแค่ของที่ใส่", "count stays the same · saves only what goes in")}</span>
             </button>
           ) : null}
         </div>
@@ -3264,16 +3265,16 @@ function AsmWorksheet({ asmParent, asmChildren, asmType, asmComplete, asmReset, 
 
       {/* ── ซับ (ยืนยันจำนวนแล้ว): โชว์ "จำนวนที่จะทำ" อ่านอย่างเดียว + ปุ่มแก้ (กลับไปตั้งใหม่) ── */}
       {(isSub || isPnl) ? (
-        <div className="asw-qrow" style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", margin: "2px 0 6px", background: "#17231d", border: "1px solid #2f5f49", borderRadius: 12 }}>
+        <div className="asw-qrow" style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", margin: "2px 0 6px", background: "var(--surface)", border: "1px solid var(--dp-line)", borderRadius: 12 }}>
           {pq === 0 ? (
-            <span style={{ fontSize: 14, fontWeight: 700, color: "#cfe7dc", flex: 1, minWidth: 0 }}>{t("ใส่ของเพิ่มในชิ้นเดิม · ยอดทำไม่เพิ่ม", "Adding to existing pieces · count unchanged")}{madeSum != null ? <span style={{ color: "#7fa694", fontWeight: 500 }}> · {t(`ทำไว้แล้ว ${nc(madeSum)} ชิ้น`, `${nc(madeSum)} made`)}</span> : null}</span>
+            <span style={{ fontSize: 14, fontWeight: 700, color: "var(--dp-fg)", flex: 1, minWidth: 0 }}>{t("ใส่ของเพิ่มในชิ้นเดิม · ยอดทำไม่เพิ่ม", "Adding to existing pieces · count unchanged")}{madeSum != null ? <span style={{ color: "var(--muted)", fontWeight: 500 }}> · {t(`ทำไว้แล้ว ${nc(madeSum)} ชิ้น`, `${nc(madeSum)} made`)}</span> : null}</span>
           ) : (<>
-          <span style={{ fontSize: 14, fontWeight: 700, color: "#cfe7dc", flex: 1, minWidth: 0 }}>{reMore ? t("รอบนี้ทำเพิ่ม", "Making now") : t("จำนวนที่จะทำ", "Qty to make")}{reMore && madeSum != null ? <span style={{ color: "#7fa694", fontWeight: 500 }}> · {t(`ทำไว้แล้ว ${nc(madeSum)} ชิ้น`, `${nc(madeSum)} made`)}</span> : null}</span>
-          <span style={{ fontSize: 22, fontWeight: 800, color: "#8ff0c0", fontFamily: "'Aptos Narrow', 'Leelawadee UI', 'IBM Plex Sans Thai', sans-serif" }}>{pq}</span>
-          <span style={{ fontSize: 13, color: "#9fd8bf" }}>{t("ชิ้น", "pcs")}</span>
+          <span style={{ fontSize: 14, fontWeight: 700, color: "var(--dp-fg)", flex: 1, minWidth: 0 }}>{reMore ? t("รอบนี้ทำเพิ่ม", "Making now") : t("จำนวนที่จะทำ", "Qty to make")}{reMore && madeSum != null ? <span style={{ color: "var(--muted)", fontWeight: 500 }}> · {t(`ทำไว้แล้ว ${nc(madeSum)} ชิ้น`, `${nc(madeSum)} made`)}</span> : null}</span>
+          <span style={{ fontSize: 22, fontWeight: 800, color: "var(--dp-fg)", fontFamily: "var(--font-body)" }}>{pq}</span>
+          <span style={{ fontSize: 13, color: "var(--dp-fg)" }}>{t("ชิ้น", "pcs")}</span>
           </>)}
           <button type="button" onClick={() => setQtyLocked && setQtyLocked(false)} disabled={busy}
-            style={{ marginLeft: 6, minHeight: 44, padding: "9px 13px", borderRadius: 9, border: "1px solid #2f5f49", background: "#0f1b15", color: "#cfe7dc", fontSize: 13, fontWeight: 700, cursor: "pointer" }}>{t("แก้จำนวน", "Edit")}</button>
+            style={{ marginLeft: 6, minHeight: 44, padding: "9px 13px", borderRadius: 9, border: "1px solid var(--dp-line)", background: "var(--surface-2)", color: "var(--dp-fg)", fontSize: 13, fontWeight: 700, cursor: "pointer" }}>{t("แก้จำนวน", "Edit")}</button>
         </div>
       ) : null}
 
@@ -3301,9 +3302,9 @@ function AsmWorksheet({ asmParent, asmChildren, asmType, asmComplete, asmReset, 
                 <td className="c-qty">{r.qty ?? 1}</td>
                 <td className="c-prog" style={{ textAlign: "center" }}>
                   {r.now
-                    ? <span onClick={() => asmRemoveChild(r.unit_id)} title={t("เอาออก", "remove")} style={{ cursor: "pointer", color: "var(--danger-hi, #e6533c)", fontWeight: 700 }}>✕</span>
+                    ? <span onClick={() => asmRemoveChild(r.unit_id)} title={t("เอาออก", "remove")} style={{ cursor: "pointer", color: "var(--danger-hi, var(--bad-fg))", fontWeight: 700 }}>✕</span>
                     : (r.unit_id && asmRemoveInstalled
-                        ? <span onClick={() => asmRemoveInstalled(r.unit_id, r.part_no)} title={t("เอาออก (ลบชิ้นที่บันทึกแล้ว)", "remove (saved)")} style={{ cursor: "pointer", color: "var(--danger-hi, #e6533c)", fontWeight: 700, opacity: .8 }}>✕</span>
+                        ? <span onClick={() => asmRemoveInstalled(r.unit_id, r.part_no)} title={t("เอาออก (ลบชิ้นที่บันทึกแล้ว)", "remove (saved)")} style={{ cursor: "pointer", color: "var(--danger-hi, var(--bad-fg))", fontWeight: 700, opacity: .8 }}>✕</span>
                         : null)}
                 </td>
               </tr>
@@ -3384,14 +3385,14 @@ function AsmWorksheet({ asmParent, asmChildren, asmType, asmComplete, asmReset, 
           /* ── ซับ (มี BOM จากตอนสั่งผลิต): ครบตามจำนวน → ปิดงานเองอัตโนมัติ · ไม่มีปุ่มแตะปิด ── */
           <div style={{ marginTop: 2 }}>
             {busy ? (
-              <div style={{ textAlign: "center", padding: "14px 12px", borderRadius: 12, background: "#123524", border: "1px solid #2f7d54", color: "#8ff0bd", fontWeight: 800, fontSize: 15 }}>{t("กำลังบันทึก…", "saving…")}</div>
+              <div style={{ textAlign: "center", padding: "14px 12px", borderRadius: 12, background: "var(--dp-bg)", border: "1px solid var(--dp-line)", color: "var(--dp-fg)", fontWeight: 800, fontSize: 15 }}>{t("กำลังบันทึก…", "saving…")}</div>
             ) : autoIn > 0 ? (
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 10, padding: "14px 12px", borderRadius: 12, background: "#123524", border: "1px solid #2f7d54", color: "#8ff0bd", fontWeight: 800, fontSize: 16 }}>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 10, padding: "14px 12px", borderRadius: 12, background: "var(--dp-bg)", border: "1px solid var(--dp-line)", color: "var(--dp-fg)", fontWeight: 800, fontSize: 16 }}>
                 <span>✓ {t("ครบตามจำนวนแล้ว", "All complete")}</span>
-                <span style={{ fontFamily: "'Aptos Narrow', 'Leelawadee UI', 'IBM Plex Sans Thai', sans-serif" }}>· {t("ปิดงานอัตโนมัติใน", "auto-finishing in")} {autoIn}…</span>
+                <span style={{ fontFamily: "var(--font-body)" }}>· {t("ปิดงานอัตโนมัติใน", "auto-finishing in")} {autoIn}…</span>
               </div>
             ) : (
-              <div style={{ textAlign: "center", padding: "14px 12px", borderRadius: 12, background: "#17231d", border: "1px dashed #2f5f49", color: "#9fd8bf", fontSize: 14, lineHeight: 1.6 }}>
+              <div style={{ textAlign: "center", padding: "14px 12px", borderRadius: 12, background: "var(--surface)", border: "1px dashed var(--dp-line)", color: "var(--dp-fg)", fontSize: 14, lineHeight: 1.6 }}>
                 {t("สแกนลูกให้ครบตามจำนวนที่จะทำ — ระบบจะปิดงานให้เองอัตโนมัติ", "scan all children up to the target — it finishes automatically")}
               </div>
             )}

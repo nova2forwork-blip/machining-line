@@ -7,7 +7,7 @@
    ═══════════════════════════════════════════════════════════════ */
 :root {
   /* ★ 2026-12-09 ธีมสลับได้ (ปุ่มข้างปุ่มภาษา · theme.js) — ตัวแปรหน้าเครื่องชี้ไปตัวแปรธีมกลางใน styles.css
-     soft = คราม/พาสเทล (ค่าเริ่มต้น) · night = โหมดมืด · หน้าแผนก ประกอบ/แพ็ก/ติดกระจก (.stn-asm-shell) ยังเป็นธีมมืดเดิม */
+     soft = คราม/พาสเทล (ค่าเริ่มต้น) · night = โหมดมืด · หน้าแผนก ประกอบ/แพ็ก/ติดกระจก ตามธีมด้วย (สีประจำแผนก --dp*) */
   --st-ink: var(--text);
   --st-line: var(--border);
   --st-line-soft: var(--border-soft);
@@ -710,8 +710,8 @@ table.stn-rec tr.stn-new td { color: var(--st-red); font-weight: 600; background
 /* ── โหมดประกอบ/แพ็ก (assembly mode) ──────────────────────────────────── */
 .stn-asm { display: flex; flex-direction: column; gap: 10px; padding: 10px; height: 100%; overflow-y: auto; }
 .stn-asm-manual { display: flex; gap: 6px; flex: 1.2; min-width: 160px; }
-.stn-asm-manual input { flex: 1; min-width: 0; background: #0b1410; border: 1px solid #2a3a33; border-radius: 8px; padding: 10px; color: #eaf2ee; font-size: 15px; font-family: var(--font-mono, monospace); }
-.stn-asm-manual button { background: #24302a; color: #cfe7dc; border: 1px solid #3a6b55; border-radius: 8px; padding: 0 14px; font-size: 14px; cursor: pointer; }
+.stn-asm-manual input { flex: 1; min-width: 0; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 10px; color: var(--text); font-size: 15px; font-family: var(--font-mono, monospace); }
+.stn-asm-manual button { background: var(--surface-2); color: var(--dp-fg); border: 1px solid var(--border); border-radius: 8px; padding: 0 14px; font-size: 14px; cursor: pointer; }
 
 /* กล้องถ่ายรูปแพ็ก (ภาพนิ่ง) */
 .stn-photocap { position: relative; display: flex; flex-direction: column; height: 100%; gap: 10px; padding: 8px; }
@@ -730,39 +730,46 @@ table.stn-rec tr.stn-new td { color: var(--st-red); font-weight: 600; background
    และแยกหน้าตาออกจากหน้าเครื่อง (machine) ที่เป็นธีมขาว/น้ำเงิน
    ─ ประกอบ = เขียว · แพ็ก = น้ำเงิน
    ═══════════════════════════════════════════════════════════════ */
-.stn-asm-shell {
-  background: radial-gradient(130% 120% at 50% 0%, #0f1f18 0%, #0a130f 62%, #070d0a 100%);
-  color: #eaf2ee;
+/* ★ 2026-12-09 หน้าแผนกตามธีม Soft / Night — สีประจำแผนกเป็นตัวแปร --dp* (ประกอบ เขียว · แพ็ก น้ำเงิน · ติดกระจก ฟ้าอมเขียว)
+   พื้น/ตัวอักษร/เส้น ใช้ตัวแปรธีมกลาง (styles.css) */
+.stn-asm-shell, .stn-login[class*="dept-"] {
+  --dp: #16b877; --dp-dk: #0e9d63; --dp-ink: #06251a; --dp-fg: #0a7a4d;
+  --dp-bg: color-mix(in srgb, var(--dp) 11%, var(--surface)); --dp-line: color-mix(in srgb, var(--dp) 38%, var(--border));
 }
-.stn-asm-shell.dept-packing {
-  background: radial-gradient(130% 120% at 50% 0%, #0e1a2a 0%, #0a1220 62%, #070c14 100%);
+.stn-asm-shell.dept-packing, .stn-login.dept-packing { --dp: #2b8cff; --dp-dk: #1f6fd6; --dp-ink: #04203f; --dp-fg: #1d5fb8; }
+.stn-asm-shell.dept-glazing, .stn-login.dept-glazing { --dp: #22b8cf; --dp-dk: #1597a8; --dp-ink: #032a33; --dp-fg: #0e7080; }
+@media screen {
+  :root[data-theme="night"] .stn-asm-shell, :root[data-theme="night"] .stn-login[class*="dept-"] { --dp-fg: #6fd3a6; }
+  :root[data-theme="night"] .stn-asm-shell.dept-packing, :root[data-theme="night"] .stn-login.dept-packing { --dp-fg: #7fb0e6; }
+  :root[data-theme="night"] .stn-asm-shell.dept-glazing, :root[data-theme="night"] .stn-login.dept-glazing { --dp-fg: #6fd8e8; }
 }
+.stn-asm-shell { background: var(--bg); color: var(--text); }
 .stn-asm-topbar {
   flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  padding: 10px 14px; border-bottom: 2px solid rgba(22,184,119,.28); background: rgba(255,255,255,.02);
+  padding: 10px 14px; border-bottom: 2px solid color-mix(in srgb, var(--dp) 28%, transparent); background: color-mix(in srgb, var(--text) 2%, transparent);
 }
-.stn-asm-shell.dept-packing .stn-asm-topbar { border-bottom-color: rgba(43,140,255,.28); }
+.stn-asm-shell.dept-packing .stn-asm-topbar { border-bottom-color: color-mix(in srgb, var(--dp) 28%, transparent); }
 .stn-asm-ident { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
 .stn-asm-badge {
   flex-shrink: 0; font-size: 15px; font-weight: 800; letter-spacing: .04em;
-  padding: 5px 14px; border-radius: 999px; color: #06251a; background: #16b877;
+  padding: 5px 14px; border-radius: 999px; color: var(--dp-ink); background: var(--dp);
 }
-.stn-asm-badge.dept-packing { color: #04203f; background: #2b8cff; }
-.stn-asm-machine { font-family: var(--font-body); font-size: 22px; font-weight: 800; color: #eafff5; white-space: nowrap; }
-.stn-asm-mname { font-size: 13px; color: #9fb0a8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stn-asm-badge.dept-packing { color: var(--dp-ink); background: var(--dp); }
+.stn-asm-machine { font-family: var(--font-body); font-size: 22px; font-weight: 800; color: var(--text); white-space: nowrap; }
+.stn-asm-mname { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* ยอด "วันนี้" บนแถบประกอบ/แพ็ก — ดึงจาก machine_day (record_assembly เขียนลง machine_records) */
 .stn-asm-today {
   display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1;
   flex-shrink: 0; padding: 4px 14px; border-radius: 10px;
-  background: rgba(22,184,119,.10); border: 1px solid rgba(22,184,119,.30);
+  background: color-mix(in srgb, var(--dp) 10%, transparent); border: 1px solid color-mix(in srgb, var(--dp) 30%, transparent);
 }
-.stn-asm-shell.dept-packing .stn-asm-today { background: rgba(43,140,255,.10); border-color: rgba(43,140,255,.30); }
-.stn-asm-today .n { font-family: var(--font-body); font-size: 22px; font-weight: 800; color: #eafff5; }
-.stn-asm-today .u { font-size: 10px; letter-spacing: .08em; color: #9fb0a8; text-transform: uppercase; margin-top: 3px; }
+.stn-asm-shell.dept-packing .stn-asm-today { background: color-mix(in srgb, var(--dp) 10%, transparent); border-color: color-mix(in srgb, var(--dp) 30%, transparent); }
+.stn-asm-today .n { font-family: var(--font-body); font-size: 22px; font-weight: 800; color: var(--text); }
+.stn-asm-today .u { font-size: 10px; letter-spacing: .08em; color: var(--muted); text-transform: uppercase; margin-top: 3px; }
 .stn-asm-tools { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .stn-asm-topbar .stn-logout {
   display: inline-flex; align-items: center; gap: 4px; cursor: pointer; font-family: inherit;
-  background: rgba(255,255,255,.06); color: #cfe0d8; border: 1px solid rgba(255,255,255,.14);
+  background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text); border: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
   border-radius: 9px; padding: 7px 12px; font-size: 13px; font-weight: 700;
 }
 .stn-asm-topbar .stn-logout:active { transform: scale(.97); }
@@ -770,7 +777,6 @@ table.stn-rec tr.stn-new td { color: var(--st-red); font-weight: 600; background
   flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; padding: 10px;
 }
 .stn-asm-main > .stn-asm { width: 100%; max-width: 760px; margin: 0 auto; }
-.stn-asm-shell .stn-oppick { background: rgba(255,255,255,.02); border-bottom: 1px solid rgba(255,255,255,.06); }
 
 /* หน้าจอ "เข้าผิดแผนก" (redirect) + "กำลังตรวจสอบบัญชี" (checking) — ใช้การ์ดล็อกอินสีขาว */
 .stn-deptredir { text-align: center; }
@@ -795,8 +801,8 @@ table.stn-rec tr.stn-new td { color: var(--st-red); font-weight: 600; background
 @keyframes stnspin { to { transform: rotate(360deg); } }
 
 /* แถบสีบางบนการ์ดล็อกอิน — บอกแผนกด้วยสายตา (ประกอบ=เขียว · แพ็ก=น้ำเงิน) */
-.stn-login.dept-assembly { border-top: 3px solid #16b877; }
-.stn-login.dept-packing { border-top: 3px solid #2b8cff; }
+.stn-login.dept-assembly { border-top: 3px solid var(--dp-line); }
+.stn-login.dept-packing { border-top: 3px solid var(--dp); }
 
 /* มือถือ/แท็บเล็ตหมุนจอ — ย่อป้ายหัวแถบให้พอดี */
 @media (orientation: portrait) and (max-width: 1024px) {
@@ -811,11 +817,11 @@ table.stn-rec tr.stn-new td { color: var(--st-red); font-weight: 600; background
 /* ═══ Polish (round 7) — สีตามแผนก + touch target + คอนทราสต์ ═══════════════ */
 /* op-picker: ปุ่มที่เลือกใช้สีประจำแผนก — machine/packing = น้ำเงิน · assembly = เขียว (เดิมเขียวชนธีมขาว/น้ำเงิน) */
 .stn-oppick-btn.sel { background: var(--st-red); border-color: var(--st-red); color: #fff; }
-.stn-asm-shell.dept-assembly .stn-oppick-btn.sel { background: #16b877; border-color: #16b877; color: #06251a; }
-.stn-asm-shell.dept-packing  .stn-oppick-btn.sel { background: #2b8cff; border-color: #2b8cff; color: #04203f; }
+.stn-asm-shell.dept-assembly .stn-oppick-btn.sel { background: var(--dp); border-color: var(--dp-line); color: var(--dp-ink); }
+.stn-asm-shell.dept-packing  .stn-oppick-btn.sel { background: var(--dp); border-color: var(--dp); color: var(--dp-ink); }
 /* แถบซิงค์: สีตามแผนกบนหน้าประกอบ/แพ็ก (เดิมน้ำเงินสีเครื่องไปโผล่บนพื้นเขียว/น้ำเงิน) */
-.stn-asm-shell.dept-assembly .stn-netbar.syncing { background: #0e9d63; }
-.stn-asm-shell.dept-packing  .stn-netbar.syncing { background: #1e6fd0; }
+.stn-asm-shell.dept-assembly .stn-netbar.syncing { background: var(--dp-dk); }
+.stn-asm-shell.dept-packing  .stn-netbar.syncing { background: var(--dp); }
 
 /* ═══════════════════════════════════════════════════════════════
    หน้าประกอบ (โหมดเต็ม) — ตารางชิ้นงาน (ซ้าย) + ผังแผง/ผังกล่องอัตโนมัติ (ขวา)
@@ -824,125 +830,125 @@ table.stn-rec tr.stn-new td { color: var(--st-red); font-weight: 600; background
 .stn-asm.stn-asm-ws { overflow: hidden; height: 100%; padding: 10px; }
 .stn-asm-main > .stn-asm.stn-asm-ws { max-width: 1220px; }
 .asw { height: 100%; display: flex; flex-direction: column; gap: 10px; min-height: 0;
-  --hl: #ffd15c; --green: #16b877; --green-dk: #0e9d63; }
+  --hl: #ffd15c; --green: var(--dp); --green-dk: var(--dp-dk); }
 
 /* header: เบอร์แม่ + ความคืบหน้า */
 .asw-head { flex-shrink: 0; display: flex; align-items: center; gap: 14px;
-  background: #12352a; border: 1px solid #1e5a45; border-radius: 12px; padding: 10px 14px; }
+  background: var(--dp-bg); border: 1px solid var(--dp-line); border-radius: 12px; padding: 10px 14px; }
 .asw-hgrow { flex: 1; min-width: 0; }
-.asw-hlabel { font-size: 10px; letter-spacing: 1.4px; color: #6fd3a6; font-weight: 700; text-transform: uppercase; }
-.asw-hno { font-size: 20px; font-weight: 800; color: #eafff5; font-family: var(--font-body); line-height: 1.15; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
-.asw-hname { font-size: 12px; color: #9fb0a8; font-weight: 500; font-family: var(--font-body); }
-.asw-change { flex-shrink: 0; background: #24302a; color: #cfe7dc; border: 1px solid #3a6b55; border-radius: 9px; padding: 8px 14px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.asw-hlabel { font-size: 10px; letter-spacing: 1.4px; color: var(--dp-fg); font-weight: 700; text-transform: uppercase; }
+.asw-hno { font-size: 20px; font-weight: 800; color: var(--text); font-family: var(--font-body); line-height: 1.15; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.asw-hname { font-size: 12px; color: var(--muted); font-weight: 500; font-family: var(--font-body); }
+.asw-change { flex-shrink: 0; background: var(--surface-2); color: var(--dp-fg); border: 1px solid var(--border); border-radius: 9px; padding: 8px 14px; font-size: 13px; font-weight: 600; cursor: pointer; }
 .asw-change:active { transform: scale(.97); }
-.asw > .asw-head .asw-scount { flex-shrink: 0; text-align: center; padding: 2px 16px; border-left: 1px solid #1e5a45; }
-.asw > .asw-head .asw-scount b { display: block; font-family: var(--font-body); font-size: 22px; font-weight: 800; color: #eafff5; line-height: 1.15; }
-.asw > .asw-head .asw-scount span { font-size: 10px; color: #6fd3a6; letter-spacing: .05em; text-transform: uppercase; }
-.asw-stitle { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: #7fd6ac; }
-.asw-stitle .hint { font-weight: 400; text-transform: none; letter-spacing: 0; color: #6b7a72; font-size: 11px; }
+.asw > .asw-head .asw-scount { flex-shrink: 0; text-align: center; padding: 2px 16px; border-left: 1px solid var(--dp-line); }
+.asw > .asw-head .asw-scount b { display: block; font-family: var(--font-body); font-size: 22px; font-weight: 800; color: var(--text); line-height: 1.15; }
+.asw > .asw-head .asw-scount span { font-size: 10px; color: var(--dp-fg); letter-spacing: .05em; text-transform: uppercase; }
+.asw-stitle { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--dp-fg); }
+.asw-stitle .hint { font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--muted); font-size: 11px; }
 
 /* ตารางชิ้นงาน */
-.asw-sheet { flex: 1; min-height: 0; overflow: hidden auto; border: 1px solid #22332c; border-radius: 12px; }
+.asw-sheet { flex: 1; min-height: 0; overflow: hidden auto; border: 1px solid var(--border); border-radius: 12px; }
 table.asw-tab { width: 100%; border-collapse: collapse; font-size: 13px; }
-table.asw-tab thead th { text-align: left; font-size: 10px; letter-spacing: .04em; text-transform: uppercase; color: #7fd6ac; font-weight: 700; padding: 9px 10px; background: #0f1c17; border-bottom: 1px solid #22332c; white-space: nowrap; position: sticky; top: 0; z-index: 1; }
-table.asw-tab td { padding: 7px 10px; border-bottom: 1px solid #16241d; color: #cdd8d2; vertical-align: middle; }
+table.asw-tab thead th { text-align: left; font-size: 10px; letter-spacing: .04em; text-transform: uppercase; color: var(--dp-fg); font-weight: 700; padding: 9px 10px; background: var(--dp-bg); border-bottom: 1px solid var(--border); white-space: nowrap; position: sticky; top: 0; z-index: 1; }
+table.asw-tab td { padding: 7px 10px; border-bottom: 1px solid var(--border); color: var(--text); vertical-align: middle; }
 .asw-r { cursor: pointer; } .asw-r:last-child td { border-bottom: none; }
-.asw-r.done { background: rgba(22,184,119,.07); } .asw-r.partial { background: rgba(217,164,65,.06); }
-.asw-r.hl { background: rgba(255,209,92,.13) !important; box-shadow: inset 3px 0 0 var(--hl); }
-.asw-tab .c-n { width: 34px; } .asw-tab .nb { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; background: #0f1c17; border: 1px solid #2a3a33; font-family: var(--font-body); font-size: 11px; font-weight: 700; color: #9fb0a8; }
-.asw-r.done .nb { background: var(--green); border-color: var(--green); color: #06251a; }
+.asw-r.done { background: color-mix(in srgb, var(--dp) 7%, transparent); } .asw-r.partial { background: color-mix(in srgb, var(--warn) 6%, transparent); }
+.asw-r.hl { background: color-mix(in srgb, var(--warn) 13%, transparent) !important; box-shadow: inset 3px 0 0 var(--hl); }
+.asw-tab .c-n { width: 34px; } .asw-tab .nb { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; background: var(--dp-bg); border: 1px solid var(--border); font-family: var(--font-body); font-size: 11px; font-weight: 700; color: var(--muted); }
+.asw-r.done .nb { background: var(--green); border-color: var(--green); color: var(--dp-ink); }
 .asw-r.hl .nb { background: var(--hl); border-color: var(--hl); color: #3a2c00; }
-.asw-tab .c-pn { font-family: var(--font-body); font-weight: 700; color: #eafff5; white-space: nowrap; }
-.asw-tab .c-desc { color: #93a49c; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.asw-tab .c-len { font-family: var(--font-body); text-align: right; white-space: nowrap; color: #cfe0d8; } .asw-tab .c-len .u { color: #6b7a72; font-size: 11px; }
+.asw-tab .c-pn { font-family: var(--font-body); font-weight: 700; color: var(--text); white-space: nowrap; }
+.asw-tab .c-desc { color: var(--muted); max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.asw-tab .c-len { font-family: var(--font-body); text-align: right; white-space: nowrap; color: var(--text); } .asw-tab .c-len .u { color: var(--muted); font-size: 11px; }
 .asw-tab .c-qty { font-family: var(--font-body); font-weight: 700; text-align: center; width: 48px; }
 .asw-tab .c-prog { font-family: var(--font-body); font-weight: 800; text-align: right; white-space: nowrap; width: 78px; }
-.asw-tab .c-prog .chk { margin-right: 6px; color: #6b7a72; } .asw-r.done .c-prog .chk { color: #22e39a; } .asw-r.partial .c-prog .chk { color: #d9a441; }
+.asw-tab .c-prog .chk { margin-right: 6px; color: var(--muted); } .asw-r.done .c-prog .chk { color: var(--dp-fg); } .asw-r.partial .c-prog .chk { color: var(--warn); }
 table.asw-tab th.c-len, table.asw-tab th.c-qty, table.asw-tab th.c-prog { text-align: right; } table.asw-tab th.c-qty { text-align: center; }
-.asw-tabempty { text-align: center !important; color: #7fae97 !important; padding: 32px 16px !important; line-height: 1.6; font-size: 13px; }
+.asw-tabempty { text-align: center !important; color: var(--muted) !important; padding: 32px 16px !important; line-height: 1.6; font-size: 13px; }
 
 /* แพ็ก (packing): ตารางเช็กลิสต์เดียวกับประกอบ แต่ธีมน้ำเงิน */
-.stn-asm-shell.dept-packing .asw-sheet { border-color: #22406a; }
-.stn-asm-shell.dept-packing table.asw-tab thead th { color: #7fb0e6; background: #0e1c30; border-bottom-color: #22406a; }
-.stn-asm-shell.dept-packing table.asw-tab td { border-bottom-color: #16273f; color: #cdd8e8; }
-.stn-asm-shell.dept-packing .asw-r.done { background: rgba(43,140,255,.08); }
-.stn-asm-shell.dept-packing .asw-tab .nb { background: #0e1c30; border-color: #22406a; color: #9fb4d0; }
-.stn-asm-shell.dept-packing .asw-r.done .nb { background: #2b8cff; border-color: #2b8cff; color: #04203f; }
-.stn-asm-shell.dept-packing .asw-tab .c-pn { color: #eaf3ff; }
-.stn-asm-shell.dept-packing .asw-tab .c-desc { color: #8fa3bf; }
-.stn-asm-shell.dept-packing .asw-tab .c-len { color: #cfe0f5; } .stn-asm-shell.dept-packing .asw-tab .c-len .u { color: #6f86a6; }
-.stn-asm-shell.dept-packing .asw-r.done .c-prog .chk { color: #6fb4ff; }
-.stn-asm-shell.dept-packing .asw-tabempty { color: #7f97b8 !important; }
-.stn-asm-shell.dept-packing .asw > .asw-head .asw-scount { border-left-color: #1e4a7a; }
-.stn-asm-shell.dept-packing .asw > .asw-head .asw-scount b { color: #eaf3ff; }
-.stn-asm-shell.dept-packing .asw > .asw-head .asw-scount span { color: #7fb0e6; }
+.stn-asm-shell.dept-packing .asw-sheet { border-color: var(--dp-line); }
+.stn-asm-shell.dept-packing table.asw-tab thead th { color: var(--dp-fg); background: var(--dp-bg); border-bottom-color: var(--dp-line); }
+.stn-asm-shell.dept-packing table.asw-tab td { border-bottom-color: var(--dp-line); color: var(--dp-fg); }
+.stn-asm-shell.dept-packing .asw-r.done { background: color-mix(in srgb, var(--dp) 8%, transparent); }
+.stn-asm-shell.dept-packing .asw-tab .nb { background: var(--dp-bg); border-color: var(--dp-line); color: var(--dp-fg); }
+.stn-asm-shell.dept-packing .asw-r.done .nb { background: var(--dp); border-color: var(--dp); color: var(--dp-ink); }
+.stn-asm-shell.dept-packing .asw-tab .c-pn { color: var(--text); }
+.stn-asm-shell.dept-packing .asw-tab .c-desc { color: var(--muted); }
+.stn-asm-shell.dept-packing .asw-tab .c-len { color: var(--text); } .stn-asm-shell.dept-packing .asw-tab .c-len .u { color: var(--muted); }
+.stn-asm-shell.dept-packing .asw-r.done .c-prog .chk { color: var(--dp-fg); }
+.stn-asm-shell.dept-packing .asw-tabempty { color: var(--muted) !important; }
+.stn-asm-shell.dept-packing .asw > .asw-head .asw-scount { border-left-color: var(--dp-line); }
+.stn-asm-shell.dept-packing .asw > .asw-head .asw-scount b { color: var(--text); }
+.stn-asm-shell.dept-packing .asw > .asw-head .asw-scount span { color: var(--dp-fg); }
 @keyframes aswpulse { 0%,100% { opacity: 1; } 50% { opacity: .55; } }
 
 /* actions */
 .asw-actions { flex-shrink: 0; display: flex; flex-direction: column; gap: 8px; }
 .asw-scanned { display: flex; flex-wrap: wrap; gap: 6px; }
-.asw-chip { font-size: 11px; background: #1a2b24; border: 1px solid #2f6b52; border-radius: 999px; padding: 3px 9px; color: #bfe9d6; cursor: pointer; font-family: var(--font-body); }
+.asw-chip { font-size: 11px; background: var(--surface); border: 1px solid var(--dp-line); border-radius: 999px; padding: 3px 9px; color: var(--dp-fg); cursor: pointer; font-family: var(--font-body); }
 .asw-photos { display: flex; flex-direction: column; gap: 8px; }
-.asw-photobtn { background: #163049; color: #dbeafe; border: 1px solid #2a5a8a; border-radius: 10px; padding: 11px; font-size: 15px; font-weight: 700; cursor: pointer; } .asw-photobtn .opt { font-size: 11px; font-weight: 400; color: #8fb0d0; }
-.asw-thumbs { display: flex; flex-wrap: wrap; gap: 6px; } .asw-thumb { position: relative; width: 56px; height: 56px; border-radius: 8px; overflow: hidden; border: 1px solid #2a5a8a; cursor: pointer; } .asw-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; } .asw-thumb .x { position: absolute; top: 1px; right: 1px; background: rgba(200,30,30,.9); color: #fff; font-size: 11px; width: 16px; height: 16px; line-height: 16px; text-align: center; border-radius: 4px; }
-.asw-confirm { background: #24302a; color: #7d8a83; border: 1px solid #2a3a33; border-radius: 12px; padding: 14px; font-size: 16px; font-weight: 800; cursor: not-allowed; }
-.asw-confirm.ready { background: linear-gradient(180deg, #16b877, #0e9d63); color: #fff; border-color: #0e9d63; cursor: pointer; box-shadow: 0 3px 0 #0a7a4d; }
-.asw-confirm.ready:active { transform: translateY(2px); box-shadow: 0 1px 0 #0a7a4d; }
+.asw-photobtn { background: var(--info-bg); color: var(--text); border: 1px solid var(--info-line); border-radius: 10px; padding: 11px; font-size: 15px; font-weight: 700; cursor: pointer; } .asw-photobtn .opt { font-size: 11px; font-weight: 400; color: var(--info-fg); }
+.asw-thumbs { display: flex; flex-wrap: wrap; gap: 6px; } .asw-thumb { position: relative; width: 56px; height: 56px; border-radius: 8px; overflow: hidden; border: 1px solid var(--info-line); cursor: pointer; } .asw-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; } .asw-thumb .x { position: absolute; top: 1px; right: 1px; background: rgba(200,30,30,.9); color: #fff; font-size: 11px; width: 16px; height: 16px; line-height: 16px; text-align: center; border-radius: 4px; }
+.asw-confirm { background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); border-radius: 12px; padding: 14px; font-size: 16px; font-weight: 800; cursor: not-allowed; }
+.asw-confirm.ready { background: linear-gradient(180deg, var(--dp), var(--dp-dk)); color: #fff; border-color: var(--dp-line); cursor: pointer; box-shadow: 0 3px 0 var(--dp-dk); }
+.asw-confirm.ready:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--dp-dk); }
 .asw-confirm:not(:disabled) { cursor: pointer; }
 
 /* จอแคบ: วางบน-ล่างแทน */
 
 .asw-scanhead { flex-shrink: 0; display: flex; gap: 10px; align-items: stretch; }
-.asw-scanbtn { flex: 1.3; display: inline-flex; align-items: center; justify-content: center; gap: 10px; background: linear-gradient(180deg, #1a9f74, #0e8a5b); color: #fff; border: none; border-radius: 14px; padding: 16px; font-size: 17px; font-weight: 800; cursor: pointer; box-shadow: 0 4px 0 #0a6b47; font-family: inherit; }
-.asw-scanbtn:active { transform: translateY(2px); box-shadow: 0 2px 0 #0a6b47; } .asw-scanbtn .stn-ico { color: #fff; }
+.asw-scanbtn { flex: 1.3; display: inline-flex; align-items: center; justify-content: center; gap: 10px; background: linear-gradient(180deg, var(--dp), var(--dp-dk)); color: #fff; border: none; border-radius: 14px; padding: 16px; font-size: 17px; font-weight: 800; cursor: pointer; box-shadow: 0 4px 0 var(--dp-dk); font-family: inherit; }
+.asw-scanbtn:active { transform: translateY(2px); box-shadow: 0 2px 0 var(--dp-dk); } .asw-scanbtn .stn-ico { color: #fff; }
 .asw-scanhead .stn-asm-manual { flex: 1; }
 
 /* ── แพ็ก (packing): หน้า "สแกนอย่างเดียว" (.asw-scan) เดียวกับประกอบ แต่ธีมน้ำเงิน ── */
 
-.stn-asm-shell.dept-packing .asw-head { background: #122b47; border-color: #1e4a7a; }
-.stn-asm-shell.dept-packing .asw-hlabel { color: #7fb0e6; }
-.stn-asm-shell.dept-packing .asw-hno { color: #eaf3ff; }
-.stn-asm-shell.dept-packing .asw-hname { color: #9fb4d0; }
-.stn-asm-shell.dept-packing .asw-change { background: #183350; color: #cfe0f5; border-color: #2a5a8a; }
-.stn-asm-shell.dept-packing .asw-scanbtn { background: linear-gradient(180deg, #2f8fff, #1f6fd6); box-shadow: 0 4px 0 #164e9e; }
-.stn-asm-shell.dept-packing .asw-scanbtn:active { box-shadow: 0 2px 0 #164e9e; }
-.stn-asm-shell.dept-packing .asw-stitle { color: #7fb0e6; }
-.stn-asm-shell.dept-packing .asw-stitle .hint { color: #6f86a6; }
-.stn-asm-shell.dept-packing .asw-confirm { background: #16273f; color: #6f86a6; border-color: #22406a; }
-.stn-asm-shell.dept-packing .asw-confirm.ready { background: linear-gradient(180deg, #2b8cff, #1f6fd6); color: #fff; border-color: #1f6fd6; box-shadow: 0 3px 0 #164e9e; }
-.stn-asm-shell.dept-packing .asw-confirm.ready:active { box-shadow: 0 1px 0 #164e9e; }
+.stn-asm-shell.dept-packing .asw-head { background: var(--dp-bg); border-color: var(--dp-line); }
+.stn-asm-shell.dept-packing .asw-hlabel { color: var(--dp-fg); }
+.stn-asm-shell.dept-packing .asw-hno { color: var(--text); }
+.stn-asm-shell.dept-packing .asw-hname { color: var(--dp-fg); }
+.stn-asm-shell.dept-packing .asw-change { background: var(--dp-bg); color: var(--text); border-color: var(--dp-line); }
+.stn-asm-shell.dept-packing .asw-scanbtn { background: linear-gradient(180deg, var(--dp), var(--dp-dk)); box-shadow: 0 4px 0 var(--dp-dk); }
+.stn-asm-shell.dept-packing .asw-scanbtn:active { box-shadow: 0 2px 0 var(--dp-dk); }
+.stn-asm-shell.dept-packing .asw-stitle { color: var(--dp-fg); }
+.stn-asm-shell.dept-packing .asw-stitle .hint { color: var(--muted); }
+.stn-asm-shell.dept-packing .asw-confirm { background: var(--dp-bg); color: var(--muted); border-color: var(--dp-line); }
+.stn-asm-shell.dept-packing .asw-confirm.ready { background: linear-gradient(180deg, var(--dp), var(--dp-dk)); color: #fff; border-color: var(--dp); box-shadow: 0 3px 0 var(--dp-dk); }
+.stn-asm-shell.dept-packing .asw-confirm.ready:active { box-shadow: 0 1px 0 var(--dp-dk); }
 
 /* ═══ หน้าเลือกเบอร์แม่ (ก่อนเริ่มประกอบ) — สแกน + ค้นหา + ฟิลเตอร์ + รายการ ═══ */
 .stn-asm.stn-asm-pick { overflow: hidden; height: 100%; padding: 0; }
 .asw-pick { height: 100%; display: flex; flex-direction: column; gap: 12px; padding: 16px 18px; width: 100%; max-width: 780px; margin: 0 auto; min-height: 0; }
-.asw-pick-h { font-size: 18px; font-weight: 800; color: #eafff5; }
-.asw-pick-h span { font-size: 13px; color: #7fae97; font-weight: 500; }
+.asw-pick-h { font-size: 18px; font-weight: 800; color: var(--text); }
+.asw-pick-h span { font-size: 13px; color: var(--muted); font-weight: 500; }
 .asw-pick-srow { display: flex; gap: 10px; }
-.asw-pick-search { flex: 1; display: flex; align-items: center; gap: 10px; background: #0b1410; border: 1px solid #2a3a33; border-radius: 13px; padding: 0 14px; }
-.asw-pick-search .stn-ico { color: #5b6f66; flex-shrink: 0; }
-.asw-pick-search input { flex: 1; min-width: 0; background: transparent; border: none; outline: none; color: #eaf2ee; font-size: 16px; font-family: var(--font-body); padding: 13px 0; }
-.asw-pick-search input::placeholder { color: #5b6f66; }
-.asw-pick-scan { flex-shrink: 0; display: inline-flex; align-items: center; gap: 8px; background: linear-gradient(180deg, #1a9f74, #0e8a5b); color: #fff; border: none; border-radius: 13px; padding: 0 20px; font-size: 15px; font-weight: 800; cursor: pointer; box-shadow: 0 4px 0 #0a6b47; font-family: inherit; }
-.asw-pick-scan:active { transform: translateY(2px); box-shadow: 0 2px 0 #0a6b47; }
+.asw-pick-search { flex: 1; display: flex; align-items: center; gap: 10px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 13px; padding: 0 14px; }
+.asw-pick-search .stn-ico { color: var(--muted); flex-shrink: 0; }
+.asw-pick-search input { flex: 1; min-width: 0; background: transparent; border: none; outline: none; color: var(--text); font-size: 16px; font-family: var(--font-body); padding: 13px 0; }
+.asw-pick-search input::placeholder { color: var(--muted); }
+.asw-pick-scan { flex-shrink: 0; display: inline-flex; align-items: center; gap: 8px; background: linear-gradient(180deg, var(--dp), var(--dp-dk)); color: #fff; border: none; border-radius: 13px; padding: 0 20px; font-size: 15px; font-weight: 800; cursor: pointer; box-shadow: 0 4px 0 var(--dp-dk); font-family: inherit; }
+.asw-pick-scan:active { transform: translateY(2px); box-shadow: 0 2px 0 var(--dp-dk); }
 .asw-pick-scan .stn-ico { color: #fff; }
 .asw-pick-chips { display: flex; gap: 8px; flex-wrap: wrap; }
-.asw-pick-chip { font-family: inherit; font-size: 13px; font-weight: 600; padding: 6px 14px; border-radius: 999px; border: 1px solid #2a3a33; background: #0f1c17; color: #9fb0a8; cursor: pointer; }
-.asw-pick-chip.on { background: #16b877; border-color: #16b877; color: #06251a; font-weight: 700; }
+.asw-pick-chip { font-family: inherit; font-size: 13px; font-weight: 600; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--dp-bg); color: var(--muted); cursor: pointer; }
+.asw-pick-chip.on { background: var(--dp); border-color: var(--dp-line); color: var(--dp-ink); font-weight: 700; }
 .asw-pick-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 9px; padding-right: 2px; }
-.asw-pick-msg { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: #7fae97; font-size: 14px; padding: 44px 10px; text-align: center; line-height: 1.6; }
-.asw-pick-row { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; background: #0e1a15; border: 1px solid #22332c; border-radius: 14px; padding: 13px 15px; cursor: pointer; font-family: inherit; transition: border-color .1s, background .1s; }
-.asw-pick-row:hover { border-color: #2f6b52; } .asw-pick-row:active { background: #12251c; }
+.asw-pick-msg { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--muted); font-size: 14px; padding: 44px 10px; text-align: center; line-height: 1.6; }
+.asw-pick-row { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 13px 15px; cursor: pointer; font-family: inherit; transition: border-color .1s, background .1s; }
+.asw-pick-row:hover { border-color: var(--dp-line); } .asw-pick-row:active { background: var(--dp-bg); }
 .asw-pick-kind { flex-shrink: 0; font-size: 11px; font-weight: 800; letter-spacing: .03em; padding: 4px 11px; border-radius: 8px; }
-.asw-pick-kind.panel { background: rgba(22,184,119,.16); color: #7fe3b8; border: 1px solid #2f6b52; }
-.asw-pick-kind.sub { background: rgba(201,154,43,.16); color: #e6c35a; border: 1px solid #7a6224; }
+.asw-pick-kind.panel { background: color-mix(in srgb, var(--dp) 16%, transparent); color: var(--dp-fg); border: 1px solid var(--dp-line); }
+.asw-pick-kind.sub { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); border: 1px solid var(--warn-line); }
 .asw-pick-mid { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.asw-pick-pno { font-family: var(--font-body); font-size: 18px; font-weight: 800; color: #eafff5; line-height: 1.15; }
-.asw-pick-name { font-size: 12.5px; color: #93a49c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.asw-pick-name .proj { color: #6fae90; font-family: var(--font-body); font-weight: 600; }
+.asw-pick-pno { font-family: var(--font-body); font-size: 18px; font-weight: 800; color: var(--text); line-height: 1.15; }
+.asw-pick-name { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.asw-pick-name .proj { color: var(--muted); font-family: var(--font-body); font-weight: 600; }
 .asw-pick-pill { flex-shrink: 0; font-size: 11.5px; font-weight: 700; padding: 4px 12px; border-radius: 999px; font-family: var(--font-body); white-space: nowrap; }
-.asw-pick-pill.doing { background: rgba(217,164,65,.15); color: #f0c667; border: 1px solid #7a6224; }
-.asw-pick-pill.todo { background: rgba(120,140,190,.12); color: #9fb0c8; border: 1px solid #3a4358; }
-.asw-pick-go { flex-shrink: 0; color: #3a6b55; font-size: 22px; font-weight: 700; font-family: var(--font-body); }
+.asw-pick-pill.doing { background: color-mix(in srgb, var(--warn) 15%, transparent); color: var(--warn); border: 1px solid var(--warn-line); }
+.asw-pick-pill.todo { background: rgba(120,140,190,.12); color: var(--muted); border: 1px solid var(--border); }
+.asw-pick-go { flex-shrink: 0; color: var(--muted); font-size: 22px; font-weight: 700; font-family: var(--font-body); }
 @media (max-width: 560px) { .asw-pick-name { display: none } .asw-pick-h span { display: none } 
 }
 
@@ -1050,8 +1056,8 @@ table.asw-tab th.c-len, table.asw-tab th.c-qty, table.asw-tab th.c-prog { text-a
 
 /* ── รอบ 12 (D): เอาชิปออกพลาด → ปุ่มเอาคืน 6 วิ ── */
 .asw-undo { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
-  background: #2a2412; border: 1px solid #8a6a1e; color: #ffe2a3; border-radius: 10px; padding: 8px 12px; font-size: 13px; margin-bottom: 8px; }
-.asw-undo button { background: #ffc23d; color: #1b1405; border: 0; border-radius: 8px; font-weight: 800; font-size: 14px; padding: 8px 14px; min-height: 40px; cursor: pointer; }
+  background: var(--warn-bg); border: 1px solid var(--warn-line); color: var(--warn-fg); border-radius: 10px; padding: 8px 12px; font-size: 13px; margin-bottom: 8px; }
+.asw-undo button { background: var(--warn); color: var(--warn-fg); border: 0; border-radius: 8px; font-weight: 800; font-size: 14px; padding: 8px 14px; min-height: 40px; cursor: pointer; }
 
 /* ── รอบ 13 (2026-09-25) ───────────────────────────────────────────────── */
 /* ป็อปอัปแจ้งปัญหา: ปุ่ม "พักงาน" + สลับ "รอบนี้ช้า ↔ เครื่องหยุดกลางงาน" */
@@ -1162,10 +1168,10 @@ table.asw-tab th.c-len, table.asw-tab th.c-qty, table.asw-tab th.c-prog { text-a
   .stn-code { padding-top: 42px; }
 }
 /* ── รอบ 22: สเตชันติดกระจก (Glazing) — ธีมฟ้าอมเขียว แยกจากประกอบ/แพ็ก ── */
-.stn-login.dept-glazing { border-top: 3px solid #22b8cf; }
-.stn-asm-badge.dept-glazing { color: #032a33; background: #3fc9dc; }
-.stn-asm-shell.dept-glazing .stn-oppick-btn.sel { background: #22b8cf; border-color: #22b8cf; color: #032a33; }
-.stn-asm-shell.dept-glazing .stn-netbar.syncing { background: #1597a8; }
+.stn-login.dept-glazing { border-top: 3px solid var(--dp); }
+.stn-asm-badge.dept-glazing { color: var(--dp-ink); background: var(--dp); }
+.stn-asm-shell.dept-glazing .stn-oppick-btn.sel { background: var(--dp); border-color: var(--dp); color: var(--dp-ink); }
+.stn-asm-shell.dept-glazing .stn-netbar.syncing { background: var(--dp-dk); }
 
 /* ★ 2026-10-26: แจ้งว่าถูกเด้งมาจากหน้าแผนกอื่น (?from=) */
 .stn-moved { position: fixed; left: 50%; transform: translateX(-50%); bottom: 16px; z-index: 60; width: min(640px, calc(100vw - 32px)); display: flex; gap: 10px; align-items: flex-start; background: var(--warn-bg); color: var(--warn-fg); border: 1px solid var(--warn-line); border-radius: 14px; padding: 12px 14px; box-shadow: 0 12px 28px -12px rgba(0,0,0,.35); font-family: var(--font-body); }
@@ -1186,6 +1192,7 @@ table.asw-tab th.c-len, table.asw-tab th.c-qty, table.asw-tab th.c-prog { text-a
    · ปุ่มในแถว (ย้อนกลับ · เปลี่ยนเบอร์ · ตัวกรอง): ขยายบน-ล่าง ไม่ขยายข้าง (กันทับปุ่มข้าง ๆ)
    ═══════════════════════════════════════════════════════════════════════ */
 .stn-asm-topbar .stn-logout, .asw-change, .asw-pick-chip, .stn-asm-tools .stn-lang { position: relative; }
+.stn-asm-tools .stn-theme { padding: 7px 11px; }
 .stn-lang::after, .stn-code .stn-logout::after, .stn-asm-topbar .stn-logout::after, .asw-change::after, .asw-pick-chip::after {
   content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 46px; min-width: 46px; transform: translateY(-50%);
 }
@@ -1230,7 +1237,6 @@ label.stn-mat { display: block; cursor: text; }
    ปุ่ม/ช่อง/ข้อมูลเหมือนเดิมทุกตัว · ปุ่มยังใหญ่ ≥ 44 px · หน้าแผนกมืด (.stn-asm-shell) ไม่เปลี่ยน
    ═══════════════════════════════════════════════════════════════════════ */
 @media (orientation: portrait) and (max-width: 1024px), (orientation: landscape) and (max-height: 600px) { :root { --st-gap: 6px; --st-radius: 12px; } }
-.stn-asm-shell .stn-lang { border-color: #3a4a5a; background: #16202b; color: #cdd9e5; }
 .stn-theme { display: inline-flex; align-items: center; justify-content: center; padding: 5px 9px; }
 .stn-theme svg { stroke: currentColor; }
 /* แถบเลือกขั้นตอน = การ์ดบน */
