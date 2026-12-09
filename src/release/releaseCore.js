@@ -242,6 +242,33 @@ export function plotStampOf(texts) {
   for (const t of texts || []) { const m = /([A-Za-z][\w.]*)\s+-\s+(\d{1,2}\/\d{1,2}\/\d{4})\s+(\d{1,2}:\d{2})\s*([AP]M)\b/i.exec(String(t || "")); if (m) return `${m[1]} - ${m[2]} ${m[3]} ${m[4].toUpperCase()}`; }
   return "";
 }
+// ★ 2026-12-09 เส้นแนวนอน (พิกัดเดียวกับ words) จากคำสั่งวาดของหน้า — ใช้หาแถวที่ถูกขีดฆ่าในตาราง BILL OF EXTRUSION
+async function hLinesOf(pdfjsLib, page, vp) {
+  const ol = await page.getOperatorList(); const O = pdfjsLib.OPS, U = pdfjsLib.Util;
+  let ctm = [1, 0, 0, 1, 0, 0]; const st = []; const out = [];
+  const P = (x, y) => U.applyTransform(U.applyTransform([x, y], ctm), vp.transform);
+  const add = (p, q) => { if (Math.abs(p[1] - q[1]) < 0.8 && Math.abs(p[0] - q[0]) > 8) out.push({ x0: Math.min(p[0], q[0]), x1: Math.max(p[0], q[0]), y: (p[1] + q[1]) / 2 }); };
+  for (let i = 0; i < ol.fnArray.length; i++) {
+    const fn = ol.fnArray[i], a = ol.argsArray[i];
+    if (fn === O.save) st.push(ctm.slice());
+    else if (fn === O.restore) ctm = st.pop() || ctm;
+    else if (fn === O.transform) ctm = U.transform(ctm, a);
+    else if (fn === O.paintFormXObjectBegin) { st.push(ctm.slice()); if (a && a[0]) ctm = U.transform(ctm, a[0]); }
+    else if (fn === O.paintFormXObjectEnd) ctm = st.pop() || ctm;
+    else if (fn === O.constructPath) {
+      const [sub, co] = a; let k = 0, cur = null, start = null;
+      for (const op of sub) {
+        if (op === O.moveTo) { cur = start = P(co[k], co[k + 1]); k += 2; }
+        else if (op === O.lineTo) { const q = P(co[k], co[k + 1]); if (cur) add(cur, q); cur = q; k += 2; }
+        else if (op === O.curveTo) { cur = P(co[k + 4], co[k + 5]); k += 6; }
+        else if (op === O.curveTo2 || op === O.curveTo3) { cur = P(co[k + 2], co[k + 3]); k += 4; }
+        else if (op === O.rectangle) { const p1 = P(co[k], co[k + 1]), p2 = P(co[k] + co[k + 2], co[k + 1] + co[k + 3]); if (Math.abs(p1[1] - p2[1]) < 1.5) { const ym = (p1[1] + p2[1]) / 2; add([p1[0], ym], [p2[0], ym]); } k += 4; }
+        else if (op === O.closePath) { if (cur && start) add(cur, start); cur = start; }
+      }
+    }
+  }
+  return out;
+}
 async function readShopPage(pdfjsLib, doc, pageNo, fileName) {
   const page = await doc.getPage(pageNo);
   // ★ 2026-12-08 ผู้ใช้ (A10042 MTG01-5001 ที่พิมพ์ย่อเป็น A3 · 1191×842 ตัวหนังสือ ~5.7 แทน ~12.6): ระยะห่างที่ใช้แยกคอลัมน์ / แถว ตั้งไว้ตามขนาดตัวหนังสือปกติ
@@ -436,6 +463,24 @@ async function readShopPage(pdfjsLib, doc, pageNo, fileName) {
       if (v) out.title.SHEET_REV = v.text.toUpperCase();
     }
   }
+  // ★ 2026-12-09 ผู้ใช้ (A10042 M-007 · MTG01-5001): แบบ MARKING ไม่มีช่อง REV. ในกรอบชื่อแบบ — Rev อยู่ในตารางประวัติแก้ไข "REV. # | DATE | DRAWN BY"
+  //   (แถว 0 / 1 / 2 + วันที่ · แบบพิมพ์หมุนข้าง ตัวหนังสือแนวตั้ง) → เดิมอ่านเป็น "-" ทุก Rev → แบบ REV 2 ถูกบันทึกเป็น "อัปเดต" แทน M ใหม่
+  //   → หาป้าย "REV. #" แล้วอ่านเลขในแถวที่มีวันที่ (ทิศเดียวกับป้าย) · เอา Rev สูงสุด
+  if (!dwgRev(out)) {
+    const pos = (it) => { const m = pdfjsLib.Util.transform(vp.transform, it.transform); const s = Math.hypot(m[0], m[1]) || 1, u = Math.hypot(m[2], m[3]) || 1; return { x: m[4], y: m[5], dx: m[0] / s, dy: m[1] / s, ux: m[2] / u, uy: m[3] / u, size: u, s: String(it.str || "").trim() }; };
+    const hd = tc.items.filter((it) => /^REV\.?\s*#$/i.test(String(it.str || "").trim())).map(pos)[0];
+    if (hd) {
+      const near = tc.items.map(pos).filter((p) => p.s && Math.abs(p.dx * hd.dx + p.dy * hd.dy - 1) < 0.02 && Math.hypot(p.x - hd.x, p.y - hd.y) < hd.size * 30)
+        .map((p) => { const ox = p.x - hd.x, oy = p.y - hd.y; return { ...p, lx: ox * hd.dx + oy * hd.dy, ly: ox * hd.ux + oy * hd.uy }; });   // lx = ตามแนวตัวหนังสือ · ly = ข้ามแถว
+      const DATE = /^(\d{1,2}[\s./-]+[A-Z]{3}[\s./-]+\d{2,4}|\d{4}[./-]\d{1,2}[./-]\d{1,2}|\d{1,2}[./-]\d{1,2}[./-]\d{2,4})$/i;
+      let best = "";
+      for (const d of near.filter((p) => DATE.test(p.s) && Math.abs(p.ly) > hd.size * 0.8)) {
+        const r = near.filter((p) => Math.abs(p.ly - d.ly) < hd.size * 0.6 && p.lx > -hd.size && p.lx < hd.size * 3 && /^([A-Z]{1,2}|\d{1,2})$/i.test(p.s)).sort((a, b) => Math.abs(a.lx) - Math.abs(b.lx))[0];
+        if (r && revOrder(r.s) >= revOrder(best)) best = r.s.toUpperCase();
+      }
+      if (best && best !== "0") out.title.SHEET_REV = best;
+    }
+  }
   // ★ 2026-11-30 เบอร์ในกรอบชื่อแบบ (มุมล่างขวา ใต้ป้าย "PART NO.") → title.TB_PART — ไว้เทียบกับเบอร์ในตารางด้านบน (AL04-1008-01 ในตาราง vs AL04-1008 ในกรอบ = ให้ตรวจ)
   {
     const lbs = words.filter((w) => w.text === "PART" && w.top > vp.height * 0.75 && w.x0 > vp.width * 0.6 && words.some((x) => /^NO\.?$/i.test(x.text) && Math.abs(x.top - w.top) < 2 && x.x0 > w.x0 && x.x0 - w.x1 < 8)).sort((a, b) => b.top - a.top || b.x0 - a.x0);
@@ -583,6 +628,10 @@ async function readShopPage(pdfjsLib, doc, pageNo, fileName) {
       const xEnd = cols[cols.length - 1].x1 + 260, hTop = cols[0].top, hSize = cols.find((c) => c.k === "qty").size;
       const cells = words.filter((w) => w.top > hTop + 5 && w.x0 >= cols[0].start && w.x0 < xEnd && Math.abs(w.size - hSize) < 1.2);
       const siteX = [], hwX = []; let prev = hTop;
+      // ★ 2026-12-09 ผู้ใช้ (A10042 M-007 · MTG01-5001 REV 2): แถวที่ถูกขีดฆ่าในตาราง (เส้นลากทับทั้งแถว = เอาออกจากแบบ เช่น MAL531-5001 A เลิกส่งไซต์)
+      //   เดิมอ่านเป็นแถวปกติ → Modify ไม่เห็นว่าลูกถูกเอาออก (ยอดเกิน) → หาเส้นแนวนอนที่ลากผ่านกลางตัวหนังสือเกินครึ่งแถว แล้วข้ามแถวนั้น
+      const segs = await hLinesOf(pdfjsLib, page, vp).catch(() => []);
+      const struckX = [];
       for (const { y, ws } of rowsByY(cells)) {
         if (y - prev > 34) break;
         if (ws.some((w) => /^TOTALS?:?$/i.test(w.text))) break;
@@ -592,10 +641,17 @@ async function readShopPage(pdfjsLib, doc, pageNo, fileName) {
         prev = y;
         const qty = by.qty ? num(by.qty[0]) : null; const lt = (by.len || []).join(" ").trim();
         const row = { code: code.toUpperCase(), desc: (by.desc || []).join(" "), qty, note: (by.rem || []).join(" ") };
+        { const rx0 = Math.min(...ws.map((w) => w.x0)), rx1 = Math.max(...ws.map((w) => w.x1)), sz = Math.max(...ws.map((w) => w.size)), base = Math.max(...ws.map((w) => w.top + w.size * 0.78));
+          const hit = segs.some((g) => g.y > base - sz * 0.85 && g.y < base + sz * 0.05 && Math.min(g.x1, rx1) - Math.max(g.x0, rx0) > (rx1 - rx0) * 0.6);
+          if (hit) { struckX.push({ ...row, len_in: lt }); continue; } }
         if (!lt || /^(PCS?|M|MM|EA|SET|NOS?)\.?$/i.test(lt)) { if (cols.some((c) => c.k === "len")) hwX.push({ ...row, u: /^M\.?$/i.test(lt) ? "m." : "pcs.", len: null }); else siteX.push({ ...row, len: null }); }
         else { const mm = inchToMm(lt); siteX.push({ ...row, len: mm != null ? mm : num(lt), len_in: lt }); }
       }
-      if (siteX.length || hwX.length) { if (siteX.length) site = [...(site || []), ...siteX]; if (hwX.length) extHw = hwX; break; }
+      if (siteX.length || hwX.length) {
+        if (siteX.length) site = [...(site || []), ...siteX]; if (hwX.length) extHw = hwX;
+        if (struckX.length) { out.struck = struckX; out.warn_read.push(`แถวที่ขีดฆ่าในตาราง (ไม่นับ): ${struckX.map((r) => r.code).join(", ")}`); }
+        break;
+      }
     }
   }
   const unitsT = readCountTable(/BILL\s+OF\s+UNITS/);

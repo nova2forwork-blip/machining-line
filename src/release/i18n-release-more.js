@@ -314,6 +314,9 @@ const TPLS = [
 // คำอธิบายหัวตารางที่มีท้าย "กดเพื่อเรียง" ต่อ (ตารางของหน้า Release) — ตัวคำอธิบาย {1} แปลจากพจนานุกรมข้างบน
 TPLS.push(
   ["{1} · กดเพื่อเรียง", "{1} · click to sort"],
+  ["{1}: แถวที่ขีดฆ่าในตารางของแบบ {2} → เสนอเป็น \"ลูกถูกเอาออก\"", "{1}: rows struck through in the drawing's table {2} → suggested as \"Child removed\""],
+  ["แถวที่ขีดฆ่าในตาราง (ไม่นับ): {1}", "Rows struck through in the table (not counted): {1}"],
+  ["⚠ {1}: ในแบบไม่เจอลูก {2} ตัวที่ใบมีอยู่ — เปิดแบบดูก่อนเลือก \"ใช้ตามแบบ\" (ถ้าระบบอ่านตารางไม่ครบ แถวจะหายได้)", "⚠ {1}: {2} children on the sheet are not in the drawing — open the drawing before choosing \"Use drawing\" (rows can be missed if the table is not fully read)"],
   ["{1} · Click to sort · drag ⠿ to move the column · right-click = choose columns", "{1} · Click to sort · drag ⠿ to move the column · right-click = choose columns"],
   ["ทั้งหมด {1} เบอร์ · ปล่อยครบแล้ว {2}", "{1} codes in total · fully released {2}"],
   ["ทั้งหมด {1} แผง · ปล่อยแล้ว {2}", "{1} panels in total · released {2}"],

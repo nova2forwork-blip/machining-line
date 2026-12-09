@@ -1009,6 +1009,8 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
   //   ลูกในแผง / ซับที่แก้ตามแบบ REV. เท่าเดิม (และใบ Modify ไม่ได้สั่งเบอร์นั้น) = อัปเดต BOM ของใบ ไม่ใช่ M
   //   ปนกับการแก้อื่น / ลดของที่ปล่อยแล้ว → ต้องแยกบันทึก หรือกด "นับเป็น M" เอง
   const onSheetM = (c) => !!sheet && sheet.kind === "modify" && (sheet.items || []).some((it) => baseOf(it.code) === baseOf(c));
+  // ★ 2026-12-09 ผู้ใช้ (A10042 M-007 "ใส่แล้วไม่ได้"): ประกาศก่อน updEdits — เดิมประกาศทีหลัง → เลือก "ใช้ตามแบบ" กับจุดแก้ BOM แล้วหน้าต่างพัง (Cannot access 'sameRev' before initialization)
+  const [sameRev, setSameRev] = useState({});
   const updEdits = addOnly ? [] : edits.filter((e) => !!sameRev[`${e.scope}|${NC(e.owner)}`] && !onSheetM(e.owner));
   const updOwners = [...new Set(updEdits.map((e) => e.owner))];
   const mixedUpd = updEdits.length > 0 && (updEdits.length < edits.length || realChanges.length > 0 || addrs.size > 0 || adds.length > 0 || matOn.length > 0 || ops.lotOps.size > 0);
@@ -1163,7 +1165,6 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
   //   ไฟล์ที่วางในรอบนี้: ชื่อ · ขนาด · วันที่ของไฟล์ · แบบในไฟล์ (เบอร์ · Rev · ตราพิมพ์ของ CAD) → ไปกับ M ตอนบันทึก (mod.files)
   const [srcFiles, setSrcFiles] = useState(() => (init && init.srcFiles) || []);
   // ★ 2026-12-08 แบบแผง / ซับที่วางแล้ว REV. ไม่ใหม่กว่าที่ใบรู้ แต่ตารางลูกต่าง = อัปเดต (ไม่นับ M) · key `${scope}|${NC(owner)}`
-  const [sameRev, setSameRev] = useState({});
   const [forceM, setForceM] = useState(false);
   const dropPdfs = useRef([]);   // ★ 2026-11-12 แบบที่วางในรอบนี้ → เก็บลงคลังโปรเจคตอนบันทึก (ปุ่ม "ดูแบบ" จะเปิดตัวใหม่)
   const [pdfDrag, setPdfDrag] = useState(false);
@@ -1235,6 +1236,8 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
       // ★ 2026-11-18 แบบ MARKING ที่เป็น "แผงของใบนี้" (เช่น MTG01-5001 · รายการลูกอยู่ใน BILL OF EXTRUSION) → เทียบเป็นแผงเหมือนตอนสร้างใบ
       //   (เดิม Modify มองเป็นแบบ Site Item เสมอ → เสนอ "เพิ่ม Site Item" ทั้งที่เป็นลูกของแผงอยู่แล้ว และไม่เทียบจำนวนลูกที่แบบแก้)
       all = markingAsPanel(rest, new Set([...Object.keys(plan.bom.panels || {}), ...(plan.units || []).map((u) => u.unit)].map(NC).filter(Boolean)), plan.bom);
+      // ★ 2026-12-09 ผู้ใช้ (A10042 M-007): วางแบบแผง + แบบซับใหม่พร้อมกัน → เทียบแผงก่อน (รู้ว่าซับไหนเป็นลูกใหม่ของแผง) แล้วแบบซับใส่ลูกตามแบบให้ (ไม่ขึ้นเป็นเบอร์ใหม่ซ้ำ)
+      all = [...all.filter((d) => d && d.kind === "panel"), ...all.filter((d) => !d || d.kind !== "panel")];
       for (const d of all) if (d && d._file && d.code && ["part", "sub", "panel"].includes(d.kind)) { dropPdfs.current = [...dropPdfs.current.filter((x) => !(NC(x.code) === NC(d.code) && x.kind === d.kind)), d]; }
     } catch (e) { setPdfMsg({ bad: "อ่านไฟล์ไม่ได้: " + (e?.message || e) }); return; }
     { const day = (t) => (t ? new Date(t).toISOString().slice(0, 10) : "");
@@ -1250,7 +1253,9 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
       const col = scope ? bomCol(scope) : null;
       // ★ 2026-12-08 ผู้ใช้ (A10042 P-005 M-006): ซับใหม่ที่ Modify ก่อนหน้าเพิ่มเข้าแผง แต่ยังไม่มี BOM ซับในใบ → วางแบบซับ = ใส่ลูกตามแบบ (ถามทีละจุดเหมือนลูกใหม่)
       //   (เดิมเข้าทาง "เบอร์มีในใบแล้ว" → ขึ้น "ตรงกับใบเดิม" แล้วไม่ใส่ลูก → ยอดพาร์ทลูกขาด)
-      const subNoRow = scope === "sub" && col && !findKey(col, d.code) && (d.bom || []).length > 0 && (need.subs.find((x) => NC(x.code) === NC(d.code) && !x.cancelled) || badds.find((x) => x.kind === "sub" && NC(x.code) === NC(d.code)) || bAdds.find((x) => x.kind === "sub" && NC(x.code) === NC(d.code)));
+      //   ★ 2026-12-09 (M-007) รวมซับที่แบบแผงในชุดเดียวกันเพิ่งเสนอเป็น "ลูกใหม่" (MSAAT550-5003 ในแบบ MTG01-5001 REV 2)
+      const newInPanel = scope === "sub" ? foundL.find((f) => f.act && f.act.t === "badd" && f.act.a.kind === "sub" && NC(f.act.a.code) === NC(d.code)) : null;
+      const subNoRow = scope === "sub" && col && !findKey(col, d.code) && (d.bom || []).length > 0 && (need.subs.find((x) => NC(x.code) === NC(d.code) && !x.cancelled) || badds.find((x) => x.kind === "sub" && NC(x.code) === NC(d.code)) || bAdds.find((x) => x.kind === "sub" && NC(x.code) === NC(d.code)) || (newInPanel && { code: newInPanel.act.a.code, d: newInPanel.act.a.d || "", l: null }));
       const ok = col ? findKey(col, d.code) || (subNoRow ? subNoRow.code : null) : null;
       if (scope && ok) {
         // เทียบ BOM: แถวเดิม (ไม่นับที่ยกเลิก) vs แถวใน PDF (รวมเบอร์ซ้ำ)
@@ -1262,12 +1267,13 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
         for (const b0 of d.bom || []) { const to = ren[NC(b0.code)]; if (to) nRen.add(NC(b0.code)); const b = to ? { ...b0, code: to } : b0;
           const c = NC(b.code); if (!c) continue; const e = pdfQ.get(c) || { code: String(b.code).trim().toUpperCase(), qty: 0, d: b.desc || "", k: b._k || (subNoRow ? guessKind(b) : ""), u: b.qty_unit === "m" || b.qty_unit === "mm" ? "m." : "pcs." }; e.qty += Number(b.qty) || 0; pdfQ.set(c, e); }
         let nq = 0, nc = 0, na = 0, npk = 0; const seen = new Set();
+        const struck = new Set((d.struck || []).map((r) => NC(r.code))); let nst = 0;   // ★ 2026-12-09 แถวที่ขีดฆ่าในตารางของแบบ (M-007 MAL531-5001 A)
         // ใบเก่า (ก่อน 18/11/2026): แผง MARKING ไม่มีรายการลูก แต่ซับ / พาร์ทของรอบนั้นถูกปล่อยเป็น "รายการตรง" จากใบปะหน้าแล้ว → ไม่เสนอเพิ่มเป็นลูกซ้ำ (ยอดจะซ้อน)
         const picked = (c) => d.marking && (plan.picks || []).some((x) => NC(x.code) === c && Number(x.qty) > 0);
         items.forEach((it, idx) => {
           if (it[4] === "ยกเลิก") return; const c = NC(it[1]); seen.add(c); const k = `${scope}|${ok}|${idx}`; const e = pdfQ.get(c);
           const where = `ลูกใน${scope === "panel" ? "แผง" : "ซับ"} ${ok}`;
-          if (!e) { nc++; foundL.push({ act: { t: "bchg", k, v: { type: "cancel" } }, code: it[1], what: "ลูกถูกเอาออก", from: `${nf(Number(it[2]))}/ชุด`, to: "ยกเลิก", where, tone: "bad" }); }
+          if (!e) { nc++; const st = struck.has(c); if (st) nst++; foundL.push({ act: { t: "bchg", k, v: { type: "cancel" } }, code: it[1], what: st ? "ลูกถูกเอาออก (ขีดฆ่าในแบบ)" : "ลูกถูกเอาออก", from: `${nf(Number(it[2]))}/ชุด`, to: "ยกเลิก", where, tone: "bad" }); }
           else if (Math.abs(e.qty - Number(it[2])) > 1e-9) { nq++; foundL.push({ act: { t: "bchg", k, v: { type: "qty", qty: String(e.qty) } }, code: it[1], what: "จำนวนลูก/ชุด", from: nf(Number(it[2]), 2), to: nf(e.qty, 2), where, tone: "chg" }); }
         });
         // ★ 2026-12-02 เล่นซ้ำใบ Modify จริง (A10042 M-006 / M-007): อุปกรณ์ / กระจกของซับอยู่ใน full (บรรทัดจากแบบที่ไม่มี QR — นับเข้า Total Mat. แล้ว)
@@ -1283,10 +1289,12 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
         drops[NC(ok)] = sum;
         notes.push(`${scope === "panel" ? "แผง" : "ซับ"} ${ok}: ${sum}`);
         // ★ 2026-12-08 ผู้ใช้: แบบ MTG01-5001 ที่พิมพ์ย่อ อ่านแถวสกรูไม่ออก → ขึ้นเป็น "ลูกถูกเอาออก" ทั้งที่แบบยังมี — ให้ตรวจกับแบบก่อนเลือกยกเลิก
-        if (nc) notes.push(`⚠ ${ok}: ในแบบไม่เจอลูก ${nc} ตัวที่ใบมีอยู่ — เปิดแบบดูก่อนเลือก "ใช้ตามแบบ" (ถ้าระบบอ่านตารางไม่ครบ แถวจะหายได้)`);
+        if (nst) notes.push(`${ok}: แถวที่ขีดฆ่าในตารางของแบบ ${[...struck].join(", ")} → เสนอเป็น "ลูกถูกเอาออก"`);
+        if (nc - nst) notes.push(`⚠ ${ok}: ในแบบไม่เจอลูก ${nc - nst} ตัวที่ใบมีอยู่ — เปิดแบบดูก่อนเลือก "ใช้ตามแบบ" (ถ้าระบบอ่านตารางไม่ครบ แถวจะหายได้)`);
         if (nq || nc || na) jump = jump || { scope, owner: ok };
         { const k = `${scope}|${NC(ok)}`; const dr = String(dwgRev(d) || "").toUpperCase(); const cr = planDwgRev(plan, ok);
-          if ((nq || nc || na) && !revNewer(dr, cr)) { srN[k] = { code: ok, rev: dr, plot: d.plot || "", file: String(d.file || "").split(" › ")[0] }; notes.push(`ℹ ${ok}: REV. ${dr || "-"} ไม่ได้เปลี่ยน (ใบมีอยู่ ${cr ? "REV. " + cr : "REV. -"}) แต่ตารางต่างจากใบ = แบบพิมพ์ใหม่ไม่เปลี่ยน REV. → บันทึกเป็น "อัปเดต" (ไม่นับ M · ไม่มีเลข M)`); }
+          // ★ 2026-12-09 (M-007) ซับที่ยังไม่มี BOM ในใบ (ซับใหม่) = ใส่ลูกครั้งแรก ไม่ใช่ "แบบพิมพ์ใหม่ไม่เปลี่ยน REV." → ไปกับ M นี้
+          if ((nq || nc || na) && !subNoRow && !revNewer(dr, cr)) { srN[k] = { code: ok, rev: dr, plot: d.plot || "", file: String(d.file || "").split(" › ")[0] }; notes.push(`ℹ ${ok}: REV. ${dr || "-"} ไม่ได้เปลี่ยน (ใบมีอยู่ ${cr ? "REV. " + cr : "REV. -"}) แต่ตารางต่างจากใบ = แบบพิมพ์ใหม่ไม่เปลี่ยน REV. → บันทึกเป็น "อัปเดต" (ไม่นับ M · ไม่มีเลข M)`); }
           else srN[k] = null; }
       } else if (d.kind === "loose") {
         // ★ 2026-11-09 แบบ Site Item + อุปกรณ์ (เช่น MTG01-001 mock-up): BILL SITE ITEM → พาร์ทหมวด SITE ITEM (มี QR · ใบงานตามรหัสเบอร์)

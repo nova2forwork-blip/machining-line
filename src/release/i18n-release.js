@@ -1765,6 +1765,7 @@ registerI18n({
     "เบอร์ใหม่ (ไม่มีในใบ)": "New code (not on Release)",
     "ใส่จำนวนที่แท็บเพิ่มเบอร์ใหม่": "Enter qty in the New code tab",
     "ลูกถูกเอาออก": "Child removed",
+    "ลูกถูกเอาออก (ขีดฆ่าในแบบ)": "Child removed (struck through in drawing)",
     "ลูกใหม่": "New child",
     "จำนวนลูก/ชุด": "Child qty / set",
     "เปลี่ยนเบอร์ (REV ใหม่)": "Code changed (new REV)",
