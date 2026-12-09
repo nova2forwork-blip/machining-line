@@ -45,7 +45,7 @@ def test_workbook_layout(js):
 
 @P
 def test_loose_box_form(js):
-    """TC-PLF-loose กล่อง Ship loose = ฟอร์มกล่องจริง (Packing list ship Loose\01. Anchor\Anchor Packing List.xlsx):
+    r"""TC-PLF-loose กล่อง Ship loose = ฟอร์มกล่องจริง (Packing list ship Loose\01. Anchor\Anchor Packing List.xlsx):
     BOX NO. / LOCATION: / LEVEL / PROJECT NO. (ชื่องาน · โปรเจค) · Part Name · Description · Length (Inch) = mm / 25.4 · Quantity · UoM"""
     box = {"box_no": "BB-L01-A1", "kind": "loose", "title": "ANCHOR", "location": "TG05-101B", "level": "L01",
            "items": [{"item": "SAAN04-001", "desc": "SUB-ASSEMBLY ANCHOR BASE PLATE", "len": 203.2, "qty": 78, "unit": "pcs."},
@@ -91,7 +91,7 @@ def test_pdf_fast_print(js):
     assert t.startswith("%PDF-1.4") and t.rstrip().endswith("%%EOF")
     assert re.search(r"/Type /Pages /Count (\d+)", t).group(1) == "3"          # BB-L09-C01 = 1 หน้า · BB-T60 = 2 หน้า
     assert "/MediaBox [0 0 595.28 841.89]" in t and "/BaseFont /Helvetica-Bold" in t
-    assert "(BB-L09-C01) Tj" in t and "(UA0929) Tj" in t and "(TOTAL) Tj" in t and "(\(N.W.\)) Tj" in t
+    assert "(BB-L09-C01) Tj" in t and "(UA0929) Tj" in t and "(TOTAL) Tj" in t and r"(\(N.W.\)) Tj" in t
     assert t.count("continued on next page") == 1
     xref = int(re.search(r"startxref\n(\d+)", t).group(1))
     assert t[xref:xref + 4] == "xref"

@@ -23,7 +23,8 @@ export default [
       "react/jsx-no-undef": "error",              // <Component> ที่ไม่มีอยู่
       "react/jsx-uses-vars": "error",             // นับคอมโพเนนต์ที่ใช้ใน JSX ว่า "ใช้แล้ว"
       "react-hooks/rules-of-hooks": "error",
-      "local/no-tdz": "error",                    // ใช้ const/let ก่อนบรรทัดที่ประกาศ ในจุดที่ทำงานทันที (เช่น sameRev ใน Modify 2026-12-09) — build ไม่ฟ้อง พังตอนใช้     // hook ต้องเรียกบนสุดของคอมโพเนนต์ ไม่อยู่ใน if / loop
+      // local/no-tdz: const/let ถูกใช้ก่อนบรรทัดที่ประกาศ ในจุดที่ทำงานทันที — build ไม่ฟ้อง แต่พังตอนใช้ (เช่น sameRev / forceM ในหน้าต่าง Modify 2026-12-09)
+      "local/no-tdz": "error",
       "no-unused-vars": ["warn", { args: "none", caughtErrors: "none", ignoreRestSiblings: true, varsIgnorePattern: "^_" }],
     },
   },

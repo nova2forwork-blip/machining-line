@@ -888,8 +888,8 @@ class DrawerGuard extends Component {
   render() {
     if (!this.state.err) return this.props.children;
     return (
-      <div className="rl-dr-ov" role="alertdialog" data-testid="rl-drawer-crash" style={{ position: "fixed", inset: 0, zIndex: 1000, display: "flex", alignItems: "center", justifyContent: "center", padding: 20, background: "rgba(15,20,40,.45)" }}>
-        <div style={{ maxWidth: 520, background: "var(--surface)", border: "1px solid var(--bad-line)", borderRadius: 14, padding: "22px 22px 18px", boxShadow: "0 16px 48px -12px rgba(0,0,0,.35)" }}>
+      <div className="modal-backdrop" role="alertdialog" data-testid="rl-drawer-crash" style={{ zIndex: 1000 }}>
+        <div className="modal" style={{ maxWidth: 520, borderColor: "var(--bad-line)" }}>
           <div style={{ fontSize: 17, fontWeight: 800, color: "var(--bad-fg)", marginBottom: 6 }}>หน้าต่าง Modify ขัดข้อง</div>
           <div style={{ fontSize: 13.5, color: "var(--muted)", lineHeight: 1.7, marginBottom: 12 }}>ยังไม่มีอะไรถูกบันทึก — ปิดแล้วเปิด Modify ใหม่ได้ · ถ้าเกิดซ้ำ ให้แคปข้อความด้านล่างส่งผู้ดูแลระบบ</div>
           <pre style={{ fontSize: 12, color: "var(--bad-fg)", background: "var(--bad-bg)", border: "1px solid var(--bad-line)", borderRadius: 8, padding: "8px 10px", whiteSpace: "pre-wrap", wordBreak: "break-word", margin: "0 0 14px" }}>{String(this.state.err?.message || this.state.err)}</pre>

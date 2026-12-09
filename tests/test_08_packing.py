@@ -748,7 +748,7 @@ def test_bunk_status_rows(js):
 
 @P
 def test_folder_files(js):
-    """TC-PACK-160 ผู้ใช้ 2026-12-07 "ทำเลย" — นำเข้าทั้งโฟลเดอร์ Packing list ship Loose\Tower B:
+    r"""TC-PACK-160 ผู้ใช้ 2026-12-07 "ทำเลย" — นำเข้าทั้งโฟลเดอร์ Packing list ship Loose\Tower B:
     อ่าน Excel ทุกโฟลเดอร์ย่อย · ข้าม ~$ (ไฟล์ล็อก) / Thumbs.db · โฟลเดอร์ที่มี Excel แล้วข้าม PDF (ใบพิมพ์) · โฟลเดอร์ที่มีแต่ PDF ยังอ่าน"""
     T = "Tower B/"
     files = [{"name": n, "webkitRelativePath": T + d + "/" + n} for d, n in [
