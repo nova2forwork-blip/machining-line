@@ -4,7 +4,7 @@
 //   ซับ 1 เบอร์ไปได้หลายใบ (พับ + เชื่อม + ยิง) · พาร์ทเลือกได้ว่าไป MACHINING PART / BENDING / STEEL
 //   ล็อต = P-142.1 / .2 / … (หรือ P-142 เอง) ปล่อยก่อนหลังได้ · ระบบหักของที่ปล่อยแล้ว ไม่ให้ปล่อยเกิน
 // ══════════════════════════════════════════════════════════════════════════
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Component, useEffect, useMemo, useRef, useState } from "react";
 import { useUndoState, pushUndoGate } from "../undo.js";
 import Icon from "../icons.jsx";
 import { askConfirm } from "../confirm.jsx";
@@ -568,11 +568,13 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
 
 
       {modify ? (
+        <DrawerGuard onClose={() => { setModify(false); setInboxFiles(null); setInboxOnly(null); setInlineInit(null); }}>
         <ModifyDrawer plan={plan} need={need} rel={rel} api={api} user={user} onClose={() => { setModify(false); setInboxFiles(null); setInboxOnly(null); setInlineInit(null); }} addOnly={modify === "add"} initialFiles={inboxFiles} only={inboxOnly} plans={plans} init={modify === true ? inlineInit : null} onConflict={onConflict}
           onSaved={async (np, mod) => { const ii = inlineInit; setModify(false); setInlineInit(null); if (onModified) await onModified(np, mod);
             // ★ 2026-12-01 เพิ่มจำนวนจากหน้าล็อต / ใบปล่อย → เปิดปล่อยเพิ่มเข้าล็อตเดิมให้เลย (ยอดที่เพิ่ม = ที่เหลือปล่อย)
             if (ii && ii.fromLot && ii.inc && ii.inc.length) { setPreset({ parts: ii.inc.filter((x) => x.kind === "part").map((x) => x.code), subs: ii.inc.filter((x) => x.kind === "sub").map((x) => x.code), addrs: [], lotNo: ii.fromLot }); setBuilder(true); } }}
           onAdded={(np, n) => { setModify(false); if (onPlanChange) onPlanChange(np); }} />
+        </DrawerGuard>
       ) : null}
 
       {builder ? (
@@ -877,6 +879,26 @@ function LotBuilder({ plan, need, rel, doneOf, leftOf, api, user, onPlanChange, 
 // ══ Modify Release (แผงด้านขวา) ══
 //   แก้ยอดต้องใช้ / ยกเลิกเบอร์ / ยกเลิกที่อยู่ (แผงที่ยังไม่ปล่อย) / เพิ่มเบอร์ใหม่ — 1 ครั้ง = 1 เลข M (M-001 …)
 //   ของที่ปล่อยไปแล้วเกินยอดใหม่ → ลด/ยกเลิกในล็อตให้เอง (ล็อตล่าสุดก่อน) ผ่าน Modify เดิมของระบบ · จำนวนเดิมขีดฆ่าไว้ · เบอร์ที่ยกเลิกเป็นสีแดง
+// ★ 2026-12-09 ผู้ใช้: "เพิ่มการป้องกัน" — หน้าต่าง Modify ขัดข้อง (เช่น บั๊ก sameRev ตอนกด "ใช้ตามแบบ") เดิมทั้งหน้าขาว / ขึ้นการ์ด "โหลดใหม่"
+//   → ขังไว้ในหน้าต่างนี้: บอกข้อความ error + ปุ่มปิด (หน้า Release ด้านหลังยังใช้ต่อได้ · ยังไม่มีอะไรถูกบันทึก)
+class DrawerGuard extends Component {
+  constructor(p) { super(p); this.state = { err: null }; }
+  static getDerivedStateFromError(err) { return { err }; }
+  componentDidCatch(err, info) { console.error("Modify drawer crashed:", err, info?.componentStack); }
+  render() {
+    if (!this.state.err) return this.props.children;
+    return (
+      <div className="rl-dr-ov" role="alertdialog" data-testid="rl-drawer-crash" style={{ position: "fixed", inset: 0, zIndex: 1000, display: "flex", alignItems: "center", justifyContent: "center", padding: 20, background: "rgba(15,20,40,.45)" }}>
+        <div style={{ maxWidth: 520, background: "var(--surface)", border: "1px solid var(--bad-line)", borderRadius: 14, padding: "22px 22px 18px", boxShadow: "0 16px 48px -12px rgba(0,0,0,.35)" }}>
+          <div style={{ fontSize: 17, fontWeight: 800, color: "var(--bad-fg)", marginBottom: 6 }}>หน้าต่าง Modify ขัดข้อง</div>
+          <div style={{ fontSize: 13.5, color: "var(--muted)", lineHeight: 1.7, marginBottom: 12 }}>ยังไม่มีอะไรถูกบันทึก — ปิดแล้วเปิด Modify ใหม่ได้ · ถ้าเกิดซ้ำ ให้แคปข้อความด้านล่างส่งผู้ดูแลระบบ</div>
+          <pre style={{ fontSize: 12, color: "var(--bad-fg)", background: "var(--bad-bg)", border: "1px solid var(--bad-line)", borderRadius: 8, padding: "8px 10px", whiteSpace: "pre-wrap", wordBreak: "break-word", margin: "0 0 14px" }}>{String(this.state.err?.message || this.state.err)}</pre>
+          <button className="btn" style={{ minHeight: 40 }} onClick={() => { this.setState({ err: null }); this.props.onClose && this.props.onClose(); }}>ปิดหน้าต่างนี้</button>
+        </div>
+      </div>
+    );
+  }
+}
 function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = false, onAdded = null, initialFiles = null, init = null, onConflict = null, only = null, plans = [] }) {
   // ★ 2026-12-03 only = ใบ Modify อ้างถึงหลายใบ แยกมาแล้ว → ใบนี้รับเฉพาะเบอร์ของใบนี้ (รายการในใบ + แบบที่วาง)
   // ★ 2026-12-03 ผู้ใช้: "เข้าไปใน release อื่นๆ แล้ว วางModify ได้ด้วยไหม" — วางใบหลายใบที่หน้า Modify ของใบเดียว = แยกให้เหมือนกัน (autoOnly)
@@ -1011,6 +1033,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
   const onSheetM = (c) => !!sheet && sheet.kind === "modify" && (sheet.items || []).some((it) => baseOf(it.code) === baseOf(c));
   // ★ 2026-12-09 ผู้ใช้ (A10042 M-007 "ใส่แล้วไม่ได้"): ประกาศก่อน updEdits — เดิมประกาศทีหลัง → เลือก "ใช้ตามแบบ" กับจุดแก้ BOM แล้วหน้าต่างพัง (Cannot access 'sameRev' before initialization)
   const [sameRev, setSameRev] = useState({});
+  const [forceM, setForceM] = useState(false);   // ★ 2026-12-09 ย้ายขึ้นมาด้วย (asUpdate / blockers ใช้ก่อนบรรทัดเดิม — พังเมื่อมีจุดแก้ REV. เดิม)
   const updEdits = addOnly ? [] : edits.filter((e) => !!sameRev[`${e.scope}|${NC(e.owner)}`] && !onSheetM(e.owner));
   const updOwners = [...new Set(updEdits.map((e) => e.owner))];
   const mixedUpd = updEdits.length > 0 && (updEdits.length < edits.length || realChanges.length > 0 || addrs.size > 0 || adds.length > 0 || matOn.length > 0 || ops.lotOps.size > 0);
@@ -1165,7 +1188,6 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
   //   ไฟล์ที่วางในรอบนี้: ชื่อ · ขนาด · วันที่ของไฟล์ · แบบในไฟล์ (เบอร์ · Rev · ตราพิมพ์ของ CAD) → ไปกับ M ตอนบันทึก (mod.files)
   const [srcFiles, setSrcFiles] = useState(() => (init && init.srcFiles) || []);
   // ★ 2026-12-08 แบบแผง / ซับที่วางแล้ว REV. ไม่ใหม่กว่าที่ใบรู้ แต่ตารางลูกต่าง = อัปเดต (ไม่นับ M) · key `${scope}|${NC(owner)}`
-  const [forceM, setForceM] = useState(false);
   const dropPdfs = useRef([]);   // ★ 2026-11-12 แบบที่วางในรอบนี้ → เก็บลงคลังโปรเจคตอนบันทึก (ปุ่ม "ดูแบบ" จะเปิดตัวใหม่)
   const [pdfDrag, setPdfDrag] = useState(false);
   const pdfRef = useRef(null);
