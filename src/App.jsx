@@ -29,6 +29,7 @@ import { printLabels, LABEL_PRESETS, bunkLabelInfo } from "./labels.js";
 import { tsvToRows } from "./tsv.js";
 import { useUpdateReady, applyUpdate } from "./updatePrompt.js";
 import { useLang, getLang } from "./i18n-dom.js";
+import { useTheme } from "./theme.js";
 import "./i18n-app.js";   // ★ คำแปลอังกฤษเพิ่มของแอปสำนักงาน
 import { realReleaseApi } from "./release/releaseApi.js";
 import { modUndoStep } from "./release/modUndo.js";
@@ -433,7 +434,7 @@ function DataTable({ id, columns, rows, rowKey, sort, sortAccessors, rowCtx, row
           aria-label={lang === "en" ? "Scroll this table to top" : "เลื่อนตารางนี้ขึ้นบนสุด"}
           title={lang === "en" ? "Scroll this table to top" : "เลื่อนตารางนี้ขึ้นบนสุด"}
           style={{ position: "absolute", right: 6, bottom: 3, zIndex: 6, width: 36, height: 36, borderRadius: 10,
-            background: "var(--surface, #fff)", color: "#1f5288", border: "2px solid #1f5288", cursor: "pointer",
+            background: "var(--surface, #fff)", color: "var(--info-fg)", border: "2px solid var(--info)", cursor: "pointer",
             boxShadow: "0 4px 12px rgba(0,0,0,.18)", display: "flex", alignItems: "center", justifyContent: "center" }}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M6 15l6-6 6 6" /></svg>
         </button>
@@ -509,6 +510,21 @@ const CHART = {
   grid: "#e1e9e5", muted: "#5a6a63", tooltipBg: "#ffffff", tooltipBorder: "#e1e9e5",
   text: "#142420", accent: "#10b981", success: "#22c55e",
 };
+
+// ★ 2026-12-09 ปุ่มสลับธีม — soft (คราม/พาสเทล) ↔ night (โหมดมืด) · จำต่อเครื่อง (theme.js)
+function ThemeNavItem({ mini, onDone }) {
+  const [theme, setTheme] = useTheme();
+  const [lang] = useLang();
+  const night = theme === "night";
+  const label = night ? (lang === "en" ? "Light mode" : "โหมดสว่าง") : (lang === "en" ? "Dark mode" : "โหมดมืด");
+  return (
+    <div className="nav-item" role="button" tabIndex={0} title={mini ? label : undefined}
+      onClick={() => { setTheme(night ? "soft" : "night"); onDone && onDone(); }}
+      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setTheme(night ? "soft" : "night"); } }}>
+      <Icon name={night ? "sun" : "moon"} size={17} /><span className="nav-txt">{label}</span>
+    </div>
+  );
+}
 
 // ปุ่มสลับภาษา ไทย/EN — โชว์ "ภาษาปัจจุบัน" (ไทย→ไทย · อังกฤษ→EN) · กดเพื่อสลับ
 function LangToggle() {
@@ -1185,7 +1201,7 @@ function Login({ onLogin }) {
           {lang === "en" ? "Production tracking system" : "ระบบบันทึกการผลิต"}
         </div>
         {BOOT_GO.go === "setup-employees" && (
-          <div style={{ background: "rgba(16,185,129,.10)", border: "1px solid rgba(16,185,129,.35)", color: "var(--text)", borderRadius: 10, padding: "9px 12px", fontSize: 12.5, marginBottom: 14, lineHeight: 1.55 }}>
+          <div style={{ background: "var(--ok-bg)", border: "1px solid var(--ok-line)", color: "var(--text)", borderRadius: 10, padding: "9px 12px", fontSize: 12.5, marginBottom: 14, lineHeight: 1.55 }}>
             {lang === "en"
               ? <>🔑 Sign in with an <b>Admin</b> account to set a home machine/station{BOOT_GO.forCode ? <> for <b>{BOOT_GO.forCode}</b></> : null} — Setup → Employees opens right after</>
               : <>🔑 เข้าสู่ระบบด้วย<b>บัญชี Admin</b> เพื่อตั้งเครื่อง/สถานีประจำ{BOOT_GO.forCode ? <> ให้บัญชี <b>{BOOT_GO.forCode}</b></> : null} — ระบบจะเปิดหน้า ตั้งค่า → พนักงาน ให้เลย</>}
@@ -1411,6 +1427,7 @@ function Shell({ user, onLogout }) {
             </div>
             <div style={{ marginLeft: "auto" }}><LangToggle /></div>
           </div>
+          <ThemeNavItem mini={navMini} />
           <div className="nav-item" onClick={() => setPwOpen(true)} title={navMini ? "เปลี่ยนรหัสผ่าน" : undefined}><Icon name="lock" size={17} /><span className="nav-txt">เปลี่ยนรหัสผ่าน</span></div>
           <div className="nav-item logout-item" onClick={onLogout} title={navMini ? "ออกจากระบบ" : undefined}><Icon name="logout" size={17} /><span className="nav-txt">ออกจากระบบ</span></div>
           {/* ★ รอบ 13: รุ่นของเว็บที่เปิดอยู่ — เทียบกับหน้าเครื่อง (ตั้งค่า › หน้าเครื่อง) ก่อนรัน SQL ที่ปิดของเก่า */}
@@ -1456,7 +1473,8 @@ function Shell({ user, onLogout }) {
         <div style={{ marginTop: 10, borderTop: "1px solid var(--border-soft)", paddingTop: 14, paddingLeft: 6 }}>
           <LangToggle />
         </div>
-        <div className="nav-item" onClick={() => { setDrawerOpen(false); setPwOpen(true); }} style={{ marginTop: 8 }}>
+        <div style={{ marginTop: 8 }}><ThemeNavItem /></div>
+        <div className="nav-item" onClick={() => { setDrawerOpen(false); setPwOpen(true); }}>
           <Icon name="lock" size={17} />เปลี่ยนรหัสผ่าน
         </div>
         <div className="nav-item logout-item" onClick={onLogout} style={{ marginTop: 8 }}>
@@ -1898,7 +1916,7 @@ function PostPaintModal({ args, onClose }) {
   const nEd = (groups || []).reduce((s, g) => s + g.rows.filter((r) => r.ed && Object.keys(r.ed).length).length, 0);
   const cellIn = (g, r, i, field, val, w = 76, num = true) => (
     <input key={`${field}|${val ?? ""}|${r.ed && r.ed[field] ? 1 : 0}`} className="input" defaultValue={val ?? ""} inputMode={num ? "decimal" : undefined} disabled={g.skip}
-      style={{ width: w, padding: "2px 6px", minHeight: 0, height: 28, textAlign: num ? "right" : "left", ...(r.ed && r.ed[field] ? { background: "#fff3c4", fontWeight: 700 } : {}) }}
+      style={{ width: w, padding: "2px 6px", minHeight: 0, height: 28, textAlign: num ? "right" : "left", ...(r.ed && r.ed[field] ? { background: "var(--warn-bg)", fontWeight: 700 } : {}) }}
       title={r.ed && r.ed[field] && r.o ? L(`ระบบคิดไว้ ${r.o[field] ?? "-"} — ลบให้ว่าง = กลับไปค่าเดิม`, `System value ${r.o[field] ?? "-"} — clear to restore`) : L("แก้ได้ · Enter = ตกลง", "Editable · Enter = OK")}
       aria-label={`${r.code} ${field}`} data-testid={`pp-ed-${field}`}
       onBlur={(e) => { if (String(e.target.value) !== String(val ?? "")) editRow(g.key, i, field, e.target.value); }}
@@ -3558,7 +3576,7 @@ function ImportReleaseModal({ user, projects, parts, onClose, onImported, initia
           <div style={{ fontSize: 12.5, color: "var(--muted)", marginBottom: 8 }}>
             พบ {nc(rowsPreview.length)} รายการ Part · รวม {fmtNum(totalUnits)} ชิ้น
             {newPartCount > 0 && <> · <b style={{ color: "var(--accent-dk)" }}>{nc(newPartCount)} Part จะถูกสร้างใหม่อัตโนมัติ</b></>}
-            {newInvCount > 0 && <> · <b style={{ color: "#6d4aff" }}>{L(`INV ใหม่ ${nc(newInvCount)} รายการ → บันทึกเข้า Material ของโปรเจค`, `${newInvCount} new INV → added to the project's materials`)}</b></>}
+            {newInvCount > 0 && <> · <b style={{ color: "var(--violet)" }}>{L(`INV ใหม่ ${nc(newInvCount)} รายการ → บันทึกเข้า Material ของโปรเจค`, `${newInvCount} new INV → added to the project's materials`)}</b></>}
           </div>
           {/* ★ รอบ 12 (D): เอาคำเตือน Routing ออก — ระบบไม่ใช้ Routing แล้ว (ขั้นตอนขึ้นกับเครื่องที่ทำ) */}
 
@@ -4752,7 +4770,7 @@ function BunkImportModal({ user, projects, onClose, onSaved, onNeedProject, init
       <textarea ref={pasteRef} onPaste={onPasteTextarea} rows={2} disabled={busy}
         placeholder="⬇ วางฟอร์มบั้งที่นี่ด้วย Ctrl+V — ก็อปจาก Excel รวมหัว BUNK NO. + ตาราง Unit No/Position/Weight · หลายบั้งในครั้งเดียวได้"
         style={{ width: "100%", boxSizing: "border-box", resize: "none", padding: "11px 12px", borderRadius: 8, marginBottom: 10,
-          border: "2px dashed #2b8cff", background: "var(--surface-2, #f4f8f6)", fontSize: 13, fontFamily: "inherit", color: "var(--muted)" }} />
+          border: "2px dashed var(--info)", background: "var(--surface-2, #f4f8f6)", fontSize: 13, fontFamily: "inherit", color: "var(--muted)" }} />
 
       {sheetNote ? <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8, whiteSpace: "pre-wrap", lineHeight: 1.5 }}>{sheetNote} <button type="button" className="rw-link" onClick={() => setSheetNote("")}>ปิด</button></div> : null}
       {unitChk ? (
@@ -5154,8 +5172,8 @@ function ContainerPlanModal({ projects, initialProjectId = "", onClose }) {
           <div style={{ fontSize: 12, marginBottom: 10, padding: "8px 10px", borderRadius: 8, background: "var(--surface-2, #f3f6f4)", border: "1px solid var(--border)", lineHeight: 1.55 }} data-testid="cp-notes">
             {notes.map((n, i) => (
               <div key={i} style={{ color: n.bad ? "#8f1d1d" : "inherit" }}><b>{n.file}</b>: {n.text}
-                {(n.warn || []).slice(0, 6).map((w, j) => <div key={j} style={{ color: "#b45309", paddingLeft: 12 }}>⚠ {w}</div>)}
-                {(n.warn || []).length > 6 ? <div style={{ color: "#b45309", paddingLeft: 12 }}>⚠ … อีก {(n.warn || []).length - 6} ข้อ</div> : null}
+                {(n.warn || []).slice(0, 6).map((w, j) => <div key={j} style={{ color: "var(--warn-fg)", paddingLeft: 12 }}>⚠ {w}</div>)}
+                {(n.warn || []).length > 6 ? <div style={{ color: "var(--warn-fg)", paddingLeft: 12 }}>⚠ … อีก {(n.warn || []).length - 6} ข้อ</div> : null}
               </div>))}
             <Btn type="button" variant="ghost" size="sm" onClick={() => setNotes([])}>ปิด</Btn>
           </div>) : null}
@@ -5169,7 +5187,7 @@ function ContainerPlanModal({ projects, initialProjectId = "", onClose }) {
         {state === "ready" && rows.length ? (
           <div style={{ fontSize: 12.5, color: "var(--muted)", marginBottom: 8 }} data-testid="cp-summary">
             รวม <b>{nc(allShips.length)}</b> shipment · <b>{nc(allContainers.length)}</b> ตู้ · <b>{nc(total.n)}</b> บั้ง — มีในระบบแล้ว {nc(total.inSys)} · แพ็กครบ {nc(total.full)}
-            {dirty ? <b style={{ color: "#b45309" }}> · มีรายการยังไม่บันทึก {nc(rows.filter((r) => r._dirty).length + deleted.length)} รายการ</b> : null}
+            {dirty ? <b style={{ color: "var(--warn-fg)" }}> · มีรายการยังไม่บันทึก {nc(rows.filter((r) => r._dirty).length + deleted.length)} รายการ</b> : null}
             {qq ? <> · ตรงคำค้น {nc(shown.length)}</> : null}
           </div>) : null}
 
@@ -5209,7 +5227,7 @@ function ContainerPlanModal({ projects, initialProjectId = "", onClose }) {
                           </tr></thead>
                           <tbody>
                             {c.list.map((r) => { const bd = bunkBadge(r); return (
-                              <tr key={r._k} data-testid="cp-row" data-bunk={r.bunk_no} style={r._dirty ? { background: "rgba(217,164,65,.08)" } : undefined}>
+                              <tr key={r._k} data-testid="cp-row" data-bunk={r.bunk_no} style={r._dirty ? { background: "var(--warn-bg)" } : undefined}>
                                 <td style={td}><CpCell value={r.bunk_no} width={150} placeholder="เลขบั้ง" testid="cp-bunk" onCommit={(v) => edit(r._k, { bunk_no: v.toUpperCase() })} /></td>
                                 <td style={td}><CpCell value={r.row_no} width={42} num onCommit={(v) => edit(r._k, { row_no: v === "" ? null : Number(v) })} /></td>
                                 <td style={td}><CpCell value={r.col_no} width={42} num onCommit={(v) => edit(r._k, { col_no: v === "" ? null : Number(v) })} /></td>
@@ -5408,12 +5426,12 @@ function BunkBoardModal({ projects, initialProjectId = "", onClose }) {
                           <td style={{ ...td, fontFamily: "var(--font-mono)", fontWeight: 700 }}>{m.unit_no}</td>
                           <td style={{ ...td, fontFamily: "var(--font-mono)" }}>{m.address_seq || "—"}</td>
                           <td style={{ ...td, fontFamily: "var(--font-mono)", color: "var(--muted)" }}>{m.width != null && m.height != null ? `${Math.round(Number(m.width))} × ${Math.round(Number(m.height))}` : "—"}</td>
-                          <td style={td}>{p ? <span title="เบอร์นี้สแกนแพ็กเข้าบั้งแล้ว — ย้ายได้เฉพาะส่วนที่ยังไม่สแกน" style={{ fontSize: 11, padding: "1px 6px", borderRadius: 9, color: "#146c3a", background: "rgba(16,185,129,.14)", whiteSpace: "nowrap" }}>สแกนแล้ว {nc(p)}</span> : null}</td>
+                          <td style={td}>{p ? <span title="เบอร์นี้สแกนแพ็กเข้าบั้งแล้ว — ย้ายได้เฉพาะส่วนที่ยังไม่สแกน" style={{ fontSize: 11, padding: "1px 6px", borderRadius: 9, color: "var(--ok-fg)", background: "var(--ok-bg)", whiteSpace: "nowrap" }}>สแกนแล้ว {nc(p)}</span> : null}</td>
                         </tr>); })}
                     </tbody>
                   </table>) : <div style={{ fontSize: 12.5, color: "var(--muted)", padding: "10px 12px" }}>บั้งว่าง — ย้ายแผงจากบั้งอื่นมาใส่ได้</div>}
                 {mine ? (
-                  <div style={{ display: "flex", gap: 8, alignItems: "center", padding: "8px 10px", borderTop: "1px solid var(--border)", background: "rgba(16,185,129,.08)", flexWrap: "wrap" }} onClick={(e) => e.stopPropagation()}>
+                  <div style={{ display: "flex", gap: 8, alignItems: "center", padding: "8px 10px", borderTop: "1px solid var(--border)", background: "var(--ok-bg)", flexWrap: "wrap" }} onClick={(e) => e.stopPropagation()}>
                     <span style={{ fontSize: 12.5, fontWeight: 700 }}>ย้าย {nc(sel.idx.size)} แผง ไปบั้ง</span>
                     <input className="input" list="bb-bunk-list" value={dest} onChange={(e) => setDest(e.target.value)} placeholder="พิมพ์ / เลือกเลขบั้งปลายทาง" data-testid="bb-dest"
                       onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); move(b); } }} style={{ width: 220, height: 30, padding: "4px 8px", fontFamily: "var(--font-mono)", fontSize: 13 }} />
@@ -6174,12 +6192,12 @@ ${ls}${r.moves.length > 10 ? `
         {err ? <div style={{ color: "var(--danger-hi)", fontSize: 12.5, marginBottom: 10, lineHeight: 1.6 }} data-testid="pt-err">{err}</div> : null}
         {notes.length ? (
           <div style={{ fontSize: 12, marginBottom: 10, padding: "8px 10px", borderRadius: 8, background: "var(--surface-2, #f3f6f4)", border: "1px solid var(--border)", lineHeight: 1.55, maxHeight: 130, overflow: "auto" }} data-testid="pt-notes">
-            {notes.map((n, i) => (<div key={i} style={{ color: n.bad ? "#8f1d1d" : "inherit" }}><b>{n.file}</b>: {n.text}{n.pdf ? <span style={{ color: "#b45309" }}> · อ่านจาก PDF — ตรวจตารางอีกครั้ง</span> : null}
-              {(n.warn || []).slice(0, 4).map((w, j) => <div key={j} style={{ color: "#b45309", paddingLeft: 12 }}>⚠ {w}</div>)}{(n.warn || []).length > 4 ? <div style={{ color: "#b45309", paddingLeft: 12 }}>⚠ … อีก {(n.warn || []).length - 4} ข้อ</div> : null}</div>))}
+            {notes.map((n, i) => (<div key={i} style={{ color: n.bad ? "#8f1d1d" : "inherit" }}><b>{n.file}</b>: {n.text}{n.pdf ? <span style={{ color: "var(--warn-fg)" }}> · อ่านจาก PDF — ตรวจตารางอีกครั้ง</span> : null}
+              {(n.warn || []).slice(0, 4).map((w, j) => <div key={j} style={{ color: "var(--warn-fg)", paddingLeft: 12 }}>⚠ {w}</div>)}{(n.warn || []).length > 4 ? <div style={{ color: "var(--warn-fg)", paddingLeft: 12 }}>⚠ … อีก {(n.warn || []).length - 4} ข้อ</div> : null}</div>))}
             <Btn type="button" variant="ghost" size="sm" onClick={() => setNotes([])}>ปิด</Btn>
           </div>) : null}
         {state === "loading" ? <div style={{ color: "var(--muted)", fontSize: 13, padding: 18 }}>กำลังโหลด…</div> : null}
-        {state === "idle" && boxes.length ? <div style={{ fontSize: 12.5, color: "#b45309", marginBottom: 8 }} data-testid="pt-noproj">ยังไม่ได้เลือกโปรเจค — ตรวจ / แก้ตารางได้เลย แล้วเลือกโปรเจคที่ช่องด้านบนก่อนบันทึก (ข้อมูลที่มีอยู่ของโปรเจคนั้นจะถูกรวมเข้ามา)</div> : null}
+        {state === "idle" && boxes.length ? <div style={{ fontSize: 12.5, color: "var(--warn-fg)", marginBottom: 8 }} data-testid="pt-noproj">ยังไม่ได้เลือกโปรเจค — ตรวจ / แก้ตารางได้เลย แล้วเลือกโปรเจคที่ช่องด้านบนก่อนบันทึก (ข้อมูลที่มีอยู่ของโปรเจคนั้นจะถูกรวมเข้ามา)</div> : null}
         {ready && boxes.length ? (
           <div className="pk-bar">
           {/* ★ 2026-12-07 ผู้ใช้ "มันเบี้ยว" — เดิมช่องชิปมีป้ายข้างบน ช่องค้นหาไม่มี → แถวเดียวสูงเท่ากัน */}
@@ -6237,7 +6255,7 @@ ${ls}${r.moves.length > 10 ? `
               <div data-testid="pt-shiphead" data-ship={sn} className="pk-ship">
                 <b>Shipment {sn || "(ยังไม่ระบุชิป)"}</b>
                 {sn ? <label style={{ display: "flex", gap: 5, alignItems: "center", fontSize: 12 }}>วันที่ <input type="date" value={allDates[sn] || ""} onChange={(e) => setShipDate(sn, e.target.value)} data-testid="pt-shipdate"
-                  style={{ height: 26, padding: "2px 6px", fontSize: 12.5, borderRadius: 6, border: "1px solid #456", background: sn in newDates ? "#fff3d6" : "#fff", color: "#10201a" }} /></label> : null}
+                  style={{ height: 26, padding: "2px 6px", fontSize: 12.5, borderRadius: 6, border: "1px solid var(--info)", background: sn in newDates ? "#fff3d6" : "#fff", color: "var(--text)" }} /></label> : null}
                 {sn ? siteBox(sn) : null}
                 <span style={{ fontSize: 12, opacity: 0.8 }}>{nc(new Set(inShip.map((x) => x.cntr).filter(Boolean)).size)} ตู้ · {nc(inShip.length)} กล่อง</span>
               </div>) : null}
@@ -6579,9 +6597,9 @@ function AssemblyVerifyPage({ initialQr, onConsumeInitial, initialFilter = null 
 
   // ── หน้ารายละเอียด (เลือกแล้ว) ──
   if (R || busy || err) {
-    const bannerStyle = !R ? {} : R.ok ? { background: "rgba(16,185,129,.12)", color: "var(--accent-dk, #0e9d63)", border: "1px solid rgba(16,185,129,.35)" }
-      : (R.extra.length || R.hasOver) ? { background: "rgba(220,38,38,.10)", color: "var(--danger-hi, #c0362c)", border: "1px solid rgba(220,38,38,.3)" }
-        : { background: "rgba(217,164,65,.14)", color: "#b45309", border: "1px solid rgba(217,164,65,.4)" };
+    const bannerStyle = !R ? {} : R.ok ? { background: "var(--ok-bg)", color: "var(--accent-dk, #0e9d63)", border: "1px solid var(--ok-line)" }
+      : (R.extra.length || R.hasOver) ? { background: "var(--bad-bg)", color: "var(--danger-hi, #c0362c)", border: "1px solid var(--bad-line)" }
+        : { background: "var(--warn-bg)", color: "var(--warn-fg)", border: "1px solid var(--warn-line)" };
     return (
       <div>
         <div className="page-head">
@@ -7130,7 +7148,7 @@ function PartProgressModal({ release, user, goTo, onClose, siblings = [], onPick
     ? { ...pillBase, color: "var(--success)", background: "rgba(16,157,99,.12)", border: "1px solid var(--success)" }
     : { ...pillBase, color: "var(--muted)", background: "var(--surface)", border: "1px solid var(--border)" };
   const inStyle = (n) => n > 0
-    ? { ...pillBase, color: "var(--accent-dk)", background: "rgba(37,99,235,.10)", border: "1px solid var(--accent-dk)" }
+    ? { ...pillBase, color: "var(--accent-dk)", background: "var(--info-bg)", border: "1px solid var(--accent-dk)" }
     : { ...pillBase, color: "var(--muted)", background: "var(--surface)", border: "1px solid var(--border)" };
 
   return (
@@ -7246,7 +7264,7 @@ function PartProgressModal({ release, user, goTo, onClose, siblings = [], onPick
                         {caps.map((c, ci) => (
                           <span key={ci} style={{
                             fontSize: 11, fontWeight: 700, padding: "2px 9px", borderRadius: 99, whiteSpace: "nowrap",
-                            color: "#2563eb", background: "rgba(37,99,235,.10)", border: "1px solid rgba(37,99,235,.40)",
+                            color: "var(--info-fg)", background: "var(--info-bg)", border: "1px solid var(--info-line)",
                           }}>{opLabel(c.name, lang)}</span>
                         ))}
                       </div>
@@ -7623,7 +7641,7 @@ function ReleaseModifyModal({ releases, projectId, releaseOrder, info, onClose, 
       {/* เลข M */}
       <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: -4 }}>
         <span style={{ fontSize: 12, color: "var(--muted)", fontWeight: 600 }}>{L("บันทึกเป็น", "Save as")}</span>
-        <span style={{ display: "inline-flex", alignItems: "center", border: `1.5px solid ${MOD_PURPLE}`, borderRadius: 9, overflow: "hidden", background: "rgba(109,74,255,.07)" }}>
+        <span style={{ display: "inline-flex", alignItems: "center", border: `1.5px solid ${MOD_PURPLE}`, borderRadius: 9, overflow: "hidden", background: "var(--violet-bg)" }}>
           <span style={{ fontFamily: "var(--font-mono)", fontSize: 13, fontWeight: 700, color: MOD_PURPLE, padding: "0 0 0 9px" }}>M-</span>
           <input type="number" min="1" value={verRaw} onChange={(e) => setVerRaw(e.target.value)}
             onBlur={() => { const n = parseInt(verRaw, 10); if (n > 0) setVerRaw(String(n).padStart(3, "0")); }}
@@ -7725,7 +7743,7 @@ function ReleaseModifyModal({ releases, projectId, releaseOrder, info, onClose, 
                     );
                   })}
                   {more && <button type="button" onClick={() => addMore(rid)}
-                    style={{ alignSelf: "flex-start", font: "inherit", fontSize: 12, color: MOD_PURPLE, fontWeight: 700, cursor: "pointer", background: "none", border: "1px dashed rgba(109,74,255,.45)", borderRadius: 8, padding: "3px 10px" }}>{L("+ แก้อย่างอื่นกับเบอร์นี้ด้วย", "+ another change for this part")}</button>}
+                    style={{ alignSelf: "flex-start", font: "inherit", fontSize: 12, color: MOD_PURPLE, fontWeight: 700, cursor: "pointer", background: "none", border: "1px dashed var(--violet-line)", borderRadius: 8, padding: "3px 10px" }}>{L("+ แก้อย่างอื่นกับเบอร์นี้ด้วย", "+ another change for this part")}</button>}
                 </div>
               </div>
             );
@@ -7737,7 +7755,7 @@ function ReleaseModifyModal({ releases, projectId, releaseOrder, info, onClose, 
       {!sel.length ? (
         <div style={{ fontSize: 12.5, color: "var(--muted)", padding: 12, border: "1px dashed var(--border)", borderRadius: 11, textAlign: "center" }}>{L("1 M แก้ได้หลายอย่าง: เบอร์หนึ่งเพิ่มจำนวน อีกเบอร์ยกเลิก อีกเบอร์แก้ INV ก็ได้ แล้วบันทึกทีเดียว", "One M can hold many changes: add qty on one part, cancel another, change INV on a third — then save once")}</div>
       ) : (
-        <div style={{ border: "1px solid rgba(109,74,255,.35)", borderRadius: 12, overflow: "hidden" }}>
+        <div style={{ border: "1px solid var(--violet-line)", borderRadius: 12, overflow: "hidden" }}>
           {sel.map((rid, gi) => {
             const rows = sim.filter((x) => x.l.rid === rid);
             if (!rows.length) return null;
@@ -7768,7 +7786,7 @@ function ReleaseModifyModal({ releases, projectId, releaseOrder, info, onClose, 
       <textarea className="input" rows={2} value={reason} onChange={(e) => setReason(e.target.value)}
         placeholder={L("เช่น แก้ตาม drawing rev ใหม่ / ลูกค้าเปลี่ยนจำนวน + INV / ย้ายไป release ใหม่", "e.g. new drawing rev / customer changed qty + INV / moved to a new release")} style={{ width: "100%", resize: "vertical", fontFamily: "inherit" }} />
 
-      {err && <div style={{ marginTop: 10, padding: "9px 12px", borderRadius: 10, background: "rgba(239,68,68,.1)", color: "var(--danger)", fontSize: 13, fontWeight: 600 }}>⚠ {err}</div>}
+      {err && <div style={{ marginTop: 10, padding: "9px 12px", borderRadius: 10, background: "var(--bad-bg)", color: "var(--danger)", fontSize: 13, fontWeight: 600 }}>⚠ {err}</div>}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", marginTop: 16, paddingTop: 14, borderTop: "1px solid var(--border)" }}>
         <span style={{ fontSize: 12, fontWeight: footHint ? 700 : 400, color: footHint ? (nErr ? "var(--danger)" : "var(--warning, #b45309)") : "var(--muted)" }}>{footHint || L("🔒 ของเดิม (ก่อนแก้) เก็บไว้ใน M ก่อนหน้า · QR ชิ้นเดิมไม่เปลี่ยน", "🔒 Previous values stay in the earlier M · existing QR codes don't change")}</span>
         <div style={{ display: "flex", gap: 8 }}>
@@ -9294,7 +9312,7 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
             </Btn>
           </div>
           <div className="page-title">{hdr.ro ? `Release Order: ${hdr.ro}` : `Release — ${releases[0]?.part_master?.part_no || ""}`}
-            {planModList.length ? <span title={`ใบหลัก ${planMods.ro} ถูก Modify ${planModList.length} ครั้ง — ดูรายละเอียดในกล่อง Modify ด้านขวา`} style={{ marginLeft: 8, fontFamily: "var(--font-mono)", fontSize: 11.5, fontWeight: 700, padding: "2px 9px", borderRadius: 7, background: "rgba(109,74,255,.10)", color: MOD_PURPLE, border: "1px solid rgba(109,74,255,.35)", verticalAlign: "middle", whiteSpace: "nowrap" }}>{lang === "en" ? "Master" : "ใบหลัก"} {planMods.ro} · {planModList[planModList.length - 1].ver}</span> : null}
+            {planModList.length ? <span title={`ใบหลัก ${planMods.ro} ถูก Modify ${planModList.length} ครั้ง — ดูรายละเอียดในกล่อง Modify ด้านขวา`} style={{ marginLeft: 8, fontFamily: "var(--font-mono)", fontSize: 11.5, fontWeight: 700, padding: "2px 9px", borderRadius: 7, background: "var(--violet-bg)", color: MOD_PURPLE, border: "1px solid var(--violet-line)", verticalAlign: "middle", whiteSpace: "nowrap" }}>{lang === "en" ? "Master" : "ใบหลัก"} {planMods.ro} · {planModList[planModList.length - 1].ver}</span> : null}
             {modReady && hdr.ro && (
               // ★ ทุกเวอร์ชัน: M-000 (ต้นฉบับ) → … → ล่าสุดอยู่ขวาสุด · กดดูรายละเอียดได้ · ตัวที่ใช้อยู่ตอนนี้ = ทึบม่วง · ที่ยกเลิก = ขีดฆ่า
               <span className="relmod-vstrip">
@@ -9337,7 +9355,7 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
           <>
             <Btn onClick={openModify} disabled={!hdr.ro}
               title={hdr.ro ? (lang === "en" ? "Change release items: add/reduce qty · INV · cancel part · transfer — saved as a new M, previous values kept as evidence" : "แก้รายการใน Release: เพิ่ม/ลดจำนวน · แก้ INV · ยกเลิก Part · Transfer — บันทึกเป็น M ใหม่ เก็บของเดิมเป็นหลักฐาน") : (lang === "en" ? "Set a Release Order number first" : "ต้องมีเลขที่ Release Order ก่อน")}
-              style={{ background: "rgba(109,74,255,.10)", border: `1.5px solid ${MOD_PURPLE}`, color: MOD_PURPLE, fontWeight: 700 }}>
+              style={{ background: "var(--violet-bg)", border: `1.5px solid ${MOD_PURPLE}`, color: MOD_PURPLE, fontWeight: 700 }}>
               ✎ Modify
             </Btn>
             <Btn variant="accent" onClick={() => setEditHeader(true)}
@@ -9420,13 +9438,13 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
                   <span style={r.mod_cancelled_at ? (r.mod_cancel_keep === "moved" ? { color: "var(--muted)" } : { color: "var(--danger)", fontWeight: 700 }) : undefined}>{r.part_master?.part_no || "-"}</span>
                   {planModsOf(r.part_master?.part_no).filter((m) => m.ver !== r.mod_version).map((m) => (
                     <span key={"pm" + m.ver} title={`แก้ในใบหลัก ${planMods.ro} ${m.ver}: ${(m.items || []).filter((it) => planMods.NC(it.code) === planMods.NC(r.part_master?.part_no || "")).map(pmItemText).join(" · ")}`}
-                      style={{ fontFamily: "var(--font-mono)", fontSize: 10.5, fontWeight: 700, padding: "1px 6px", borderRadius: 5, background: "#fff", color: MOD_PURPLE, border: "1px dashed rgba(109,74,255,.55)" }}>{m.ver}</span>))}
+                      style={{ fontFamily: "var(--font-mono)", fontSize: 10.5, fontWeight: 700, padding: "1px 6px", borderRadius: 5, background: "var(--surface)", color: MOD_PURPLE, border: "1px dashed var(--violet-line)" }}>{m.ver}</span>))}
                   {r.mod_version && (
                     <span onClick={(e) => { e.stopPropagation(); if (modByVersion(r.mod_version)) setModView(r.mod_version); }}
                       title={modNoteText(r.mod_note, lang) || (lang === "en" ? "See what changed" : "ดูว่าแก้อะไร")}
-                      style={{ fontFamily: "var(--font-mono)", fontSize: 10.5, fontWeight: 700, padding: "1px 6px", borderRadius: 5, background: "rgba(109,74,255,.10)", color: MOD_PURPLE, border: "1px solid rgba(109,74,255,.35)", cursor: "pointer" }}>{r.mod_version}</span>
+                      style={{ fontFamily: "var(--font-mono)", fontSize: 10.5, fontWeight: 700, padding: "1px 6px", borderRadius: 5, background: "var(--violet-bg)", color: MOD_PURPLE, border: "1px solid var(--violet-line)", cursor: "pointer" }}>{r.mod_version}</span>
                   )}
-                  {r.mod_cancelled_at && <span style={{ fontSize: 10.5, fontWeight: 700, padding: "1px 6px", borderRadius: 5, background: "rgba(239,68,68,.11)", color: "var(--danger)" }}>{r.mod_cancel_keep === "moved" ? (lang === "en" ? "all moved" : "ย้ายหมดแล้ว") : (lang === "en" ? "cancelled" : "ยกเลิก")}</span>}
+                  {r.mod_cancelled_at && <span style={{ fontSize: 10.5, fontWeight: 700, padding: "1px 6px", borderRadius: 5, background: "var(--bad-bg)", color: "var(--danger)" }}>{r.mod_cancel_keep === "moved" ? (lang === "en" ? "all moved" : "ย้ายหมดแล้ว") : (lang === "en" ? "cancelled" : "ยกเลิก")}</span>}
                   {pi && <PmPill k={pi.st} sm />}
                 </span>
                 {pmOn && (
@@ -9581,7 +9599,7 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
         {hdr.ro && (
           <Card
             title={<span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>{lang === "en" ? "Modify history" : "ประวัติการแก้ไข (Modify)"}
-              {modReady && <span style={{ fontFamily: "var(--font-mono)", fontSize: 11.5, fontWeight: 700, padding: "1px 8px", borderRadius: 7, background: "rgba(109,74,255,.10)", color: MOD_PURPLE, border: "1px solid rgba(109,74,255,.35)" }}>{lang === "en" ? "now" : "ตอนนี้"} {curVersion}</span>}</span>}
+              {modReady && <span style={{ fontFamily: "var(--font-mono)", fontSize: 11.5, fontWeight: 700, padding: "1px 8px", borderRadius: 7, background: "var(--violet-bg)", color: MOD_PURPLE, border: "1px solid var(--violet-line)" }}>{lang === "en" ? "now" : "ตอนนี้"} {curVersion}</span>}</span>}
             right={modReady ? (
               <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
                 <span style={{ fontSize: 12, color: "var(--muted)", fontWeight: 600 }}>{modList.length} {lang === "en" ? "time(s)" : "ครั้ง"}{nCancelled ? (lang === "en" ? ` · ${nCancelled} cancelled` : ` · ยกเลิก ${nCancelled}`) : ""}</span>
@@ -9619,7 +9637,7 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
                               {types.map((t) => <ModChip key={t} type={t} />)}<span className={rv ? "relmod-strike-txt" : ""}>{pns.join(", ")}</span>
                             </div>
                             <div style={{ fontSize: 12, color: "var(--muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>📅 <b style={{ color: "var(--text)", fontWeight: 600 }}>{fmtYmd(modDocDate(m))}</b> · {lang === "en" ? "entered" : "ลงแอป"} {fmtDT(m.created_at)} · {(m.items || []).length} {lang === "en" ? "change(s)" : "รายการ"} · {nc(pns.length)} Part · {m.actor_name || "-"} · {m.reason}</div>
-                            {rv && <div style={{ fontSize: 11.5, color: "#b91c1c", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>⊘ {lang === "en" ? "Cancelled" : "ยกเลิก"} <b>{fmtYmd(revDocDate(rv))}</b> · {lang === "en" ? "entered" : "ลงแอป"} {fmtDT(rv.at)} · {rv.actor_name || "-"}{rv.mode === "rollback" ? (lang === "en" ? ` · rolled back to ${rv.target_version || M0}` : ` · ย้อนกลับเป็น ${rv.target_version || M0}`) : ""} · {rv.reason}</div>}
+                            {rv && <div style={{ fontSize: 11.5, color: "var(--bad-fg)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>⊘ {lang === "en" ? "Cancelled" : "ยกเลิก"} <b>{fmtYmd(revDocDate(rv))}</b> · {lang === "en" ? "entered" : "ลงแอป"} {fmtDT(rv.at)} · {rv.actor_name || "-"}{rv.mode === "rollback" ? (lang === "en" ? ` · rolled back to ${rv.target_version || M0}` : ` · ย้อนกลับเป็น ${rv.target_version || M0}`) : ""} · {rv.reason}</div>}
                           </div>
                           <button type="button" className="relmod-dl" title={lang === "en" ? `Export ${m.version} (Excel)` : `Export ${m.version} (Excel)`} disabled={modExporting}
                             onClick={(e) => { e.stopPropagation(); exportMod(m.version); }}><Icon name="grid" size={13} /></button>
@@ -10166,18 +10184,19 @@ function ReleaseCreateModals({ open, onClose, user, projects, parts, initialProj
 
 // ── แท็บแผนก (ใช้ร่วม 3 หน้า: รายงาน · ปล่อยงาน · พิมพ์ QR) — แยก แผง / ซับ ออกจากกัน ──
 const DEPT_TABS = [
-  { value: "machine", label: "Machine",      sub: "งานตัด / เจาะ",  color: "#b45309", soft: "rgba(217,164,65,.14)", icon: "bolt" },
-  { value: "sub",     label: "Sub-Assembly", sub: "ซับ",            color: "#7c3aed", soft: "rgba(124,58,237,.10)", icon: "check" },
-  { value: "panel",   label: "Assembly",     sub: "แผง",            color: "#0e9d63", soft: "rgba(16,185,129,.11)", icon: "grid" },
-  { value: "packing", label: "Packing",      sub: "แพ็ก",           color: "#2563eb", soft: "rgba(37,99,235,.09)",  icon: "box" },
+  // ★ 2026-12-09 สีเป็นตัวแปรธีม (styles.css) — color = ตัวหนังสือ/ขอบ · solid = พื้นไอคอน/ตัวนับ · soft = พื้นการ์ดที่เลือก
+  { value: "machine", label: "Machine",      sub: "งานตัด / เจาะ",  color: "var(--warn-fg)",   solid: "var(--warn)",   soft: "var(--warn-bg)",   icon: "bolt" },
+  { value: "sub",     label: "Sub-Assembly", sub: "ซับ",            color: "var(--violet-fg)", solid: "var(--violet)", soft: "var(--violet-bg)", icon: "check" },
+  { value: "panel",   label: "Assembly",     sub: "แผง",            color: "var(--ok-fg)",     solid: "var(--ok)",     soft: "var(--ok-bg)",     icon: "grid" },
+  { value: "packing", label: "Packing",      sub: "แพ็ก",           color: "var(--info-fg)",   solid: "var(--info)",   soft: "var(--info-bg)",   icon: "box" },
 ];
 // ชนิด part → แผนก: package=แพ็ก · panel=แผง · subassembly=ซับ · อื่น ๆ=เครื่องจักร
 const deptOfKind = (k) => (k === "package" ? "packing" : k === "panel" ? "panel" : k === "subassembly" ? "sub" : "machine");
 // ★ 2026-11-04 แท็บ "ทั้งหมด" (หน้าโปรเจค) — ผู้ใช้: ".2 ทำไมไม่มี" (ล็อตแผงอยู่แท็บ Assembly · ล็อตพาร์ทอยู่แท็บ Machine)
-const DEPT_ALL = { value: "all", label: "ทั้งหมด", sub: "ทุกใบ · ทุกแผนก", color: "#334155", soft: "rgba(51,65,85,.08)", icon: "folder" };
+const DEPT_ALL = { value: "all", label: "ทั้งหมด", sub: "ทุกใบ · ทุกแผนก", color: "var(--text)", solid: "var(--text)", soft: "var(--surface-3)", icon: "folder" };
 // only = เฉพาะแผนกที่ระบุ (เช่น หน้าตรวจงานประกอบ ไม่มี Machine) · allSub = คำใต้ "ทั้งหมด"
 // ★ 2026-11-19 ผู้ใช้: "แยกกระจกออกจากพาร์ท จะได้หาง่าย" — แท็บ Glass ของหน้าพิมพ์ QR (ป้าย QR กระจกของแผง · เดิมปนอยู่ในแท็บ Machine)
-const DEPT_GLASS = { value: "glass", label: "Glass", sub: "กระจก · QR ต่อแผ่น", color: "#0891b2", soft: "rgba(8,145,178,.10)", icon: "qr" };
+const DEPT_GLASS = { value: "glass", label: "Glass", sub: "กระจก · QR ต่อแผ่น", color: "var(--info-fg)", solid: "var(--info)", soft: "var(--info-bg)", icon: "qr" };
 // extra = แท็บเพิ่มเฉพาะหน้า (ต่อท้าย) เช่น DEPT_GLASS ของหน้าพิมพ์ QR
 function DeptTabs({ value, onChange, counts, withAll = false, only = null, allSub = null, extra = null }) {
   const tabs = [...(withAll ? [allSub ? { ...DEPT_ALL, sub: allSub } : DEPT_ALL, ...DEPT_TABS] : DEPT_TABS).filter((d) => !only || d.value === "all" || only.includes(d.value)), ...(extra || [])];
@@ -10189,14 +10208,14 @@ function DeptTabs({ value, onChange, counts, withAll = false, only = null, allSu
           <button key={d.value} type="button" onClick={() => onChange(d.value)}
             style={{ flex: "1 1 160px", display: "flex", alignItems: "center", gap: 12, padding: "13px 15px", borderRadius: 14, cursor: "pointer", textAlign: "left", font: "inherit", appearance: "none",
               border: active ? `2px solid ${d.color}` : "1px solid var(--border, #e5e7eb)",
-              background: active ? d.soft : "var(--card, #fff)",
+              background: active ? d.soft : "var(--surface)",
               boxShadow: active ? "0 4px 16px rgba(0,0,0,.06)" : "none", transition: "border-color .15s, background .15s, box-shadow .15s" }}>
-            <div style={{ width: 40, height: 40, borderRadius: 11, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", background: active ? d.color : "var(--bg-soft, #f1f5f9)", color: active ? "#fff" : "var(--muted, #64748b)" }}>
+            <div style={{ width: 40, height: 40, borderRadius: 11, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", background: active ? (d.solid || d.color) : "var(--surface-2)", color: active ? (d.value === "all" ? "var(--surface)" : "var(--on-strong)") : "var(--muted)" }}>
               <Icon name={d.icon} size={20} />
             </div>
             <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: 15, fontWeight: 800, color: active ? d.color : "var(--text, #0f172a)" }}>{d.label}
-                {counts ? <span className={"dept-count" + (counts[d.value] ? "" : " zero")} style={active ? { background: d.color, color: "#fff" } : undefined}>{nc(counts[d.value] || 0)}</span> : null}</div>
+                {counts ? <span className={"dept-count" + (counts[d.value] ? "" : " zero")} style={active ? { background: d.solid || d.color, color: d.value === "all" ? "var(--surface)" : "var(--on-strong)" } : undefined}>{nc(counts[d.value] || 0)}</span> : null}</div>
               <div style={{ fontSize: 11, color: "var(--muted, #64748b)", marginTop: 1 }}>{d.sub}</div>
             </div>
           </button>
@@ -10609,7 +10628,7 @@ function FinishedPartSection({ releases: relsIn, projectFilter = "", partFilter 
   const totalWeight = rows.reduce((s, x) => s + x.weight, 0);
   const fullRel = rows.filter((x) => x.qty > 0 && x.finished >= x.qty).length;
   const loading = !rels || !prog;
-  const chip = { fontSize: 11, fontWeight: 700, padding: "1px 7px", borderRadius: 99, whiteSpace: "nowrap", color: "#2563eb", background: "rgba(37,99,235,.10)", border: "1px solid rgba(37,99,235,.35)" };
+  const chip = { fontSize: 11, fontWeight: 700, padding: "1px 7px", borderRadius: 99, whiteSpace: "nowrap", color: "var(--info-fg)", background: "var(--info-bg)", border: "1px solid var(--info-line)" };
 
   return (
     <>
@@ -10634,7 +10653,7 @@ function FinishedPartSection({ releases: relsIn, projectFilter = "", partFilter 
              <><b>Finished</b> = pieces the machine terminal marked <b>Finished</b>, following each machine’s own route (whatever steps it ticked) · a piece finished on several machines/scans counts once · capped at the ordered qty (extra = spare) · <b>cumulative</b>, not limited to the period above · filtered by the selected project / Part / Release</>)}
         </HowTo>
         {!loading && prog.needSql && (
-          <div style={{ fontSize: 12, lineHeight: 1.55, marginBottom: 12, padding: "8px 11px", borderRadius: 9, background: "rgba(217,122,0,.10)", border: "1px solid rgba(217,122,0,.35)", color: "var(--text)" }}>
+          <div style={{ fontSize: 12, lineHeight: 1.55, marginBottom: 12, padding: "8px 11px", borderRadius: 9, background: "var(--warn-bg)", border: "1px solid var(--warn-line)", color: "var(--text)" }}>
             {L(<>⚠ ยังไม่ได้รัน <b>migration-finished-pieces.sql</b> ใน Supabase — ตอนนี้เป็นค่าประมาณ (ขั้นตอนที่มีชิ้นเสร็จมากสุด) และยังไม่แสดงเครื่อง</>,
                <>⚠ <b>migration-finished-pieces.sql</b> hasn’t been run in Supabase yet — numbers are an estimate (the step with the most finished pieces) and machines aren’t shown</>)}
           </div>
@@ -10662,7 +10681,7 @@ function FinishedPartSection({ releases: relsIn, projectFilter = "", partFilter 
             columns={[
               { key: "ro", header: "Release", sortKey: "ro", dataLabel: "Release", tdStyle: { fontFamily: "var(--font-mono)", fontWeight: 600, fontSize: 12.5, whiteSpace: "nowrap" }, cell: (x) => x.ro },
               { key: "part", header: "Part No.", sortKey: "part", dataLabel: "Part No.", tdStyle: { fontFamily: "var(--font-mono)", fontWeight: 600, fontSize: 12.5, whiteSpace: "nowrap" },
-                cell: (x) => <>{x.partNo}{x.r.mod_cancelled_at && <span style={{ marginLeft: 6, fontSize: 10.5, fontWeight: 700, padding: "1px 6px", borderRadius: 5, background: "rgba(239,68,68,.11)", color: "var(--danger)" }}>{x.r.mod_cancel_keep === "moved" ? L("ย้ายหมดแล้ว", "all moved") : L("ยกเลิก", "cancelled")}</span>}</> },
+                cell: (x) => <>{x.partNo}{x.r.mod_cancelled_at && <span style={{ marginLeft: 6, fontSize: 10.5, fontWeight: 700, padding: "1px 6px", borderRadius: 5, background: "var(--bad-bg)", color: "var(--danger)" }}>{x.r.mod_cancel_keep === "moved" ? L("ย้ายหมดแล้ว", "all moved") : L("ยกเลิก", "cancelled")}</span>}</> },
               { key: "name", header: L("ชื่อ Part", "Part name"), sortKey: "name", tdStyle: { color: "var(--muted)", fontSize: 12.5, whiteSpace: "nowrap" }, cell: (x) => x.partName || "-" },
               { key: "proj", header: L("โปรเจค", "Project"), sortKey: "proj", tdStyle: { whiteSpace: "nowrap" }, cell: (x) => x.projectName },
               { key: "ordered", header: L("สั่ง", "Ordered"), sortKey: "ordered", align: "right", cell: (x) => fmtNum(x.qty) },
@@ -10670,7 +10689,7 @@ function FinishedPartSection({ releases: relsIn, projectFilter = "", partFilter 
                 tdProps: (x) => ({ style: { fontWeight: 700, color: x.finished >= x.qty ? "var(--success)" : "var(--text)", whiteSpace: "nowrap" } }),
                 // ★ 2026-11-11 ผู้ใช้: "คอลัมน์ให้มันตรงกัน" → ป้ายสแปร์ย้ายไปอยู่หน้าตัวเลข · ตัวเลขกับ % กว้างคงที่ ชิดขวา (เดิมป้ายต่อท้ายแล้วดันตัวเลขเยื้องซ้ายเฉพาะแถวที่มีสแปร์)
                 cell: (x) => <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "flex-end", gap: 6 }}>
-                  {x.spare > 0 && <span style={{ fontSize: 10.5, fontWeight: 800, color: "#d97a00", background: "rgba(217,122,0,.12)", border: "1px solid rgba(217,122,0,.4)", borderRadius: 99, padding: "1px 6px" }}>{L(`สแปร์ ${fmtNum(x.spare)}`, `spare ${fmtNum(x.spare)}`)}</span>}
+                  {x.spare > 0 && <span style={{ fontSize: 10.5, fontWeight: 800, color: "var(--warn-fg)", background: "var(--warn-bg)", border: "1px solid var(--warn-line)", borderRadius: 99, padding: "1px 6px" }}>{L(`สแปร์ ${fmtNum(x.spare)}`, `spare ${fmtNum(x.spare)}`)}</span>}
                   <span style={{ fontVariantNumeric: "tabular-nums" }}>{fmtNum(x.finished)}</span>
                   <span style={{ display: "inline-block", width: 36, textAlign: "right", fontSize: 11, fontWeight: 600, color: "var(--muted)", fontVariantNumeric: "tabular-nums" }}>{pctLabel(x.pct, x.finished >= x.qty)}</span>
                 </span> },
@@ -11718,7 +11737,7 @@ function ReleaseEditModal({ release, modLocked = false, onClose, onSaved, onDele
             <Field label="จำนวน (ชิ้น)">
               {/* ★ แก้จำนวนย้ายไปที่ปุ่ม Modify (เก็บของเดิมเป็นหลักฐาน M-xx + QR ที่ยกเลิก) — ที่นี่ล็อกไว้ ไม่ให้ลบ QR เงียบๆ */}
               <NumField value={qty} readOnly disabled title={lang === "en" ? "Change qty with ✎ Modify on the Release Order page" : "แก้จำนวนที่ปุ่ม ✎ Modify หน้า Release Order"} />
-              <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 3 }}>{lang === "en" ? <>Change qty with <b style={{ color: "#6d4aff" }}>✎ Modify</b> (saved as a new M, previous values kept as evidence)</> : <>แก้จำนวนที่ปุ่ม <b style={{ color: "#6d4aff" }}>✎ Modify</b> (บันทึกเป็น M ใหม่ เก็บของเดิมเป็นหลักฐาน)</>}</div>
+              <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 3 }}>{lang === "en" ? <>Change qty with <b style={{ color: "var(--violet)" }}>✎ Modify</b> (saved as a new M, previous values kept as evidence)</> : <>แก้จำนวนที่ปุ่ม <b style={{ color: "var(--violet)" }}>✎ Modify</b> (บันทึกเป็น M ใหม่ เก็บของเดิมเป็นหลักฐาน)</>}</div>
             </Field>
             <Field label="เลขที่ Release Order">
               <Input value={releaseOrder} onChange={(e) => setReleaseOrder(e.target.value)} disabled={modLocked}
@@ -11746,7 +11765,7 @@ function ReleaseEditModal({ release, modLocked = false, onClose, onSaved, onDele
                 title={modLocked ? (lang === "en" ? "This order uses Modify — change INV with ✎ Modify" : "ใบนี้ใช้ระบบ Modify — แก้ INV ที่ปุ่ม ✎ Modify") : undefined}
                 placeholder={lang === "en" ? "e.g. 23AN01600C (optional)" : "เช่น 23AN01600C (ไม่บังคับ)"} />
               {/* ★ รอบ 12 (B36): ใบที่มีประวัติ Modify — แก้ INV ตรงนี้จะไม่มีบันทึก M (ประวัติเพี้ยน) → ให้แก้ผ่าน Modify */}
-              {modLocked && <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 3 }}>{lang === "en" ? <>Has Modify history — change INV with <b style={{ color: "#6d4aff" }}>✎ Modify</b></> : <>ใบนี้มีประวัติ Modify — แก้ INV ที่ <b style={{ color: "#6d4aff" }}>✎ Modify</b> (จะได้เก็บเป็น M ใหม่)</>}</div>}
+              {modLocked && <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 3 }}>{lang === "en" ? <>Has Modify history — change INV with <b style={{ color: "var(--violet)" }}>✎ Modify</b></> : <>ใบนี้มีประวัติ Modify — แก้ INV ที่ <b style={{ color: "var(--violet)" }}>✎ Modify</b> (จะได้เก็บเป็น M ใหม่)</>}</div>}
             </Field>
             <Field label={lang === "en" ? "Material len (mm)" : "ความยาว material (มม.)"}>
               <NumField step="0.1" min="0" value={matLen} onChange={(e) => setMatLen(e.target.value)}
@@ -12029,7 +12048,7 @@ function ScanDrillModal({ mode = "machine", title, subtitle, logs, opOrder, onCl
   };
   const chip = (o, oi) => (
     <span key={oi} style={{ fontSize: 11.5, fontWeight: 700, padding: "2px 9px", borderRadius: 99, whiteSpace: "nowrap",
-      color: "#2563eb", background: "rgba(37,99,235,.10)", border: "1px solid rgba(37,99,235,.40)" }}>{opLabel(o, lang)}</span>
+      color: "var(--info-fg)", background: "var(--info-bg)", border: "1px solid var(--info-line)" }}>{opLabel(o, lang)}</span>
   );
   const L = (th, en) => (lang === "en" ? en : th);
   // ── รายละเอียดสแกน 1 แถว (กดจากตาราง) ──
@@ -13402,7 +13421,7 @@ function ReportPage({ goTo }) {
               { key: "name", header: lang === "en" ? "Machine" : "เครื่องจักร", sortKey: "name", tdStyle: { fontWeight: 600 }, cell: (m) => m.name },
               ...matrix.opNames.map((op) => ({
                 key: `op:${op}`, header: opLabel(op, lang), sortKey: `op:${op}`, align: "center", thStyle: { width: 84, textAlign: "center" }, tdStyle: { width: 84, fontVariantNumeric: "tabular-nums" },
-                cell: (m) => { const cell = m.ops[op]; return cell ? cell.count.toLocaleString() : <span style={{ color: "#c3cfca" }}>–</span>; },
+                cell: (m) => { const cell = m.ops[op]; return cell ? cell.count.toLocaleString() : <span style={{ color: "var(--muted-2)" }}>–</span>; },
               })),
               { key: "total", header: lang === "en" ? "Total (pcs)" : "รวม (ชิ้น)", sortKey: "total", align: "right", thStyle: { width: 100 }, tdStyle: { width: 100, fontWeight: 700, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums", borderLeft: "1px solid var(--border-soft, #eef2f0)" }, cell: (m) => m.total.count.toLocaleString() },
               { key: "weight", header: lang === "en" ? "Weight (kg)" : "น้ำหนัก (กก.)", sortKey: "weight", align: "right", thStyle: { width: 112 }, tdStyle: { width: 112, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }, cell: (m) => m.total.weight > 0 ? fmtNum(m.total.weight) : "—" },
@@ -13444,7 +13463,7 @@ function ReportPage({ goTo }) {
               { key: "part_name", header: "ชื่อ Part", sortKey: "part_name", grow: true, tdStyle: { color: "var(--muted)", fontSize: 12.5, whiteSpace: "nowrap" }, cell: (p) => p.partName },
               ...partMatrix.opNames.map((op) => ({
                 key: `op:${op}`, header: opLabel(op, lang), sortKey: `op:${op}`, align: "center", thStyle: { width: 84, textAlign: "center" }, tdStyle: { width: 84, fontVariantNumeric: "tabular-nums" },
-                cell: (p) => { const cell = p.ops[op]; return cell ? cell.count.toLocaleString() : <span style={{ color: "#c3cfca" }}>–</span>; },
+                cell: (p) => { const cell = p.ops[op]; return cell ? cell.count.toLocaleString() : <span style={{ color: "var(--muted-2)" }}>–</span>; },
               })),
               { key: "total", header: lang === "en" ? "Total (pcs)" : "รวม (ชิ้น)", sortKey: "total", align: "right", thStyle: { width: 104 }, tdStyle: { width: 104, fontWeight: 700, fontVariantNumeric: "tabular-nums", borderLeft: "1px solid var(--border-soft, #eef2f0)" }, cell: (p) => p.total.count.toLocaleString() },
               { key: "weight", header: lang === "en" ? "Weight (kg)" : "น้ำหนัก (กก.)", sortKey: "weight", align: "right", thStyle: { width: 120 }, tdStyle: { width: 120, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }, cell: (p) => p.total.weight > 0 ? fmtNum(p.total.weight) : "—" },
@@ -13978,14 +13997,14 @@ function MachineScanDetail({ machine, onBack, initialRange, backLabel }) {
             { key: "ro", header: "Release", sortKey: "ro", dataLabel: "Release", tdStyle: { whiteSpace: "nowrap" }, cell: (g) => g.release_order },
             { key: "ordered", header: lang === "en" ? "Ordered" : "สั่ง", align: "right", tdStyle: { whiteSpace: "nowrap" },
               cell: (g) => orderQty[g.release_id] != null
-                ? <>{fmtNum(orderQty[g.release_id])}{scannedByRel[g.release_id] > orderQty[g.release_id] && <span style={{ marginLeft: 5, fontSize: 10.5, fontWeight: 800, color: "#d97a00", background: "rgba(217,122,0,.12)", border: "1px solid rgba(217,122,0,.4)", borderRadius: 99, padding: "1px 6px" }}>{lang === "en" ? `spare ${fmtNum(scannedByRel[g.release_id] - orderQty[g.release_id])}` : `สแปร์ ${fmtNum(scannedByRel[g.release_id] - orderQty[g.release_id])}`}</span>}</>
+                ? <>{fmtNum(orderQty[g.release_id])}{scannedByRel[g.release_id] > orderQty[g.release_id] && <span style={{ marginLeft: 5, fontSize: 10.5, fontWeight: 800, color: "var(--warn-fg)", background: "var(--warn-bg)", border: "1px solid var(--warn-line)", borderRadius: 99, padding: "1px 6px" }}>{lang === "en" ? `spare ${fmtNum(scannedByRel[g.release_id] - orderQty[g.release_id])}` : `สแปร์ ${fmtNum(scannedByRel[g.release_id] - orderQty[g.release_id])}`}</span>}</>
                 : "—" },
             { key: "op", header: lang === "en" ? "Step" : "ขั้นตอน", sortKey: "op", tdStyle: { whiteSpace: "nowrap" },
               cell: (g) => g.ops.length ? (
                 <span style={{ display: "inline-flex", flexWrap: "nowrap", gap: 5 }}>
                   {g.ops.map((o, oi) => (
                     <span key={oi} style={{ fontSize: 11.5, fontWeight: 700, padding: "2px 9px", borderRadius: 99, whiteSpace: "nowrap",
-                      color: "#2563eb", background: "rgba(37,99,235,.10)", border: "1px solid rgba(37,99,235,.40)" }}>{opLabel(o, lang)}</span>
+                      color: "var(--info-fg)", background: "var(--info-bg)", border: "1px solid var(--info-line)" }}>{opLabel(o, lang)}</span>
                   ))}
                 </span>
               ) : "—" },
@@ -14061,9 +14080,9 @@ function MachineScanDetail({ machine, onBack, initialRange, backLabel }) {
           <div className="grid-2">
             <Field label={lang === "en" ? "Work report (slow reason)" : "รายงานการทำงาน (เหตุผลรอบช้า)"}>
               <select value={edForm.slowReason} onChange={(e) => setEdForm((f) => ({ ...f, slowReason: e.target.value }))} disabled={nq === 0}
-                style={edForm.slowReason ? { ...inSel, color: "#c2410c", fontWeight: 700, background: "#fff4e5", border: "1px solid #f5a623" } : inSel}>
+                style={edForm.slowReason ? { ...inSel, color: "var(--bad-fg)", fontWeight: 700, background: "var(--warn-bg)", border: "1px solid var(--warn)" } : inSel}>
                 <option value="" style={{ color: "var(--text)", fontWeight: 400 }}>{lang === "en" ? "— none —" : "— ไม่มี —"}</option>
-                {(edForm.slowReason && !SCAN_SLOW_REASONS.includes(edForm.slowReason) ? [edForm.slowReason, ...SCAN_SLOW_REASONS] : SCAN_SLOW_REASONS).map((r) => <option key={r} value={r} style={{ color: "#b45309", fontWeight: 600 }}>{r}</option>)}
+                {(edForm.slowReason && !SCAN_SLOW_REASONS.includes(edForm.slowReason) ? [edForm.slowReason, ...SCAN_SLOW_REASONS] : SCAN_SLOW_REASONS).map((r) => <option key={r} value={r} style={{ color: "var(--warn-fg)", fontWeight: 600 }}>{r}</option>)}
               </select>
             </Field>
             <Field label={lang === "en" ? "Work report — note" : "รายงานการทำงาน — หมายเหตุ"}>
@@ -14972,7 +14991,7 @@ function DailyReportPage() {
       </span>
     );
   };
-  const chip = { fontSize: 11.5, fontWeight: 700, padding: "2px 9px", borderRadius: 99, whiteSpace: "nowrap", color: "#2563eb", background: "rgba(37,99,235,.10)", border: "1px solid rgba(37,99,235,.40)" };
+  const chip = { fontSize: 11.5, fontWeight: 700, padding: "2px 9px", borderRadius: 99, whiteSpace: "nowrap", color: "var(--info-fg)", background: "var(--info-bg)", border: "1px solid var(--info-line)" };
   const nf = (v) => (v != null && v !== "" ? fmtNum(v) : "-");
   const tFmt = (iso) => (multi ? fmtDT(iso) : fmtClock(iso));   // หลายวัน = วันที่ + เวลา
   const pctTxt = (v) => (v == null ? "—" : `${Math.round(v * 100)}%`);
@@ -15035,7 +15054,7 @@ function DailyReportPage() {
     { key: "inv", header: "INV Code", dataLabel: "INV Code", sortKey: "inv", tdStyle: { whiteSpace: "nowrap" }, cell: (g) => g.inv || "-", exp: (g) => g.inv },
     { key: "secs", header: L("เวลาเดินเครื่อง", "Run time"), sortKey: "secs", align: "right", tdStyle: { fontFamily: "var(--font-mono)", whiteSpace: "nowrap" }, cell: (g) => (g.secs ? fmtHrs(g.secs) : "—"), exp: (g) => (g.secs ? fmtHrs(g.secs) : "") },
     { key: "minPer", header: L("นาที/ชิ้น", "Min/pc"), sortKey: "minPer", align: "right", cell: (g) => (g.qty > 0 && g.secs ? fmtKpi(g.secs / 60 / g.qty) : "—"), exp: (g) => (g.qty > 0 && g.secs ? Math.round(g.secs / 6 / g.qty) / 10 : "") },
-    { key: "slow", header: L("รายงานการทำงาน", "Work report"), sortKey: "slow", tdStyle: { color: "#b45309", whiteSpace: "nowrap" }, cell: (g) => (g.slow_reason ? g.slow_reason + (g.slow_note ? " — " + g.slow_note : "") : "—"), exp: (g) => (g.slow_reason ? g.slow_reason + (g.slow_note ? " — " + g.slow_note : "") : "") },
+    { key: "slow", header: L("รายงานการทำงาน", "Work report"), sortKey: "slow", tdStyle: { color: "var(--warn-fg)", whiteSpace: "nowrap" }, cell: (g) => (g.slow_reason ? g.slow_reason + (g.slow_note ? " — " + g.slow_note : "") : "—"), exp: (g) => (g.slow_reason ? g.slow_reason + (g.slow_note ? " — " + g.slow_note : "") : "") },
     { key: "mod", header: "Modify", dataLabel: "Modify", sortKey: "mod", tdStyle: { whiteSpace: "nowrap" }, cell: (g) => g.mod || "-", exp: (g) => g.mod },
   ];
   const sAcc = {
@@ -15226,7 +15245,7 @@ function DailyReportPage() {
             {prevDay
               ? <> · {L("เทียบ", "compared with")} {prevLbl}{avg ? <> {L("และเฉลี่ย", "and the average of")} {bKeys.length} {mode === "day" ? L("วันทำงาน", "working days") : mode === "week" ? L("สัปดาห์", "weeks") : L("เดือน", "months")}</> : null}</>
               : <> · {mode === "day" ? L("ยังไม่มีข้อมูล 7 วันก่อนหน้าให้เทียบ", "no previous 7 days to compare") : L("ยังไม่มีข้อมูลช่วงก่อนหน้าให้เทียบ", "no previous period to compare")}</>}
-            {anyFilter ? <span style={{ color: "#b45309" }}> · {L("ตัวเลขตามตัวกรอง", "filtered")}{!targetOK ? L(" (ไม่แสดงเป้า)", " (targets hidden)") : ""}</span> : null}
+            {anyFilter ? <span style={{ color: "var(--warn-fg)" }}> · {L("ตัวเลขตามตัวกรอง", "filtered")}{!targetOK ? L(" (ไม่แสดงเป้า)", " (targets hidden)") : ""}</span> : null}
           </div>
 
           {/* ── ข้อยกเว้น (Report by exception): เครื่องที่ต้องดู ── */}
@@ -15292,7 +15311,7 @@ function DailyReportPage() {
                 <Card title={L("รายงานการทำงาน (รอบช้า) ตามเหตุผล", "Work reports (slow) by reason")}>
                   <DrPareto rows={slowPareto} unit={L("ครั้ง", "×")} tone="warn" empty={L("ไม่มีรายงานการทำงาน", "No work reports")} />
                   {rows.length > 0 && nSlow / rows.length > 0.5 ? (
-                    <div style={{ fontSize: 11.5, color: "#b45309", marginTop: 8 }}>
+                    <div style={{ fontSize: 11.5, color: "var(--warn-fg)", marginTop: 8 }}>
                       {L(`มีเหตุผลแนบ ${nSlow} จาก ${rows.length} งาน — หน้าเครื่องแนบเหตุผลค้างไว้กับทุกงานถัดไปจนกด "ยกเลิก" ตรวจว่าคนงานลืมยกเลิกหรือไม่`,
                          `${nSlow} of ${rows.length} jobs carry a reason — the terminal keeps it for every next job until "Clear"; check whether it was left on`)}
                     </div>
@@ -15324,7 +15343,7 @@ function DailyReportPage() {
                      "1 row = 1 scan (co-ticked steps merged) · right-click the header / ▥ = show/hide columns · drag ⠿ = move columns · Export follows the visible columns")}
                 </div>
                 {rows.length > rowsShown.length && (
-                  <div className="dr-hint" style={{ color: "#b45309" }}>
+                  <div className="dr-hint" style={{ color: "var(--warn-fg)" }}>
                     {L(`แสดง ${fmtNum(rowsShown.length)} จาก ${fmtNum(rows.length)} รายการ (ตามการเรียงที่เลือก) — ตัวเลขด้านบนนับครบทุกรายการ · Export Excel ได้ครบ · หรือใช้ตัวกรองให้แคบลง`,
                        `Showing ${fmtNum(rowsShown.length)} of ${fmtNum(rows.length)} rows (current sort) — the figures above count every row · Export Excel has them all · or narrow the filters`)}
                   </div>
@@ -15782,7 +15801,7 @@ function ProjectsPage({ user, goTo }) {
               ...(canEdit ? [{ key: "manage", header: "", dataLabel: "", tdStyle: { textAlign: "right", whiteSpace: "nowrap" },
                 cell: (p) => <>{p.status === "closed" && (
                     <span title="โปรเจคนี้ปิดแล้ว — เปิด/แก้ได้ในปุ่มแก้ไข"
-                      style={{ fontSize: 11.5, fontWeight: 700, color: "#b45309", background: "#fff4e5", border: "1px solid #f5c98a", borderRadius: 999, padding: "3px 10px", marginRight: 8 }}>ปิดแล้ว</span>
+                      style={{ fontSize: 11.5, fontWeight: 700, color: "var(--warn-fg)", background: "var(--warn-bg)", border: "1px solid var(--warn-line)", borderRadius: 999, padding: "3px 10px", marginRight: 8 }}>ปิดแล้ว</span>
                   )}<Btn variant="ghost" size="sm" onClick={(e) => { e.stopPropagation(); openEdit(p); }}><Icon name="settings" size={13} /> แก้ไข</Btn></> }] : []),
             ]} />
         )}
@@ -16032,7 +16051,7 @@ function ProjectEditModal({ project, impact, onClose, onSaved, onDeleted, admin,
           border: `1px solid ${project.status === "closed" ? "#f5c98a" : "var(--border)"}` }}>
           <div style={{ fontSize: 12.5, lineHeight: 1.45 }}>
             {project.status === "closed"
-              ? <>สถานะ: <b style={{ color: "#b45309" }}>ปิดแล้ว (เสร็จ)</b><br /><span style={{ color: "var(--muted)" }}>หน้าเครื่องบันทึกงานเพิ่มไม่ได้</span></>
+              ? <>สถานะ: <b style={{ color: "var(--warn-fg)" }}>ปิดแล้ว (เสร็จ)</b><br /><span style={{ color: "var(--muted)" }}>หน้าเครื่องบันทึกงานเพิ่มไม่ได้</span></>
               : <>สถานะ: <b style={{ color: "var(--success, #0a7)" }}>กำลังทำ</b><br /><span style={{ color: "var(--muted)" }}>ปิดเมื่อทำเสร็จ เพื่อกันบันทึกงานเพิ่ม</span></>}
           </div>
           <Btn type="button" variant="ghost" size="sm" disabled={busy} onClick={toggleStatus}>
@@ -16841,7 +16860,7 @@ function ScrollTopButton() {
   return (
     <button type="button" onClick={toTop} aria-label="ไปบนสุด" title="ไปบนสุด" className="page-totop"
       style={{ position: "fixed", right: 18, zIndex: 850, width: 46, height: 46, borderRadius: 12,
-        background: "#1f5288", color: "#fff", border: "none", cursor: "pointer",
+        background: "var(--info)", color: "var(--on-strong)", border: "none", cursor: "pointer",
         boxShadow: "0 6px 18px rgba(0,0,0,.24)", display: "flex", alignItems: "center", justifyContent: "center" }}>
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M6 15l6-6 6 6" /></svg>
     </button>
@@ -17284,14 +17303,14 @@ const QUICK_ADD_CHIPS = [
 //   เลือก "สถานีนี้ทำงานอะไร" 1 อย่าง (แทนการติ๊กขั้นตอนเอง ซึ่งเคยทำให้ตั้งผิดหน้า เช่น Glazing ไปขึ้นหน้าซับ)
 //   งานเครื่อง → ติ๊ก ตัด/บาก/กัด/เจาะ… + รูปแบบการสแกน · งานอื่น → ระบบหา/สร้างขั้นตอนประเภทนั้นให้เอง
 const STATION_TYPES = [
-  { key: "machine",    th: "งานเครื่อง",      en: "Machining",      subTh: "ตัด · บาก · กัด · เจาะ", subEn: "cut · notch · mill · drill", path: "/station", color: "#0f9d6e" },
-  { key: "assembly",   th: "ประกอบซับ (Sub-Assembly)", en: "Sub-assembly",   path: "/assembly",      op_type: "assembly",   def: "ประกอบ",        color: "#7c5cff" },
-  { key: "panel",      th: "แผง (Assembly)",   en: "Panel (Assembly)",          path: "/panel",         op_type: "panel",      def: "แผง",           color: "#e08a00" },
-  { key: "glazing",    th: "ติดกระจก (Glazing)", en: "Glazing",        path: "/glazing",       op_type: "glazing",    def: "ติดกระจก",      color: "#0aa3c2" },
-  { key: "pack_panel", th: "แพ็กแผง",         en: "Pack panel",     path: "/packing-panel", op_type: "pack_panel", def: "แพ็กแผง",       color: "#2f6fe0" },
-  { key: "pack_site",  th: "แพ็กไซต์ไอเทม",   en: "Pack site item", path: "/packing-site",  op_type: "pack_site",  def: "แพ็กไซต์ไอเทม", color: "#2f6fe0" },
-  { key: "packing",    th: "แพ็ก (รวมทุกบั้ง)", en: "Packing (all)", path: "/packing",       op_type: "packing",    def: "แพ็ก",          color: "#2f6fe0", legacy: true },
-  { key: "none",       th: "ยังไม่ตั้ง",        en: "Not set",        subTh: "สแกนได้ทุกขั้นตอน", subEn: "can scan any step", color: "#aab4b0" },
+  { key: "machine",    th: "งานเครื่อง",      en: "Machining",      subTh: "ตัด · บาก · กัด · เจาะ", subEn: "cut · notch · mill · drill", path: "/station", color: "var(--ok-fg)" },
+  { key: "assembly",   th: "ประกอบซับ (Sub-Assembly)", en: "Sub-assembly",   path: "/assembly",      op_type: "assembly",   def: "ประกอบ",        color: "var(--violet)" },
+  { key: "panel",      th: "แผง (Assembly)",   en: "Panel (Assembly)",          path: "/panel",         op_type: "panel",      def: "แผง",           color: "var(--warn-fg)" },
+  { key: "glazing",    th: "ติดกระจก (Glazing)", en: "Glazing",        path: "/glazing",       op_type: "glazing",    def: "ติดกระจก",      color: "var(--info-fg)" },
+  { key: "pack_panel", th: "แพ็กแผง",         en: "Pack panel",     path: "/packing-panel", op_type: "pack_panel", def: "แพ็กแผง",       color: "var(--info-fg)" },
+  { key: "pack_site",  th: "แพ็กไซต์ไอเทม",   en: "Pack site item", path: "/packing-site",  op_type: "pack_site",  def: "แพ็กไซต์ไอเทม", color: "var(--info-fg)" },
+  { key: "packing",    th: "แพ็ก (รวมทุกบั้ง)", en: "Packing (all)", path: "/packing",       op_type: "packing",    def: "แพ็ก",          color: "var(--info-fg)", legacy: true },
+  { key: "none",       th: "ยังไม่ตั้ง",        en: "Not set",        subTh: "สแกนได้ทุกขั้นตอน", subEn: "can scan any step", color: "var(--muted-2)" },
 ];
 const STYPE = Object.fromEntries(STATION_TYPES.map((t) => [t.key, t]));
 const isMachiningOp = (o) => !o.op_type || o.op_type === "machining";
@@ -17302,8 +17321,8 @@ const STATION_GROUPS = [
   { key: "assembly", types: ["assembly"] },
   { key: "panel",    types: ["panel"] },
   { key: "glazing",  types: ["glazing"] },
-  { key: "pack",     types: ["pack_panel", "pack_site", "packing"], th: "แพ็ก", en: "Packing", color: "#2f6fe0" },
-  { key: "mixed",    types: ["mixed"], th: "ตั้งข้ามหลายหน้า — ควรแก้", en: "Set across several pages — please fix", color: "#d97706" },
+  { key: "pack",     types: ["pack_panel", "pack_site", "packing"], th: "แพ็ก", en: "Packing", color: "var(--info-fg)" },
+  { key: "mixed",    types: ["mixed"], th: "ตั้งข้ามหลายหน้า — ควรแก้", en: "Set across several pages — please fix", color: "var(--warn-fg)" },
   { key: "none",     types: ["none"] },
 ];
 
@@ -18238,7 +18257,7 @@ function EmployeeCrud() {
       </div>
       </div>)}
       {unboundMatches.length > 0 && (
-        <div className="emp-bind-bar" style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", margin: "14px 0 4px", padding: "10px 12px", borderRadius: 12, background: "var(--warn-tint, #fff6e0)", border: "1px solid #f3d27a", fontSize: 13 }}>
+        <div className="emp-bind-bar" style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", margin: "14px 0 4px", padding: "10px 12px", borderRadius: 12, background: "var(--warn-tint, #fff6e0)", border: "1px solid var(--warn-line)", fontSize: 13 }}>
           {(() => { const codes = unboundMatches.slice(0, 6).map((x) => x.r.code).join(", ") + (unboundMatches.length > 6 ? " …" : "");
             return <span>{L(`⚠ พนักงาน ${unboundMatches.length} คนยังไม่ผูกเครื่อง แต่มีเครื่องรหัสเดียวกัน (${codes}) — ยังสแกนงานไม่ได้`, `⚠ ${unboundMatches.length} employee(s) have no machine yet, but a machine with the same code exists (${codes}) — they can't scan work`)}</span>; })()}
           <Btn variant="accent" size="sm" onClick={bindByCode} disabled={binding}>{binding ? L("กำลังผูก…", "Assigning…") : L(`ผูกเครื่องตามรหัส (${unboundMatches.length})`, `Assign by code (${unboundMatches.length})`)}</Btn>
@@ -18676,18 +18695,18 @@ class ErrorBoundary extends Component {
   render() {
     if (!this.state.err) return this.props.children;
     return (
-      <div style={{ minHeight: "100dvh", display: "flex", alignItems: "center", justifyContent: "center", padding: 24, background: "#eef3f1", fontFamily: "system-ui, sans-serif" }}>
-        <div style={{ maxWidth: 520, background: "#fff", border: "1px solid #e1e9e5", borderRadius: 16, padding: "28px 26px", boxShadow: "0 10px 40px -12px rgba(0,0,0,.15)" }}>
-          <div style={{ fontSize: 18, fontWeight: 800, color: "#0f172a", marginBottom: 8 }}>เกิดข้อผิดพลาดในการแสดงผล</div>
-          <div style={{ fontSize: 13.5, color: "#64748b", lineHeight: 1.7, marginBottom: 16 }}>
+      <div style={{ minHeight: "100dvh", display: "flex", alignItems: "center", justifyContent: "center", padding: 24, background: "var(--surface-3)", fontFamily: "system-ui, sans-serif" }}>
+        <div style={{ maxWidth: 520, background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 16, padding: "28px 26px", boxShadow: "0 10px 40px -12px rgba(0,0,0,.15)" }}>
+          <div style={{ fontSize: 18, fontWeight: 800, color: "var(--text)", marginBottom: 8 }}>เกิดข้อผิดพลาดในการแสดงผล</div>
+          <div style={{ fontSize: 13.5, color: "var(--muted)", lineHeight: 1.7, marginBottom: 16 }}>
             ลองกด “โหลดใหม่” — ถ้ายังพบปัญหา ให้แคปข้อความด้านล่างส่งให้ผู้ดูแลระบบ
           </div>
-          <pre style={{ fontSize: 11.5, color: "#b91c1c", background: "#fef2f2", border: "1px solid #fecaca", borderRadius: 8, padding: "10px 12px", whiteSpace: "pre-wrap", wordBreak: "break-word", maxHeight: 220, overflow: "auto", margin: "0 0 16px" }}>
+          <pre style={{ fontSize: 11.5, color: "var(--bad-fg)", background: "var(--bad-bg)", border: "1px solid var(--bad-line)", borderRadius: 8, padding: "10px 12px", whiteSpace: "pre-wrap", wordBreak: "break-word", maxHeight: 220, overflow: "auto", margin: "0 0 16px" }}>
             {String(this.state.err?.message || this.state.err)}
             {this.state.stack ? "\n\nComponent stack:" + this.state.stack.split("\n").slice(0, 8).join("\n") : ""}
           </pre>
           <button onClick={() => mlsHardReload(false)}
-            style={{ background: "#10b981", color: "#fff", border: "none", borderRadius: 10, padding: "11px 20px", fontSize: 14, fontWeight: 700, cursor: "pointer" }}>
+            style={{ background: "var(--ok)", color: "var(--on-strong)", border: "none", borderRadius: 10, padding: "11px 20px", fontSize: 14, fontWeight: 700, cursor: "pointer" }}>
             โหลดใหม่ (ล้างแคช)
           </button>
         </div>

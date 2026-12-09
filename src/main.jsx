@@ -1,6 +1,8 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import "./styles.css";
+import { applyTheme } from "./theme.js";
+applyTheme();   // ★ 2026-12-09 ตั้งธีมก่อนวาด (กันจอกะพริบ)
 import { installThTips } from "./th-tips.js";
 
 // ★ 2026-10-15: กันจอพัง "Failed to execute 'removeChild' on 'Node'" (เจอที่แท็บเล็ตหน้าเครื่องที่เปิด "แปลหน้านี้" ของ Chrome)
