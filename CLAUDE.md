@@ -13,6 +13,16 @@
 - ขึ้นจริง: ทำตาม `GO-LIVE.md` — ผู้ใช้รัน `go-live-all.sql` (รวม migration ทั้งหมดตามลำดับ) แล้วตรวจด้วย `go-live-check.sql`
   migration ใหม่ → เพิ่มชื่อใน `scripts/go-live-bundle.mjs` แล้วรัน `node scripts/go-live-bundle.mjs` (pytest จะเตือนถ้าลืม)
 
+## Subagent ตรวจงาน (`.claude/agents/`) — เรียกตามจังหวะนี้
+- จะแก้โค้ดในไฟล์ใหญ่ (App.jsx / Station.jsx / src/release/*) → ให้ **code-scout** หาตำแหน่งก่อน อย่าอ่านทั้งไฟล์
+- แก้เสร็จ → **verifier** (build + lint + pytest) แทนการรันเองในบทสนทนาหลัก
+- แก้ข้อความบนหน้าจอออฟฟิศ → **i18n-checker**
+- แก้หน้าตา → `node .sim/uitest/shots.mjs <url> <ชื่อชุด>` (ภาพ 3 ขนาด + วัดปุ่มเล็ก/ล้นจอ · สคริปต์อยู่ใน .sim เครื่องนี้) แล้วส่ง path ภาพ + ผลวัดให้ **ui-reviewer**
+- เพิ่ม/แก้ `migration-*.sql` → **migration-guard**
+- ก่อน commit / push ทุกครั้ง → **public-repo-guard**
+- ก่อน "ขึ้นจริง" หรือหลังฟีเจอร์ใหญ่ → **coverage-auditor** (หาจุดบอด) แล้ว `/sim-test` ตามจุดที่มันชี้
+- งานเล็ก (แก้ 1–2 บรรทัด) ไม่ต้องเรียกครบทุกตัว — verifier + public-repo-guard พอ
+
 ## ทดสอบจำลอง
 พิมพ์ `/sim-test` เพื่อเรียกทีมผู้ทดสอบ 6 คน (`.claude/agents/sim*.md`, กติกาใน `.claude/sim/SETUP.md`)
 เช่น `/sim-test` (ฝั่ง office: SIM1 2 3 5 6) · `/sim-test 2 5` (เฉพาะ SIM2 กับ SIM5) · `/sim-test 4` (หน้าเครื่อง — พักไว้ก่อน)
