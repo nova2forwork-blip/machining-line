@@ -470,7 +470,14 @@ table.data-table th:hover { color: var(--text); }
 /* ★ 2026-12-04 fit: คอลัมน์กว้างเท่าเนื้อหา (ไม่มีช่องโหว่กลางตาราง) · .dt-grow รับที่ว่าง · ไม่มี grow = ที่ว่างไปท้ายตาราง */
 .dt-host table.data-table.dt-fit > thead > tr > th:not(.dt-colth), .dt-host table.data-table.dt-fit > tbody > tr > td:not(.dt-colpad) { width: 1%; white-space: nowrap; }
 .dt-host table.data-table.dt-fit > thead > tr > th.dt-grow, .dt-host table.data-table.dt-fit > tbody > tr > td.dt-grow { width: auto; }
-.dt-host table.data-table.dt-fit.dt-fit-pad td.dt-colpad, .dt-host table.data-table.dt-fit.dt-fit-pad th.dt-colth { width: auto; }
+/* ★ 2026-12-09 ผู้ใช้: "ทำตารางให้เต็ม ย่อขยายได้ตามขนาดหน้าจอ" — ไม่มีคอลัมน์ grow (หรือซ่อนไว้) = กระจายที่ว่างให้ทุกคอลัมน์ตามความยาวเนื้อหา
+   (เดิมที่ว่างไปกองท้ายตาราง ตารางดูไม่เต็ม) · ปุ่มเลือกคอลัมน์ยังอยู่ขวาสุด */
+.dt-host table.data-table.dt-fit.dt-fit-pad > thead > tr > th:not(.dt-colth), .dt-host table.data-table.dt-fit.dt-fit-pad > tbody > tr > td:not(.dt-colpad) { width: auto !important; }
+.dt-host table.data-table.dt-fit.dt-fit-pad td.dt-colpad, .dt-host table.data-table.dt-fit.dt-fit-pad th.dt-colth { width: 1%; }
+/* ช่องข้อความยาว (columns[].wrap) ตัดบรรทัดได้ ไม่ดันตารางกว้างเกินจอ — ชนะกฎกลาง "ตารางไม่ตัดบรรทัด" ใน App.jsx */
+.data-table td.dt-wrap { white-space: normal; min-width: 120px; overflow-wrap: anywhere; line-height: 1.45; }
+/* จอคอมเล็ก (≤1500px) ระยะในช่องแคบลงนิด → ตารางหลายคอลัมน์พอดีจอ ไม่ต้องเลื่อนข้าง */
+@media (min-width: 901px) and (max-width: 1500px) { table.data-table th, table.data-table td { padding-left: 9px; padding-right: 9px; } }
 .dt-more { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 4px 0; font-size: 13px; }
 .dt-colbtn {
   position: relative; vertical-align: middle;

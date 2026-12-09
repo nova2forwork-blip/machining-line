@@ -325,7 +325,8 @@ function ReorderTh({ col, sort, drag, setDrag, onMove }) {
   );
 }
 // ตารางข้อมูลที่คอลัมน์ลากสลับได้ (ขับด้วย config: หัว+ค่าอยู่ด้วยกัน จึงไม่มีทางสลับผิดคู่)
-// columns: [{ key, header, sortKey?, thStyle?, tdStyle?, tdProps?(row,i,ctx), cell(row,i,ctx), dataLabel? }]
+// columns: [{ key, header, sortKey?, thStyle?, tdStyle?, tdProps?(row,i,ctx), cell(row,i,ctx), dataLabel?, grow?, wrap? }]
+//   wrap = ช่องข้อความยาว (หมายเหตุ/ชื่อ) ตัดบรรทัดได้ — ตารางไม่ดันกว้างเกินจอ (ช่องอื่นยังไม่ตัดบรรทัดตามกฎกลาง)
 // rowAfter(row, i, ctx) → เนื้อหาแถวเสริมใต้แถวนั้น (เช่น ตารางเครื่องจักรที่เปิดขยาย) · null = ไม่มี
 function DataTable({ id, columns, rows, rowKey, sort, sortAccessors, rowCtx, rowProps, rowAfter, wrapClass, tableClass, tableStyle, wrapStyle, empty, orderApiRef, defaultHidden, pageSize = 0, fit = false }) {
   const cols0 = (columns || []).filter(Boolean);
@@ -400,7 +401,7 @@ function DataTable({ id, columns, rows, rowKey, sort, sortAccessors, rowCtx, row
                   return (
                     <td key={c.key}
                         data-label={c.dataLabel != null ? c.dataLabel : (typeof c.header === "string" ? c.header : "")}
-                        style={{ ...(c.align ? { textAlign: c.align } : {}), ...(c.tdStyle || {}), ...(tstyle || {}) }} {...(trest || {})} className={c.grow ? ["dt-grow", trest && trest.className].filter(Boolean).join(" ") : (trest && trest.className) || undefined}>
+                        style={{ ...(c.align ? { textAlign: c.align } : {}), ...(c.tdStyle || {}), ...(tstyle || {}) }} {...(trest || {})} className={[c.grow && "dt-grow", c.wrap && "dt-wrap", trest && trest.className].filter(Boolean).join(" ") || undefined}>
                       {c.cell ? c.cell(row, i, ctx) : null}
                     </td>
                   );
@@ -10480,7 +10481,7 @@ function ReleasePage({ user, goTo }) {
             { key: "progress", header: "ความคืบหน้า", sortKey: "progress", tdStyle: { whiteSpace: "nowrap" },
               cell: (g, i, c) => c.statsReady && c.gPct !== null ? <ProgressBar pct={c.gPct} finished={c.gFinished} total={c.gTotal} /> : <span style={{ fontSize: 12, color: "var(--muted)" }}>—</span> },
             { key: "weight", header: "น้ำหนักรวม", sortKey: "weight", align: "right", cell: (g) => g.totalWeight ? `${fmtNum(g.totalWeight)} กก.` : "-" },
-            { key: "remark", header: "หมายเหตุ", cell: (g) => g.notes.size === 0 ? "-" : g.notes.size === 1 ? [...g.notes][0] : `${g.notes.size} หมายเหตุ` },
+            { key: "remark", header: "หมายเหตุ", wrap: true, cell: (g) => g.notes.size === 0 ? "-" : g.notes.size === 1 ? [...g.notes][0] : `${g.notes.size} หมายเหตุ` },
           ]} />
       </Card>
 
@@ -13444,7 +13445,7 @@ function ReportPage({ goTo }) {
           <div style={{ color: "var(--muted)", fontSize: 13, padding: "8px 2px" }}>{lang === "en" ? "No scans in this period" : "ยังไม่มีการสแกนในช่วงเวลานี้"}</div>
         ) : (
           <DataTable id="report-part-op" wrapClass="table-wrap tall-scroll" tableClass="data-table" fit
-            rows={partMatrix.parts} rowKey={(p) => `${p.releaseOrder} ${p.partNo}`} sort={sortP} sortAccessors={partAcc}
+            rows={partMatrix.parts} rowKey={(p) => `${p.releaseId || p.releaseOrder}|${p.partNo}`} sort={sortP} sortAccessors={partAcc}
             rowProps={(p) => ({
               className: "release-row", style: { cursor: "pointer" },
               onClick: () => setDrill({
@@ -15784,7 +15785,7 @@ function ProjectsPage({ user, goTo }) {
             columns={[
               { key: "code", header: "รหัส", sortKey: "code", tdStyle: { fontFamily: "var(--font-mono)" },
                 cell: (p) => <>{p.code}{p.status === "closed" && <span className="proj-closed-badge">ปิดแล้ว</span>}</> },
-              { key: "name", header: "ชื่อโปรเจค", sortKey: "name", cell: (p) => p.name },
+              { key: "name", header: "ชื่อโปรเจค", sortKey: "name", wrap: true, cell: (p) => p.name },
               { key: "total", header: "ปล่อยงาน (ชิ้น)", sortKey: "total", align: "right", cell: (p, i, c) => fmtNum(c.s.total) },
               { key: "finished", header: "เสร็จแล้ว", sortKey: "finished", align: "right",
                 tdProps: (p, i, c) => ({ style: { fontWeight: 700, color: c.s.finished > 0 ? "var(--success)" : "var(--muted)" } }), cell: (p, i, c) => fmtNum(c.s.finished) },
