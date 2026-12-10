@@ -576,14 +576,14 @@ tr.rw-miss-row.focus>td:first-child{box-shadow:inset 4px 0 0 var(--warn),inset 0
 .rt-usedcell{min-width:150px;max-width:260px}
 
 /* ตัวอย่างใบปล่อย (PDF) */
-.lp-back{position:fixed;inset:0;z-index:1200;display:flex;flex-direction:column;background:var(--info-fg)}
-.lp-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:10px 16px;background:var(--info-fg);border-bottom:1px solid var(--info);color:var(--info-line)}
-.lp-ttl{display:flex;flex-direction:column;line-height:1.25;margin-right:auto}.lp-ttl b{font-size:15px}.lp-ttl span{font-size:12px;color:var(--info)}
+.lp-back{position:fixed;inset:0;z-index:1200;display:flex;flex-direction:column;background:var(--bg)}   /* ★ 2026-12-10 ใช้สีพื้น / ตัวอักษรของธีม (เดิมพื้น = --info-fg สีตัวอักษร → โหมดมืดกลายเป็นแถบฟ้าอ่อน ตัวหนังสือจาง) */
+.lp-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:10px 16px;background:var(--surface);border-bottom:1px solid var(--border);color:var(--text)}
+.lp-ttl{display:flex;flex-direction:column;line-height:1.25;margin-right:auto}.lp-ttl b{font-size:15px}.lp-ttl span{font-size:12px;color:var(--muted)}
 .lp-act{display:flex;gap:8px;flex-wrap:wrap}
-.lp-btn{display:inline-flex;align-items:center;gap:7px;padding:8px 14px;border-radius:10px;border:1px solid var(--info);background:var(--info-fg);color:var(--info-line);font:inherit;font-weight:600;cursor:pointer}
-.lp-btn:hover{background:var(--info-fg)}.lp-btn:disabled{opacity:.55;cursor:default}
+.lp-btn{display:inline-flex;align-items:center;gap:7px;padding:8px 14px;border-radius:10px;border:1px solid var(--border-strong);background:var(--surface-2);color:var(--text);font:inherit;font-weight:600;cursor:pointer}
+.lp-btn:hover{background:var(--surface-3)}.lp-btn:disabled{opacity:.55;cursor:default}
 .lp-btn.pri{background:linear-gradient(180deg,var(--warn),var(--warn));border-color:var(--warn);color:var(--text)}.lp-btn.pri:hover{filter:brightness(1.07)}
-.lp-hint{flex-basis:100%;font-size:12px;color:var(--info)}.lp-hint b{color:var(--info)}.lp-err{color:var(--bad)}
+.lp-hint{flex-basis:100%;font-size:12px;color:var(--muted)}.lp-hint b{color:var(--text)}.lp-err{color:var(--bad)}
 .lp-frame{flex:1;width:100%;border:0;background:var(--surface-3)}
 
 /* ══ 2026-10-26 การ์ดล็อตที่ขยาย: แถบใบปล่อยเต็มแถว + การ์ดต่อใบงาน (แถบสีตามประเภท) ══ */
@@ -659,15 +659,15 @@ mark.rl-hl { background: var(--warn); color: inherit; padding: 0 1px; border-rad
 @media (max-width: 640px) { .rl-lot-search { max-width: none; flex-basis: 100%; } }
 /* เลือกใบที่จะพิมพ์ (หน้าตัวอย่างใบปล่อย) */
 .lp-pick{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
-.lp-pick-lab{font-size:12px;color:var(--info);margin-right:2px}
-.lp-chip{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:99px;border:1px solid var(--info);background:transparent;color:var(--info);font:inherit;font-size:12.5px;cursor:pointer}
+.lp-pick-lab{font-size:12px;color:var(--muted);margin-right:2px}
+.lp-chip{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:99px;border:1px solid var(--border-strong);background:transparent;color:var(--muted);font:inherit;font-size:12.5px;cursor:pointer}
 .lp-chip small{font-size:11px;opacity:.75}
-.lp-chip .lp-box{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;border-radius:4px;border:1px solid var(--info);font-size:11px;line-height:1}
-.lp-chip.on{color:var(--on-strong);border-color:var(--info);background:var(--info-fg)}
+.lp-chip .lp-box{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;border-radius:4px;border:1px solid var(--border-strong);font-size:11px;line-height:1}
+.lp-chip.on{color:var(--text);border-color:var(--border-strong);background:var(--surface-2)}
 .lp-chip.on .lp-box{background:var(--warn);border-color:var(--warn);color:var(--text)}
 .lp-chip.on.sub{border-color:var(--violet)}.lp-chip.on.panel{border-color:var(--ok)}.lp-chip.on.mat{border-color:var(--warn)}
 .lp-chip.all.on{background:var(--warn);border-color:var(--warn);color:var(--text)}
-.lp-chip:hover{background:var(--info-fg)}.lp-chip.all.on:hover{background:var(--warn)}
+.lp-chip:hover{background:var(--surface-3)}.lp-chip.all.on:hover{background:var(--warn)}
 @media (max-width: 640px) { .rl-lot-bar-btns .rl-qrbtn { flex: 1 1 0; min-width: 0; padding-left: 6px; padding-right: 6px; } .rl-lot-bar-btns .btn-accent { flex-basis: 100%; } }
 /* เบิกจริงต่อล็อต */
 .rl-sc-iss { width: 1%; white-space: nowrap; padding-top: 4px !important; padding-bottom: 4px !important; }

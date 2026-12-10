@@ -7476,7 +7476,7 @@ function ReleaseModifyModal({ releases, projectId, releaseOrder, info, onClose, 
       const Lm = limits[r.id] || {};
       st[r.id] = { qty: Number(r.qty) || 0, produced: Number(Lm.produced) || 0,
         free: Lm.free_qr != null ? Number(Lm.free_qr) : (Number(r.qty) || 0),
-        inv: r.part_master?.material || "", cancelled: isCancelled(r) };
+        inv: r.material || r.part_master?.material || "", cancelled: isCancelled(r) };
     });
     return st;
   };
@@ -7546,7 +7546,7 @@ function ReleaseModifyModal({ releases, projectId, releaseOrder, info, onClose, 
   const qq = q.trim().toLowerCase();
   const pickList = releases.filter((r) => !isCancelled(r) && (!qq
     || String(r.part_master?.part_no || "").toLowerCase().includes(qq)
-    || String(r.part_master?.material || "").toLowerCase().includes(qq)));
+    || String(r.material || r.part_master?.material || "").toLowerCase().includes(qq)));
   function toggle(rid) {
     if (sel.includes(rid)) { setSel((s) => s.filter((x) => x !== rid)); setLines((ls) => ls.filter((l) => l.rid !== rid)); }
     else { setSel((s) => [...s, rid]); setLines((ls) => [...ls, { id: ++lidRef.current, rid, key: "", n: "", inv: "", keep: "spare", tn: "", tro: "" }]); }
@@ -7894,7 +7894,7 @@ function ReleaseModDetailModal({ mod, origin, prevVersion, releases, onClose, ca
     // M-000 = ต้นฉบับล้วน (ไม่มีคอลัมน์ "ตอนนี้/เปลี่ยนแปลง")
     const rows = origin?.rows || releases.map((r) => ({
       part_no: r.part_master?.part_no, qty: r.qty, length_mm: r.length_mm ?? r.part_master?.default_length_mm,
-      unit_weight: r.unit_weight ?? r.part_master?.unit_weight, inv: r.part_master?.material || r.material,
+      unit_weight: r.unit_weight ?? r.part_master?.unit_weight, inv: r.material || r.part_master?.material,
     }));
     const tq = rows.reduce((s, r) => s + (Number(r.qty) || 0), 0);
     const tw = rows.reduce((s, r) => s + (Number(r.qty) || 0) * (Number(r.unit_weight) || 0), 0);
@@ -7978,7 +7978,7 @@ function modStateAt(info, releases, ro, stopVersion) {
   const rows = new Map();
   const base = (info?.origin?.rows && info.origin.rows.length) ? info.origin.rows : (releases || []).map((r) => ({
     release_id: r.id, part_no: r.part_master?.part_no, qty: r.qty, length_mm: r.length_mm ?? r.part_master?.default_length_mm,
-    unit_weight: r.unit_weight ?? r.part_master?.unit_weight, inv: r.part_master?.material || r.material,
+    unit_weight: r.unit_weight ?? r.part_master?.unit_weight, inv: r.material || r.part_master?.material,
   }));
   base.forEach((o) => rows.set(o.release_id, { release_id: o.release_id, part_no: o.part_no, qty: Number(o.qty) || 0, length_mm: o.length_mm, unit_weight: o.unit_weight, inv: o.inv, status: "" }));
   if (stopVersion === M0) return [...rows.values()];
@@ -8100,7 +8100,7 @@ function modExportSheets({ info, releases, ro, version, lang }) {
     mods.forEach((m) => [...(m.items || [])].sort((a, b) => a.seq - b.seq).forEach((it) => all.push(itemRow(it, { [L("เวอร์ชัน", "Version")]: m.version, [L("วันที่ M", "M date")]: fmtYmd(modDocDate(m)), [L("สถานะ M", "M status")]: m.reverted ? L("ยกเลิกแล้ว", "Cancelled") : L("ใช้อยู่", "Active") }))));
     const nowRows = (releases || []).map((r) => ({
       release_id: r.id, part_no: r.part_master?.part_no, qty: r.qty, length_mm: r.length_mm ?? r.part_master?.default_length_mm,
-      unit_weight: r.unit_weight ?? r.part_master?.unit_weight, inv: r.part_master?.material || r.material,
+      unit_weight: r.unit_weight ?? r.part_master?.unit_weight, inv: r.material || r.part_master?.material,
       status: r.mod_cancelled_at ? (r.mod_cancel_keep === "moved" ? "moved" : "cancelled") : "",
     }));
     const qrs = mods.flatMap(qrRows);
@@ -8465,7 +8465,7 @@ async function pmExportExcel({ rows, lang, ro, isAsm, filterKeys, fileName, item
     const uw = Number(r.unit_weight) || 0;
     const partVals = [PM_ST[st], done, p.over || null, p.inProgress || null, pct,
       ...(!isAsm ? [uw ? Math.round(uw * 100) / 100 : null, uw ? Math.round(uw * qty * 100) / 100 : null] : []),
-      r.length_mm ? Number(r.length_mm) : null, r.part_master?.material || r.material || "",
+      r.length_mm ? Number(r.length_mm) : null, r.material || r.part_master?.material || "",
       matLen.length === 1 ? Number(matLen[0]) : (matLen.length ? matLen.map((n) => fmtNum(n)).join(" · ") : null),
       r.note || "", (r.mod_version ? fmtM(r.mod_version) : "") + (r.mod_cancelled_at ? (r.mod_cancel_keep === "moved" ? L(" · ย้ายหมดแล้ว", " · all moved") : L(" · ยกเลิก", " · cancelled")) : "")];
     const no = itemNo ? itemNo(r, idx) : idx + 1;
@@ -8836,7 +8836,7 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
   // ★ 2026-11-11 วัสดุ / ความยาว "ตามใบหลัก" ของแถวในล็อต: { cur, old } — old มีค่าเมื่อแถวนี้ปล่อยไปด้วยค่าเดิม (ใบปล่อย PDF/Excel ออกเป็นค่าใหม่อยู่แล้ว ตารางนี้ต้องตรงกัน)
   const eqInv = (a, b) => String(a || "").trim().toUpperCase() === String(b || "").trim().toUpperCase();
   const matOfRow = (r) => {
-    const shown = r.part_master?.material || r.material || "";
+    const shown = r.material || r.part_master?.material || "";
     const ov = planMods && planMods.matOv ? planMods.matOv.get(planMods.NC(r.part_master?.part_no || "")) : null;
     const to = ov && String(ov.to || "").trim();
     if (!to) return { cur: shown, old: "" };
@@ -9121,7 +9121,7 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
     uw: (r) => Number(r.unit_weight) || 0,
     tw: (r) => (Number(r.unit_weight) || 0) * (Number(r.qty) || 0),
     len: (r) => Number(r.length_mm) || 0,
-    material: (r) => r.part_master?.material || r.material || "",
+    material: (r) => r.material || r.part_master?.material || "",
     matlen: (r) => { const a = matLenList(r); return a.length ? Math.max(...a.map(Number)) : 0; },
   };
 
@@ -11536,7 +11536,7 @@ function ReleaseEditModal({ release, modLocked = false, onClose, onSaved, onDele
   const [releaseOrder, setReleaseOrder] = useState(release.release_order ?? "");
   const [lang] = useLang();
   const [partNo, setPartNo] = useState(release.part_master?.part_no ?? "");   // Part No. (part_master.part_no — มีผลทุก Release ของพาร์ท)
-  const [material, setMaterial] = useState(release.part_master?.material ?? "");   // INV Code (part_master.material)
+  const [material, setMaterial] = useState(release.material ?? release.part_master?.material ?? "");   // INV Code (part_master.material)
   const [matLen, setMatLen] = useState("");        // ความยาว material (mm) — ตั้งค่าเดียวให้ทุกสแกนของล็อตนี้
   const [matLens0, setMatLens0] = useState([]);     // ค่าปัจจุบัน (ไม่ซ้ำ) จากสแกนจริง — ไว้เทียบ/พรีฟิล
   const [machines, setMachines] = useState([]);   // เครื่องที่ทำพาร์ทนี้ [{machine_id, code, done, finished}]
@@ -11702,11 +11702,13 @@ function ReleaseEditModal({ release, modLocked = false, onClose, onSaved, onDele
       //   part_name ให้ตาม part_no เสมอ (ระบบใช้ค่าเดียวกัน) → ไม่มีข้อมูลค้างไม่ตรง
       const matVal = (material || "").trim() || null;
       const pmPatch = {};
-      if (!modLocked && matVal !== (release.part_master?.material ?? null)) pmPatch.material = matVal;
+      if (!modLocked && matVal !== (release.material ?? release.part_master?.material ?? null)) pmPatch.material = matVal;
       const pnoVal = (partNo || "").trim();
       if (pnoVal && pnoVal !== (release.part_master?.part_no ?? "")) { pmPatch.part_no = pnoVal; pmPatch.part_name = pnoVal; }
       if (Object.keys(pmPatch).length && release.part_master_id) {
         await updateRow("part_master", release.part_master_id, pmPatch);
+        // ★ 2026-12-10 แต่ละแถวที่ปล่อยเก็บวัสดุของตัวเอง (releases.material) — แก้ INV ที่นี่ = มีผลทุก Release ของเบอร์นี้ ตามเดิม
+        if ("material" in pmPatch) { const { error: me } = await supabase.from("releases").update({ material: pmPatch.material }).eq("part_master_id", release.part_master_id); if (me && !/material/i.test(me.message || "")) throw me; }
         // ★ รอบ 12 (B36): Part No. / INV มีผลทุก Release ของเบอร์นี้ → เก็บก่อน/หลังไว้ใน audit
         auditRecord("edit_part", "part_master", release.part_master_id, {
           part_no: release.part_master?.part_no, release_order: release.release_order,
@@ -13611,11 +13613,11 @@ function MachineScanDetail({ machine, onBack, initialRange, backLabel }) {
     (async () => {
       const oq = {}, ri = {};
       for (let i = 0; i < ids.length; i += 150) {
-        const { data, error } = await supabase.from("releases").select("id, qty, length_mm, part_master_id, part_master(material, default_length_mm, project_id, part_name)").in("id", ids.slice(i, i + 150));
+        const { data, error } = await supabase.from("releases").select("id, qty, length_mm, material, part_master_id, part_master(material, default_length_mm, project_id, part_name)").in("id", ids.slice(i, i + 150));
         if (error) throw error;
         (data || []).forEach((r) => {
           oq[r.id] = Number(r.qty) || 0;
-          ri[r.id] = { qty: Number(r.qty) || 0, length_mm: r.length_mm, part_master_id: r.part_master_id, material: r.part_master?.material || "", default_length_mm: r.part_master?.default_length_mm,
+          ri[r.id] = { qty: Number(r.qty) || 0, length_mm: r.length_mm, part_master_id: r.part_master_id, material: r.material || r.part_master?.material || "", default_length_mm: r.part_master?.default_length_mm,
             project_id: r.part_master?.project_id || null, part_name: r.part_master?.part_name || "" };
         });
       }
@@ -13884,7 +13886,7 @@ function MachineScanDetail({ machine, onBack, initialRange, backLabel }) {
           if (!ri.part_name || ri.part_name === origPartNo) pmPatch.part_name = nPartNo;
         }
         if (matChanged) pmPatch.material = nMat || null;
-        if (Object.keys(pmPatch).length) { await updateRow("part_master", ri.part_master_id, pmPatch); doneSteps.push(partNoChanged ? "Part No./INV" : "INV"); }
+        if (Object.keys(pmPatch).length) { await updateRow("part_master", ri.part_master_id, pmPatch); if ("material" in pmPatch) { const { error: me } = await supabase.from("releases").update({ material: pmPatch.material }).eq("part_master_id", ri.part_master_id); if (me && !/material/i.test(me.message || "")) throw me; } /* ★ 2026-12-10 วัสดุเก็บที่แถวที่ปล่อยด้วย */ doneSteps.push(partNoChanged ? "Part No./INV" : "INV"); }
         // ── ระดับ Release (release_order + ความยาวพาร์ท) ──
         const relPatch = {};
         if (roChanged) relPatch.release_order = nRO || null;

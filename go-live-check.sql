@@ -1,10 +1,11 @@
 -- go-live-check.sql — ตรวจหลังรัน go-live-all.sql (อ่านอย่างเดียว ไม่แก้อะไร)
 -- สร้างจากการซ้อมรันบนสำเนาโครงสร้างเว็บจริง (schema 15 ต.ค.) + go-live-all.sql แล้วดูว่ามีอะไรเพิ่ม/เปลี่ยน
--- ผลที่ถูก: แถวเดียว "✓ ครบ 165/165"  · ถ้ามีแถว ✗ = ยังไม่ได้รัน หรือรันไม่ครบ (บอกชื่อไว้)
+-- ผลที่ถูก: แถวเดียว "✓ ครบ 166/166"  · ถ้ามีแถว ✗ = ยังไม่ได้รัน หรือรันไม่ครบ (บอกชื่อไว้)
 --   fn  = ฟังก์ชัน (เทียบเนื้อโค้ดด้วย md5 — "เวอร์ชันเก่า" = มีแต่ยังไม่ใช่ตัวล่าสุด)
 --   gone_fn = ฟังก์ชันเก่าที่ต้องถูกลบแล้ว (ถ้ายังอยู่ เรียกแบบเดิมจะชนกัน 2 ตัว)
 with expect(kind, name, h) as (values
   ('bkt', 'release-pdfs', null),
+  ('col', 'releases.material', null),
   ('col', 'container_plan.bunk_no', null),
   ('col', 'container_plan.col_no', null),
   ('col', 'container_plan.container_no', null),
@@ -91,7 +92,7 @@ with expect(kind, name, h) as (values
   ('fn', 'container_plan_list(p_token uuid, p_project_id uuid)', 'e492f0616b25d225e872c185d6ab038e'),
   ('fn', 'container_plan_save(p_token uuid, p_project_id uuid, p_rows jsonb, p_delete jsonb)', '225395dea46de7c911c0e7d2678ab748'),
   ('fn', 'create_operation(p_token text, p_name text, p_seq integer, p_op_type text)', '4cdcabdc9e0e9a654607da5e9048484d'),
-  ('fn', 'create_release_batch(p_token uuid, p_project_id uuid, p_release_order text, p_release_date timestamp with time zone, p_released_by uuid, p_make_qr boolean, p_rows jsonb)', '72c90b5b4d36c5e78ac8b6b042ec04fd'),
+  ('fn', 'create_release_batch(p_token uuid, p_project_id uuid, p_release_order text, p_release_date timestamp with time zone, p_released_by uuid, p_make_qr boolean, p_rows jsonb)', '9c862e5c0ae87a409570f56866d9df32'),
   ('fn', 'create_release_batch_checked(p_token uuid, p_project_id uuid, p_release_order text, p_release_date timestamp with time zone, p_released_by uuid, p_make_qr boolean, p_rows jsonb, p_plan_ro text, p_limits jsonb)', 'a9692e2f2458d73745607b614a2fc686'),
   ('fn', 'finishes_list(p_project_id uuid)', '24c9447de0dc4fe1f6d3a347b22f5980'),
   ('fn', 'finishes_save(p_token text, p_project_id uuid, p_items jsonb)', '3108d89a307e32688ad4b7818233e90f'),
