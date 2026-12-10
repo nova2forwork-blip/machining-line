@@ -11,7 +11,7 @@ import Icon from "../icons.jsx";
 import { askConfirm } from "../confirm.jsx";
 import { useRowMenu } from "./RowMenu.jsx";
 import { getSession } from "../auth.js";
-import { drawingNoteLines, guessKind, libFillOf, NC, normalizeRO, ncmp, nf, nlen, inchToMm, suspectLen, lenFromNewReader, lenConfirmed, staleReleasedRows, findKey, isStar, SHEETS, PART_DESTS, isPartSheet, TOTALS, PROCS, procList, needOf, releasedOf, nextLotNo, lotOf, lotRows, lotReadiness, dwgKey, explodeFrom, roKey, otherOf, planLeftOf, markingCodesOf, splitModify, bomGaps, pullBomFromPlans, modifyOps, modReviewRows, bomEditEffects, ruleDest, modVer, nextModNo, lotModMap, addrKey, addrsFromNote, lotMaterials, refreshBomFromLib, sheetKeyOf, markingAsPanel, fillInvFromReleased, ruleCat, destLabel, readPdfFiles, baseOf, hwIssuedOf, CAT_DEST, replayMods, applyBomUpdate, planDwgRev, dwgRev, revNewer, childKindOf } from "./releaseCore.js";
+import { drawingNoteLines, guessKind, libFillOf, NC, normalizeRO, ncmp, nf, nlen, inchToMm, suspectLen, lenFromNewReader, lenConfirmed, staleReleasedRows, findKey, isStar, SHEETS, PART_DESTS, isPartSheet, TOTALS, PROCS, procList, needOf, releasedOf, nextLotNo, lotOf, lotRows, lotReadiness, dwgKey, explodeFrom, roKey, otherOf, planLeftOf, markingCodesOf, splitModify, bomGaps, pullBomFromPlans, modifyOps, modReviewRows, bomEditEffects, ruleDest, modVer, nextModNo, lotModMap, addrKey, addrsFromNote, lotMaterials, refreshBomFromLib, sheetKeyOf, markingAsPanel, fillInvFromReleased, ruleCat, destLabel, readPdfFiles, baseOf, hwIssuedOf, CAT_DEST, replayMods, applyBomUpdate, planDwgRev, dwgRev, revNewer, childKindOf, firstLotNo, normalizeLotNo } from "./releaseCore.js";
 import { Pill, ModQty, Code, SUB_SHORT } from "./releaseUi.jsx";
 import { TotalsSection, DwgPutButton, openDrawingAt } from "./ReleaseTotals.jsx";
 import LotSheetPreview from "./LotSheetPreview.jsx";
@@ -598,6 +598,15 @@ function LotBuilder({ plan, need, rel, doneOf, leftOf, api, user, onPlanChange, 
   // ★ 2026-11-17 ผู้ใช้: "ไม่อยากปล่อยเป็น .1 .2 เป็นเต็ม" → ปล่อยครั้งแรกของใบ = เลขเต็ม (P-002) · ปล่อยไปแล้ว = ล็อตถัดไป (.1 .2 …) · สลับได้ด้วยปุ่มข้างช่อง
   const plainRo = normalizeRO(plan.ro).replace(/\s*\(.*\)$/, "");
   const [lotNo, setLotNo] = useState(() => (rel.lots.length ? nextLotNo(plan.ro, rel.lots) : plainRo));
+  // ★ 2026-12-10 เลขล็อตที่เคยใช้กับใบที่ลบไปแล้วและยังมีประวัติ Modify ผูกอยู่ → ข้าม (กัน M ต่อเลขของเก่า เช่น M-008 แทน M-001)
+  const [skipLots, setSkipLots] = useState(() => new Set());
+  useEffect(() => {
+    let alive = true;
+    if (!api?.oldModLots) return undefined;
+    api.oldModLots(plan, rel.lots).then((s) => { if (!alive || !s?.size) return; setSkipLots(s); setLotNo((cur) => (s.has(normalizeRO(cur)) ? firstLotNo(plan.ro, rel.lots, s) : cur)); }).catch(() => {});
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [plan.id, rel.lots.length]);
   const [date, setDate] = useState(todayYmd());
   const [note, setNote] = useState("");
   const [q, setQ] = useState("");
@@ -720,7 +729,7 @@ function LotBuilder({ plan, need, rel, doneOf, leftOf, api, user, onPlanChange, 
         + [...ex.parts].filter(([c, qn]) => { const n = need.parts.find((x) => NC(x.code) === NC(c)); return n && doneOf(n.code) + (otherOf(rel, n.code)?.qty || 0) + (sel.parts.get(n.code) || 0) < qn - 1e-9; }).length;
       if (short) w.push(["warn", `แผงที่เลือกใช้ซับ/พาร์ท ${short} เบอร์ที่ยังไม่ปล่อย (ทั้งในล็อตนี้และก่อนหน้า) — ประกอบได้เมื่อของมาครบ`]);
     }
-    if (intoLot) w.push(["warn", `เพิ่มเข้าล็อตเดิม ${intoLot.no} (${fmtD(intoLot.date)} · ${[intoLot.panels && `แผง ${nf(intoLot.panels)}`, intoLot.subs && `ซับ ${nf(intoLot.subs)} เบอร์`, intoLot.parts && `พาร์ท ${nf(intoLot.parts)} เบอร์`, intoLot.hw?.length && `อุปกรณ์ ${nf(intoLot.hw.length)}`].filter(Boolean).join(" · ") || "ว่าง"}) — ของใหม่จะอยู่ในใบปล่อย/ใบเบิกเดียวกัน QR ใหม่ต่อท้าย · ถ้าต้องการแยกล็อต ใช้ ${nextLotNo(plan.ro, rel.lots)}`]);
+    if (intoLot) w.push(["warn", `เพิ่มเข้าล็อตเดิม ${intoLot.no} (${fmtD(intoLot.date)} · ${[intoLot.panels && `แผง ${nf(intoLot.panels)}`, intoLot.subs && `ซับ ${nf(intoLot.subs)} เบอร์`, intoLot.parts && `พาร์ท ${nf(intoLot.parts)} เบอร์`, intoLot.hw?.length && `อุปกรณ์ ${nf(intoLot.hw.length)}`].filter(Boolean).join(" · ") || "ว่าง"}) — ของใหม่จะอยู่ในใบปล่อย/ใบเบิกเดียวกัน QR ใหม่ต่อท้าย · ถ้าต้องการแยกล็อต ใช้ ${nextLotNo(plan.ro, rel.lots, skipLots)}`]);
     for (const r of ready) w.push([r.lvl === "stop" && !readyAck ? "block" : "warn", r.msg]);
     if (!/^P-\d+(\.\d+)?$/i.test(lotNo.trim())) w.push(["block", `เลขล็อตต้องเป็น ${plan.ro}.ตัวเลข หรือ ${plan.ro}`]);
     else if (roKey(lotNo).split(".")[0] !== roKey(plan.ro).split(".")[0]) w.push(["block", `เลขล็อตต้องขึ้นต้นด้วย ${plan.ro}`]);
@@ -733,7 +742,8 @@ function LotBuilder({ plan, need, rel, doneOf, leftOf, api, user, onPlanChange, 
     const soft = warns.filter((w) => w[0] === "warn");
     if (soft.length && !(await askConfirm({ title: "ปล่อยล็อตทั้งที่มีเรื่องควรดู?", message: soft.map((w) => "• " + w[1]).join("\n"), tone: "warn", confirmText: `ปล่อย ${lotNo}`, cancelText: "กลับไปแก้" }))) return;
     setBusy("เริ่มบันทึก…"); setErr([]);
-    const no = lotNo.trim().toUpperCase();
+    // ★ 2026-12-10 SIM1: พิมพ์ P-7 / P-0007 = P-007 · เพิ่มเข้าล็อตเดิม = ใช้เลขล็อตเดิมเป๊ะ (เดิมเขียนตามที่พิมพ์ → ล็อตแตก 2 ชื่อ + หลุดตัวกันเลขล็อตเก่า)
+    const no = intoLot ? intoLot.no : normalizeLotNo(lotNo);
     try {
       let res = null;
       if (lr.length) res = await api.releaseLot({ plan, lotNo: no, date: dateToIso(date), userId: user?.id || null, rows: lr, append: !!intoLot }, (m) => setBusy(m));
@@ -765,10 +775,10 @@ function LotBuilder({ plan, need, rel, doneOf, leftOf, api, user, onPlanChange, 
             <h2>ปล่อยล็อตใหม่</h2>
             <input className="input rw-mono rl-lotno" value={lotNo} onChange={(e) => setLotNo(e.target.value.toUpperCase())} aria-label="เลขล็อต" />
             {!rel.lots.some((L) => lotOf(L.no) === 0) ? (roKey(lotNo) === roKey(plainRo)
-              ? <button type="button" className="btn btn-ghost btn-sm" onClick={() => setLotNo(nextLotNo(plan.ro, rel.lots))} title="แบ่งปล่อยเป็นล็อตย่อย (.1 .2 …)">แบ่งเป็นล็อต {nextLotNo(plan.ro, rel.lots)}</button>
+              ? <button type="button" className="btn btn-ghost btn-sm" onClick={() => setLotNo(nextLotNo(plan.ro, rel.lots, skipLots))} title="แบ่งปล่อยเป็นล็อตย่อย (.1 .2 …)">แบ่งเป็นล็อต {nextLotNo(plan.ro, rel.lots, skipLots)}</button>
               : <button type="button" className="btn btn-ghost btn-sm" onClick={() => setLotNo(plainRo)} title="ปล่อยในเลข Release หลักเลย">ใช้เลข {plainRo}</button>) : null}
-            {rel.lots.length ? <select className="select rw-mono" style={{ width: "auto" }} value={intoLot ? intoLot.no : ""} onChange={(e) => setLotNo(e.target.value || nextLotNo(plan.ro, rel.lots))} aria-label="เพิ่มเข้าล็อตเดิม" title="เพิ่มของใหม่เข้าล็อตที่ปล่อยแล้ว (ใบปล่อยเดียวกัน · QR ใหม่ต่อท้าย)">
-              <option value="">ล็อตใหม่ {nextLotNo(plan.ro, rel.lots)}</option>
+            {rel.lots.length ? <select className="select rw-mono" style={{ width: "auto" }} value={intoLot ? intoLot.no : ""} onChange={(e) => setLotNo(e.target.value || nextLotNo(plan.ro, rel.lots, skipLots))} aria-label="เพิ่มเข้าล็อตเดิม" title="เพิ่มของใหม่เข้าล็อตที่ปล่อยแล้ว (ใบปล่อยเดียวกัน · QR ใหม่ต่อท้าย)">
+              <option value="">ล็อตใหม่ {nextLotNo(plan.ro, rel.lots, skipLots)}</option>
               {rel.lots.map((L) => <option key={L.no} value={L.no}>เพิ่มเข้าล็อตเดิม {L.no}</option>)}
             </select> : null}
             <input className="input rl-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="วันที่ล็อต" />
@@ -1772,7 +1782,7 @@ function LotFixDrawer({ lot, plan, need, api, user, rowSheets, onPlanChange, onC
     // ★ 2026-11-12 ทั้งล็อต (รวมแผง) ไม่เหลือเบอร์ไหน = ลบทั้ง Release → แอดมินเท่านั้น
     if (!admin) { const gone = new Set(chk.ok.map((r) => r.id)); if (!lot.rows.some((r) => !gone.has(r.id) && !r.mod_cancelled_at)) { setErr("ยกเลิกการปล่อยทุกเบอร์ในล็อต = ลบทั้ง Release — ทำได้เฉพาะแอดมิน · ยกเลิกได้ทีละบางเบอร์ (ต้องเหลืออย่างน้อย 1 เบอร์)"); return; } }
     const pcs = chk.ok.reduce((a, r) => a + (Number(r.qty) || 0), 0);
-    const ok = await askConfirm({ title: `ยกเลิกการปล่อย ${chk.ok.length} เบอร์ใน ${lot.no}?`, message: `${chk.ok.map((r) => `${r.code} (${nf(r.qty)})`).join(", ")}\n\nลบพร้อม QR ${nf(pcs)} ดวง (ยังไม่มีการสแกน) · ยอดกลับไปเป็น "เหลือ" → กด "ปล่อยล็อตใหม่" ปล่อยในใบ/ล็อตที่ถูกได้${bl.length ? `\n\nข้าม ${bl.length} เบอร์ที่เริ่มทำแล้ว: ${bl.join(", ")}` : ""}`, tone: "danger", confirmText: "ยกเลิกการปล่อย", cancelText: "กลับ" });
+    const ok = await askConfirm({ title: `ยกเลิกการปล่อย ${chk.ok.length} เบอร์ใน ${lot.no}?`, message: `${chk.ok.map((r) => `${r.code} (${nf(r.qty)})`).join(", ")}\n\nลบพร้อม QR ${nf(pcs)} ดวง (ยังไม่มีการสแกน) ไปไว้ในถังขยะ — กู้คืนได้ที่ หน้าโปรเจค › ใบที่ลบ · ยอดกลับไปเป็น "เหลือ" → กด "ปล่อยล็อตใหม่" ปล่อยในใบ/ล็อตที่ถูกได้${bl.length ? `\n\nข้าม ${bl.length} เบอร์ที่เริ่มทำแล้ว: ${bl.join(", ")}` : ""}`, tone: "danger", confirmText: "ยกเลิกการปล่อย", cancelText: "กลับ" });
     if (!ok) return;
     try { const n = await api.unreleaseRows(chk.ok, (m) => setBusy(m)); setBusy(""); onDone(`ยกเลิกการปล่อย ${n} เบอร์ของ ${lot.no} แล้ว — ปล่อยใหม่ได้ที่ "ปล่อยล็อตใหม่"`); }
     catch (e) { setBusy(""); setErr("ยกเลิกไม่สำเร็จ (บางเบอร์อาจลบไปแล้ว — รีเฟรชดู): " + (e?.message || e)); }

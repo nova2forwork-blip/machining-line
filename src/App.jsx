@@ -8774,7 +8774,7 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
     const cq = doChild ? childCuts.reduce((a, x) => a + x.cut, 0) : 0;
     const q = okRows.reduce((a, r) => a + (Number(r.qty) || 0), 0) + gq + cq + bunkDel.length;
     const bunkTxt = [bunkDel.length ? `+ ลบ QR บั้งที่ไม่เหลือแผง: ${bunkDel.map((b) => b.part_master?.part_no).join(", ")}` : "", bunkEdit.length ? `+ เอาแผงออกจากบั้ง: ${bunkEdit.map((x) => `${x.b.part_master?.part_no} (${x.gone.join(", ")})`).join(", ")} — พิมพ์ป้ายบั้งใหม่` : "", bunkSkip.length ? `⚠ บั้งที่แพ็กแล้ว ไม่ได้แตะ (จัดการเอง): ${bunkSkip.join(", ")}` : ""].filter(Boolean).join("\n");
-    const ok = await askConfirm({ title: `ยกเลิกการปล่อย ${nc(okRows.length)} แถวของ ${hdr.ro}?`, message: `${okRows.map((r) => `${r.part_master?.part_no} (${fmtNum(r.qty)})`).join(", ")}${gq ? `\n+ QR กระจกของแผงที่ยกเลิก ${nc(gq)} แผ่น` : ""}${cq ? `\n+ ถอนซับ / พาร์ทของแผง ${nc(childCuts.length)} เบอร์ (${nc(cq)} ชิ้น)` : ""}${bunkTxt ? `\n${bunkTxt}` : ""}\n\nลบแถวพร้อม QR ${nc(q)} ดวง (ยังไม่มีการสแกน) · ยอดกลับไปเป็น "เหลือ" ในใบหลัก → ปล่อยใหม่ในใบ/ล็อตที่ถูกได้${blocked.length ? `\n\nข้าม ${blocked.length} แถวที่มีประวัติแล้ว: ${blocked.join(", ")}` : ""}`, tone: "danger", confirmText: "ยกเลิกการปล่อย", cancelText: "กลับ" });
+    const ok = await askConfirm({ title: `ยกเลิกการปล่อย ${nc(okRows.length)} แถวของ ${hdr.ro}?`, message: `${okRows.map((r) => `${r.part_master?.part_no} (${fmtNum(r.qty)})`).join(", ")}${gq ? `\n+ QR กระจกของแผงที่ยกเลิก ${nc(gq)} แผ่น` : ""}${cq ? `\n+ ถอนซับ / พาร์ทของแผง ${nc(childCuts.length)} เบอร์ (${nc(cq)} ชิ้น)` : ""}${bunkTxt ? `\n${bunkTxt}` : ""}\n\nลบแถวพร้อม QR ${nc(q)} ดวง (ยังไม่มีการสแกน) ไปไว้ในถังขยะ — กู้คืนได้ที่ หน้าโปรเจค › ใบที่ลบ · ยอดกลับไปเป็น "เหลือ" ในใบหลัก → ปล่อยใหม่ในใบ/ล็อตที่ถูกได้${blocked.length ? `\n\nข้าม ${blocked.length} แถวที่มีประวัติแล้ว: ${blocked.join(", ")}` : ""}`, tone: "danger", confirmText: "ยกเลิกการปล่อย", cancelText: "กลับ" });
     if (!ok) return;
     setBulkBusy("กำลังยกเลิก…");
     let n = 0; const ids = new Set(); const qtyNow = new Map(); const manNow = new Map();
@@ -9765,7 +9765,25 @@ const pdfDelNote = (dr) => (dr && dr.pdfs ? ` · ลบไฟล์ PDF ขอ�
 function DeletedPlansModal({ project, user, onClose, onChanged }) {
   const [rows, setRows] = useState(null); const [err, setErr] = useState(""); const [busy, setBusy] = useState("");
   const admin = isAdmin(user);
-  const load = useCallback(async () => { try { setErr(""); setRows(await realReleaseApi.listDeletedPlans(project.id)); } catch (e) { setErr(String(e?.message || e)); setRows([]); } }, [project.id]);
+  const [lots, setLots] = useState([]);   // ★ 2026-12-10 ล็อตที่ยกเลิกการปล่อย (ยังไม่มีสแกน) อยู่ในถังด้วย
+  const load = useCallback(async () => {
+    try { setErr(""); setRows(await realReleaseApi.listDeletedPlans(project.id)); } catch (e) { setErr(String(e?.message || e)); setRows([]); }
+    try { setLots(await realReleaseApi.listDeletedLots(project.id)); } catch { setLots([]); }
+  }, [project.id]);
+  const restoreLot = async (g) => {
+    if (!(await askConfirm({ title: `กู้คืนล็อต ${g.ro}?`, message: `${g.rows} เบอร์ · ${nc(g.qty)} ชิ้น · QR ${nc(g.qr)} ป้าย กลับมาเหมือนเดิม (เลข QR เดิม ป้ายที่พิมพ์แล้วใช้ได้)${g.mods ? " พร้อมประวัติ Modify" : ""}`, confirmText: "กู้คืน", cancelText: "ยกเลิก" }))) return;
+    setBusy(g.batch);
+    try { await realReleaseApi.restoreLot(project.id, g.batch); auditRecord("restore_release_lot", "release", g.batch, { release_order: g.ro, project: project.code, rows: g.rows }); mlsToast(`กู้คืนล็อต ${g.ro} แล้ว`, "success"); await load(); onChanged && (await onChanged()); }
+    catch (e) { mlsToast("กู้คืนไม่สำเร็จ: " + (e?.message || e), "error"); }
+    setBusy("");
+  };
+  const purgeLot = async (g) => {
+    if (!(await askConfirm({ title: `ลบล็อต ${g.ro} ถาวร?`, message: `กู้คืนไม่ได้อีก · QR ${nc(g.qr)} ป้ายของล็อตนี้ใช้ไม่ได้ถาวร${g.mods ? " · ประวัติ Modify ของล็อตนี้ถูกลบด้วย" : ""}`, confirmText: "ลบถาวร", cancelText: "ยกเลิก", danger: true }))) return;
+    setBusy(g.batch);
+    try { await realReleaseApi.purgeLot(project.id, g.batch); auditRecord("purge_release_lot", "release", g.batch, { release_order: g.ro, project: project.code, rows: g.rows }); mlsToast(`ลบล็อต ${g.ro} ถาวรแล้ว`, "success"); await load(); }
+    catch (e) { mlsToast("ลบถาวรไม่สำเร็จ: " + (e?.message || e), "error"); }
+    setBusy("");
+  };
   useEffect(() => { load(); }, [load]);
   const fmt = (t) => { try { return new Date(t).toLocaleString("th-TH", { dateStyle: "short", timeStyle: "short" }); } catch { return ""; } };
   const restore = async (r) => {
@@ -9790,6 +9808,15 @@ function DeletedPlansModal({ project, user, onClose, onChanged }) {
           <tbody>{rows.map((r) => (
             <tr key={r.id}><td className="rw-mono"><b>{r.ro}</b>{r.taken ? <div className="rw-muted small">เลขนี้มีใบใหม่ใช้อยู่ — กู้คืนไม่ได้จนกว่าจะลบใบนั้น</div> : null}</td><td>{fmt(r.deletedAt)}</td><td>{r.deletedBy || "—"}</td><td>{r.units}</td><td>{r.mods || "—"}</td>
               <td style={{ whiteSpace: "nowrap" }}>{admin ? <><button type="button" className="btn btn-sm" data-testid="trash-restore" disabled={!!busy || r.taken} onClick={() => restore(r)}>{busy === r.id ? "…" : "กู้คืน"}</button> <button type="button" className="btn btn-ghost btn-sm rl-danger" disabled={!!busy} onClick={() => purge(r)}>ลบถาวร</button></> : null}</td></tr>))}</tbody></table>)}
+      {lots.length ? (<>
+        <div style={{ margin: "18px 0 8px" }}><div className="modal-title">ล็อตที่ยกเลิกการปล่อย</div><div className="modal-sub">ล็อตที่ยังไม่มีการสแกน — กู้คืนได้พร้อม QR เดิม</div></div>
+        <table className="data-table" data-testid="lot-trash-table"><thead><tr><th>ล็อต</th><th>เบอร์</th><th>ชิ้น</th><th>QR</th><th>ลบเมื่อ</th><th>โดย</th><th>Modify</th><th></th></tr></thead>
+          <tbody>{lots.map((g) => (
+            <tr key={g.batch}><td className="rw-mono"><b>{g.ro}</b>{!g.closed ? <div className="rw-muted small">ล็อตยังอยู่ — ยกเลิกไปบางเบอร์</div> : g.taken ? <div className="rw-muted small">เลขนี้มีล็อตใหม่ใช้อยู่ — กู้คืนไม่ได้จนกว่าจะลบล็อตนั้น</div> : null}</td>
+              <td className="rw-mono small" title={g.parts.map((x) => `${x.part_no} ×${nc(x.qty)}`).join("\n")}>{g.parts.slice(0, 3).map((x) => x.part_no).join(", ")}{g.parts.length > 3 ? ` +${g.parts.length - 3}` : ""}</td>
+              <td>{nc(g.qty)}</td><td>{nc(g.qr)}</td><td>{fmt(g.deletedAt)}</td><td>{g.deletedBy || "—"}</td><td>{g.mods ? "มี" : "—"}</td>
+              <td style={{ whiteSpace: "nowrap" }}>{admin ? <><button type="button" className="btn btn-sm" data-testid="lot-trash-restore" disabled={!!busy || g.taken} onClick={() => restoreLot(g)}>{busy === g.batch ? "…" : "กู้คืน"}</button> <button type="button" className="btn btn-ghost btn-sm rl-danger" disabled={!!busy} onClick={() => purgeLot(g)}>ลบถาวร</button></> : null}</td></tr>))}</tbody></table>
+      </>) : null}
     </Modal>
   );
 }

@@ -1,6 +1,6 @@
 -- go-live-check.sql — ตรวจหลังรัน go-live-all.sql (อ่านอย่างเดียว ไม่แก้อะไร)
 -- สร้างจากการซ้อมรันบนสำเนาโครงสร้างเว็บจริง (schema 15 ต.ค.) + go-live-all.sql แล้วดูว่ามีอะไรเพิ่ม/เปลี่ยน
--- ผลที่ถูก: แถวเดียว "✓ ครบ 150/150"  · ถ้ามีแถว ✗ = ยังไม่ได้รัน หรือรันไม่ครบ (บอกชื่อไว้)
+-- ผลที่ถูก: แถวเดียว "✓ ครบ 164/164"  · ถ้ามีแถว ✗ = ยังไม่ได้รัน หรือรันไม่ครบ (บอกชื่อไว้)
 --   fn  = ฟังก์ชัน (เทียบเนื้อโค้ดด้วย md5 — "เวอร์ชันเก่า" = มีแต่ยังไม่ใช่ตัวล่าสุด)
 --   gone_fn = ฟังก์ชันเก่าที่ต้องถูกลบแล้ว (ถ้ายังอยู่ เรียกแบบเดิมจะชนกัน 2 ตัว)
 with expect(kind, name, h) as (values
@@ -81,8 +81,8 @@ with expect(kind, name, h) as (values
   ('fn', '_ro_key(p_raw text)', '14dbd848e78e7e523586a22c2e230fa2'),
   ('fn', 'apply_material_weights(p_token text, p_project_id uuid, p_dry_run boolean)', '149aa5c4561ccba6fdf0dac13695d84a'),
   ('fn', 'authz_audit_record(p_token text, p_action text, p_entity text, p_entity_id text, p_detail jsonb)', '4cee0e4c8ee9ea7d367d249f31a0be1e'),
-  ('fn', 'authz_delete_project(p_token uuid, p_project_id uuid)', '202507192772d9703b5ae0d89383e891'),
-  ('fn', 'authz_delete_release(p_token uuid, p_release_id uuid)', '747822cb592997802a0f87cbb13f7b7b'),
+  ('fn', 'authz_delete_project(p_token uuid, p_project_id uuid)', '96df80964546935a1c0995888f60bed9'),
+  ('fn', 'authz_delete_release(p_token uuid, p_release_id uuid)', 'fe414bd51ac7e4210e69e99eb1039ea8'),
   ('fn', 'authz_update_release_header(p_token text, p_release_ids uuid[], p_release_order text, p_release_date timestamp with time zone, p_mdf_no text)', 'c203258ee067a0ac7422731e848cfe86'),
   ('fn', 'bunk_board(p_token uuid, p_project_id uuid)', '3f835038bb36e9376d37e6bbc30868e4'),
   ('fn', 'bunk_move_units(p_token uuid, p_project_id uuid, p_from uuid, p_to uuid, p_moves jsonb)', '27ffdac4e2496876c359828326d1efd8'),
@@ -100,7 +100,7 @@ with expect(kind, name, h) as (values
   ('fn', 'materials_list(p_project_id uuid)', '455a75a394d26417994d61328692fc12'),
   ('fn', 'materials_upsert_many(p_token text, p_project_id uuid, p_items jsonb, p_on_dup text)', '9a241da6c884f2699bcbba05223c2b73'),
   ('fn', 'packing_list(p_token uuid, p_project_id uuid)', '9efbeeccb3f6468f7766a85e032f0814'),
-  ('fn', 'packing_save(p_token uuid, p_project_id uuid, p_boxes jsonb, p_delete jsonb, p_mode text, p_reason text, p_changes jsonb)', '0263e8cd480afcf6a37f3cdc115eb94a'),
+  ('fn', 'packing_save(p_token uuid, p_project_id uuid, p_boxes jsonb, p_delete jsonb, p_mode text, p_reason text, p_changes jsonb)', '386ded49bd11e0f24b69764bd0559406'),
   ('fn', 'part_summary()', 'e926d4ec97f048d089a0bf577591a4b7'),
   ('fn', 'project_summary()', '5394cee4964d40bf9e13b7703944cf90'),
   ('fn', 'record_machine_work(p_token text, p_qr text, p_quantity integer, p_material_length numeric, p_process_seconds integer, p_status text, p_client_id uuid, p_recorded_at timestamp with time zone, p_operation_id uuid)', 'c3122dd07241d2373432b946b7a7ab4b'),
@@ -110,11 +110,11 @@ with expect(kind, name, h) as (values
   ('fn', 'release_plan_meta(p_token uuid, p_project_id uuid)', '233be0c74451d1aad6a0e91ac30697ac'),
   ('fn', 'release_plan_list_ids(p_token uuid, p_ids uuid[])', '083c812ba8f9d6229db3860fde3c298b'),
   ('fn', 'release_plan_list_deleted(p_token uuid, p_project_id uuid)', '3793623a9be0b10167375842998fb2bc'),
-  ('fn', 'release_plan_purge(p_token uuid, p_id uuid)', 'e51fb89f64a154ae47168565ec7593b9'),
+  ('fn', 'release_plan_purge(p_token uuid, p_id uuid)', 'cb286861a6bce7eec1116a5c9bd30017'),
   ('fn', 'release_stats_bulk(p_project_ids uuid[])', '020fe7309765114bfa06679cc963ccc9'),
-  ('fn', 'release_plan_restore(p_token uuid, p_id uuid)', '9acb6f90edd35b86e9cda77e60d15f23'),
+  ('fn', 'release_plan_restore(p_token uuid, p_id uuid)', '9c5dcb0a202c52b0917dbe3150feed8f'),
   ('fn', 'release_plan_save(p_token uuid, p_project_id uuid, p_release_order text, p_plan jsonb, p_id uuid, p_base_at timestamp with time zone)', 'dee242188ff2bae7c117bcf035a1554d'),
-  ('fn', 'release_plan_set_status(p_token uuid, p_id uuid, p_status text, p_keep_lots boolean)', 'afffd3e4d88bf803eb0d8aab23cd352f'),
+  ('fn', 'release_plan_set_status(p_token uuid, p_id uuid, p_status text, p_keep_lots boolean)', 'f897c3053f3fb87b7c88d08ae6174c70'),
   ('fn', 'release_set_label_scope(p_token uuid, p_scopes jsonb)', '78a782a539bac5430957646b3629779d'),
   ('fn', 'session_probe(p_code text)', 'da898adf1a29346910e06bf193de1c40'),
   ('fn', 'session_probe_auth(p_code text, p_password text)', 'ba67c33a0f5d3ccf7fdaecf9617b142f'),
@@ -147,6 +147,20 @@ with expect(kind, name, h) as (values
   ('tbl', 'packing_mod', null),
   ('tbl', 'project_finishes', null),
   ('tbl', 'release_plans', null),
+  ('tbl', 'release_trash', null),
+  ('fn', '_plan_lot_nos(p_project_id uuid, p_num text)', 'c410f7d830ba66b684bb7784405ff848'),
+  ('fn', '_project_code_guard()', '7466ef1d1f01399c7d4673636a83e7de'),
+  ('fn', '_rel_reuse_guard()', 'c18743f4e39a35f7b420267d869e7d40'),
+  ('fn', '_relmod_cqr_guard()', '08381b957464871c8ae54c266b738602'),
+  ('fn', '_relmod_immutable()', '259df292862a9b9e35589865e86fede4'),
+  ('fn', '_relmod_mod_guard()', 'ba3bde0056bcafd244d0f776304b4875'),
+  ('fn', '_relmod_trash_lots(p_plan_id uuid, p_restore boolean)', '02cc23ebbc5d2b6c87f804d20acd62fa'),
+  ('fn', 'release_trash_list(p_token uuid, p_project_id uuid)', '4cd199bf444173b899380e522597f8f0'),
+  ('fn', 'release_trash_purge(p_token uuid, p_project_id uuid, p_batch uuid)', 'a0d3b2a778b401bd0ef0289839e78362'),
+  ('fn', 'release_trash_restore(p_token uuid, p_project_id uuid, p_batch uuid)', 'a16c1fa38a3f4090f67d321107ed79b8'),
+  ('fn', '_relmod_purging(p_row jsonb)', 'b908f4fdf05845104365c660c5dd9383'),
+  ('trg', 'releases.rel_reuse_guard', null),
+  ('trg', 'projects.project_code_guard', null),
   ('trg', 'assembly_links.trg_assembly_links_fill_pm', null),
   ('trg', 'releases.rel_units_follow', null),
   ('pol', 'storage.objects.release_pdfs_select', null),

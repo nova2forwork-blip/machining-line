@@ -1,9 +1,9 @@
 -- go-live-all.sql — สร้างอัตโนมัติจาก scripts/go-live-bundle.mjs (ห้ามแก้ไฟล์นี้ตรงๆ)
--- รวม 29 ไฟล์ · รันครั้งเดียวใน Supabase › SQL Editor · ไฟล์ไหนพัง = ย้อนทั้งหมด
+-- รวม 31 ไฟล์ · รันครั้งเดียวใน Supabase › SQL Editor · ไฟล์ไหนพัง = ย้อนทั้งหมด
 -- รันเสร็จแล้ว → รัน go-live-check.sql ต้องได้ "ครบ" ทุกแถว
 begin;
 
--- ═══ 01/29  migration-release-plans.sql  (md5 3628624b) ═══
+-- ═══ 01/31  migration-release-plans.sql  (md5 3628624b) ═══
 -- ══════════════════════════════════════════════════════════════════════════
 -- migration-release-plans.sql — ปล่อยงานแบบใหม่: แผน Release + ปล่อยเป็นล็อต (2026-10-13)
 --   รัน 1 ครั้งใน Supabase SQL Editor · รันซ้ำได้ (idempotent)
@@ -137,7 +137,7 @@ grant execute on function public.release_plan_set_status(uuid, uuid, text, boole
 --   select has_table_privilege('anon', 'public.release_plans', 'select');  -- false (อ่านผ่าน RPC เท่านั้น)
 ;
 
--- ═══ 02/29  migration-release-pdfs.sql  (md5 dda8d4be) ═══
+-- ═══ 02/31  migration-release-pdfs.sql  (md5 dda8d4be) ═══
 -- ═══════════════════════════════════════════════════════════════════════
 -- เก็บตัวไฟล์ PDF แบบซับ/พาร์ท ของโปรเจค (หน้า "ซับ / พาร์ท ของโปรเจค")
 --   ที่เก็บไฟล์ = Storage bucket "release-pdfs" (ไม่เปิดสาธารณะ — เปิดดูผ่านลิงก์ชั่วคราว 10 นาที)
@@ -162,7 +162,7 @@ create policy release_pdfs_update on storage.objects for update to anon, authent
   using (bucket_id = 'release-pdfs') with check (bucket_id = 'release-pdfs');
 ;
 
--- ═══ 03/29  migration-glazing-optype.sql  (md5 7bd04951) ═══
+-- ═══ 03/31  migration-glazing-optype.sql  (md5 7bd04951) ═══
 -- ════════════════════════════════════════════════════════════════════
 -- migration-glazing-optype.sql  (2026-10-26)
 -- แก้ "บันทึกไม่สำเร็จ: bad_type" ตอนติ๊กขั้นตอน "ติดกระจก" ที่ ตั้งค่า → เครื่อง/สถานี
@@ -250,7 +250,7 @@ from pg_proc p join pg_namespace n on n.oid = p.pronamespace
 where n.nspname = 'public' and p.proname in ('create_operation', 'set_operation_type');
 ;
 
--- ═══ 04/29  migration-label-scope.sql  (md5 bdafa326) ═══
+-- ═══ 04/31  migration-label-scope.sql  (md5 bdafa326) ═══
 -- ═══════════════════════════════════════════════════════════════════════
 -- ชนิดป้าย QR ของแต่ละ Release (หน้า "พิมพ์ QR / ป้าย")
 --   releases.label_scope = 'unit' (ป้ายรายชิ้น 1 OF N — 1 ใบแทน 1 ชิ้น)
@@ -292,7 +292,7 @@ end $$;
 grant execute on function public.release_set_label_scope(uuid, jsonb) to anon, authenticated;
 ;
 
--- ═══ 05/29  migration-delete-project-fix.sql  (md5 d92f2c75) ═══
+-- ═══ 05/31  migration-delete-project-fix.sql  (md5 d92f2c75) ═══
 -- ═══════════════════════════════════════════════════════════════════════
 -- ★ 2026-11-12 แก้ "ลบโปรเจคไม่ได้"
 --   อาการ: กด ลบโปรเจคนี้ → ลบไม่สำเร็จ: update or delete on table "part_master" violates foreign key
@@ -353,7 +353,7 @@ begin
 end $$;
 ;
 
--- ═══ 06/29  migration-critical-fixes-2026-11-12.sql  (md5 f9659d3a) ═══
+-- ═══ 06/31  migration-critical-fixes-2026-11-12.sql  (md5 f9659d3a) ═══
 -- ══ 2026-11-12 แก้ปัญหาร้ายแรงจากการทดสอบจำลอง (R1 R3 R4) ══
 -- รันใน Supabase (SQL editor) ได้ซ้ำหลายครั้ง · ไม่ลบข้อมูล
 --
@@ -487,7 +487,7 @@ end $function$;
 grant execute on function public.release_plan_save(uuid, uuid, text, jsonb, uuid, timestamptz) to anon, authenticated;
 ;
 
--- ═══ 07/29  migration-office-rights-2026-11-12.sql  (md5 8096de12) ═══
+-- ═══ 07/31  migration-office-rights-2026-11-12.sql  (md5 8096de12) ═══
 -- ══ 2026-11-12 สิทธิ์ office (ผู้ใช้: "ให้สิทธิ์ทุกอย่างในการแก้ เพิ่ม ลด แต่ห้ามลบทั้ง release กับโปรเจค") ══
 -- รันใน Supabase (SQL editor) ได้ซ้ำหลายครั้ง · ไม่ลบข้อมูล
 --
@@ -601,7 +601,7 @@ begin
 end $function$;
 ;
 
--- ═══ 08/29  migration-floor-fixes-2026-11-17.sql  (md5 0942f83e) ═══
+-- ═══ 08/31  migration-floor-fixes-2026-11-17.sql  (md5 0942f83e) ═══
 -- ══ 2026-11-17 แก้ปัญหาร้ายแรงจากการทดสอบหน้าเครื่อง (SIM4) ══
 -- รันใน Supabase (SQL editor) ได้ซ้ำหลายครั้ง · ไม่ลบข้อมูล
 --
@@ -730,7 +730,7 @@ as $function$
 $function$;
 ;
 
--- ═══ 09/29  migration-sim-fixes-2026-11-18.sql  (md5 ef305762) ═══
+-- ═══ 09/31  migration-sim-fixes-2026-11-18.sql  (md5 ef305762) ═══
 -- ══════════════════════════════════════════════════════════════════════════
 -- migration-sim-fixes-2026-11-18.sql — จากรอบทดสอบจำลองฝั่ง office 18/11/2026
 -- รันซ้ำได้ (create or replace / drop if exists) · ไม่แก้ข้อมูลเดิม
@@ -808,7 +808,7 @@ create trigger rel_units_follow after update of unit_weight, length_mm on public
 notify pgrst, 'reload schema';
 ;
 
--- ═══ 10/29  migration-ro-key-2026-11-18.sql  (md5 3c306f21) ═══
+-- ═══ 10/31  migration-ro-key-2026-11-18.sql  (md5 3c306f21) ═══
 -- ══════════════════════════════════════════════════════════════════════════
 -- migration-ro-key-2026-11-18.sql — จากชุดทดสอบ pytest (TC-DB-033) 18/11/2026
 -- รันซ้ำได้ (create or replace) · ไม่แก้ข้อมูลเดิม
@@ -890,7 +890,7 @@ end $function$;
 notify pgrst, 'reload schema';
 ;
 
--- ═══ 11/29  migration-operator-rights-2026-11-18.sql  (md5 0a66892f) ═══
+-- ═══ 11/31  migration-operator-rights-2026-11-18.sql  (md5 0a66892f) ═══
 -- ══════════════════════════════════════════════════════════════════════════
 -- migration-operator-rights-2026-11-18.sql — จากรอบทดสอบจำลองฝั่งหน้าเครื่อง (SIM4) 18/11/2026
 -- รันซ้ำได้ (create or replace) · ไม่แก้ข้อมูลเดิม
@@ -1004,7 +1004,7 @@ end $function$;
 notify pgrst, 'reload schema';
 ;
 
--- ═══ 12/29  migration-wrong-station-2026-11-18.sql  (md5 13788fd9) ═══
+-- ═══ 12/31  migration-wrong-station-2026-11-18.sql  (md5 13788fd9) ═══
 -- ══════════════════════════════════════════════════════════════════════════
 -- migration-wrong-station-2026-11-18.sql — จากรอบทดสอบจำลองฝั่งหน้าเครื่อง (SIM4) 18/11/2026 · ผู้ใช้: "ข้อ 3: กัน"
 -- รันซ้ำได้ (create or replace) · ไม่แก้ข้อมูลเดิม
@@ -1173,7 +1173,7 @@ $function$;
 notify pgrst, 'reload schema';
 ;
 
--- ═══ 13/29  migration-login-probe-2026-11-19.sql  (md5 36439c24) ═══
+-- ═══ 13/31  migration-login-probe-2026-11-19.sql  (md5 36439c24) ═══
 -- ══════════════════════════════════════════════════════════════════════════
 -- migration-login-probe-2026-11-19.sql — จากรอบทดสอบจำลองฝั่งหน้าเครื่อง รอบ 2 (SIM4) 19/11/2026
 -- รันซ้ำได้ (create or replace) · ไม่แก้ข้อมูลเดิม
@@ -1251,7 +1251,7 @@ $function$;
 notify pgrst, 'reload schema';
 ;
 
--- ═══ 14/29  migration-container-plan-2026-11-23.sql  (md5 a0922915) ═══
+-- ═══ 14/31  migration-container-plan-2026-11-23.sql  (md5 a0922915) ═══
 -- ══════════════════════════════════════════════════════════════════════════
 -- migration-container-plan-2026-11-23.sql — แผนลงตู้ (Container loading plan) 23/11/2026
 --   รัน 1 ครั้งใน Supabase SQL Editor · รันซ้ำได้ · ไม่แตะตาราง / ข้อมูลเดิม
@@ -1469,7 +1469,7 @@ grant execute on function public.shipment_dates_get(uuid, uuid) to anon, authent
 grant execute on function public.shipment_dates_set(uuid, uuid, jsonb) to anon, authenticated, service_role;
 ;
 
--- ═══ 15/29  migration-bunk-edit-2026-11-23.sql  (md5 52834e2d) ═══
+-- ═══ 15/31  migration-bunk-edit-2026-11-23.sql  (md5 52834e2d) ═══
 -- ══════════════════════════════════════════════════════════════════════════
 -- migration-bunk-edit-2026-11-23.sql — ออฟฟิศย้ายแผงข้ามบั้งได้เอง (23/11/2026)
 --   รัน 1 ครั้งใน Supabase SQL Editor · รันซ้ำได้ (create or replace) · ไม่แก้ข้อมูลเดิม
@@ -1625,7 +1625,7 @@ grant execute on function public.bunk_board(uuid, uuid) to anon, authenticated, 
 grant execute on function public.bunk_move_units(uuid, uuid, uuid, uuid, jsonb) to anon, authenticated, service_role;
 ;
 
--- ═══ 16/29  migration-packing-table-2026-11-23.sql  (md5 c5e9ca2a) ═══
+-- ═══ 16/31  migration-packing-table-2026-11-23.sql  (md5 c5e9ca2a) ═══
 -- ══════════════════════════════════════════════════════════════════════════
 -- migration-packing-table-2026-11-23.sql — ตารางแพ็กกิ้ง (ลงข้อมูลแพ็กคล้ายหน้าปล่อยงาน) 23/11/2026
 --   รัน 1 ครั้งใน Supabase SQL Editor · รันซ้ำได้ · ไม่แก้ข้อมูลเดิม
@@ -1866,7 +1866,7 @@ grant execute on function public.packing_list(uuid, uuid) to anon, authenticated
 grant execute on function public.packing_save(uuid, uuid, jsonb, jsonb, text, text, jsonb) to anon, authenticated, service_role;
 ;
 
--- ═══ 17/29  migration-pdf-delete-2026-11-24.sql  (md5 e4a300d2) ═══
+-- ═══ 17/31  migration-pdf-delete-2026-11-24.sql  (md5 e4a300d2) ═══
 -- ═══════════════════════════════════════════════════════════════════════
 -- 2026-11-24 ลบไฟล์ PDF แบบ (bucket "release-pdfs") ได้จากแอป
 --   ผู้ใช้: "ตอนลบ release หรือตอนลบ project pdf ไม่ลบด้วย" — เดิม bucket นี้มีสิทธิ์ ดู / เพิ่ม / แก้ แต่ไม่มีสิทธิ์ลบ
@@ -1878,7 +1878,7 @@ create policy release_pdfs_delete on storage.objects for delete to anon, authent
   using (bucket_id = 'release-pdfs');
 ;
 
--- ═══ 18/29  migration-sheet-width-2026-11-30.sql  (md5 46ca29ff) ═══
+-- ═══ 18/31  migration-sheet-width-2026-11-30.sql  (md5 46ca29ff) ═══
 -- ★ 2026-11-30 ขนาดแผ่นวัตถุดิบ (งานพับ) — หน้า บันทึก Material มีช่อง "กว้าง/แผ่น (มม.)"
 --   ใช้คู่กับ length_mm (= ยาว/แผ่น) · Total Mat. › วัตถุดิบงานพับ (แผ่น) จัดแผ่นคลี่ (DEVELOP SIZE) ลงแผ่นขนาดนี้
 --   ไม่กรอก = อ่านจากรหัส INV (เช่น DA122350 = 1220 × 3500)
@@ -2064,7 +2064,7 @@ end; $function$;
 notify pgrst, 'reload schema';
 ;
 
--- ═══ 19/29  migration-capacity-backlog-2026-12-01.sql  (md5 5bd0c91b) ═══
+-- ═══ 19/31  migration-capacity-backlog-2026-12-01.sql  (md5 5bd0c91b) ═══
 -- ★ 2026-12-01 กำลังการผลิต: (1) งานค้างต่อแผนก · (2) [เอาออกแล้ว] · (3) ตารางเมตรงานประกอบ / แพ็ก (capacity_area)
 -- (1) งานค้างต่อแผนก เทียบกับกำลังการผลิต (หน้า รายงานข้อมูลสแกน › กำลังการผลิต)
 --   งานค้าง = ของที่ปล่อยแล้ว (releases ที่ยังไม่ถูกยกเลิก) − ที่สแกนทำแล้วในขั้นของแผนกนั้น (ไม่เกินยอดปล่อยของแต่ละแถว)
@@ -2239,7 +2239,7 @@ end; $function$;
 grant execute on function public.capacity_area(text, timestamptz, timestamptz, jsonb) to anon, authenticated;
 ;
 
--- ═══ 20/29  migration-material-paint-2026-12-01.sql  (md5 d52ac6ef) ═══
+-- ═══ 20/31  migration-material-paint-2026-12-01.sql  (md5 d52ac6ef) ═══
 -- ════════════════════════════════════════════════════════════════════════════
 -- migration-material-paint-2026-12-01.sql — บันทึก Material: Painting Perimeter (พื้นที่พ่นสี) + นำเข้าจาก take-off
 --   รัน 1 ครั้งใน Supabase SQL Editor · รันซ้ำได้ · ไม่แก้ข้อมูลเดิม · ต้องรัน migration-sheet-width-2026-11-30.sql ก่อน
@@ -2611,7 +2611,7 @@ grant execute on function public.finishes_save(text, uuid, jsonb) to anon, authe
 grant execute on function public.finishes_list(uuid) to anon, authenticated;
 ;
 
--- ═══ 21/29  migration-weight-rollup-2026-12-02.sql  (md5 e19ecf5b) ═══
+-- ═══ 21/31  migration-weight-rollup-2026-12-02.sql  (md5 e19ecf5b) ═══
 -- ════════════════════════════════════════════════════════════════════════════
 -- migration-weight-rollup-2026-12-02.sql — น้ำหนักของแผง / ซับ = ผลรวมน้ำหนักลูกใน BOM · หา INV ได้กว้างขึ้น
 --   รัน 1 ครั้งใน Supabase SQL Editor · รันซ้ำได้ · ต้องรัน migration-material-paint-2026-12-01.sql ก่อน
@@ -2773,7 +2773,7 @@ revoke all on function public.apply_material_weights(text, uuid, boolean) from p
 grant execute on function public.apply_material_weights(text, uuid, boolean) to anon, authenticated;
 ;
 
--- ═══ 22/29  migration-station-fixes-2026-12-03.sql  (md5 d5473df3) ═══
+-- ═══ 22/31  migration-station-fixes-2026-12-03.sql  (md5 d5473df3) ═══
 -- migration-station-fixes-2026-12-03.sql
 -- ★ 2026-12-03 ทดสอบหน้าเครื่อง (tablet): ตารางหน้าเครื่องช่อง INVENTORY CODE ขึ้น "-" หลังรีเฟรช
 --   machine_day คืน part_master.inventory_code (ว่างในงานส่วนใหญ่) · วัสดุจริงอยู่ที่ machine_records.snap_inv (ตอนบันทึก) / part_master.material
@@ -2871,7 +2871,7 @@ end;
 $function$;
 ;
 
--- ═══ 23/29  migration-marking-flag-2026-12-03.sql  (md5 961b6991) ═══
+-- ═══ 23/31  migration-marking-flag-2026-12-03.sql  (md5 961b6991) ═══
 -- 2026-12-03 ผู้ใช้: "อันนี้คือมาร์กกิ้ง ไม่จำเป็นต้องปล่อย"
 -- แผงที่แบบเป็น MARKING DRAWING (เบอร์ MTG… ที่ลงเป็นแบบแผงของใบ) → ใส่ marking: true ใน plan.pdfs
 -- แอปจะไม่นับแผงนี้เป็น "ยังไม่ปล่อย" (ใบที่สร้างใหม่ใส่ธงให้เองตอนบันทึก) · รันซ้ำได้
@@ -2883,7 +2883,7 @@ where jsonb_typeof(rp.plan->'pdfs') = 'array'
   and exists (select 1 from jsonb_array_elements(rp.plan->'pdfs') d where d->>'kind' = 'panel' and d->>'code' ilike 'MTG%' and coalesce((d->>'marking')::boolean, false) = false);
 ;
 
--- ═══ 24/29  migration-plan-by-ro-2026-12-04.sql  (md5 825f83b3) ═══
+-- ═══ 24/31  migration-plan-by-ro-2026-12-04.sql  (md5 825f83b3) ═══
 -- ★ 2026-12-04 ความเร็ว: ร่าง "ปล่อยงานใหม่" ของผู้ใช้ (ro = DRAFT:<employee id>) อยู่ได้หลายโปรเจค
 --   เดิมหน้าเว็บดึงใบ Release ทุกใบทุกโปรเจค (หลาย MB) เพื่อหาร่างของตัวเอง → ฟังก์ชันนี้ดึงเฉพาะเลขใบที่ระบุ (ทุกโปรเจค)
 --   สิทธิ์เหมือน release_plan_list (office) · รันซ้ำได้
@@ -2911,7 +2911,7 @@ end $$;
 grant execute on function public.release_plan_list_ro(uuid, text) to anon, authenticated;
 ;
 
--- ═══ 25/29  migration-plan-delta-2026-12-04.sql  (md5 b2468327) ═══
+-- ═══ 25/31  migration-plan-delta-2026-12-04.sql  (md5 b2468327) ═══
 -- ★ 2026-12-04 ความเร็ว (รอบ 3): ใบ Release เก็บไว้ในเครื่อง (IndexedDB) แล้วถามเซิร์ฟเวอร์แค่ "ใบไหนเปลี่ยน"
 --   release_plan_meta     = รายการใบ (id · เวลาแก้ล่าสุด · รหัสโปรเจคปัจจุบัน) ไม่มีเนื้อใบ — ไม่กี่ KB
 --   release_plan_list_ids = เนื้อใบเฉพาะ id ที่ขอ (ใบที่เปลี่ยน / ยังไม่มีในเครื่อง)
@@ -2959,7 +2959,7 @@ end $$;
 grant execute on function public.release_plan_list_ids(uuid, uuid[]) to anon, authenticated;
 ;
 
--- ═══ 26/29  migration-container-size-2026-12-07.sql  (md5 b98745d0) ═══
+-- ═══ 26/31  migration-container-size-2026-12-07.sql  (md5 b98745d0) ═══
 -- ★ 2026-12-07 ขนาดตู้ของแต่ละตู้ (ผู้ใช้ "ต่อเลย" — ไฟล์ Shipment Loading ที่แอปสร้างต้องมีช่อง Q'ty Container "1X45'" เหมือนฟอร์มทำมือ)
 --   ที่มา: แบบลงตู้ CNTR PDF บอกความยาวในตู้ "OP_L of Container = 531.5" [13500]" → 1X45' · 11980 → 1X40' (แอปอ่านให้) · แก้เองที่หัวตู้ในแท็บ Packing List ได้
 --   1 แถว = 1 ตู้ของโปรเจค (แบบเดียวกับ container_shipment = วันที่ของชิป) · รันซ้ำได้
@@ -3080,7 +3080,7 @@ grant execute on function public.shipment_sites_get(uuid, uuid) to anon, authent
 grant execute on function public.shipment_sites_set(uuid, uuid, jsonb) to anon, authenticated, service_role;
 ;
 
--- ═══ 27/29  migration-packing-foot-2026-12-08.sql  (md5 4db6498b) ═══
+-- ═══ 27/31  migration-packing-foot-2026-12-08.sql  (md5 4db6498b) ═══
 -- ★ 2026-12-08 ผู้ใช้ "ให้กรอกเองได้ด้วย" — ท้ายฟอร์ม Packing List: Total Kg. / Lbs (N.W.) · Total Kg. / Lbs (G.W.) · Bunk Size / Box Size
 --   เก็บต่อกล่องใน packing_box.foot = { nw_kg, nw_lb, gw_kg, gw_lb, size } (ข้อความ · ว่าง = ไม่มี / N.W. ใช้ผลรวมน้ำหนักในตาราง)
 --   packing_list ส่ง foot กลับ · packing_save รับ foot (คีย์อื่นทิ้ง · ยาวไม่เกิน 60 ตัว) · รันซ้ำได้
@@ -3239,7 +3239,7 @@ exception
 end $function$;
 ;
 
--- ═══ 28/29  migration-plan-trash-2026-12-08.sql  (md5 8377ba56) ═══
+-- ═══ 28/31  migration-plan-trash-2026-12-08.sql  (md5 8377ba56) ═══
 -- ★ 2026-12-08 ผู้ใช้ "ให้หายไปได้ แต่ก็สามารถกู้คืนได้" — ลบใบหลัก (Release) แล้วกู้คืนได้
 --   ลบ = status 'cancelled' เหมือนเดิม (หายจากรายการ) · ถังขยะ = รายการใบที่ลบของโปรเจค
 --   release_plan_list_deleted : ใบที่ลบแล้ว (ไม่รวม LIB / DRAFT) — office ดูได้
@@ -3307,7 +3307,7 @@ grant execute on function public.release_plan_restore(uuid, uuid) to anon, authe
 grant execute on function public.release_plan_purge(uuid, uuid) to anon, authenticated;
 ;
 
--- ═══ 29/29  migration-release-stats-bulk-2026-12-08.sql  (md5 1e5364fe) ═══
+-- ═══ 29/31  migration-release-stats-bulk-2026-12-08.sql  (md5 1e5364fe) ═══
 -- ★ 2026-12-08 ความเร็ว: ยอดความคืบหน้า Release ทั้งโปรเจค / ทุกโปรเจค ในคำขอเดียว
 --   เดิมแอปส่ง release id ทีละก้อน 400 ใบ × 3 RPC (release_unit_stats / release_op_progress / release_finished_pieces)
 --   → หน้า Release (ทุกโปรเจค ~9,800 ใบ) = 150 คำขอ · เน็ตหน่วง 150 ms = รอ ~8 วินาที
@@ -3341,6 +3341,641 @@ end $$;
 
 revoke all on function public.release_stats_bulk(uuid[]) from public;
 grant execute on function public.release_stats_bulk(uuid[]) to anon, authenticated;
+;
+
+-- ═══ 30/31  migration-name-reuse-2026-12-10.sql  (md5 b11bfde2) ═══
+-- ★ 2026-12-10 ผู้ใช้: "ลบ p-005 แล้วลงใหม่แล้ว แต่พวก M เก่าๆ ยังอยู่" → ไล่ช่องโหว่ "ผูกด้วยชื่อ / เลข แล้วค้าง" (SIM5 ยืนยัน)
+--   1) packing_save: เปลี่ยนเลขกล่อง → แถวแผนตู้ (container_plan) ย้ายตามกล่อง ไม่ค้างที่ชื่อเก่า (เดิม: กล่องผี + กล่องใหม่ชื่อเก่าได้ค่าเก่า)
+--      แถวแผนตู้ที่วางไว้ก่อนมีกล่อง = ตั้งใจ ไม่ล้าง
+--   2) ลบใบ: จดเลขล็อตตอนลบ · กู้คืน: มีล็อตใหม่เลขเดียวกันเกิดระหว่างนั้น = ไม่ให้กู้ (reason lots_changed) กันล็อตของใบอื่นปน
+--   3) ลบโปรเจค: ล้างประวัติ Modify ของโปรเจคนั้นด้วย (เดิมค้างถาวร) — trigger กันลบยังกันทุกกรณีอื่นเหมือนเดิม
+--   6) ลบใบ = ประวัติ Modify ของล็อตใบนั้น (ที่ไม่มีแถวในล็อตแล้ว) ย้ายไปถังขยะด้วย (เปลี่ยนชื่อเป็น "<เลขล็อต>#DEL:<id ใบ>")
+--      → ใบใหม่เลขเดิมไม่เห็นของในถัง (ล็อต P-005 · M-001 ได้ปกติ) · กู้คืน = ย้ายกลับ · ลบถาวร = ล้างทิ้ง
+--   4) ปล่อยล็อตเลขที่มีประวัติ Modify ค้าง (ล็อตเดิมถูกลบหมดแล้ว) — กันที่ฐานข้อมูล ทุกทาง (Wizard / เพิ่ม Release / นำเข้า / ปล่อยล็อต)
+--      เดิมได้ M ต่อของเก่า + origin snapshot ของล็อตเก่า (SIM6)
+--   5) รหัสโปรเจคซ้ำแบบต่างแค่ตัวพิมพ์ / ช่องว่าง (sim6-x กับ SIM6-X) → กันเหมือนรหัสซ้ำ (โปรเจคที่ซ้ำอยู่แล้วไม่ถูกแตะ)
+--   รันซ้ำได้ (create or replace / drop trigger if exists)
+
+-- เลขล็อตทั้งหมดของเลขใบ (P-005, P-005.1 …) ในโปรเจค — ใช้วิธีเทียบเลขเดียวกับ release_plan_set_status (has_lots)
+create or replace function public._plan_lot_nos(p_project_id uuid, p_num text)
+returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(distinct upper(btrim(r.release_order))), '[]'::jsonb)
+    from public.releases r join public.part_master pm on pm.id = r.part_master_id
+   where pm.project_id = p_project_id
+     and substring(upper(btrim(coalesce(r.release_order, ''))) from '^P\s*-?\s*0*([0-9]+)') = p_num;
+$$;
+revoke all on function public._plan_lot_nos(uuid, text) from public, anon, authenticated;
+
+-- ลบหลักฐาน Modify ได้เฉพาะตอนลบโปรเจค (authz_delete_project ตั้ง mls.relmod_purge) และโปรเจคนั้นถูกลบไปแล้วจริง
+create or replace function public._relmod_purging(p_row jsonb)
+returns boolean
+language plpgsql stable security definer set search_path = public as $$
+declare v_set text := coalesce(current_setting('mls.relmod_purge', true), ''); v_prj uuid;
+  v_plan text := coalesce(current_setting('mls.relmod_purge_plan', true), ''); v_ro text;
+begin
+  -- ลบถาวรใบจากถังขยะ: ลบได้เฉพาะประวัติที่ย้ายไปถังพร้อมใบ / ล็อตนั้น (release_order ลงท้าย #DEL:<id ใบ> / #LOT:<batch>)
+  if v_plan <> '' then
+    v_ro := p_row->>'release_order';
+    if nullif(p_row->>'mod_id', '') is not null then
+      select m.release_order into v_ro from public.release_modifications m where m.id = (p_row->>'mod_id')::uuid;
+    end if;
+    if v_ro like '%#' || v_plan then return true; end if;   -- v_plan = 'DEL:<id ใบ>' (ลบถาวรใบ) หรือ 'LOT:<batch>' (ลบถาวรล็อตในถัง)
+  end if;
+  if v_set = '' then return false; end if;
+  v_prj := nullif(p_row->>'project_id', '')::uuid;
+  if v_prj is null and nullif(p_row->>'mod_id', '') is not null then
+    select m.project_id into v_prj from public.release_modifications m where m.id = (p_row->>'mod_id')::uuid;
+  end if;
+  if v_prj is null and nullif(p_row->>'part_master_id', '') is not null then   -- QR ที่ยกเลิก ไม่มี mod_id: Part ของโปรเจคถูกลบไปแล้ว
+    if not exists (select 1 from public.part_master pm where pm.id = (p_row->>'part_master_id')::uuid) then v_prj := v_set::uuid; end if;
+  end if;
+  return v_prj is not null and v_prj::text = v_set and not exists (select 1 from public.projects p where p.id = v_prj);
+end $$;
+revoke all on function public._relmod_purging(jsonb) from public, anon, authenticated;
+
+create or replace function public._relmod_immutable() returns trigger
+language plpgsql as $$
+begin
+  if tg_op = 'DELETE' and public._relmod_purging(to_jsonb(old)) then return old; end if;
+  raise exception 'หลักฐานการ Modify แก้ไข/ลบไม่ได้ (append-only)';
+end; $$;
+
+create or replace function public._relmod_mod_guard() returns trigger
+language plpgsql as $$
+begin
+  if tg_op = 'UPDATE' and coalesce(current_setting('mls.relmod_setdate', true), '') = 'on'
+     and (to_jsonb(new) - 'doc_date') = (to_jsonb(old) - 'doc_date') then
+    return new;
+  end if;
+  -- ย้ายประวัติไป / กลับจากถังขยะพร้อมใบ (_relmod_trash_lots): เปลี่ยนได้แค่ release_order
+  if tg_op = 'UPDATE' and coalesce(current_setting('mls.relmod_trash', true), '') = 'on'
+     and (to_jsonb(new) - 'release_order') = (to_jsonb(old) - 'release_order') then
+    return new;
+  end if;
+  if tg_op = 'DELETE' and public._relmod_purging(to_jsonb(old)) then return old; end if;
+  raise exception 'หลักฐานการ Modify แก้ไข/ลบไม่ได้ (append-only)';
+end; $$;
+
+create or replace function public._relmod_cqr_guard() returns trigger
+language plpgsql as $$
+begin
+  if tg_op = 'DELETE' and coalesce(current_setting('mls.relmod_revert', true), '') = 'on' then
+    return old;
+  end if;
+  if tg_op = 'DELETE' and public._relmod_purging(to_jsonb(old)) then return old; end if;
+  raise exception 'หลักฐานการ Modify แก้ไข/ลบไม่ได้ (append-only)';
+end; $$;
+
+-- ย้ายประวัติ Modify ของล็อตใบนี้ไปถังขยะ (p_restore = false) / ย้ายกลับ (true)
+--   ย้ายเฉพาะเลขล็อตที่ไม่มีแถวใน releases แล้ว (ลบใบแบบเก็บล็อต = ประวัติอยู่กับล็อตที่ยังมีอยู่ ไม่ย้าย)
+--   ย้ายกลับไม่ได้ถ้าเลขล็อตนั้นมีประวัติใหม่แล้ว (ใบใหม่เลขเดิม Modify ไว้) → ok false, reason mods_taken
+create or replace function public._relmod_trash_lots(p_plan_id uuid, p_restore boolean default false)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_prj uuid; v_ro text; v_num text; v_tag text := '#DEL:' || p_plan_id::text; v_n int := 0; v_taken jsonb;
+begin
+  if to_regclass('public.release_modifications') is null then return jsonb_build_object('ok', true, 'moved', 0); end if;
+  select project_id, release_order into v_prj, v_ro from public.release_plans where id = p_plan_id;
+  v_num := substring(upper(btrim(coalesce(v_ro, ''))) from '^P\s*-?\s*0*([0-9]+)');
+  if v_prj is null or v_num is null then return jsonb_build_object('ok', true, 'moved', 0); end if;
+  if p_restore then
+    select coalesce(jsonb_agg(distinct m.release_order), '[]'::jsonb) into v_taken
+      from public.release_modifications m
+     where m.project_id = v_prj and m.release_order in (select replace(t.release_order, v_tag, '') from public.release_modifications t
+                                                         where t.project_id = v_prj and t.release_order like '%' || v_tag);
+    if v_taken <> '[]'::jsonb then return jsonb_build_object('ok', false, 'reason', 'mods_taken', 'lots', v_taken); end if;
+    perform set_config('mls.relmod_trash', 'on', true);
+    update public.release_modifications m set release_order = replace(m.release_order, v_tag, '') where m.project_id = v_prj and m.release_order like '%' || v_tag;
+    get diagnostics v_n = row_count;
+    update public.release_mod_reverts rv set release_order = replace(rv.release_order, v_tag, '') where rv.project_id = v_prj and rv.release_order like '%' || v_tag;
+  else
+    perform set_config('mls.relmod_trash', 'on', true);
+    update public.release_modifications m set release_order = m.release_order || v_tag
+     where m.project_id = v_prj and position('#' in m.release_order) = 0
+       and substring(upper(btrim(m.release_order)) from '^P\s*-?\s*0*([0-9]+)') = v_num
+       and not exists (select 1 from public.releases r join public.part_master pm on pm.id = r.part_master_id
+                        where pm.project_id = v_prj and r.release_order = m.release_order);
+    get diagnostics v_n = row_count;
+    update public.release_mod_reverts rv set release_order = rv.release_order || v_tag
+     where rv.project_id = v_prj and position('#' in rv.release_order) = 0
+       and exists (select 1 from public.release_modifications m where m.id = rv.mod_id and m.release_order like '%' || v_tag);
+  end if;
+  perform set_config('mls.relmod_trash', '', true);
+  return jsonb_build_object('ok', true, 'moved', v_n);
+end $$;
+revoke all on function public._relmod_trash_lots(uuid, boolean) from public, anon, authenticated;
+
+create or replace function public.authz_delete_project(p_token uuid, p_project_id uuid) returns void
+  language plpgsql security definer
+  set search_path to 'public'
+  set statement_timeout to '20s'
+as $$
+declare v_parts uuid[]; v_rel uuid[]; v_units uuid[]; v_cross text;
+begin
+  perform public._require(p_token, 'admin');
+  select array_agg(id) into v_parts from public.part_master where project_id = p_project_id;
+  if v_parts is not null then
+    -- Part ของโปรเจคนี้ถูกใช้เป็นลูกใน BOM ของ Part โปรเจคอื่น → หยุด (ไม่แตะ BOM ของโปรเจคอื่น)
+    select string_agg(distinct c.part_no || ' (ใน ' || p.part_no || ')', ', ') into v_cross
+      from public.bom_components b
+      join public.part_master c on c.id = b.child_pm_id
+      join public.part_master p on p.id = b.parent_pm_id
+     where b.child_pm_id = any(v_parts) and not (b.parent_pm_id = any(v_parts));
+    if v_cross is not null then
+      raise exception 'ลบโปรเจคไม่ได้ — Part ของโปรเจคนี้เป็นลูกใน BOM ของโปรเจคอื่น: %', v_cross using errcode = 'P0001';
+    end if;
+
+    select array_agg(id) into v_rel from public.releases where part_master_id = any(v_parts);
+    select array_agg(id) into v_units from public.part_units
+     where part_master_id = any(v_parts) or (v_rel is not null and release_id = any(v_rel));
+
+    -- งานหน้าเครื่อง (ไม่มี cascade)
+    delete from public.machine_records
+     where part_master_id = any(v_parts)
+        or (v_rel is not null and release_id = any(v_rel))
+        or (v_units is not null and part_unit_id = any(v_units));
+
+    if v_units is not null then
+      delete from public.assembly_links where child_unit_id = any(v_units) or parent_unit_id = any(v_units);
+      delete from public.scan_logs where part_unit_id = any(v_units);
+      delete from public.part_units where id = any(v_units);
+    end if;
+    if v_rel is not null then
+      delete from public.releases where id = any(v_rel);
+    end if;
+
+    -- BOM ของโปรเจคนี้ (แม่หรือลูกเป็น Part ของโปรเจคนี้ — เช็คข้างบนแล้วว่าไม่มีของโปรเจคอื่น)
+    delete from public.bom_components where parent_pm_id = any(v_parts) or child_pm_id = any(v_parts);
+    delete from public.part_master where id = any(v_parts);
+  end if;
+  delete from public.projects where id = p_project_id;
+  -- ★ 2026-12-10 ประวัติ Modify ของโปรเจคที่ลบ (append-only ไม่มี FK) เดิมค้างถาวร → ล้างตามหลังลบโปรเจค
+  --   trigger กันลบยอมเฉพาะเมื่อ mls.relmod_purge = id โปรเจคนี้ และโปรเจคนี้ไม่มีอยู่แล้ว (_relmod_purging)
+  if to_regclass('public.release_modifications') is not null then   -- เว็บที่ยังไม่มีระบบ Modify = ข้าม
+  perform set_config('mls.relmod_purge', p_project_id::text, true);
+  delete from public.release_cancelled_qr q
+   where q.mod_id in (select m.id from public.release_modifications m where m.project_id = p_project_id)
+      or (v_parts is not null and q.part_master_id = any(v_parts));
+  delete from public.release_mod_date_log d where d.mod_id in (select m.id from public.release_modifications m where m.project_id = p_project_id);
+  delete from public.release_mod_reverts rv where rv.project_id = p_project_id;
+  delete from public.release_modification_items i where i.mod_id in (select m.id from public.release_modifications m where m.project_id = p_project_id);
+  delete from public.release_modifications m where m.project_id = p_project_id;
+  perform set_config('mls.relmod_purge', '', true);
+  end if;
+end $$;
+
+create or replace function public.release_plan_set_status(p_token uuid, p_id uuid, p_status text, p_keep_lots boolean default false)
+ returns jsonb
+ language plpgsql
+ security definer
+ set search_path to 'public'
+as $function$
+declare
+  v_emp  uuid;
+  v_prj  uuid;
+  v_num  text;
+  v_ro   text;
+  v_kind text;
+  v_role text;
+begin
+  v_role := public._require(p_token, 'office');
+  if p_status not in ('active', 'closed', 'cancelled') then
+    return jsonb_build_object('ok', false, 'reason', 'bad_status');
+  end if;
+  select s.employee_id into v_emp from public.sessions s where s.token = p_token limit 1;
+  if p_status = 'cancelled' then
+    select p.project_id, substring(upper(btrim(p.release_order)) from '^P\s*-?\s*0*([0-9]+)'), upper(btrim(p.release_order)), coalesce(p.plan->>'kind', '')
+      into v_prj, v_num, v_ro, v_kind
+      from public.release_plans p where p.id = p_id;
+    if v_prj is null then return jsonb_build_object('ok', false, 'reason', 'not_found'); end if;
+    -- ★ 2026-11-12 ลบใบหลัก (Release) = แอดมินเท่านั้น · ร่าง (DRAFT:) / คลัง (LIB) ยังลบได้ตามเดิม
+    if public._rank(v_role) < public._rank('admin') and v_kind not in ('draft', 'lib') and v_ro not like 'DRAFT:%' and v_ro <> 'LIB' then
+      return jsonb_build_object('ok', false, 'reason', 'admin_only');
+    end if;
+    if not coalesce(p_keep_lots, false) and v_num is not null and exists (
+         select 1 from public.releases r
+           join public.part_master pm on pm.id = r.part_master_id
+          where pm.project_id = v_prj
+            and substring(upper(btrim(coalesce(r.release_order, ''))) from '^P\s*-?\s*0*([0-9]+)') = v_num) then
+      return jsonb_build_object('ok', false, 'reason', 'has_lots');
+    end if;
+  end if;
+  -- ★ 2026-12-10 จดเลขล็อตที่มีอยู่ตอนลบ (_delLots) → กู้คืนทีหลัง เทียบว่ามีล็อตใหม่เลขเดียวกันเกิดขึ้นระหว่างนั้นไหม (ล็อตของใบอื่นจะปนเข้าใบที่กู้)
+  if p_status = 'cancelled' and v_num is not null then
+    update public.release_plans set plan = coalesce(plan, '{}'::jsonb) || jsonb_build_object('_delLots', public._plan_lot_nos(v_prj, v_num)) where id = p_id;
+  end if;
+  update public.release_plans set status = p_status, updated_by = v_emp, updated_at = now() where id = p_id;
+  if not found then return jsonb_build_object('ok', false, 'reason', 'not_found'); end if;
+  -- ★ 2026-12-10 ลบใบหลัก = ประวัติ Modify ของล็อตใบนี้ย้ายไปถังขยะด้วย (ใบใหม่เลขเดิมเริ่ม M-001 · ล็อต P-005 ได้)
+  if p_status = 'cancelled' and v_num is not null then perform public._relmod_trash_lots(p_id, false); end if;
+  return jsonb_build_object('ok', true);
+end $function$;
+
+create or replace function public.release_plan_restore(p_token uuid, p_id uuid)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_emp uuid; v_prj uuid; v_ro text; v_num text; v_was jsonb; v_now jsonb;
+begin
+  perform public._require(p_token, 'admin');
+  select s.employee_id into v_emp from public.sessions s where s.token = p_token limit 1;
+  select project_id, release_order into v_prj, v_ro from public.release_plans where id = p_id and status = 'cancelled';
+  if v_prj is null then return jsonb_build_object('ok', false, 'reason', 'not_found'); end if;
+  perform pg_advisory_xact_lock(hashtextextended('relplan:' || v_prj::text || ':' || public._ro_key(v_ro), 0));
+  if exists (select 1 from public.release_plans
+              where project_id = v_prj and id <> p_id and status <> 'cancelled'
+                and public._ro_key(release_order) = public._ro_key(v_ro)) then
+    return jsonb_build_object('ok', false, 'reason', 'ro_taken');
+  end if;
+  -- ★ 2026-12-10 ระหว่างที่ใบนี้อยู่ในถังขยะ มีล็อตเลขเดียวกันเกิดใหม่ (ใบใหม่เลขเดิมปล่อยไว้) → กู้แล้วล็อตของใบนั้นจะปนเข้าใบนี้ = ไม่ให้กู้
+  select substring(upper(btrim(v_ro)) from '^P\s*-?\s*0*([0-9]+)'), plan->'_delLots' into v_num, v_was from public.release_plans where id = p_id;
+  if v_num is not null and jsonb_typeof(v_was) = 'array' then   -- ใบที่ลบก่อนมี _delLots (ก่อน migration นี้) = กู้ได้แบบเดิม
+    v_now := public._plan_lot_nos(v_prj, v_num);
+    if exists (select 1 from jsonb_array_elements_text(v_now) n
+                where not (n.value in (select jsonb_array_elements_text(coalesce(case when jsonb_typeof(v_was) = 'array' then v_was end, '[]'::jsonb))))) then
+      return jsonb_build_object('ok', false, 'reason', 'lots_changed', 'lots', v_now);
+    end if;
+  end if;
+  -- ★ 2026-12-10 ประวัติ Modify ที่ย้ายไปถังพร้อมใบ → ย้ายกลับ (เลขล็อตนั้นมีประวัติใหม่แล้ว = ไม่ให้กู้)
+  v_now := public._relmod_trash_lots(p_id, true);
+  if (v_now->>'ok')::boolean is false then return v_now; end if;
+  update public.release_plans set status = 'active', plan = plan - '_delLots', updated_by = v_emp, updated_at = now() where id = p_id;
+  return jsonb_build_object('ok', true);
+end $$;
+
+create or replace function public.packing_save(p_token uuid, p_project_id uuid, p_boxes jsonb, p_delete jsonb, p_mode text, p_reason text, p_changes jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_emp uuid; b jsonb; i jsonb; v_no text; v_id uuid; v_kind text; v_pm uuid; v_err text; v_n int := 0; v_del int := 0; v_mod int; v_f text;
+  v_ship text; v_cntr text; v_at timestamptz; v_foot jsonb; v_cols jsonb;
+  v_old text;
+begin
+  perform public._require(p_token, 'office');
+  select s.employee_id into v_emp from public.sessions s where s.token = p_token limit 1;
+  if p_project_id is null or not exists (select 1 from public.projects where id = p_project_id) then return jsonb_build_object('ok', false, 'reason', 'bad_project'); end if;
+  if jsonb_typeof(coalesce(p_boxes, '[]'::jsonb)) <> 'array' or jsonb_typeof(coalesce(p_delete, '[]'::jsonb)) <> 'array' or coalesce(p_mode, '') not in ('normal', 'modify') then
+    return jsonb_build_object('ok', false, 'reason', 'bad_input');
+  end if;
+  if p_mode = 'modify' and btrim(coalesce(p_reason, '')) = '' then return jsonb_build_object('ok', false, 'reason', 'need_reason'); end if;
+  if jsonb_array_length(coalesce(p_boxes, '[]'::jsonb)) > 3000 then return jsonb_build_object('ok', false, 'reason', 'too_many'); end if;
+
+  -- ลบกล่อง (แถวของตารางนี้ + ที่อยู่ชิป / ตู้ของกล่องนั้น) — บั้งของหน้าเครื่องไม่ถูกลบ
+  delete from public.container_plan c using public.packing_box x
+   where x.project_id = p_project_id and x.id in (select (d #>> '{}')::uuid from jsonb_array_elements(coalesce(p_delete, '[]'::jsonb)) d)
+     and c.project_id = p_project_id and upper(regexp_replace(c.bunk_no, '\s+', '', 'g')) = upper(regexp_replace(x.box_no, '\s+', '', 'g'));
+  delete from public.packing_box x where x.project_id = p_project_id and x.id in (select (d #>> '{}')::uuid from jsonb_array_elements(coalesce(p_delete, '[]'::jsonb)) d);
+  get diagnostics v_del = row_count;
+
+  for b in select * from jsonb_array_elements(coalesce(p_boxes, '[]'::jsonb)) loop
+    v_no := upper(btrim(coalesce(b->>'box_no', '')));
+    if v_no = '' or length(v_no) > 60 then raise exception 'pk_bad_box:%', v_no; end if;
+    v_kind := case when b->>'kind' = 'panel' then 'panel' else 'loose' end;
+    if jsonb_typeof(coalesce(b->'items', '[]'::jsonb)) <> 'array' or jsonb_array_length(coalesce(b->'items', '[]'::jsonb)) > 2000 then raise exception 'pk_bad_items:%', v_no; end if;
+    for i in select * from jsonb_array_elements(coalesce(b->'items', '[]'::jsonb)) loop
+      if btrim(coalesce(i->>'item', '')) = '' and not (v_kind = 'loose' and btrim(coalesce(i->>'desc', '')) <> '') then raise exception 'pk_bad_item:%', v_no; end if;
+      if coalesce(i->>'qty', '') !~ '^\d+(\.\d+)?$' or (i->>'qty')::numeric <= 0 or (i->>'qty')::numeric > 1000000 then raise exception 'pk_bad_qty:%:%', v_no, upper(btrim(i->>'item')); end if;
+      foreach v_f in array array['len', 'w', 'h', 'wt'] loop
+        if coalesce(i->>v_f, '') <> '' and ((i->>v_f) !~ '^\d+(\.\d+)?$' or (i->>v_f)::numeric > 1000000) then raise exception 'pk_bad_number:%:%', v_no, upper(btrim(i->>'item')); end if;
+      end loop;
+    end loop;
+    -- ★ 2026-12-08 ท้ายฟอร์ม (กรอกเอง): N.W. / G.W. (Kg. / Lbs) · Bunk Size / Box Size — เก็บเฉพาะคีย์ที่รู้จัก เป็นข้อความสั้น
+    v_foot := '{}'::jsonb;
+    if jsonb_typeof(b->'foot') = 'object' then
+      select coalesce(jsonb_object_agg(k, left(btrim(b->'foot'->>k), 60)), '{}'::jsonb) into v_foot
+        from unnest(array['nw_kg', 'nw_lb', 'gw_kg', 'gw_lb', 'size']) k where btrim(coalesce(b->'foot'->>k, '')) <> '';
+    end if;
+    -- คอลัมน์ตามไฟล์จริง: [{ h, k }] ไม่เกิน 20 ช่อง · k ที่รู้จักเท่านั้น · หัวยาวไม่เกิน 60
+    v_cols := '[]'::jsonb;
+    if jsonb_typeof(b->'cols') = 'array' then
+      select coalesce(jsonb_agg(jsonb_build_object('h', left(btrim(c->>'h'), 60), 'k', c->>'k') order by o), '[]'::jsonb) into v_cols
+        from jsonb_array_elements(b->'cols') with ordinality t(c, o)
+       where o <= 20 and jsonb_typeof(c) = 'object' and btrim(coalesce(c->>'h', '')) <> ''
+         and c->>'k' in ('no', 'item', 'desc', 'len', 'w', 'h', 'inch', 'win', 'hin', 'sqm', 'unit', 'qty', 'wt', 'x');
+    end if;
+    v_id := nullif(b->>'id', '')::uuid;
+    begin
+      if v_id is not null then
+        -- ★ สองคนเปิดตารางพร้อมกัน: กล่องนี้ถูกแก้หลังจากที่ผู้ส่งโหลดมา ("at" ไม่ตรง) → ไม่บันทึกทับ (ล็อกแถวก่อนเทียบ)
+        select x.updated_at, x.box_no into v_at, v_old from public.packing_box x where x.id = v_id and x.project_id = p_project_id for update;
+        if not found then raise exception 'pk_not_found:%', v_no; end if;
+        if coalesce(b->>'at', '') <> '' and v_at is distinct from (b->>'at')::timestamptz then raise exception 'pk_conflict:%', v_no; end if;
+        update public.packing_box x set box_no = v_no, kind = v_kind, title = btrim(coalesce(b->>'title', '')), location = btrim(coalesce(b->>'location', '')),
+               level = btrim(coalesce(b->>'level', '')), items = coalesce(b->'items', '[]'::jsonb), foot = v_foot, cols = v_cols, updated_by = v_emp, updated_at = now()
+         where x.id = v_id and x.project_id = p_project_id;
+        if not found then raise exception 'pk_not_found:%', v_no; end if;
+        -- ★ 2026-12-10 เปลี่ยนเลขกล่อง (B-1 → B-2): ตำแหน่งตู้ / แถว / ช่อง / ขนาด / หมายเหตุ ย้ายตามกล่อง — เดิมค้างที่ชื่อเก่า (กล่องผีในแผนตู้ + กล่อง B-1 ใหม่ได้ค่าเก่าไป)
+        if upper(regexp_replace(v_old, '\s+', '', 'g')) <> upper(regexp_replace(v_no, '\s+', '', 'g')) then
+          if exists (select 1 from public.container_plan c where c.project_id = p_project_id and upper(regexp_replace(c.bunk_no, '\s+', '', 'g')) = upper(regexp_replace(v_no, '\s+', '', 'g'))) then
+            delete from public.container_plan c where c.project_id = p_project_id and upper(regexp_replace(c.bunk_no, '\s+', '', 'g')) = upper(regexp_replace(v_old, '\s+', '', 'g'));
+          else
+            update public.container_plan c set bunk_no = v_no, updated_by = v_emp, updated_at = now()
+             where c.project_id = p_project_id and upper(regexp_replace(c.bunk_no, '\s+', '', 'g')) = upper(regexp_replace(v_old, '\s+', '', 'g'));
+          end if;
+        end if;
+      else
+        insert into public.packing_box (project_id, box_no, kind, title, location, level, items, foot, cols, updated_by)
+        values (p_project_id, v_no, v_kind, btrim(coalesce(b->>'title', '')), btrim(coalesce(b->>'location', '')), btrim(coalesce(b->>'level', '')), coalesce(b->'items', '[]'::jsonb), v_foot, v_cols, v_emp)
+        on conflict (project_id, upper(regexp_replace(box_no, '\s+', '', 'g'))) do update
+           set kind = excluded.kind, title = excluded.title, location = excluded.location, level = excluded.level, items = excluded.items, foot = excluded.foot, cols = excluded.cols, updated_by = excluded.updated_by, updated_at = now();
+      end if;
+    exception when unique_violation then raise exception 'pk_duplicate:%', v_no;
+    end;
+    -- ชิป / ตู้ → container_plan (ตู้เปลี่ยน = ตำแหน่งแถว / ช่องเดิมใช้ไม่ได้แล้ว · ขนาดบั้งคงเดิม)
+    v_ship := btrim(coalesce(b->>'ship', '')); v_cntr := upper(btrim(coalesce(b->>'cntr', '')));
+    insert into public.container_plan (project_id, shipment, container_no, bunk_no, updated_by) values (p_project_id, v_ship, v_cntr, v_no, v_emp)
+    on conflict (project_id, upper(regexp_replace(bunk_no, '\s+', '', 'g'))) do update
+       set shipment = excluded.shipment,
+           row_no = case when public.container_plan.container_no = excluded.container_no then public.container_plan.row_no else null end,
+           col_no = case when public.container_plan.container_no = excluded.container_no then public.container_plan.col_no else null end,
+           container_no = excluded.container_no, updated_by = excluded.updated_by, updated_at = now();
+    -- กล่องนี้เป็นบั้งของหน้าเครื่อง → เขียนใบบั้ง + BOM ให้ตรงกัน
+    select pm.id into v_pm from public.part_master pm
+     where pm.project_id = p_project_id and pm.kind = 'package'
+       and upper(regexp_replace(coalesce(nullif(btrim(pm.pkg_meta->>'bunk_no'), ''), pm.part_no), '\s+', '', 'g')) = upper(regexp_replace(v_no, '\s+', '', 'g'))
+     limit 1;
+    if v_pm is not null then
+      v_err := public._pk_apply_to_bunk(p_project_id, v_pm, coalesce(b->'items', '[]'::jsonb));
+      if v_err is not null then raise exception 'pk_%:%', split_part(v_err, ':', 1), v_no || ':' || split_part(v_err, ':', 2); end if;
+    end if;
+    v_n := v_n + 1;
+  end loop;
+
+  if p_mode = 'modify' then
+    perform pg_advisory_xact_lock(hashtextextended('packmod:' || p_project_id::text, 0));
+    select coalesce(max(mod_no), 0) + 1 into v_mod from public.packing_mod where project_id = p_project_id;
+    insert into public.packing_mod (project_id, mod_no, reason, changes, created_by)
+    values (p_project_id, v_mod, btrim(p_reason), case when jsonb_typeof(coalesce(p_changes, '[]'::jsonb)) = 'array' then coalesce(p_changes, '[]'::jsonb) else '[]'::jsonb end, v_emp);
+  end if;
+  return jsonb_build_object('ok', true, 'saved', v_n, 'deleted', v_del, 'mod_no', v_mod);
+exception
+  when raise_exception then
+    if sqlerrm like 'pk\_%' then
+      return jsonb_build_object('ok', false, 'reason', split_part(substr(sqlerrm, 4), ':', 1), 'box', split_part(sqlerrm, ':', 2), 'unit', split_part(sqlerrm, ':', 3));
+    end if;
+    raise;
+end $function$;
+
+create or replace function public.release_plan_purge(p_token uuid, p_id uuid)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform public._require(p_token, 'admin');
+  -- ★ 2026-12-10 ประวัติ Modify ที่ย้ายไปถังพร้อมใบนี้ → ลบทิ้งด้วย (เฉพาะของใบนี้ #DEL:<id> · trigger ยอมผ่าน _relmod_purging)
+  if to_regclass('public.release_modifications') is not null
+     and exists (select 1 from public.release_plans where id = p_id and status = 'cancelled' and upper(btrim(release_order)) <> 'LIB') then
+    perform set_config('mls.relmod_purge_plan', 'DEL:' || p_id::text, true);
+    delete from public.release_cancelled_qr q where q.mod_id in (select m.id from public.release_modifications m where m.release_order like '%#DEL:' || p_id::text);
+    delete from public.release_mod_date_log d where d.mod_id in (select m.id from public.release_modifications m where m.release_order like '%#DEL:' || p_id::text);
+    delete from public.release_mod_reverts rv where rv.release_order like '%#DEL:' || p_id::text
+       or rv.mod_id in (select m.id from public.release_modifications m where m.release_order like '%#DEL:' || p_id::text);
+    delete from public.release_modification_items i where i.mod_id in (select m.id from public.release_modifications m where m.release_order like '%#DEL:' || p_id::text);
+    delete from public.release_modifications m where m.release_order like '%#DEL:' || p_id::text;
+    perform set_config('mls.relmod_purge_plan', '', true);
+  end if;
+  delete from public.release_plans where id = p_id and status = 'cancelled'
+     and upper(btrim(release_order)) <> 'LIB';
+  if not found then return jsonb_build_object('ok', false, 'reason', 'not_found'); end if;
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- 4) ล็อตเลขนี้ไม่มีแถวแล้ว แต่มีประวัติ Modify = เลขของล็อตที่ถูกลบ → ห้ามปล่อยซ้ำ (แอปเลือกเลขถัดไปให้ · ข้ามได้ด้วย mls.allow_lot_reuse = on)
+create or replace function public._rel_reuse_guard() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare v_prj uuid;
+begin
+  if coalesce(current_setting('mls.allow_lot_reuse', true), '') = 'on' or btrim(coalesce(new.release_order, '')) = ''
+     or to_regclass('public.release_modifications') is null then return new; end if;
+  select pm.project_id into v_prj from public.part_master pm where pm.id = new.part_master_id;
+  if v_prj is null then return new; end if;
+  if exists (select 1 from public.release_modifications m where m.project_id = v_prj and m.release_order = new.release_order)
+     and not exists (select 1 from public.releases r join public.part_master pm on pm.id = r.part_master_id
+                      where pm.project_id = v_prj and r.release_order = new.release_order) then
+    raise exception 'lot_has_old_mods: เลขล็อต % เคยใช้กับใบที่ลบไปแล้ว และยังมีประวัติ Modify ผูกอยู่ (แก้ / ลบไม่ได้) — ใช้เลขล็อตอื่น เช่น %.1', new.release_order, new.release_order
+      using errcode = 'P0001';
+  end if;
+  return new;
+end $$;
+drop trigger if exists rel_reuse_guard on public.releases;
+create trigger rel_reuse_guard before insert on public.releases for each row execute function public._rel_reuse_guard();
+
+-- 5) รหัสโปรเจค: ตัดช่องว่างหัวท้าย + ห้ามซ้ำแบบไม่สนตัวพิมพ์ / ช่องว่าง (errcode 23505 = แอปแสดง "รหัสโปรเจค … มีอยู่แล้ว")
+create or replace function public._project_code_guard() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  new.code := btrim(coalesce(new.code, ''));
+  if tg_op = 'UPDATE' and upper(regexp_replace(new.code, '\s+', '', 'g')) = upper(regexp_replace(coalesce(old.code, ''), '\s+', '', 'g')) then return new; end if;
+  if exists (select 1 from public.projects p
+              where p.id <> new.id and upper(regexp_replace(p.code, '\s+', '', 'g')) = upper(regexp_replace(new.code, '\s+', '', 'g'))) then
+    raise exception 'duplicate key: project code % already exists', new.code using errcode = '23505';
+  end if;
+  return new;
+end $$;
+drop trigger if exists project_code_guard on public.projects;
+create trigger project_code_guard before insert or update of code on public.projects for each row execute function public._project_code_guard();
+
+notify pgrst, 'reload schema';
+;
+
+-- ═══ 31/31  migration-lot-trash-2026-12-10.sql  (md5 3a7999f4) ═══
+-- ★ 2026-12-10 ผู้ใช้: "ถ้าลบ คือให้ย้ายทุกอย่างไปถังขยะ แล้วถ้าสร้างใหม่ ในถังไม่นับ" → แบบเล็กก่อน: ล็อตที่ยังไม่มีการสแกน ลบแล้วลงถังขยะ
+--   ยกเลิกการปล่อย (authz_delete_release) = เก็บแถว Release + QR (part_units) ไว้ใน release_trash ก่อนลบ
+--     · ล็อตที่มีงานหน้าเครื่องแล้ว (machine_records / งานเสร็จของสถานี) = ไม่ลงถัง ทำแบบเดิม (ต้องล้างสแกนก่อน)
+--     · แถวสุดท้ายของล็อตถูกลบ = ประวัติ Modify ของเลขล็อตนั้นย้ายลงถังด้วย ("<เลขล็อต>#LOT:<id ถัง>") → ปล่อยล็อตเลขเดิมใหม่ได้ เริ่ม M-001
+--   release_trash_list    : ล็อตที่อยู่ในถังของโปรเจค (office ดูได้)
+--   release_trash_restore : กู้คืนทั้งล็อต (แอดมิน) — QR เดิม ป้ายที่พิมพ์แล้วใช้ได้ · เลขล็อตนี้มีของใหม่แล้ว = ไม่ให้กู้ (lot_taken / mods_taken)
+--   release_trash_purge   : ลบถาวร (แอดมิน) + ล้างประวัติ Modify ที่ลงถังพร้อมล็อต
+--   ต้องรันหลัง migration-name-reuse-2026-12-10.sql (ใช้ _relmod_purging / _relmod_mod_guard) · รันซ้ำได้
+create table if not exists public.release_trash (
+  id            uuid primary key default gen_random_uuid(),
+  project_id    uuid not null references public.projects(id) on delete cascade,
+  release_order text not null,
+  release_id    uuid not null,
+  part_no       text,
+  qty           numeric,
+  row_data      jsonb not null,
+  units         jsonb not null default '[]'::jsonb,
+  mods_tag      text,
+  batch         uuid,
+  closed_at     timestamptz,
+  deleted_by    uuid,
+  deleted_at    timestamptz not null default now()
+);
+alter table public.release_trash add column if not exists batch uuid;
+alter table public.release_trash add column if not exists closed_at timestamptz;
+create index if not exists release_trash_project_ro on public.release_trash (project_id, release_order);
+-- batch = การลบล็อตหนึ่งครั้ง (แถวที่ยกเลิกทีละบางเบอร์ของล็อตเดียวกันรวมกลุ่มเดียว จนแถวสุดท้ายถูกลบ = ปิดกลุ่ม closed_at)
+--   ลบล็อตเลขเดียวกันอีกรุ่น (ปล่อยใหม่แล้วลบอีก) = กลุ่มใหม่ ไม่ปนกัน
+alter table public.release_trash enable row level security;
+revoke all on table public.release_trash from anon, authenticated;
+
+create or replace function public.authz_delete_release(p_token uuid, p_release_id uuid)
+ returns void
+ language plpgsql
+ security definer
+ set search_path to 'public'
+ set statement_timeout to '20s'
+as $function$
+declare v_ids uuid[]; v_role text; v_emp uuid; v_rel public.releases; v_prj uuid; v_pno text; v_tid uuid; v_tag text; v_batch uuid;
+begin
+  v_role := public._require(p_token, 'supervisor');
+  if public._rank(v_role) < public._rank('admin') and not exists (
+      select 1
+        from public.releases r
+        join public.part_master p  on p.id = r.part_master_id
+        join public.part_master p2 on p2.project_id = p.project_id
+        join public.releases r2    on r2.part_master_id = p2.id
+       where r.id = p_release_id and r2.id <> r.id
+         and upper(btrim(coalesce(r2.release_order, ''))) = upper(btrim(coalesce(r.release_order, '')))
+         and r2.mod_cancelled_at is null) then
+    raise exception 'forbidden: ลบทั้งล็อต (ไม่เหลือเบอร์ไหน) ได้เฉพาะแอดมิน — ยกเลิกได้ทีละบางเบอร์';
+  end if;
+  select array_agg(id) into v_ids from public.part_units where release_id = p_release_id;
+  -- ★ 2026-12-10 ถังขยะล็อต: ยังไม่มีงานหน้าเครื่อง → เก็บแถว + QR ไว้ก่อนลบ
+  select * into v_rel from public.releases where id = p_release_id;
+  if v_rel.id is not null
+     and not exists (select 1 from public.machine_records mr where mr.release_id = p_release_id or (v_ids is not null and mr.part_unit_id = any(v_ids)))
+     and not exists (select 1 from public.release_station_fin f where f.release_id = p_release_id)
+     and not exists (select 1 from public.assembly_links a where v_ids is not null and (a.child_unit_id = any(v_ids) or a.parent_unit_id = any(v_ids))) then
+    select pm.project_id, pm.part_no into v_prj, v_pno from public.part_master pm where pm.id = v_rel.part_master_id;
+    select s.employee_id into v_emp from public.sessions s where s.token = p_token limit 1;
+    select t.batch into v_batch from public.release_trash t
+     where t.project_id = v_prj and t.release_order = coalesce(v_rel.release_order, '') and t.closed_at is null limit 1;
+    insert into public.release_trash (project_id, release_order, release_id, part_no, qty, row_data, units, deleted_by, batch)
+    values (v_prj, coalesce(v_rel.release_order, ''), v_rel.id, v_pno, v_rel.qty, to_jsonb(v_rel),
+            coalesce((select jsonb_agg(to_jsonb(u) order by u.unit_no) from public.part_units u where u.release_id = p_release_id), '[]'::jsonb), v_emp,
+            coalesce(v_batch, gen_random_uuid()))
+    returning id, batch into v_tid, v_batch;
+  end if;
+  if v_ids is not null then
+    delete from public.scan_logs where part_unit_id = any(v_ids);
+    delete from public.part_units where id = any(v_ids);
+  end if;
+  delete from public.releases where id = p_release_id;
+  -- แถวสุดท้ายของล็อต → ประวัติ Modify ของเลขล็อตนี้ลงถังพร้อมล็อต (ปล่อยเลขเดิมใหม่ได้ · กู้คืน = ย้ายกลับ)
+  if v_tid is not null and not exists (select 1 from public.releases r join public.part_master pm on pm.id = r.part_master_id
+                                        where pm.project_id = v_prj and r.release_order = v_rel.release_order) then
+    update public.release_trash set closed_at = now() where batch = v_batch;   -- ล็อตว่างแล้ว = ปิดกลุ่ม
+  end if;
+  if v_tid is not null and btrim(coalesce(v_rel.release_order, '')) <> '' and to_regclass('public.release_modifications') is not null
+     and not exists (select 1 from public.releases r join public.part_master pm on pm.id = r.part_master_id
+                      where pm.project_id = v_prj and r.release_order = v_rel.release_order) then
+    v_tag := '#LOT:' || v_batch::text;
+    perform set_config('mls.relmod_trash', 'on', true);
+    update public.release_modifications m set release_order = m.release_order || v_tag where m.project_id = v_prj and m.release_order = v_rel.release_order;
+    if found then
+      update public.release_mod_reverts rv set release_order = rv.release_order || v_tag where rv.project_id = v_prj and rv.release_order = v_rel.release_order;
+      update public.release_trash set mods_tag = v_tag where id = v_tid;
+    end if;
+    perform set_config('mls.relmod_trash', '', true);
+  end if;
+end $function$;
+
+-- ล็อตในถัง (รวมตามเลขล็อต)
+create or replace function public.release_trash_list(p_token uuid, p_project_id uuid)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform public._require(p_token, 'office');
+  return coalesce((
+    select jsonb_agg(g order by g->>'deleted_at' desc) from (
+      select jsonb_build_object(
+               'batch', t.batch, 'release_order', t.release_order, 'closed', bool_and(t.closed_at is not null),
+               'rows', count(*), 'qty', sum(coalesce(t.qty, 0)), 'qr', sum(jsonb_array_length(t.units)),
+               'parts', jsonb_agg(jsonb_build_object('part_no', t.part_no, 'qty', t.qty) order by t.part_no),
+               'deleted_at', max(t.deleted_at), 'deleted_by_name', (array_agg(e.name order by t.deleted_at desc))[1],
+               'mods', bool_or(t.mods_tag is not null),
+               'taken', exists (select 1 from public.releases r join public.part_master pm on pm.id = r.part_master_id
+                                 where pm.project_id = p_project_id and r.release_order = t.release_order) and bool_and(t.closed_at is not null)) g
+        from public.release_trash t left join public.employees e on e.id = t.deleted_by
+       where t.project_id = p_project_id
+       group by t.batch, t.release_order) x
+  ), '[]'::jsonb);
+end $$;
+
+drop function if exists public.release_trash_restore(uuid, uuid, text);
+drop function if exists public.release_trash_purge(uuid, uuid, text);
+
+-- กู้คืนทั้งกลุ่ม (batch): แถว Release + QR เดิม (id / qr_code เดิม) + ประวัติ Modify ที่ลงถังพร้อมล็อต
+--   กลุ่มที่ปิดแล้ว (ล็อตถูกลบหมด) + เลขล็อตนี้มีล็อตใหม่แล้ว = ไม่ให้กู้ (lot_taken) · กลุ่มที่ยังเปิด (ยกเลิกทีละบางเบอร์) = กลับเข้าล็อตเดิม
+create or replace function public.release_trash_restore(p_token uuid, p_project_id uuid, p_batch uuid)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_n int := 0; tr record; v_ro text; v_closed boolean; v_tag text;
+begin
+  perform public._require(p_token, 'admin');
+  select min(release_order), bool_and(closed_at is not null), max(mods_tag) into v_ro, v_closed, v_tag
+    from public.release_trash where project_id = p_project_id and batch = p_batch;
+  if v_ro is null then return jsonb_build_object('ok', false, 'reason', 'not_found'); end if;
+  perform pg_advisory_xact_lock(hashtextextended('reltrash:' || p_project_id::text || ':' || v_ro, 0));
+  if v_closed and exists (select 1 from public.releases r join public.part_master pm on pm.id = r.part_master_id
+                           where pm.project_id = p_project_id and r.release_order = v_ro) then
+    return jsonb_build_object('ok', false, 'reason', 'lot_taken', 'release_order', v_ro);
+  end if;
+  if v_tag is not null and to_regclass('public.release_modifications') is not null
+     and exists (select 1 from public.release_modifications m where m.project_id = p_project_id and m.release_order = v_ro) then
+    return jsonb_build_object('ok', false, 'reason', 'mods_taken', 'release_order', v_ro);
+  end if;
+  if exists (select 1 from public.release_trash t, jsonb_array_elements(t.units) u
+              where t.project_id = p_project_id and t.batch = p_batch
+                and exists (select 1 from public.part_units x where x.id = (u->>'id')::uuid or x.qr_code = u->>'qr_code')) then
+    return jsonb_build_object('ok', false, 'reason', 'qr_taken', 'release_order', v_ro);
+  end if;
+  if exists (select 1 from public.release_trash t where t.project_id = p_project_id and t.batch = p_batch
+              and not exists (select 1 from public.part_master pm where pm.id = (t.row_data->>'part_master_id')::uuid)) then
+    return jsonb_build_object('ok', false, 'reason', 'part_gone', 'release_order', v_ro);
+  end if;
+  perform set_config('mls.allow_lot_reuse', 'on', true);
+  for tr in select * from public.release_trash where project_id = p_project_id and batch = p_batch order by deleted_at loop
+    insert into public.releases select * from jsonb_populate_record(null::public.releases, tr.row_data);
+    insert into public.part_units select * from jsonb_populate_recordset(null::public.part_units, tr.units);
+    v_n := v_n + 1;
+  end loop;
+  perform set_config('mls.allow_lot_reuse', '', true);
+  if v_tag is not null and to_regclass('public.release_modifications') is not null then
+    perform set_config('mls.relmod_trash', 'on', true);
+    update public.release_modifications m set release_order = v_ro where m.project_id = p_project_id and m.release_order = v_ro || v_tag;
+    update public.release_mod_reverts rv set release_order = v_ro where rv.project_id = p_project_id and rv.release_order = v_ro || v_tag;
+    perform set_config('mls.relmod_trash', '', true);
+  end if;
+  delete from public.release_trash where project_id = p_project_id and batch = p_batch;
+  return jsonb_build_object('ok', true, 'rows', v_n, 'release_order', v_ro);
+end $$;
+
+-- ลบถาวรทั้งกลุ่ม + ประวัติ Modify ที่ลงถังพร้อมล็อต
+create or replace function public.release_trash_purge(p_token uuid, p_project_id uuid, p_batch uuid)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_ro text; v_tag text; v_n int;
+begin
+  perform public._require(p_token, 'admin');
+  select min(release_order), max(mods_tag), count(*) into v_ro, v_tag, v_n from public.release_trash where project_id = p_project_id and batch = p_batch;
+  if v_ro is null then return jsonb_build_object('ok', false, 'reason', 'not_found'); end if;
+  if v_tag is not null and to_regclass('public.release_modifications') is not null then
+    perform set_config('mls.relmod_purge_plan', substr(v_tag, 2), true);   -- _relmod_purging ยอมลบเฉพาะ release_order ที่ลงท้าย "#LOT:<batch>"
+    delete from public.release_cancelled_qr q where q.mod_id in (select m.id from public.release_modifications m where m.project_id = p_project_id and m.release_order = v_ro || v_tag);
+    delete from public.release_mod_date_log d where d.mod_id in (select m.id from public.release_modifications m where m.project_id = p_project_id and m.release_order = v_ro || v_tag);
+    delete from public.release_mod_reverts rv where rv.project_id = p_project_id and rv.release_order = v_ro || v_tag;
+    delete from public.release_modification_items i where i.mod_id in (select m.id from public.release_modifications m where m.project_id = p_project_id and m.release_order = v_ro || v_tag);
+    delete from public.release_modifications m where m.project_id = p_project_id and m.release_order = v_ro || v_tag;
+    perform set_config('mls.relmod_purge_plan', '', true);
+  end if;
+  delete from public.release_trash where project_id = p_project_id and batch = p_batch;
+  return jsonb_build_object('ok', true, 'rows', v_n);
+end $$;
+
+revoke all on function public.release_trash_list(uuid, uuid) from public;
+revoke all on function public.release_trash_restore(uuid, uuid, uuid) from public;
+revoke all on function public.release_trash_purge(uuid, uuid, uuid) from public;
+grant execute on function public.release_trash_list(uuid, uuid) to anon, authenticated;
+grant execute on function public.release_trash_restore(uuid, uuid, uuid) to anon, authenticated;
+grant execute on function public.release_trash_purge(uuid, uuid, uuid) to anon, authenticated;
+
+notify pgrst, 'reload schema';
 ;
 
 commit;

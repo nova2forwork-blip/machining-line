@@ -1515,7 +1515,7 @@ export function projectContext(releases, projectCode) {
 // เลข Release: P-ตัวเลข (+ "(…)" ต่อท้ายได้) · เทียบซ้ำแบบเลขเดียวกัน P-9 = P-09 = P-009 (กติกาเดียวกับ releaseOrderKey ใน supabase.js)
 export const RELEASE_ORDER_RE = /^P-\d+(\s*\(.*\))?$/i;
 export function normalizeRO(raw) {
-  const s = String(raw || "").trim().toUpperCase();
+  const s = String(raw || "").replace(/[‐-―−]/g, "-").trim().toUpperCase();   // ★ 2026-12-10 ขีดยาว (– จาก Word / Excel) = ขีดธรรมดา
   if (!s) return "";
   if (/^\d+$/.test(s)) return `P-${s.padStart(3, "0")}`;
   const m = s.match(/^P\s*-?\s*0*(\d+)(\s*\(.*\))?$/);
@@ -1787,11 +1787,25 @@ export function lotMaterials(plan, need, rows, sheetsOf, lotNo = null) {
 const roNum = (ro) => { const m = /^P\s*-?\s*0*(\d+)/i.exec(String(ro || "").trim()); return m ? Number(m[1]) : null; };
 export const lotOf = (ro) => { const m = /^P\s*-?\s*0*\d+\.0*(\d+)/i.exec(String(ro || "").trim()); return m ? Number(m[1]) : 0; };
 export const inPlan = (lotRo, planRo) => roNum(lotRo) != null && roNum(lotRo) === roNum(planRo);
-export function nextLotNo(planRo, lots) {
+// เลขล็อต: P-7 / p 0007 / P-7.01 → P-007 / P-007 / P-007.1 (ส่วนหลังจุด = เลขล็อตย่อย ตัดศูนย์นำหน้า)
+export function normalizeLotNo(raw) {
+  const s = String(raw || "").trim();
+  const m = s.match(/^(.*?)\.(\d+)$/);
+  return m ? `${normalizeRO(m[1])}.${parseInt(m[2], 10)}` : normalizeRO(s);
+}
+// ★ 2026-12-10 skip = เลขล็อตที่ห้ามใช้ (เคยมีประวัติ Modify ของใบที่ลบไปแล้ว — ดู oldModLots ใน releaseApi)
+export function nextLotNo(planRo, lots, skip = null) {
   const base = normalizeRO(planRo).replace(/\s*\(.*\)$/, "");
+  const bad = new Set([...(skip || [])].map((x) => normalizeRO(x)));
   let n = 1; const used = new Set(lots.map((l) => lotOf(l.no)));
-  while (used.has(n)) n++;
+  while (used.has(n) || bad.has(`${base}.${n}`)) n++;
   return `${base}.${n}`;
+}
+// เลขล็อตแรกของใบ: เลขเต็ม (P-005) — ถ้าเลขเต็มติดประวัติ Modify ของใบที่ลบไป = เลขย่อยถัดไป (P-005.1)
+export function firstLotNo(planRo, lots, skip = null) {
+  const plain = normalizeRO(planRo).replace(/\s*\(.*\)$/, "");
+  if (lots.length) return nextLotNo(planRo, lots, skip);
+  return [...(skip || [])].some((x) => normalizeRO(x) === plain) ? nextLotNo(planRo, lots, skip) : plain;
 }
 // ของที่ปล่อยไปแล้วของแผนนี้ (จากรายการ releases) → ยอดต่อเบอร์ · ที่อยู่แผงที่ปล่อยแล้ว · รายการล็อต
 // ★ 2026-11-09 อุปกรณ์ (ไม่มี QR) ที่เบิกเป็นล็อต — plan.lotHw = { [เลขล็อต]: { date, by, items: [{ code, qty, u?, d? }] } }

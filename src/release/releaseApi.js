@@ -15,7 +15,7 @@ import {
 } from "../supabase.js";
 import { getSession } from "../auth.js";
 import { getCachedPlans, putCachedPlans } from "./planCache.js";
-import { dwgRev, libPdfName, mergeLibPdfs, remapLibPaths, libHistPath, NC, findKey, mergeGluedTwins, QR_CATS, ruleCat, addrNote, projectContext, applyModToPlan, baseOf, findLatest, needOf, roKey, glassQrRows, readPdfFiles, docOfFile, buildBom, healDimB, fillStarFromBase, learnCatPatch, attachProjMat, setPartKind, kindsOf, learnKindPatch } from "./releaseCore.js";
+import { dwgRev, libPdfName, mergeLibPdfs, remapLibPaths, libHistPath, NC, findKey, mergeGluedTwins, QR_CATS, ruleCat, addrNote, projectContext, applyModToPlan, baseOf, findLatest, needOf, roKey, glassQrRows, readPdfFiles, docOfFile, buildBom, healDimB, fillStarFromBase, learnCatPatch, attachProjMat, setPartKind, kindsOf, learnKindPatch, normalizeRO, nextLotNo, normalizeLotNo } from "./releaseCore.js";
 
 // ทำทีละ n งานพร้อมกัน (กันยิง RPC ถล่มทีเดียวหลายร้อยตัว)
 async function pool(items, n, fn, onTick) {
@@ -513,11 +513,27 @@ export async function listDeletedPlans(projectId) {
   if (error) { if (missingFn(error)) throw notInstalled(); throw error; }
   return (data || []).map((r) => ({ id: r.id, projectId: r.project_id, ro: r.release_order, deletedAt: r.deleted_at, deletedBy: r.deleted_by_name || "", createdAt: r.created_at, date: r.date || "", units: r.units || 0, mods: r.mods || 0, taken: !!r.taken, plan: { ...(r.plan || {}), id: r.id, projectId: r.project_id, ro: r.release_order } }));
 }
+// ★ 2026-12-10 ถังขยะล็อต (migration-lot-trash-2026-12-10.sql): ล็อตที่ยังไม่มีสแกน ยกเลิกการปล่อยแล้วลงถัง · กู้คืน = แถว + QR เดิม
+const LOT_TRASH_WHY = { lot_taken: "เลขล็อตนี้มีล็อตใหม่ใช้อยู่แล้ว — ลบล็อตนั้นก่อน แล้วค่อยกู้คืน", mods_taken: "เลขล็อตนี้มีประวัติ Modify ใหม่แล้ว — กู้คืนไม่ได้", qr_taken: "QR ของล็อตนี้ถูกใช้ไปแล้ว — กู้คืนไม่ได้", part_gone: "เบอร์ของล็อตนี้ถูกลบออกจากโปรเจคแล้ว — กู้คืนไม่ได้", not_found: "ไม่พบล็อตนี้ในถังขยะ (อาจถูกกู้ / ลบไปแล้ว)" };
+export async function listDeletedLots(projectId) {
+  if (!projectId) return [];
+  const { data, error } = await supabase.rpc("release_trash_list", { p_token: tok(), p_project_id: projectId });
+  if (error) { if (missingFn(error)) return []; throw error; }
+  return (data || []).map((r) => ({ batch: r.batch, ro: r.release_order, closed: !!r.closed, rows: r.rows || 0, qty: Number(r.qty) || 0, qr: r.qr || 0, parts: r.parts || [], deletedAt: r.deleted_at, deletedBy: r.deleted_by_name || "", mods: !!r.mods, taken: !!r.taken }));
+}
+async function lotTrashRpc(fn, projectId, batch) {
+  const { data, error } = await supabase.rpc(fn, { p_token: tok(), p_project_id: projectId, p_batch: batch });
+  if (error) { if (missingFn(error)) throw notInstalled(); throw error; }
+  if (data && data.ok === false) throw new Error(LOT_TRASH_WHY[data.reason] || `ไม่สำเร็จ (${data.reason})`);
+  return data;
+}
+export const restoreLot = (projectId, batch) => lotTrashRpc("release_trash_restore", projectId, batch);
+export const purgeLot = (projectId, batch) => lotTrashRpc("release_trash_purge", projectId, batch);
 export async function restorePlan(id) {
   invalidatePlans();
   const { data, error } = await supabase.rpc("release_plan_restore", { p_token: tok(), p_id: id });
   if (error) { if (missingFn(error)) throw notInstalled(); throw error; }
-  if (data && data.ok === false) { const e = new Error(data.reason === "ro_taken" ? "เลขใบนี้มีใบใช้งานอยู่แล้ว — ลบหรือเปลี่ยนเลขใบนั้นก่อน แล้วค่อยกู้คืน" : data.reason === "not_found" ? "ไม่พบใบนี้ในถังขยะ (อาจถูกกู้คืน / ลบถาวรไปแล้ว)" : `กู้คืนไม่สำเร็จ (${data.reason})`); e.code = data.reason; throw e; }
+  if (data && data.ok === false) { const e = new Error(data.reason === "ro_taken" ? "เลขใบนี้มีใบใช้งานอยู่แล้ว — ลบหรือเปลี่ยนเลขใบนั้นก่อน แล้วค่อยกู้คืน" : data.reason === "lots_changed" ? `ระหว่างที่ใบนี้อยู่ในถังขยะ มีการปล่อยล็อตเลขเดียวกันเพิ่ม (${(data.lots || []).join(", ")}) — กู้คืนแล้วล็อตของใบอื่นจะปนเข้าใบนี้ ให้ลบหรือย้ายล็อตเหล่านั้นก่อน` : data.reason === "not_found" ? "ไม่พบใบนี้ในถังขยะ (อาจถูกกู้คืน / ลบถาวรไปแล้ว)" : `กู้คืนไม่สำเร็จ (${data.reason})`); e.code = data.reason; throw e; }
   invalidatePlans();
   return true;
 }
@@ -767,10 +783,30 @@ async function releasedRosOf(projectId, codes) {
   }
   return out;
 }
+// ★ 2026-12-10 ผู้ใช้: ลบ P-005 แล้วลงใหม่ แต่ M เก่ายังอยู่ — ประวัติ Modify (release_modifications) ผูกกับ "เลขล็อต" และแก้ / ลบไม่ได้ (หลักฐาน)
+//   ใบที่ลบไปต้องลบล็อตก่อน → ประวัติของล็อตนั้นค้าง · ใบใหม่ปล่อยล็อตเลขเดิม = ได้ M ต่อจากของเก่า (M-008 แทน M-001) + ประวัติ / ย้อน M ปนกัน
+//   → เลขล็อตที่มีประวัติ Modify แต่ไม่มีแถวในล็อตแล้ว = "ใช้ไปแล้ว" ห้ามปล่อยซ้ำ (ระบบเลือกเลขถัดไปให้)
+export async function lotHasOldMods(projectId, lotNo) {
+  if (!projectId || !lotNo) return false;
+  let info = null; try { info = await getReleaseModifyInfo(projectId, String(lotNo).trim()); } catch (_) { return false; }
+  if (!info || info.ok === false) return false;
+  const hasMods = !!info.origin || (info.mods || []).length > 0;
+  const hasRows = info.limits && Object.keys(info.limits).length > 0;
+  return hasMods && !hasRows;
+}
+// เลขล็อตของใบนี้ที่ติดประวัติเก่า (เลขเต็ม + เลขย่อย .1 … ถัดจากที่มี 3 เลข)
+export async function oldModLots(plan, lots = []) {
+  const plain = normalizeRO(plan.ro).replace(/\s*\(.*\)$/, ""); const used = new Set(lots.map((l) => normalizeRO(l.no)));
+  const cands = [plain]; for (let i = 1; cands.length < lots.length + 4 && i < 60; i++) { const c = `${plain}.${i}`; if (!used.has(c)) cands.push(c); }
+  const out = new Set(); for (const c of cands) if (!used.has(c) && await lotHasOldMods(plan.projectId, c)) out.add(c);
+  return out;
+}
 export async function releaseLot({ plan, lotNo, date, userId, rows, append = false }, onProgress = () => {}) {
+  if (!append) lotNo = normalizeLotNo(lotNo);   // ★ 2026-12-10 P-7 = P-007 (กันหลุดตัวกันเลขล็อตเก่า / ล็อตแตกชื่อ)
   if (!rows || !rows.length) throw new Error("ยังไม่ได้เลือกอะไร");
   onProgress(`ตรวจเลขล็อต ${lotNo}…`);
   const used = await releaseOrderExists(plan.projectId, lotNo);
+  if (!used && !append && await lotHasOldMods(plan.projectId, lotNo)) { const e = new Error(`เลขล็อต ${lotNo} เคยใช้กับใบที่ลบไปแล้ว และยังมีประวัติ Modify ผูกอยู่ (แก้ / ลบไม่ได้) — ใช้เลขล็อตอื่น เช่น ${nextLotNo(plan.ro, [], [lotNo])}`); e.code = "old_mods"; throw e; }
   if (used && !append) { const e = new Error(`เลขล็อต ${lotNo} ถูกใช้แล้ว (อาจมีคนปล่อยไปก่อน) — รีเฟรชแล้วเลือกใหม่`); e.code = "exists"; throw e; }
   if (!used && append) { const e = new Error(`ไม่พบล็อต ${lotNo} ที่จะเพิ่มเข้า — รีเฟรชแล้วลองใหม่`); e.code = "not_found"; throw e; }
   // ★ 2026-11-18 sim-test S2: สองหน้าต่างปล่อยเบอร์เดียวกันพร้อมกัน → ปล่อยเกินยอดได้เงียบ ๆ (ต้องใช้ 4 ปล่อยไป 8)
@@ -1052,4 +1088,4 @@ export async function libFinishes(projectId, codes, { read = false, onTick = () 
   return { fin: { ...fin, ...got }, missing: noPdf, noPdf, read: Object.keys(got).length };
 }
 
-export const realReleaseApi = { listDeletedPlans, restorePlan, purgePlan, saveBuildSheet, confirmLens, pdfPageUrl, releasedRosOf, libFinishes, removePdfFiles, projectPdfPaths, syncModDate, weightIndex, showPdfTab, pdfFolderOf, siblingProjects, libPdfsWithFallback, checkUnrelease, unreleaseRows, moveReleasedSheet, syncReleasedRows, monthReleases, projectContext, loadBomLibrary, saveLibrary, getLibPdfUrl, downloadLibPdf, listStorage, signedUrls, orderExists, saveRelease, savePlan, updatePlan, deletePlan, listPlans, listDrafts, saveDraft, dropDraft, releaseLot, lotLimits, modifyRelease, undoModify, storeLibPdfs };
+export const realReleaseApi = { listDeletedPlans, restorePlan, purgePlan, oldModLots, listDeletedLots, restoreLot, purgeLot, saveBuildSheet, confirmLens, pdfPageUrl, releasedRosOf, libFinishes, removePdfFiles, projectPdfPaths, syncModDate, weightIndex, showPdfTab, pdfFolderOf, siblingProjects, libPdfsWithFallback, checkUnrelease, unreleaseRows, moveReleasedSheet, syncReleasedRows, monthReleases, projectContext, loadBomLibrary, saveLibrary, getLibPdfUrl, downloadLibPdf, listStorage, signedUrls, orderExists, saveRelease, savePlan, updatePlan, deletePlan, listPlans, listDrafts, saveDraft, dropDraft, releaseLot, lotLimits, modifyRelease, undoModify, storeLibPdfs };
