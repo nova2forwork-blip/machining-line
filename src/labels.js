@@ -306,6 +306,8 @@ export function printLabels(units, opts = {}) {
   const html = buildLabelsHtml(units, opts);
   const w = opts.win && !opts.win.closed ? opts.win : window.open("", "_blank", "width=1000,height=700");
   if (!w) { alert("เบราว์เซอร์บล็อกหน้าต่างพิมพ์ — กรุณาอนุญาต popup แล้วลองใหม่"); return; }
+  // ★ 2026-12-10 หน้าต่างที่เปิดไว้ก่อน (มีข้อความ "กำลังเตรียมป้าย…") ต้องล้างก่อน — เดิมเขียนต่อท้าย = หน้าแรกเป็นข้อความนั้น + โครงหน้าเพี้ยน (พรีวิวช้า)
+  w.document.open();
   w.document.write(html);
   w.document.close();
 }

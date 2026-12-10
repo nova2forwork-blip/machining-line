@@ -11035,7 +11035,7 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
     if (needHidden.length) {
       pendingPrintRef.current = picked;
       // ★ 2026-12-10 เปิดหน้าต่างพิมพ์ตอนกดเลย (เปิดทีหลังตอนเตรียม QR เสร็จ = เบราว์เซอร์บล็อก popup · ป้าย > 600 ใบ)
-      try { const w = window.open("", "_blank", "width=1000,height=700"); if (w) w.document.write("<p style='font:16px sans-serif;padding:24px'>กำลังเตรียมป้าย…</p>"); printWinRef.current = w; } catch { printWinRef.current = null; }
+      try { const w = window.open("", "_blank", "width=1000,height=700"); if (w) { w.document.write("<!DOCTYPE html><title>Part labels</title><p style='font:16px sans-serif;padding:24px'>กำลังเตรียมป้าย…</p>"); w.document.close(); } printWinRef.current = w; } catch { printWinRef.current = null; }
       setPreparingPrint(true);
       setPrintHidden(needHidden);        // เรนเดอร์เสร็จแล้ว effect จะสั่งพิมพ์ต่อ
       return;

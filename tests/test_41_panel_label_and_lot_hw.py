@@ -47,3 +47,11 @@ def test_lot_hw_left_subtracts_same_lot_subs():
     assert "const hwWithSel = useMemo(" in LOTS
     assert "h.qty - hwDoneOf(h.code) - (hwWithSel.get(NC(h.code)) || 0)" in LOTS
     assert "Math.min(selHw.get(h.code) || 0, hwLeft(h))" in LOTS
+
+
+@R
+def test_reused_print_window_is_cleared():
+    """TC-LBLHW-005 หน้าต่างพิมพ์ที่เปิดไว้ก่อน ต้อง document.open() ก่อนเขียนป้าย (เดิมหน้าแรก = "กำลังเตรียมป้าย…")"""
+    i = LABELS.index("export function printLabels")
+    blk = LABELS[i:i + 900]
+    assert blk.index("w.document.open();") < blk.index("w.document.write(html);")
