@@ -8896,6 +8896,12 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
   const activeMods = modList.filter((m) => !m.reverted);   // ★ M ที่ถูกยกเลิก ไม่นับเป็นเวอร์ชันปัจจุบัน
   const curVersion = (modReady && modInfo.current) || (activeMods.length ? modVer(Math.max(...activeMods.map((m) => Number(m.version_no) || 0))) : M0);
   const nCancelled = modList.length - activeMods.length;
+  // ★ 2026-12-10 ผู้ใช้ (ภาพหน้าล็อต): ใบหลักมี M-005 แก้วัสดุเบอร์ในล็อตนี้ แต่หัวกล่องขึ้น "ตอนนี้ M-000 · 0 ครั้ง" + "ยังไม่เคย Modify — ค่าปัจจุบันคือต้นฉบับ"
+  //   → นับ M ของใบหลักที่แตะเบอร์ในล็อตนี้ด้วย (เลข M ของล็อตต่อจากของใบหลักอยู่แล้ว) · curVersion เดิมไม่แตะ (ใช้คิดเลข M ถัดไปของล็อต)
+  const pmMine = planModList.filter((m) => (m.items || []).some((it) => !it.derived && lotCodes.has(planMods.NC(it.code))) || (m.bomEdits || []).some((e) => lotCodes.has(planMods.NC(e.owner))));   // แก้ BOM ของซับ / แผงในล็อต = นับด้วย (ตรงกับหัวใบปล่อย)
+  const vNum = (v) => Number(String(v || "").replace(/\D/g, "")) || 0;
+  const pmLast = pmMine.length ? pmMine[pmMine.length - 1].ver : "";
+  const headVer = pmLast && vNum(pmLast) > vNum(curVersion) ? pmLast : curVersion;
   const hasNewerThan = (v) => { const n = Number(String(v).replace(/\D/g, "")) || 0; return activeMods.some((m) => (Number(m.version_no) || 0) > n); };
   const [revertReq, setRevertReq] = useState(null);   // { mode: "cancel"|"rollback", version }
   const [modExporting, setModExporting] = useState(false);
@@ -9601,10 +9607,10 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
         {hdr.ro && (
           <Card
             title={<span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>{lang === "en" ? "Modify history" : "ประวัติการแก้ไข (Modify)"}
-              {modReady && <span style={{ fontFamily: "var(--font-mono)", fontSize: 11.5, fontWeight: 700, padding: "1px 8px", borderRadius: 7, background: "var(--violet-bg)", color: MOD_PURPLE, border: "1px solid var(--violet-line)" }}>{lang === "en" ? "now" : "ตอนนี้"} {curVersion}</span>}</span>}
+              {modReady && <span style={{ fontFamily: "var(--font-mono)", fontSize: 11.5, fontWeight: 700, padding: "1px 8px", borderRadius: 7, background: "var(--violet-bg)", color: MOD_PURPLE, border: "1px solid var(--violet-line)" }}>{lang === "en" ? "now" : "ตอนนี้"} {headVer}{headVer === pmLast && headVer !== curVersion ? (lang === "en" ? " (master)" : " (ใบหลัก)") : ""}</span>}</span>}
             right={modReady ? (
               <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-                <span style={{ fontSize: 12, color: "var(--muted)", fontWeight: 600 }}>{modList.length} {lang === "en" ? "time(s)" : "ครั้ง"}{nCancelled ? (lang === "en" ? ` · ${nCancelled} cancelled` : ` · ยกเลิก ${nCancelled}`) : ""}</span>
+                <span style={{ fontSize: 12, color: "var(--muted)", fontWeight: 600 }}>{pmMine.length ? (lang === "en" ? `master ${pmMine.length} · lot ` : `ใบหลัก ${pmMine.length} · ล็อต `) : ""}{modList.length} {lang === "en" ? "time(s)" : "ครั้ง"}{nCancelled ? (lang === "en" ? ` · ${nCancelled} cancelled` : ` · ยกเลิก ${nCancelled}`) : ""}</span>
                 <Btn variant="ghost" size="sm" onClick={() => exportMod("ALL")} disabled={modExporting} title={lang === "en" ? "One Excel file: every M (incl. cancelled) + all changes + current parts + QR" : "ไฟล์ Excel เดียว: ทุก M (รวมที่ยกเลิก) + รายการแก้ทั้งหมด + Part ปัจจุบัน + QR"}>
                   <Icon name="grid" size={13} /> {lang === "en" ? "Export all M" : "Export ทุก M"}
                 </Btn>
@@ -9651,7 +9657,7 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
                       <ModVerPill v={M0} gray />
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ fontSize: 13, fontWeight: 600 }}>{lang === "en" ? "Original — before any change" : "ต้นฉบับ — ก่อนการแก้ไข"}</div>
-                        <div style={{ fontSize: 12, color: "var(--muted)" }}>{(() => { const rd = releases.map((r) => String(r.release_date || "").slice(0, 10)).filter(Boolean).sort()[0]; return rd ? <>📅 {lang === "en" ? "released" : "ปล่อยงาน"} <b style={{ color: "var(--text)", fontWeight: 600 }}>{fmtYmd(rd)}</b> · </> : null; })()}{modInfo.origin ? `🔒 ${lang === "en" ? "kept as evidence" : "เก็บเป็นหลักฐาน"}` : (lang === "en" ? "Never modified — current values are the original" : "ยังไม่เคย Modify — ค่าปัจจุบันคือต้นฉบับ")} · {lang === "en" ? "click to view" : "กดดูค่าต้นฉบับ"}</div>
+                        <div style={{ fontSize: 12, color: "var(--muted)" }}>{(() => { const rd = releases.map((r) => String(r.release_date || "").slice(0, 10)).filter(Boolean).sort()[0]; return rd ? <>📅 {lang === "en" ? "released" : "ปล่อยงาน"} <b style={{ color: "var(--text)", fontWeight: 600 }}>{fmtYmd(rd)}</b> · </> : null; })()}{modInfo.origin ? `🔒 ${lang === "en" ? "kept as evidence" : "เก็บเป็นหลักฐาน"}` : (pmMine.length ? (lang === "en" ? `No lot-only Modify — material / length follow ${pmMine.map((m) => m.ver).join(", ")} of the master release (above)` : `ล็อตนี้ยังไม่เคยแก้แยก — วัสดุ / ความยาวเปลี่ยนตาม ${pmMine.map((m) => m.ver).join(", ")} ของใบหลัก (ด้านบน)`) : (lang === "en" ? "Never modified — current values are the original" : "ยังไม่เคย Modify — ค่าปัจจุบันคือต้นฉบับ"))} · {lang === "en" ? "click to view" : "กดดูค่าต้นฉบับ"}</div>
                       </div>
                       <button type="button" className="relmod-dl" title={`Export ${M0} (Excel)`} disabled={modExporting}
                         onClick={(e) => { e.stopPropagation(); exportMod(M0); }}><Icon name="grid" size={13} /></button>

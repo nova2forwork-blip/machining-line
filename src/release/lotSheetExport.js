@@ -315,6 +315,45 @@ export function modLotOf(plan, ver, { noRev = false } = {}) {
 // ══ ★ 2026-12-10 ผู้ใช้: "ใบ Rev ล่าสุดที่แสดงทุกอย่าง — เบอร์ไหน Rev ไหน แก้แบบ แก้จำนวน ยกเลิก" ══
 //   ทั้งใบ ณ ตอนนี้ (หลังทุก M): ทุกเบอร์ + จำนวนที่ต้องใช้ล่าสุด + REV ของแบบล่าสุด · หมายเหตุแดง = ประวัติ M ของเบอร์นั้น · ยกเลิก = แถวแดงขีดฆ่า
 //   หัวใบ "P-005 (M-008)" (M ล่าสุด สีแดง) · REV ของแต่ละใบ = จำนวน M ที่แตะใบนั้น (ตัวเดียวกับใบเฉพาะ M ล่าสุด)
+// ══ ★ 2026-12-10 ผู้ใช้ (ภาพใบปล่อยของล็อต P-005): "ใบปล่อยไม่ขึ้น M-005" ══
+//   ล็อตปล่อยไปแล้ว แล้วใบหลักมี M มาแก้เบอร์ในล็อต → ใบปล่อยของล็อตต้องขึ้นตามหลักเดียวกับใบ Rev:
+//   หัวใบ "P-005 (M-005)" (M แดง) · REV ของใบที่ M แตะ = A, B, C … · หมายเหตุแดง = M ไหนแก้อะไร
+//   นับเฉพาะ M ที่บันทึก "หลังปล่อยล็อต" (M ก่อนหน้านั้นอยู่ในค่าที่ปล่อยไปแล้ว)
+function lotModsAfter(plan, lot) {
+  const ms = plan.mods || []; if (!ms.length) return [];
+  const ts = (lot.rows || []).map((r) => Date.parse(r.at || "") || 0).filter(Boolean);
+  const relAt = ts.length ? Math.max(...ts) : (Date.parse(`${String(lot.date || "").slice(0, 10)}T23:59:59`) || 0);
+  return ms.filter((m) => (Date.parse(m.at || "") || Date.parse(`${String(m.date || "").slice(0, 10)}T12:00:00`) || 0) > relAt);
+}
+// แก้ BOM ลูก: นับเมื่อแผง / ซับเจ้าของอยู่ในล็อตนี้ (หรือเป็นแผง marking ที่อุปกรณ์ออกเบิกแยก) — ไม่ใช่แค่รหัสอุปกรณ์ตรงกัน
+const touchesM = (m, set, own) => (m.items || []).some((it) => !it.derived && set.has(NC(it.code)))
+  || (m.bomEdits || []).some((e) => own.has(NC(e.owner)) && (set.has(NC(e.code)) || set.has(NC(e.newCode)) || set.has(NC(e.owner))));
+function applyLotMods(plan, lot, sheets, meta) {
+  const after = lotModsAfter(plan, lot); if (!after.length) return;
+  const codeOf = (id) => NC(String(id ?? "").split(/[@#]/)[0]);
+  const setOf = (sh) => new Set(sh.rows.filter((r) => !r.kid && r.id != null).map((r) => codeOf(r.id)));
+  const sets = new Map(sheets.map((sh) => [sh.key, setOf(sh)]));
+  const PARENT = { MAT: "CUTTING", "MAT-BENDING": "BENDING", "MAT-STEEL": "STEEL" };
+  for (const [k, par] of Object.entries(PARENT)) if (sets.has(k) && sets.has(par)) sets.set(k, new Set([...sets.get(k), ...sets.get(par)]));
+  const lotSet = new Set((lot.rows || []).map((r) => NC(r.code))); for (const v of sets.values()) for (const c of v) lotSet.add(c);
+  const own = new Set([...lotSet, ...[...markingCodesOf(plan)].map(NC)]);
+  const mine = after.filter((m) => touchesM(m, lotSet, own)); if (!mine.length) return;
+  const last = mine[mine.length - 1].ver;
+  meta.ro = `${meta.ro} (${last})`; meta.mod = last;
+  const hist = modHistoryOf({ ...plan, mods: mine.map((m) => ({ ...m, bomEdits: (m.bomEdits || []).filter((e) => own.has(NC(e.owner))) })) });
+  for (const sh of sheets) {
+    const n = mine.filter((m) => touchesM(m, sets.get(sh.key) || new Set(), own)).length;
+    if (n && !sh.rev) sh.rev = revLetter(n);
+    const rmAt = sh.cols.findIndex((c) => isRm(c.en)); if (rmAt < 0) continue;
+    for (const r of sh.rows) {
+      if (r.kid || r.id == null || r.edited) continue;
+      const h = hist.get(codeOf(r.id)); if (!h || !h.length) continue;
+      const cur = r.vals[rmAt] == null ? "" : String(r.vals[rmAt]);
+      r.vals[rmAt] = [cur, h.join(" · ")].filter(Boolean).join(" · "); r.chg = true;
+    }
+  }
+}
+
 export function modHistoryOf(plan) {
   const h = new Map(); const add = (code, txt) => { const k = NC(code); if (!k) return; if (!h.has(k)) h.set(k, []); h.get(k).push(txt); };
   const nfx = (v) => (Number.isFinite(Number(v)) ? String(Math.round(Number(v) * 100) / 100) : String(v ?? "—"));
@@ -438,6 +477,7 @@ export function buildLotModel({ plan, need, lot, userName, printDate, only = nul
     const cover = !mat && COVER_FORMS[sheet.k] ? coverOf(sheet.k, { plan, need, lot, lm, rows, nRows: out.length, meta, projectName, coverSeq }) : null;
     return { cover, rev: (lot.revOf || {})[sheet.k] || "", key: sheet.k, kind: sheet.kind, name, tab: String(tabName || name), cols, groups, two: cols.some((c) => c.th), t1, t2, line2: sheet.kind === "mat" ? "(ISSUE MATERIAL)" : sheet.kind === "sub" ? "" : "(CONFIRMATION)", rows: out, total, totalAt, total2, note: mat ? T(`${lot.latest ? `ใบเบิกวัสดุทั้งใบ Rev ล่าสุด (หลัง ${lot.mod}) — ยอดทั้งใบ ไม่ใช่ของล็อตเดียว · หมายเหตุแดง = แก้ใน M ไหน · แถวแดงขีดฆ่า = ยกเลิกแล้ว` : lot.mod ? `ใบเบิกวัสดุตาม ${lot.mod} — เฉพาะของที่ ${lot.mod} ทำเพิ่ม / ทำใหม่ · แถวแดงขีดฆ่า = ไม่ต้องใช้แล้ว (คืนสโตร์)` : `ใบเบิกวัสดุของล็อต ${lot.no} — คิดเฉพาะของที่ปล่อยในล็อตนี้`}${sheet.k === "MAT" ? " · REQUIRED QTY = ความยาวที่ต้องใช้คิดเป็นเส้น (ทศนิยม) · ACTUAL ISSUE = จำนวนเส้นที่เบิก (จัดชิ้นลงเส้น · เส้นใหม่ทุกล็อต · หรือยอดที่กรอก) · OFFCUT = เศษที่เหลือ ≥ 500 มม. (เก็บใช้ต่อได้)" : sheet.groups ? " · PARTS / PCS = จำนวนเบอร์ / จำนวนชิ้นที่ใช้วัตถุดิบนี้ · ACTUAL ISSUE = จำนวนที่เบิกจริง (สโตร์กรอก)" : ""}`, `${lot.latest ? `Whole-release material at the latest Rev (after ${lot.mod}) — whole release, not one lot · red remark = changed in which M · red struck row = cancelled` : lot.mod ? `Material issue for ${lot.mod} — only what ${lot.mod} adds / remakes · red struck rows = no longer needed (return to store)` : `Material issue for lot ${lot.no} — this lot only`}${sheet.k === "MAT" ? " · REQUIRED QTY = length needed in bars (decimal) · ACTUAL ISSUE = bars to issue (pieces packed onto bars · new bars per lot · or the entered figure) · OFFCUT = leftover ≥ 500 mm (keep for reuse)" : sheet.groups ? " · PARTS / PCS = part codes / pieces using this material · ACTUAL ISSUE = quantity actually issued (filled in by the store)" : ""}`) : "" };
   });
+  if (!lot.mod && !lot.latest) applyLotMods(plan, lot, sheets, meta);   // ★ ล็อตที่มี M ของใบหลักมาแก้หลังปล่อย
   const pick = only && only.length ? sheets.filter((sh) => only.includes(sh.key)) : sheets;
   return { meta, sheets: pick, all: sheets.map((sh) => ({ key: sh.key, name: sh.tab || sh.name, kind: sh.kind, t1: sh.t1, rows: sh.rows.filter((r) => !r.kid).length })), file: `${T("ใบปล่อย", "Release sheet")} ${plan.projectCode ? plan.projectCode + " " : ""}${lot.no}`.replace(/[\\/:*?"<>|]/g, "-") };
 }

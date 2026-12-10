@@ -141,3 +141,49 @@ def test_latest_rev_old_qty_struck_and_tags():
     hw = {r["v"][1]: r for r in next(s for s in d["sheets"] if s["k"] == "FIXING")["rows"]}
     assert hw["S2"]["t"]["t"] == "M-001 เพิ่มใหม่" and hw["S1"]["t"]["t"] == "M-001 ยกเลิก" and hw["S1"]["o"] == 8
     assert '<s class="qo">4</s> 6' in d["html"] and 'color:#15803d">M-001 เพิ่ม</b>' in d["html"]
+
+
+@R
+def test_lot_page_header_counts_master_modify():
+    """TC-MODSHEET-008 ผู้ใช้ (ภาพหน้าล็อต): ใบหลัก M-005 แก้วัสดุเบอร์ในล็อต แต่หัวขึ้น "ตอนนี้ M-000 · 0 ครั้ง" / "ยังไม่เคย Modify"
+    → หัวโชว์ M ล่าสุดของใบหลักที่แตะล็อตนี้ + จำนวน "ใบหลัก n · ล็อต m" · แถวต้นฉบับบอกว่าเปลี่ยนตาม M ของใบหลัก"""
+    app = (ROOT / "src" / "App.jsx").read_text(encoding="utf-8")
+    assert "const pmMine = planModList.filter((m) => (m.items || []).some((it) => !it.derived && lotCodes.has(planMods.NC(it.code))) || (m.bomEdits || []).some((e) => lotCodes.has(planMods.NC(e.owner))));" in app
+    assert "const headVer = pmLast && vNum(pmLast) > vNum(curVersion) ? pmLast : curVersion;" in app
+    assert '"ตอนนี้"} {headVer}' in app and "`ใบหลัก ${pmMine.length} · ล็อต `" in app
+    assert "ล็อตนี้ยังไม่เคยแก้แยก — วัสดุ / ความยาวเปลี่ยนตาม" in app
+
+
+LOTM = """
+const L = await import(%s);
+const C = await import(%s);
+const plan = { ro: "P-901", projectCode: "PYT-X", units: [{ addr: "A1", unit: "U1" }],
+  bom: { parts: { "P1": { d: "ANGLE", l: 500, m: "INV1", u: "pcs." }, "P2": { d: "TUBE", l: 800, m: "INV2", u: "pcs." } }, subs: {}, panels: { U1: { items: [["part", "P1", 2], ["part", "P2", 1]] } } },
+  mods: [{ no: 1, ver: "M-001", at: "2026-11-01T08:00:00Z", by: "t", items: [{ code: "P2", kind: "part", type: "qty", before: 1, after: 1 }] },
+         { no: 2, ver: "M-002", at: "2026-11-05T08:00:00Z", by: "t", items: [{ code: "P1", kind: "part", type: "len", before: 500, after: 450 }] },
+         { no: 3, ver: "M-003", at: "2026-11-06T08:00:00Z", by: "t", items: [{ code: "P9", kind: "part", type: "add", before: 0, after: 2 }] }] };
+const lot = { no: "P-901.1", date: "2026-11-03T08:00:00Z", rows: [{ id: 1, code: "P1", kind: "part", qty: 2, note: "", at: "2026-11-03T08:00:00Z" }, { id: 2, code: "P2", kind: "part", qty: 1, note: "", at: "2026-11-03T08:00:00Z" }] };
+const md = L.buildLotModel({ plan, need: C.needOf(plan), lot });
+const html = L.lotSheetsHtml(md, { covers: false });
+const plain = L.buildLotModel({ plan: { ...plan, mods: [plan.mods[0]] }, need: C.needOf(plan), lot });
+process.stdout.write(JSON.stringify({ ro: md.meta.ro, revs: Object.fromEntries(md.sheets.map((s) => [s.key, s.rev])), plainRo: plain.meta.ro, plainRev: plain.sheets[0].rev,
+  red: html.includes('<span style="color:#c00000">(M-002)</span>'),
+  rows: md.sheets[0].rows.map((r) => ({ c: r.vals[1], rm: r.vals[r.vals.length - 1], chg: !!r.chg })) }));
+"""
+
+
+@R
+def test_lot_sheet_shows_master_modify_after_release():
+    """TC-MODSHEET-009 ผู้ใช้: "ใบปล่อยไม่ขึ้น M-005" — ล็อตปล่อยแล้ว ใบหลักมี M มาแก้เบอร์ในล็อต
+    → หัวใบ "P-901.1 (M-002)" M แดง · REV A · หมายเหตุแดงของเบอร์ที่แก้ · M ก่อนปล่อย (M-001) / M ที่ไม่แตะล็อต (M-003) ไม่นับ"""
+    core = (ROOT / "src" / "release" / "releaseCore.js").as_uri()
+    out = subprocess.run(["node", "--input-type=module", "-e", LOTM % (json.dumps(MOD), json.dumps(core))], capture_output=True, text=True, encoding="utf-8", check=True).stdout
+    d = json.loads(out)
+    assert d["ro"] == "P-901.1 (M-002)" and d["red"]
+    assert d["revs"]["CUTTING"] == "A" and d["revs"]["MAT"] == "A"
+    by = {r["c"]: r for r in d["rows"]}
+    assert by["P1"]["chg"] and "M-002 แก้แบบ ยาว 500 → 450" in by["P1"]["rm"]
+    assert not by["P2"]["chg"] and "M-001" not in (by["P2"]["rm"] or "")
+    assert d["plainRo"] == "P-901.1" and d["plainRev"] == ""          # มีแต่ M ก่อนปล่อย = ใบเดิม ไม่มี REV
+    rc = (ROOT / "src" / "release" / "releaseCore.js").read_text(encoding="utf-8")
+    assert "at: r.release_date || null });" in rc
