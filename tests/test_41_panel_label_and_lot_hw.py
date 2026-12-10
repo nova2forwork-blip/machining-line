@@ -69,3 +69,10 @@ def test_label_size_follows_tab():
     """TC-LBLHW-007 หน้าพิมพ์ QR: แท็บ Glass = 9 × 3 · Packing = 9 × 4 · Assembly = 9 × 3 (ขนาดที่ผู้ใช้เลือกเองไม่ถูกทับ)"""
     assert 'const DEPT_PRESET = { panel: "90x30", glass: "90x30", packing: "90x40" };' in APP
     assert 'setLabelPreset((cur) => (AUTO_PRESET.has(cur) ? (DEPT_PRESET[v] || "76x12") : cur));' in APP
+
+
+@R
+def test_bunk_label_grid_fills_space():
+    """TC-LBLHW-008 ป้ายบั้ง: ตารางที่อยู่ขยายเต็มช่องกลาง (ผู้ใช้ "ช่องว่างเยอะเกิน") · ≤ 4 แผง ตัวใหญ่ขึ้น"""
+    assert ".bkgrid { flex: 1; align-content: space-evenly;" in LABELS
+    assert 'g4${B.items.length <= 4 ? " few" : ""}' in LABELS

@@ -107,7 +107,7 @@ export function buildLabelsHtml(units, opts = {}, getSvg = (u) => collectQrSvg(u
       <div class="qr bkq">${svg}</div>
       <div class="bkinfo">
         <div class="bkno">${escapeHtml(B.no)}</div>
-        ${cells ? `<div class="bkgrid g4">${cells}${more}</div>` : ""}
+        ${cells ? `<div class="bkgrid g4${B.items.length <= 4 ? " few" : ""}">${cells}${more}</div>` : ""}
         <div class="bkft">${B.projCode ? `<span class="chip">${escapeHtml(B.projCode)}</span>` : ""}<span class="bkf">${escapeHtml(facts)}</span></div>${showCode ? `
         <div class="pcode">${escapeHtml(u.qr_code || "")}</div>` : ""}
       </div>
@@ -187,6 +187,9 @@ export function buildLabelsHtml(units, opts = {}, getSvg = (u) => collectQrSvg(u
     .bkno { font-size: ${(heightMm * 0.2).toFixed(2)}mm; font-weight: 800; line-height: 1; letter-spacing: .01em; white-space: nowrap; overflow: hidden; padding-bottom: ${(heightMm * 0.03).toFixed(2)}mm; border-bottom: 0.4mm solid #000; }
     .bkgrid { display: grid; grid-template-columns: 1fr; row-gap: ${(heightMm * 0.018).toFixed(2)}mm; font-size: ${(heightMm * 0.095).toFixed(2)}mm; }   /* (เดิม ≤ 4 แผงเรียงลง 1 คอลัมน์) */
     .bkgrid.g4 { grid-template-columns: 1fr 1fr; column-gap: ${(heightMm * 0.04).toFixed(2)}mm; font-size: ${(heightMm * 0.075).toFixed(2)}mm; }   /* ★ 2026-12-07 ผู้ใช้ "เอาแบบนี้" (ภาพบั้ง 6 แผง) → 2 คอลัมน์ทุกบั้ง: A B / C D / E F */
+    /* ★ 2026-12-10 ผู้ใช้ "ช่องว่างเยอะเกิน" (บั้ง 4 แผง) → ตารางที่อยู่ขยายเต็มช่องกลาง · ≤ 4 แผง ตัวใหญ่ขึ้น */
+    .bkgrid { flex: 1; align-content: space-evenly; margin: ${(heightMm * 0.02).toFixed(2)}mm 0; }
+    .bkgrid.g4.few { font-size: ${(heightMm * 0.12).toFixed(2)}mm; }
     .bkc { display: flex; align-items: center; gap: 0.35em; white-space: nowrap; overflow: hidden; min-width: 0; line-height: 1.15; }
     .bkp { display: inline-block; min-width: 1.25em; text-align: center; background: #000; color: #fff; font-weight: 800; line-height: 1.2; border-radius: 0.15em; }
     .bka { font-weight: 700; }   /* ไม่ซ่อนล้นที่ตัวเอง → ตัวย่ออักษร (fitParts) วัดได้จาก .bkc */
