@@ -15,7 +15,7 @@ import { drawingNoteLines, guessKind, libFillOf, NC, normalizeRO, ncmp, nf, nlen
 import { Pill, ModQty, Code, SUB_SHORT } from "./releaseUi.jsx";
 import { TotalsSection, DwgPutButton, openDrawingAt } from "./ReleaseTotals.jsx";
 import LotSheetPreview from "./LotSheetPreview.jsx";
-import { modLotOf, latestLotOf, origLotOf } from "./lotSheetExport.js";
+import { modLotOf, latestLotOf, origLotOf, lotLastMod } from "./lotSheetExport.js";
 import { compareOrder, fixSwappedDate, readOrderFile, readOrderPdf } from "./orderSheet.js";
 import DwgFinder from "./DwgFinder.jsx";
 import PanelSizeFinder from "./PanelSizeFinder.jsx";   // ★ 2026-12-01 ขนาดแผงจากแบบ (ตร.ม.) ของใบที่บันทึกไปแล้ว   // ★ 2026-11-30 หาแบบที่ขาดจากโฟลเดอร์โปรเจค (แชร์ไดร์ฟ)
@@ -480,7 +480,7 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
           {rel.lots.length ? [...rel.lots].reverse().slice(0, lotsAll ? undefined : 5).map((L) => { const pg = lotProg(L); return (
             <div key={L.no} className={`rl-slot click ${open === L.no ? "on" : ""}`} title={`เปิด ${L.no}`}
               onClick={(e) => { if (e.target.closest("button, a, input, select")) return; if (onOpenLot && !L.hwOnly) onOpenLot(L.no); else setOpen(open === L.no ? null : L.no); }}>
-              <div className="rl-slot-top"><b className="rw-mono">{L.no}</b><span className="rw-muted small">{fmtD(L.date)}</span></div>
+              <div className="rl-slot-top"><b className="rw-mono">{L.no}</b>{(() => { const lm = L.hwOnly ? "" : lotLastMod(plan, L); return lm ? <span className="rl-slot-m rw-mono" data-testid="rl-slot-m" title={`Modify ล่าสุดที่แก้ของในล็อตนี้ — หัวใบปล่อย ${L.no} (${lm})`}>{lm}</span> : null; })()}<span className="rw-muted small">{fmtD(L.date)}</span></div>
               <div className="rw-muted small">{[L.panels && `แผง ${nf(L.panels)}`, L.subs && `ซับ ${nf(L.subs)} เบอร์`, L.parts && `พาร์ท ${nf(L.parts)} เบอร์`, L.hw && L.hw.length && `อุปกรณ์ ${nf(L.hw.length)}`].filter(Boolean).join(" · ")}{pg && pg.t ? ` · ทำแล้ว ${pg.pct}%` : ""}</div>
               {/* ★ 2026-12-01 ผู้ใช้: "ใบปล่อยต้องกดพิมพ์ถึงจะรู้ว่ามีอะไรบ้าง" → บอกใบงานของล็อตตรงนี้เลย (กี่เบอร์ต่อใบ) */}
               {(() => { const m = new Map(); L.rows.filter((r) => !r.mod_cancelled_at).forEach((r) => rowSheets(r).forEach((k) => m.set(k, (m.get(k) || 0) + 1))); const xs = SHEETS.filter((s) => m.has(s.k));

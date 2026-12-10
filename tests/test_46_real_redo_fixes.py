@@ -153,3 +153,19 @@ process.stdout.write(JSON.stringify([a.rows.map((r) => r.code), a.laterRows, b.r
     assert 'data-testid="lp-allrel"' in SRC("LotSheetPreview.jsx")
     assert "lot = lotFirstBatch(plan, lot);" in SRC("lotSheetExport.js")
     assert 'data-testid="lp-later"' in SRC("LotSheetPreview.jsx")
+
+
+@R
+def test_lot_card_shows_last_m_of_the_lot():
+    """TC-REDO-009 ผู้ใช้: การ์ดล็อต "เพิ่ม M-008 ข้างๆ ด้วย" → M ล่าสุดที่แก้ของในล็อต (M ที่ไม่แตะของในล็อต / ก่อนปล่อย ไม่นับ)"""
+    d = _node("""
+const L = await import(%s);
+const lot = { no: "P-905", date: "2026-11-03", rows: [{ code: "PA1", at: "2026-11-03T09:00:00Z" }] };
+const mk = (ver, date, code) => ({ ver, date, items: [{ code, type: "qty" }], bomEdits: [] });
+process.stdout.write(JSON.stringify([
+  L.lotLastMod({ mods: [mk("M-005", "2026-11-09", "PA1"), mk("M-006", "2026-11-11", "PZ9")] }, lot),   // M-006 ไม่แตะของในล็อต
+  L.lotLastMod({ mods: [mk("M-001", "2026-10-01", "PA1")] }, lot),                                     // M ก่อนปล่อย
+  L.lotLastMod({ mods: [] }, lot)]));
+""" % json.dumps(SHEET))
+    assert d == ["M-005", "", ""]
+    assert 'data-testid="rl-slot-m"' in SRC("ReleaseLots.jsx")
