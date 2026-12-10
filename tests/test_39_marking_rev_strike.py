@@ -157,3 +157,24 @@ def test_set_part_kind_then_need_moves_list(js):
     after = js("needOf", dict(plan, bom=bom2))
     assert [r["code"] for r in after["parts"]] == ["PYT-PL1"] and not after["hw"]
     assert js("setPartKind", bom, ["PYT-PL1"], "hw") == bom
+
+
+@R
+def test_learn_kind_move_into_lib(js):
+    """TC-MREV-010 ผู้ใช้ 2026-12-10 "ทำให้จำด้วยเลย": ย้ายอุปกรณ์ → พาร์ทในใบ → คลังจำ (kinds + ลูกใน subItems) · เบอร์ที่ไม่ได้ย้ายไม่แตะ"""
+    old = js("kindsOf", {"parts": {"PYT-PL1": {"k": "hw"}, "PYT-SC1": {"k": "hw"}, "PYT-AL1": {"k": "part"}}})
+    assert old == {"PYT-PL1": "hw", "PYT-SC1": "hw", "PYT-AL1": "part"}
+    new = dict(old, **{"PYT-PL1": "part"})
+    lib = {"kinds": {"PYT-PL1": "hw", "PYT-SC1": "hw"}, "subItems": {"PYTSA-1": [["hw", "PYT-PL1", 2], ["hw", "PYT-SC1", 4]]}}
+    out = js("learnKindPatch", old, new, lib)
+    assert out["kinds"] == {"PYT-PL1": "part", "PYT-SC1": "hw"}
+    assert out["subItems"]["PYTSA-1"] == [["part", "PYT-PL1", 2], ["hw", "PYT-SC1", 4]]
+
+
+@P
+def test_learn_kind_no_change_is_null(js):
+    """TC-MREV-011 ไม่ได้ย้ายชนิด / เบอร์ใหม่ที่ใบเดิมไม่มี = ไม่แตะคลัง (null) · ย้ายพาร์ท → อุปกรณ์ ก็จำ"""
+    k = {"PYT-AL1": "part"}
+    assert js("learnKindPatch", k, k, {}) is None
+    assert js("learnKindPatch", k, dict(k, **{"PYT-NEW": "hw"}), {}) is None
+    assert js("learnKindPatch", k, {"PYT-AL1": "hw"}, {})["kinds"] == {"PYT-AL1": "hw"}

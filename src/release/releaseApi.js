@@ -15,7 +15,7 @@ import {
 } from "../supabase.js";
 import { getSession } from "../auth.js";
 import { getCachedPlans, putCachedPlans } from "./planCache.js";
-import { dwgRev, libPdfName, mergeLibPdfs, remapLibPaths, libHistPath, NC, findKey, mergeGluedTwins, QR_CATS, ruleCat, addrNote, projectContext, applyModToPlan, baseOf, findLatest, needOf, roKey, glassQrRows, readPdfFiles, docOfFile, buildBom, healDimB, fillStarFromBase, learnCatPatch, attachProjMat } from "./releaseCore.js";
+import { dwgRev, libPdfName, mergeLibPdfs, remapLibPaths, libHistPath, NC, findKey, mergeGluedTwins, QR_CATS, ruleCat, addrNote, projectContext, applyModToPlan, baseOf, findLatest, needOf, roKey, glassQrRows, readPdfFiles, docOfFile, buildBom, healDimB, fillStarFromBase, learnCatPatch, attachProjMat, setPartKind, kindsOf, learnKindPatch } from "./releaseCore.js";
 
 // ทำทีละ n งานพร้อมกัน (กันยิง RPC ถล่มทีเดียวหลายร้อยตัว)
 async function pool(items, n, fn, onTick) {
@@ -101,7 +101,7 @@ async function loadBomLibraryOne(projectId, onlyCodes = null, onTick, skipPanels
     if (errs.length) throw new Error(`อ่าน BOM ไม่ได้ ${errs.length} เบอร์ (${errs.slice(0, 3).map((x) => x.item.part_no).join(", ")}${errs[0].e?.message ? ` — ${errs[0].e.message}` : ""})`);
   }
   // หมวด / งานซับ / ใบงาน ที่ office ตั้งไว้ที่ "ซับ / พาร์ท ของโปรเจค" (แถว LIB ใน release_plans)
-  try { const r = await listPlans(projectId); if (r.lib) { lib.ov = { catOv: r.lib.catOv || {}, procOv: r.lib.procOv || {}, destOv: r.lib.destOv || {}, partMode: r.lib.partMode || "auto", partGroups: r.lib.partGroups || [] }; lib.libId = r.lib.id; lib.pdfs = r.lib.pdfs || []; lib.lenOk = r.lib.lenOk || {}; lib._pid = projectId; await healPartsFromLibPdfs(lib, pms); delete lib._pid; await healSubsFromLibPdfs(lib, pms, projectId, r.lib); for (const [c, its] of Object.entries(r.lib.subItems || {})) { const sk = Object.keys(lib.subs).find((x) => NC(x) === NC(c)); if (sk) lib.subs[sk].full = its; } for (const [c, k] of Object.entries(r.lib.kinds || {})) { const pk = Object.keys(lib.parts).find((x) => NC(x) === NC(c)); if (pk && k === "hw") lib.parts[pk].k = "hw"; } for (const [c, un] of Object.entries(r.lib.units || {})) { const pk = Object.keys(lib.parts).find((x) => NC(x) === NC(c)); if (pk && un) { if (un.u) lib.parts[pk].u = un.u; if (un.mm) lib.parts[pk].mm = 1; } }
+  try { const r = await listPlans(projectId); if (r.lib) { lib.ov = { catOv: r.lib.catOv || {}, procOv: r.lib.procOv || {}, destOv: r.lib.destOv || {}, partMode: r.lib.partMode || "auto", partGroups: r.lib.partGroups || [] }; lib.libId = r.lib.id; lib.pdfs = r.lib.pdfs || []; lib.lenOk = r.lib.lenOk || {}; lib._pid = projectId; await healPartsFromLibPdfs(lib, pms); delete lib._pid; await healSubsFromLibPdfs(lib, pms, projectId, r.lib); for (const [c, its] of Object.entries(r.lib.subItems || {})) { const sk = Object.keys(lib.subs).find((x) => NC(x) === NC(c)); if (sk) lib.subs[sk].full = its; } for (const [c, k] of Object.entries(r.lib.kinds || {})) { const pk = Object.keys(lib.parts).find((x) => NC(x) === NC(c)); if (pk && k === "hw") lib.parts[pk].k = "hw"; } { const toPart = Object.entries(r.lib.kinds || {}).filter(([, k]) => k === "part").map(([c]) => c); if (toPart.length) { const nb = setPartKind(lib, toPart, "part"); lib.parts = nb.parts; lib.subs = nb.subs; if (lib.panels) lib.panels = nb.panels; } }   /* ★ 2026-12-10 อุปกรณ์ที่ office ย้ายเป็นพาร์ทแล้ว (จำในคลัง) */ for (const [c, un] of Object.entries(r.lib.units || {})) { const pk = Object.keys(lib.parts).find((x) => NC(x) === NC(c)); if (pk && un) { if (un.u) lib.parts[pk].u = un.u; if (un.mm) lib.parts[pk].mm = 1; } }
       // ★ 2026-11-30 DEVELOP SIZE (แผ่นคลี่) จากแบบพาร์ท — part_master ไม่มีช่องนี้ → เก็บในแถว LIB (dev) · เดิมไม่ไหลเข้า Release ที่ดึงจากคลัง (คำนวณแผ่นไม่ได้)
       // ★ 2026-12-01 FINISH จากหัวกระดาษแบบพาร์ท (สีสุดท้าย) — part_master ไม่มีช่องนี้ → เก็บในแถว LIB (fin) · ชนะช่อง FINISH ในตารางของแผง / ซับ
       for (const [c, f] of Object.entries(r.lib.fin || {})) { const pk = Object.keys(lib.parts).find((x) => NC(x) === NC(c)); if (pk && f) { lib.parts[pk].f = String(f); lib.parts[pk].ff = 1; } }
@@ -437,7 +437,8 @@ export async function listPlans(projectId = null) {
   // ★ 2026-11-12 R1: _at = updated_at ของแถวตอนโหลด — ติดไปกับใบ (และทุกสำเนาที่แก้ต่อจากใบนี้) · updatePlan ส่งกลับไปเทียบ ไม่ตรง = มีคนแก้ไปก่อน → ไม่บันทึกทับ
   const all = (data || []).map((r) => ({ ...(r.plan || {}), _at: r.updated_at || null, id: r.id, projectId: r.project_id, ro: r.release_order, status: r.status, by: (r.plan && r.plan.by) || r.created_by_name || "", ...(r.project_code ? { projectCode: r.project_code } : {}) }));
   for (const p of all) { healDimB(p.bom); if (p.draft) healDimB(p.draft.bom); }
-  for (const p of all) if (p.id && p.kind !== "lib" && p.kind !== "draft") _catSeen.set(p.id, { ...(p.catOv || {}) });   // ★ 2026-12-02 หมวดของใบตอนโหลด → updatePlan เทียบว่าย้ายเบอร์ไหน   // ★ 2026-12-02 ใบก่อนแก้บั๊ก DIM.B: ค่าสูงปนในช่อง Finish → แยกกลับ
+  for (const p of all) if (p.id && p.kind !== "lib" && p.kind !== "draft") _catSeen.set(p.id, { ...(p.catOv || {}) });
+  for (const p of all) if (p.id && p.kind !== "lib" && p.kind !== "draft") _kindSeen.set(p.id, kindsOf(p.bom));   // ★ 2026-12-10 ชนิดเบอร์ของใบตอนโหลด → updatePlan เทียบ (ย้ายอุปกรณ์ ↔ พาร์ท → จำในคลัง)   // ★ 2026-12-02 หมวดของใบตอนโหลด → updatePlan เทียบว่าย้ายเบอร์ไหน   // ★ 2026-12-02 ใบก่อนแก้บั๊ก DIM.B: ค่าสูงปนในช่อง Finish → แยกกลับ
   // แถว LIB = คลังซับ/พาร์ทของโปรเจค (ไม่ใช่ Release) → แยกออก · แถว DRAFT = ร่าง "ปล่อยงานใหม่" ของผู้ใช้ (★ 2026-11-10) → แยกออก
   const isDraft = (p) => p.kind === "draft" || /^DRAFT:/i.test(String(p.ro));
   const plans = attachProjMat(all.filter((p) => p.kind !== "lib" && String(p.ro).toUpperCase() !== "LIB" && !isDraft(p)));
@@ -542,11 +543,27 @@ export async function updatePlan(plan) {
   const r = await planRpc(plan.projectId, plan.ro, body, id, _at || null);
   if (r && r.updated_at) { try { plan._at = r.updated_at; } catch (_) { /* frozen */ } }
   if (id && _catSeen.has(id)) { const old = _catSeen.get(id); const now = { ...(plan.catOv || {}) }; _catSeen.set(id, now); if (JSON.stringify(old) !== JSON.stringify(now)) learnCats(plan, old); }
+  if (id && _kindSeen.has(id)) { const old = _kindSeen.get(id); const now = kindsOf(plan.bom); _kindSeen.set(id, now); if (learnKindPatch(old, now, {})) learnKinds(plan, old, now); }
   return r;
 }
 // ★ 2026-12-02 ย้ายหมวดพาร์ทในใบ (ตัด ↔ พับ ↔ เหล็ก …) → จำไว้ในคลังของโปรเจค (แถว LIB catOv) ให้ Release ใบต่อไปแยกเอง
 //   ไม่รอ (ไม่ทำให้บันทึกใบช้า) · ทีละครั้งตามลำดับ (แก้ติดกันไม่ทับกันเอง) · พลาด / ไม่มีสิทธิ์ = ข้าม (ใบบันทึกแล้ว)
 const _catSeen = new Map();   // plan id → catOv ล่าสุดที่รู้
+const _kindSeen = new Map();   // ★ 2026-12-10 plan id → { เบอร์: hw | part } ล่าสุดที่รู้
+export function learnKinds(plan, oldKinds, newKinds) {
+  if (!plan || !plan.projectId) return _learnQ;
+  _learnQ = _learnQ.then(async () => {
+    const { data, error } = await supabase.rpc("release_plan_list", { p_token: tok(), p_project_id: plan.projectId });
+    if (error) return;
+    const row = (data || []).find((x) => (x.plan && x.plan.kind === "lib") || String(x.release_order).toUpperCase() === "LIB");
+    const lib = (row && row.plan) || null;
+    const next = learnKindPatch(oldKinds, newKinds, lib || {}); if (!next) return;
+    const body = lib ? { ...lib, kinds: next.kinds, subItems: next.subItems, updatedAt: new Date().toISOString() }
+      : { v: 1, kind: "lib", subItems: {}, projectCode: plan.projectCode || "", catOv: {}, procOv: {}, destOv: {}, partMode: "auto", partGroups: [], kinds: next.kinds, by: plan.by || "", updatedAt: new Date().toISOString() };
+    await planRpc(plan.projectId, "LIB", body, (row && row.id) || null);
+  }).catch(() => { /* ข้าม */ });
+  return _learnQ;
+}
 let _learnQ = Promise.resolve();
 export function learnCats(plan, oldOv, opts = {}) {
   if (!plan || !plan.projectId) return _learnQ;
@@ -584,7 +601,7 @@ export async function savePlan({ plan, need, bomSave }, onProgress = () => {}, r
     const { id, ...body } = plan; void id;
     const r = await planRpc(projectId, plan.ro, body, null);
     st.saved = true; st.id = r.id;
-    if (r.id) _catSeen.set(r.id, { ...(plan.catOv || {}) });
+    if (r.id) _catSeen.set(r.id, { ...(plan.catOv || {}) }); if (r.id) _kindSeen.set(r.id, kindsOf(plan.bom));
     learnCats(plan, {}, { noDrop: true });   // ★ 2026-12-02 หมวดที่ย้ายตอนปล่อยงานใหม่ → จำไว้ในคลังของโปรเจคด้วย
   }
   onProgress("อ่านเบอร์ในโปรเจค…");

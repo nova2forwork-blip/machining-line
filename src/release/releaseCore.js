@@ -1962,6 +1962,18 @@ export function makeCatOf(bom, catOv = {}, plan = null) {
 //   → ย้ายหมวดในใบไหน จำไว้ที่คลังของโปรเจค (แถว LIB catOv) · Release ใบต่อไปของโปรเจคได้หมวดนั้นเอง · ยังแก้ได้เหมือนเดิม
 //   oldOv / newOv = catOv ของใบก่อน / หลังแก้ · libOv = catOv ในคลัง · คืน catOv ใหม่ของคลัง (null = ไม่ต้องบันทึก)
 //   เรียนเฉพาะหมวดมาตรฐาน (หมวดที่ตั้งเองในโหมด Setting ไม่ใช่ของทั้งโปรเจค) · noDrop = ไม่ลบของในคลัง (ใบใหม่จากหน้าปล่อยงาน)
+// ★ 2026-12-10 ผู้ใช้: "ทำให้จำด้วยเลย" — ย้ายเบอร์ อุปกรณ์ ↔ พาร์ท ในใบ → จำในคลังของโปรเจค (แถว LIB: kinds + ลูกของซับ subItems) ให้ใบต่อไปได้ชนิดที่ย้ายแล้ว
+//   kindsOf(bom) = { เบอร์: "hw" | "part" } ของใบ · learnKindPatch(เดิม, ใหม่, lib) = { kinds, subItems } ใหม่ของคลัง · ไม่มีอะไรเปลี่ยน = null
+export function kindsOf(bom) { const out = {}; for (const [c, p] of Object.entries((bom && bom.parts) || {})) out[c] = p && p.k === "hw" ? "hw" : "part"; return out; }
+export function learnKindPatch(oldKinds = {}, newKinds = {}, lib = {}) {
+  const moved = Object.entries(newKinds || {}).filter(([c, k]) => (oldKinds || {})[c] && oldKinds[c] !== k);
+  if (!moved.length) return null;
+  const kinds = { ...((lib && lib.kinds) || {}) }; let changed = false;
+  for (const [c, k] of moved) { const lk = Object.keys(kinds).find((x) => NC(x) === NC(c)) || c; if (kinds[lk] !== k) { kinds[lk] = k; changed = true; } }
+  const want = new Map(moved.map(([c, k]) => [NC(c), k]));
+  const subItems = {}; for (const [sc, its] of Object.entries((lib && lib.subItems) || {})) subItems[sc] = (its || []).map((it) => { const k = Array.isArray(it) && (it[0] === "part" || it[0] === "hw") ? want.get(NC(it[1])) : null; if (k && it[0] !== k) { changed = true; const n = [...it]; n[0] = k; return n; } return it; });
+  return changed ? { kinds, subItems } : null;
+}
 export function learnCatPatch(oldOv = {}, newOv = {}, libOv = {}, { noDrop = false } = {}) {
   const o = oldOv || {}, n = newOv || {}, out = { ...(libOv || {}) }; let changed = false;
   for (const [c, v] of Object.entries(n)) { if (v === o[c] || !PART_CATS.includes(v) || out[c] === v) continue; out[c] = v; changed = true; }
