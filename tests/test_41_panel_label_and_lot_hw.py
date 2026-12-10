@@ -55,3 +55,10 @@ def test_reused_print_window_is_cleared():
     i = LABELS.index("export function printLabels")
     blk = LABELS[i:i + 900]
     assert blk.index("w.document.open();") < blk.index("w.document.write(html);")
+
+
+@R
+def test_panel_without_address_uses_block_label():
+    """TC-LBLHW-006 แผงที่ยังไม่มีที่อยู่ (เช่นจาก Packing) ใช้ป้ายแบบใหม่ ไม่ตกไปป้ายแบบเก่า (MDF NO. / REL NO.)"""
+    assert '...(!glassOf && part.kind === "panel" ? { panel: true } : {}),' in APP
+    assert "if ((L.addr || L.panel) && !L.panelNo && blockOk) return panelBlock(u, L, svg);" in LABELS

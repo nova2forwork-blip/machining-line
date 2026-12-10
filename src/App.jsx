@@ -11077,6 +11077,7 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
           ...(bunk ? { bunk } : {}),
           ...(glassOf ? { panelNo: glassOf.unit, panelAddr: glassOf.addr } : {}),
           ...(pAddr ? { addr: pAddr } : {}),
+          ...(!glassOf && part.kind === "panel" ? { panel: true } : {}),   // ★ 2026-12-10 แผงที่ยังไม่มีที่อยู่ ก็ใช้ป้ายแบบใหม่ (ADDRESS = -) ไม่ตกไปแบบเก่า
           projCode: proj.code || "", projName: proj.name || "", mdf: mdfTxt ?? "",   // ป้ายแผงแบบบล็อกใช้ค่าดิบ (ไม่ปนกับข้อความอื่น)
           projectNumber: glassOf ? proj.code || "" : pAddr ? [proj.code, mdfTxt != null && mdfTxt !== "" && mdfTxt !== "-" ? `MDF ${mdfTxt}` : ""].filter(Boolean).join(" · ") : proj.code || "",
           projectName: proj.name || "",

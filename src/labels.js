@@ -120,7 +120,7 @@ export function buildLabelsHtml(units, opts = {}, getSvg = (u) => collectQrSvg(u
     const L = u._label || {};
     if (L.bunk && bunkOk) return bunkBlock(u, L.bunk, svg);
     if (L.panelNo && blockOk) return glassBlock(u, L, svg);
-    if (L.addr && !L.panelNo && blockOk) return panelBlock(u, L, svg);
+    if ((L.addr || L.panel) && !L.panelNo && blockOk) return panelBlock(u, L, svg);
     return `<div class="lbl${showCode ? " wc" : ""}${qrOnly ? " qo" : ""}">${showCode ? '<div class="lrow">' : ""}
       <div class="qr">${svg}</div>
       <div class="body">
