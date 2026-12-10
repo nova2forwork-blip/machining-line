@@ -5,6 +5,8 @@
 --           (แอปเคยพยายามเขียน releases.material ตอน Modify เปลี่ยน INV แต่ไม่มีคอลัมน์ = เงียบ ๆ ไม่ได้บันทึก)
 --        2) แถวเดิมทั้งหมด = วัสดุของเบอร์ ณ ตอนนี้ (ครั้งเดียว · รันซ้ำเติมเฉพาะที่ยังว่าง)
 --        3) create_release_batch: ปล่อยเบอร์ที่มีอยู่แล้ว → อัปเดตข้อมูลเบอร์เป็นค่าใหม่ (เฉพาะค่าที่ส่งมา) + เก็บวัสดุลงแถว
+--        4) แก้ INV ของเบอร์ทางอื่น (หน้าซับ / พาร์ท · คลัง · แก้ Release / สแกน · RPC เก่า) → ส่งต่อให้แถวที่ปล่อยแล้วที่ยังใช้ค่าเดิม
+--           (แถวที่ Modify เปลี่ยน INV เป็นของตัวเองแล้ว = ไม่ทับ) · ยกเว้นตอนปล่อยใหม่ (mls.pm_no_cascade)
 --   รันซ้ำได้
 
 alter table public.releases add column if not exists material text;
@@ -44,6 +46,7 @@ begin
     else
       -- ★ 2026-12-10 ข้อมูลเบอร์ = ค่าล่าสุดที่ปล่อย (เดิมใส่ครั้งแรกครั้งเดียว แบบแก้ทีหลังเบอร์เดิม → รายงาน / ป้ายยังเห็นค่าเก่า)
       --   ล็อตเก่าไม่เปลี่ยน: แต่ละแถว releases เก็บ น้ำหนัก / ความยาว / วัสดุ ของตัวเอง
+      perform set_config('mls.pm_no_cascade', 'on', true);   -- ปล่อยใหม่: ล็อตเก่าคงวัสดุของตัวเอง (ไม่ส่งต่อ — ดู _pm_material_cascade)
       update public.part_master pm
          set material = coalesce(v_mat, pm.material),
              default_length_mm = coalesce(v_len, pm.default_length_mm),
@@ -52,6 +55,7 @@ begin
          and (v_mat is distinct from null and v_mat is distinct from pm.material
               or v_len is distinct from null and v_len is distinct from pm.default_length_mm
               or coalesce(v_uw, 0) > 0 and v_uw is distinct from pm.unit_weight);
+      perform set_config('mls.pm_no_cascade', '', true);
     end if;
 
     insert into public.releases (part_master_id, qty, unit_weight, length_mm, material, released_by, note, release_order, release_date)
@@ -70,5 +74,25 @@ begin
   end loop;
   return jsonb_build_object('releasesCreated', releases_created, 'partsCreated', parts_created, 'unitsCreated', units_created);
 end $function$;
+
+-- ── 4) แก้ INV ของเบอร์ → แถวที่ปล่อยแล้วตามด้วย ───────────────────────────────
+create or replace function public._pm_material_cascade()
+ returns trigger
+ language plpgsql
+ security definer
+ set search_path to 'public'
+as $$
+begin
+  if coalesce(current_setting('mls.pm_no_cascade', true), '') = 'on' then return null; end if;
+  update public.releases r set material = new.material
+   where r.part_master_id = new.id
+     and (r.material is null or r.material is not distinct from old.material);
+  return null;
+end $$;
+revoke all on function public._pm_material_cascade() from public, anon, authenticated;
+
+drop trigger if exists trg_pm_material_cascade on public.part_master;
+create trigger trg_pm_material_cascade after update of material on public.part_master
+  for each row when (old.material is distinct from new.material) execute function public._pm_material_cascade();
 
 notify pgrst, 'reload schema';

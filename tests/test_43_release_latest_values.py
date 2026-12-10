@@ -57,3 +57,25 @@ def test_screens_read_row_material_first():
     assert "r.part_master?.material || r.material" not in APP
     assert APP.count("r.material || r.part_master?.material") >= 6
     assert APP.count('supabase.from("releases").update({ material: pmPatch.material })') == 2
+
+
+@R
+def test_part_inv_edit_reaches_released_rows(db, actors, project):
+    """TC-RLV-004 ตั้ง INV ที่เบอร์ (หน้าซับ / พาร์ท · คลัง · แก้ Release) → แถวที่ปล่อยแล้วที่ยังใช้ค่าเดิมเปลี่ยนตาม
+    แถวที่ Modify เปลี่ยน INV เป็นของตัวเองแล้ว = ไม่ทับ (ตรวจผลใน DB จริง ไม่ใช่อ่านซอร์ส)"""
+    _rel(db, actors, project, "P-953", {"code": "PYT-L3", "qty": 1, "length_mm": 100, "material": "PYT-INV-A"})
+    _rel(db, actors, project, "P-953.1", {"code": "PYT-L3", "qty": 1, "length_mm": 100, "material": "PYT-INV-A"})
+    db.execute("update releases r set material='PYT-INV-MOD' from part_master pm where pm.id=r.part_master_id and pm.project_id=%s and r.release_order='P-953.1'", (project,))
+    db.execute("update part_master set material='PYT-INV-B' where project_id=%s and part_no='PYT-L3'", (project,))
+    got = dict(q(db, "select r.release_order, r.material from releases r join part_master pm on pm.id=r.part_master_id where pm.project_id=%s", (project,)))
+    assert got == {"P-953": "PYT-INV-B", "P-953.1": "PYT-INV-MOD"}
+
+
+@R
+def test_rerelease_does_not_cascade_to_old_rows(db, actors, project):
+    """TC-RLV-005 ปล่อยใหม่ที่เปลี่ยนวัสดุ = อัปเดตเบอร์ แต่ไม่ส่งต่อให้ล็อตเก่า (ต่างจากการแก้ INV ที่เบอร์)"""
+    _rel(db, actors, project, "P-954", {"code": "PYT-L4", "qty": 1, "material": "PYT-OLD"})
+    _rel(db, actors, project, "P-954.1", {"code": "PYT-L4", "qty": 1, "material": "PYT-NEW"})
+    got = dict(q(db, "select r.release_order, r.material from releases r join part_master pm on pm.id=r.part_master_id where pm.project_id=%s", (project,)))
+    assert got == {"P-954": "PYT-OLD", "P-954.1": "PYT-NEW"}
+    assert one(db, "select material from part_master where project_id=%s and part_no='PYT-L4'", (project,)) == "PYT-NEW"
