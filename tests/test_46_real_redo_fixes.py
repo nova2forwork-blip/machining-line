@@ -130,3 +130,26 @@ process.stdout.write(JSON.stringify({ none: L.origLotOf(plan), rows: cut.rows.fi
     assert "M-" not in d["ro"] and d["rev"] == ""
     lots = SRC("ReleaseLots.jsx")
     assert 'data-testid="rl-mod-orig"' in lots and "origLotOf(plan)" in lots
+
+
+@R
+def test_lot_sheet_keeps_only_first_release_not_rows_released_later_by_a_modify():
+    """TC-REDO-008 ผู้ใช้ (ใบล็อต P-005 มีของที่ปล่อยทีหลังตาม M-006 / M-008): "ทำไมปล่อยมาเต็ม"
+    ใบของล็อต = ปล่อยครั้งแรก (+ เพิ่มทีหลังที่ไม่มี M คั่น) · ปล่อยหลังวันที่ M → ไปอยู่ใบ M-00x · ไม่มี M = ไม่ตัด"""
+    d = _node("""
+const L = await import(%s);
+const rows = [{ code: "PA1", at: "2026-11-03T09:29:00Z" }, { code: "PA2", at: "2026-11-03T09:31:00Z" },
+              { code: "PA3", at: "2026-11-05T09:00:00Z" },     // เพิ่มเข้าล็อตเดิมก่อนมี M → ยังอยู่ใบนี้
+              { code: "PA4", at: "2026-11-11T09:30:00Z" },     // ปล่อยหลัง M-006 (11/11) → ใบ M
+              { code: "PA5", at: "2026-12-01T09:30:00Z" }];    // ปล่อยหลัง M-008 → ใบ M
+const plan = { mods: [{ ver: "M-006", date: "2026-11-11", at: "2026-12-10T08:00:00Z" }, { ver: "M-008", date: "2026-12-01", at: "2026-12-10T08:00:00Z" }] };
+const a = L.lotFirstBatch(plan, { no: "P-905", rows });
+const b = L.lotFirstBatch({ mods: [] }, { no: "P-905", rows });
+const c = L.lotFirstBatch(plan, { no: "P-905 (M-008)", rows, latest: true });
+const e = L.lotFirstBatch(plan, { no: "P-905", rows, all: true });   // ปุ่ม "ดูรวมทุกเบอร์ที่ปล่อย"
+process.stdout.write(JSON.stringify([a.rows.map((r) => r.code), a.laterRows, b.rows.length, c.rows.length, e.rows.length]));
+""" % json.dumps(SHEET))
+    assert d == [["PA1", "PA2", "PA3"], 2, 5, 5, 5]
+    assert 'data-testid="lp-allrel"' in SRC("LotSheetPreview.jsx")
+    assert "lot = lotFirstBatch(plan, lot);" in SRC("lotSheetExport.js")
+    assert 'data-testid="lp-later"' in SRC("LotSheetPreview.jsx")

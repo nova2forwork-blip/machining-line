@@ -33,7 +33,9 @@ export default function LotSheetPreview({ args: args0, onClose, onSaved = null, 
   const planWith = (d) => ({ ...basePlan, ...(nMat() ? { matOv: matOvWith(basePlan.matOv) } : {}), sheetEdit: { ...(basePlan.sheetEdit || {}), [lotNo]: mergeSheetEdit(((basePlan.sheetEdit || {})[lotNo]) || {}, d) } });
   // ★ ภาษาใบพิมพ์ = ภาษาที่เลือกในแอปตอนเปิดตัวอย่าง
   // ★ 2026-12-02 วัสดุที่เปลี่ยนในใบ (matOv) → คิดยอดใหม่ (ใบงาน + ใบเบิกวัตถุดิบ) ไม่ต้องปิดเปิดหน้าตัวอย่าง
-  const args = useMemo(() => ({ ...args0, plan: basePlan, ...(live && JSON.stringify(live.matOv || {}) !== JSON.stringify(args0.plan.matOv || {}) ? { need: needOf(basePlan) } : {}), lang: getLang() }), [args0, live]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // ★ 2026-12-10 ผู้ใช้: "หน้ารวมทุกเบอร์ที่ปล่อยไปแล้ว รวมตั้งแต่แรก ไว้ดูทั้งหมด" → สลับ ใบนี้ (ปล่อยครั้งแรก) / รวมทุกครั้งที่ปล่อยในล็อต
+  const [allRel, setAllRel] = useState(false);
+  const args = useMemo(() => ({ ...args0, plan: basePlan, ...(allRel && args0.lot ? { lot: { ...args0.lot, all: true } } : {}), ...(live && JSON.stringify(live.matOv || {}) !== JSON.stringify(args0.plan.matOv || {}) ? { need: needOf(basePlan) } : {}), lang: getLang() }), [args0, live, allRel]);   // eslint-disable-line react-hooks/exhaustive-deps
   const frame = useRef(null);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
   // ★ เลือกใบที่จะพิมพ์/โหลด (2026-10-26) — จำที่เลือกล่าสุดไว้ในเครื่อง (เช่น ฝ่ายตัดพิมพ์แค่ MACHINING)
@@ -136,7 +138,7 @@ export default function LotSheetPreview({ args: args0, onClose, onSaved = null, 
   return (
     <div className="lp-back" role="dialog" aria-modal="true" aria-label="ตัวอย่างใบปล่อย">
       <div className="lp-bar">
-        <div className="lp-ttl"><b>{model.meta.ro}</b><span>ใบปล่อย · {model.meta.project} · เลือก {n}/{keys.length} ใบ</span></div>
+        <div className="lp-ttl"><b>{model.meta.ro}</b><span>ใบปล่อย · {model.meta.project} · เลือก {n}/{keys.length} ใบ</span>{model.meta.laterRows || allRel ? <span className="lp-later" data-testid="lp-later">{allRel ? "รวมทุกเบอร์ที่ปล่อยในล็อตนี้ตั้งแต่ครั้งแรก (รวมที่ปล่อยเพิ่มตาม Modify)" : <>ของที่ปล่อยเพิ่มในล็อตนี้ทีหลังตาม Modify {model.meta.laterRows} รายการ ไม่อยู่ในใบนี้ — พิมพ์จาก "ใบปล่อย M-00x" ในประวัติ Modify</>}{" "}<button type="button" className="lp-btn sm" data-testid="lp-allrel" aria-pressed={allRel} onClick={() => setAllRel((v) => !v)}>{allRel ? "กลับเป็นใบปล่อยครั้งแรก" : "ดูรวมทุกเบอร์ที่ปล่อย"}</button></span> : null}</div>
         <div className="lp-act">
           {nMod ? <button type="button" className="lp-btn pri" style={{ background: "#6d4aff", borderColor: "#6d4aff" }} onClick={toModify} disabled={!!saving} data-testid="lp-modify" title="จำนวน / MATERIAL ผูกกับ QR และยอดที่ปล่อย → เปิด Modify พร้อมรายการที่แก้ (ใส่เหตุผลแล้วบันทึกเป็นเลข M)">{`แก้จำนวน → Modify (${nMod})`}</button> : null}
           {nChg ? <button type="button" className="lp-btn pri" onClick={saveEdits} disabled={!!saving} data-testid="lp-save" title="บันทึกช่องที่แก้ (สีเหลืองเข้ม) — หน้าล็อต / Excel / พิมพ์ ใช้ค่าเดียวกัน">{saving ? "กำลังบันทึก…" : `บันทึกที่แก้ (${nChg})`}</button> : null}

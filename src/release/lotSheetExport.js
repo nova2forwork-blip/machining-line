@@ -469,8 +469,25 @@ export function latestLotOf(plan) {
 
 // ข้อมูลใบปล่อยของล็อต (ใช้ร่วมกันทั้ง Excel และหน้าตัวอย่าง PDF) — 1 รายการ = 1 ชีต
 // only = [key ของใบ] ที่จะเอา (ไม่ส่ง = ทุกใบ) · key = sheet.k (CUTTING / BENDING / … / panel / MAT / GLASS / FIXING / OTHER)
+// ★ 2026-12-10 ผู้ใช้ (ใบล็อต P-005 มี MAL119 / MAL132 ที่ปล่อยทีหลังตาม M): "ทำไมปล่อยมาเต็ม"
+//   ใบจริง: ของที่ปล่อยเพิ่มตาม Modify ใช้เลขล็อตเดิมแต่ออกเป็นใบ P-005 (M-00x) ของมันเอง (ปุ่ม "ใบปล่อย M-00x")
+//   → ใบของล็อต = ของที่ปล่อยครั้งแรก + ที่เพิ่มเข้าล็อตทีหลังโดยไม่มี M คั่น (ยังรวมใบเดียวเหมือนเดิม)
+//   แถวที่ปล่อยหลังมี M (M ลงวันที่ระหว่างปล่อยครั้งแรกกับวันที่ปล่อยแถวนั้น) ไม่อยู่ในใบนี้
+//   เทียบเป็น "วัน": M ใช้วันที่ในใบ M (m.date — ไม่ใช่เวลาที่กรอก m.at) · แถวใช้วันที่ปล่อย
+const dayOf = (v) => { const d = new Date(v); return Number.isNaN(d.getTime()) ? "" : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+export function lotFirstBatch(plan, lot) {
+  if (!lot || lot.all || lot.latest || lot.orig || lot.mod || !(plan?.mods || []).length) return lot;   // lot.all = ดูรวมทุกครั้งที่ปล่อย
+  const dOf = (r) => (r.at ? dayOf(r.at) : "");
+  const days = (lot.rows || []).map(dOf).filter(Boolean).sort(); if (!days.length) return lot;
+  const d0 = days[0];
+  const md = (plan.mods || []).map((m) => String(m.date || "").slice(0, 10) || (m.at ? dayOf(m.at) : "")).filter((d) => d && d > d0);
+  if (!md.length) return lot;
+  const rows = lot.rows.filter((r) => { const d = dOf(r); return !d || d === d0 || !md.some((m) => m <= d); });
+  return rows.length === lot.rows.length ? lot : { ...lot, rows, laterRows: lot.rows.length - rows.length };
+}
 export function buildLotModel({ plan, need, lot, userName, printDate, only = null, lang = "th", projectName = "", coverSeq = null, extraHw = null, hwOverride = null }) {
   LANG = lang === "en" ? "en" : "th";
+  lot = lotFirstBatch(plan, lot);
   const by = new Map();
   for (const r of lot.rows) for (const k of lotRowSheets(r, need)) (by.get(k) || by.set(k, []).get(k)).push(r);
   const known = SHEETS.filter((s) => by.has(s.k));
@@ -497,7 +514,7 @@ export function buildLotModel({ plan, need, lot, userName, printDate, only = nul
   if (lm.hw.length) list.push({ sheet: { k: "FIXING", kind: "mat", tab: "ACCESSORIES" }, mat: true });
   // ★ 2026-11-24 ผู้ใช้: "วันที่ต้องตรงกัน" — ใบปะหน้าใช้วันที่ปล่อยล็อต แต่หัวใบงานเคยใช้วันที่พิมพ์ (เปิดดูวันไหนก็เป็นวันนั้น) → สองใบคนละวัน
   //   ตอนนี้หัวใบงานใช้ "วันที่ปล่อยล็อต" เหมือนใบปะหน้า (ไม่มีวันที่ของล็อต = วันที่พิมพ์) · ป้ายเปลี่ยนจาก Print date เป็น Date
-  const meta = { ro: lot.no, mod: lot.mod || "", project: plan.projectCode || "", by: lot.by || plan.by || userName || "", date: fmtDate(ymdDate(lot.date) || printDate || new Date()), lang: LANG };
+  const meta = { ro: lot.no, mod: lot.mod || "", project: plan.projectCode || "", by: lot.by || plan.by || userName || "", date: fmtDate(ymdDate(lot.date) || printDate || new Date()), lang: LANG, laterRows: lot.laterRows || 0 };
   const used = new Set();
   const sheets = list.map(({ sheet, rows, mat }) => {
     const sh0 = SHEETS.find((x) => x.k === sheet.k); const tabName = LANG === "en" && sh0 ? sh0.en || sheet.tab : sheet.tab;

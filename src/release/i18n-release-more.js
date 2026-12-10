@@ -3,6 +3,9 @@
 import { registerI18n } from "../i18n-dom.js";
 
 const DICT = {
+  "รวมทุกเบอร์ที่ปล่อยในล็อตนี้ตั้งแต่ครั้งแรก (รวมที่ปล่อยเพิ่มตาม Modify)": "Every code released in this lot since the first release (incl. items added by a Modify)",
+  "กลับเป็นใบปล่อยครั้งแรก": "Back to the first release sheet",
+  "ดูรวมทุกเบอร์ที่ปล่อย": "Show every code released",
   "ใบปล่อย M-000 (ต้นฉบับ)": "Release sheet M-000 (original)",
   "ใบปล่อยทั้งใบตอนปล่อยครั้งแรก — ก่อนทุก Modify (จำนวน / Rev / สี / BOM ลูก ตามเดิม) · PDF / Excel": "The whole release sheet as first released — before every Modify (original qty / Rev / finish / child BOM) · PDF / Excel",
   "เบอร์ในใบไม่ตรงกับเบอร์ไหนเลย แต่ต่างจากเบอร์นี้แค่ 1 ตัวอักษร": "The code on the sheet matches no code, but differs from this one by only 1 character",
@@ -382,6 +385,7 @@ TPLS.push(
   ["เลือกซับในล็อตนี้แล้ว — อุปกรณ์ออกในใบเบิกล็อตนี้", "Subs selected in this lot — the hardware goes on this lot's issue sheet"],
   ["ติดอยู่ในซับที่ยังไม่ปล่อย ({1}) — ไม่ต้องเบิกแยก จะออกในใบเบิกของล็อตที่ปล่อยซับนั้น", "are inside subs not released yet ({1}) — no need to issue them separately, they go on the issue sheet of the lot that releases those subs"],
   ["ใบปล่อย {1}", "Release sheet {1}"],
+  ["ของที่ปล่อยเพิ่มในล็อตนี้ทีหลังตาม Modify {1} รายการ ไม่อยู่ในใบนี้ — พิมพ์จาก \"ใบปล่อย M-00x\" ในประวัติ Modify", "{1} items released into this lot later by a Modify are not on this sheet — print them from \"Release sheet M-00x\" in the Modify history"],
   // ★ 2026-12-10 ลบแล้วลงใหม่ด้วยไฟล์จริง
   ["วันที่ในใบ {1} มาก่อน {2} (ใบที่อ้างถึง) — น่าจะพิมพ์ วัน/เดือน สลับ → ใช้ {3} (แก้ได้ที่ช่องวันที่)", "Date on the sheet {1} is earlier than {2} (the referenced sheet) — day/month probably swapped → using {3} (editable in the date field)"],
   ["สี {1} → {2}", "Finish {1} → {2}"],

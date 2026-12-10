@@ -1360,3 +1360,7 @@ tr.rl-flash > td { animation: rl-flash 1.5s ease-out; }
 
 /* ★ 2026-12-10 "ครบตามใบปะหน้า" = บรรทัดเล็กในกล่องสถานะ (เดิมเป็นแถบเต็มจอ) */
 .rl-sok { color: var(--ok-fg, var(--good, inherit)); font-weight: 600; margin: -2px 0 8px; }
+
+/* ★ 2026-12-10 ใบของล็อต: บอกว่าของที่ปล่อยเพิ่มตาม Modify อยู่ใบ M-00x */
+.lp-ttl .lp-later { color: var(--warn-fg, var(--muted)); font-weight: 600; }
+.lp-ttl .lp-later .lp-btn.sm { min-height: 28px; padding: 2px 10px; font-size: 12px; margin-left: 6px; }
