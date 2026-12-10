@@ -505,6 +505,7 @@ import Icon from "./icons.jsx";
 import { askConfirm, askChoice, ConfirmHost, NumInput, nc } from "./confirm.jsx";
 import { SimpleBarChart, SimpleLineChart } from "./svgcharts.jsx";
 import PasswordField from "./pwfield.jsx";
+import WindowGuard from "./WindowGuard.jsx";   // ★ 2026-12-10 หน้าต่างใหญ่พัง → ขังไว้ในหน้าต่าง ไม่ลามทั้งหน้า
 
 // ─── Chart theme (สีกราฟ SVG — ค่าสีตรงกับ CSS variables ของแอป) ──
 const CHART = {
@@ -9670,33 +9671,33 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
       </div>
       {viewPart && <PartProgressModal release={viewPart} user={user} goTo={goTo} onClose={() => { setViewPart(null); loadStats(); }} />}
       {editing && (
-        <ReleaseEditModal
+        <WindowGuard name="หน้าต่างแก้ Release" onClose={() => setEditing(null)}><ReleaseEditModal
           release={editing}
           modLocked={modList.length > 0}
           onClose={() => setEditing(null)}
           onSaved={afterEdit}
           onDelete={canUnrelease ? () => { const r = editing; setEditing(null); handleDelete(r); } : undefined}
           canClearScans={canDelete}
-        />
+        /></WindowGuard>
       )}
       {modOpen && modReady && (
-        <ReleaseModifyModal releases={releases} projectId={projectId} releaseOrder={hdr.ro} info={modInfo} init={modInit}
-          onClose={() => { setModOpen(false); setModInit(null); }} onSaved={(res) => { setModInit(null); syncPlanInv(res); afterModify(); }} />
+        <WindowGuard name="หน้าต่าง Modify" onClose={() => { setModOpen(false); setModInit(null); }}><ReleaseModifyModal releases={releases} projectId={projectId} releaseOrder={hdr.ro} info={modInfo} init={modInit}
+          onClose={() => { setModOpen(false); setModInit(null); }} onSaved={(res) => { setModInit(null); syncPlanInv(res); afterModify(); }} /></WindowGuard>
       )}
       {modView && (
-        <ReleaseModDetailModal releases={releases} origin={modReady ? modInfo.origin : null}
+        <WindowGuard name="หน้าต่างรายละเอียด Modify" onClose={() => setModView(null)}><ReleaseModDetailModal releases={releases} origin={modReady ? modInfo.origin : null}
           mod={modView === M0 ? null : modByVersion(modView)} prevVersion={modView === M0 ? "" : prevOf(modView)}
           canRevert={canEdit && modReady && !!hdr.ro && !planLot} hasNewer={hasNewerThan(modView)} anyActive={activeMods.length > 0}
           onRevert={(mode, version) => setRevertReq({ mode, version })} onExport={exportMod} exporting={modExporting}
           canEditDate={canEdit && modReady} onDateChanged={loadModInfo}
-          onClose={() => setModView(null)} />
+          onClose={() => setModView(null)} /></WindowGuard>
       )}
       {revertReq && modReady && (
-        <ReleaseRevertModal mode={revertReq.mode} version={revertReq.version} projectId={projectId} releaseOrder={hdr.ro}
+        <WindowGuard name="หน้าต่างย้อน Modify" onClose={() => setRevertReq(null)}><ReleaseRevertModal mode={revertReq.mode} version={revertReq.version} projectId={projectId} releaseOrder={hdr.ro}
           mods={modList} current={curVersion}
           onSwitch={(mode, version) => setRevertReq({ mode, version })}
           onClose={() => setRevertReq(null)}
-          onDone={(r) => { setRevertReq(null); setModView(null); unsyncPlanInv(r); afterModify(); }} />
+          onDone={(r) => { setRevertReq(null); setModView(null); unsyncPlanInv(r); afterModify(); }} /></WindowGuard>
       )}
       {editHeader && (
         <ReleaseHeaderEditModal
@@ -10359,6 +10360,7 @@ function ReleasePage({ user, goTo }) {
   if (createOpen === "wizard") {
     return (
       <>
+        <WindowGuard name="Release Wizard" onClose={() => { setCreateOpen(null); setWizardFiles(null); setWizardProject(""); }}>
         <ReleaseWizardView user={user} projects={projects} releases={recent} plans={plans} initialProjectId={wizardProject || (projectFilter ? (projects.find((p) => p.code === projectFilter)?.id || "") : "")} initialFiles={wizardFiles}
           onClose={() => { setCreateOpen(null); setWizardFiles(null); setWizardProject(""); }} onNeedProject={() => setShowNewProject(true)}
           onSaved={async (r) => {
@@ -10367,6 +10369,7 @@ function ReleasePage({ user, goTo }) {
             await Promise.all([load(), loadPlans()]);
             setPlanView({ plan: r.plan, openBuilder: !r.lotNo });
           }} />
+        </WindowGuard>
         {showNewProject && (
           <QuickAddProjectModal onClose={() => setShowNewProject(false)}
             onCreated={(project) => { setProjects((prev) => [...prev, project].sort((a, b) => a.code.localeCompare(b.code))); }} />
@@ -10486,8 +10489,10 @@ function ReleasePage({ user, goTo }) {
       </Card>
 
       {needParts ? <div className="loading-overlay" role="status" style={{ position: "fixed", inset: 0, display: "grid", placeItems: "center", background: "rgba(0,0,0,.25)", zIndex: 1000 }}><div className="card" style={{ padding: "16px 22px" }}>กำลังโหลดรายการ Part …</div></div> : null}
+      <WindowGuard name="หน้าต่างเพิ่ม / นำเข้า" onClose={() => { setCreateOpen(null); setBunkFiles(null); }}>
       <ReleaseCreateModals open={needParts ? null : createOpen} onClose={() => { setCreateOpen(null); setBunkFiles(null); }} onSwitch={setCreateOpen} user={user} projects={projects} parts={parts} bunkFiles={bunkFiles}
         onNeedProject={() => setShowNewProject(true)} onDone={(dept) => { if (dept) setDeptFilter(dept); return load(); }} />
+      </WindowGuard>
 
       {showNewProject && (
         <QuickAddProjectModal
@@ -13197,7 +13202,7 @@ function ReportPage({ goTo }) {
         </div>
       </div>
 
-      {cutBendOpen && <CutBendModal projects={projects} allRels={allRels} ops={operations} initialProject={projectFilter} onClose={() => setCutBendOpen(false)} />}
+      {cutBendOpen && <WindowGuard name="หน้าต่างรายงานตัด / พับ" onClose={() => setCutBendOpen(false)}><CutBendModal projects={projects} allRels={allRels} ops={operations} initialProject={projectFilter} onClose={() => setCutBendOpen(false)} /></WindowGuard>}
       {exportOpen && (
         <Modal title="เลือกตารางที่จะดาวน์โหลด" sub="ติ๊กเฉพาะตารางที่ต้องการ แล้วดาวน์โหลดเป็นไฟล์ Excel (.xlsx)"
           onClose={() => { if (!exporting) setExportOpen(false); }} locked={exporting}>
@@ -15571,6 +15576,7 @@ function ProjectReleasesView({ project, user, goTo, onBack }) {
   if (createOpen === "wizard" && lists) {
     return (
       <>
+        <WindowGuard name="Release Wizard" onClose={() => setCreateOpen(null)}>
         <ReleaseWizardView user={user} releases={rels || []} plans={plans} initialProjectId={project.id}
           projects={lists.projects.some((p) => p.id === project.id) ? lists.projects : [project, ...lists.projects]}
           onClose={() => setCreateOpen(null)} onNeedProject={() => setShowNewProject(true)}
@@ -15580,6 +15586,7 @@ function ProjectReleasesView({ project, user, goTo, onBack }) {
             await Promise.all([load(), loadLists(), loadPlans()]);
             setPlanView({ plan: r.plan, openBuilder: !r.lotNo });
           }} />
+        </WindowGuard>
         {showNewProject && (
           <QuickAddProjectModal onClose={() => setShowNewProject(false)}
             onCreated={(p) => setLists((l) => (l ? { ...l, projects: [...l.projects, p].sort((a, b) => a.code.localeCompare(b.code)) } : l))} />
@@ -15672,11 +15679,13 @@ function ProjectReleasesView({ project, user, goTo, onBack }) {
       </Card>
 
       {lists ? (
+        <WindowGuard name="หน้าต่างเพิ่ม / นำเข้า" onClose={() => setCreateOpen(null)}>
         <ReleaseCreateModals open={createOpen} onClose={() => setCreateOpen(null)} onSwitch={setCreateOpen} user={user}
           projects={lists.projects.some((p) => p.id === project.id) ? lists.projects : [project, ...lists.projects]} parts={lists.parts}
           initialProjectId={project.id}
           onNeedProject={() => setShowNewProject(true)}
           onDone={async (d) => { if (d) setDept(d); await Promise.all([load(), loadLists()]); }} />
+        </WindowGuard>
       ) : null}
       {showNewProject && (
         <QuickAddProjectModal
@@ -18631,7 +18640,7 @@ function PartMasterCrud() {
         onSaved={(p2) => { setPmEdit(null); setRows((prev) => prev.map((r) => (r.id === p2.id ? { ...r, ...p2 } : r))); }} />
     )}
     {bomParent && (
-      <BomEditorModal parent={bomParent} allParts={rows} onClose={() => setBomParent(null)} onSaved={load} />
+      <WindowGuard name="หน้าต่างแก้ BOM" onClose={() => setBomParent(null)}><BomEditorModal parent={bomParent} allParts={rows} onClose={() => setBomParent(null)} onSaved={load} /></WindowGuard>
     )}
     </>
   );
