@@ -86,7 +86,7 @@ const L = await import(%s);
 const plan = { ro: "P-901", projectCode: "PYT-X", units: [{ addr: "A1", unit: "U1" }, { addr: "A2", unit: "U1" }],
   bom: { parts: { "P1": { d: "ANGLE", l: 500, m: "INV1", u: "pcs." }, "P2": { d: "TUBE", l: 800, m: "INV2", u: "pcs." }, "P3": { d: "PLATE", l: 300, m: "INV2", u: "pcs." },
                   "S1": { d: "SCREW", k: "hw", u: "pcs." }, "S2": { d: "NEW SCREW", k: "hw", u: "pcs." } },
-         subs: {}, panels: { U1: { items: [["part", "P1", 2], ["part", "P2", 1], ["part", "P3", 1], ["hw", "S2", 4]] } } },
+         subs: {}, panels: { U1: { items: [["part", "P1", 2], ["part", "P2", 1], ["part", "P3", 1], ["hw", "S1", 0, null, "", null, 4], ["hw", "S2", 4, null, "", null, undefined, null, "add"]] } } },
   mods: [{ no: 1, ver: "M-001", date: "2026-12-01", by: "t", items: [{ code: "P1", kind: "part", type: "qty", before: 4, after: 6 }],
            bomEdits: [{ scope: "panel", owner: "U1", code: "S1", kind: "hw", type: "replace", before: 4, qty: 4, newCode: "S2" }] },
          { no: 2, ver: "M-002", date: "2026-12-02", by: "t", files: [{ dwg: [{ code: "P2", rev: "B" }] }],
@@ -95,8 +95,8 @@ plan.adj = { P1: { qty: 6, ver: "M-001" } }; plan.cancel = { P3: "M-002" }; plan
 const x = L.latestLotOf(plan);
 const md = L.buildLotModel({ plan, need: x.need, lot: x.lot, hwOverride: x.hwOverride });
 const html = L.lotSheetsHtml(md, { covers: false });
-process.stdout.write(JSON.stringify({ no: md.meta.ro, none: L.latestLotOf({ ...plan, mods: [] }), redM: html.includes('<span style="color:#c00000">(M-002)</span>'),
-  sheets: md.sheets.map((s) => ({ k: s.key, rev: s.rev, rows: s.rows.filter((r) => !r.kid).map((r) => ({ v: r.vals, x: !!r.cancelled, c: !!r.chg })) })) }));
+process.stdout.write(JSON.stringify({ no: md.meta.ro, none: L.latestLotOf({ ...plan, mods: [] }), redM: html.includes('<span style="color:#c00000">(M-002)</span>'), html,
+  sheets: md.sheets.map((s) => ({ k: s.key, rev: s.rev, rows: s.rows.filter((r) => !r.kid).map((r) => ({ v: r.vals, x: !!r.cancelled, c: !!r.chg, o: r.qOld ?? null, t: r.tag || null })) })) }));
 """
 
 
@@ -127,3 +127,17 @@ def test_latest_rev_button_in_modify_drawer():
     rl = (ROOT / "src" / "release" / "ReleaseLots.jsx").read_text(encoding="utf-8")
     i = rl.index('data-testid="rl-mod-latest"'); blk = rl[i:i + 300]
     assert "latestLotOf(plan)" in blk and "hwOverride: x.hwOverride" in blk
+
+
+@R
+def test_latest_rev_old_qty_struck_and_tags():
+    """TC-MODSHEET-007 ข้อ 4: จำนวนเดิม (ตอนปล่อยครั้งแรก) ขีดฆ่า → จำนวนใหม่ · ป้าย "M-xxx เพิ่ม" เขียว / "ลด"·"ยกเลิก" แดง / "เพิ่มใหม่" """
+    out = subprocess.run(["node", "--input-type=module", "-e", LATEST % json.dumps(MOD)], capture_output=True, text=True, encoding="utf-8", check=True).stdout
+    d = json.loads(out)
+    cut = {r["v"][1]: r for r in next(s for s in d["sheets"] if s["k"] == "CUTTING")["rows"]}
+    assert cut["P1"]["o"] == 4 and cut["P1"]["t"] == {"t": "M-001 เพิ่ม", "tone": "green"}
+    assert cut["P2"]["o"] is None and cut["P2"]["t"] is None          # แก้แบบอย่างเดียว จำนวนเท่าเดิม
+    assert cut["P3"]["t"] == {"t": "M-002 ยกเลิก", "tone": "red"}
+    hw = {r["v"][1]: r for r in next(s for s in d["sheets"] if s["k"] == "FIXING")["rows"]}
+    assert hw["S2"]["t"]["t"] == "M-001 เพิ่มใหม่" and hw["S1"]["t"]["t"] == "M-001 ยกเลิก" and hw["S1"]["o"] == 8
+    assert '<s class="qo">4</s> 6' in d["html"] and 'color:#15803d">M-001 เพิ่ม</b>' in d["html"]
