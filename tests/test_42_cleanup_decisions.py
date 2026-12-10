@@ -116,3 +116,32 @@ def test_lot_page_modify_number_follows_sheet(db, project):
     db.execute("update release_plans set status='cancelled' where project_id=%s and release_order='PYT-P-077'", (project,))
     db.commit()
     assert one(db, "select public._relmod_next_no(%s, 'PYT-P-077')", (project,)) == 1   # ลบใบแล้ว = เริ่มใหม่
+
+
+RL = (ROOT / "src" / "release" / "ReleaseLots.jsx").read_text(encoding="utf-8")
+
+
+@R
+def test_modify_history_drawer_closes_on_escape():
+    """TC-CLEAN-008 (SIM3) Esc ปิด drawer ประวัติ Modify · ไม่ปิดตอนพิมพ์ในช่อง / มีกล่องยืนยันซ้อน"""
+    i = RL.index("Esc ปิด drawer ประวัติ Modify")
+    blk = RL[i:i + 600]
+    assert "if (!modsOpen) return" in blk
+    assert 'e.key !== "Escape"' in blk and "setModsOpen(false)" in blk
+    assert "mls-confirm-card" in blk and "input, select, textarea" in blk
+
+
+@R
+def test_lot_number_in_trash_is_warned_and_skipped():
+    """TC-CLEAN-009 (SIM3) เลขล็อตที่ยังอยู่ในถังขยะ: ไม่เสนอเป็นเลขถัดไป + พิมพ์เองแล้วเตือนก่อนปล่อย"""
+    i = RL.index("เลขล็อตที่ยังอยู่ในถังขยะ")
+    blk = RL[i:i + 1400]
+    assert "api.listDeletedLots(plan.projectId)" in blk
+    assert "!t.taken" in blk                      # เลขที่มีล็อตใหม่ใช้อยู่แล้วไม่นับ
+    assert "setSkipLots((s)" in blk               # รวมกับเลขที่ติดประวัติ Modify ไม่ทับกัน
+    assert "setSkipLots((cur) => new Set([...cur, ...s]))" in RL
+    j = RL.index("ยังอยู่ในถังขยะ (ลบเมื่อ")
+    w = RL[j - 300:j + 300]
+    assert '["warn"' in w and "!intoLot" in w     # เตือน (ยืนยันได้) · เพิ่มเข้าล็อตเดิมไม่เตือน
+    i18n = (ROOT / "src" / "i18n-app.js").read_text(encoding="utf-8")
+    assert "เลขล็อต {1} ยังอยู่ในถังขยะ (ลบเมื่อ {2})" in i18n

@@ -101,6 +101,12 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
   const orderMiss = orderCmp.filter((x) => x.status === "missing"), orderDiff = orderCmp.filter((x) => x.status === "less" || x.status === "more");
   const [cmpOpen, setCmpOpen] = useState(() => new Set());
   const [modsOpen, setModsOpen] = useState(false);
+  // ★ 2026-12-10 SIM3: Esc ปิด drawer ประวัติ Modify (ไม่ปิดถ้ามีกล่องยืนยันซ้อนอยู่ หรือกำลังพิมพ์ในช่อง)
+  useEffect(() => {
+    if (!modsOpen) return undefined;
+    const k = (e) => { if (e.key !== "Escape") return; const t = e.target; if (t && t.closest && t.closest("input, select, textarea")) return; if (document.querySelector(".mls-confirm-card")) return; e.preventDefault(); setModsOpen(false); };
+    document.addEventListener("keydown", k); return () => document.removeEventListener("keydown", k);
+  }, [modsOpen]);
   // ★ 2026-11-11 (1) ความยาวน่าสงสัย (เลขฟุตที่อ่านผิดเป็นมม.) → เตือน + พาไปวางแบบแก้ · (2) แถวที่ปล่อยแล้วยังเป็นค่าเดิม → ปุ่มอัปเดตความยาว / น้ำหนัก / วัสดุ
   // ★ 2026-12-04 เบอร์ที่คลังมีแบบจากตัวอ่านใหม่ (lenFromNewReader) = ความยาวตามแบบจริง ไม่เตือน
   const [libOk, setLibOk] = useState(() => new Set());
@@ -603,10 +609,28 @@ function LotBuilder({ plan, need, rel, doneOf, leftOf, api, user, onPlanChange, 
   useEffect(() => {
     let alive = true;
     if (!api?.oldModLots) return undefined;
-    api.oldModLots(plan, rel.lots).then((s) => { if (!alive || !s?.size) return; setSkipLots(s); setLotNo((cur) => (s.has(normalizeRO(cur)) ? firstLotNo(plan.ro, rel.lots, s) : cur)); }).catch(() => {});
+    api.oldModLots(plan, rel.lots).then((s) => { if (!alive || !s?.size) return; setSkipLots((cur) => new Set([...cur, ...s])); setLotNo((cur) => (s.has(normalizeRO(cur)) ? firstLotNo(plan.ro, rel.lots, s) : cur)); }).catch(() => {});
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [plan.id, rel.lots.length]);
+  // ★ 2026-12-10 SIM3: เลขล็อตที่ยังอยู่ในถังขยะ → ไม่เสนอเป็นเลขถัดไป + เตือนถ้าพิมพ์เอง (ปล่อยทับแล้วกู้คืนล็อตเก่าไม่ได้)
+  const [trashLots, setTrashLots] = useState(() => new Map());
+  useEffect(() => {
+    let alive = true;
+    if (!api?.listDeletedLots || !plan.projectId) return undefined;
+    const base = roKey(plan.ro).split(".")[0];
+    api.listDeletedLots(plan.projectId).then((list) => {
+      if (!alive) return;
+      const m = new Map();
+      for (const t of list || []) if (!t.taken && t.ro && roKey(t.ro).split(".")[0] === base) m.set(normalizeRO(t.ro), t);
+      if (!m.size) return;
+      setTrashLots(m);
+      setSkipLots((s) => { const n = new Set(s); for (const k of m.keys()) n.add(k); return n; });
+      setLotNo((cur) => (m.has(normalizeRO(cur)) && !rel.lots.some((L) => roKey(L.no) === roKey(cur)) ? firstLotNo(plan.ro, rel.lots, new Set([...skipLots, ...m.keys()])) : cur));
+    }).catch(() => {});
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [plan.id, plan.projectId, rel.lots.length]);
   const [date, setDate] = useState(todayYmd());
   const [note, setNote] = useState("");
   const [q, setQ] = useState("");
@@ -756,8 +780,9 @@ function LotBuilder({ plan, need, rel, doneOf, leftOf, api, user, onPlanChange, 
     for (const r of ready) w.push([r.lvl === "stop" && !readyAck ? "block" : "warn", r.msg]);
     if (!/^P-\d+(\.\d+)?$/i.test(lotNo.trim())) w.push(["block", `เลขล็อตต้องเป็น ${plan.ro}.ตัวเลข หรือ ${plan.ro}`]);
     else if (roKey(lotNo).split(".")[0] !== roKey(plan.ro).split(".")[0]) w.push(["block", `เลขล็อตต้องขึ้นต้นด้วย ${plan.ro}`]);
+    else if (!intoLot) { const tr = trashLots.get(normalizeRO(normalizeLotNo(lotNo))); if (tr) w.push(["warn", `เลขล็อต ${tr.ro} ยังอยู่ในถังขยะ (ลบเมื่อ ${fmtD(tr.deletedAt)}) — ปล่อยด้วยเลขนี้แล้วจะกู้คืนล็อตเก่าไม่ได้ · ถ้าจะใช้ของเดิม ให้กู้คืนจากถังขยะ หรือใช้เลข ${nextLotNo(plan.ro, rel.lots, skipLots)}`]); }
     return w;
-  }, [need, sel, nPanel, plan, doneOf, rel.lots, lotNo, intoLot, ready, readyAck]);
+  }, [need, sel, nPanel, plan, doneOf, rel.lots, lotNo, intoLot, ready, readyAck, trashLots, skipLots]);
   const blocked = warns.some((w) => w[0] === "block") || (!lr.length && !nHw);
 
   async function save() {
