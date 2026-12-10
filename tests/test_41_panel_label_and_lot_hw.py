@@ -29,8 +29,8 @@ def test_panel_scope_forced_unit():
 @R
 def test_panel_row_has_no_lot_button():
     """TC-LBLHW-002 แถวแผงในรายการเบอร์ไม่มีปุ่ม "ทั้งล็อต" · ปุ่มหลักกดไม่ได้เมื่อมีแต่แผง"""
-    assert '{panelRid.has(r.release_id) ? <span className="qs-lock"' in APP
-    assert "disabled={lotReps.length > 0 && lotReps.every((r) => panelRid.has(r.release_id))}" in APP
+    assert '{panelRid.has(r.release_id) ? null : <span className="qs-seg"' in APP   # แถวแผง: ไม่มีสวิตช์ชนิดป้ายเลย (ผู้ใช้ "เอาออกไปเลย")
+    assert '{allPanel ? <div className="qs-all"><span className="qs-lab">ป้ายแผง · 1 OF N' in APP   # มีแต่แผง: ไม่มีสวิตช์หลัก
 
 
 @R

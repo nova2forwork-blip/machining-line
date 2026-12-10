@@ -11197,19 +11197,20 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
             };
             const nUnitLabels = lotReps.filter((r) => scopeOf(r.release_id) === "unit").reduce((a, r) => a + infoOf(r).qty, 0);
             const allUnit = !mixed && lotCountByScope.unit > 0, allLot = !mixed && lotCountByScope.lot > 0;
+            const allPanel = lotReps.length > 0 && lotReps.every((r) => panelRid.has(r.release_id));   // ★ 2026-12-10 มีแต่แผง = ไม่มีให้เลือกชนิดป้าย (1 OF N เสมอ)
             return (
               <div className="qs">
                 <div className="qs-head">
-                  <div className="qs-all">
+                  {allPanel ? <div className="qs-all"><span className="qs-lab">ป้ายแผง · 1 OF N (มีที่อยู่รายชิ้น)</span></div> : <div className="qs-all">
                     <span className="qs-lab">{multi ? "ชนิดป้าย · ทุกเบอร์" : "ชนิดป้าย"}</span>
                     <span className="qs-seg big">
                       <button type="button" className={allUnit ? "on unit" : ""} onClick={() => setLabelScope("unit")} title="ป้าย 1 ใบต่อ 1 ชิ้น เลขวิ่ง 1 OF N (ชิ้นใหญ่)">1 OF N · รายชิ้น</button>
                       <button type="button" className={allLot ? "on lot" : ""} disabled={lotReps.length > 0 && lotReps.every((r) => panelRid.has(r.release_id))} onClick={() => setLabelScope("lot")} title="ป้ายเดียวแทนทั้งล็อต สแกนแล้วกรอกจำนวน (ชิ้นเล็ก)">ทั้งล็อต · ใบเดียว</button>
                     </span>
-                  </div>
+                  </div>}
                   <div className="qs-sum">
                     <span className="qs-dot unit" />1 OF N <b>{fmtNum(lotCountByScope.unit)}</b> เบอร์ · <b>{fmtNum(nUnitLabels)}</b> ใบ
-                    <span className="qs-dot lot" style={{ marginLeft: 12 }} />ทั้งล็อต <b>{fmtNum(lotCountByScope.lot)}</b> เบอร์ · <b>{fmtNum(lotCountByScope.lot)}</b> ใบ
+                    {allPanel ? null : <><span className="qs-dot lot" style={{ marginLeft: 12 }} />ทั้งล็อต <b>{fmtNum(lotCountByScope.lot)}</b> เบอร์ · <b>{fmtNum(lotCountByScope.lot)}</b> ใบ</>}
                     {scopeRestored > 0 ? <span className="qs-mem" title="ชนิดป้ายของเบอร์เหล่านี้ตั้งตามที่เคยพิมพ์ครั้งก่อน — เปลี่ยนได้ที่สวิตช์">↻ ตามที่เคยพิมพ์ {fmtNum(scopeRestored)} เบอร์</span> : null}
                   </div>
                   {multi && lotReps.length > 8 ? (
@@ -11229,7 +11230,7 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
                           <button type="button" className="qs-set unit" onClick={() => setMany(picked, "unit")}>1 OF N</button>
                           <button type="button" className="qs-set lot" onClick={() => setMany(picked, "lot")}>ทั้งล็อต</button>
                           <button type="button" className="rs-x" onClick={() => setScopePick(new Set())} aria-label="ล้างที่เลือก" title="ล้างที่เลือก">✕</button>
-                        </>) : <span className="qs-tip">กดสวิตช์ท้ายแถวเพื่อเปลี่ยนทีละเบอร์ · ติ๊กหลายเบอร์ (Shift = ทั้งช่วง) เพื่อตั้งพร้อมกัน</span>}
+                        </>) : allPanel ? null : <span className="qs-tip">กดสวิตช์ท้ายแถวเพื่อเปลี่ยนทีละเบอร์ · ติ๊กหลายเบอร์ (Shift = ทั้งช่วง) เพื่อตั้งพร้อมกัน</span>}
                     </div>
                     <div className="qs-list">
                       {shown.length === 0 ? <div className="qs-empty">ไม่พบเบอร์ที่ค้นหา</div> : shown.map((r, idx) => {
@@ -11240,10 +11241,10 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
                             <input type="checkbox" checked={on} readOnly tabIndex={-1} />
                             <span className="qs-no"><b>{x.no}</b><small>{x.ro ? `${x.ro} · ` : ""}{nc(x.qty)} ชิ้น</small></span>
                             <span className="qs-n" title="จำนวนป้ายที่จะได้">{sc === "unit" ? nc(x.qty) : 1} ใบ</span>
-                            <span className="qs-seg" onClick={(e) => e.stopPropagation()}>
+                            {panelRid.has(r.release_id) ? null : <span className="qs-seg" onClick={(e) => e.stopPropagation()}>
                               <button type="button" className={sc === "unit" ? "on unit" : ""} onClick={() => setLotScope(r.release_id, "unit")} title="ป้ายรายชิ้น 1 OF N" aria-label={`${x.no} ป้ายรายชิ้น 1 OF N`}>1 OF N</button>
-                              {panelRid.has(r.release_id) ? <span className="qs-lock" title="แผงมีที่อยู่รายชิ้น — ป้าย 1 OF N เท่านั้น">แผง</span> : <button type="button" className={sc === "lot" ? "on lot" : ""} onClick={() => setLotScope(r.release_id, "lot")} title="ป้ายรวมทั้งล็อต ใบเดียว" aria-label={`${x.no} ป้ายรวมทั้งล็อต`}>ทั้งล็อต</button>}
-                            </span>
+                              <button type="button" className={sc === "lot" ? "on lot" : ""} onClick={() => setLotScope(r.release_id, "lot")} title="ป้ายรวมทั้งล็อต ใบเดียว" aria-label={`${x.no} ป้ายรวมทั้งล็อต`}>ทั้งล็อต</button>
+                            </span>}
                           </div>);
                       })}
                     </div>
