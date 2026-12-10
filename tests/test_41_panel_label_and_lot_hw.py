@@ -88,3 +88,10 @@ def test_modify_review_offers_released_sync():
     assert 'data-testid="mod-review-sync"' in REL_LOTS
     assert 'review.res(review.sync ? "sync" : true)' in REL_LOTS
     assert 'if (ok === "sync" && api.syncReleasedRows && matOn.length)' in REL_LOTS
+
+
+@R
+def test_panel_block_label_has_n_of_n():
+    """TC-LBLHW-010 (SIM6) ป้ายแผงแบบใหม่มี 1 OF N (แผงไม่มีที่อยู่หลายใบ แยกด้วยตาได้)"""
+    assert 'of: L.qtyText || ""' in LABELS
+    assert '<span class="pof">' in LABELS

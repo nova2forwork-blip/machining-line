@@ -79,3 +79,14 @@ def test_rerelease_does_not_cascade_to_old_rows(db, actors, project):
     got = dict(q(db, "select r.release_order, r.material from releases r join part_master pm on pm.id=r.part_master_id where pm.project_id=%s", (project,)))
     assert got == {"P-954": "PYT-OLD", "P-954.1": "PYT-NEW"}
     assert one(db, "select material from part_master where project_id=%s and part_no='PYT-L4'", (project,)) == "PYT-NEW"
+
+
+@R
+def test_rerelease_zero_length_keeps_part_and_row_falls_back(db, actors, project):
+    """TC-RLV-006 (SIM6) ปล่อยใหม่ความยาว 0 / ติดลบ = ไม่ทับความยาวของเบอร์ · ไม่ส่งความยาว / น้ำหนัก = แถวใช้ค่าของเบอร์ (เหมือนวัสดุ)"""
+    _rel(db, actors, project, "P-955", {"code": "PYT-L5", "qty": 1, "length_mm": 100, "unit_weight": 2.5, "material": "PYT-M"})
+    _rel(db, actors, project, "P-955.1", {"code": "PYT-L5", "qty": 1, "length_mm": 0})
+    _rel(db, actors, project, "P-955.2", {"code": "PYT-L5", "qty": 1, "length_mm": -5})
+    assert float(one(db, "select default_length_mm from part_master where project_id=%s and part_no='PYT-L5'", (project,))) == 100
+    rows = q(db, "select r.release_order, r.length_mm, r.unit_weight, r.material from releases r join part_master pm on pm.id=r.part_master_id where pm.project_id=%s order by 1", (project,))
+    assert [(a, float(b), float(c), d) for a, b, c, d in rows] == [("P-955", 100, 2.5, "PYT-M"), ("P-955.1", 100, 2.5, "PYT-M"), ("P-955.2", 100, 2.5, "PYT-M")]

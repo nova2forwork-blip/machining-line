@@ -85,3 +85,20 @@ def test_remove_and_readd_in_one_save_keeps_size(db, project):
         db.execute("delete from container_plan where project_id=%s", (project,))
         db.execute("insert into container_plan(project_id,shipment,container_no,bunk_no) values(%s,'#PYT','PYT-C3','PYT-B2')", (project,))
     assert one(db, "select count(*) from container_size where project_id=%s", (project,)) == 1
+
+
+@R
+def test_rename_container_and_shipment_keeps_values(db, project):
+    """TC-CLEAN-006 (SIM6) เปลี่ยนชื่อตู้ / ชิป (บั้งทั้งหมดย้ายไปชื่อใหม่ที่ยังไม่มีค่า) = ขนาดตู้ / วันส่ง / ไซต์ ตามไปด้วย ไม่หายเงียบ"""
+    _need(db, "_cntr_empty_cleanup")
+    db.execute("insert into container_plan(project_id,shipment,container_no,bunk_no) values(%s,'#PYT9','PYT-C5','PYT-B1')", (project,))
+    db.execute("insert into container_size(project_id,container_no,size) values(%s,'PYT-C5','1X40''')", (project,))
+    db.execute("insert into container_shipment(project_id,shipment,load_date) values(%s,'#PYT9','2026-12-20')", (project,))
+    db.execute("insert into shipment_site(project_id,shipment,site) values(%s,'#PYT9','PYT Site')", (project,))
+    db.commit()
+    db.execute("update container_plan set container_no='PYT C5', shipment='#PYT10' where project_id=%s", (project,))
+    db.commit()
+    assert one(db, "select size from container_size where project_id=%s and container_no='PYT C5'", (project,)) == "1X40'"
+    assert one(db, "select site from shipment_site where project_id=%s and shipment='#PYT10'", (project,)) == "PYT Site"
+    assert str(one(db, "select load_date from container_shipment where project_id=%s and shipment='#PYT10'", (project,))) == "2026-12-20"
+    assert _counts(db, project) == (1, 1, 1)

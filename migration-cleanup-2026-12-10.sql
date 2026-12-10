@@ -48,7 +48,12 @@ begin
   if k_old <> '' and k_old is distinct from k_new
      and not exists (select 1 from public.container_plan c where c.project_id = old.project_id
                       and upper(regexp_replace(c.container_no, '\s+', '', 'g')) = k_old) then
-    delete from public.container_size z where z.project_id = old.project_id and upper(regexp_replace(z.container_no, '\s+', '', 'g')) = k_old;
+    -- ★ เปลี่ยนชื่อตู้ (บั้งย้ายไปชื่อใหม่ที่ยังไม่มีขนาด) = ขนาดตามไปด้วย · อื่น ๆ = ล้าง
+    if k_new <> '' and length(k_new) <= 40 and not exists (select 1 from public.container_size z where z.project_id = old.project_id and upper(regexp_replace(z.container_no, '\s+', '', 'g')) = k_new) then
+      update public.container_size z set container_no = new.container_no where z.project_id = old.project_id and upper(regexp_replace(z.container_no, '\s+', '', 'g')) = k_old;
+    else
+      delete from public.container_size z where z.project_id = old.project_id and upper(regexp_replace(z.container_no, '\s+', '', 'g')) = k_old;
+    end if;
   end if;
   -- ชิป: บั้งนี้ออกจากชิปเดิม และชิปเดิมไม่เหลือบั้งแล้ว
   k_old := upper(regexp_replace(coalesce(old.shipment, ''), '\s+', '', 'g'));
@@ -56,10 +61,19 @@ begin
   if k_old <> '' and k_old is distinct from k_new
      and not exists (select 1 from public.container_plan c where c.project_id = old.project_id
                       and upper(regexp_replace(c.shipment, '\s+', '', 'g')) = k_old) then
+    -- ★ เปลี่ยนชื่อชิป = ไซต์ / วันส่งตามไปด้วย (ถ้าชื่อใหม่ยังไม่มีค่า) · อื่น ๆ = ล้าง
     if to_regclass('public.shipment_site') is not null then
-      delete from public.shipment_site z where z.project_id = old.project_id and upper(regexp_replace(z.shipment, '\s+', '', 'g')) = k_old;
+      if k_new <> '' and length(k_new) <= 40 and not exists (select 1 from public.shipment_site z where z.project_id = old.project_id and upper(regexp_replace(z.shipment, '\s+', '', 'g')) = k_new) then
+        update public.shipment_site z set shipment = new.shipment where z.project_id = old.project_id and upper(regexp_replace(z.shipment, '\s+', '', 'g')) = k_old;
+      else
+        delete from public.shipment_site z where z.project_id = old.project_id and upper(regexp_replace(z.shipment, '\s+', '', 'g')) = k_old;
+      end if;
     end if;
-    delete from public.container_shipment z where z.project_id = old.project_id and upper(regexp_replace(z.shipment, '\s+', '', 'g')) = k_old;
+    if k_new <> '' and length(k_new) <= 40 and not exists (select 1 from public.container_shipment z where z.project_id = old.project_id and upper(regexp_replace(z.shipment, '\s+', '', 'g')) = k_new) then
+      update public.container_shipment z set shipment = new.shipment where z.project_id = old.project_id and upper(regexp_replace(z.shipment, '\s+', '', 'g')) = k_old;
+    else
+      delete from public.container_shipment z where z.project_id = old.project_id and upper(regexp_replace(z.shipment, '\s+', '', 'g')) = k_old;
+    end if;
   end if;
   return null;
 end $$;

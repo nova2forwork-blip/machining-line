@@ -35,6 +35,8 @@ begin
     if v_code = '' or v_qty <= 0 then continue; end if;
     v_uw := nullif(r->>'unit_weight','')::numeric; v_len := nullif(r->>'length_mm','')::numeric;
     v_mat := nullif(btrim(coalesce(r->>'material','')), '');
+    if v_len <= 0 then v_len := null; end if;   -- ความยาว 0 / ติดลบ = ไม่มีค่า (ไม่ทับความยาวของเบอร์)
+    if v_uw < 0 then v_uw := null; end if;
 
     select id into v_part_id from public.part_master
       where project_id = p_project_id and lower(trim(part_no)) = lower(v_code) limit 1;
@@ -52,10 +54,15 @@ begin
              default_length_mm = coalesce(v_len, pm.default_length_mm),
              unit_weight = case when coalesce(v_uw, 0) > 0 then v_uw else pm.unit_weight end
        where pm.id = v_part_id
-         and (v_mat is distinct from null and v_mat is distinct from pm.material
+         and (v_mat is distinct from null and upper(v_mat) is distinct from upper(coalesce(pm.material, ''))
               or v_len is distinct from null and v_len is distinct from pm.default_length_mm
               or coalesce(v_uw, 0) > 0 and v_uw is distinct from pm.unit_weight);
       perform set_config('mls.pm_no_cascade', '', true);
+    end if;
+    -- ไม่ได้ส่งความยาว / น้ำหนักมา = แถวที่ปล่อยใช้ค่าของเบอร์ (เหมือนวัสดุ) — เดิมเป็นว่าง
+    if v_len is null or coalesce(v_uw, 0) = 0 then
+      select coalesce(v_len, pm.default_length_mm), case when coalesce(v_uw, 0) > 0 then v_uw when pm.unit_weight > 0 then pm.unit_weight else v_uw end
+        into v_len, v_uw from public.part_master pm where pm.id = v_part_id;
     end if;
 
     insert into public.releases (part_master_id, qty, unit_weight, length_mm, material, released_by, note, release_order, release_date)

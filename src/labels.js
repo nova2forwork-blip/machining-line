@@ -84,12 +84,12 @@ export function buildLabelsHtml(units, opts = {}, getSvg = (u) => collectQrSvg(u
   //   เปิด "แสดงรหัสใต้ QR" = มีบรรทัดรหัส QR เล็ก ๆ ต่อท้าย (ใช้แยกใบด้วยตา)
   // ★ 2026-11-19 (รอบ 2) ผู้ใช้: "เอา panel glass ออก และทำให้ชื่อโปรเจคไม่โดนตัด ให้เห็นเต็ม"
   //   → ไม่มีหัวเล็ก PANEL / GLASS แล้ว (ป้ายแผงยังมีหัว ADDRESS บอกว่าบรรทัดนั้นคือที่อยู่) · ชื่อโปรเจคต่อจากแถบรหัส ยาวก็ขึ้นบรรทัดใหม่ได้ ไม่ตัดด้วย …
-  const blockLabel = (u, L, svg, { name, cap2, value }) => `<div class="lbl pb">
+  const blockLabel = (u, L, svg, { name, cap2, value, of = "" }) => `<div class="lbl pb">
       <div class="qr pbq">${svg}</div>
       <div class="pinfo">
         <div class="p1">${escapeHtml(name || "")}</div>
         <div class="rule"></div>${cap2 ? `
-        <div class="cap">${cap2}</div>` : ""}
+        <div class="cap">${cap2}${of ? `<span class="pof">${escapeHtml(of)}</span>` : ""}</div>` : ""}
         <div class="pv">${escapeHtml(value || "-")}</div>
         <div class="rule"></div>
         <div class="pj">${L.projCode ? `<span class="chip">${escapeHtml(L.projCode)}</span>` : ""}<span class="pjn">${escapeHtml(L.projName || "")}</span></div>${showCode ? `
@@ -113,7 +113,7 @@ export function buildLabelsHtml(units, opts = {}, getSvg = (u) => collectQrSvg(u
       </div>
     </div>`;
   };
-  const panelBlock = (u, L, svg) => blockLabel(u, L, svg, { name: L.partNo, cap2: "ADDRESS", value: L.addr });
+  const panelBlock = (u, L, svg) => blockLabel(u, L, svg, { name: L.partNo, cap2: "ADDRESS", value: L.addr, of: L.qtyText || "" });   // ★ 2026-12-10 SIM6: แผงไม่มีที่อยู่ 2 ใบหน้าตาเหมือนกัน → มี 1 OF N
   const glassBlock = (u, L, svg) => blockLabel(u, L, svg, { name: L.partNo, cap2: "", value: L.panelNo });
   const labelCells = units.map((u) => {
     const svg = getSvg(u);
@@ -177,6 +177,8 @@ export function buildLabelsHtml(units, opts = {}, getSvg = (u) => collectQrSvg(u
     .pinfo .pj { white-space: normal; overflow: visible; line-height: 1.1; font-size: ${(heightMm * 0.1).toFixed(2)}mm; }   /* รหัส + ชื่อโปรเจค ใช้ขนาดเดียวกัน (em) → ย่อพร้อมกันได้ */
     .pinfo .chip { display: inline-block; vertical-align: baseline; background: #000; color: #fff; font-size: 1em; font-weight: 800; letter-spacing: .02em; line-height: 1;
                    padding: 0.2em 0.4em; border-radius: 0.25em; white-space: nowrap; }
+    .pinfo .cap { display: flex; align-items: baseline; }
+    .pinfo .pof { margin-left: auto; font-size: 2em; font-weight: 800; letter-spacing: 0; }   /* 1 OF N ชิดขวาบรรทัด ADDRESS */
     .pinfo .pjn { display: block; margin-top: 0.18em; font-size: 1em; font-weight: 600; line-height: 1.15; overflow-wrap: anywhere; }   /* ★ ผู้ใช้: "ย้ายลงไปบรรทัดล่างก็ได้" — ชื่อโปรเจคอยู่บรรทัดของตัวเองใต้แถบรหัส (ยาว = ขึ้นบรรทัดต่อ / ย่อ ไม่ตัด) */
     .pinfo .pcode { font-size: ${(heightMm * 0.07).toFixed(2)}mm; font-family: 'Courier New', ui-monospace, monospace; font-weight: 700; margin-top: ${(heightMm * 0.02).toFixed(2)}mm; }
     /* ป้ายบั้ง (แบบ C) */
