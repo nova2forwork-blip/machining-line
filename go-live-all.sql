@@ -3781,7 +3781,7 @@ create trigger project_code_guard before insert or update of code on public.proj
 notify pgrst, 'reload schema';
 ;
 
--- ═══ 31/34  migration-lot-trash-2026-12-10.sql  (md5 3a7999f4) ═══
+-- ═══ 31/34  migration-lot-trash-2026-12-10.sql  (md5 ec5729bb) ═══
 -- ★ 2026-12-10 ผู้ใช้: "ถ้าลบ คือให้ย้ายทุกอย่างไปถังขยะ แล้วถ้าสร้างใหม่ ในถังไม่นับ" → แบบเล็กก่อน: ล็อตที่ยังไม่มีการสแกน ลบแล้วลงถังขยะ
 --   ยกเลิกการปล่อย (authz_delete_release) = เก็บแถว Release + QR (part_units) ไว้ใน release_trash ก่อนลบ
 --     · ล็อตที่มีงานหน้าเครื่องแล้ว (machine_records / งานเสร็จของสถานี) = ไม่ลงถัง ทำแบบเดิม (ต้องล้างสแกนก่อน)
@@ -3834,14 +3834,17 @@ begin
          and r2.mod_cancelled_at is null) then
     raise exception 'forbidden: ลบทั้งล็อต (ไม่เหลือเบอร์ไหน) ได้เฉพาะแอดมิน — ยกเลิกได้ทีละบางเบอร์';
   end if;
+  -- ★ 2026-12-10 SIM6: ล็อกแถวก่อน — ยกเลิกแถวเดียวกันพร้อมกัน 2 แท็บ เดิมลงถังซ้ำ 2 ชุด (QR ชุดเดียวกัน) · ตัวที่ 2 รอแล้วเจอว่าแถวหายไปแล้ว = ไม่ทำอะไร
+  select * into v_rel from public.releases where id = p_release_id for update;
   select array_agg(id) into v_ids from public.part_units where release_id = p_release_id;
   -- ★ 2026-12-10 ถังขยะล็อต: ยังไม่มีงานหน้าเครื่อง → เก็บแถว + QR ไว้ก่อนลบ
-  select * into v_rel from public.releases where id = p_release_id;
   if v_rel.id is not null
      and not exists (select 1 from public.machine_records mr where mr.release_id = p_release_id or (v_ids is not null and mr.part_unit_id = any(v_ids)))
      and not exists (select 1 from public.release_station_fin f where f.release_id = p_release_id)
      and not exists (select 1 from public.assembly_links a where v_ids is not null and (a.child_unit_id = any(v_ids) or a.parent_unit_id = any(v_ids))) then
     select pm.project_id, pm.part_no into v_prj, v_pno from public.part_master pm where pm.id = v_rel.part_master_id;
+    -- ยกเลิกคนละเบอร์ของล็อตเดียวกันพร้อมกัน → ต้องได้กลุ่ม (batch) เดียวกัน (ล็อกเดียวกับตอนกู้คืน)
+    perform pg_advisory_xact_lock(hashtextextended('reltrash:' || v_prj::text || ':' || coalesce(v_rel.release_order, ''), 0));
     select s.employee_id into v_emp from public.sessions s where s.token = p_token limit 1;
     select t.batch into v_batch from public.release_trash t
      where t.project_id = v_prj and t.release_order = coalesce(v_rel.release_order, '') and t.closed_at is null limit 1;
@@ -3928,6 +3931,15 @@ begin
   if exists (select 1 from public.release_trash t where t.project_id = p_project_id and t.batch = p_batch
               and not exists (select 1 from public.part_master pm where pm.id = (t.row_data->>'part_master_id')::uuid)) then
     return jsonb_build_object('ok', false, 'reason', 'part_gone', 'release_order', v_ro);
+  end if;
+  -- ★ 2026-12-10 SIM6: กลุ่มที่ยังเปิด (ยกเลิกบางเบอร์) แต่เบอร์นั้นถูกปล่อยเข้าล็อตเดิมใหม่แล้ว → กู้แล้วได้เบอร์ซ้ำ 2 แถว = ไม่ให้กู้
+  if exists (select 1 from public.release_trash t
+               join public.releases r on r.part_master_id = (t.row_data->>'part_master_id')::uuid and r.release_order = t.release_order
+              where t.project_id = p_project_id and t.batch = p_batch) then
+    return jsonb_build_object('ok', false, 'reason', 'part_taken', 'release_order', v_ro,
+      'part_no', (select string_agg(distinct t.part_no, ', ') from public.release_trash t
+                    join public.releases r on r.part_master_id = (t.row_data->>'part_master_id')::uuid and r.release_order = t.release_order
+                   where t.project_id = p_project_id and t.batch = p_batch));
   end if;
   perform set_config('mls.allow_lot_reuse', 'on', true);
   for tr in select * from public.release_trash where project_id = p_project_id and batch = p_batch order by deleted_at loop

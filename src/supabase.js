@@ -2458,7 +2458,27 @@ export async function releaseOrdersOfParts(ids) {
   return out;
 }
 
-export async function createReleaseBatch({ projectId, releaseOrder, releaseDate, releasedBy, makeQr, rows, planRo = "", limits = null }) {
+// ★ 2026-12-10 SIM6: จำนวน / ความยาว / น้ำหนัก ที่เป็นข้อความ ("1,000" / "abc") เดิมได้ error อังกฤษจากฐานข้อมูล
+//   (invalid input syntax for type numeric) → ตัดจุลภาค/ช่องว่างให้ · ยังไม่ใช่ตัวเลข = แจ้งเป็นภาษาไทยว่าเบอร์ไหน ช่องไหน
+const REL_NUM_FIELDS = { qty: "จำนวน", length_mm: "ความยาว", unit_weight: "น้ำหนัก" };
+export function cleanReleaseRows(rows) {
+  return (rows || []).map((r) => {
+    if (!r || typeof r !== "object") return r;
+    const o = { ...r };
+    for (const [k, label] of Object.entries(REL_NUM_FIELDS)) {
+      const v = o[k];
+      if (typeof v !== "string") continue;
+      const t = v.replace(/[,\s]/g, "");
+      if (t === "") { o[k] = k === "qty" ? 0 : null; continue; }
+      if (!/^-?\d+(\.\d+)?$/.test(t) || (k === "qty" && !/^-?\d+$/.test(t))) throw new Error(`${label}ของ ${o.code || "-"} ไม่ใช่ตัวเลข ("${v}") — ใส่เป็นตัวเลขล้วน${k === "qty" ? " (จำนวนเต็ม)" : ""}`);
+      o[k] = Number(t);
+    }
+    return o;
+  });
+}
+
+export async function createReleaseBatch({ projectId, releaseOrder, releaseDate, releasedBy, makeQr, rows: rawRows, planRo = "", limits = null }) {
+  const rows = cleanReleaseRows(rawRows);
   // ★ 2026-11-18 ปล่อยล็อตแบบตรวจยอดในฐานข้อมูล (migration-sim-fixes-2026-11-18.sql) — ล็อกต่อใบ + ตรวจ + สร้างใน transaction เดียว
   //   ยังไม่ได้รัน migration = ถอยไปใช้ create_release_batch เดิม (หน้าจอตรวจยอดให้ก่อนอยู่แล้ว)
   if (planRo && Array.isArray(limits) && limits.length) {

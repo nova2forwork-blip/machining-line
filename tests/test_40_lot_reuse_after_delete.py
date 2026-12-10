@@ -356,6 +356,40 @@ def test_partial_unrelease_restores_into_same_lot(db, actors, project):
     assert _trash(db, actors, project) == []
 
 
+
+@pytest.mark.db
+@R
+def test_double_cancel_same_row_trashes_once(db, actors, project):
+    """TC-LREUSE-016 (SIM6) ยกเลิกแถวเดียวกันซ้ำ (2 แท็บ) = ลงถังครั้งเดียว · ฟังก์ชันล็อกแถวก่อน (for update) + ล็อกกลุ่มต่อเลขล็อต"""
+    _need(db, "release_trash_restore")
+    adm = actors.tok["admin"]
+    src = one(db, "select prosrc from pg_proc where proname='authz_delete_release'")
+    assert "for update" in src and "pg_advisory_xact_lock" in src
+    _relq(db, actors, project, "P-915", [{"code": "PYT-A", "qty": 1}, {"code": "PYT-B", "qty": 3}])
+    rows = _lot_rows(db, project, "P-915")
+    one(db, DEL_REL, (adm, rows[1][0])); db.commit()
+    one(db, DEL_REL, (adm, rows[1][0])); db.commit()                                      # แท็บที่ 2 มาทีหลัง
+    g, = _trash(db, actors, project)
+    assert (g["rows"], g["qty"], g["qr"]) == (1, 3, 3)
+
+
+@pytest.mark.db
+@R
+def test_restore_refused_when_code_re_released_into_lot(db, actors, project):
+    """TC-LREUSE-017 (SIM6) ยกเลิกบางเบอร์ → ปล่อยเบอร์นั้นเข้าล็อตเดิมใหม่ → กู้คืน = ไม่ให้ (part_taken) กันเบอร์ซ้ำ 2 แถว"""
+    _need(db, "release_trash_restore")
+    adm = actors.tok["admin"]
+    _relq(db, actors, project, "P-916", [{"code": "PYT-A", "qty": 1}, {"code": "PYT-B", "qty": 1}])
+    rows = _lot_rows(db, project, "P-916")
+    one(db, DEL_REL, (adm, rows[1][0])); db.commit()
+    g, = _trash(db, actors, project)
+    _relq(db, actors, project, "P-916", [{"code": "PYT-B", "qty": 3}])
+    r = one(db, "select public.release_trash_restore(%s,%s,%s)", (adm, project, g["batch"])); db.rollback()
+    assert r["ok"] is False and r["reason"] == "part_taken" and r["part_no"] == "PYT-B"
+    assert [x[1] for x in _lot_rows(db, project, "P-916")] == ["PYT-A", "PYT-B"]           # ไม่มีแถวซ้ำ
+    api = (ROOT / "src" / "release" / "releaseApi.js").read_text(encoding="utf-8")
+    assert "part_taken:" in api and "data.part_no" in api
+
 @R
 def test_normalize_lot_no(js):
     """TC-LREUSE-016 เลขล็อตพิมพ์สะกดต่าง = เลขเดียวกัน (SIM1: P-7 / P-0007 หลุดตัวกัน + ล็อตแตกชื่อ)"""

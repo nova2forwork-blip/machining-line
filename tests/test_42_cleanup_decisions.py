@@ -145,3 +145,29 @@ def test_lot_number_in_trash_is_warned_and_skipped():
     assert '["warn"' in w and "!intoLot" in w     # เตือน (ยืนยันได้) · เพิ่มเข้าล็อตเดิมไม่เตือน
     i18n = (ROOT / "src" / "i18n-app.js").read_text(encoding="utf-8")
     assert "เลขล็อต {1} ยังอยู่ในถังขยะ (ลบเมื่อ {2})" in i18n
+
+
+
+@R
+def test_release_numbers_cleaned_or_thai_error():
+    """TC-CLEAN-010 (SIM6) "1,000" → 1000 · "abc" → ข้อความไทยบอกเบอร์/ช่อง (เดิม error อังกฤษจากฐานข้อมูล)"""
+    import json as _j, subprocess
+    src = (ROOT / "src" / "supabase.js").read_text(encoding="utf-8")
+    assert "const rows = cleanReleaseRows(rawRows);" in src
+    a = src.index("const REL_NUM_FIELDS"); b = src.index("\n}\n", src.index("export function cleanReleaseRows", a)) + 2
+    code = src[a:b].replace("export function", "function") + """
+const ok = cleanReleaseRows([{ code: "A", qty: "1,000", length_mm: " 2,500.5 ", unit_weight: "" }, { code: "B", qty: 2 }]);
+let err = ""; try { cleanReleaseRows([{ code: "C", qty: 1, length_mm: "abc" }]); } catch (e) { err = e.message; }
+process.stdout.write(JSON.stringify({ ok, err }));"""
+    out = _j.loads(subprocess.run(["node", "-e", code], capture_output=True, text=True, encoding="utf-8", check=True).stdout)
+    assert out["ok"][0] == {"code": "A", "qty": 1000, "length_mm": 2500.5, "unit_weight": None}
+    assert out["ok"][1] == {"code": "B", "qty": 2}
+    assert out["err"].startswith("ความยาวของ C ไม่ใช่ตัวเลข")
+
+
+@R
+def test_unrelease_done_mentions_trash_and_pending_chip_solid():
+    """TC-CLEAN-011 (SIM1) ข้อความหลังยกเลิกการปล่อยบอกว่าอยู่ถังขยะ · ชิป Pending ที่เลือกเป็นสีทึบ (เดิมจางแยกไม่ออก)"""
+    assert "แล้ว — อยู่ในถังขยะ กู้คืนได้ที่ หน้าโปรเจค › ใบที่ลบ" in RL
+    css = (ROOT / "src" / "styles.css").read_text(encoding="utf-8")
+    assert ".pm-fchip.pend.on { background: var(--muted); border-color: var(--muted); color: var(--surface); }" in css

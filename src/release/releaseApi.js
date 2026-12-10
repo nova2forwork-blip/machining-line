@@ -514,7 +514,7 @@ export async function listDeletedPlans(projectId) {
   return (data || []).map((r) => ({ id: r.id, projectId: r.project_id, ro: r.release_order, deletedAt: r.deleted_at, deletedBy: r.deleted_by_name || "", createdAt: r.created_at, date: r.date || "", units: r.units || 0, mods: r.mods || 0, taken: !!r.taken, plan: { ...(r.plan || {}), id: r.id, projectId: r.project_id, ro: r.release_order } }));
 }
 // ★ 2026-12-10 ถังขยะล็อต (migration-lot-trash-2026-12-10.sql): ล็อตที่ยังไม่มีสแกน ยกเลิกการปล่อยแล้วลงถัง · กู้คืน = แถว + QR เดิม
-const LOT_TRASH_WHY = { lot_taken: "เลขล็อตนี้มีล็อตใหม่ใช้อยู่แล้ว — ลบล็อตนั้นก่อน แล้วค่อยกู้คืน", mods_taken: "เลขล็อตนี้มีประวัติ Modify ใหม่แล้ว — กู้คืนไม่ได้", qr_taken: "QR ของล็อตนี้ถูกใช้ไปแล้ว — กู้คืนไม่ได้", part_gone: "เบอร์ของล็อตนี้ถูกลบออกจากโปรเจคแล้ว — กู้คืนไม่ได้", not_found: "ไม่พบล็อตนี้ในถังขยะ (อาจถูกกู้ / ลบไปแล้ว)" };
+const LOT_TRASH_WHY = { lot_taken: "เลขล็อตนี้มีล็อตใหม่ใช้อยู่แล้ว — ลบล็อตนั้นก่อน แล้วค่อยกู้คืน", mods_taken: "เลขล็อตนี้มีประวัติ Modify ใหม่แล้ว — กู้คืนไม่ได้", qr_taken: "QR ของล็อตนี้ถูกใช้ไปแล้ว — กู้คืนไม่ได้", part_gone: "เบอร์ของล็อตนี้ถูกลบออกจากโปรเจคแล้ว — กู้คืนไม่ได้", not_found: "ไม่พบล็อตนี้ในถังขยะ (อาจถูกกู้ / ลบไปแล้ว)", part_taken: "เบอร์นี้ถูกปล่อยเข้าล็อตเดิมใหม่แล้ว — กู้คืนแล้วจะได้เบอร์ซ้ำ 2 แถว · ยกเลิกแถวใหม่ก่อน แล้วค่อยกู้คืน" };
 export async function listDeletedLots(projectId) {
   if (!projectId) return [];
   const { data, error } = await supabase.rpc("release_trash_list", { p_token: tok(), p_project_id: projectId });
@@ -524,7 +524,7 @@ export async function listDeletedLots(projectId) {
 async function lotTrashRpc(fn, projectId, batch) {
   const { data, error } = await supabase.rpc(fn, { p_token: tok(), p_project_id: projectId, p_batch: batch });
   if (error) { if (missingFn(error)) throw notInstalled(); throw error; }
-  if (data && data.ok === false) throw new Error(LOT_TRASH_WHY[data.reason] || `ไม่สำเร็จ (${data.reason})`);
+  if (data && data.ok === false) throw new Error((LOT_TRASH_WHY[data.reason] || `ไม่สำเร็จ (${data.reason})`) + (data.part_no ? ` (${data.part_no})` : ""));
   return data;
 }
 export const restoreLot = (projectId, batch) => lotTrashRpc("release_trash_restore", projectId, batch);

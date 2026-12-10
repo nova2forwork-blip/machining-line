@@ -1275,7 +1275,7 @@ table.pgrid .pgrid-del { color: var(--danger-hi); cursor: pointer; text-align: c
 /* ★ 2026-12-10 ปุ่มที่เลือกอยู่ต้องเห็นชัด (กรองใบงาน MACHINING / SUB-ASSEMBLY … เดิมไม่มีสไตล์ "on" — เลือกแล้วหน้าตาเหมือนเดิม) · ปุ่มสถานะมีสีของตัวเองด้านล่าง */
 :is(.pm-fchip:not(.pend, .run, .bal, .fin, .cxl)).on { background: var(--text); border-color: var(--text); color: var(--surface); } :is(.pm-fchip:not(.pend, .run, .bal, .fin, .cxl)).on b { background: color-mix(in srgb, var(--surface) 22%, transparent); color: var(--surface); }
 .pm-fchip.all.on { background: var(--text); border-color: var(--text); color: var(--surface); } .pm-fchip.all.on b { background: color-mix(in srgb, var(--surface) 22%, transparent); color: var(--surface); }
-.pm-fchip.pend i { background: var(--border-strong); } .pm-fchip.pend.on { background: var(--surface-3); border-color: var(--border-strong); color: var(--muted); }
+.pm-fchip.pend i { background: var(--border-strong); } .pm-fchip.pend.on { background: var(--muted); border-color: var(--muted); color: var(--surface); } .pm-fchip.pend.on i { background: var(--surface); } .pm-fchip.pend.on b { background: color-mix(in srgb, var(--surface) 22%, transparent); color: var(--surface); }   /* ★ 2026-12-10 SIM1: Pending ที่เลือกเดิมจางจนแยกไม่ออก */
 .pm-fchip.run i { background: var(--info); } .pm-fchip.run.on { background: var(--info-bg); border-color: var(--info); color: var(--info-fg); }
 .pm-fchip.bal i { background: var(--warn); } .pm-fchip.bal.on { background: var(--warn-bg); border-color: var(--warn); color: var(--warn-fg); }
 .pm-fchip.fin i { background: var(--ok); } .pm-fchip.fin.on { background: var(--ok-bg); border-color: var(--ok); color: var(--ok-fg); }
