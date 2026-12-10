@@ -2,7 +2,7 @@
 //   หัวใบ: โลโก้ · PRODUCTION ORDER · RPT/REV · Release Order / Project / Date (วันที่ปล่อยล็อต) / Prepared by · ตาราง (ไม่มีช่องเซ็น)
 //   ชีต: MACHINING PART → วัตถุดิบงานตัด · BENDING → วัตถุดิบงานพับ · STEEL → วัตถุดิบงานเหล็ก (วัตถุดิบต่อท้ายใบงานของตัวเอง) · SUB-ASSEMBLY (พับ/เชื่อม/ยิง/Site Item) · ASSEMBLY (แผง) · GLASS · ACCESSORIES (ของล็อตนี้)
 //   ใช้ ExcelJS (โหลดตอนกดปุ่มเท่านั้น) · buildLotWorkbook รับ ExcelJS เข้ามา → ทดสอบใน node ได้
-import { NC, SHEETS, isStar, addrsFromNote, findKey, lotMaterials, subLines, lineUom, sheetKeyOf, lotOf, ncmp, roKey, needOf, replayMods, addrKey, ADDR_TAG } from "./releaseCore.js";
+import { NC, SHEETS, isStar, addrsFromNote, findKey, lotMaterials, subLines, lineUom, sheetKeyOf, lotOf, ncmp, roKey, needOf, replayMods, addrKey, ADDR_TAG, planDwgRev, markingCodesOf } from "./releaseCore.js";
 
 // หัวกลางของแต่ละใบ: [บรรทัดอังกฤษ, บรรทัดไทย]
 // ★ 2026-10-26 ภาษาใบพิมพ์ = ภาษาที่เลือกในแอป (args.lang "th" | "en") — หัวคอลัมน์ 2 ภาษาอยู่แล้ว · EN = ข้อความไทยล้วนเป็นอังกฤษ + ไม่มีแถวหัวภาษาไทย
@@ -89,7 +89,7 @@ function rowsFor(sheet, lotRows, { plan, need }) {
       for (const a of list) {
         const isMock = /^MOCK-[A-Z]+-\d+$/.test(a); const row = (plan.units || []).find((u) => String(u.addr || "").trim().toUpperCase() === a);
         const mk = isMock || row?.mock;
-        out.push({ id: `${r.code}@${a || n}`, vals: [++n, r.code, a, 1, [mk ? "MOCKUP" : "", modNote(r)].filter(Boolean).join(" · ")], cancelled: !!r.mod_cancelled_at }); total += 1;
+        out.push({ chg: !!r.mnote, id: `${r.code}@${a || n}`, vals: [++n, r.code, a, 1, [mk ? "MOCKUP" : "", modNote(r)].filter(Boolean).join(" · ")], cancelled: !!r.mod_cancelled_at }); total += 1;
       }
     }
     return { out, total, totalAt: 4 };
@@ -102,7 +102,7 @@ function rowsFor(sheet, lotRows, { plan, need }) {
       const s = need.subs.find((x) => NC(x.code) === NC(r.code)) || {};
       const others = (s.procs || []).filter((p) => p !== sheet.k);
       const cx = !!r.mod_cancelled_at;
-      out.push({ id: r.code, vals: [++n, r.code, s.d || "", num(s.l), q, "", "", "SET", [others.length ? T("อยู่ในใบอื่นด้วย: ", "Also on: ") + others.map((k) => (LANG === "en" ? (SHEETS.find((x) => x.k === k) || {}).en || k : k)).join(", ") : "", modNote(r)].filter(Boolean).join(" · ")], bold: true, cancelled: cx });
+      out.push({ chg: !!r.mnote, id: r.code, vals: [++n, r.code, s.d || "", num(s.l), q, "", "", "SET", [others.length ? T("อยู่ในใบอื่นด้วย: ", "Also on: ") + others.map((k) => (LANG === "en" ? (SHEETS.find((x) => x.k === k) || {}).en || k : k)).join(", ") : "", modNote(r)].filter(Boolean).join(" · ")], bold: true, cancelled: cx });
       for (const k of subTree(plan, r.code)) out.push({ id: `${r.code}>${k.lvl}>${k.code}`, vals: ["", k.code, k.d, num(k.l), q, num(k.q), num(k.q * q), k.uom, ""], kid: true, lvl: k.lvl, sub2: k.isSub, cancelled: cx });
     }
     return { out, total };
@@ -113,7 +113,7 @@ function rowsFor(sheet, lotRows, { plan, need }) {
     const p = need.parts.find((x) => NC(x.code) === NC(r.code)) || {};
     // ★ 2026-12-02 ผู้ใช้ (P-241.1): MMT004-002 A / 003 A ช่อง MATERIAL ว่าง — เพิ่มทีหลังจากแบบ MTG01-001 (ตาราง Site Item ไม่มี INV)
     //   ใบเบิกวัตถุดิบ / ตารางล่างใช้วัสดุของ Part ในระบบ (MT004480D) แต่ใบงานอ่านแค่ BOM ของใบ → ใช้วัสดุของแถว Release เมื่อ BOM ไม่มี
-    out.push({ id: r.code, vals: [++n, r.code, q, "", p.rev || "", p.inv || r.material || "", [isStar(r.code) ? "LOOSE PARTS" : "", p.f || "", p.invOrig ? T(`เปลี่ยนวัสดุ (แบบ: ${p.invOrig})`, `Material changed (drawing: ${p.invOrig})`) : "", modNote(r)].filter(Boolean).join(" · ")], cancelled: !!r.mod_cancelled_at });
+    out.push({ chg: !!r.mnote, id: r.code, vals: [++n, r.code, q, "", r.rev || p.rev || "", p.inv || r.material || "", [isStar(r.code) ? "LOOSE PARTS" : "", p.f || "", p.invOrig ? T(`เปลี่ยนวัสดุ (แบบ: ${p.invOrig})`, `Material changed (drawing: ${p.invOrig})`) : "", modNote(r)].filter(Boolean).join(" · ")], cancelled: !!r.mod_cancelled_at });
     total += q;
   }
   return { out, total, totalAt: 3 };
@@ -144,7 +144,7 @@ function matRows(sheet, lm, iss = {}) {
   if (sheet.k === "MAT") { for (const m of lm.mat) { const mi = iss[m.inv || "—"] || {}; const act = mi.n === "" || mi.n == null ? "" : Number(mi.n); out.push({ id: m.inv || "—", vals: [++n, m.inv || T("(ไม่มี INV)", "(no INV)"), m.d || "", num(m.stock), `${m.parts.length} / ${m.pcs}`, num(m.req), act === "" ? num(m.bars) : act, m.off || "", [mi.r || "", m.off ? T(`เศษ (มม.) ${offTxt(m.offLens)}`, `Offcuts (mm) ${offTxt(m.offLens)}`) : "", m.noLen ? T(`ไม่มีความยาว ${m.noLen} ชิ้น`, `No length: ${m.noLen} pcs`) : "", m.over ? T(`ยาวกว่าเส้น ${m.over} ชิ้น`, `Longer than bar: ${m.over} pcs`) : ""].filter(Boolean).join(" · ")] }); } return { out, total: Math.round(lm.mat.reduce((a, m) => a + (Number(m.req) || 0), 0) * 100) / 100, totalAt: 6, total2: lm.mat.reduce((a, m) => { const v = (iss[m.inv || "—"] || {}).n; return a + (v === "" || v == null ? Number(m.bars) || 0 : Number(v) || 0); }, 0) }; }   // ★ 2026-11-24 รวม REQUIRED (ทศนิยม) + รวม ACTUAL ISSUE (เส้น) เหมือนในแอป
   const insteadOf = (p) => { const f = [...new Set([p.from, ...(p.froms || [])].filter((x) => x && x !== p.code))]; return f.length ? T(`ใช้แทน ${f.join(", ")}`, `Instead of ${f.join(", ")}`) : ""; };
   if (sheet.k === "GLASS") for (const p of lm.glass) out.push({ id: p.code, vals: [++n, p.code, p.d || "", num(p.l), num(p.h), num(p.qty), [p.f || "", insteadOf(p)].filter(Boolean).join(" · ")] });
-  else for (const p of lm.hw) out.push({ id: p.ret ? `${p.code}#ret` : p.code, vals: [++n, p.code, p.d || "", num(p.u === "m." && p.mm ? p.qty / 1000 : p.qty), p.u || (p.mm ? "mm." : "pcs."), [isStar(p.code) ? "LOOSE PARTS" : "", insteadOf(p), p.rm || ""].filter(Boolean).join(" · ")], cancelled: !!p.ret });
+  else for (const p of lm.hw) out.push({ id: p.ret ? `${p.code}#ret` : p.code, vals: [++n, p.code, p.d || "", num(p.u === "m." && p.mm ? p.qty / 1000 : p.qty), p.u || (p.mm ? "mm." : "pcs."), [isStar(p.code) ? "LOOSE PARTS" : "", insteadOf(p), p.rm || ""].filter(Boolean).join(" · ")], cancelled: !!p.ret, chg: !!p.chg });
   return { out, total: null };
 }
 
@@ -312,9 +312,77 @@ export function modLotOf(plan, ver, { noRev = false } = {}) {
   return { lot, need, extraHw };
 }
 
+// ══ ★ 2026-12-10 ผู้ใช้: "ใบ Rev ล่าสุดที่แสดงทุกอย่าง — เบอร์ไหน Rev ไหน แก้แบบ แก้จำนวน ยกเลิก" ══
+//   ทั้งใบ ณ ตอนนี้ (หลังทุก M): ทุกเบอร์ + จำนวนที่ต้องใช้ล่าสุด + REV ของแบบล่าสุด · หมายเหตุแดง = ประวัติ M ของเบอร์นั้น · ยกเลิก = แถวแดงขีดฆ่า
+//   หัวใบ "P-005 (M-008)" (M ล่าสุด สีแดง) · REV ของแต่ละใบ = จำนวน M ที่แตะใบนั้น (ตัวเดียวกับใบเฉพาะ M ล่าสุด)
+export function modHistoryOf(plan) {
+  const h = new Map(); const add = (code, txt) => { const k = NC(code); if (!k) return; if (!h.has(k)) h.set(k, []); h.get(k).push(txt); };
+  const nfx = (v) => (Number.isFinite(Number(v)) ? String(Math.round(Number(v) * 100) / 100) : String(v ?? "—"));
+  for (const m of plan.mods || []) {
+    const v = m.ver;
+    const dwg = new Map(); for (const f of m.files || []) for (const d of f.dwg || []) if (d.code && d.rev) dwg.set(NC(d.code), d.rev);
+    const seen = new Set();
+    for (const it of m.items || []) {
+      const b = it.before, a = it.after; seen.add(NC(it.code));
+      const rv = dwg.get(NC(it.code)); const rvT = rv ? ` Rev ${rv}` : "";
+      if (it.type === "qty") add(it.code, T(`${v} แก้จำนวน ${nfx(b)} → ${nfx(a)}`, `${v} qty ${nfx(b)} → ${nfx(a)}`));
+      else if (it.type === "add") add(it.code, T(`${v} เพิ่มใหม่ ${nfx(a)}`, `${v} new ${nfx(a)}`));
+      else if (it.type === "cancel") add(it.code, T(`${v} ยกเลิก`, `${v} cancelled`));
+      else if (it.type === "addr") add(it.unit || it.code, T(`${v} ยกเลิกที่อยู่ ${it.addr || it.code}`, `${v} address ${it.addr || it.code} cancelled`));
+      else if (it.type === "len") add(it.code, T(`${v} แก้แบบ${rvT} ยาว ${nfx(b)} → ${nfx(a)}`, `${v} drawing${rvT} length ${nfx(b)} → ${nfx(a)}`));
+      else if (it.type === "mat") add(it.code, T(`${v} แก้แบบ${rvT} วัสดุ ${b || "—"} → ${a}${it.fin ? ` สี ${it.finFrom || "—"} → ${it.fin}` : ""}`, `${v} drawing${rvT} material ${b || "—"} → ${a}${it.fin ? ` finish ${it.finFrom || "—"} → ${it.fin}` : ""}`));
+      else if (it.type === "fin") add(it.code, T(`${v} สี ${b || "—"} → ${a}`, `${v} finish ${b || "—"} → ${a}`));
+    }
+    for (const [k, rv] of dwg) if (!seen.has(k)) add(k, T(`${v} แบบ Rev ${rv}`, `${v} drawing Rev ${rv}`));
+    const addedNow = new Set((m.items || []).filter((x) => x.type === "add").map((x) => NC(x.code)));
+    for (const e of m.bomEdits || []) {
+      // ซับ / แผงที่เพิ่มใหม่ใน M นี้ = BOM ของมันทั้งชุด (ไม่ต้องเขียนทุกแถว) · เบอร์ที่มีแถว M ของตัวเองแล้วไม่เขียนซ้ำ
+      if (addedNow.has(NC(e.owner)) || (seen.has(NC(e.code)) && e.type !== "replace")) continue;
+      const own = `${e.scope === "panel" ? T("แผง", "panel") : T("ซับ", "sub")} ${e.owner}`;
+      if (e.type === "qty") add(e.code, T(`${v} ${own}: ${nfx(e.before)} → ${nfx(e.qty)}/ชุด`, `${v} ${own}: ${nfx(e.before)} → ${nfx(e.qty)}/set`));
+      else if (e.type === "cancel") add(e.code, T(`${v} ${own}: ยกเลิก`, `${v} ${own}: cancelled`));
+      else if (e.type === "replace") { add(e.code, T(`${v} ${own}: เปลี่ยนเป็น ${e.newCode}`, `${v} ${own}: replaced by ${e.newCode}`)); if (e.newCode) add(e.newCode, T(`${v} ${own}: ใช้แทน ${e.code}`, `${v} ${own}: instead of ${e.code}`)); }
+      else if (e.type === "add") add(e.code, T(`${v} ${own}: เพิ่มใหม่`, `${v} ${own}: new`));
+    }
+  }
+  for (const [k, list] of h) h.set(k, [...new Set(list)]);
+  return h;
+}
+export function latestLotOf(plan) {
+  const ms = plan.mods || []; if (!ms.length) return null;
+  const need = needOf(plan); const hist = modHistoryOf(plan);
+  const note = (code) => (hist.get(NC(code)) || []).join(" · ");
+  const rows = [];
+  // แผง: ที่อยู่ที่ใช้อยู่ (แถวละแบบ) + ที่อยู่ที่ยกเลิก (แถวแดง) · แบบ marking ไม่ต้องปล่อย = ไม่ใส่
+  const mk = markingCodesOf(plan); const units = new Map();
+  for (const u of plan.units || []) { if (mk.has(NC(u.unit))) continue; const g = units.get(u.unit) || units.set(u.unit, { on: [], cx: [] }).get(u.unit); (need.cancelledAddr[addrKey(u.addr)] ? g.cx : g.on).push(String(u.addr || "").toUpperCase()); }
+  for (const [unit, g] of units) {
+    if (g.on.length) rows.push({ kind: "panel", code: unit, qty: g.on.length, note: `${ADDR_TAG} ${g.on.join(", ")}`, mnote: note(unit) });
+    if (g.cx.length) rows.push({ kind: "panel", code: unit, qty: g.cx.length, note: `${ADDR_TAG} ${g.cx.join(", ")}`, mnote: note(unit) || T("ยกเลิก", "cancelled"), mod_cancelled_at: "mod" });
+  }
+  const cxQty = (code) => { let q = 0; for (const m of ms) for (const it of m.items || []) if (NC(it.code) === NC(code) && it.type === "cancel") q = Number(it.before) || q; return q; };
+  for (const [list, kind] of [[need.subs, "subassembly"], [need.parts, "part"]]) for (const x of list || []) {
+    const q = Number(x.qty) || 0; const cx = !!x.cancelled || (x.ghost && !(q > 0));
+    if (!cx && !(q > 0)) continue;
+    rows.push({ kind, code: x.code, qty: cx ? (cxQty(x.code) || q) : q, rev: planDwgRev(plan, x.code), mnote: note(x.code), note: "", ...(cx ? { mod_cancelled_at: "mod" } : {}) });
+  }
+  // อุปกรณ์: ยอดทั้งใบล่าสุด + ตัวที่ M ยกเลิก / ถูกแทน (แถวแดง)
+  const hw = (need.hw || []).filter((x) => !x.cancelled && Number(x.qty) > 0).map((x) => ({ code: x.code, d: x.d || "", qty: Number(x.qty) || 0, u: x.u || "pcs.", mm: !!x.mm, rm: note(x.code), chg: hist.has(NC(x.code)) }));
+  const live = new Set(hw.map((x) => NC(x.code)));
+  for (const m of ms) for (const e of m.bomEdits || []) if (e.kind === "hw" && (e.type === "cancel" || e.type === "replace") && !live.has(NC(e.code))) {
+    live.add(NC(e.code)); const b = (plan.bom?.parts || {})[findKey(plan.bom?.parts || {}, e.code)] || {};
+    hw.push({ code: e.code, d: b.d || "", qty: 0, u: b.u || "pcs.", rm: note(e.code), ret: true });
+  }
+  hw.sort((a, b) => ncmp(a.code, b.code));
+  const last = ms[ms.length - 1].ver;
+  const x = modLotOf(plan, last); const revOf = (x && x.lot.revOf) || {};
+  const ro = String(plan.ro || "").replace(/\s*\(.*\)$/, "");
+  return { lot: { no: `${ro} (${last})`, date: ms[ms.length - 1].date || "", by: ms[ms.length - 1].by || "", rows, mod: last, latest: true, revOf }, need, hwOverride: hw };
+}
+
 // ข้อมูลใบปล่อยของล็อต (ใช้ร่วมกันทั้ง Excel และหน้าตัวอย่าง PDF) — 1 รายการ = 1 ชีต
 // only = [key ของใบ] ที่จะเอา (ไม่ส่ง = ทุกใบ) · key = sheet.k (CUTTING / BENDING / … / panel / MAT / GLASS / FIXING / OTHER)
-export function buildLotModel({ plan, need, lot, userName, printDate, only = null, lang = "th", projectName = "", coverSeq = null, extraHw = null }) {
+export function buildLotModel({ plan, need, lot, userName, printDate, only = null, lang = "th", projectName = "", coverSeq = null, extraHw = null, hwOverride = null }) {
   LANG = lang === "en" ? "en" : "th";
   const by = new Map();
   for (const r of lot.rows) for (const k of lotRowSheets(r, need)) (by.get(k) || by.set(k, []).get(k)).push(r);
@@ -329,7 +397,8 @@ export function buildLotModel({ plan, need, lot, userName, printDate, only = nul
   //   → ใบวัตถุดิบของแต่ละใบงานอยู่ "ถัดจากใบงานนั้นทันที": MACHINING PART → วัตถุดิบงานตัด · BENDING → วัตถุดิบงานพับ · STEEL → วัตถุดิบงานเหล็ก
   //   (เดิม: วัตถุดิบงานตัดไปอยู่ท้ายสุดหลังทุกใบ · งานพับ / เหล็กไม่มีใบวัตถุดิบ มีแต่ในใบปะหน้า) · GLASS / ACCESSORIES เป็นของงานประกอบ จึงอยู่ท้ายเหมือนเดิม
   const lm = lotMaterials(plan, need, lot.rows, (r) => lotRowSheets(r, need), lot.no);
-  if (lot.mod) lm.hw = lm.hw.map((x) => ({ ...x, rm: x.rm || T(`${lot.mod} มากับแผง / ซับในใบนี้`, `${lot.mod} comes with panels / subs on this sheet`) }));
+  if (hwOverride) lm.hw = hwOverride.map((x) => ({ ...x }));
+  else if (lot.mod) lm.hw = lm.hw.map((x) => ({ ...x, rm: x.rm || T(`${lot.mod} มากับแผง / ซับในใบนี้`, `${lot.mod} comes with panels / subs on this sheet`) }));
   if (extraHw && extraHw.length) lm.hw = mergeHw(lm.hw, extraHw);
   const after = (k, entry) => { const at = list.findIndex((x) => x.sheet.k === k); if (at >= 0) list.splice(at + 1, 0, entry); else list.push(entry); };
   if (lm.mat.length) after("CUTTING", { sheet: { k: "MAT", kind: "mat", tab: T("วัตถุดิบงานตัด", "CUTTING MATERIAL") }, mat: true });
@@ -355,7 +424,7 @@ export function buildLotModel({ plan, need, lot, userName, printDate, only = nul
     for (const r of out) { const e = r.id != null ? edits[r.id] : null; if (e) for (const [ci, v] of Object.entries(e)) if (cols0[ci] && cols0[ci].edit && !r.kid) { r.vals[ci] = v; r.edited = true; } }
     const cols = LANG === "en" ? cols0.map((c) => ({ ...c, en: c.th === "สั่งตัดเพิ่ม" ? "EXTRA CUT" : c.en, th: "" })) : cols0;   // EN = ไม่มีแถวหัวภาษาไทย
     const cover = !mat && COVER_FORMS[sheet.k] ? coverOf(sheet.k, { plan, need, lot, lm, rows, nRows: out.length, meta, projectName, coverSeq }) : null;
-    return { cover, rev: (lot.revOf || {})[sheet.k] || "", key: sheet.k, kind: sheet.kind, name, tab: String(tabName || name), cols, groups, two: cols.some((c) => c.th), t1, t2, line2: sheet.kind === "mat" ? "(ISSUE MATERIAL)" : sheet.kind === "sub" ? "" : "(CONFIRMATION)", rows: out, total, totalAt, total2, note: mat ? T(`${lot.mod ? `ใบเบิกวัสดุตาม ${lot.mod} — เฉพาะของที่ ${lot.mod} ทำเพิ่ม / ทำใหม่ · แถวแดงขีดฆ่า = ไม่ต้องใช้แล้ว (คืนสโตร์)` : `ใบเบิกวัสดุของล็อต ${lot.no} — คิดเฉพาะของที่ปล่อยในล็อตนี้`}${sheet.k === "MAT" ? " · REQUIRED QTY = ความยาวที่ต้องใช้คิดเป็นเส้น (ทศนิยม) · ACTUAL ISSUE = จำนวนเส้นที่เบิก (จัดชิ้นลงเส้น · เส้นใหม่ทุกล็อต · หรือยอดที่กรอก) · OFFCUT = เศษที่เหลือ ≥ 500 มม. (เก็บใช้ต่อได้)" : sheet.groups ? " · PARTS / PCS = จำนวนเบอร์ / จำนวนชิ้นที่ใช้วัตถุดิบนี้ · ACTUAL ISSUE = จำนวนที่เบิกจริง (สโตร์กรอก)" : ""}`, `${lot.mod ? `Material issue for ${lot.mod} — only what ${lot.mod} adds / remakes · red struck rows = no longer needed (return to store)` : `Material issue for lot ${lot.no} — this lot only`}${sheet.k === "MAT" ? " · REQUIRED QTY = length needed in bars (decimal) · ACTUAL ISSUE = bars to issue (pieces packed onto bars · new bars per lot · or the entered figure) · OFFCUT = leftover ≥ 500 mm (keep for reuse)" : sheet.groups ? " · PARTS / PCS = part codes / pieces using this material · ACTUAL ISSUE = quantity actually issued (filled in by the store)" : ""}`) : "" };
+    return { cover, rev: (lot.revOf || {})[sheet.k] || "", key: sheet.k, kind: sheet.kind, name, tab: String(tabName || name), cols, groups, two: cols.some((c) => c.th), t1, t2, line2: sheet.kind === "mat" ? "(ISSUE MATERIAL)" : sheet.kind === "sub" ? "" : "(CONFIRMATION)", rows: out, total, totalAt, total2, note: mat ? T(`${lot.latest ? `ใบเบิกวัสดุทั้งใบ Rev ล่าสุด (หลัง ${lot.mod}) — ยอดทั้งใบ ไม่ใช่ของล็อตเดียว · หมายเหตุแดง = แก้ใน M ไหน · แถวแดงขีดฆ่า = ยกเลิกแล้ว` : lot.mod ? `ใบเบิกวัสดุตาม ${lot.mod} — เฉพาะของที่ ${lot.mod} ทำเพิ่ม / ทำใหม่ · แถวแดงขีดฆ่า = ไม่ต้องใช้แล้ว (คืนสโตร์)` : `ใบเบิกวัสดุของล็อต ${lot.no} — คิดเฉพาะของที่ปล่อยในล็อตนี้`}${sheet.k === "MAT" ? " · REQUIRED QTY = ความยาวที่ต้องใช้คิดเป็นเส้น (ทศนิยม) · ACTUAL ISSUE = จำนวนเส้นที่เบิก (จัดชิ้นลงเส้น · เส้นใหม่ทุกล็อต · หรือยอดที่กรอก) · OFFCUT = เศษที่เหลือ ≥ 500 มม. (เก็บใช้ต่อได้)" : sheet.groups ? " · PARTS / PCS = จำนวนเบอร์ / จำนวนชิ้นที่ใช้วัตถุดิบนี้ · ACTUAL ISSUE = จำนวนที่เบิกจริง (สโตร์กรอก)" : ""}`, `${lot.latest ? `Whole-release material at the latest Rev (after ${lot.mod}) — whole release, not one lot · red remark = changed in which M · red struck row = cancelled` : lot.mod ? `Material issue for ${lot.mod} — only what ${lot.mod} adds / remakes · red struck rows = no longer needed (return to store)` : `Material issue for lot ${lot.no} — this lot only`}${sheet.k === "MAT" ? " · REQUIRED QTY = length needed in bars (decimal) · ACTUAL ISSUE = bars to issue (pieces packed onto bars · new bars per lot · or the entered figure) · OFFCUT = leftover ≥ 500 mm (keep for reuse)" : sheet.groups ? " · PARTS / PCS = part codes / pieces using this material · ACTUAL ISSUE = quantity actually issued (filled in by the store)" : ""}`) : "" };
   });
   const pick = only && only.length ? sheets.filter((sh) => only.includes(sh.key)) : sheets;
   return { meta, sheets: pick, all: sheets.map((sh) => ({ key: sh.key, name: sh.tab || sh.name, kind: sh.kind, t1: sh.t1, rows: sh.rows.filter((r) => !r.kid).length })), file: `${T("ใบปล่อย", "Release sheet")} ${plan.projectCode ? plan.projectCode + " " : ""}${lot.no}`.replace(/[\\/:*?"<>|]/g, "-") };
@@ -471,7 +540,8 @@ export function buildLotWorkbook(ExcelJS, args) {
         x.font = { name: FONT, size: rm ? 10 : 10.5, bold: strong, color: c.grey || (row.kid && KID_GREY.has(head)) ? GREY : row.bold && head === "LENGTH (mm.)" ? RED : rm ? INK2 : BLACK };
         x.alignment = { vertical: "middle", horizontal: (CENTER_COLS.has(head) && head !== "UNIT") || uomCol ? "center" : numeric ? "right" : "left", wrapText: WRAP(head), indent: kidCode ? 1 + (row.lvl || 1) : CENTER_COLS.has(head) || uomCol ? 0 : 1 };
         if (numeric) x.numFmt = Number.isInteger(v) ? "#,##0" : "#,##0.00";
-        if (row.cancelled && head !== "NO." && head !== "ITEM") x.font = { ...x.font, strike: !isRm(head), color: RED };   // หมายเหตุไม่ขีดฆ่า (อ่านเหตุผล / คืนสโตร์ได้)
+        if (row.cancelled && head !== "NO." && head !== "ITEM") x.font = { ...x.font, strike: !isRm(head), color: RED };
+        else if (row.chg && isRm(head)) x.font = { ...x.font, color: RED };   // ★ ใบ Rev ล่าสุด / ใบเฉพาะ M: ประวัติ M สีแดง   // หมายเหตุไม่ขีดฆ่า (อ่านเหตุผล / คืนสโตร์ได้)
       }
     });
     let last = hr2 + out.length;
@@ -564,7 +634,7 @@ export function lotSheetsHtml(model, { logoUrl = "", covers = true, editable = f
     const head2 = sh.two ? `<tr>${sh.cols.map((c) => `<th>${esc(c.th)}</th>`).join("")}</tr>` : "";
     let zebra = 0;
     const body = sh.rows.map((r) => { if (!r.kid) zebra += 1; return `<tr class="${r.bold ? "b" : ""}${r.bold && hasSet(sh.kind) ? " set" : ""}${r.sub2 ? " s2" : ""}${!r.kid && !(r.bold && hasSet(sh.kind)) && zebra % 2 === 0 ? " z" : ""}${r.kid ? " k" : ""}${r.kid && zebra % 2 === 0 ? " z" : ""}${r.cancelled ? " x" : ""}">${r.vals.map((v, i) => {
-      const h = sh.cols[i].en; const uom = h === "UNIT" && sh.kind === "mat"; const cls = [typeof v === "number" ? "n" : "", (CENTER_COLS.has(h) && h !== "UNIT") || uom ? "c" : "", CODE_COLS.has(h) && !uom && typeof v !== "number" ? "code" : "", sh.cols[i].grey || (r.kid && KID_GREY.has(h)) ? "grey" : "", r.bold && h === "LENGTH (mm.)" ? "red" : "", r.kid && h === "CODE" ? "ind" : "", isRm(h) ? "rm" : ""].filter(Boolean).join(" ");
+      const h = sh.cols[i].en; const uom = h === "UNIT" && sh.kind === "mat"; const cls = [typeof v === "number" ? "n" : "", (CENTER_COLS.has(h) && h !== "UNIT") || uom ? "c" : "", CODE_COLS.has(h) && !uom && typeof v !== "number" ? "code" : "", sh.cols[i].grey || (r.kid && KID_GREY.has(h)) ? "grey" : "", r.bold && h === "LENGTH (mm.)" ? "red" : "", r.kid && h === "CODE" ? "ind" : "", isRm(h) ? "rm" : "", isRm(h) && r.chg && !r.cancelled ? "red" : ""].filter(Boolean).join(" ");
       const okRow = !r.kid && r.id != null && !r.cancelled && sh.kind !== "mat";
       const ea = sh.cols[i].edit && !r.kid && r.id != null ? edA({ ed: "cell", sheet: sh.key, row: r.id, col: i })
         : EDIT_QM && okRow && isQtyCol(sh.cols[i]) && typeof v === "number" ? edA({ ed: "qty", sheet: sh.key, row: r.id, col: i, orig: v })
@@ -597,7 +667,7 @@ thead tr:last-child th{border-bottom:1.5px solid #000}thead tr+tr th{background:
 td.n{text-align:right;font-variant-numeric:tabular-nums}td.c{text-align:center}td.code{font-weight:700}td.rm{font-size:9.5px;color:#4b5563}
 .grey{color:#8c8c8c!important}.red{color:#c00000}td.ind{padding-left:18px}
 tr.z td{background:#f8f9fb}tr.set td{background:#eceff3}tr.s2 td.ind,tr.s2 td.c{font-weight:700}
-tr.b td{font-weight:700}tr.b td.rm{font-weight:400}tr.k td{font-weight:400}tr.x td{text-decoration:line-through;color:#c00000}tr.x td.rm{text-decoration:none}
+tr.b td{font-weight:700}tr.b td.rm{font-weight:400}tr.k td{font-weight:400}tr.x td{text-decoration:line-through;color:#c00000}tr.x td.rm{text-decoration:none}td.rm.red{color:#c00000}
 tr.t td{font-weight:700;background:#e6e9ed;border-top:1.5px solid #000;padding:4px 6px}td.lab{text-align:right}
 *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 thead{display:table-header-group}tr{break-inside:avoid}

@@ -64,7 +64,7 @@ def test_mod_sheet_hardware_return_and_issue():
 def test_mod_sheet_button_in_modify_history():
     """TC-MODSHEET-003 ปุ่ม "ใบปล่อย M-xxx" ในประวัติ Modify → หน้าตัวอย่างใบปล่อยตัวเดิม (PDF / Excel)"""
     rl = (ROOT / "src" / "release" / "ReleaseLots.jsx").read_text(encoding="utf-8")
-    assert 'import { modLotOf } from "./lotSheetExport.js";' in rl
+    assert 'import { modLotOf, latestLotOf } from "./lotSheetExport.js";' in rl
     i = rl.index('data-testid="rl-mod-sheet"'); blk = rl[i:i + 400]
     assert "modLotOf(plan, m.ver)" in blk and "extraHw: x.extraHw" in blk
     ex = (ROOT / "src" / "release" / "lotSheetExport.js").read_text(encoding="utf-8")
@@ -79,3 +79,51 @@ def test_mod_sheet_rev_letters_and_red_m():
     assert d["revs"] == {"CUTTING": "A", "MAT": "A", "FIXING": "A"}
     assert d["revs2"] == {"CUTTING": "B", "MAT": "B"}
     assert d["redM"] and d["redRev"]
+
+
+LATEST = """
+const L = await import(%s);
+const plan = { ro: "P-901", projectCode: "PYT-X", units: [{ addr: "A1", unit: "U1" }, { addr: "A2", unit: "U1" }],
+  bom: { parts: { "P1": { d: "ANGLE", l: 500, m: "INV1", u: "pcs." }, "P2": { d: "TUBE", l: 800, m: "INV2", u: "pcs." }, "P3": { d: "PLATE", l: 300, m: "INV2", u: "pcs." },
+                  "S1": { d: "SCREW", k: "hw", u: "pcs." }, "S2": { d: "NEW SCREW", k: "hw", u: "pcs." } },
+         subs: {}, panels: { U1: { items: [["part", "P1", 2], ["part", "P2", 1], ["part", "P3", 1], ["hw", "S2", 4]] } } },
+  mods: [{ no: 1, ver: "M-001", date: "2026-12-01", by: "t", items: [{ code: "P1", kind: "part", type: "qty", before: 4, after: 6 }],
+           bomEdits: [{ scope: "panel", owner: "U1", code: "S1", kind: "hw", type: "replace", before: 4, qty: 4, newCode: "S2" }] },
+         { no: 2, ver: "M-002", date: "2026-12-02", by: "t", files: [{ dwg: [{ code: "P2", rev: "B" }] }],
+           items: [{ code: "P2", kind: "part", type: "len", before: 800, after: 750 }, { code: "P3", kind: "part", type: "cancel", before: 2, after: 0 }], bomEdits: [] }] };
+plan.adj = { P1: { qty: 6, ver: "M-001" } }; plan.cancel = { P3: "M-002" }; plan.bomEdits = plan.mods[0].bomEdits.map((e) => ({ ...e, ver: "M-001" }));   // สถานะปัจจุบันของใบ (ตามที่ M บันทึกไว้)
+const x = L.latestLotOf(plan);
+const md = L.buildLotModel({ plan, need: x.need, lot: x.lot, hwOverride: x.hwOverride });
+const html = L.lotSheetsHtml(md, { covers: false });
+process.stdout.write(JSON.stringify({ no: md.meta.ro, none: L.latestLotOf({ ...plan, mods: [] }), redM: html.includes('<span style="color:#c00000">(M-002)</span>'),
+  sheets: md.sheets.map((s) => ({ k: s.key, rev: s.rev, rows: s.rows.filter((r) => !r.kid).map((r) => ({ v: r.vals, x: !!r.cancelled, c: !!r.chg })) })) }));
+"""
+
+
+@R
+def test_latest_rev_sheet_shows_everything():
+    """TC-MODSHEET-005 ผู้ใช้: "ใบ Rev ล่าสุดที่แสดงทุกอย่าง — เบอร์ไหน Rev ไหน แก้แบบ แก้จำนวน ยกเลิก"
+    ทุกเบอร์ + จำนวนล่าสุด · REV แบบล่าสุดในช่อง REV. · หมายเหตุ = ประวัติ M · ยกเลิก = แถวแดง · อุปกรณ์ที่ถูกแทน = แถวแดง"""
+    out = subprocess.run(["node", "--input-type=module", "-e", LATEST % json.dumps(MOD)], capture_output=True, text=True, encoding="utf-8", check=True).stdout
+    d = json.loads(out)
+    assert d["no"] == "P-901 (M-002)" and d["none"] is None and d["redM"]
+    cut = next(s for s in d["sheets"] if s["k"] == "CUTTING")
+    assert cut["rev"] == "B"                                     # M-001 + M-002 แตะงานตัดทั้งคู่
+    by = {r["v"][1]: r for r in cut["rows"]}
+    assert set(by) == {"P1", "P2", "P3"}
+    assert by["P1"]["v"][2] == 6 and "M-001 แก้จำนวน 4 → 6" in by["P1"]["v"][6] and by["P1"]["c"]
+    assert by["P2"]["v"][4] == "B" and "M-002 แก้แบบ Rev B ยาว 800 → 750" in by["P2"]["v"][6]
+    assert by["P3"]["x"] and "M-002 ยกเลิก" in by["P3"]["v"][6]
+    fx = next(s for s in d["sheets"] if s["k"] == "FIXING")
+    assert fx["rev"] == "A"                                      # มีแค่ M-001 ที่แตะอุปกรณ์
+    hw = {r["v"][1]: r for r in fx["rows"]}
+    assert hw["S1"]["x"] and "เปลี่ยนเป็น S2" in hw["S1"]["v"][5]
+    assert hw["S2"]["v"][3] == 8 and not hw["S2"]["x"] and "ใช้แทน S1" in hw["S2"]["v"][5]
+
+
+@R
+def test_latest_rev_button_in_modify_drawer():
+    """TC-MODSHEET-006 ปุ่ม "ใบ Rev ล่าสุด" ที่หัวประวัติ Modify"""
+    rl = (ROOT / "src" / "release" / "ReleaseLots.jsx").read_text(encoding="utf-8")
+    i = rl.index('data-testid="rl-mod-latest"'); blk = rl[i:i + 300]
+    assert "latestLotOf(plan)" in blk and "hwOverride: x.hwOverride" in blk

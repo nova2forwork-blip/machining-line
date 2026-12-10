@@ -15,7 +15,7 @@ import { drawingNoteLines, guessKind, libFillOf, NC, normalizeRO, ncmp, nf, nlen
 import { Pill, ModQty, Code, SUB_SHORT } from "./releaseUi.jsx";
 import { TotalsSection, DwgPutButton, openDrawingAt } from "./ReleaseTotals.jsx";
 import LotSheetPreview from "./LotSheetPreview.jsx";
-import { modLotOf } from "./lotSheetExport.js";
+import { modLotOf, latestLotOf } from "./lotSheetExport.js";
 import { compareOrder, readOrderFile, readOrderPdf } from "./orderSheet.js";
 import DwgFinder from "./DwgFinder.jsx";
 import PanelSizeFinder from "./PanelSizeFinder.jsx";   // ★ 2026-12-01 ขนาดแผงจากแบบ (ตร.ม.) ของใบที่บันทึกไปแล้ว   // ★ 2026-11-30 หาแบบที่ขาดจากโฟลเดอร์โปรเจค (แชร์ไดร์ฟ)
@@ -520,7 +520,7 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
       {modsOpen && (plan.mods?.length || plan.bomFix?.length) ? (<>
         <div className="rl-back" onClick={() => setModsOpen(false)} />
         <aside className="rl-drawer rl-modsdr" role="dialog" aria-modal="true" aria-label="ประวัติ Modify">
-        <div className="rl-dr-head"><div className="rl-dr-title"><h2>ประวัติ Modify · {plan.ro}</h2><span className="rw-muted small">แถวที่มีสี = เบอร์ที่ Modify แก้ · ค่าเดิมขีดฆ่า → ค่าใหม่</span></div><button type="button" className="rl-x" onClick={() => setModsOpen(false)} aria-label="ปิด">×</button></div>
+        <div className="rl-dr-head"><div className="rl-dr-title"><h2>ประวัติ Modify · {plan.ro}</h2><span className="rw-muted small">แถวที่มีสี = เบอร์ที่ Modify แก้ · ค่าเดิมขีดฆ่า → ค่าใหม่</span></div>{plan.mods?.length ? <button type="button" className="btn btn-primary btn-sm" data-testid="rl-mod-latest" onClick={() => { const x = latestLotOf(plan); if (!x) return; setModsOpen(false); setSheetPrev({ plan, need: x.need, lot: x.lot, hwOverride: x.hwOverride, userName: user?.name || "" }); }} title="ใบปล่อยทั้งใบ ณ Rev ล่าสุด — ทุกเบอร์ + จำนวนล่าสุด + REV แบบ · หมายเหตุแดง = แก้ใน M ไหน (แก้แบบ / แก้จำนวน / เพิ่ม) · ยกเลิก = แถวแดงขีดฆ่า · PDF / Excel"><Icon name="printer" size={14} /> ใบ Rev ล่าสุด</button> : null}<button type="button" className="rl-x" onClick={() => setModsOpen(false)} aria-label="ปิด">×</button></div>
         <div className="rl-modsdr-body">
           <div className="rw-sec-head"><div><p>จำนวนเดิมขีดฆ่า → จำนวนใหม่ · เบอร์/ที่อยู่ที่ยกเลิกเป็น<b className="rl-cx">สีแดง</b> · ของที่ปล่อยแล้วแก้ในล็อตด้วย (QR ที่ยกเลิกเก็บเป็นหลักฐาน)</p></div></div>
           <div className="rl-mods">

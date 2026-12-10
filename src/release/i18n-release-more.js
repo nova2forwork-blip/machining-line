@@ -3,6 +3,7 @@
 import { registerI18n } from "../i18n-dom.js";
 
 const DICT = {
+  "ใบ Rev ล่าสุด": "Latest Rev sheet",
   // ── ข้อความบนจอ ──
   "📄 เพิ่ม / แทนที่แบบ (PDF)": "📄 Add / replace drawings (PDF)",
   "✓ ดูแบบ": "✓ View",
