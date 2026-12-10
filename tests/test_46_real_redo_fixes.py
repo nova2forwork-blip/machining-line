@@ -98,3 +98,12 @@ def test_wizard_and_modify_dialog_rules_in_source():
     assert 'it.type === "fin" ? `สี ${it.before || "—"} → ${it.after || "—"}`' in lots
     assert "fixSwappedDate(o.date, floor, todayYmd())" in lots
     assert "!touched.has(baseOf(x.code))" in lots
+
+
+@R
+def test_cover_ok_is_a_small_line_in_status_box():
+    """TC-REDO-006 ผู้ใช้: แถบเขียว "ครบตามใบปะหน้า" เต็มจอ "ตรงนี้รก" → บรรทัดเล็กในกล่องสถานะใบนี้ · แถบเตือนตอนไม่ตรงยังอยู่"""
+    lots = SRC("ReleaseLots.jsx")
+    assert '<div className="rw-msg ok" role="status">✓ ครบตามใบปะหน้า' not in lots
+    assert 'className="rl-sok small" role="status">✓ ครบตามใบปะหน้า' in lots
+    assert '<div className="rw-msg warn" role="status">⚠ ตามใบปะหน้า' in lots

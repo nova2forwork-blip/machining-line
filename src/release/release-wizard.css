@@ -1357,3 +1357,6 @@ tr.rl-flash > td { animation: rl-flash 1.5s ease-out; }
 .rl-hw-comingbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: space-between; margin: 0 0 8px; padding: 8px 12px; border: 1px solid var(--info-line); border-radius: 8px; background: var(--info-bg); color: var(--info-fg); font-size: 13px; line-height: 1.5; }
 .rl-hw-comingbar .btn { min-height: 32px; }
 .rl-typo { color: var(--warn-fg, var(--bad-fg)); font-weight: 600; }
+
+/* ★ 2026-12-10 "ครบตามใบปะหน้า" = บรรทัดเล็กในกล่องสถานะ (เดิมเป็นแถบเต็มจอ) */
+.rl-sok { color: var(--ok-fg, var(--good, inherit)); font-weight: 600; margin: -2px 0 8px; }
