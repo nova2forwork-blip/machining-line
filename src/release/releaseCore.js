@@ -100,6 +100,26 @@ export function ruleProc(code) {
 }
 export const procList = (v) => String(v || "").split(/\s*,\s*/).filter(Boolean);
 // แถวใน BOM ของ PDF → ชนิด
+// ★ 2026-12-10 ผู้ใช้: "สกรูมันไม่ไปอยู่ในหมวด Fastener" (A10042-US M-008: 402W / 403N / A26 ลูกใหม่ของซับจากแบบ → ลงเป็นพาร์ท = MACHINING PART)
+// ชนิดของลูกใหม่ที่อ่านจากตาราง BOM ในแบบ (แถวในตารางไม่บอกชนิด):
+//   1) ชนิดที่รู้อยู่แล้ว — ใบนี้ / ใบอื่นของโปรเจคเดียวกัน (bom.parts[code].k) · 2) เบอร์ซับ (SA… / มีในซับ) · 3) คำอธิบายเป็นสกรู / น็อต / แหวน / ยาง ฯลฯ และไม่มีความยาว = อุปกรณ์
+//   ไม่เข้าข้อไหน = "" (ให้ผู้เรียกใช้ค่าเดิม = พาร์ท)
+export const HW_DESC = /\b(SCREWS?|NUTS?|WASHERS?|BOLTS?|RIVETS?|ANCHORS? BOLTS?|GASKETS?|TAPES?|SEALANT|SILICONE|SETTING BLOCKS?|INSERTS?|STUDS?|PINS?)\b/i;
+export function childKindOf(row, plans = []) {
+  if (!row || !row.code) return "";
+  if (row._k) return row._k;
+  const c = String(row.code).trim();
+  if (/^M?SA/i.test(NC(c))) return "sub";
+  for (const p of plans) {
+    const b = p && (p.bom || (p.plan && p.plan.bom)); if (!b) continue;
+    if (findKey(b.subs || {}, c)) return "sub";
+    const k = findKey(b.parts || {}, c); const pk = k && b.parts[k].k;
+    if (pk === "hw" || pk === "part") return pk;
+  }
+  const L = Number(row.len);
+  if (HW_DESC.test(String(row.desc || row.d || "")) && !(L > 0)) return "hw";
+  return "";
+}
 export function guessKind(row) {
   const c = NC(row.code);
   if (/^SA/.test(c)) return "sub";

@@ -11,7 +11,7 @@ import Icon from "../icons.jsx";
 import { askConfirm } from "../confirm.jsx";
 import { useRowMenu } from "./RowMenu.jsx";
 import { getSession } from "../auth.js";
-import { drawingNoteLines, guessKind, libFillOf, NC, normalizeRO, ncmp, nf, nlen, inchToMm, suspectLen, lenFromNewReader, lenConfirmed, staleReleasedRows, findKey, isStar, SHEETS, PART_DESTS, isPartSheet, TOTALS, PROCS, procList, needOf, releasedOf, nextLotNo, lotOf, lotRows, lotReadiness, dwgKey, explodeFrom, roKey, otherOf, planLeftOf, markingCodesOf, splitModify, bomGaps, pullBomFromPlans, modifyOps, modReviewRows, bomEditEffects, ruleDest, modVer, nextModNo, lotModMap, addrKey, addrsFromNote, lotMaterials, refreshBomFromLib, sheetKeyOf, markingAsPanel, fillInvFromReleased, ruleCat, destLabel, readPdfFiles, baseOf, hwIssuedOf, CAT_DEST, replayMods, applyBomUpdate, planDwgRev, dwgRev, revNewer } from "./releaseCore.js";
+import { drawingNoteLines, guessKind, libFillOf, NC, normalizeRO, ncmp, nf, nlen, inchToMm, suspectLen, lenFromNewReader, lenConfirmed, staleReleasedRows, findKey, isStar, SHEETS, PART_DESTS, isPartSheet, TOTALS, PROCS, procList, needOf, releasedOf, nextLotNo, lotOf, lotRows, lotReadiness, dwgKey, explodeFrom, roKey, otherOf, planLeftOf, markingCodesOf, splitModify, bomGaps, pullBomFromPlans, modifyOps, modReviewRows, bomEditEffects, ruleDest, modVer, nextModNo, lotModMap, addrKey, addrsFromNote, lotMaterials, refreshBomFromLib, sheetKeyOf, markingAsPanel, fillInvFromReleased, ruleCat, destLabel, readPdfFiles, baseOf, hwIssuedOf, CAT_DEST, replayMods, applyBomUpdate, planDwgRev, dwgRev, revNewer, childKindOf } from "./releaseCore.js";
 import { Pill, ModQty, Code, SUB_SHORT } from "./releaseUi.jsx";
 import { TotalsSection, DwgPutButton, openDrawingAt } from "./ReleaseTotals.jsx";
 import LotSheetPreview from "./LotSheetPreview.jsx";
@@ -1270,7 +1270,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
         //   ทั้งที่จำนวนเท่าเดิม → เบอร์ตามแบบที่จดไว้ว่าเปลี่ยนชื่อแล้ว (fullRen) เทียบเป็นเบอร์ใหม่ในใบ
         const ren = ent.fullRen || {}; const nRen = new Set();
         for (const b0 of d.bom || []) { const to = ren[NC(b0.code)]; if (to) nRen.add(NC(b0.code)); const b = to ? { ...b0, code: to } : b0;
-          const c = NC(b.code); if (!c) continue; const e = pdfQ.get(c) || { code: String(b.code).trim().toUpperCase(), qty: 0, d: b.desc || "", k: b._k || (subNoRow ? guessKind(b) : ""), u: b.qty_unit === "m" || b.qty_unit === "mm" ? "m." : "pcs." }; e.qty += Number(b.qty) || 0; pdfQ.set(c, e); }
+          const c = NC(b.code); if (!c) continue; const e = pdfQ.get(c) || { code: String(b.code).trim().toUpperCase(), qty: 0, d: b.desc || "", k: childKindOf(b, [plan, ...(plans || []).filter((p) => p && p.id !== plan.id && p.projectId === plan.projectId)]) || (subNoRow ? guessKind(b) : ""),   /* ★ 2026-12-10 สกรู / น็อต / แหวนในตารางแบบ → อุปกรณ์ (เดิมลงเป็นพาร์ท) */ u: b.qty_unit === "m" || b.qty_unit === "mm" ? "m." : "pcs." }; e.qty += Number(b.qty) || 0; pdfQ.set(c, e); }
         let nq = 0, nc = 0, na = 0, npk = 0; const seen = new Set();
         const struck = new Set((d.struck || []).map((r) => NC(r.code))); let nst = 0;   // ★ 2026-12-09 แถวที่ขีดฆ่าในตารางของแบบ (M-007 MAL531-5001 A)
         // ใบเก่า (ก่อน 18/11/2026): แผง MARKING ไม่มีรายการลูก แต่ซับ / พาร์ทของรอบนั้นถูกปล่อยเป็น "รายการตรง" จากใบปะหน้าแล้ว → ไม่เสนอเพิ่มเป็นลูกซ้ำ (ยอดจะซ้อน)

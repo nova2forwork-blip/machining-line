@@ -105,3 +105,28 @@ def test_lint_catches_use_before_declare(tmp_path):
     hits = [m["message"] for f in json.loads(r.stdout) for m in f["messages"] if m.get("ruleId") == "local/no-tdz"]
     assert any("'sameRev'" in h for h in hits) and any("'forceM'" in h for h in hits), r.stdout[:800]
     assert not any("'later'" in h for h in hits), r.stdout[:800]
+
+
+# ───────── ชนิดของลูกใหม่จากตาราง BOM ในแบบ (ผู้ใช้ 2026-12-10 "สกรูมันไม่ไปอยู่ในหมวด Fastener") ─────────
+# A10042-US M-008: แบบซับวาง 402W / 403N / A26 (แหวน / น็อต / สกรู) เป็นลูกใหม่ → เดิมลงเป็นพาร์ท = MACHINING PART · ข้อมูลในเทสเป็นเบอร์สมมติ
+
+
+@R
+def test_child_kind_fastener_desc_is_hw(js):
+    """TC-MREV-006 แถวในตารางแบบที่เป็นสกรู / น็อต / แหวน และไม่มีความยาว = อุปกรณ์ (hw)"""
+    rows = [{"code": "PYT402W", "desc": '5/16" FLAT WASHER 300 SERIES S.S.', "qty": 16},
+            {"code": "PYT403N", "desc": "5/16-18 HEX NYLOCK NUT 300 SERIES S.S.", "qty": 8},
+            {"code": "PYTA26", "desc": '5/16-18 X 3" HEX CAP SCREW 300 SERIES', "qty": 8}]
+    assert [js("childKindOf", r, []) for r in rows] == ["hw", "hw", "hw"]
+
+
+@P
+def test_child_kind_known_kind_wins(js):
+    """TC-MREV-007 ชนิดที่ใบรู้อยู่แล้วชนะคำอธิบาย · เบอร์ซับ = sub · พาร์ทที่มีความยาว / ไม่ใช่อุปกรณ์ = "" (ใช้ค่าเดิม)"""
+    plan = {"bom": {"parts": {"PYT-T2": {"k": "hw"}, "PYT-PIN": {"k": "part"}}, "subs": {"PYTSA-9": {}}}}
+    assert js("childKindOf", {"code": "PYT-T2", "desc": "THERMAL STRIP"}, [plan]) == "hw"
+    assert js("childKindOf", {"code": "PYT-PIN", "desc": "DOWEL PIN"}, [plan]) == "part"
+    assert js("childKindOf", {"code": "PYTSA-9", "desc": "ASSEMBLY"}, [plan]) == "sub"
+    assert js("childKindOf", {"code": "MSAPYT-1", "desc": "ASSEMBLY"}, []) == "sub"
+    assert js("childKindOf", {"code": "PYTAL-1 A", "desc": "38.1 X 25.4 X 5 THK. ALUM ANGLE", "len": 304.8}, []) == ""
+    assert js("childKindOf", {"code": "PYTAL-2 A", "desc": "STUD WELDED PLATE", "len": 150}, []) == ""
