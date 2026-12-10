@@ -659,11 +659,25 @@ function LotBuilder({ plan, need, rel, doneOf, leftOf, api, user, onPlanChange, 
     const mk = markingCodesOf(plan); const pq = new Map(); for (const u of plan.units || []) { const a = String(u.addr || "").toUpperCase(); if (need.cancelledAddr[addrKey(u.addr)] || mk.has(NC(u.unit)) || rel.addrLot.has(a)) continue; pq.set(u.unit, (pq.get(u.unit) || 0) + 1); }
     for (const [code, qty] of pq) rows.push({ kind: "panel", code, qty });
     for (const x of need.subs || []) { if (x.cancelled) continue; const q = leftOf(x.code, x.qty); if (q > 0) rows.push({ kind: "subassembly", code: x.code, qty: q }); }
-    const m = new Map(); if (!rows.length) return m;
-    for (const x of lotMaterials(plan, need, rows, () => []).hw || []) m.set(NC(x.code), (m.get(NC(x.code)) || 0) + (Number(x.qty) || 0));
+    const m = new Map(); m.src = new Map(); if (!rows.length) return m;
+    // ★ 2026-12-10 ผู้ใช้: "เลือกครบ 7 แต่ปล่อยได้แค่ 2" — จำว่าแต่ละตัวมากับแผง / ซับไหน (โชว์แทน ✓ + ปุ่มเลือกซับนั้นในล็อตนี้)
+    for (const r of rows) for (const x of lotMaterials(plan, need, [r], () => []).hw || []) {
+      const k = NC(x.code), n = Number(x.qty) || 0; if (!(n > 0)) continue;
+      m.set(k, (m.get(k) || 0) + n);
+      if (!m.src.has(k)) m.src.set(k, []); m.src.get(k).push({ kind: r.kind, code: r.code, qty: r.qty, n });
+    }
     return m;
   }, [plan, need, rel, leftOf]);
   const hwLeft = (h) => Math.max(0, Math.round((h.qty - hwDoneOf(h.code) - Math.max(hwPending.get(NC(h.code)) || 0, hwWithSel.get(NC(h.code)) || 0)) * 1000) / 1000);
+  // อุปกรณ์ที่ "เหลือเบิก" เป็น 0 เพราะจะมากับแผง / ซับที่ยังไม่ปล่อย (ไม่ใช่เพราะเบิกไปแล้ว)
+  const hwComing = (h) => (hwLeft(h) <= 0 && h.qty - hwDoneOf(h.code) > 1e-9 ? (hwPending.src?.get(NC(h.code)) || []) : []);
+  const subsAllSel = (list) => list.filter((x) => x.kind === "subassembly").every((x) => (sel.subs.get(x.code) || 0) >= x.qty);
+  const pickComing = (list) => {
+    for (const x of list) {
+      if (x.kind === "subassembly") { const r = need.subs.find((y) => NC(y.code) === NC(x.code)); if (r) setQty("sub", r.code, r.qty, leftOf(r.code, r.qty), true); }
+      else if (x.kind === "panel") toggleAddr((plan.units || []).filter((u) => NC(u.unit) === NC(x.code) && !rel.addrLot.has(String(u.addr || "").toUpperCase()) && !need.cancelledAddr[addrKey(u.addr)]).map((u) => String(u.addr).toUpperCase()), true);
+    }
+  };
   const hwQ = (h, q = h.qty) => (h.u === "m." && h.mm ? q / 1000 : q);     // แสดง: เก็บเป็นมม. → โชว์เป็นเมตร
   const hwRaw = (h, q) => (h.u === "m." && h.mm ? q * 1000 : q);
   const hwList = need.hw.filter((h) => !h.cancelled);
@@ -704,7 +718,7 @@ function LotBuilder({ plan, need, rel, doneOf, leftOf, api, user, onPlanChange, 
     for (const [c, qn] of ex.parts) { const n = need.parts.find((x) => NC(x.code) === NC(c)); if (n) cap(s.parts, n.code, n.qty, qn); }
   };
   const toggleAddr = (addrs, on) => setSel((s0) => {
-    const s = { addrs: new Set(s0.addrs), subs: new Map(s0.subs), parts: new Map(s0.parts) };
+    const s = { addrs: new Set(s0.addrs), subs: new Map(s0.subs), parts: new Map(s0.parts), hw: new Map(s0.hw || []) };   // ★ 2026-12-10 เดิมทิ้งอุปกรณ์ที่ติ๊กไว้
     const changed = [];
     for (const a of addrs) { if (rel.addrLot.has(a)) continue; if (on && !s.addrs.has(a)) { s.addrs.add(a); changed.push(a); } if (!on && s.addrs.has(a)) { s.addrs.delete(a); changed.push(a); } }
     const pq = new Map(); for (const a of changed) { const u = plan.units.find((x) => String(x.addr).toUpperCase() === a); if (u) pq.set(u.unit, (pq.get(u.unit) || 0) + 1); }
@@ -712,7 +726,7 @@ function LotBuilder({ plan, need, rel, doneOf, leftOf, api, user, onPlanChange, 
     return s;
   });
   const setQty = (kind, code, needQty, v, viaToggle = false) => setSel((s0) => {
-    const s = { addrs: new Set(s0.addrs), subs: new Map(s0.subs), parts: new Map(s0.parts) };
+    const s = { addrs: new Set(s0.addrs), subs: new Map(s0.subs), parts: new Map(s0.parts), hw: new Map(s0.hw || []) };   // ★ 2026-12-10 เดิมทิ้งอุปกรณ์ที่ติ๊กไว้
     const m = kind === "sub" ? s.subs : s.parts;
     const left = leftOf(code, needQty); const before = m.get(code) || 0;
     const nx = Math.max(0, Math.min(left, Number(v) || 0));
@@ -858,6 +872,11 @@ function LotBuilder({ plan, need, rel, doneOf, leftOf, api, user, onPlanChange, 
           <label className="rw-check" title="ติ๊กแผง/ซับแล้วเลือกซับ/พาร์ทที่อยู่ข้างในให้ด้วย (เท่าที่ยังเหลือ)"><input type="checkbox" checked={pull} onChange={(e) => setPull(e.target.checked)} /> เลือกแผง/ซับแล้วดึงลูกมาด้วย</label>
         </div>
         <div className="rl-sheetnote"><b>{tab === "__none" ? "ซับยังไม่เลือกงาน" : tab === "__hw" ? "ACCESSORIES (อุปกรณ์ · ไม่มี QR)" : sheet.label}</b> <span className="rw-muted">— {tab === "__none" ? "ติ๊กงานอย่างน้อย 1 อย่าง ซับถึงจะอยู่ในใบงาน" : tab === "__hw" ? "สกรู / ยาง / ซิลิโคน เบิกเป็นล็อต (ไม่สร้าง QR) · ที่ติดแผง/ซับที่ปล่อยไปแล้วหักให้แล้ว · ออกในใบเบิก ACCESSORIES ของล็อตนี้" : sheet.th}</span></div>
+        {tab === "__hw" ? (() => { const cm = hwList.filter((h) => hwComing(h).length); if (!cm.length) return null; const srcs = new Map(); for (const h of cm) for (const x of hwComing(h)) srcs.set(x.kind + ":" + x.code, x); const all = [...srcs.values()]; const done = subsAllSel(all) && all.every((x) => x.kind !== "panel"); return (
+          <div className="rl-hw-comingbar" data-testid="rl-hw-comingbar">
+            <span><b>{cm.length} รายการ</b> ({cm.slice(0, 6).map((h) => h.code).join(", ")}{cm.length > 6 ? " …" : ""}) ติดอยู่ใน{all.some((x) => x.kind === "panel") ? "แผง / " : ""}ซับที่ยังไม่ปล่อย ({all.slice(0, 4).map((x) => x.code).join(", ")}{all.length > 4 ? " …" : ""}) — ไม่ต้องเบิกแยก จะออกในใบเบิกของล็อตที่ปล่อย{all.some((x) => x.kind === "panel") ? "แผง / " : ""}ซับนั้น</span>
+            {done ? <span className="rw-muted small">เลือก{all.some((x) => x.kind === "panel") ? "แผง / " : ""}ซับในล็อตนี้แล้ว — อุปกรณ์ออกในใบเบิกล็อตนี้</span> : <button type="button" className="btn btn-sm" data-testid="rl-hw-pickall" onClick={() => pickComing(all)}>ปล่อยพร้อม{all.some((x) => x.kind === "panel") ? "แผง / " : ""}ซับในล็อตนี้</button>}
+          </div>); })() : null}
         <div className="table-wrap rw-tw rl-tw">
           <table className="data-table rw-table">
             {tab === "__hw" ? (
@@ -872,8 +891,11 @@ function LotBuilder({ plan, need, rel, doneOf, leftOf, api, user, onPlanChange, 
                     <td className="r"><b>{nlen(Math.round(hwQ(h) * 100) / 100)}</b></td>
                     <td className="rw-muted small">{h.u || (h.mm ? "mm." : "pcs.")}</td>
                     <td className="rl-donecell">{dn && dn.qty ? <><b>{nlen(Math.round(hwQ(h, dn.qty) * 100) / 100)}</b> {dn.lots.map((l) => <Pill key={l} tone="info">{l}</Pill>)}</> : ""}</td>
-                    <td className="r"><b>{left > 0 ? nlen(Math.round(hwQ(h, left) * 100) / 100) : "✓"}</b></td>
-                    <td className="r">{left > 0 ? <input className="input rw-cell rl-qty" type="number" min="0" max={hwQ(h, left)} step={step} value={on ? hwQ(h, cur) : ""} placeholder={nlen(Math.round(hwQ(h, left) * 100) / 100)} onChange={(e) => setHw(h, e.target.value)} aria-label={`จำนวนเบิก ${h.code}`} /> : null}</td>
+                    <td className="r">{left > 0 ? <b>{nlen(Math.round(hwQ(h, left) * 100) / 100)}</b> : (() => { const cm = hwComing(h); return cm.length
+                      ? <span className="rl-hw-coming" data-testid="rl-hw-coming" title={`ไม่ต้องเบิกแยก — ออกในใบเบิกตอนปล่อย:
+${cm.map((x) => `${x.kind === "panel" ? "แผง" : "ซับ"} ${x.code} × ${nf(x.qty)} → ${nlen(Math.round(hwQ(h, x.n) * 100) / 100)}`).join("\n")}`}>มากับ{cm.some((x) => x.kind === "panel") ? (cm.some((x) => x.kind !== "panel") ? "แผง / ซับ" : "แผง") : "ซับ"} {cm.length === 1 ? cm[0].code : `${cm.length} เบอร์`}</span>
+                      : <b>✓</b>; })()}</td>
+                    <td className="r">{left <= 0 && hwComing(h).length ? (subsAllSel(hwComing(h)) && hwComing(h).every((x) => x.kind !== "panel") ? <span className="rw-muted small">เลือกซับแล้ว ✓</span> : <button type="button" className="btn btn-ghost btn-sm" data-testid="rl-hw-pick" onClick={() => pickComing(hwComing(h))} title="เลือกแผง / ซับที่อุปกรณ์นี้ติดอยู่ ให้ปล่อยในล็อตนี้ (อุปกรณ์ออกในใบเบิกล็อตนี้เลย)">ปล่อยพร้อม{hwComing(h).some((x) => x.kind === "panel") ? "แผง" : "ซับ"}</button>) : left > 0 ? <input className="input rw-cell rl-qty" type="number" min="0" max={hwQ(h, left)} step={step} value={on ? hwQ(h, cur) : ""} placeholder={nlen(Math.round(hwQ(h, left) * 100) / 100)} onChange={(e) => setHw(h, e.target.value)} aria-label={`จำนวนเบิก ${h.code}`} /> : null}</td>
                   </tr>); })}</tbody>
               </>
             ) : sheet.kind === "panel" && tab !== "__none" ? (

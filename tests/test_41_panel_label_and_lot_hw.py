@@ -109,3 +109,14 @@ def test_lot_trash_table_does_not_overflow():
     """TC-LBLHW-012 (SIM1) ตารางล็อตในถังขยะ: หมายเหตุขึ้นบรรทัดใหม่ + ตารางเลื่อนในกรอบ (ปุ่มกู้คืน / ลบถาวรไม่ถูกตัดที่ 1440)"""
     i = APP.index('data-testid="lot-trash-table"')
     assert 'overflowX: "auto"' in APP[i - 120:i]
+
+
+def test_hw_coming_with_unreleased_sub_is_explained():
+    """ผู้ใช้ 2026-12-10: เลือกอุปกรณ์ 7 ตัวจาก Total Part แต่หน้าปล่อยเหลือ 2 — 5 ตัวติดในซับที่ยังไม่ปล่อย
+    แถวต้องบอก "มากับซับ …" (ไม่ใช่ ✓) + ปุ่มปล่อยพร้อมซับ · แถบอธิบายบนตาราง · ติ๊กแผง/ซับแล้วไม่ทิ้งอุปกรณ์ที่ติ๊กไว้"""
+    from pathlib import Path
+    rl = (Path(__file__).resolve().parent.parent / "src" / "release" / "ReleaseLots.jsx").read_text(encoding="utf-8")
+    assert "m.src.get(k).push({ kind: r.kind, code: r.code, qty: r.qty, n })" in rl
+    assert "const hwComing = (h) =>" in rl and "const pickComing = (list) =>" in rl
+    assert 'data-testid="rl-hw-coming"' in rl and 'data-testid="rl-hw-pick"' in rl and 'data-testid="rl-hw-comingbar"' in rl
+    assert rl.count("parts: new Map(s0.parts), hw: new Map(s0.hw || []) };   // ★ 2026-12-10 เดิมทิ้งอุปกรณ์ที่ติ๊กไว้") == 2

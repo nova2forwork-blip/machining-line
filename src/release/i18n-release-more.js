@@ -358,6 +358,16 @@ TPLS.push(
   ["{1}: มีในใบอยู่แล้ว — ใช้ “แก้จำนวน” แทน", "{1}: already in this release — use “Edit qty” instead"],
   ["{1}: เพิ่มซ้ำ 2 แถว", "{1}: added twice"],
   ["เบอร์นี้ถูกใช้ที่ไหน กี่ชิ้น — \"(ติดแผงตรง) × 4\" = ติดกับแผงโดยตรง ไม่ผ่านซับ รวม 4 ชิ้น", "Where this code is used and how many — \"(direct on panel) × 4\" = fixed directly to the panel, not through a sub, 4 pcs in total"],
+  ["มากับซับ {1}", "Comes with sub {1}"],
+  ["มากับแผง {1}", "Comes with panel {1}"],
+  ["มากับแผง / ซับ {1}", "Comes with panel / sub {1}"],
+  ["ปล่อยพร้อมซับ", "Release with the sub"],
+  ["ปล่อยพร้อมแผง", "Release with the panel"],
+  ["เลือกซับแล้ว ✓", "Sub selected ✓"],
+  ["ปล่อยพร้อมซับในล็อตนี้", "Release those subs in this lot"],
+  ["ปล่อยพร้อมแผง / ซับในล็อตนี้", "Release those panels / subs in this lot"],
+  ["เลือกซับในล็อตนี้แล้ว — อุปกรณ์ออกในใบเบิกล็อตนี้", "Subs selected in this lot — the hardware goes on this lot's issue sheet"],
+  ["ติดอยู่ในซับที่ยังไม่ปล่อย ({1}) — ไม่ต้องเบิกแยก จะออกในใบเบิกของล็อตที่ปล่อยซับนั้น", "are inside subs not released yet ({1}) — no need to issue them separately, they go on the issue sheet of the lot that releases those subs"],
 );
 
 registerI18n({ dict: DICT, tpls: TPLS });

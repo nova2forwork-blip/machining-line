@@ -1351,3 +1351,8 @@ tr.rl-flash > td { animation: rl-flash 1.5s ease-out; }
 .rl-upds { margin-bottom: 14px; }
 .rl-upd-h { font-size: 13px; margin: 0 0 6px; color: var(--muted, #667); font-weight: 600; }
 .rl-upd-dwg { font-size: 12px; margin: 4px 0; display: flex; gap: 14px; flex-wrap: wrap; }
+
+/* ★ 2026-12-10 อุปกรณ์ที่จะมากับแผง / ซับที่ยังไม่ปล่อย (แทน ✓ ที่ดูเหมือนเบิกครบแล้ว) */
+.rl-hw-coming { font-size: 12px; font-weight: 600; color: var(--info-fg); white-space: nowrap; cursor: help; }
+.rl-hw-comingbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: space-between; margin: 0 0 8px; padding: 8px 12px; border: 1px solid var(--info-line); border-radius: 8px; background: var(--info-bg); color: var(--info-fg); font-size: 13px; line-height: 1.5; }
+.rl-hw-comingbar .btn { min-height: 32px; }
