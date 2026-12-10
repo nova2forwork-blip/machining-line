@@ -38,6 +38,7 @@ export const GO_LIVE_FILES = [
   "migration-release-stats-bulk-2026-12-08.sql",
   "migration-name-reuse-2026-12-10.sql",
   "migration-lot-trash-2026-12-10.sql",
+  "migration-cleanup-2026-12-10.sql",
 ];
 
 const root = new URL("..", import.meta.url);

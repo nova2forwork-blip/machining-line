@@ -1456,14 +1456,14 @@ Scan the next piece · if this piece was really remade, tell the office`),
           return;
         }
         errorBeep();
-        if (!(await askConfirm({ title: t(`เกินจำนวนสั่ง +${nc(proj - tot)} ชิ้น`, `Over the order by ${proj - tot}`), tone: "warn", focusCancel: true,
+        if (!(await askConfirm({ title: t(`เกินจำนวนสั่ง +${nc(proj - tot)} ชิ้น`, `Over the order by ${proj - tot}`), tone: "warn",   // ★ 2026-12-10 ผู้ใช้: สแกนเกินจำนวนที่ปล่อย "แค่เตือน" — ค่าเริ่ม = บันทึก
           message: t(`${pn}: สั่ง ${nc(tot)} · ทำแล้ว ${nc(doneNow)} · ครั้งนี้ ${nc(qty)} → รวม ${nc(proj)}
 
-ทำเผื่อ / สแปร์ใช่ไหม? ถ้าไม่ใช่ ให้กด "ไม่บันทึก"`,
+เกินจำนวนที่ปล่อย — บันทึกได้ (ทำเผื่อ / สแปร์) · ถ้าสแกนผิด ให้กด "ไม่บันทึก"`,
                      `${pn}: ordered ${tot} · done ${doneNow} · now ${qty} → total ${proj}
 
-Is this a spare? If not, press "Don't save"`),
-          confirmText: t("บันทึก (สแปร์)", "Save (spare)"), cancelText: t("ไม่บันทึก", "Don't save") }))) return;
+Over the released quantity — you can still save (spare) · if this was a wrong scan, press "Don't save"`),
+          confirmText: t("บันทึก", "Save"), cancelText: t("ไม่บันทึก", "Don't save") }))) return;
         if (!stillSame()) return;
       }
     }
