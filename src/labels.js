@@ -304,7 +304,7 @@ export function buildLabelsHtml(units, opts = {}, getSvg = (u) => collectQrSvg(u
 export function printLabels(units, opts = {}) {
   if (!units || units.length === 0) return;
   const html = buildLabelsHtml(units, opts);
-  const w = window.open("", "_blank", "width=1000,height=700");
+  const w = opts.win && !opts.win.closed ? opts.win : window.open("", "_blank", "width=1000,height=700");
   if (!w) { alert("เบราว์เซอร์บล็อกหน้าต่างพิมพ์ — กรุณาอนุญาต popup แล้วลองใหม่"); return; }
   w.document.write(html);
   w.document.close();

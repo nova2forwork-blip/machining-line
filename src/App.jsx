@@ -10789,7 +10789,8 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
   // ★ 2026-10-10: scopeEpoch → กดปุ่มหลักซ้ำ (ค่าเดิม) ก็เลือกป้ายใหม่ทั้งหมดตามชนิด (เดิมล้างแยกรายเบอร์ แต่ติ๊กค้างแบบเก่า)
   const [scopeEpoch, setScopeEpoch] = useState(0);
   const setLabelScope = (v) => { setLabelScopeState(v); setScopeOverride({}); setScopeEpoch((n) => n + 1); };   // ปุ่มหลัก = ตั้งทุกเบอร์
-  const scopeOf = (rid) => scopeOverride[rid] || labelScope;
+  // ★ 2026-12-10 แผง = ป้าย 1 OF N เท่านั้น (ป้ายแต่ละใบมีที่อยู่แผงของตัวเอง) — เลือก "ทั้งล็อต" ไม่ได้
+  const scopeOf = (rid) => (panelRid.has(rid) ? "unit" : scopeOverride[rid] || labelScope);
   const [lotFilter, setLotFilter] = useState("");   // ค้นหาเบอร์ในรายการเลือกชนิดป้าย
   // ★ ติ๊กเลือกหลายเบอร์ในกล่อง 2 ฝั่ง แล้วย้ายทีเดียว (release_id ที่ติ๊กไว้ · Shift+คลิก = เลือกเป็นช่วง)
   const [scopePick, setScopePick] = useState(() => new Set());
@@ -10845,6 +10846,7 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
   const partById = useMemo(() => new Map(parts.map((p) => [p.id, p])), [parts]);
   const projById = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
   const relById = useMemo(() => new Map(releases.map((r) => [r.id, r])), [releases]);
+  const panelRid = useMemo(() => new Set(units.filter((u) => partById.get(u.part_master_id)?.kind === "panel").map((u) => u.release_id)), [units, partById]);
   function partOf(r) { return partById.get(r.part_master_id); }
   // แท็บของแถวปล่อยในหน้านี้: แถว QR กระจกของแผง (หมายเหตุ "กระจกของแผง: …") = glass · ที่เหลือตามชนิดเบอร์
   const labelDeptOf = (r) => (glassOfNote(r.note) ? "glass" : deptOfKind(partOf(r)?.kind));
@@ -10943,11 +10945,11 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
   const displayed = useMemo(() => {
     const lotOut = []; const unitOut = []; const seen = new Set();
     for (const u of sortedUnits) {
-      if ((scopeOverride[u.release_id] || labelScope) === "unit") unitOut.push(u);
+      if (panelRid.has(u.release_id) || (scopeOverride[u.release_id] || labelScope) === "unit") unitOut.push(u);
       else if (!seen.has(u.release_id)) { seen.add(u.release_id); lotOut.push(u); }
     }
     return lotOut.concat(unitOut);
-  }, [sortedUnits, scopeOverride, labelScope]);
+  }, [sortedUnits, scopeOverride, labelScope, panelRid]);
   const lotCountByScope = lotReps.reduce((a, r) => { a[scopeOf(r.release_id)]++; return a; }, { unit: 0, lot: 0 });
   const mixed = lotCountByScope.unit > 0 && lotCountByScope.lot > 0;
 
@@ -10960,7 +10962,7 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
   useEffect(() => {
     if (!units.length) { setScopeRestored(0); return; }
     const ov = {}; let n = 0;
-    for (const rid of new Set(units.map((u) => u.release_id))) { const sv = savedScopeOf(rid); if (!sv) continue; n++; if (sv !== labelScope) ov[rid] = sv; }
+    for (const rid of new Set(units.map((u) => u.release_id))) { const sv = savedScopeOf(rid); if (!sv || panelRid.has(rid)) continue; n++; if (sv !== labelScope) ov[rid] = sv; }
     setScopeRestored(n);
     if (Object.keys(ov).length) { setScopeOverride(ov); setScopeEpoch((x) => x + 1); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -10977,7 +10979,7 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
 
   // เปลี่ยนชนิดป้าย "เฉพาะเบอร์นี้" — ปรับการเลือกเฉพาะใบของเบอร์นั้น (ใบอื่นที่ติ๊กออกไว้คงเดิม)
   function setLotScope(rid, scope) {
-    if (scopeOf(rid) === scope) return;
+    if (scopeOf(rid) === scope || (scope === "lot" && panelRid.has(rid))) return;
     const lotUnits = sortedUnits.filter((u) => u.release_id === rid);
     const nextIds = scope === "unit" ? lotUnits.map((u) => u.id) : lotUnits.slice(0, 1).map((u) => u.id);
     setScopeOverride((o) => {
@@ -10998,6 +11000,7 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
   const [printHidden, setPrintHidden] = useState([]);
   const [preparingPrint, setPreparingPrint] = useState(false);
   const pendingPrintRef = useRef(null);
+  const printWinRef = useRef(null);   // หน้าต่างพิมพ์ที่เปิดไว้ตั้งแต่ตอนกด (ป้ายเยอะ)
 
   function toggle(id) {
     setSelected((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
@@ -11031,6 +11034,8 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
     const needHidden = picked.filter((u) => !first600.has(u.id));
     if (needHidden.length) {
       pendingPrintRef.current = picked;
+      // ★ 2026-12-10 เปิดหน้าต่างพิมพ์ตอนกดเลย (เปิดทีหลังตอนเตรียม QR เสร็จ = เบราว์เซอร์บล็อก popup · ป้าย > 600 ใบ)
+      try { const w = window.open("", "_blank", "width=1000,height=700"); if (w) w.document.write("<p style='font:16px sans-serif;padding:24px'>กำลังเตรียมป้าย…</p>"); printWinRef.current = w; } catch { printWinRef.current = null; }
       setPreparingPrint(true);
       setPrintHidden(needHidden);        // เรนเดอร์เสร็จแล้ว effect จะสั่งพิมพ์ต่อ
       return;
@@ -11086,7 +11091,8 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
         },
       };
     });
-    printLabels(chosen, { widthMm: w, heightMm: h, mode: printMode, title: "Part labels", showCode });
+    const win = printWinRef.current; printWinRef.current = null;
+    printLabels(chosen, { widthMm: w, heightMm: h, mode: printMode, title: "Part labels", showCode, win });
     // ★ 2026-11-11 จำชนิดป้ายของเบอร์ที่เพิ่งพิมพ์ (ในเครื่องนี้ทันที + ฐานข้อมูลถ้าติดตั้งแล้ว — ไม่สำเร็จ = เงียบ ไม่กระทบการพิมพ์)
     try {
       const sc = {}; for (const u of picked) sc[u.release_id] = scopeOf(u.release_id);
@@ -11198,7 +11204,7 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
                     <span className="qs-lab">{multi ? "ชนิดป้าย · ทุกเบอร์" : "ชนิดป้าย"}</span>
                     <span className="qs-seg big">
                       <button type="button" className={allUnit ? "on unit" : ""} onClick={() => setLabelScope("unit")} title="ป้าย 1 ใบต่อ 1 ชิ้น เลขวิ่ง 1 OF N (ชิ้นใหญ่)">1 OF N · รายชิ้น</button>
-                      <button type="button" className={allLot ? "on lot" : ""} onClick={() => setLabelScope("lot")} title="ป้ายเดียวแทนทั้งล็อต สแกนแล้วกรอกจำนวน (ชิ้นเล็ก)">ทั้งล็อต · ใบเดียว</button>
+                      <button type="button" className={allLot ? "on lot" : ""} disabled={lotReps.length > 0 && lotReps.every((r) => panelRid.has(r.release_id))} onClick={() => setLabelScope("lot")} title="ป้ายเดียวแทนทั้งล็อต สแกนแล้วกรอกจำนวน (ชิ้นเล็ก)">ทั้งล็อต · ใบเดียว</button>
                     </span>
                   </div>
                   <div className="qs-sum">
@@ -11236,7 +11242,7 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
                             <span className="qs-n" title="จำนวนป้ายที่จะได้">{sc === "unit" ? nc(x.qty) : 1} ใบ</span>
                             <span className="qs-seg" onClick={(e) => e.stopPropagation()}>
                               <button type="button" className={sc === "unit" ? "on unit" : ""} onClick={() => setLotScope(r.release_id, "unit")} title="ป้ายรายชิ้น 1 OF N" aria-label={`${x.no} ป้ายรายชิ้น 1 OF N`}>1 OF N</button>
-                              <button type="button" className={sc === "lot" ? "on lot" : ""} onClick={() => setLotScope(r.release_id, "lot")} title="ป้ายรวมทั้งล็อต ใบเดียว" aria-label={`${x.no} ป้ายรวมทั้งล็อต`}>ทั้งล็อต</button>
+                              {panelRid.has(r.release_id) ? <span className="qs-lock" title="แผงมีที่อยู่รายชิ้น — ป้าย 1 OF N เท่านั้น">แผง</span> : <button type="button" className={sc === "lot" ? "on lot" : ""} onClick={() => setLotScope(r.release_id, "lot")} title="ป้ายรวมทั้งล็อต ใบเดียว" aria-label={`${x.no} ป้ายรวมทั้งล็อต`}>ทั้งล็อต</button>}
                             </span>
                           </div>);
                       })}

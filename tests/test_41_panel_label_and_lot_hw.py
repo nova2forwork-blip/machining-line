@@ -1,0 +1,49 @@
+"""TC-LBLHW — ป้ายแผง 1 OF N เท่านั้น · อุปกรณ์ในล็อตไม่นับซ้ำกับที่ติดซับ / แผง
+
+ที่มา: ผู้ใช้ 2026-12-10
+- "แผงต้องไม่มีตรงนี้ ต้องเป็น 1 ต่อ 1 เท่านั้น เพราะมันมี address" (หน้าพิมพ์ป้าย สวิตช์ 1 OF N / ทั้งล็อต)
+- ป้ายเยอะ (> 600 ใบ) → เบราว์เซอร์บล็อกหน้าต่างพิมพ์ (เปิดหลังเตรียม QR เสร็จ ไม่ได้อยู่ในจังหวะกด)
+- อุปกรณ์ในล็อต (ใบมี 24 แต่ล็อตเบิก 40): เลือกซับ + ติ๊กอุปกรณ์ครบในล็อตเดียวกัน → สกรูในซับถูกนับ 2 รอบ
+"""
+from pathlib import Path
+
+import pytest
+
+R = pytest.mark.regression
+ROOT = Path(__file__).resolve().parent.parent
+APP = (ROOT / "src" / "App.jsx").read_text(encoding="utf-8")
+LOTS = (ROOT / "src" / "release" / "ReleaseLots.jsx").read_text(encoding="utf-8")
+LABELS = (ROOT / "src" / "labels.js").read_text(encoding="utf-8")
+
+
+@R
+def test_panel_scope_forced_unit():
+    """TC-LBLHW-001 แผง = 1 OF N เสมอ (scopeOf / displayed / setLotScope / จำค่าเดิม)"""
+    assert 'const scopeOf = (rid) => (panelRid.has(rid) ? "unit" :' in APP
+    assert 'partById.get(u.part_master_id)?.kind === "panel"' in APP
+    assert "if (panelRid.has(u.release_id) || (scopeOverride[u.release_id] || labelScope) === \"unit\") unitOut.push(u);" in APP
+    assert '(scope === "lot" && panelRid.has(rid))) return;' in APP
+    assert "if (!sv || panelRid.has(rid)) continue;" in APP
+
+
+@R
+def test_panel_row_has_no_lot_button():
+    """TC-LBLHW-002 แถวแผงในรายการเบอร์ไม่มีปุ่ม "ทั้งล็อต" · ปุ่มหลักกดไม่ได้เมื่อมีแต่แผง"""
+    assert '{panelRid.has(r.release_id) ? <span className="qs-lock"' in APP
+    assert "disabled={lotReps.length > 0 && lotReps.every((r) => panelRid.has(r.release_id))}" in APP
+
+
+@R
+def test_print_window_opened_on_click():
+    """TC-LBLHW-003 ป้ายเยอะ: เปิดหน้าต่างพิมพ์ตอนกด แล้วส่งต่อให้ printLabels (ไม่โดนบล็อก popup)"""
+    assert "printWinRef.current = w;" in APP
+    assert "showCode, win });" in APP
+    assert "opts.win && !opts.win.closed ? opts.win : window.open(" in LABELS
+
+
+@R
+def test_lot_hw_left_subtracts_same_lot_subs():
+    """TC-LBLHW-004 อุปกรณ์ "เหลือ" หักส่วนที่ติดแผง / ซับที่เลือกในล็อตเดียวกัน + ตอนบันทึกตัดไม่ให้เกิน"""
+    assert "const hwWithSel = useMemo(" in LOTS
+    assert "h.qty - hwDoneOf(h.code) - (hwWithSel.get(NC(h.code)) || 0)" in LOTS
+    assert "Math.min(selHw.get(h.code) || 0, hwLeft(h))" in LOTS

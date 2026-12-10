@@ -616,7 +616,18 @@ function LotBuilder({ plan, need, rel, doneOf, leftOf, api, user, onPlanChange, 
   //   ยอดที่เบิกแล้ว = ติดแผง/ซับที่ปล่อยไปแล้ว (ใบเบิกของล็อตนั้น) + ที่เลือกเบิกเองในล็อตก่อน ๆ
   const hwDone = useMemo(() => hwIssuedOf(plan, need, rel), [plan, need, rel]);
   const hwDoneOf = (code) => (hwDone.get(NC(code)) || { qty: 0 }).qty;
-  const hwLeft = (h) => Math.max(0, Math.round((h.qty - hwDoneOf(h.code)) * 1000) / 1000);
+  // ★ 2026-12-10 อุปกรณ์ที่ติดมากับแผง / ซับที่เลือกในล็อตนี้ (ใบเบิกนับให้เองอยู่แล้ว) — หักออกจาก "เหลือ"
+  //   เดิมเลือกซับ + ติ๊กอุปกรณ์ครบในล็อตเดียวกัน → สกรูในซับถูกนับ 2 รอบ (เช่น 202SD ใบมี 24 แต่ล็อตเบิก 40)
+  const hwWithSel = useMemo(() => {
+    const rows = [];
+    const pq = new Map(); for (const u of plan.units || []) if (sel.addrs.has(String(u.addr).toUpperCase())) pq.set(u.unit, (pq.get(u.unit) || 0) + 1);
+    for (const [code, qty] of pq) rows.push({ kind: "panel", code, qty });
+    for (const [code, qty] of sel.subs) if (qty > 0) rows.push({ kind: "subassembly", code, qty });
+    const m = new Map(); if (!rows.length) return m;
+    for (const x of lotMaterials(plan, need, rows, () => []).hw || []) m.set(NC(x.code), (m.get(NC(x.code)) || 0) + (Number(x.qty) || 0));
+    return m;
+  }, [plan, need, sel.addrs, sel.subs]);
+  const hwLeft = (h) => Math.max(0, Math.round((h.qty - hwDoneOf(h.code) - (hwWithSel.get(NC(h.code)) || 0)) * 1000) / 1000);
   const hwQ = (h, q = h.qty) => (h.u === "m." && h.mm ? q / 1000 : q);     // แสดง: เก็บเป็นมม. → โชว์เป็นเมตร
   const hwRaw = (h, q) => (h.u === "m." && h.mm ? q * 1000 : q);
   const hwList = need.hw.filter((h) => !h.cancelled);
@@ -750,7 +761,7 @@ function LotBuilder({ plan, need, rel, doneOf, leftOf, api, user, onPlanChange, 
       // ★ 2026-11-09 อุปกรณ์ที่เลือกเบิก (ไม่มี QR) → เก็บกับแผน plan.lotHw[ล็อต] (ใบเบิก ACCESSORIES ของล็อตนี้ · หักยอดคงเหลือ)
       let np = plan;
       if (nHw) {
-        let items = hwList.filter((h) => selHw.get(h.code) > 0).map((h) => ({ code: h.code, qty: selHw.get(h.code), u: h.u || "pcs.", d: h.d || "" }));
+        let items = hwList.map((h) => ({ h, q: Math.min(selHw.get(h.code) || 0, hwLeft(h)) })).filter((x) => x.q > 0).map(({ h, q }) => ({ code: h.code, qty: q, u: h.u || "pcs.", d: h.d || "" }));   // ★ 2026-12-10 ตัดส่วนที่ติดซับ / แผงในล็อตนี้แล้ว
         const hwKey = Object.keys(plan.lotHw || {}).find((k) => roKey(k) === roKey(no)) || (intoLot ? intoLot.no : no);
         const prev = (plan.lotHw || {})[hwKey];
         if (prev && prev.items) { const merged = [...prev.items.map((x) => ({ ...x }))]; for (const it of items) { const ex = merged.find((x) => NC(x.code) === NC(it.code)); if (ex) ex.qty = Math.round((Number(ex.qty) + Number(it.qty)) * 1000) / 1000; else merged.push(it); } items = merged; }

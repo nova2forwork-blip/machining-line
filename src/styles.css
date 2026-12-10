@@ -1689,6 +1689,7 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: var(--wa
 .qs-seg { display: inline-flex; padding: 3px; border-radius: 999px; background: var(--surface-3); flex-shrink: 0; }
 .qs-seg button { border: 0; background: transparent; font: inherit; font-size: 11.5px; font-weight: 700; color: var(--muted); padding: 3px 10px; border-radius: 999px; cursor: pointer; white-space: nowrap; transition: background .12s, color .12s; }
 .qs-seg button:hover:not(.on) { color: var(--text); }
+.qs-lock { font-size: 11.5px; font-weight: 700; color: var(--muted); padding: 3px 10px; white-space: nowrap; }   /* แผง: 1 OF N เท่านั้น */
 .qs-seg button.on.unit { background: var(--ok); color: var(--on-strong); } .qs-seg button.on.lot { background: var(--violet); color: var(--on-strong); }
 .qs-seg.big button { font-size: 13px; padding: 6px 16px; }
 .qs-bulk { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 14px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); font-size: 12.5px; min-height: 42px; }
