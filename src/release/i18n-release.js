@@ -1717,6 +1717,7 @@ registerI18n({
     "หลัง": "After",
     "ล็อตที่ปล่อยแล้ว": "Released lots",
     "วัสดุ (INV)": "Material (INV)",
+    "สี (FINISH)": "Finish (colour)", "ตามแบบ — ช่อง REMARK / ส่งสี ใช้ค่าใหม่": "Per drawing — REMARK / paint use the new value", "บันทึกสีตามแบบไม่สำเร็จ: ": "Could not save the finish from the drawing: ",
     "ความยาว": "Length",
     "ความยาวซับ": "Sub length",
     "เขียว = เพิ่ม · ม่วง = แก้ · แดง = ยกเลิก": "Green = added · purple = changed · red = cancelled",

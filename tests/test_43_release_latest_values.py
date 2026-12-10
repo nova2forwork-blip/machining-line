@@ -90,3 +90,23 @@ def test_rerelease_zero_length_keeps_part_and_row_falls_back(db, actors, project
     assert float(one(db, "select default_length_mm from part_master where project_id=%s and part_no='PYT-L5'", (project,))) == 100
     rows = q(db, "select r.release_order, r.length_mm, r.unit_weight, r.material from releases r join part_master pm on pm.id=r.part_master_id where pm.project_id=%s order by 1", (project,))
     assert [(a, float(b), float(c), d) for a, b, c, d in rows] == [("P-955", 100, 2.5, "PYT-M"), ("P-955.1", 100, 2.5, "PYT-M"), ("P-955.2", 100, 2.5, "PYT-M")]
+
+
+ROOT2 = __import__("pathlib").Path(__file__).resolve().parent.parent
+LOTS2 = (ROOT2 / "src" / "release" / "ReleaseLots.jsx").read_text(encoding="utf-8")
+CORE2 = (ROOT2 / "src" / "release" / "releaseCore.js").read_text(encoding="utf-8")
+API2 = (ROOT2 / "src" / "release" / "releaseApi.js").read_text(encoding="utf-8")
+
+
+def test_modify_finish_follows_drawing():
+    """TC-RLV-007 ผู้ใช้ "สีไม่เปลี่ยนตาม" (A10042 M-005: AL01500A → AL01500F1B · FINISH F1 → F1B)
+    Modify อ่านแบบ: สีต่างจากในใบ → ไปพร้อมวัสดุ หรือเป็นรายการ "สี" เอง (Rev แก้สีอย่างเดียว) → บันทึกลงคลัง (fin) ที่ช่อง REMARK อ่าน"""
+    assert 'else if (finChg) got.push({ field: "fin", from: curF || "—", to: fin });' in LOTS2
+    assert "api.setLibFinishes(plan.projectId, fins)" in LOTS2
+    assert "export async function setLibFinishes(projectId, fins)" in API2
+    assert 'else if (it.type === "fin") { what = "สี (FINISH)";' in CORE2
+
+
+def test_sheet_revs_skip_deleted_plans():
+    """TC-RLV-008 Rev ตามใบ Modify ไม่นับใบที่ลบแล้ว (A10042: M-008 ของ P-005 ที่ลบไป ทำ MAL531 ขึ้น Rev B ทั้งที่ M-005 = A)"""
+    assert 'p.status !== "cancelled" && p.mods' in CORE2

@@ -1024,8 +1024,8 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
   // ★ 2026-11-12 ผู้ใช้: office แก้ / ลด / ยกเลิกของที่ปล่อยแล้วผ่าน Modify ได้ (ฝั่ง DB apply_release_modify รับ office อยู่แล้ว) — เหลือแค่ role ที่ไม่ใช่ออฟฟิศ
   const needAdmin = ops.lotOps.size > 0 && user && user.role && !["admin", "office", "supervisor"].includes(user.role);
   const matOn = matChg.filter((x) => x.on);
-  const isMatRow = (f) => f.what === "วัสดุ (INV)" || f.what === "ความยาว" || f.what === "ความยาวซับ";
-  const askRow = (f) => !!f.act || (isMatRow(f) && matChg.some((x) => (x.id || `${NC(x.code)}|${x.field || "mat"}`) === `${NC(f.code)}|${f.what === "วัสดุ (INV)" ? "mat" : "len"}`));
+  const isMatRow = (f) => f.what === "วัสดุ (INV)" || f.what === "ความยาว" || f.what === "ความยาวซับ" || f.what === "สี (FINISH)";
+  const askRow = (f) => !!f.act || (isMatRow(f) && matChg.some((x) => (x.id || `${NC(x.code)}|${x.field || "mat"}`) === `${NC(f.code)}|${f.what === "วัสดุ (INV)" ? "mat" : f.what === "สี (FINISH)" ? "fin" : "len"}`));
   const undecided = addOnly ? 0 : found.filter((f) => askRow(f) && !f.dec).length;
   const nChange = realChanges.length + addrs.size + adds.length + edits.length + matOn.length;
   const [sheet, setSheet] = useState(null);   // ★ 2026-12-04 ย้ายขึ้นมา (revOnly / blockers ใช้)
@@ -1166,7 +1166,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
         ...ops.items.filter((it) => !(it.type === "qty" && it.before === it.after)).map((it) => (derivedSet.has(NC(it.code)) ? { ...it, derived: true } : it)),
         ...bomFx.adds.filter((a) => !manualCodes.has(NC(a.code))).map((a) => ({ kind: a.kind, type: "add", code: a.code, d: a.d, l: a.l, inv: a.inv, dest: a.kind === "part" ? ruleDest(ruleCat(a.code, "part"), a.code) : undefined, before: 0, after: a.qty, derived: true })),
         ...[...addrs].map((a) => ({ kind: "panel", type: "addr", code: a, unit: plan.units.find((u) => addrKey(u.addr) === a)?.unit || "", before: 1, after: 0 })),
-        ...matOn.map((x) => ({ kind: x.kind || "part", type: x.field === "len" ? "len" : "mat", code: x.code, before: x.from, after: x.to, file: x.file })),
+        ...matOn.map((x) => ({ kind: x.kind || "part", type: x.field === "len" ? "len" : x.field === "fin" ? "fin" : "mat", code: x.code, before: x.from, after: x.to, file: x.file, ...(x.fin ? { fin: x.fin, finFrom: x.finFrom } : {}) })),
         ...adds.map((a) => ({ kind: a.kind, type: "add", code: a.code.trim().toUpperCase(), d: a.d, l: a.l === "" ? null : Number(a.l), inv: a.inv, dest: a.kind === "hw" ? undefined : a.dest, procs: a.procs, before: 0, after: Number(a.qty), ...(a.cat ? { cat: a.cat } : {}), ...(a.kind === "hw" ? { u: a.u || "pcs." } : {}), ...(a.src ? { src: a.src } : {}) })),
       ],
     };
@@ -1181,7 +1181,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
         edits.length && `• แก้ BOM ลูกใน${[...new Set(edits.map((e) => (e.scope === "panel" ? "แผง " : "ซับ ") + e.owner))].join(", ")} — ${edits.length} จุด (ผลต่อยอดต้องใช้ทั้งใบ ${derivedSet.size} เบอร์)`,
         adds.length && `• เพิ่มเบอร์ใหม่ ${adds.length} เบอร์ (ปล่อยในล็อตถัดไป)`,
         revOnly && `• บันทึก Rev ตามใบ Modify ${sheet.roRaw || sheet.mVer || ""}: ${sheet.items.filter((it) => String(it.rev || "").trim()).map((it) => `${it.code} Rev ${String(it.rev).trim()}`).join(" · ")} — ไม่แก้จำนวน / ความยาว / ล็อต (QR เดิมใช้ต่อ)`,
-        matOn.length && `• เปลี่ยนตามแบบ ${matOn.length} จุด: ${matOn.map((x) => `${x.code} ${x.field === "len" ? "ยาว" : "วัสดุ"} ${x.from ?? "—"} → ${x.to}`).join(" · ")} (ใบปล่อย / ใบเบิกวัสดุใช้ค่าใหม่ · ล็อตที่ตัดไปแล้วไม่เปลี่ยน)`,
+        matOn.length && `• เปลี่ยนตามแบบ ${matOn.length} จุด: ${matOn.map((x) => `${x.code} ${x.field === "len" ? "ยาว" : x.field === "fin" ? "สี" : "วัสดุ"} ${x.from ?? "—"} → ${x.to}`).join(" · ")} (ใบปล่อย / ใบเบิกวัสดุใช้ค่าใหม่ · ล็อตที่ตัดไปแล้วไม่เปลี่ยน)`,
         lotTouched.length && `• แก้ในล็อต: ${lotTouched.map((x) => `${x.lot} (ยกเลิก QR ${nf(x.qr)} ใบ)`).join(" · ")} — QR ที่ยกเลิกเก็บเป็นหลักฐาน`,
         `\nเหตุผล: ${reasonOut}`,
       ].filter(Boolean).join("\n"),
@@ -1193,10 +1193,13 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
     try {
       const np = await api.modifyRelease({ plan, mod, lotOps: ops.lotOps, docDate: date }, (m) => setBusy(m));
       await keepDrawings();
+      // ★ 2026-12-10 สี (FINISH) ตามแบบที่เปลี่ยนพร้อมวัสดุ → คลังของโปรเจค (ช่อง REMARK / ส่งสี อ่านจากที่นี่)
+      { const fins = {}; for (const x of matOn) { if (x.field === "fin") fins[x.code] = x.to; else if (x.field !== "len" && x.fin) fins[x.code] = x.fin; }
+        if (Object.keys(fins).length && api.setLibFinishes) { try { await api.setLibFinishes(plan.projectId, fins); } catch (e) { setErr("บันทึกสีตามแบบไม่สำเร็จ: " + (e?.message || e)); } } }
       // ★ 2026-12-10 ติ๊ก "เปลี่ยนล็อตที่ปล่อยแล้วเป็นค่าใหม่ด้วย" → อัปเดตแถวที่ปล่อยแล้วของเบอร์ที่เปลี่ยนวัสดุ / ความยาว (เหมือนปุ่ม "อัปเดต ›")
       let syncNote = "";
       if (ok === "sync" && api.syncReleasedRows && matOn.length) {
-        const ch = new Map(); for (const x of matOn) { const k = NC(x.code); ch.set(k, { ...(ch.get(k) || {}), [x.field === "len" ? "len" : "mat"]: x.to }); }
+        const ch = new Map(); for (const x of matOn) { if (x.field === "fin") continue; const k = NC(x.code); ch.set(k, { ...(ch.get(k) || {}), [x.field === "len" ? "len" : "mat"]: x.to }); }
         const items = [];
         for (const L of rel.lots || []) { if (L.hwOnly) continue; for (const r of L.rows || []) {
           const c = ch.get(NC(r.code)); if (!c || r.mod_cancelled_at || r.kind === "panel") continue;
@@ -1376,7 +1379,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
           const cur = (d.kind === "part" ? need.parts : need.subs).find((x) => NC(x.code) === NC(d.code));
           const t = d.title || {}; const inv = String(t["INV.CODE"] || "").trim().toUpperCase(); const L = parseFloat(t.LENGTH);
           const got = [];
-          if (cur && d.kind === "part") { const curInv = String(cur.inv || "").trim().toUpperCase(); if (inv && inv !== "-" && inv !== curInv) got.push({ field: "mat", from: curInv || "—", to: inv }); }
+          if (cur && d.kind === "part") { const curInv = String(cur.inv || "").trim().toUpperCase(); const fin = String(t.FINISH || "").trim().toUpperCase(); const curF = String(cur.f || "").trim().toUpperCase(); const finChg = fin && fin !== "-" && fin !== curF; if (inv && inv !== "-" && inv !== curInv) got.push({ field: "mat", from: curInv || "—", to: inv, ...(finChg ? { fin, finFrom: curF || "—" } : {}) }); else if (finChg) got.push({ field: "fin", from: curF || "—", to: fin }); }   // สีเปลี่ยนอย่างเดียว (Rev "Revised finish colour") = รายการ "สี" ของตัวเอง   // ★ 2026-12-10 ผู้ใช้ "สีไม่เปลี่ยนตาม" (M-005: AL01500A → AL01500F1B · FINISH F1 → F1B) — สีตามแบบไปพร้อมวัสดุ
           // ★ 2026-11-11 หัวกระดาษ US มีความยาว 2 ช่อง: LENGTH เป็นนิ้ว (ปัดทีละ 1/16") กับ A เป็นมม. (ค่าจริง) — ใบที่ลงไว้ก่อนอ่านช่อง A ได้ เก็บค่าที่แปลงจากนิ้ว (2 15/16" = 74.6)
           //   แบบเดิมแผ่นเดิม อ่านใหม่ได้ 75 → ไม่ใช่ "แบบเปลี่ยนความยาว" แต่เป็นค่าเดียวกันที่ละเอียดกว่า → บอกให้ชัด (sameDim) จะได้ไม่เข้าใจว่าแบบแก้
           if (cur && Number.isFinite(L) && L > 0 && (cur.l == null || Math.abs(L - Number(cur.l)) > 0.05)) { const fromIn = t.LENGTH_IN ? inchToMm(t.LENGTH_IN) : null; got.push({ field: "len", from: cur.l ?? "—", to: L, sameDim: fromIn != null && cur.l != null && Math.abs(Number(cur.l) - fromIn) < 0.06, inch: t.LENGTH_IN || "" }); }
@@ -1385,9 +1388,9 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
             //   เดิมติ๊กให้ทั้งคู่ → วางแบบเพื่อเปลี่ยนวัสดุ แล้วความยาวในใบถูกแก้ตามหัวกระดาษไปด้วยโดยไม่ตั้งใจ (74.6 → 75)
             const ents = got.map((g) => ({ id: `${NC(cur.code)}|${g.field}`, code: cur.code, kind: d.kind, file: d.file, on: false, ...g }));   // ★ 2026-11-11 (รอบ 2) ผู้ใช้เลือก "ใช้ความยาวจากช่อง A (มม.)" → ความยาวตามแบบติ๊กให้เหมือนวัสดุ · ติ๊กออกได้ถ้าไม่เอา
             setMatChg((m) => [...m.filter((x) => !ents.some((y) => y.id === (x.id || `${NC(x.code)}|${x.field || "mat"}`))), ...ents]);
-            got.forEach((g) => foundL.push({ code: cur.code, what: g.field === "len" ? "ความยาว" : "วัสดุ (INV)", from: g.from, to: g.to, where: d.kind === "sub" ? "ซับ" : "พาร์ท", tone: "chg" }));
-            drops[NC(d.code)] = got.map((g) => (g.field === "len" ? `ยาว → ${g.to}` : `วัสดุ → ${g.to}`)).join(" · ");
-            notes.push(`${d.code}: ${got.map((g) => `${g.field === "len" ? "ความยาว" : "วัสดุ"} ${g.from} → ${g.to}`).join(" · ")} (เลือก ใช้ตามแบบ / คงเดิม ในตาราง "เทียบกับแบบ")`); continue;
+            got.forEach((g) => foundL.push({ code: cur.code, what: g.field === "len" ? "ความยาว" : g.field === "fin" ? "สี (FINISH)" : "วัสดุ (INV)", from: g.from, to: g.to, where: d.kind === "sub" ? "ซับ" : "พาร์ท", tone: "chg" }));
+            drops[NC(d.code)] = got.map((g) => (g.field === "len" ? `ยาว → ${g.to}` : g.field === "fin" ? `สี → ${g.to}` : `วัสดุ → ${g.to}${g.fin ? ` · สี → ${g.fin}` : ""}`)).join(" · ");
+            notes.push(`${d.code}: ${got.map((g) => `${g.field === "len" ? "ความยาว" : g.field === "fin" ? "สี" : "วัสดุ"} ${g.from} → ${g.to}`).join(" · ")} (เลือก ใช้ตามแบบ / คงเดิม ในตาราง "เทียบกับแบบ")`); continue;
           }
           drops[NC(d.code)] = "ตรงเดิม"; foundL.push({ code: d.code, what: "ตรงกับใบเดิม", from: "", to: "", where: d.kind === "sub" ? "ซับ" : "พาร์ท", tone: "same" });
           notes.push(`${d.code}: ตรงกับใบเดิม (ความยาว / วัสดุไม่เปลี่ยน)`); continue;
@@ -1475,7 +1478,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
       </table> : null}
     </div>) : null;
   const togChg = (id, on) => setMatChg((m) => m.map((y) => ((y.id || `${NC(y.code)}|${y.field || "mat"}`) === id ? { ...y, on } : y)));
-  const chgOf = (f) => matChg.find((x) => (x.id || `${NC(x.code)}|${x.field || "mat"}`) === `${NC(f.code)}|${f.what === "วัสดุ (INV)" ? "mat" : "len"}`);
+  const chgOf = (f) => matChg.find((x) => (x.id || `${NC(x.code)}|${x.field || "mat"}`) === `${NC(f.code)}|${f.what === "วัสดุ (INV)" ? "mat" : f.what === "สี (FINISH)" ? "fin" : "len"}`);
   const decide = (idxs, use) => {
     const rows = idxs.map((i) => found[i]).filter((f) => f && askRow(f));
     for (const f of rows) {

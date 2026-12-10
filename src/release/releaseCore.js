@@ -2197,7 +2197,8 @@ export function modReviewRows(items, opsItems = [], rel = null) {
     else if (it.type === "mat" || it.type === "len") {
       what = it.type === "mat" ? "วัสดุ (INV)" : "ความยาว";
       if (released > 0) { impact = `ล็อตที่ปล่อยแล้ว (${fmt(released)} ชิ้น) ยังเป็นค่าเดิม — ล็อตถัดไปใช้ค่าใหม่ · เปลี่ยนด้วย = ติ๊กด้านล่าง`; lvl = "warn"; } else impact = "ล็อตถัดไปใช้ค่าใหม่";
-    } else what = it.type || "";
+    } else if (it.type === "fin") { what = "สี (FINISH)"; impact = "ตามแบบ — ช่อง REMARK / ส่งสี ใช้ค่าใหม่"; }
+    else what = it.type || "";
     if (it.derived) what += " (ผลจากแก้ BOM ลูก)";
     out.push({ code: it.code, type: it.type, kind: KIND[it.kind] || it.kind || "", what, before: it.type === "add" ? "—" : fmt(it.before), after: it.type === "cancel" || it.type === "addr" ? "ยกเลิก" : fmt(it.after), released, impact, lvl, derived: !!it.derived });
   }
@@ -2632,7 +2633,7 @@ export function modSheetRevs(plans) {
   // ใบ Modify เดียวกัน: รายการของใบเจ้าของ ชนะแถว "ใบอื่น" เสมอ (ไม่ว่าบันทึกใบไหนก่อน — เช่น Modify P-002 แล้วค่อย P-004 ซึ่งมีเบอร์ของ P-002 ติดมาเป็นแถวใบอื่น)
   const wins = (n, o) => (n.ver && n.ver === o.ver && n.other !== o.other) ? !n.other : n.at >= o.at;
   const put = (code, rev, ver, ro, at, other) => { const k = NC(code), r = revKey(rev); if (!k || !r) return; const o = m.get(k); const n = { rev: r, ver, ro, at, other }; if (!o || wins(n, o)) m.set(k, n); };
-  for (const p of plans || []) for (const md of (p && p.mods) || []) {
+  for (const p of plans || []) for (const md of (p && p.status !== "cancelled" && p.mods) || []) {   // ★ 2026-12-10 ใบที่ลบแล้วไม่นับ (A10042: M-008 ของ P-005 ที่ลบไป ทำ MAL531 ขึ้น Rev B ทั้งที่ใบ M-005 = A)
     const sh = md && md.sheet; if (!sh) continue; const at = Date.parse(md.at || "") || 0; const ver = sh.mVer || md.ver || "";
     for (const it of sh.items || []) put(it.code, it.rev, ver, p.ro, at, false);
     for (const it of sh.others || []) put(it.code, it.rev, ver, it.ro || "", at - 1, true);   // ใบอื่น: แพ้ Modify ของใบนั้นที่เวลาเดียวกัน

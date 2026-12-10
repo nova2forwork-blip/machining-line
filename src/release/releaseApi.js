@@ -1063,6 +1063,16 @@ export async function saveBuildSheet(projectId, parsed, { file = "", by = "", pr
   await planRpc(projectId, "LIB", next, lib ? lib.id : null, lib ? lib._at : null);
   return bsheet;
 }
+// ★ 2026-12-10 ตั้งสี (FINISH) ของเบอร์ในคลังโปรเจคตามแบบใหม่ (Modify เปลี่ยนวัสดุ + สี) — ทับค่าเดิม (libFinishes เติมเฉพาะที่ยังไม่มี)
+export async function setLibFinishes(projectId, fins) {
+  const r = await listPlans(projectId); const lib = r && r.lib; if (!lib) return 0;
+  const fin = { ...(lib.fin || {}) }; const key = new Map(Object.keys(fin).map((k) => [NC(k), k]));
+  let n = 0; for (const [c, f] of Object.entries(fins || {})) { const v = String(f || "").trim().toUpperCase(); if (!v) continue; const k = key.get(NC(c)) || c; if (fin[k] !== v) { fin[k] = v; n++; } }
+  if (!n) return 0;
+  const { _at, id, projectId: _pid, ro: _ro, status: _st, ...body } = lib;   // eslint-disable-line no-unused-vars
+  await planRpc(projectId, "LIB", { ...body, fin }, lib.id, lib._at);
+  return n;
+}
 export async function libFinishes(projectId, codes, { read = false, onTick = () => {} } = {}) {
   const r = await listPlans(projectId); const lib = r && r.lib;
   const fin = { ...((lib && lib.fin) || {}) }; const finKey = new Map(Object.keys(fin).map((k) => [NC(k), k]));
@@ -1088,4 +1098,4 @@ export async function libFinishes(projectId, codes, { read = false, onTick = () 
   return { fin: { ...fin, ...got }, missing: noPdf, noPdf, read: Object.keys(got).length };
 }
 
-export const realReleaseApi = { listDeletedPlans, restorePlan, purgePlan, oldModLots, listDeletedLots, restoreLot, purgeLot, saveBuildSheet, confirmLens, pdfPageUrl, releasedRosOf, libFinishes, removePdfFiles, projectPdfPaths, syncModDate, weightIndex, showPdfTab, pdfFolderOf, siblingProjects, libPdfsWithFallback, checkUnrelease, unreleaseRows, moveReleasedSheet, syncReleasedRows, monthReleases, projectContext, loadBomLibrary, saveLibrary, getLibPdfUrl, downloadLibPdf, listStorage, signedUrls, orderExists, saveRelease, savePlan, updatePlan, deletePlan, listPlans, listDrafts, saveDraft, dropDraft, releaseLot, lotLimits, modifyRelease, undoModify, storeLibPdfs };
+export const realReleaseApi = { listDeletedPlans, restorePlan, purgePlan, oldModLots, listDeletedLots, restoreLot, purgeLot, saveBuildSheet, setLibFinishes, confirmLens, pdfPageUrl, releasedRosOf, libFinishes, removePdfFiles, projectPdfPaths, syncModDate, weightIndex, showPdfTab, pdfFolderOf, siblingProjects, libPdfsWithFallback, checkUnrelease, unreleaseRows, moveReleasedSheet, syncReleasedRows, monthReleases, projectContext, loadBomLibrary, saveLibrary, getLibPdfUrl, downloadLibPdf, listStorage, signedUrls, orderExists, saveRelease, savePlan, updatePlan, deletePlan, listPlans, listDrafts, saveDraft, dropDraft, releaseLot, lotLimits, modifyRelease, undoModify, storeLibPdfs };
