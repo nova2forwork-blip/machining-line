@@ -2,7 +2,7 @@
 //   หัวใบ: โลโก้ · PRODUCTION ORDER · RPT/REV · Release Order / Project / Date (วันที่ปล่อยล็อต) / Prepared by · ตาราง (ไม่มีช่องเซ็น)
 //   ชีต: MACHINING PART → วัตถุดิบงานตัด · BENDING → วัตถุดิบงานพับ · STEEL → วัตถุดิบงานเหล็ก (วัตถุดิบต่อท้ายใบงานของตัวเอง) · SUB-ASSEMBLY (พับ/เชื่อม/ยิง/Site Item) · ASSEMBLY (แผง) · GLASS · ACCESSORIES (ของล็อตนี้)
 //   ใช้ ExcelJS (โหลดตอนกดปุ่มเท่านั้น) · buildLotWorkbook รับ ExcelJS เข้ามา → ทดสอบใน node ได้
-import { NC, SHEETS, isStar, addrsFromNote, findKey, lotMaterials, subLines, lineUom, sheetKeyOf, lotOf, ncmp, roKey } from "./releaseCore.js";
+import { NC, SHEETS, isStar, addrsFromNote, findKey, lotMaterials, subLines, lineUom, sheetKeyOf, lotOf, ncmp, roKey, needOf, replayMods, addrKey, ADDR_TAG } from "./releaseCore.js";
 
 // หัวกลางของแต่ละใบ: [บรรทัดอังกฤษ, บรรทัดไทย]
 // ★ 2026-10-26 ภาษาใบพิมพ์ = ภาษาที่เลือกในแอป (args.lang "th" | "en") — หัวคอลัมน์ 2 ภาษาอยู่แล้ว · EN = ข้อความไทยล้วนเป็นอังกฤษ + ไม่มีแถวหัวภาษาไทย
@@ -80,7 +80,7 @@ function columnsFor(sheet) {
 // แถวข้อมูลของชีต: [{ vals:[...ตามคอลัมน์], bold?, kid?, cancelled? }] + รวมจำนวน
 function rowsFor(sheet, lotRows, { plan, need }) {
   const out = []; let total = null;
-  const modNote = (r) => (r.mod_cancelled_at ? T("ยกเลิก", "Cancelled") : r.mod_version ? T(`แก้ ${r.mod_version}`, `Rev ${r.mod_version}`) : "");
+  const modNote = (r) => (r.mnote ? r.mnote : r.mod_cancelled_at ? T("ยกเลิก", "Cancelled") : r.mod_version ? T(`แก้ ${r.mod_version}`, `Rev ${r.mod_version}`) : "");   // mnote = ใบปล่อยเฉพาะ M (modLotOf)
   if (sheet.k === "panel") {
     let n = 0; total = 0;
     for (const r of lotRows) {
@@ -144,7 +144,7 @@ function matRows(sheet, lm, iss = {}) {
   if (sheet.k === "MAT") { for (const m of lm.mat) { const mi = iss[m.inv || "—"] || {}; const act = mi.n === "" || mi.n == null ? "" : Number(mi.n); out.push({ id: m.inv || "—", vals: [++n, m.inv || T("(ไม่มี INV)", "(no INV)"), m.d || "", num(m.stock), `${m.parts.length} / ${m.pcs}`, num(m.req), act === "" ? num(m.bars) : act, m.off || "", [mi.r || "", m.off ? T(`เศษ (มม.) ${offTxt(m.offLens)}`, `Offcuts (mm) ${offTxt(m.offLens)}`) : "", m.noLen ? T(`ไม่มีความยาว ${m.noLen} ชิ้น`, `No length: ${m.noLen} pcs`) : "", m.over ? T(`ยาวกว่าเส้น ${m.over} ชิ้น`, `Longer than bar: ${m.over} pcs`) : ""].filter(Boolean).join(" · ")] }); } return { out, total: Math.round(lm.mat.reduce((a, m) => a + (Number(m.req) || 0), 0) * 100) / 100, totalAt: 6, total2: lm.mat.reduce((a, m) => { const v = (iss[m.inv || "—"] || {}).n; return a + (v === "" || v == null ? Number(m.bars) || 0 : Number(v) || 0); }, 0) }; }   // ★ 2026-11-24 รวม REQUIRED (ทศนิยม) + รวม ACTUAL ISSUE (เส้น) เหมือนในแอป
   const insteadOf = (p) => { const f = [...new Set([p.from, ...(p.froms || [])].filter((x) => x && x !== p.code))]; return f.length ? T(`ใช้แทน ${f.join(", ")}`, `Instead of ${f.join(", ")}`) : ""; };
   if (sheet.k === "GLASS") for (const p of lm.glass) out.push({ id: p.code, vals: [++n, p.code, p.d || "", num(p.l), num(p.h), num(p.qty), [p.f || "", insteadOf(p)].filter(Boolean).join(" · ")] });
-  else for (const p of lm.hw) out.push({ id: p.code, vals: [++n, p.code, p.d || "", num(p.u === "m." && p.mm ? p.qty / 1000 : p.qty), p.u || (p.mm ? "mm." : "pcs."), [isStar(p.code) ? "LOOSE PARTS" : "", insteadOf(p)].filter(Boolean).join(" · ")] });
+  else for (const p of lm.hw) out.push({ id: p.ret ? `${p.code}#ret` : p.code, vals: [++n, p.code, p.d || "", num(p.u === "m." && p.mm ? p.qty / 1000 : p.qty), p.u || (p.mm ? "mm." : "pcs."), [isStar(p.code) ? "LOOSE PARTS" : "", insteadOf(p), p.rm || ""].filter(Boolean).join(" · ")], cancelled: !!p.ret });
   return { out, total: null };
 }
 
@@ -210,9 +210,111 @@ function coverOf(key, { plan, need, lot, lm, rows, nRows, meta, projectName, cov
 // ★ 2026-11-11 ใบปะหน้า 2 แบบ: "full" = มีรายการวัตถุดิบ (แบบเดิม) · "see" = แถวเดียว SEE ATTACHED FILE (ไม่มีรายการ)
 export const coverFor = (c, mode) => (!c ? null : mode === "see" ? { ...c, items: [{}, {}, {}, { inv: "SEE ATTACHED FILE", see: true }] } : c);   // แถวที่ 4 (ตามฟอร์มเดิม)
 
+// ══ ★ 2026-12-10 ผู้ใช้ "ใบปล่อยเฉพาะ M" (ใบจริง: ชีต "Cutting M-007" หัวใบ "P-002 (M-007)" มีแค่เบอร์ที่แก้) ══
+//   modLotOf(plan, ver) → { lot, need, extraHw } ส่งต่อให้ buildLotModel ได้เลย (หน้าตัวอย่าง / Excel / PDF ตัวเดียวกับใบของล็อต)
+//   QTY = จำนวนที่ต้องทำตาม M นี้: เพิ่มใหม่ = ทั้งหมด · ต้องใช้เพิ่ม = ส่วนที่เพิ่ม · ความยาว / วัสดุ / สี เปลี่ยน = ทำใหม่ทั้งจำนวนที่ต้องใช้
+//   ลดจำนวน / ยกเลิก = แถวแดงขีดฆ่า (ไม่ต้องทำ) · อุปกรณ์: เพิ่ม = เบิกเพิ่ม · ลด / ยกเลิก = แถวแดง "คืนสโตร์"
+export function mergeHw(base, extra) {
+  const out = (base || []).map((x) => ({ ...x }));
+  for (const e of extra || []) {
+    const q = Number(e.qty) || 0; if (!q) continue;
+    if (q > 0) {
+      const hit = out.find((x) => !x.ret && NC(x.code) === NC(e.code));
+      if (hit) { hit.qty += q; hit.rm = [hit.rm, e.rm].filter(Boolean).join(" · "); }
+      else out.push({ code: e.code, d: e.d || "", qty: q, u: e.u || "pcs.", mm: !!e.mm, rm: e.rm || "" });
+    } else out.push({ code: e.code, d: e.d || "", qty: -q, u: e.u || "pcs.", mm: !!e.mm, rm: e.rm || "", ret: true });
+  }
+  return out.sort((a, b) => ncmp(a.code, b.code) || (a.ret ? 1 : 0) - (b.ret ? 1 : 0));
+}
+// ★ 2026-12-10 ผู้ใช้: "ถ้ามี M มา ใบปล่อยจะมี Rev ใหม่ เรียง A B C ไปเรื่อยๆ แล้วแสดงแดง M บนหน้ากระดาษ"
+//   REV ของแต่ละใบ (MACHINING / ซับ / ACCESSORIES …) = ลำดับของ M ที่มีงานในใบนั้น (M แรกที่แตะใบนั้น = A, ถัดไป = B …)
+const revLetter = (n) => { let s = ""; let k = n; while (k > 0) { k -= 1; s = String.fromCharCode(65 + (k % 26)) + s; k = Math.floor(k / 26); } return s; };
+export function modLotOf(plan, ver, { noRev = false } = {}) {
+  const ms = plan.mods || []; const i = ms.findIndex((x) => x.ver === ver); if (i < 0) return null;
+  const m = ms[i];
+  let need; try { need = needOf(replayMods(plan, ms.slice(0, i + 1))); } catch { need = needOf(plan); }
+  const tag = m.ver;
+  const by = new Map();   // code|kind → row
+  const row = (kind, code) => { const k = `${kind}|${NC(code)}`; if (!by.has(k)) by.set(k, { kind, code, qty: 0, notes: [], cx: false, cxQty: 0 }); return by.get(k); };
+  const needQty = (kind, code) => { const list = kind === "subassembly" ? need.subs : need.parts; const x = (list || []).find((y) => NC(y.code) === NC(code)); return x ? Number(x.qty) || 0 : 0; };
+  const nfx = (v) => (Number.isFinite(Number(v)) ? String(Math.round(Number(v) * 100) / 100) : String(v ?? "—"));
+  const hwOf = (code) => (need.hw || []).find((h) => NC(h.code) === NC(code)) || (plan.bom?.parts || {})[findKey(plan.bom?.parts || {}, code)] || {};
+  const extraHw = [];
+  const hwAdd = (code, qty, rm) => { const h = hwOf(code); extraHw.push({ code: h.code || code, d: h.d || "", u: h.u || "pcs.", mm: !!h.mm, qty, rm }); };
+  for (const it of m.items || []) {
+    if (it.kind === "hw") {
+      const b = Number(it.before) || 0, a = Number(it.after) || 0;
+      if (it.type === "add") hwAdd(it.code, a, T(`${tag} เพิ่มใหม่`, `${tag} new`));
+      else if (it.type === "cancel") hwAdd(it.code, -(b || a), T(`${tag} ยกเลิก — คืนสโตร์`, `${tag} cancelled — return to store`));
+      else if (it.type === "qty" && a !== b) hwAdd(it.code, a - b, a > b ? T(`${tag} ${nfx(b)} → ${nfx(a)} เบิกเพิ่ม`, `${tag} ${nfx(b)} → ${nfx(a)} issue more`) : T(`${tag} ${nfx(b)} → ${nfx(a)} คืนสโตร์`, `${tag} ${nfx(b)} → ${nfx(a)} return`));
+      continue;
+    }
+    if (it.type === "addr") {
+      const r = row("panel", it.unit || it.code); r.cx = true; r.cxQty += 1; r.addrs = [...(r.addrs || []), String(it.addr || it.code || "").toUpperCase()]; r.notes.push(T(`${tag} ยกเลิกที่อยู่`, `${tag} address cancelled`)); continue;
+    }
+    const kind = it.kind === "sub" ? "subassembly" : it.kind === "panel" ? "panel" : "part";
+    const r = row(kind, it.code); const b = Number(it.before) || 0, a = Number(it.after) || 0;
+    if (it.type === "add") { r.qty = Math.max(r.qty, a); r.notes.push(T(`${tag} เพิ่มใหม่`, `${tag} new`)); }
+    else if (it.type === "cancel") { r.cx = true; r.cxQty = Math.max(r.cxQty, b || a); r.notes.push(T(`${tag} ยกเลิก`, `${tag} cancelled`)); }
+    else if (it.type === "qty") {
+      if (a > b) { r.qty = Math.max(r.qty, a - b); r.notes.push(T(`${tag} ต้องใช้ ${nfx(b)} → ${nfx(a)} · ทำเพิ่ม ${nfx(a - b)}`, `${tag} required ${nfx(b)} → ${nfx(a)} · make ${nfx(a - b)} more`)); }
+      else if (a < b) { r.cx = true; r.cxQty = Math.max(r.cxQty, b - a); r.notes.push(T(`${tag} ลด ${nfx(b)} → ${nfx(a)} · ไม่ต้องทำ ${nfx(b - a)}`, `${tag} reduced ${nfx(b)} → ${nfx(a)} · ${nfx(b - a)} not needed`)); }
+    } else {
+      const q = needQty(kind, it.code) || a || b; r.qty = Math.max(r.qty, q);
+      if (it.type === "len") r.notes.push(T(`${tag} ความยาว ${nfx(it.before)} → ${nfx(it.after)} · ทำใหม่`, `${tag} length ${nfx(it.before)} → ${nfx(it.after)} · remake`));
+      else if (it.type === "mat") r.notes.push(T(`${tag} วัสดุ ${it.before || "—"} → ${it.after}${it.fin ? ` · สี ${it.finFrom || "—"} → ${it.fin}` : ""}`, `${tag} material ${it.before || "—"} → ${it.after}${it.fin ? ` · finish ${it.finFrom || "—"} → ${it.fin}` : ""}`));
+      else if (it.type === "fin") r.notes.push(T(`${tag} สี ${it.before || "—"} → ${it.after} · ทำสีใหม่`, `${tag} finish ${it.before || "—"} → ${it.after} · refinish`));
+      else r.notes.push(tag);
+    }
+  }
+  // อุปกรณ์ที่แก้ใน BOM ของแผง / ซับ (ไม่มีรายการแยกใน items) → คูณจำนวนชุดของเจ้าของ
+  const owners = (e) => {
+    if (e.scope === "panel") return (plan.units || []).filter((u) => NC(u.unit) === NC(e.owner) && !need.cancelledAddr[addrKey(u.addr)]).length;
+    return needQty("subassembly", e.owner);
+  };
+  const itemHw = new Set((m.items || []).filter((x) => x.kind === "hw").map((x) => NC(x.code)));
+  // แผง / ซับที่ M นี้ทำเพิ่ม / ทำใหม่ → อุปกรณ์ของมันออกในใบเบิกจาก BOM อยู่แล้ว (lotMaterials) — ไม่นับ bomEdits ของเจ้าของนั้นซ้ำ
+  const made = new Set([...by.values()].filter((r) => r.qty > 0 && (r.kind === "subassembly" || r.kind === "panel")).map((r) => NC(r.code)));
+  // แผง / ซับที่ลด / ยกเลิก → อุปกรณ์ที่ติดมาด้วยกลายเป็น "คืนสโตร์"
+  for (const r of by.values()) {
+    if (!(r.cx && !(r.qty > 0) && r.cxQty > 0 && (r.kind === "subassembly" || r.kind === "panel"))) continue;
+    for (const h of lotMaterials(plan, need, [{ kind: r.kind, code: r.code, qty: r.cxQty }], () => []).hw || []) {
+      extraHw.push({ code: h.code, d: h.d || "", u: h.u || "pcs.", mm: !!h.mm, qty: -(Number(h.qty) || 0), rm: T(`${tag} ${r.kind === "panel" ? "แผง" : "ซับ"} ${r.code} ลด ${nfx(r.cxQty)} — คืนสโตร์`, `${tag} ${r.kind === "panel" ? "panel" : "sub"} ${r.code} −${nfx(r.cxQty)} — return`) });
+    }
+  }
+  for (const e of m.bomEdits || []) {
+    if (e.kind !== "hw" || itemHw.has(NC(e.code)) || made.has(NC(e.owner))) continue;
+    const n = owners(e); if (!n) continue;
+    const per = Number(e.qty) || 0, before = Number(e.before) || 0, own = `${e.scope === "panel" ? T("แผง", "panel") : T("ซับ", "sub")} ${e.owner} × ${n}`;
+    if (e.type === "qty" && per !== before) hwAdd(e.code, (per - before) * n, per > before ? T(`${tag} ${own}: ${nfx(before)} → ${nfx(per)}/ชุด เบิกเพิ่ม`, `${tag} ${own}: ${nfx(before)} → ${nfx(per)}/set issue more`) : T(`${tag} ${own}: ${nfx(before)} → ${nfx(per)}/ชุด คืนสโตร์`, `${tag} ${own}: ${nfx(before)} → ${nfx(per)}/set return`));
+    else if (e.type === "cancel") hwAdd(e.code, -before * n, T(`${tag} ${own}: ยกเลิก — คืนสโตร์`, `${tag} ${own}: cancelled — return`));
+    else if (e.type === "replace") { hwAdd(e.code, -before * n, T(`${tag} ${own}: เปลี่ยนเป็น ${e.newCode} — คืนสโตร์`, `${tag} ${own}: replaced by ${e.newCode} — return`)); if (e.newCode) hwAdd(e.newCode, per * n, T(`${tag} ${own}: ใช้แทน ${e.code}`, `${tag} ${own}: instead of ${e.code}`)); }
+    else if (e.type === "add") hwAdd(e.code, per * n, T(`${tag} ${own}: เพิ่มใหม่`, `${tag} ${own}: new`));
+  }
+  const rows = [];
+  for (const r of by.values()) {
+    const note = r.notes.join(" · ");
+    if (r.qty > 0) rows.push({ id: `${r.kind}|${r.code}`, kind: r.kind, code: r.code, qty: r.qty, mnote: note, note: "" });
+    if (r.cx && !(r.qty > 0)) rows.push({ id: `${r.kind}|${r.code}#cx`, kind: r.kind, code: r.code, qty: r.cxQty || 0, mnote: note, note: r.addrs ? `${ADDR_TAG} ${r.addrs.join(", ")}` : "", mod_cancelled_at: "mod" });
+  }
+  const ro = String(plan.ro || "").replace(/\s*\(.*\)$/, "");
+  const lot = { no: `${ro} (${tag})`, date: m.date || String(m.at || "").slice(0, 10), by: m.by || "", rows, mod: tag };
+  if (!noRev) {
+    const keep = LANG; const cnt = {};
+    for (let j = 0; j <= i; j++) {
+      const x = j === i ? { lot, need, extraHw } : modLotOf(plan, ms[j].ver, { noRev: true }); if (!x) continue;
+      const keys = buildLotModel({ plan, need: x.need, lot: x.lot, extraHw: x.extraHw, lang: keep }).all.map((a) => a.key);
+      for (const k of new Set(keys)) cnt[k] = (cnt[k] || 0) + 1;
+    }
+    LANG = keep;
+    lot.revOf = Object.fromEntries(Object.entries(cnt).map(([k, n]) => [k, revLetter(n)]));
+  }
+  return { lot, need, extraHw };
+}
+
 // ข้อมูลใบปล่อยของล็อต (ใช้ร่วมกันทั้ง Excel และหน้าตัวอย่าง PDF) — 1 รายการ = 1 ชีต
 // only = [key ของใบ] ที่จะเอา (ไม่ส่ง = ทุกใบ) · key = sheet.k (CUTTING / BENDING / … / panel / MAT / GLASS / FIXING / OTHER)
-export function buildLotModel({ plan, need, lot, userName, printDate, only = null, lang = "th", projectName = "", coverSeq = null }) {
+export function buildLotModel({ plan, need, lot, userName, printDate, only = null, lang = "th", projectName = "", coverSeq = null, extraHw = null }) {
   LANG = lang === "en" ? "en" : "th";
   const by = new Map();
   for (const r of lot.rows) for (const k of lotRowSheets(r, need)) (by.get(k) || by.set(k, []).get(k)).push(r);
@@ -227,6 +329,8 @@ export function buildLotModel({ plan, need, lot, userName, printDate, only = nul
   //   → ใบวัตถุดิบของแต่ละใบงานอยู่ "ถัดจากใบงานนั้นทันที": MACHINING PART → วัตถุดิบงานตัด · BENDING → วัตถุดิบงานพับ · STEEL → วัตถุดิบงานเหล็ก
   //   (เดิม: วัตถุดิบงานตัดไปอยู่ท้ายสุดหลังทุกใบ · งานพับ / เหล็กไม่มีใบวัตถุดิบ มีแต่ในใบปะหน้า) · GLASS / ACCESSORIES เป็นของงานประกอบ จึงอยู่ท้ายเหมือนเดิม
   const lm = lotMaterials(plan, need, lot.rows, (r) => lotRowSheets(r, need), lot.no);
+  if (lot.mod) lm.hw = lm.hw.map((x) => ({ ...x, rm: x.rm || T(`${lot.mod} มากับแผง / ซับในใบนี้`, `${lot.mod} comes with panels / subs on this sheet`) }));
+  if (extraHw && extraHw.length) lm.hw = mergeHw(lm.hw, extraHw);
   const after = (k, entry) => { const at = list.findIndex((x) => x.sheet.k === k); if (at >= 0) list.splice(at + 1, 0, entry); else list.push(entry); };
   if (lm.mat.length) after("CUTTING", { sheet: { k: "MAT", kind: "mat", tab: T("วัตถุดิบงานตัด", "CUTTING MATERIAL") }, mat: true });
   for (const [job, key, tab] of [["BENDING", "MAT-BENDING", T("วัตถุดิบงานพับ", "BENDING MATERIAL")], ["STEEL", "MAT-STEEL", T("วัตถุดิบงานเหล็ก", "STEEL MATERIAL")]]) {
@@ -237,7 +341,7 @@ export function buildLotModel({ plan, need, lot, userName, printDate, only = nul
   if (lm.hw.length) list.push({ sheet: { k: "FIXING", kind: "mat", tab: "ACCESSORIES" }, mat: true });
   // ★ 2026-11-24 ผู้ใช้: "วันที่ต้องตรงกัน" — ใบปะหน้าใช้วันที่ปล่อยล็อต แต่หัวใบงานเคยใช้วันที่พิมพ์ (เปิดดูวันไหนก็เป็นวันนั้น) → สองใบคนละวัน
   //   ตอนนี้หัวใบงานใช้ "วันที่ปล่อยล็อต" เหมือนใบปะหน้า (ไม่มีวันที่ของล็อต = วันที่พิมพ์) · ป้ายเปลี่ยนจาก Print date เป็น Date
-  const meta = { ro: lot.no, project: plan.projectCode || "", by: lot.by || plan.by || userName || "", date: fmtDate(ymdDate(lot.date) || printDate || new Date()), lang: LANG };
+  const meta = { ro: lot.no, mod: lot.mod || "", project: plan.projectCode || "", by: lot.by || plan.by || userName || "", date: fmtDate(ymdDate(lot.date) || printDate || new Date()), lang: LANG };
   const used = new Set();
   const sheets = list.map(({ sheet, rows, mat }) => {
     const sh0 = SHEETS.find((x) => x.k === sheet.k); const tabName = LANG === "en" && sh0 ? sh0.en || sheet.tab : sheet.tab;
@@ -251,7 +355,7 @@ export function buildLotModel({ plan, need, lot, userName, printDate, only = nul
     for (const r of out) { const e = r.id != null ? edits[r.id] : null; if (e) for (const [ci, v] of Object.entries(e)) if (cols0[ci] && cols0[ci].edit && !r.kid) { r.vals[ci] = v; r.edited = true; } }
     const cols = LANG === "en" ? cols0.map((c) => ({ ...c, en: c.th === "สั่งตัดเพิ่ม" ? "EXTRA CUT" : c.en, th: "" })) : cols0;   // EN = ไม่มีแถวหัวภาษาไทย
     const cover = !mat && COVER_FORMS[sheet.k] ? coverOf(sheet.k, { plan, need, lot, lm, rows, nRows: out.length, meta, projectName, coverSeq }) : null;
-    return { cover, key: sheet.k, kind: sheet.kind, name, tab: String(tabName || name), cols, groups, two: cols.some((c) => c.th), t1, t2, line2: sheet.kind === "mat" ? "(ISSUE MATERIAL)" : sheet.kind === "sub" ? "" : "(CONFIRMATION)", rows: out, total, totalAt, total2, note: mat ? T(`ใบเบิกวัสดุของล็อต ${lot.no} — คิดเฉพาะของที่ปล่อยในล็อตนี้${sheet.k === "MAT" ? " · REQUIRED QTY = ความยาวที่ต้องใช้คิดเป็นเส้น (ทศนิยม) · ACTUAL ISSUE = จำนวนเส้นที่เบิก (จัดชิ้นลงเส้น · เส้นใหม่ทุกล็อต · หรือยอดที่กรอก) · OFFCUT = เศษที่เหลือ ≥ 500 มม. (เก็บใช้ต่อได้)" : sheet.groups ? " · PARTS / PCS = จำนวนเบอร์ / จำนวนชิ้นที่ใช้วัตถุดิบนี้ · ACTUAL ISSUE = จำนวนที่เบิกจริง (สโตร์กรอก)" : ""}`, `Material issue for lot ${lot.no} — this lot only${sheet.k === "MAT" ? " · REQUIRED QTY = length needed in bars (decimal) · ACTUAL ISSUE = bars to issue (pieces packed onto bars · new bars per lot · or the entered figure) · OFFCUT = leftover ≥ 500 mm (keep for reuse)" : sheet.groups ? " · PARTS / PCS = part codes / pieces using this material · ACTUAL ISSUE = quantity actually issued (filled in by the store)" : ""}`) : "" };
+    return { cover, rev: (lot.revOf || {})[sheet.k] || "", key: sheet.k, kind: sheet.kind, name, tab: String(tabName || name), cols, groups, two: cols.some((c) => c.th), t1, t2, line2: sheet.kind === "mat" ? "(ISSUE MATERIAL)" : sheet.kind === "sub" ? "" : "(CONFIRMATION)", rows: out, total, totalAt, total2, note: mat ? T(`${lot.mod ? `ใบเบิกวัสดุตาม ${lot.mod} — เฉพาะของที่ ${lot.mod} ทำเพิ่ม / ทำใหม่ · แถวแดงขีดฆ่า = ไม่ต้องใช้แล้ว (คืนสโตร์)` : `ใบเบิกวัสดุของล็อต ${lot.no} — คิดเฉพาะของที่ปล่อยในล็อตนี้`}${sheet.k === "MAT" ? " · REQUIRED QTY = ความยาวที่ต้องใช้คิดเป็นเส้น (ทศนิยม) · ACTUAL ISSUE = จำนวนเส้นที่เบิก (จัดชิ้นลงเส้น · เส้นใหม่ทุกล็อต · หรือยอดที่กรอก) · OFFCUT = เศษที่เหลือ ≥ 500 มม. (เก็บใช้ต่อได้)" : sheet.groups ? " · PARTS / PCS = จำนวนเบอร์ / จำนวนชิ้นที่ใช้วัตถุดิบนี้ · ACTUAL ISSUE = จำนวนที่เบิกจริง (สโตร์กรอก)" : ""}`, `${lot.mod ? `Material issue for ${lot.mod} — only what ${lot.mod} adds / remakes · red struck rows = no longer needed (return to store)` : `Material issue for lot ${lot.no} — this lot only`}${sheet.k === "MAT" ? " · REQUIRED QTY = length needed in bars (decimal) · ACTUAL ISSUE = bars to issue (pieces packed onto bars · new bars per lot · or the entered figure) · OFFCUT = leftover ≥ 500 mm (keep for reuse)" : sheet.groups ? " · PARTS / PCS = part codes / pieces using this material · ACTUAL ISSUE = quantity actually issued (filled in by the store)" : ""}`) : "" };
   });
   const pick = only && only.length ? sheets.filter((sh) => only.includes(sh.key)) : sheets;
   return { meta, sheets: pick, all: sheets.map((sh) => ({ key: sh.key, name: sh.tab || sh.name, kind: sh.kind, t1: sh.t1, rows: sh.rows.filter((r) => !r.kid).length })), file: `${T("ใบปล่อย", "Release sheet")} ${plan.projectCode ? plan.projectCode + " " : ""}${lot.no}`.replace(/[\\/:*?"<>|]/g, "-") };
@@ -320,7 +424,7 @@ export function buildLotWorkbook(ExcelJS, args) {
     put(1, 3, W, "PRODUCTION ORDER", { bold: true, size: 15 }, { horizontal: "center" });
     put(2, 3, W, sh.line2, { bold: true, size: 13 }, { horizontal: "center" });
     put(3, Math.max(1, W - 1), W, "RPT:", { size: 11 }, { horizontal: "right" });
-    put(4, Math.max(1, W - 1), W, "REV:", { size: 11 }, { horizontal: "right" });
+    put(4, Math.max(1, W - 1), W, sh.rev ? { richText: [{ text: "REV: ", font: { name: FONT, size: 11 } }, { text: sh.rev, font: { name: FONT, size: 12, bold: true, color: RED } }] } : "REV:", { size: 11 }, { horizontal: "right" });
     if (logoId != null) ws.addImage(logoId, { tl: { col: 0.1, row: 0.15 }, ext: { width: 168, height: 74 } });   // โลโก้บริษัทจริง (1200×529 · อัตราส่วน 2.27)
     // แบ่งแถวหัว 3 ช่วง: ซ้าย (Release Order/Project) · กลาง (ชื่อใบ) · ขวา (Print date/Prepared by) ตามความกว้างคอลัมน์
     const needL = Math.max(27, (String(lot.no).length + 16) * 1.2);
@@ -329,7 +433,7 @@ export function buildLotWorkbook(ExcelJS, args) {
     if (bStart <= aEnd + 1) { aEnd = Math.max(1, Math.min(aEnd, W - 3)); bStart = Math.min(W, aEnd + 2); }
     const roText = `Release Order : ${lot.no}`;
     ws.getRow(5).height = 20; ws.getRow(6).height = 20;
-    put(5, 1, aEnd, roText, { bold: true, size: 12 }, { horizontal: "left" });
+    put(5, 1, aEnd, meta.mod && roText.endsWith(`(${meta.mod})`) ? { richText: [{ text: roText.slice(0, -(meta.mod.length + 2)), font: { name: FONT, size: 12, bold: true } }, { text: `(${meta.mod})`, font: { name: FONT, size: 12, bold: true, color: RED } }] } : roText, { bold: true, size: 12 }, { horizontal: "left" });   // ★ M สีแดง
     put(5, aEnd + 1, bStart - 1, t1, { bold: true, size: 12 }, { horizontal: "center" });
     put(5, bStart, W, `Date : ${today}`, { bold: true, size: 12 }, { horizontal: "right" });
     put(6, 1, aEnd, `Project : ${plan.projectCode}`, { bold: true, size: 12 }, { horizontal: "left" });
@@ -367,7 +471,7 @@ export function buildLotWorkbook(ExcelJS, args) {
         x.font = { name: FONT, size: rm ? 10 : 10.5, bold: strong, color: c.grey || (row.kid && KID_GREY.has(head)) ? GREY : row.bold && head === "LENGTH (mm.)" ? RED : rm ? INK2 : BLACK };
         x.alignment = { vertical: "middle", horizontal: (CENTER_COLS.has(head) && head !== "UNIT") || uomCol ? "center" : numeric ? "right" : "left", wrapText: WRAP(head), indent: kidCode ? 1 + (row.lvl || 1) : CENTER_COLS.has(head) || uomCol ? 0 : 1 };
         if (numeric) x.numFmt = Number.isInteger(v) ? "#,##0" : "#,##0.00";
-        if (row.cancelled && head !== "NO." && head !== "ITEM") x.font = { ...x.font, strike: true, color: RED };
+        if (row.cancelled && head !== "NO." && head !== "ITEM") x.font = { ...x.font, strike: !isRm(head), color: RED };   // หมายเหตุไม่ขีดฆ่า (อ่านเหตุผล / คืนสโตร์ได้)
       }
     });
     let last = hr2 + out.length;
@@ -471,8 +575,8 @@ export function lotSheetsHtml(model, { logoUrl = "", covers = true, editable = f
     }).join("")}${"<td></td>".repeat(Math.max(0, W - r.vals.length))}</tr>`; }).join("");
     const totRow = sh.total != null && sh.rows.length ? `<tr class="t">${sh.cols.map((c, i) => `<td class="${i + 1 === sh.totalAt || (sh.total2 != null && i === sh.totalAt) ? "n" : i + 2 === sh.totalAt ? "lab" : ""}">${i + 1 === sh.totalAt ? fmtN(sh.total) : sh.total2 != null && i === sh.totalAt ? fmtN(sh.total2) : i + 2 === sh.totalAt ? T("รวม", "Total") : ""}</td>`).join("")}</tr>` : "";
     return `<section class="pg ${land ? "land" : "port"}">
-<div class="top"><div class="logo">${logoUrl ? `<img src="${esc(logoUrl)}" alt="">` : ""}</div><div class="ttl"><b>PRODUCTION ORDER</b><br><b class="s">${esc(sh.line2)}</b></div><div class="rr">RPT:<br>REV:</div></div>
-<div class="info"><div class="l"><b>Release Order : ${esc(meta.ro)}</b><b>Project : ${esc(meta.project)}</b></div><div class="m"><b>${esc(sh.t1)}</b><b>${esc(sh.t2)}</b></div><div class="r"><b>Date : ${esc(meta.date)}</b><b>Prepared by : ${esc(meta.by)}</b></div></div>
+<div class="top"><div class="logo">${logoUrl ? `<img src="${esc(logoUrl)}" alt="">` : ""}</div><div class="ttl"><b>PRODUCTION ORDER</b><br><b class="s">${esc(sh.line2)}</b></div><div class="rr">RPT:<br>REV:${sh.rev ? ` <b style="color:#c00000">${esc(sh.rev)}</b>` : ""}</div></div>
+<div class="info"><div class="l"><b>Release Order : ${meta.mod && String(meta.ro).endsWith(`(${meta.mod})`) ? `${esc(String(meta.ro).slice(0, -(meta.mod.length + 2)))}<span style="color:#c00000">(${esc(meta.mod)})</span>` : esc(meta.ro)}</b><b>Project : ${esc(meta.project)}</b></div><div class="m"><b>${esc(sh.t1)}</b><b>${esc(sh.t2)}</b></div><div class="r"><b>Date : ${esc(meta.date)}</b><b>Prepared by : ${esc(meta.by)}</b></div></div>
 ${mat ? `<div class="note">${esc(sh.note)}</div>` : ""}
 <table><colgroup>${colgroup}</colgroup><thead><tr>${head1}</tr>${head2}</thead><tbody>${body || `<tr><td colspan="${W}" class="grey">${T("(ไม่มีรายการ)", "(no items)")}</td></tr>`}${totRow}</tbody></table>
 </section>`;
@@ -493,7 +597,7 @@ thead tr:last-child th{border-bottom:1.5px solid #000}thead tr+tr th{background:
 td.n{text-align:right;font-variant-numeric:tabular-nums}td.c{text-align:center}td.code{font-weight:700}td.rm{font-size:9.5px;color:#4b5563}
 .grey{color:#8c8c8c!important}.red{color:#c00000}td.ind{padding-left:18px}
 tr.z td{background:#f8f9fb}tr.set td{background:#eceff3}tr.s2 td.ind,tr.s2 td.c{font-weight:700}
-tr.b td{font-weight:700}tr.b td.rm{font-weight:400}tr.k td{font-weight:400}tr.x td{text-decoration:line-through;color:#c00000}
+tr.b td{font-weight:700}tr.b td.rm{font-weight:400}tr.k td{font-weight:400}tr.x td{text-decoration:line-through;color:#c00000}tr.x td.rm{text-decoration:none}
 tr.t td{font-weight:700;background:#e6e9ed;border-top:1.5px solid #000;padding:4px 6px}td.lab{text-align:right}
 *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 thead{display:table-header-group}tr{break-inside:avoid}

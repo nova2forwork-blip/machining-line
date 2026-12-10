@@ -368,6 +368,7 @@ TPLS.push(
   ["ปล่อยพร้อมแผง / ซับในล็อตนี้", "Release those panels / subs in this lot"],
   ["เลือกซับในล็อตนี้แล้ว — อุปกรณ์ออกในใบเบิกล็อตนี้", "Subs selected in this lot — the hardware goes on this lot's issue sheet"],
   ["ติดอยู่ในซับที่ยังไม่ปล่อย ({1}) — ไม่ต้องเบิกแยก จะออกในใบเบิกของล็อตที่ปล่อยซับนั้น", "are inside subs not released yet ({1}) — no need to issue them separately, they go on the issue sheet of the lot that releases those subs"],
+  ["ใบปล่อย {1}", "Release sheet {1}"],
 );
 
 registerI18n({ dict: DICT, tpls: TPLS });
