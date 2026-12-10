@@ -9810,12 +9810,12 @@ function DeletedPlansModal({ project, user, onClose, onChanged }) {
               <td style={{ whiteSpace: "nowrap" }}>{admin ? <><button type="button" className="btn btn-sm" data-testid="trash-restore" disabled={!!busy || r.taken} onClick={() => restore(r)}>{busy === r.id ? "…" : "กู้คืน"}</button> <button type="button" className="btn btn-ghost btn-sm rl-danger" disabled={!!busy} onClick={() => purge(r)}>ลบถาวร</button></> : null}</td></tr>))}</tbody></table>)}
       {lots.length ? (<>
         <div style={{ margin: "18px 0 8px" }}><div className="modal-title">ล็อตที่ยกเลิกการปล่อย</div><div className="modal-sub">ล็อตที่ยังไม่มีการสแกน — กู้คืนได้พร้อม QR เดิม</div></div>
-        <table className="data-table" data-testid="lot-trash-table"><thead><tr><th>ล็อต</th><th>เบอร์</th><th>ชิ้น</th><th>QR</th><th>ลบเมื่อ</th><th>โดย</th><th>Modify</th><th></th></tr></thead>
+        <div className="table-wrap" style={{ overflowX: "auto" }}><table className="data-table" data-testid="lot-trash-table"><thead><tr><th>ล็อต</th><th>เบอร์</th><th>ชิ้น</th><th>QR</th><th>ลบเมื่อ</th><th>โดย</th><th>Modify</th><th></th></tr></thead>
           <tbody>{lots.map((g) => (
-            <tr key={g.batch}><td className="rw-mono"><b>{g.ro}</b>{!g.closed ? <div className="rw-muted small">ล็อตยังอยู่ — ยกเลิกไปบางเบอร์</div> : g.taken ? <div className="rw-muted small">เลขนี้มีล็อตใหม่ใช้อยู่ — กู้คืนไม่ได้จนกว่าจะลบล็อตนั้น</div> : null}</td>
+            <tr key={g.batch}><td className="rw-mono"><b>{g.ro}</b>{!g.closed ? <div className="rw-muted small" style={{ whiteSpace: "normal", maxWidth: 200 }}>ล็อตยังอยู่ — ยกเลิกไปบางเบอร์</div> : g.taken ? <div className="rw-muted small" style={{ whiteSpace: "normal", maxWidth: 200 }}>เลขนี้มีล็อตใหม่ใช้อยู่ — กู้คืนไม่ได้จนกว่าจะลบล็อตนั้น</div> : null}</td>
               <td className="rw-mono small" title={g.parts.map((x) => `${x.part_no} ×${nc(x.qty)}`).join("\n")}>{g.parts.slice(0, 3).map((x) => x.part_no).join(", ")}{g.parts.length > 3 ? ` +${g.parts.length - 3}` : ""}</td>
               <td>{nc(g.qty)}</td><td>{nc(g.qr)}</td><td>{fmt(g.deletedAt)}</td><td>{g.deletedBy || "—"}</td><td>{g.mods ? "มี" : "—"}</td>
-              <td style={{ whiteSpace: "nowrap" }}>{admin ? <><button type="button" className="btn btn-sm" data-testid="lot-trash-restore" disabled={!!busy || g.taken} onClick={() => restoreLot(g)}>{busy === g.batch ? "…" : "กู้คืน"}</button> <button type="button" className="btn btn-ghost btn-sm rl-danger" disabled={!!busy} onClick={() => purgeLot(g)}>ลบถาวร</button></> : null}</td></tr>))}</tbody></table>
+              <td style={{ whiteSpace: "nowrap" }}>{admin ? <><button type="button" className="btn btn-sm" data-testid="lot-trash-restore" disabled={!!busy || g.taken} onClick={() => restoreLot(g)}>{busy === g.batch ? "…" : "กู้คืน"}</button> <button type="button" className="btn btn-ghost btn-sm rl-danger" disabled={!!busy} onClick={() => purgeLot(g)}>ลบถาวร</button></> : null}</td></tr>))}</tbody></table></div>
       </>) : null}
     </Modal>
   );

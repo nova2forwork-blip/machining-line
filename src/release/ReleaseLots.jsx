@@ -627,7 +627,19 @@ function LotBuilder({ plan, need, rel, doneOf, leftOf, api, user, onPlanChange, 
     for (const x of lotMaterials(plan, need, rows, () => []).hw || []) m.set(NC(x.code), (m.get(NC(x.code)) || 0) + (Number(x.qty) || 0));
     return m;
   }, [plan, need, sel.addrs, sel.subs]);
-  const hwLeft = (h) => Math.max(0, Math.round((h.qty - hwDoneOf(h.code) - (hwWithSel.get(NC(h.code)) || 0)) * 1000) / 1000);
+  // ★ 2026-12-10 SIM1: สกรูที่ "เหลือ" ต้องกันส่วนที่ติดมากับแผง / ซับที่ยังไม่ปล่อยไว้ด้วย (ไม่ใช่แค่ที่เลือกในล็อตนี้)
+  //   เดิมเบิกอุปกรณ์ "เหลือ" ไปก่อน แล้วค่อยปล่อยแผง → สกรูของแผงถูกเบิกซ้ำ (ใบมี 31 · ปล่อยแล้ว 42)
+  //   เหลือ = ยอดใบ − เบิกแล้ว (ติดแผง / ซับที่ปล่อย + เบิกเองล็อตก่อน ๆ) − ที่จะมากับแผง / ซับที่ยังไม่ปล่อย (รวมที่เลือกในล็อตนี้)
+  const hwPending = useMemo(() => {
+    const rows = [];
+    const mk = markingCodesOf(plan); const pq = new Map(); for (const u of plan.units || []) { const a = String(u.addr || "").toUpperCase(); if (need.cancelledAddr[addrKey(u.addr)] || mk.has(NC(u.unit)) || rel.addrLot.has(a)) continue; pq.set(u.unit, (pq.get(u.unit) || 0) + 1); }
+    for (const [code, qty] of pq) rows.push({ kind: "panel", code, qty });
+    for (const x of need.subs || []) { if (x.cancelled) continue; const q = leftOf(x.code, x.qty); if (q > 0) rows.push({ kind: "subassembly", code: x.code, qty: q }); }
+    const m = new Map(); if (!rows.length) return m;
+    for (const x of lotMaterials(plan, need, rows, () => []).hw || []) m.set(NC(x.code), (m.get(NC(x.code)) || 0) + (Number(x.qty) || 0));
+    return m;
+  }, [plan, need, rel, leftOf]);
+  const hwLeft = (h) => Math.max(0, Math.round((h.qty - hwDoneOf(h.code) - Math.max(hwPending.get(NC(h.code)) || 0, hwWithSel.get(NC(h.code)) || 0)) * 1000) / 1000);
   const hwQ = (h, q = h.qty) => (h.u === "m." && h.mm ? q / 1000 : q);     // แสดง: เก็บเป็นมม. → โชว์เป็นเมตร
   const hwRaw = (h, q) => (h.u === "m." && h.mm ? q * 1000 : q);
   const hwList = need.hw.filter((h) => !h.cancelled);

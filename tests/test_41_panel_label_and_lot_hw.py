@@ -45,7 +45,7 @@ def test_print_window_opened_on_click():
 def test_lot_hw_left_subtracts_same_lot_subs():
     """TC-LBLHW-004 อุปกรณ์ "เหลือ" หักส่วนที่ติดแผง / ซับที่เลือกในล็อตเดียวกัน + ตอนบันทึกตัดไม่ให้เกิน"""
     assert "const hwWithSel = useMemo(" in LOTS
-    assert "h.qty - hwDoneOf(h.code) - (hwWithSel.get(NC(h.code)) || 0)" in LOTS
+    assert "h.qty - hwDoneOf(h.code) - Math.max(hwPending.get(NC(h.code)) || 0, hwWithSel.get(NC(h.code)) || 0)" in LOTS
     assert "Math.min(selHw.get(h.code) || 0, hwLeft(h))" in LOTS
 
 
@@ -95,3 +95,17 @@ def test_panel_block_label_has_n_of_n():
     """TC-LBLHW-010 (SIM6) ป้ายแผงแบบใหม่มี 1 OF N (แผงไม่มีที่อยู่หลายใบ แยกด้วยตาได้)"""
     assert 'of: L.qtyText || ""' in LABELS
     assert '<span class="pof">' in LABELS
+
+
+@R
+def test_loose_hw_reserves_unreleased_assemblies():
+    """TC-LBLHW-011 (SIM1) อุปกรณ์ "เหลือ" กันส่วนที่จะมากับแผง / ซับที่ยังไม่ปล่อย — เดิมเบิกก่อนแล้วปล่อยแผงทีหลัง = สกรูแผงซ้ำ (31 → 42)"""
+    assert "const hwPending = useMemo(() => {" in REL_LOTS
+    assert "Math.max(hwPending.get(NC(h.code)) || 0, hwWithSel.get(NC(h.code)) || 0)" in REL_LOTS
+
+
+@R
+def test_lot_trash_table_does_not_overflow():
+    """TC-LBLHW-012 (SIM1) ตารางล็อตในถังขยะ: หมายเหตุขึ้นบรรทัดใหม่ + ตารางเลื่อนในกรอบ (ปุ่มกู้คืน / ลบถาวรไม่ถูกตัดที่ 1440)"""
+    i = APP.index('data-testid="lot-trash-table"')
+    assert 'overflowX: "auto"' in APP[i - 120:i]
