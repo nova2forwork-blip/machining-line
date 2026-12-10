@@ -605,6 +605,7 @@ function LotBuilder({ plan, need, rel, doneOf, leftOf, api, user, onPlanChange, 
   // ★ 2026-11-17 ผู้ใช้: "ไม่อยากปล่อยเป็น .1 .2 เป็นเต็ม" → ปล่อยครั้งแรกของใบ = เลขเต็ม (P-002) · ปล่อยไปแล้ว = ล็อตถัดไป (.1 .2 …) · สลับได้ด้วยปุ่มข้างช่อง
   const plainRo = normalizeRO(plan.ro).replace(/\s*\(.*\)$/, "");
   const [lotNo, setLotNo] = useState(() => (rel.lots.length ? nextLotNo(plan.ro, rel.lots) : plainRo));
+  const lotManual = useRef(false); const lotAuto = useRef(false);   // ผู้ใช้เลือกเลขล็อตเอง / ระบบเปลี่ยนให้เพราะของจาก M
   // ★ 2026-12-10 เลขล็อตที่เคยใช้กับใบที่ลบไปแล้วและยังมีประวัติ Modify ผูกอยู่ → ข้าม (กัน M ต่อเลขของเก่า เช่น M-008 แทน M-001)
   const [skipLots, setSkipLots] = useState(() => new Set());
   useEffect(() => {
@@ -704,6 +705,22 @@ function LotBuilder({ plan, need, rel, doneOf, leftOf, api, user, onPlanChange, 
   };
   // ★ 2026-11-09 ปล่อยเข้า "ล็อตเดิม" ได้ (เช่น Site Item/อุปกรณ์ที่เพิ่มทีหลัง ให้อยู่ในใบปล่อย P-241 เดียวกัน) — ใส่เลขล็อตที่ปล่อยแล้ว หรือเลือกจากรายการ
   const intoLot = rel.lots.find((L) => roKey(L.no) === roKey(lotNo)) || null;
+  // ★ 2026-12-10 ผู้ใช้: "เข้าล็อตเดิม" (ใบจริง: งานจาก M ใช้เลขใบเดิม "P-002 (M-007)" ไม่มีล็อตใหม่)
+  //   เลือกของที่ M เพิ่ม (เบอร์ใหม่ / จำนวนเพิ่ม) → เลขล็อตเปลี่ยนเป็นล็อตเดิมที่เบอร์นั้นเคยปล่อยเอง (ไม่มีก็ล็อตล่าสุดของใบ)
+  //   ใบปล่อยของล็อตขึ้น "P-005 (M-xxx)" + REV + หมายเหตุแดงเอง (applyLotMods) · ผู้ใช้พิมพ์ / เลือกเลขเองแล้ว = ไม่เปลี่ยนให้
+  const modAdd = useMemo(() => { const m = new Map(); for (const md of plan.mods || []) for (const it of md.items || []) if (it.type === "add" || (it.type === "qty" && Number(it.after) > Number(it.before))) m.set(NC(it.code), md.ver); return m; }, [plan.mods]);
+  const modPick = useMemo(() => {
+    if (!rel.lots.length || !modAdd.size) return null;
+    const codes = [...sel.parts.keys(), ...sel.subs.keys()].filter((c) => modAdd.has(NC(c))); if (!codes.length) return null;
+    const cnt = new Map(); for (const c of codes) for (const l of (rel.byCode.get(NC(c))?.lots || [])) if (rel.lots.some((L) => L.no === l)) cnt.set(l, (cnt.get(l) || 0) + 1);
+    let best = null; for (const [l, n] of cnt) if (!best || n > best[1]) best = [l, n];
+    return { no: best ? best[0] : rel.lots[rel.lots.length - 1].no, vers: [...new Set(codes.map((c) => modAdd.get(NC(c))))].sort() };
+  }, [sel, modAdd, rel]);
+  useEffect(() => {
+    if (lotManual.current) return;
+    if (modPick && roKey(lotNo) !== roKey(modPick.no)) { lotAuto.current = true; setLotNo(modPick.no); }
+    else if (!modPick && lotAuto.current) { lotAuto.current = false; setLotNo(nextLotNo(plan.ro, rel.lots, skipLots)); }
+  }, [modPick]);   // eslint-disable-line react-hooks/exhaustive-deps
   const ql = q.trim().toUpperCase();
   const match = (...xs) => !ql || xs.some((x) => String(x || "").toUpperCase().includes(ql));
   const rows = tab === "__hw" ? hwList.filter((h) => match(h.code, h.d))
@@ -757,7 +774,7 @@ function LotBuilder({ plan, need, rel, doneOf, leftOf, api, user, onPlanChange, 
   // เปิดมาพร้อมของที่เลือกจากตาราง Total: แผง → ซับ → พาร์ท (ยอดที่เหลือทั้งหมด · ดึงลูกตามช่อง "ดึงลูกมาด้วย")
   useEffect(() => {
     if (!preset || presetDone.current) return; presetDone.current = true;
-    if (preset.lotNo && rel.lots.some((L) => roKey(L.no) === roKey(preset.lotNo))) setLotNo(preset.lotNo);   // ★ 2026-12-01 ปล่อยเพิ่มเข้าล็อตเดิม
+    if (preset.lotNo && rel.lots.some((L) => roKey(L.no) === roKey(preset.lotNo))) { lotManual.current = true; setLotNo(preset.lotNo); }   // ★ 2026-12-01 ปล่อยเพิ่มเข้าล็อตเดิม
     if (preset.addrs.length) toggleAddr(preset.addrs, true);
     for (const c of preset.subs) { const r = need.subs.find((x) => x.code === c); if (r) setQty("sub", c, r.qty, leftOf(c, r.qty), true); }
     for (const c of preset.parts) { const r = need.parts.find((x) => x.code === c); if (r) setQty("part", c, r.qty, leftOf(c, r.qty), true); }
@@ -791,13 +808,14 @@ function LotBuilder({ plan, need, rel, doneOf, leftOf, api, user, onPlanChange, 
         + [...ex.parts].filter(([c, qn]) => { const n = need.parts.find((x) => NC(x.code) === NC(c)); return n && doneOf(n.code) + (otherOf(rel, n.code)?.qty || 0) + (sel.parts.get(n.code) || 0) < qn - 1e-9; }).length;
       if (short) w.push(["warn", `แผงที่เลือกใช้ซับ/พาร์ท ${short} เบอร์ที่ยังไม่ปล่อย (ทั้งในล็อตนี้และก่อนหน้า) — ประกอบได้เมื่อของมาครบ`]);
     }
+    if (intoLot && modPick && roKey(modPick.no) === roKey(intoLot.no)) w.push(["warn", `ของที่ ${modPick.vers.join(", ")} เพิ่ม → ปล่อยเข้าล็อตเดิม ${intoLot.no} (ตามใบจริง: งานจาก M ใช้เลขใบเดิม) · ใบปล่อยจะขึ้น ${intoLot.no} (${modPick.vers[modPick.vers.length - 1]}) · อยากแยกล็อตใหม่ เลือกในช่องเลขล็อต`]);
     if (intoLot) w.push(["warn", `เพิ่มเข้าล็อตเดิม ${intoLot.no} (${fmtD(intoLot.date)} · ${[intoLot.panels && `แผง ${nf(intoLot.panels)}`, intoLot.subs && `ซับ ${nf(intoLot.subs)} เบอร์`, intoLot.parts && `พาร์ท ${nf(intoLot.parts)} เบอร์`, intoLot.hw?.length && `อุปกรณ์ ${nf(intoLot.hw.length)}`].filter(Boolean).join(" · ") || "ว่าง"}) — ของใหม่จะอยู่ในใบปล่อย/ใบเบิกเดียวกัน QR ใหม่ต่อท้าย · ถ้าต้องการแยกล็อต ใช้ ${nextLotNo(plan.ro, rel.lots, skipLots)}`]);
     for (const r of ready) w.push([r.lvl === "stop" && !readyAck ? "block" : "warn", r.msg]);
     if (!/^P-\d+(\.\d+)?$/i.test(lotNo.trim())) w.push(["block", `เลขล็อตต้องเป็น ${plan.ro}.ตัวเลข หรือ ${plan.ro}`]);
     else if (roKey(lotNo).split(".")[0] !== roKey(plan.ro).split(".")[0]) w.push(["block", `เลขล็อตต้องขึ้นต้นด้วย ${plan.ro}`]);
     else if (!intoLot) { const tr = trashLots.get(normalizeRO(normalizeLotNo(lotNo))); if (tr) w.push(["warn", `เลขล็อต ${tr.ro} ยังอยู่ในถังขยะ (ลบเมื่อ ${fmtD(tr.deletedAt)}) — ปล่อยด้วยเลขนี้แล้วจะกู้คืนล็อตเก่าไม่ได้ · ถ้าจะใช้ของเดิม ให้กู้คืนจากถังขยะ หรือใช้เลข ${nextLotNo(plan.ro, rel.lots, skipLots)}`]); }
     return w;
-  }, [need, sel, nPanel, plan, doneOf, rel.lots, lotNo, intoLot, ready, readyAck, trashLots, skipLots]);
+  }, [need, sel, nPanel, plan, doneOf, rel.lots, lotNo, intoLot, ready, readyAck, trashLots, skipLots, modPick]);
   const blocked = warns.some((w) => w[0] === "block") || (!lr.length && !nHw);
 
   async function save() {
@@ -836,11 +854,11 @@ function LotBuilder({ plan, need, rel, doneOf, leftOf, api, user, onPlanChange, 
         <div className="rl-dr-head">
           <div className="rl-dr-title">
             <h2>ปล่อยล็อตใหม่</h2>
-            <input className="input rw-mono rl-lotno" value={lotNo} onChange={(e) => setLotNo(e.target.value.toUpperCase())} aria-label="เลขล็อต" />
+            <input className="input rw-mono rl-lotno" value={lotNo} onChange={(e) => { lotManual.current = true; setLotNo(e.target.value.toUpperCase()); }} aria-label="เลขล็อต" />
             {!rel.lots.some((L) => lotOf(L.no) === 0) ? (roKey(lotNo) === roKey(plainRo)
-              ? <button type="button" className="btn btn-ghost btn-sm" onClick={() => setLotNo(nextLotNo(plan.ro, rel.lots, skipLots))} title="แบ่งปล่อยเป็นล็อตย่อย (.1 .2 …)">แบ่งเป็นล็อต {nextLotNo(plan.ro, rel.lots, skipLots)}</button>
-              : <button type="button" className="btn btn-ghost btn-sm" onClick={() => setLotNo(plainRo)} title="ปล่อยในเลข Release หลักเลย">ใช้เลข {plainRo}</button>) : null}
-            {rel.lots.length ? <select className="select rw-mono" style={{ width: "auto" }} value={intoLot ? intoLot.no : ""} onChange={(e) => setLotNo(e.target.value || nextLotNo(plan.ro, rel.lots, skipLots))} aria-label="เพิ่มเข้าล็อตเดิม" title="เพิ่มของใหม่เข้าล็อตที่ปล่อยแล้ว (ใบปล่อยเดียวกัน · QR ใหม่ต่อท้าย)">
+              ? <button type="button" className="btn btn-ghost btn-sm" onClick={() => { lotManual.current = true; setLotNo(nextLotNo(plan.ro, rel.lots, skipLots)); }} title="แบ่งปล่อยเป็นล็อตย่อย (.1 .2 …)">แบ่งเป็นล็อต {nextLotNo(plan.ro, rel.lots, skipLots)}</button>
+              : <button type="button" className="btn btn-ghost btn-sm" onClick={() => { lotManual.current = true; setLotNo(plainRo); }} title="ปล่อยในเลข Release หลักเลย">ใช้เลข {plainRo}</button>) : null}
+            {rel.lots.length ? <select className="select rw-mono" style={{ width: "auto" }} value={intoLot ? intoLot.no : ""} onChange={(e) => { lotManual.current = true; setLotNo(e.target.value || nextLotNo(plan.ro, rel.lots, skipLots)); }} aria-label="เพิ่มเข้าล็อตเดิม" title="เพิ่มของใหม่เข้าล็อตที่ปล่อยแล้ว (ใบปล่อยเดียวกัน · QR ใหม่ต่อท้าย)">
               <option value="">ล็อตใหม่ {nextLotNo(plan.ro, rel.lots, skipLots)}</option>
               {rel.lots.map((L) => <option key={L.no} value={L.no}>เพิ่มเข้าล็อตเดิม {L.no}</option>)}
             </select> : null}

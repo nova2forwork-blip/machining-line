@@ -187,3 +187,16 @@ def test_lot_sheet_shows_master_modify_after_release():
     assert d["plainRo"] == "P-901.1" and d["plainRev"] == ""          # มีแต่ M ก่อนปล่อย = ใบเดิม ไม่มี REV
     rc = (ROOT / "src" / "release" / "releaseCore.js").read_text(encoding="utf-8")
     assert "at: r.release_date || null });" in rc
+
+
+@R
+def test_modify_additions_go_into_original_lot():
+    """TC-MODSHEET-010 ผู้ใช้: "เข้าล็อตเดิม" (ใบจริง P-002 (M-007) ไม่มีล็อตใหม่)
+    เลือกของที่ M เพิ่ม → เลขล็อตเปลี่ยนเป็นล็อตเดิมเอง · ผู้ใช้เลือก / พิมพ์เลขเอง = ไม่ทับ · หัวใบล็อตนับ M จากการปล่อยครั้งแรก"""
+    rl = (ROOT / "src" / "release" / "ReleaseLots.jsx").read_text(encoding="utf-8")
+    assert 'it.type === "add" || (it.type === "qty" && Number(it.after) > Number(it.before))' in rl
+    assert "if (modPick && roKey(lotNo) !== roKey(modPick.no)) { lotAuto.current = true; setLotNo(modPick.no); }" in rl
+    assert rl.count("lotManual.current = true;") >= 5
+    assert "ปล่อยเข้าล็อตเดิม ${intoLot.no} (ตามใบจริง: งานจาก M ใช้เลขใบเดิม)" in rl
+    ex = (ROOT / "src" / "release" / "lotSheetExport.js").read_text(encoding="utf-8")
+    assert "const relAt = ts.length ? Math.min(...ts) :" in ex

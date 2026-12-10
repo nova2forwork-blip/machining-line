@@ -322,7 +322,8 @@ export function modLotOf(plan, ver, { noRev = false } = {}) {
 function lotModsAfter(plan, lot) {
   const ms = plan.mods || []; if (!ms.length) return [];
   const ts = (lot.rows || []).map((r) => Date.parse(r.at || "") || 0).filter(Boolean);
-  const relAt = ts.length ? Math.max(...ts) : (Date.parse(`${String(lot.date || "").slice(0, 10)}T23:59:59`) || 0);
+  const relAt = ts.length ? Math.min(...ts) :   // ★ ปล่อยครั้งแรกของล็อต (ของที่ M เพิ่มเข้าล็อตเดิมทีหลัง ไม่ทำให้ M หายจากหัวใบ)
+    (Date.parse(`${String(lot.date || "").slice(0, 10)}T23:59:59`) || 0);
   return ms.filter((m) => (Date.parse(m.at || "") || Date.parse(`${String(m.date || "").slice(0, 10)}T12:00:00`) || 0) > relAt);
 }
 // แก้ BOM ลูก: นับเมื่อแผง / ซับเจ้าของอยู่ในล็อตนี้ (หรือเป็นแผง marking ที่อุปกรณ์ออกเบิกแยก) — ไม่ใช่แค่รหัสอุปกรณ์ตรงกัน
