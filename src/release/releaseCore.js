@@ -120,6 +120,18 @@ export function childKindOf(row, plans = []) {
   if (HW_DESC.test(String(row.desc || row.d || "")) && !(L > 0)) return "hw";
   return "";
 }
+// ★ 2026-12-10 ผู้ใช้: "ถ้ามีปัญหาอยู่ผิดที่อีก ให้ย้ายได้" — อุปกรณ์ (hw) ที่อ่านผิด → ย้ายกลับเป็นพาร์ทผลิตเองได้ (เดิมย้ายหมวดได้แค่พาร์ท → FASTENER)
+// เปลี่ยนชนิดเบอร์ใน BOM ของใบ: bom.parts[code].k + ลูกในแผง / ซับ (items / full) · คืน bom ใหม่ (ไม่แก้ของเดิม) · ไม่มีอะไรเปลี่ยน = bom เดิม
+export function setPartKind(bom, codes, kind) {
+  if (!bom || !codes || !codes.length || (kind !== "hw" && kind !== "part")) return bom;
+  const want = new Set(codes.map((c) => NC(c))); let changed = false;
+  const parts = { ...(bom.parts || {}) };
+  for (const k of Object.keys(parts)) if (want.has(NC(k)) && (parts[k].k || "part") !== kind) { parts[k] = { ...parts[k], k: kind, ...(kind === "hw" && !parts[k].u ? { u: "pcs." } : {}) }; changed = true; }
+  const fixRows = (rows) => { let ch = false; const out = (rows || []).map((it) => { if (Array.isArray(it) && (it[0] === "part" || it[0] === "hw") && it[0] !== kind && want.has(NC(it[1]))) { ch = true; const n = [...it]; n[0] = kind; return n; } return it; }); return ch ? (changed = true, out) : rows; };
+  const fixCol = (col) => { const out = {}; for (const [k, v] of Object.entries(col || {})) { const items = fixRows(v.items); const full = v.full ? fixRows(v.full) : v.full; out[k] = items !== v.items || full !== v.full ? { ...v, items, ...(v.full ? { full } : {}) } : v; } return out; };
+  const panels = fixCol(bom.panels), subs = fixCol(bom.subs);
+  return changed ? { ...bom, parts, panels, subs } : bom;
+}
 export function guessKind(row) {
   const c = NC(row.code);
   if (/^SA/.test(c)) return "sub";

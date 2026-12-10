@@ -130,3 +130,30 @@ def test_child_kind_known_kind_wins(js):
     assert js("childKindOf", {"code": "MSAPYT-1", "desc": "ASSEMBLY"}, []) == "sub"
     assert js("childKindOf", {"code": "PYTAL-1 A", "desc": "38.1 X 25.4 X 5 THK. ALUM ANGLE", "len": 304.8}, []) == ""
     assert js("childKindOf", {"code": "PYTAL-2 A", "desc": "STUD WELDED PLATE", "len": 150}, []) == ""
+
+
+@R
+def test_set_part_kind_hw_back_to_part(js):
+    """TC-MREV-008 ผู้ใช้ 2026-12-10 "ให้ย้ายได้": อุปกรณ์ที่อ่านผิด → พาร์ท — เปลี่ยนทั้ง bom.parts และลูกในซับ / แผง (items + full) · เบอร์อื่นไม่แตะ"""
+    bom = {"parts": {"PYT-PL1": {"k": "hw", "u": "pcs.", "d": "PLATE"}, "PYT-SC1": {"k": "hw", "u": "pcs."}},
+           "subs": {"PYTSA-1": {"items": [["hw", "PYT-PL1", 2], ["hw", "PYT-SC1", 4]], "full": [["hw", "PYT-PL1", 2]]}},
+           "panels": {"PYTU-1": {"items": [["sub", "PYTSA-1", 1], ["hw", "PYT-PL1", 1]]}}}
+    out = js("setPartKind", bom, ["PYT-PL1"], "part")
+    assert out["parts"]["PYT-PL1"]["k"] == "part" and out["parts"]["PYT-SC1"]["k"] == "hw"
+    assert out["subs"]["PYTSA-1"]["items"] == [["part", "PYT-PL1", 2], ["hw", "PYT-SC1", 4]]
+    assert out["subs"]["PYTSA-1"]["full"] == [["part", "PYT-PL1", 2]]
+    assert out["panels"]["PYTU-1"]["items"] == [["sub", "PYTSA-1", 1], ["part", "PYT-PL1", 1]]
+    assert bom["parts"]["PYT-PL1"]["k"] == "hw"   # ไม่แก้ของเดิม
+
+
+@P
+def test_set_part_kind_then_need_moves_list(js):
+    """TC-MREV-009 หลังเปลี่ยนเป็นพาร์ท needOf ย้ายเบอร์จากใบเบิก (hw) ไปพาร์ทผลิตเอง · เปลี่ยนเป็นชนิดเดิม = bom เดิม (ไม่มีอะไรเปลี่ยน)"""
+    bom = {"parts": {"PYT-PL1": {"k": "hw", "u": "pcs."}}, "subs": {}, "panels": {"PYTU-1": {"items": [["hw", "PYT-PL1", 3]]}}}
+    plan = {"bom": bom, "units": [{"unit": "PYTU-1", "addr": "A1"}]}
+    before = js("needOf", plan)
+    assert [r["code"] for r in before["hw"]] == ["PYT-PL1"] and not before["parts"]
+    bom2 = js("setPartKind", bom, ["PYT-PL1"], "part")
+    after = js("needOf", dict(plan, bom=bom2))
+    assert [r["code"] for r in after["parts"]] == ["PYT-PL1"] and not after["hw"]
+    assert js("setPartKind", bom, ["PYT-PL1"], "hw") == bom

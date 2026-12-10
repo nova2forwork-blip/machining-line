@@ -8,7 +8,7 @@ import "./i18n-release.js";
 // ══════════════════════════════════════════════════════════════════════════
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMatLens } from "./matLens.js";
-import { effMatOv, explodeLines, dwgKey, dwgRev, dwgAsOf, planDwgAsOf, readPdfFiles, docOfFile, modSheetRevs, sheetRevOf, revNewer, revLetter, baseOf, otherOf, partGroupsOf, UNCAT, PART_CATS, QR_CATS, NC, ncmp, nf, nlen, findKey, isStar, SHEETS, TOTALS, MAT_SHEETS, PART_DESTS, PROCS, cutMaterials, sheetMaterials, knownInvs, addrKey, KERF, destLabel, CAT_DEST, hwIssuedOf, floorKey, floorsOf, markingCodesOf } from "./releaseCore.js";
+import { effMatOv, explodeLines, dwgKey, dwgRev, dwgAsOf, planDwgAsOf, readPdfFiles, docOfFile, modSheetRevs, sheetRevOf, revNewer, revLetter, baseOf, otherOf, partGroupsOf, UNCAT, PART_CATS, QR_CATS, NC, ncmp, nf, nlen, findKey, isStar, SHEETS, TOTALS, MAT_SHEETS, PART_DESTS, PROCS, cutMaterials, sheetMaterials, knownInvs, addrKey, KERF, destLabel, CAT_DEST, hwIssuedOf, floorKey, floorsOf, markingCodesOf, setPartKind } from "./releaseCore.js";
 import { Pill, ModQty, Code, SUB_SHORT, PartGroupBar, MatEdit, LotTag } from "./releaseUi.jsx";
 import { getSession } from "../auth.js";
 import { askConfirm, askChoice } from "../confirm.jsx";
@@ -330,7 +330,10 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
     if (!ok.length || !onPlanChange) return;
     const destOv = { ...(plan.destOv || {}) }; for (const c of ok) delete destOv[c];
     const catOv = { ...(plan.catOv || {}) }; for (const c of ok) { if (cat === UNCAT || !cat) delete catOv[c]; else catOv[c] = cat; }
-    onPlanChange({ ...plan, catOv, destOv });
+    // ★ 2026-12-10 อุปกรณ์ (hw) → หมวดพาร์ทผลิตเอง: เปลี่ยนชนิดใน BOM เป็นพาร์ทด้วย (ไม่งั้นยังอยู่ใบเบิก) · พาร์ท → FASTENER ใช้หมวดอย่างเดียวเหมือนเดิม
+    const toPart = cat && cat !== UNCAT && cat !== "FASTENER & GASKET" && cat !== "GLASS" ? ok.filter((c) => (need.hw || []).some((x) => x.code === c && x.k === "hw")) : [];
+    const bom = toPart.length ? setPartKind(plan.bom, toPart, "part") : plan.bom;
+    onPlanChange({ ...plan, catOv, destOv, ...(bom !== plan.bom ? { bom } : {}) });
   };
   // พาร์ททุกเบอร์ (ผลิตเอง + ใบเบิก) + หมวดที่โชว์
   const allParts = useMemo(() => {
@@ -823,7 +826,7 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
       {nPick ? (
         <div className="rt-pickbar" role="region" aria-label="รายการที่เลือกปล่อย">
           <span><b>เลือก {nf(nPick)} รายการ</b> <small>{[pickQr.length && `พาร์ท ${nf(pickQr.length)}`, pickHw.length && `อุปกรณ์ ${nf(pickHw.length)} (ใบเบิก)`, pickS.size && `ซับ ${nf(pickS.size)}`, pickA.size && `แผง ${nf(pickA.size)}`].filter(Boolean).join(" · ")} · ปล่อยยอดที่เหลือทั้งหมดของแต่ละเบอร์ · แผง/ซับดึงลูกมาด้วย</small></span>
-          {pickQr.length && onPlanChange ? <label className="rt-bulk">ย้ายไปหมวด <select className="select" value="" onChange={(e) => { if (e.target.value) { setCats(pickQr, e.target.value); clearPick(); } }} aria-label="ย้ายพาร์ทที่เลือกไปหมวด"><option value="">เลือกหมวด…</option>{[...new Set([...partGroupsOf(plan), ...(plan.partMode === "setting" ? [] : PART_CATS)])].filter((k) => k !== "SUB-ASSEMBLY PART").map((k) => <option key={k} value={k}>{k}</option>)}</select></label> : null}
+          {(pickQr.length || pickHw.length) && onPlanChange ? <label className="rt-bulk">ย้ายไปหมวด <select className="select" value="" onChange={(e) => { if (e.target.value) { setCats([...pickQr, ...pickHw], e.target.value); clearPick(); } }} aria-label="ย้ายพาร์ทที่เลือกไปหมวด"><option value="">เลือกหมวด…</option>{[...new Set([...partGroupsOf(plan), ...(plan.partMode === "setting" ? [] : PART_CATS)])].filter((k) => k !== "SUB-ASSEMBLY PART").map((k) => <option key={k} value={k}>{k}</option>)}</select></label> : null}
           {pickQr.length && onPlanChange ? <label className="rt-bulk">พาร์ทที่เลือก → ส่งไปใบ <select className="select" value="" onChange={(e) => { if (e.target.value) setDests(pickQr.filter((c) => !doneOf(c)), e.target.value); }} aria-label="ส่งพาร์ทที่เลือกไปใบ"><option value="">เลือกใบ…</option>{PART_DESTS.map((d) => <option key={d} value={d}>{destLabel(d)}</option>)}</select></label> : null}
           {pickS.size && onPlanChange ? <label className="rt-bulk">ซับที่เลือก → <select className="select" value="" onChange={(e) => { const [m, k] = e.target.value.split("|"); if (k) setProcs([...pickS], (c) => (m === "add" ? [...c, k] : [k])); }} aria-label="ตั้งงานซับที่เลือก"><option value="">ตั้งงาน…</option>{PROCS.map((k) => <option key={"a" + k} value={`add|${k}`}>เพิ่มงาน {SUB_SHORT[k]}</option>)}{PROCS.map((k) => <option key={"o" + k} value={`set|${k}`}>เหลืองาน {SUB_SHORT[k]} อย่างเดียว</option>)}</select></label> : null}
           <button type="button" className="btn btn-ghost btn-sm" onClick={clearPick}>ล้าง</button>
