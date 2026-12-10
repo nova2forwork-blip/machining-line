@@ -1,6 +1,6 @@
 -- go-live-check.sql — ตรวจหลังรัน go-live-all.sql (อ่านอย่างเดียว ไม่แก้อะไร)
 -- สร้างจากการซ้อมรันบนสำเนาโครงสร้างเว็บจริง (schema 15 ต.ค.) + go-live-all.sql แล้วดูว่ามีอะไรเพิ่ม/เปลี่ยน
--- ผลที่ถูก: แถวเดียว "✓ ครบ 169/169"  · ถ้ามีแถว ✗ = ยังไม่ได้รัน หรือรันไม่ครบ (บอกชื่อไว้)
+-- ผลที่ถูก: แถวเดียว "✓ ครบ 170/170"  · ถ้ามีแถว ✗ = ยังไม่ได้รัน หรือรันไม่ครบ (บอกชื่อไว้)
 --   fn  = ฟังก์ชัน (เทียบเนื้อโค้ดด้วย md5 — "เวอร์ชันเก่า" = มีแต่ยังไม่ใช่ตัวล่าสุด)
 --   gone_fn = ฟังก์ชันเก่าที่ต้องถูกลบแล้ว (ถ้ายังอยู่ เรียกแบบเดิมจะชนกัน 2 ตัว)
 with expect(kind, name, h) as (values
@@ -161,6 +161,7 @@ with expect(kind, name, h) as (values
   ('fn', 'release_trash_restore(p_token uuid, p_project_id uuid, p_batch uuid)', 'a16c1fa38a3f4090f67d321107ed79b8'),
   ('fn', '_cntr_empty_cleanup()', 'd50b076257b55d45c1b82e15d9db082b'),
   ('fn', '_pm_material_cascade()', 'ac415a01e1591dea567567fe715c697e'),
+  ('fn', '_relmod_next_no(p_project_id uuid, p_release_order text)', '2b82adacedca0ba51e2906231455fc36'),
   ('fn', '_relmod_purging(p_row jsonb)', 'b908f4fdf05845104365c660c5dd9383'),
   ('trg', 'releases.rel_reuse_guard', null),
   ('trg', 'projects.project_code_guard', null),

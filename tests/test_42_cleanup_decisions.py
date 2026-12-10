@@ -102,3 +102,17 @@ def test_rename_container_and_shipment_keeps_values(db, project):
     assert one(db, "select site from shipment_site where project_id=%s and shipment='#PYT10'", (project,)) == "PYT Site"
     assert str(one(db, "select load_date from container_shipment where project_id=%s and shipment='#PYT10'", (project,))) == "2026-12-20"
     assert _counts(db, project) == (1, 1, 1)
+
+
+@R
+def test_lot_page_modify_number_follows_sheet(db, project):
+    """TC-CLEAN-007 (SIM3) Modify จากหน้าล็อต: เลข M ต่อจากเลข M ของใบ (ใบอยู่ M-004 แม้ไม่มีแถวในล็อต → ถัดไป M-005 ไม่ใช่ M-001)"""
+    _need(db, "_relmod_next_no")
+    db.execute("""insert into release_plans(project_id, release_order, status, plan)
+                  values (%s, 'PYT-P-077', 'active', '{"ro":"PYT-P-077","mods":[{"no":3,"ver":"M-003"},{"no":4,"ver":"M-004"}]}'::jsonb)""", (project,))
+    db.commit()
+    assert one(db, "select public._relmod_next_no(%s, 'PYT-P-077')", (project,)) == 5
+    assert one(db, "select public._relmod_next_no(%s, 'PYT-P-077.1')", (project,)) == 5   # ล็อต .1 สังกัดใบเดียวกัน
+    db.execute("update release_plans set status='cancelled' where project_id=%s and release_order='PYT-P-077'", (project,))
+    db.commit()
+    assert one(db, "select public._relmod_next_no(%s, 'PYT-P-077')", (project,)) == 1   # ลบใบแล้ว = เริ่มใหม่
