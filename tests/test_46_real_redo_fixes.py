@@ -107,3 +107,26 @@ def test_cover_ok_is_a_small_line_in_status_box():
     assert '<div className="rw-msg ok" role="status">✓ ครบตามใบปะหน้า' not in lots
     assert 'className="rl-sok small" role="status">✓ ครบตามใบปะหน้า' in lots
     assert '<div className="rw-msg warn" role="status">⚠ ตามใบปะหน้า' in lots
+
+
+@R
+def test_orig_sheet_m000_is_the_first_release_before_every_m():
+    """TC-REDO-007 ผู้ใช้: "ทำปุ่มพิมพ์ใบ M-000 ด้วย" → ใบทั้งใบตอนปล่อยครั้งแรก: จำนวน / สีเดิม · เบอร์ที่ M เพิ่มไม่ขึ้น · ไม่มี M ในหัวใบ / REV"""
+    d = _node("""
+const C = await import(%s); const L = await import(%s);
+const plan = { ro: "P-902", date: "2026-10-27", units: [{ addr: "A1", unit: "U1" }],
+  bom: { parts: { "PA1-001 A": { d: "ANGLE", l: 75, f: "F1", m: "INV1", u: "pcs." }, "PA2-001 A": { d: "ANGLE", l: 300, f: "", m: "INV1", u: "pcs." } }, subs: {},
+         panels: { U1: { items: [["part", "PA1-001 A", 2]] } } } };
+const m1 = { no: 1, ver: "M-001", date: "2026-10-28", by: "t", items: [{ code: "PA2-001 A", kind: "part", type: "add", before: 0, after: 2 }], bomEdits: [] };
+const m5 = { no: 5, ver: "M-005", date: "2026-11-09", by: "t", items: [{ code: "PA1-001 A", kind: "part", type: "fin", before: "F1", after: "F1B" }], bomEdits: [] };
+const cur = C.applyModToPlan(C.applyModToPlan(plan, m1), m5);
+const x = L.origLotOf(cur);
+const mdl = L.buildLotModel({ plan: x.plan, need: x.need, lot: x.lot, hwOverride: x.hwOverride });
+const cut = mdl.sheets.find((s) => s.key === "CUTTING");
+process.stdout.write(JSON.stringify({ none: L.origLotOf(plan), rows: cut.rows.filter((r) => !r.kid).map((r) => [r.vals[1], r.vals[2], r.vals[4], r.vals[6]]), ro: mdl.meta ? mdl.meta.ro : x.lot.no, rev: cut.rev || "" }));
+""" % (json.dumps(CORE), json.dumps(SHEET)))
+    assert d["none"] is None                                   # ใบที่ยังไม่มี M ไม่ต้องมีปุ่ม
+    assert d["rows"] == [["PA1-001 A", 2, "", "F1"]]           # PA2 (M-001 เพิ่ม) ไม่อยู่ในต้นฉบับ · สีเดิม F1 · REV ว่าง
+    assert "M-" not in d["ro"] and d["rev"] == ""
+    lots = SRC("ReleaseLots.jsx")
+    assert 'data-testid="rl-mod-orig"' in lots and "origLotOf(plan)" in lots

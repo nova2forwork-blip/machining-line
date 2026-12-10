@@ -3,6 +3,8 @@
 import { registerI18n } from "../i18n-dom.js";
 
 const DICT = {
+  "ใบปล่อย M-000 (ต้นฉบับ)": "Release sheet M-000 (original)",
+  "ใบปล่อยทั้งใบตอนปล่อยครั้งแรก — ก่อนทุก Modify (จำนวน / Rev / สี / BOM ลูก ตามเดิม) · PDF / Excel": "The whole release sheet as first released — before every Modify (original qty / Rev / finish / child BOM) · PDF / Excel",
   "เบอร์ในใบไม่ตรงกับเบอร์ไหนเลย แต่ต่างจากเบอร์นี้แค่ 1 ตัวอักษร": "The code on the sheet matches no code, but differs from this one by only 1 character",
   "ใบ Rev ล่าสุด": "Latest Rev sheet",
   // ── ข้อความบนจอ ──

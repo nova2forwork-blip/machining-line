@@ -395,6 +395,24 @@ export function modHistoryOf(plan) {
   for (const [k, list] of h) h.set(k, [...new Set(list)]);
   return h;
 }
+// ★ 2026-12-10 ผู้ใช้: "ทำปุ่มพิมพ์ใบ M-000 ด้วย" — ใบปล่อยทั้งใบตอนปล่อยครั้งแรก (ก่อนทุก M · ย้อนการแก้ BOM ลูก · สี / ความยาว / วัสดุจาก M ไม่นับ)
+//   คืน plan ของสถานะต้นฉบับด้วย (mods ว่าง) → หัวใบ / REV / หมายเหตุไม่มี M · ใช้แสดง / พิมพ์อย่างเดียว ไม่บันทึกกลับ
+export function origLotOf(plan) {
+  if (!(plan.mods || []).length) return null;
+  const bp = { ...replayMods(plan, []), bom: bomBefore(plan.bom || {}), bomEdits: [], mods: [] };
+  const need = needOf(bp);
+  const rows = [];
+  const mk = markingCodesOf(bp); const units = new Map();
+  for (const u of bp.units || []) { if (mk.has(NC(u.unit))) continue; (units.get(u.unit) || units.set(u.unit, []).get(u.unit)).push(String(u.addr || "").toUpperCase()); }
+  for (const [unit, addrs] of units) rows.push({ kind: "panel", code: unit, qty: addrs.length, note: `${ADDR_TAG} ${addrs.join(", ")}` });
+  for (const [list, kind] of [[need.subs, "subassembly"], [need.parts, "part"]]) for (const x of list || []) {
+    const q = Number(x.qty) || 0; if (x.cancelled || !(q > 0)) continue;
+    rows.push({ kind, code: x.code, qty: q, note: "" });
+  }
+  const hw = (need.hw || []).filter((x) => !x.cancelled && Number(x.qty) > 0).map((x) => ({ code: x.code, d: x.d || "", qty: Number(x.qty) || 0, u: x.u || "pcs.", mm: !!x.mm }));
+  const ro = String(plan.ro || "").replace(/\s*\(.*\)$/, "");
+  return { plan: bp, need, lot: { no: ro, date: plan.date || "", by: plan.by || "", rows, orig: true }, hwOverride: hw };
+}
 export function latestLotOf(plan) {
   const ms = plan.mods || []; if (!ms.length) return null;
   const need = needOf(plan); const hist = modHistoryOf(plan);
