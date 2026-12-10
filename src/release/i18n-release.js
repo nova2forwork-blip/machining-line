@@ -174,7 +174,7 @@ const DICT = {
  "ผล": "Result",
  "แก้จำนวน": "Edit qty",
  "ยกเลิกเบอร์": "Cancel code",
- "เหลือปล่อยเพิ่ม": "Left to release",
+ "รอปล่อยเพิ่ม": "To release",
  "ยกเลิกใน": "Cancel in",
  "ปล่อยแล้วใน": "Released in",
  "— ยกเลิกแผงที่ปล่อยแล้วทำที่หน้า Release Order": "— cancel released panels on the Release Order page",

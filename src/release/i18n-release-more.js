@@ -48,7 +48,7 @@ const DICT = {
   "แทนที่ไฟล์เดิมด้วยไฟล์ที่เลือกไหม? (ใช้เมื่อไฟล์เดิมผิด เช่น ทำ PDF ผิด — Rev ไม่เปลี่ยน · วัสดุในแบบต่างจากใบ = เปลี่ยนตามแบบ)": "Replace the stored file with the selected one? (use when the stored file is wrong, e.g. a bad PDF — the Rev stays the same · material in the drawing differs from the release = changed to match)",
   "กำลังอ่านแบบ …": "Reading drawings …",
   "เลือกไฟล์แบบ PDF ของพาร์ท / ซับ / แผง (หลายไฟล์ได้) — เบอร์ที่ยังไม่มีแบบ = เพิ่ม · Rev ใหม่กว่า = แทนที่ · วัสดุในแบบต่างจากใบ = เปลี่ยนตามแบบ": "Choose PDF drawings of parts / subs / panels (several allowed) — code with no drawing = added · newer Rev = replaced · drawing material differs = material changed to match",
-  "เหลือปล่อย": "Left to release",
+  "รอปล่อย": "To release",
   "(ปล่อยตรง)": "(released directly)",
   "ปล่อยไว้ที่": "Released in",
   "ปล่อยแล้ว / ปล่อยไว้ที่": "Released / released in",

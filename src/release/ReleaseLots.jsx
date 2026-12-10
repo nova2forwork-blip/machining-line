@@ -34,7 +34,7 @@ function usePlanState(plan, releases) {
   const rel = useMemo(() => releasedOf(releases, plan), [releases, plan]);
   const need = useMemo(() => fillInvFromReleased(needOf(plan), rel, plan), [plan, rel, matVer]);   // eslint-disable-line react-hooks/exhaustive-deps
   const doneOf = (code) => (rel.byCode.get(NC(code)) || { qty: 0 }).qty;
-  // เหลือปล่อย = ต้องใช้ − ปล่อยใน Release นี้ − ที่ปล่อยไว้แล้วใน Release อื่น (ใช้เป็นเบอร์ลูก ไม่ปล่อยซ้ำ)
+  // รอปล่อย = ต้องใช้ − ปล่อยใน Release นี้ − ที่ปล่อยไว้แล้วใน Release อื่น (ใช้เป็นเบอร์ลูก ไม่ปล่อยซ้ำ)
   const leftOf = (code, needQty) => Math.max(0, Math.round((needQty - doneOf(code) - (otherOf(rel, code)?.qty || 0)) * 1000) / 1000);
   return { need, rel, doneOf, leftOf };
 }
@@ -579,7 +579,7 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
         <WindowGuard name="หน้าต่าง Modify" onClose={() => { setModify(false); setInboxFiles(null); setInboxOnly(null); setInlineInit(null); }}>
         <ModifyDrawer plan={plan} need={need} rel={rel} api={api} user={user} onClose={() => { setModify(false); setInboxFiles(null); setInboxOnly(null); setInlineInit(null); }} addOnly={modify === "add"} initialFiles={inboxFiles} only={inboxOnly} plans={plans} init={modify === true ? inlineInit : null} onConflict={onConflict}
           onSaved={async (np, mod) => { const ii = inlineInit; setModify(false); setInlineInit(null); if (onModified) await onModified(np, mod);
-            // ★ 2026-12-01 เพิ่มจำนวนจากหน้าล็อต / ใบปล่อย → เปิดปล่อยเพิ่มเข้าล็อตเดิมให้เลย (ยอดที่เพิ่ม = ที่เหลือปล่อย)
+            // ★ 2026-12-01 เพิ่มจำนวนจากหน้าล็อต / ใบปล่อย → เปิดปล่อยเพิ่มเข้าล็อตเดิมให้เลย (ยอดที่เพิ่ม = ที่รอปล่อย)
             if (ii && ii.fromLot && ii.inc && ii.inc.length) { setPreset({ parts: ii.inc.filter((x) => x.kind === "part").map((x) => x.code), subs: ii.inc.filter((x) => x.kind === "sub").map((x) => x.code), addrs: [], lotNo: ii.fromLot }); setBuilder(true); } }}
           onAdded={(np, n) => { setModify(false); if (onPlanChange) onPlanChange(np); }} />
         </WindowGuard>
@@ -912,7 +912,7 @@ ${cm.map((x) => `${x.kind === "panel" ? "แผง" : "ซับ"} ${x.code} × 
               </>
             ) : (
               <>
-                <thead><tr><th style={{ width: 36 }} /><th className="r" title="ลำดับในตาราง">NO.</th><th title="เบอร์พาร์ท / ซับ">CODE</th><th title="ชื่อ / รายละเอียดจากแบบ">DESCRIPTION</th><th className="r" title="ความยาวตัดต่อชิ้น (มม.)">LENGTH (mm.)</th><th className="r" title="จำนวนที่ต้องใช้ทั้งใบ">{sheet.kind === "part" ? "TOTAL QTY" : "SUB QTY."}</th>{sheet.kind === "part" ? <th title="รหัสวัตถุดิบ (INV) ที่ใช้ตัด">MATERIAL</th> : <th title="หน่วยนับ">UOM</th>}<th title={sheet.kind === "part" ? "ใบงานที่พาร์ทนี้จะไปอยู่ (เปลี่ยนได้ที่นี่)" : "งานของซับ = ใบงานที่จะส่งไป · ซับหนึ่งเบอร์ไปได้หลายใบ"}>{sheet.kind === "part" ? "ส่งไปใบ" : "งาน (ติ๊กได้หลายงาน)"}</th><th title="จำนวนที่ปล่อยไปแล้ว และล็อตที่ปล่อย">ปล่อยแล้ว</th><th className="r" title="จำนวนที่ยังไม่ได้ปล่อย = ต้องใช้ทั้งใบ − ปล่อยแล้ว">เหลือปล่อย</th><th className="r" title="จำนวนที่จะปล่อยในล็อตนี้ — ติ๊กแถวแล้วพิมพ์แก้ได้ (ไม่เกินที่เหลือ)">ปล่อยรอบนี้</th></tr></thead>
+                <thead><tr><th style={{ width: 36 }} /><th className="r" title="ลำดับในตาราง">NO.</th><th title="เบอร์พาร์ท / ซับ">CODE</th><th title="ชื่อ / รายละเอียดจากแบบ">DESCRIPTION</th><th className="r" title="ความยาวตัดต่อชิ้น (มม.)">LENGTH (mm.)</th><th className="r" title="จำนวนที่ต้องใช้ทั้งใบ">{sheet.kind === "part" ? "TOTAL QTY" : "SUB QTY."}</th>{sheet.kind === "part" ? <th title="รหัสวัตถุดิบ (INV) ที่ใช้ตัด">MATERIAL</th> : <th title="หน่วยนับ">UOM</th>}<th title={sheet.kind === "part" ? "ใบงานที่พาร์ทนี้จะไปอยู่ (เปลี่ยนได้ที่นี่)" : "งานของซับ = ใบงานที่จะส่งไป · ซับหนึ่งเบอร์ไปได้หลายใบ"}>{sheet.kind === "part" ? "ส่งไปใบ" : "งาน (ติ๊กได้หลายงาน)"}</th><th title="จำนวนที่ปล่อยไปแล้ว และล็อตที่ปล่อย">ปล่อยแล้ว</th><th className="r" title="จำนวนที่ยังไม่ได้ปล่อย = ต้องใช้ทั้งใบ − ปล่อยแล้ว">รอปล่อย</th><th className="r" title="จำนวนที่จะปล่อยในล็อตนี้ — ติ๊กแถวแล้วพิมพ์แก้ได้ (ไม่เกินที่เหลือ)">ปล่อยรอบนี้</th></tr></thead>
                 <tbody>{rows.slice(0, 600).map((r, ri) => {
                   const kind = sheet.kind === "part" ? "part" : "sub"; const m = kind === "sub" ? sel.subs : sel.parts;
                   const left = leftOf(r.code, r.qty); const cur = m.get(r.code) || 0; const on = cur > 0;
@@ -1717,7 +1717,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
                     <td className="rl-res">{e ? <span className="rl-errtxt">✗ {e.slice(r.code.length + 1).trim()}</span> : active && it ? (
                       <>{it.type === "cancel" ? <>ยกเลิก <span className="rl-cxq">{nf(it.before)}</span></> : <><s className="rl-old">{nf(it.before)}</s> → <b className="rl-new">{nf(it.after)}</b></>}
                         {it.lots.map((l) => <div key={l.lot} className="rw-muted small">{l.lot}: {l.cancel ? <><span className="rl-cxq">{nf(l.before)}</span> ยกเลิก</> : <><s>{nf(l.before)}</s> → {nf(l.after)}</>} (QR −{nf(l.before - l.after)})</div>)}
-                        {it.type === "qty" && it.after > done && done > 0 ? <div className="rw-muted small">เหลือปล่อยเพิ่ม {nf(it.after - done)}</div> : null}</>
+                        {it.type === "qty" && it.after > done && done > 0 ? <div className="rw-muted small">รอปล่อยเพิ่ม {nf(it.after - done)}</div> : null}</>
                     ) : null}</td>
                   </tr>); })}</tbody>
             </table>
