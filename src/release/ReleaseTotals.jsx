@@ -106,25 +106,41 @@ export function DwgPutButton({ plan, onPlanChange = null }) {
       }
       const store = [...add, ...rep];
       if (store.length) await storeLibPdfs({ projectId: plan.projectId, projectCode: plan.projectCode, pdfs: store.map(({ _w, _rev, _old, ...x }) => x), ro: plan.ro }, (m) => setBusy(String(m || "")));   // eslint-disable-line no-unused-vars
+      // ★ 2026-12-10 ทดสอบจริง M-008: เบอร์ใหม่จาก BOM ซับ (MAL119-5001 A) ยังไม่มีความยาว / วัสดุ / สี → วางแบบแล้วได้แค่วัสดุ (เป็น "เปลี่ยนวัสดุ")
+      //   ความยาวยังว่าง ปล่อยไม่ได้ → ช่องที่ยังว่างในใบ เติมจากแบบเลย (ความยาว · วัสดุ · สี · ชื่อ) — ไม่ใช่การแก้ ไม่เป็น M · ช่องที่มีค่าแล้วไม่แตะ
+      let partsFill = null; const fills = [];
+      for (const d of store) {
+        if (!d._w.part) continue;
+        const t = d.title || {}, pd = (bom.parts || {})[d.code] || {}, add = {};
+        const L = Number(t.LENGTH); if (!(Number(pd.l) > 0) && L > 0) add.l = L;
+        const inv = String(t["INV.CODE"] || "").trim().toUpperCase(); if (!pd.m && !pd.binv && inv && inv !== "-" && !(effMatOv(plan)[d.code])) add.m = inv;
+        const fin = String(t.FINISH || "").trim().toUpperCase(); if (!pd.f && fin && fin !== "-") add.f = fin;
+        const desc = String(t.DESC || "").trim(); if (!pd.d && desc) add.d = desc;
+        if (!Object.keys(add).length) continue;
+        partsFill = partsFill || { ...(bom.parts || {}) }; partsFill[d.code] = { ...pd, ...add };
+        fills.push(`${d.code}: ${[add.l && `ยาว ${nlen(add.l)}`, add.m && `วัสดุ ${add.m}`, add.f && `สี ${add.f}`].filter(Boolean).join(" · ") || "ชื่อ"}`);
+      }
+      const bomF = partsFill ? { ...bom, parts: partsFill } : bom;
       // วัสดุตามแบบ
       const eff = effMatOv(plan), mats = [];
       let matOv = null;
       for (const d of store) {
         if (!d._w.part) continue;
         const inv = String((d.title || {})["INV.CODE"] || "").trim().toUpperCase(); if (!inv) continue;
-        const pd = (bom.parts || {})[d.code] || {}; const now = String((eff[d.code] && eff[d.code].to) || pd.binv || pd.m || "").trim().toUpperCase();
+        const pd = (bomF.parts || {})[d.code] || {}; const now = String((eff[d.code] && eff[d.code].to) || pd.binv || pd.m || "").trim().toUpperCase();
         if (NC(now) === NC(inv)) continue;
         matOv = matOv || { ...(plan.matOv || {}) };
         let by = ""; try { const u = getSession() || {}; by = u.name || u.full_name || u.code || ""; } catch { /* ignore */ }
         matOv[d.code] = { to: inv, r: `ตามแบบ ${d.code} Rev ${d._rev || "—"}`, at: new Date().toISOString(), ...(by ? { by } : {}) };
         mats.push(`${d.code}: ${now || "—"} → ${inv}`);
       }
-      if (matOv && onPlanChange) onPlanChange({ ...plan, matOv });
+      if ((matOv || partsFill) && onPlanChange) onPlanChange({ ...plan, ...(matOv ? { matOv } : {}), ...(partsFill ? { bom: bomF } : {}) });
       if (store.length) try { window.dispatchEvent(new CustomEvent("mls-dwglib")); } catch { /* ignore */ }
       setBusy("");
       const L = (t, xs) => (xs.length ? [`${t} ${xs.length}: ${xs.slice(0, 8).join(", ")}${xs.length > 8 ? " …" : ""}`] : []);
       const lines = [...L("✚ เพิ่มแบบ", add.map((d) => `${d.code} Rev ${d._rev || "—"}`)), ...L("⇄ แทนที่แบบ", rep.map((d) => (d._same ? `${d.code} Rev ${d._rev || "—"} (ไฟล์ใหม่ Rev เดิม)` : `${d.code} Rev ${d._old || "—"} → ${d._rev || "—"}`))),
         ...(matOv && onPlanChange ? L("เปลี่ยนวัสดุตามแบบ", mats) : []),
+        ...(partsFill && onPlanChange ? L("เติมช่องที่ว่างจากแบบ", fills) : []),
         ...L("ข้าม (มีแบบ Rev นี้อยู่แล้ว)", same), ...L("ข้าม (Rev เก่ากว่าที่มี)", older), ...L("ข้าม (ไม่ใช่เบอร์ของใบนี้)", [...new Set(notIn)]), ...L("อ่านเบอร์ไม่ได้", unread)];
       await askChoice({ title: store.length ? `เก็บแบบ ${store.length} ไฟล์ลงคลังแล้ว` : "ไม่มีแบบที่ต้องเพิ่ม / แทนที่", list: lines.length ? lines : ["—"], tone: store.length ? "info" : "warn", choices: [{ value: true, label: "ตกลง", primary: true }], cancelText: false });
     } catch (e) { setBusy(""); dwgToast("เก็บแบบไม่ได้: " + (e?.message || e), "error"); }

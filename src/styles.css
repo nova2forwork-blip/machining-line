@@ -1433,6 +1433,8 @@ table.pgrid tr.mat-row-existing td.pgrid-idx { color: var(--muted); }
 /* ปุ่ม "ไปบนสุด": จอที่มีแถบเมนูล่าง (≤900px) ยกขึ้นเหนือแถบ — เดิมทับปุ่ม "เพิ่มเติม" */
 .page-totop { bottom: 18px; }
 @media (max-width: 900px) { .page-totop { bottom: calc(84px + env(safe-area-inset-bottom)); right: 12px; } }
+/* ★ 2026-12-10 ทดสอบจริง: ปุ่มลอย "ไปบนสุด" ทับปุ่ม "บันทึก M-xxx" มุมขวาล่างของหน้าต่าง Modify → ซ่อนตอนมีหน้าต่าง / ลิ้นชักเปิดอยู่ (เลื่อนหน้าหลังไม่ได้อยู่แล้ว) */
+body:has([role="dialog"]) .page-totop { display: none; }
 /* ตารางแบบการ์ดบนมือถือ: ทุกแถวเป็นการ์ดมีเส้นขอบ (เดิมเฉพาะ release-row → ตารางอื่นแถวติดกันอ่านยาก) */
 
 /* toast: สีตามชนิด (ok/err ถูกแปลงเป็น success/error แล้ว) — พื้นอ่อนช่วยให้เห็นว่าเป็นข้อความผิดพลาด */

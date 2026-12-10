@@ -28,7 +28,7 @@ const m2 = L.buildLotModel({ plan, need: y.need, lot: y.lot, extraHw: y.extraHw 
 const html = L.lotSheetsHtml(m2, { covers: false });
 process.stdout.write(JSON.stringify({ no: model.meta.ro, file: model.file, missing: L.modLotOf(plan, "M-009"),
   revs: Object.fromEntries(model.sheets.map((s) => [s.key, s.rev])), revs2: Object.fromEntries(m2.sheets.map((s) => [s.key, s.rev])),
-  redM: html.includes('<span style="color:#c00000">(M-002)</span>'), redRev: html.includes('REV: <b style="color:#c00000">B</b>'),
+  redM: html.includes('<span style="color:#c00000">(M-002)</span>'), redRev: html.includes('<th>REV:</th><td class="rv"><b style="color:#c00000">B</b></td>'),
   sheets: model.sheets.map((s) => ({ k: s.key, note: s.note, rows: s.rows.filter((r) => !r.kid).map((r) => ({ v: r.vals, x: !!r.cancelled })) })) }));
 """
 
@@ -113,7 +113,7 @@ def test_latest_rev_sheet_shows_everything():
     assert set(by) == {"P1", "P2", "P3"}
     assert by["P1"]["v"][2] == 6 and "M-001 แก้จำนวน 4 → 6" in by["P1"]["v"][6] and by["P1"]["c"]
     assert by["P2"]["v"][4] == "B" and "M-002 แก้แบบ Rev B ยาว 800 → 750" in by["P2"]["v"][6]
-    assert by["P3"]["x"] and "M-002 ยกเลิก" in by["P3"]["v"][6]
+    assert by["P3"]["x"] and by["P3"]["t"]["t"] == "M-002 ยกเลิก" and "M-002 ยกเลิก" not in by["P3"]["v"][6]   # ป้ายแดงบอกแล้ว ไม่ซ้ำในหมายเหตุ
     fx = next(s for s in d["sheets"] if s["k"] == "FIXING")
     assert fx["rev"] == "A"                                      # มีแค่ M-001 ที่แตะอุปกรณ์
     hw = {r["v"][1]: r for r in fx["rows"]}

@@ -1736,6 +1736,7 @@ registerI18n({
     "(QR เดิมใช้ต่อ) หรือ": "(existing QR kept) or",
     "ยกเลิกการปล่อย": "Undo release",
     "(เฉพาะเบอร์ที่ยังไม่สแกน · ยอดกลับเป็น \"เหลือ\" ปล่อยใหม่ได้)": "(only codes not scanned yet · qty goes back to \"remaining\" and can be released again)",
+    "(เฉพาะเบอร์ที่ยังไม่สแกน · ยอดกลับเป็น \"รอปล่อย\" ปล่อยใหม่ได้)": "(only codes not scanned yet · qty goes back to \"waiting to release\" and can be released again)",
     "— เลือกใบ —": "— choose sheet —",
     "— ติ๊กเบอร์ก่อน —": "— tick codes first —",
     "เลือกพาร์ท หรือ ซับ อย่างเดียว": "Select only parts or only subs",

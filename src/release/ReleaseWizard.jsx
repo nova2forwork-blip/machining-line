@@ -442,6 +442,15 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
   }, [initialFiles]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── สถานะแต่ละขั้น (โชว์ในแถบขั้น) ──
+  // ★ 2026-12-10 ผู้ใช้ทดสอบจริง (โปรเจกต์จริง P-005): "ปล่อยทั้งหมดเป็น P-005" ปล่อยเบอร์ลูกที่ทำแล้วใน P-002 / P-004 ซ้ำ + ปล่อยแผง MARKING
+  //   → ใช้กติกาเดียวกับหน้าล็อต: หักที่ปล่อยไว้แล้วใน Release อื่น (ใช้เป็นลูก) · ไม่ปล่อยแผงที่แบบเป็น MARKING DRAWING
+  const allSel = useMemo(() => {
+    const rel = releasedOf(releases, draftPlan);
+    const mk = new Set(pdfs.filter((d) => d && d.marking && d.code).map((d) => NC(d.code)));
+    const left = (x) => Math.round((Number(x.qty) - (otherOf(rel, x.code)?.qty || 0)) * 1000) / 1000;
+    const m = (arr) => new Map(arr.map((x) => [x.code, left(x)]).filter(([, q]) => q > 0));
+    return { addrs: new Set(units.filter((u) => !mk.has(NC(u.unit))).map((u) => String(u.addr).trim().toUpperCase())), subs: m(plan.subs), parts: m(plan.parts) };
+  }, [releases, draftPlan, pdfs, units, plan]);
   const saveChecks = useMemo(() => {
     const noBom = cnt.filter((r) => !r.has);
     const missSub = cv.subs.filter((x) => x.src === "none").length, missPart = cv.parts.filter((x) => x.src === "none").length;
@@ -456,7 +465,7 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
       { k: "ack", label: "ค่าที่ไม่ตรงใน PDF", v: openN ? `ยังไม่ได้ตัดสิน ${openN} จุด (บันทึกเลย = ใช้ตาม PDF)` : "ไม่มี / ตัดสินครบแล้ว", s: openN ? "warn" : "ok", go: 2 },
       ...(bomSave.frac.length ? [{ k: "frac", label: "จำนวนต่อชุดไม่ลงตัว", v: `${bomSave.frac.length} รายการ — BOM เก็บจำนวนเต็ม ระบบปัดให้: ${bomSave.frac.slice(0, 3).join(" · ")}${bomSave.frac.length > 3 ? " …" : ""}`, s: "warn", go: 3 }] : []),
       { k: "proc", label: "งานของซับ", v: noProc.length ? `${noProc.length} เบอร์ยังไม่ได้เลือกงาน (พับ / เชื่อม / ยิง / Site Item): ${noProc.slice(0, 5).map((s) => s.code).join(", ")} — เลือกได้ในแท็บ "ใบงาน + Category"` : `ครบ ${plan.subs.length} เบอร์ (1 ซับไปได้หลายใบ)`, s: noProc.length ? "warn" : "ok", go: 3, tab: "items" },
-      { k: "after", label: "หลังบันทึก", v: afterSave === "all" ? `ปล่อยทั้งหมดเป็น ${roNorm} ทันที (แผง ${nf(units.length)} · ซับ ${nf(plan.subs.length)} เบอร์ · พาร์ท ${nf(plan.parts.length)} เบอร์)` : `เปิดหน้า Release ${roNorm || ""} ให้ office เลือกปล่อยเป็นล็อต ${roNorm ? roNorm + ".1" : ""} …`, s: "ok", go: 3 },
+      { k: "after", label: "หลังบันทึก", v: afterSave === "all" ? `ปล่อยทั้งหมดเป็น ${roNorm} ทันที (แผง ${nf(allSel.addrs.size)} · ซับ ${nf(allSel.subs.size)} เบอร์ · พาร์ท ${nf(allSel.parts.size)} เบอร์)` : `เปิดหน้า Release ${roNorm || ""} ให้ office เลือกปล่อยเป็นล็อต ${roNorm ? roNorm + ".1" : ""} …`, s: "ok", go: 3 },
     ];
     if (order) {
       const miss = orderCmp.filter((x) => x.status === "missing"), diff = orderCmp.filter((x) => x.status === "more" || x.status === "less");
@@ -471,14 +480,14 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
     const nS = picks.filter((x) => x.kind === "sub").length, nP = picks.length - nS;
     const lost = picks.filter((x) => !findKey(x.kind === "sub" ? bom.subs : bom.parts, x.code));
     const bare = picks.filter((x) => { const k = x.kind === "sub" ? findKey(bom.subs, x.code) : null; return k && !(bom.subs[k].items || []).length; });
-    const after = { ...by("after"), v: afterSave === "all" ? `ปล่อยทั้งหมดเป็น ${roNorm} ทันที (ซับ ${nf(plan.subs.length)} เบอร์ · พาร์ท ${nf(plan.parts.length)} เบอร์)` : by("after").v };
+    const after = { ...by("after"), v: afterSave === "all" ? `ปล่อยทั้งหมดเป็น ${roNorm} ทันที (ซับ ${nf(allSel.subs.size)} เบอร์ · พาร์ท ${nf(allSel.parts.size)} เบอร์)` : by("after").v };
     return [
       by("hdr"), ...(by("order") ? [by("order")] : []),
       { k: "picks", label: "เลือกซับ / พาร์ท", v: !picks.length ? "ยังไม่ได้เลือกเบอร์" : lost.length ? `ไม่พบในคลังของโปรเจค ${lost.length} เบอร์: ${lost.slice(0, 5).map((x) => x.code).join(", ")}` : `เลือกซับ ${nf(nS)} · พาร์ท ${nf(nP)} เบอร์ → รวมลูกที่แตกให้แล้ว ซับ ${nf(plan.subs.length)} · พาร์ท ${nf(plan.parts.length)} เบอร์`, s: !picks.length || lost.length ? "block" : "ok", go: 1 },
       ...(bare.length ? [{ k: "bare", label: "ซับที่ยังไม่มีเบอร์ลูก", v: `${bare.length} เบอร์: ${bare.slice(0, 5).map((x) => x.code).join(", ")} — ปล่อยได้แต่ไม่แตกลูก · ลงแบบซับที่หน้า "ซับ / พาร์ท ของโปรเจค" ก่อนจะได้เบอร์ลูก`, s: "warn", go: 1 }] : []),
       by("proc"), after,
     ];
-  }, [cnt, cv, plan, hdrErr, roNorm, hdr, project, userName, units, ui, openN, bomSave, afterSave, itemsMode, picks, bom, order, orderCmp]);
+  }, [cnt, cv, plan, hdrErr, roNorm, hdr, project, userName, units, ui, openN, bomSave, afterSave, allSel, itemsMode, picks, bom, order, orderCmp]);
   const stepInfo = (k) => {
     if (k === 0) return hdrErr ? ["warn", hdrErr] : ["", `${roNorm} · ${fmtYmd(hdr.date)}`];
     if (k === 1 && itemsMode) return !picks.length ? ["warn", "ยังไม่ได้เลือก"] : ["", `ซับ ${nf(picks.filter((x) => x.kind === "sub").length)} · พาร์ท ${nf(picks.filter((x) => x.kind !== "sub").length)} เบอร์`];
@@ -544,8 +553,7 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
       const saved = { ...planObj, id: st.id };
       let lotNo = null;
       if (afterSave === "all") {
-        const sel = { addrs: new Set(units.map((u) => String(u.addr).trim().toUpperCase())), subs: new Map(plan.subs.map((s) => [s.code, s.qty])), parts: new Map(plan.parts.map((p) => [p.code, p.qty])) };
-        await api.releaseLot({ plan: saved, lotNo: roNorm, date: dateToIso(hdr.date), userId: user?.id || null, rows: lotRows(saved, plan, sel, hdr.note) }, say);
+        await api.releaseLot({ plan: saved, lotNo: roNorm, date: dateToIso(hdr.date), userId: user?.id || null, rows: lotRows(saved, plan, allSel, hdr.note) }, say);
         lotNo = roNorm;
       }
       try { localStorage.removeItem(DRAFT_KEY); } catch { /* ignore */ }

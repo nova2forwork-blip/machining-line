@@ -578,7 +578,9 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
       {modify ? (
         <WindowGuard name="หน้าต่าง Modify" onClose={() => { setModify(false); setInboxFiles(null); setInboxOnly(null); setInlineInit(null); }}>
         <ModifyDrawer plan={plan} need={need} rel={rel} api={api} user={user} onClose={() => { setModify(false); setInboxFiles(null); setInboxOnly(null); setInlineInit(null); }} addOnly={modify === "add"} initialFiles={inboxFiles} only={inboxOnly} plans={plans} init={modify === true ? inlineInit : null} onConflict={onConflict}
-          onSaved={async (np, mod) => { const ii = inlineInit; setModify(false); setInlineInit(null); if (onModified) await onModified(np, mod);
+          onSaved={async (np, mod, syncNote = "") => { const ii = inlineInit; setModify(false); setInlineInit(null); if (onModified) await onModified(np, mod);
+            // ★ 2026-12-10 ทดสอบจริง M-005: ติ๊ก "เปลี่ยนล็อตที่ปล่อยแล้วด้วย" → DB อัปเดตแล้ว แต่หน้าจอยังขึ้น "ปล่อยแล้ว 4 แถว ไม่ตรงใบหลัก" (แถวที่ปล่อยไม่ถูกโหลดใหม่) → โหลดใหม่ + บอกผล
+            if (syncNote && onSheetMoved) await onSheetMoved({ msg: `บันทึก ${mod?.ver || ""} แล้ว · ${syncNote}` });
             // ★ 2026-12-01 เพิ่มจำนวนจากหน้าล็อต / ใบปล่อย → เปิดปล่อยเพิ่มเข้าล็อตเดิมให้เลย (ยอดที่เพิ่ม = ที่รอปล่อย)
             if (ii && ii.fromLot && ii.inc && ii.inc.length) { setPreset({ parts: ii.inc.filter((x) => x.kind === "part").map((x) => x.code), subs: ii.inc.filter((x) => x.kind === "sub").map((x) => x.code), addrs: [], lotNo: ii.fromLot }); setBuilder(true); } }}
           onAdded={(np, n) => { setModify(false); if (onPlanChange) onPlanChange(np); }} />
@@ -696,8 +698,11 @@ function LotBuilder({ plan, need, rel, doneOf, leftOf, api, user, onPlanChange, 
   const subsOf = (k) => need.subs.filter((s) => s.procs.includes(k));
   const noProc = need.subs.filter((s) => !s.procs.length);
   const leftAddr = plan.units.filter((u) => !rel.addrLot.has(String(u.addr).toUpperCase()) && !need.cancelledAddr[addrKey(u.addr)]);
+  // ★ 2026-12-10 ทดสอบจริง P-005: แท็บ ASSEMBLY (แผง) ขึ้น "เหลือ 1" ทั้งที่แผงเป็น MARKING (ไม่ต้องปล่อย) · "เลือกทั้งหมด" ก็ติ๊กแผง MARKING ไปด้วย
+  //   → นับ / เลือกทั้งหมด ไม่รวมแผง MARKING (ยังติ๊กปล่อยเองในแท็บได้เหมือนเดิม)
+  const mkB = markingCodesOf(plan); const leftAddrReal = leftAddr.filter((u) => !mkB.has(NC(u.unit)));
   const tabStat = (k) => {
-    if (k === "panel") return { left: leftAddr.length, sel: sel.addrs.size };
+    if (k === "panel") return { left: leftAddrReal.length, sel: sel.addrs.size };
     if (k === "__hw") return { left: hwList.filter((h) => hwLeft(h) > 0).length, sel: hwList.filter((h) => selHw.get(h.code) > 0).length };
     const items = isPartSheet(k) ? partsOf(k) : subsOf(k);
     const m = isPartSheet(k) ? sel.parts : sel.subs;
@@ -760,7 +765,7 @@ function LotBuilder({ plan, need, rel, doneOf, leftOf, api, user, onPlanChange, 
     for (const r of rows) setQty(sheet.kind === "sub" ? "sub" : "part", r.code, r.qty, on ? leftOf(r.code, r.qty) : 0, true);
   };
   const selectEverything = () => setSel({
-    addrs: new Set(leftAddr.map((u) => String(u.addr).toUpperCase())),
+    addrs: new Set(leftAddrReal.map((u) => String(u.addr).toUpperCase())),
     subs: new Map(need.subs.filter((s) => leftOf(s.code, s.qty) > 0).map((s) => [s.code, leftOf(s.code, s.qty)])),
     parts: new Map(need.parts.filter((p) => leftOf(p.code, p.qty) > 0).map((p) => [p.code, leftOf(p.code, p.qty)])),
     hw: new Map(selHw),   // อุปกรณ์เลือกเองที่แท็บ ACCESSORIES (ติดแผงจะไปกับใบเบิกของแผงอยู่แล้ว)
@@ -876,10 +881,10 @@ function LotBuilder({ plan, need, rel, doneOf, leftOf, api, user, onPlanChange, 
               <div className="rl-tabgrp-row">
                 {SHEETS.filter((s) => s.kind === kind).map((s) => { const st = tabStat(s.k); return (
                   <button key={s.k} type="button" role="tab" aria-selected={tab === s.k} className={`rl-tab ${tab === s.k ? "on" : ""} ${s.kind}`} onClick={() => setTab(s.k)} title={s.label}>
-                    <b>{s.tab}</b><small>เหลือ {nf(st.left)}{st.sel ? <em>เลือก {nf(st.sel)}</em> : null}</small>
+                    <b>{s.tab}</b><small>รอปล่อย {nf(st.left)}{st.sel ? <em>เลือก {nf(st.sel)}</em> : null}</small>
                   </button>); })}
                 {kind === "sub" && noProc.length ? <button type="button" role="tab" aria-selected={tab === "__none"} className={`rl-tab warn ${tab === "__none" ? "on" : ""}`} onClick={() => setTab("__none")}><b>ซับยังไม่เลือกงาน</b><small>{noProc.length} เบอร์</small></button> : null}
-                {kind === "hw" ? (() => { const st = tabStat("__hw"); return <button type="button" role="tab" aria-selected={tab === "__hw"} className={`rl-tab ${tab === "__hw" ? "on" : ""}`} onClick={() => setTab("__hw")} title="FASTENER, GASKET & SILICONE — เบิกเป็นล็อต ไม่สร้าง QR · ออกในใบเบิก ACCESSORIES ของล็อตนี้"><b>ACCESSORIES</b><small>เหลือ {nf(st.left)}{st.sel ? <em>เลือก {nf(st.sel)}</em> : null}</small></button>; })() : null}
+                {kind === "hw" ? (() => { const st = tabStat("__hw"); return <button type="button" role="tab" aria-selected={tab === "__hw"} className={`rl-tab ${tab === "__hw" ? "on" : ""}`} onClick={() => setTab("__hw")} title="FASTENER, GASKET & SILICONE — เบิกเป็นล็อต ไม่สร้าง QR · ออกในใบเบิก ACCESSORIES ของล็อตนี้"><b>ACCESSORIES</b><small>รอปล่อย {nf(st.left)}{st.sel ? <em>เลือก {nf(st.sel)}</em> : null}</small></button>; })() : null}
               </div>
             </div>))}
         </div>
@@ -1275,8 +1280,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
         if (items.length) { try { const r = await api.syncReleasedRows(plan.projectId, items, (m) => setBusy(m)); syncNote = `อัปเดตล็อตที่ปล่อยแล้ว ${r.n} แถว${r.errors.length ? ` · ไม่สำเร็จ ${r.errors.length}` : ""}`; } catch (e) { syncNote = "อัปเดตล็อตที่ปล่อยแล้วไม่สำเร็จ: " + (e?.message || e); } }
       }
       setBusy("");
-      if (syncNote) alert(`บันทึก ${ver} แล้ว · ${syncNote}`);
-      await onSaved(np, mod);
+      await onSaved(np, mod, syncNote);
     } catch (e) { setBusy(""); setErr(e?.message || String(e)); if (e?.code === "conflict" && onConflict) await onConflict(); }   // ★ R1: โหลดใบล่าสุดจริง (เลข M ถัดไป / ยอดใหม่) — เดิมบอกว่าโหลดแล้วแต่หน้าจอยังเป็นใบเก่า
   }
 
@@ -1845,7 +1849,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
 }
 
 // ══ การ์ด "Release ที่ยังปล่อยไม่ครบ" (หน้ารายการปล่อยงาน) ══
-// ★ 2026-11-10 แก้ล็อตที่ปล่อยผิด — ติ๊กเบอร์ → ย้ายไปใบอื่น (QR เดิม) หรือยกเลิกการปล่อย (ลบแถว + QR ที่ยังไม่สแกน → ยอดกลับเป็น "เหลือ" ปล่อยใหม่ได้)
+// ★ 2026-11-10 แก้ล็อตที่ปล่อยผิด — ติ๊กเบอร์ → ย้ายไปใบอื่น (QR เดิม) หรือยกเลิกการปล่อย (ลบแถว + QR ที่ยังไม่สแกน → ยอดกลับเป็น "รอปล่อย" ปล่อยใหม่ได้)
 function LotFixDrawer({ lot, plan, need, api, user, rowSheets, onPlanChange, onClose, onDone, prod = null }) {
   const madeOfRow = (r) => (prod ? prod.get(String(r.id)) || 0 : 0);   // ★ 2026-11-11 เบอร์ที่มีชิ้นเสร็จแล้ว = ย้ายใบ / ยกเลิก ไม่ได้
   const [q, setQ] = useState("");
@@ -1893,7 +1897,7 @@ function LotFixDrawer({ lot, plan, need, api, user, rowSheets, onPlanChange, onC
     // ★ 2026-11-12 ทั้งล็อต (รวมแผง) ไม่เหลือเบอร์ไหน = ลบทั้ง Release → แอดมินเท่านั้น
     if (!admin) { const gone = new Set(chk.ok.map((r) => r.id)); if (!lot.rows.some((r) => !gone.has(r.id) && !r.mod_cancelled_at)) { setErr("ยกเลิกการปล่อยทุกเบอร์ในล็อต = ลบทั้ง Release — ทำได้เฉพาะแอดมิน · ยกเลิกได้ทีละบางเบอร์ (ต้องเหลืออย่างน้อย 1 เบอร์)"); return; } }
     const pcs = chk.ok.reduce((a, r) => a + (Number(r.qty) || 0), 0);
-    const ok = await askConfirm({ title: `ยกเลิกการปล่อย ${chk.ok.length} เบอร์ใน ${lot.no}?`, message: `${chk.ok.map((r) => `${r.code} (${nf(r.qty)})`).join(", ")}\n\nลบพร้อม QR ${nf(pcs)} ดวง (ยังไม่มีการสแกน) ไปไว้ในถังขยะ — กู้คืนได้ที่ หน้าโปรเจค › ใบที่ลบ · ยอดกลับไปเป็น "เหลือ" → กด "ปล่อยล็อตใหม่" ปล่อยในใบ/ล็อตที่ถูกได้${bl.length ? `\n\nข้าม ${bl.length} เบอร์ที่เริ่มทำแล้ว: ${bl.join(", ")}` : ""}`, tone: "danger", confirmText: "ยกเลิกการปล่อย", cancelText: "กลับ" });
+    const ok = await askConfirm({ title: `ยกเลิกการปล่อย ${chk.ok.length} เบอร์ใน ${lot.no}?`, message: `${chk.ok.map((r) => `${r.code} (${nf(r.qty)})`).join(", ")}\n\nลบพร้อม QR ${nf(pcs)} ดวง (ยังไม่มีการสแกน) ไปไว้ในถังขยะ — กู้คืนได้ที่ หน้าโปรเจค › ใบที่ลบ · ยอดกลับไปเป็น "รอปล่อย" → กด "ปล่อยล็อตใหม่" ปล่อยในใบ/ล็อตที่ถูกได้${bl.length ? `\n\nข้าม ${bl.length} เบอร์ที่เริ่มทำแล้ว: ${bl.join(", ")}` : ""}`, tone: "danger", confirmText: "ยกเลิกการปล่อย", cancelText: "กลับ" });
     if (!ok) return;
     try { const n = await api.unreleaseRows(chk.ok, (m) => setBusy(m)); setBusy(""); onDone(`ยกเลิกการปล่อย ${n} เบอร์ของ ${lot.no} แล้ว — อยู่ในถังขยะ กู้คืนได้ที่ หน้าโปรเจค › ใบที่ลบ · หรือปล่อยใหม่ที่ "ปล่อยล็อตใหม่"`); }   // ★ 2026-12-10 SIM1: บอกว่าไปอยู่ถังขยะ
     catch (e) { setBusy(""); setErr("ยกเลิกไม่สำเร็จ (บางเบอร์อาจลบไปแล้ว — รีเฟรชดู): " + (e?.message || e)); }
@@ -1906,7 +1910,7 @@ function LotFixDrawer({ lot, plan, need, api, user, rowSheets, onPlanChange, onC
           <div className="rl-dr-title"><h2>ย้ายใบ / ยกเลิกการปล่อย · <span className="rw-mono">{lot.no}</span></h2></div>
           <button type="button" className="rl-x" onClick={onClose} disabled={!!busy} aria-label="ปิด">×</button>
         </div>
-        <div className="rl-dr-sub">ติ๊กเบอร์ที่ปล่อยผิด → <b>ย้ายไปใบ</b> (QR เดิมใช้ต่อ) หรือ <b>ยกเลิกการปล่อย</b> (เฉพาะเบอร์ที่ยังไม่สแกน · ยอดกลับเป็น "เหลือ" ปล่อยใหม่ได้)</div>
+        <div className="rl-dr-sub">ติ๊กเบอร์ที่ปล่อยผิด → <b>ย้ายไปใบ</b> (QR เดิมใช้ต่อ) หรือ <b>ยกเลิกการปล่อย</b> (เฉพาะเบอร์ที่ยังไม่สแกน · ยอดกลับเป็น "รอปล่อย" ปล่อยใหม่ได้)</div>
         <div className="rl-fix-bar">
           <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="ค้นหาเบอร์ / รายละเอียด / ใบ" aria-label="ค้นหาเบอร์ในล็อต" />
           <span className="rw-muted small">เลือก <b>{sel.length}</b> / {rows.length}</span>

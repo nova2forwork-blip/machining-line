@@ -1140,7 +1140,10 @@ export function checkPdf(d, { lib, ack }) {
       r.bad.q = round ? "round" : "bad";
       add(round ? "info" : "bad", `${r.code}: จำนวน PDF ${r.qp} ${round ? "≈" : "≠"} BOM เดิม ${r.qs}${round ? " " + r.unit + " (ปัดเศษ)" : ""}`, "q:" + c, { choice: !round, code: r.code });
     }
-    if (r.lp != null && r.ls && !near(r.lp, r.ls, 0.02)) { r.bad.l = 1; add("bad", `${r.code}: ความยาว PDF ${r.lp} ≠ BOM เดิม ${r.ls}`, "l:" + c, { choice: true, code: r.code }); }
+    // ★ 2026-12-10 ทดสอบจริง P-005 (ผู้ใช้: "เคยแก้ไปแล้ว"): กฎ "ตารางในแบบแผง ≠ แบบของเบอร์นั้นเอง → ใช้แบบพาร์ท" (บรรทัดบน) มีแค่ตอนแผงใหม่
+    //   แผงที่มี BOM เดิม ยังถาม "PDF ≠ BOM เดิม" เฉยๆ → เลือกตาม PDF แล้วได้ MAL132 74.6 (นิ้ว 2 15/16 ในตารางแผง) แทน 75 (ช่อง A ในแบบ MAL132 เอง)
+    //   → ค่าเดิมมาจากแบบของเบอร์นั้นเอง (lp) = ใช้กฎเดียวกัน: ตามแบบพาร์ท เว้นแต่เลือกตาม PDF
+    if (r.lp != null && r.ls && !near(r.lp, r.ls, 0.02)) { r.bad.l = 1; const own = ref && ref.lp; add(own ? "warn" : "bad", own ? `${r.code}: ความยาวในตารางของแบบนี้ ${r.lp} ≠ แบบของเบอร์นั้นเอง ${r.ls} → ใช้ ${r.ls} (ตามแบบพาร์ท) เว้นแต่เลือกตาม PDF นี้` : `${r.code}: ความยาว PDF ${r.lp} ≠ BOM เดิม ${r.ls}`, "l:" + c, { choice: true, code: r.code }); }
     if (r.hp != null && r.hs != null && !near(r.hp, r.hs, 0.02)) { r.bad.h = 1; add("bad", `${r.code}: สูง PDF ${r.hp} ≠ BOM เดิม ${r.hs}`, "h:" + c, { choice: true, code: r.code }); }
     if (r.fp && r.fs && r.fp !== r.fs) { r.bad.f = 1; add("bad", `${r.code}: Finish PDF ${r.fp} ≠ BOM เดิม ${r.fs}`, "f:" + c, { choice: true, code: r.code }); }
   }
@@ -2317,6 +2320,9 @@ export function planDwgRev(plan, code) {
   for (const m of (plan && plan.mods) || []) {
     for (const f of m.files || []) for (const d of f.dwg || []) if (NC(d.code) === NC(code)) take(d.rev);
     for (const it of (m.sheet && m.sheet.items) || []) if (NC(it.code) === NC(code) || baseOf(it.code) === baseOf(code)) take(it.rev);
+    // ★ 2026-12-10 ทดสอบจริง M-005: MAL132 / MAL530 Rev B · MAT551 Rev A อยู่ใน "เบอร์ของใบอื่น" (ปล่อยที่ P-002 / P-004) แต่ใบนี้ก็ใช้
+    //   หน้าจอขึ้น B (แบบในคลัง) แต่ใบปล่อยช่อง REV ว่าง → นับ Rev ของ others ด้วย (แบบเดียวกันทั้งโปรเจค)
+    for (const it of (m.sheet && m.sheet.others) || []) if (NC(it.code) === NC(code) || baseOf(it.code) === baseOf(code)) take(it.rev);
   }
   return best;
 }

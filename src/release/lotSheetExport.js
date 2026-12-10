@@ -113,7 +113,7 @@ function rowsFor(sheet, lotRows, { plan, need }) {
     const p = need.parts.find((x) => NC(x.code) === NC(r.code)) || {};
     // ★ 2026-12-02 ผู้ใช้ (P-241.1): MMT004-002 A / 003 A ช่อง MATERIAL ว่าง — เพิ่มทีหลังจากแบบ MTG01-001 (ตาราง Site Item ไม่มี INV)
     //   ใบเบิกวัตถุดิบ / ตารางล่างใช้วัสดุของ Part ในระบบ (MT004480D) แต่ใบงานอ่านแค่ BOM ของใบ → ใช้วัสดุของแถว Release เมื่อ BOM ไม่มี
-    out.push({ qOld: r.qOld, tag: r.tag, chg: !!r.mnote, id: r.code, vals: [++n, r.code, q, "", r.rev || p.rev || "", p.inv || r.material || "", [isStar(r.code) ? "LOOSE PARTS" : "", p.f || "", p.invOrig ? T(`เปลี่ยนวัสดุ (แบบ: ${p.invOrig})`, `Material changed (drawing: ${p.invOrig})`) : "", modNote(r)].filter(Boolean).join(" · ")], cancelled: !!r.mod_cancelled_at });
+    out.push({ qOld: r.qOld, tag: r.tag, chg: !!r.mnote, id: r.code, vals: [++n, r.code, q, "", r.rev || p.rev || "", p.inv || r.material || "", [isStar(r.code) ? "LOOSE PARTS" : "", p.f || "", p.invOrig && !drawingMat(p) ? T(`เปลี่ยนวัสดุ (แบบ: ${p.invOrig})`, `Material changed (drawing: ${p.invOrig})`) : "", modNote(r)].filter(Boolean).join(" · ")], cancelled: !!r.mod_cancelled_at });
     total += q;
   }
   return { out, total, totalAt: 3 };
@@ -228,6 +228,9 @@ export function mergeHw(base, extra) {
 }
 // ★ 2026-12-10 ผู้ใช้: "ถ้ามี M มา ใบปล่อยจะมี Rev ใหม่ เรียง A B C ไปเรื่อยๆ แล้วแสดงแดง M บนหน้ากระดาษ"
 //   REV ของแต่ละใบ (MACHINING / ซับ / ACCESSORIES …) = ลำดับของ M ที่มีงานในใบนั้น (M แรกที่แตะใบนั้น = A, ถัดไป = B …)
+// ★ 2026-12-10 ทดสอบจริง M-005 (MAT550 วัสดุ AL01500A → AL01500F1B ตามแบบ Rev A): หมายเหตุขึ้น "เปลี่ยนวัสดุ (แบบ: AL01500A)" ซึ่งผิด — แบบใหม่เป็น F1B แล้ว
+//   "เปลี่ยนวัสดุ (แบบ: …)" ใช้กับวัสดุที่เปลี่ยนต่างจากแบบเท่านั้น · เปลี่ยนเพราะแบบเปลี่ยน (Modify / ตามแบบ Rev ใหม่) → ไม่ขึ้น (ประวัติ M บอกไว้แล้ว)
+const drawingMat = (p) => /^(Modify |ตามแบบ )/.test(String(p.matNote || ""));
 const revLetter = (n) => { let s = ""; let k = n; while (k > 0) { k -= 1; s = String.fromCharCode(65 + (k % 26)) + s; k = Math.floor(k / 26); } return s; };
 export function modLotOf(plan, ver, { noRev = false } = {}) {
   const ms = plan.mods || []; const i = ms.findIndex((x) => x.ver === ver); if (i < 0) return null;
@@ -253,6 +256,9 @@ export function modLotOf(plan, ver, { noRev = false } = {}) {
       const r = row("panel", it.unit || it.code); r.cx = true; r.cxQty += 1; r.addrs = [...(r.addrs || []), String(it.addr || it.code || "").toUpperCase()]; r.notes.push(T(`${tag} ยกเลิกที่อยู่`, `${tag} address cancelled`)); continue;
     }
     const kind = it.kind === "sub" ? "subassembly" : it.kind === "panel" ? "panel" : "part";
+    // ★ 2026-12-10 ทดสอบจริง M-008: MAL531-5001 A เปลี่ยนความยาว / สี แต่ใบนี้ไม่ใช้แล้ว (M-007 / M-008 เอาออกจาก BOM) → เดิมเอา "ความยาวใหม่" มาเป็น QTY (304.80 ชิ้น)
+    //   ความยาว / วัสดุ / สี เปลี่ยน = ทำใหม่เท่าที่ใบนี้ยังต้องใช้ · ไม่ใช้แล้ว = ไม่ต้องทำ ไม่ขึ้นแถว
+    if (!["add", "cancel", "qty"].includes(it.type) && !(needQty(kind, it.code) > 0)) continue;
     const r = row(kind, it.code); const b = Number(it.before) || 0, a = Number(it.after) || 0;
     if (it.type === "add") { r.qty = Math.max(r.qty, a); r.notes.push(T(`${tag} เพิ่มใหม่`, `${tag} new`)); }
     else if (it.type === "cancel") { r.cx = true; r.cxQty = Math.max(r.cxQty, b || a); r.notes.push(T(`${tag} ยกเลิก`, `${tag} cancelled`)); }
@@ -260,7 +266,7 @@ export function modLotOf(plan, ver, { noRev = false } = {}) {
       if (a > b) { r.qty = Math.max(r.qty, a - b); r.notes.push(T(`${tag} ต้องใช้ ${nfx(b)} → ${nfx(a)} · ทำเพิ่ม ${nfx(a - b)}`, `${tag} required ${nfx(b)} → ${nfx(a)} · make ${nfx(a - b)} more`)); }
       else if (a < b) { r.cx = true; r.cxQty = Math.max(r.cxQty, b - a); r.notes.push(T(`${tag} ลด ${nfx(b)} → ${nfx(a)} · ไม่ต้องทำ ${nfx(b - a)}`, `${tag} reduced ${nfx(b)} → ${nfx(a)} · ${nfx(b - a)} not needed`)); }
     } else {
-      const q = needQty(kind, it.code) || a || b; r.qty = Math.max(r.qty, q);
+      const q = needQty(kind, it.code); r.qty = Math.max(r.qty, q);
       if (it.type === "len") r.notes.push(T(`${tag} ความยาว ${nfx(it.before)} → ${nfx(it.after)} · ทำใหม่`, `${tag} length ${nfx(it.before)} → ${nfx(it.after)} · remake`));
       else if (it.type === "mat") r.notes.push(T(`${tag} วัสดุ ${it.before || "—"} → ${it.after}${it.fin ? ` · สี ${it.finFrom || "—"} → ${it.fin}` : ""}`, `${tag} material ${it.before || "—"} → ${it.after}${it.fin ? ` · finish ${it.finFrom || "—"} → ${it.fin}` : ""}`));
       else if (it.type === "fin") r.notes.push(T(`${tag} สี ${it.before || "—"} → ${it.after} · ทำสีใหม่`, `${tag} finish ${it.before || "—"} → ${it.after} · refinish`));
@@ -395,8 +401,14 @@ export function latestLotOf(plan) {
   const base = needOf({ ...replayMods(plan, []), bom: bomBefore(plan.bom || {}), bomEdits: [] });
   const baseQ = new Map(); for (const k of ["parts", "subs", "hw"]) for (const x of base[k] || []) baseQ.set(NC(x.code), Number(x.qty) || 0);
   const lastVer = new Map(); for (const m of ms) { for (const it of m.items || []) lastVer.set(NC(it.code), m.ver); for (const e of m.bomEdits || []) { lastVer.set(NC(e.code), m.ver); if (e.newCode) lastVer.set(NC(e.newCode), m.ver); } }
+  // ★ 2026-12-10 ทดสอบจริง M-005..M-008: 250SD ทั้งใบ 56 → 68 ขึ้นป้าย "M-008 เพิ่ม" แต่ M-008 ลด (8 → 4/ชุด) — ที่เพิ่มมาจาก M-006
+  //   → ป้ายใช้ M ล่าสุดที่ "ทิศเดียวกับยอดสุทธิ" (เพิ่ม / ลด / เพิ่มใหม่ / ยกเลิก) จากประวัติของเบอร์นั้น · หาไม่เจอ = M ล่าสุดที่แตะเบอร์นั้น (เหมือนเดิม)
+  const dirOf = (h) => { const t = String(h); if (/ยาว|length|วัสดุ|material|สี |finish/i.test(t)) return 0; const m = t.match(/(-?\d+(?:\.\d+)?)\s*→\s*(-?\d+(?:\.\d+)?)/); if (m) return Math.sign(Number(m[2]) - Number(m[1])); if (/เพิ่มใหม่|\bnew\b/i.test(t)) return 1; if (/ยกเลิก|cancel/i.test(t)) return -1; return 0; };
+  const verFor = (k, dir) => { let v = ""; for (const h of hist.get(k) || []) { const mv = (String(h).match(/^(M-\d+)/) || [])[1]; if (mv && dirOf(h) === dir) v = mv; } return v; };
   const qchg = (code, now, { site = false, cx = false } = {}) => {
-    const k = NC(code); const had = baseQ.has(k); const o = had ? baseQ.get(k) : 0; const v = lastVer.get(k) || ""; const vv = v ? `${v} ` : "";
+    const k = NC(code); const had = baseQ.has(k); const o = had ? baseQ.get(k) : 0;
+    const dir = cx ? -1 : had && o !== now ? Math.sign(now - o) : !had && now > 0 ? 1 : 0;
+    const v = (dir && verFor(k, dir)) || lastVer.get(k) || ""; const vv = v ? `${v} ` : "";
     if (cx) return { qOld: o || undefined, tag: { t: `${vv}${T("ยกเลิก", "cancelled")}`, tone: "red" } };
     if (had && o !== now) return { qOld: o, tag: { t: `${vv}${now > o ? T("เพิ่ม", "more") : T("ลด", "less")}`, tone: now > o ? "green" : "red" } };
     if (!had && now > 0) return { tag: { t: `${vv}${T("เพิ่มใหม่", "new")}`, tone: "green" } };
@@ -426,6 +438,10 @@ export function latestLotOf(plan) {
     hw.push({ code: e.code, d: b.d || "", qty: 0, u: b.u || "pcs.", rm: note(e.code), ret: true, ...qchg(e.code, 0, { cx: true }) });
   }
   hw.sort((a, b) => ncmp(a.code, b.code));
+  // ★ 2026-12-10 หมายเหตุซ้ำกับป้าย ("M-008 เพิ่มใหม่ · F51 · M-008 เพิ่มใหม่ 2") → ตัดประวัติที่ซ้ำป้าย (เหลือตัวเลขอย่างเดียว) ออก
+  const dedupe = (txt, tg) => (!tg || !txt ? txt : String(txt).split(" · ").filter((h) => !(h.startsWith(tg.t) && /^[\s\d.,]*$/.test(h.slice(tg.t.length)))).join(" · "));
+  for (const r of rows) if (r.tag) r.mnote = dedupe(r.mnote, r.tag);
+  for (const h of hw) if (h.tag) h.rm = dedupe(h.rm, h.tag);
   const last = ms[ms.length - 1].ver;
   const x = modLotOf(plan, last); const revOf = (x && x.lot.revOf) || {};
   const ro = String(plan.ro || "").replace(/\s*\(.*\)$/, "");
@@ -709,7 +725,7 @@ export function lotSheetsHtml(model, { logoUrl = "", covers = true, editable = f
     }).join("")}${"<td></td>".repeat(Math.max(0, W - r.vals.length))}</tr>`; }).join("");
     const totRow = sh.total != null && sh.rows.length ? `<tr class="t">${sh.cols.map((c, i) => `<td class="${i + 1 === sh.totalAt || (sh.total2 != null && i === sh.totalAt) ? "n" : i + 2 === sh.totalAt ? "lab" : ""}">${i + 1 === sh.totalAt ? fmtN(sh.total) : sh.total2 != null && i === sh.totalAt ? fmtN(sh.total2) : i + 2 === sh.totalAt ? T("รวม", "Total") : ""}</td>`).join("")}</tr>` : "";
     return `<section class="pg ${land ? "land" : "port"}">
-<div class="top"><div class="logo">${logoUrl ? `<img src="${esc(logoUrl)}" alt="">` : ""}</div><div class="ttl"><b>PRODUCTION ORDER</b><br><b class="s">${esc(sh.line2)}</b></div><div class="rr">RPT:<br>REV:${sh.rev ? ` <b style="color:#c00000">${esc(sh.rev)}</b>` : ""}</div></div>
+<div class="top"><div class="logo">${logoUrl ? `<img src="${esc(logoUrl)}" alt="">` : ""}</div><div class="ttl"><b>PRODUCTION ORDER</b><br><b class="s">${esc(sh.line2)}</b></div><div class="rr"><table class="rrt"><tr><th>RPT:</th><td></td></tr><tr><th>REV:</th><td${sh.rev ? ' class="rv"' : ""}>${sh.rev ? `<b style="color:#c00000">${esc(sh.rev)}</b>` : ""}</td></tr></table></div></div>
 <div class="info"><div class="l"><b>Release Order : ${meta.mod && String(meta.ro).endsWith(`(${meta.mod})`) ? `${esc(String(meta.ro).slice(0, -(meta.mod.length + 2)))}<span style="color:#c00000">(${esc(meta.mod)})</span>` : esc(meta.ro)}</b><b>Project : ${esc(meta.project)}</b></div><div class="m"><b>${esc(sh.t1)}</b><b>${esc(sh.t2)}</b></div><div class="r"><b>Date : ${esc(meta.date)}</b><b>Prepared by : ${esc(meta.by)}</b></div></div>
 ${mat ? `<div class="note">${esc(sh.note)}</div>` : ""}
 <table><colgroup>${colgroup}</colgroup><thead><tr>${head1}</tr>${head2}</thead><tbody>${body || `<tr><td colspan="${W}" class="grey">${T("(ไม่มีรายการ)", "(no items)")}</td></tr>`}${totRow}</tbody></table>
@@ -720,7 +736,7 @@ ${mat ? `<div class="note">${esc(sh.note)}</div>` : ""}
 *{box-sizing:border-box}html,body{margin:0;background:#e5e7eb;font-family:Tahoma,"Noto Sans Thai","Leelawadee UI",sans-serif;color:#000}
 .pg{background:#fff;margin:14px auto;padding:8mm;box-shadow:0 1px 8px rgba(0,0,0,.25);font-size:10.5px;break-after:page}
 .pg.land{page:land;width:297mm;min-height:210mm}.pg.port{page:port;width:210mm;min-height:297mm}
-.top{display:flex;align-items:flex-start;min-height:17mm}.logo{width:52mm}.logo img{height:16mm;max-width:50mm;object-fit:contain}.ttl{flex:1;text-align:center;font-size:15px;line-height:1.5}.ttl .s{font-size:13px}.rr{width:52mm;text-align:right;font-size:11px;line-height:1.5}
+.top{display:flex;align-items:flex-start;min-height:17mm}.logo{width:52mm}.logo img{height:16mm;max-width:50mm;object-fit:contain}.ttl{flex:1;text-align:center;font-size:15px;line-height:1.5}.ttl .s{font-size:13px}.rr{width:52mm;display:flex;justify-content:flex-end;font-size:11px}.rrt{border-collapse:collapse;border:0;width:auto;margin:0}.rrt th{font-weight:400;text-align:right;padding:1px 4px 1px 0;border:0}.rrt td{min-width:12mm;height:15px;border-bottom:1px solid #000;text-align:center;padding:0 3px}.rrt td.rv{border:1.5px solid #c00000;font-size:13px}
 .info{display:flex;justify-content:space-between;align-items:stretch;border-top:2px solid #000;border-bottom:2px solid #000;padding:3px 0;font-size:12px;margin-bottom:6mm}
 .info>div{display:flex;flex-direction:column;gap:3px;line-height:1.35}.info .m{text-align:center;flex:1}.info .r{text-align:right}.info .l{min-width:60mm}
 .note{font-size:10px;font-style:italic;color:#777;margin:-4mm 0 3mm}
