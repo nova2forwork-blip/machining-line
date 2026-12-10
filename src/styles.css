@@ -1273,7 +1273,7 @@ table.pgrid .pgrid-del { color: var(--danger-hi); cursor: pointer; text-align: c
 .pm-fchip b { font-weight: 800; font-size: 11px; min-width: 18px; padding: 1px 6px; border-radius: 99px; background: var(--surface-3); color: var(--text); text-align: center; }
 .pm-fchip i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
 /* ★ 2026-12-10 ปุ่มที่เลือกอยู่ต้องเห็นชัด (กรองใบงาน MACHINING / SUB-ASSEMBLY … เดิมไม่มีสไตล์ "on" — เลือกแล้วหน้าตาเหมือนเดิม) · ปุ่มสถานะมีสีของตัวเองด้านล่าง */
-.pm-fchip.on { background: var(--text); border-color: var(--text); color: var(--surface); } .pm-fchip.on b { background: color-mix(in srgb, var(--surface) 22%, transparent); color: var(--surface); }
+:is(.pm-fchip:not(.pend, .run, .bal, .fin, .cxl)).on { background: var(--text); border-color: var(--text); color: var(--surface); } :is(.pm-fchip:not(.pend, .run, .bal, .fin, .cxl)).on b { background: color-mix(in srgb, var(--surface) 22%, transparent); color: var(--surface); }
 .pm-fchip.all.on { background: var(--text); border-color: var(--text); color: var(--surface); } .pm-fchip.all.on b { background: color-mix(in srgb, var(--surface) 22%, transparent); color: var(--surface); }
 .pm-fchip.pend i { background: var(--border-strong); } .pm-fchip.pend.on { background: var(--surface-3); border-color: var(--border-strong); color: var(--muted); }
 .pm-fchip.run i { background: var(--info); } .pm-fchip.run.on { background: var(--info-bg); border-color: var(--info); color: var(--info-fg); }
