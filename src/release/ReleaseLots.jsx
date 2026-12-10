@@ -1181,7 +1181,20 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
     try {
       const np = await api.modifyRelease({ plan, mod, lotOps: ops.lotOps, docDate: date }, (m) => setBusy(m));
       await keepDrawings();
+      // ★ 2026-12-10 ติ๊ก "เปลี่ยนล็อตที่ปล่อยแล้วเป็นค่าใหม่ด้วย" → อัปเดตแถวที่ปล่อยแล้วของเบอร์ที่เปลี่ยนวัสดุ / ความยาว (เหมือนปุ่ม "อัปเดต ›")
+      let syncNote = "";
+      if (ok === "sync" && api.syncReleasedRows && matOn.length) {
+        const ch = new Map(); for (const x of matOn) { const k = NC(x.code); ch.set(k, { ...(ch.get(k) || {}), [x.field === "len" ? "len" : "mat"]: x.to }); }
+        const items = [];
+        for (const L of rel.lots || []) { if (L.hwOnly) continue; for (const r of L.rows || []) {
+          const c = ch.get(NC(r.code)); if (!c || r.mod_cancelled_at || r.kind === "panel") continue;
+          const toLen = c.len != null ? Number(c.len) : (Number(r.length_mm) || null), toInv = c.mat != null ? String(c.mat).trim().toUpperCase() : (r.material || "");
+          items.push({ id: r.id, lot: L.no, code: r.code, kind: r.kind === "subassembly" ? "sub" : "part", qty: Number(r.qty) || 0, len: c.len != null ? { from: r.length_mm, to: toLen } : null, mat: c.mat != null && r.kind !== "subassembly" ? { from: r.material || "", to: toInv } : null, toLen, toInv });
+        } }
+        if (items.length) { try { const r = await api.syncReleasedRows(plan.projectId, items, (m) => setBusy(m)); syncNote = `อัปเดตล็อตที่ปล่อยแล้ว ${r.n} แถว${r.errors.length ? ` · ไม่สำเร็จ ${r.errors.length}` : ""}`; } catch (e) { syncNote = "อัปเดตล็อตที่ปล่อยแล้วไม่สำเร็จ: " + (e?.message || e); } }
+      }
       setBusy("");
+      if (syncNote) alert(`บันทึก ${ver} แล้ว · ${syncNote}`);
       await onSaved(np, mod);
     } catch (e) { setBusy(""); setErr(e?.message || String(e)); if (e?.code === "conflict" && onConflict) await onConflict(); }   // ★ R1: โหลดใบล่าสุดจริง (เลข M ถัดไป / ยอดใหม่) — เดิมบอกว่าโหลดแล้วแต่หน้าจอยังเป็นใบเก่า
   }
@@ -1733,10 +1746,16 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
                   </tr>))}</tbody>
               </table>
             </div>
+            {review.rows.some((r) => (r.type === "mat" || r.type === "len") && r.released > 0) ? (
+              /* ★ 2026-12-10 ผู้ใช้ "ใครจะไปหาเจอ" (ปุ่มอัปเดตแถวที่ปล่อยแล้วอยู่หน้าล็อต) → ถามตรงนี้เลย */
+              <label className="rl-review-sync" data-testid="mod-review-sync">
+                <input type="checkbox" checked={!!review.sync} onChange={(e) => { const v = e.target.checked; setReview((p) => (p ? { ...p, sync: v } : p)); }} />
+                <span><b>เปลี่ยนล็อตที่ปล่อยแล้วเป็นค่าใหม่ด้วย</b> <span className="rw-muted">— ติ๊กเมื่อของในล็อตนั้นยังไม่ได้ตัด / ผลิต (น้ำหนักคิดใหม่ให้) · ไม่ติ๊ก = ล็อตที่ปล่อยแล้วคงค่าเดิม (ทำทีหลังได้ที่ปุ่ม "อัปเดต ›" หน้าล็อต)</span></span>
+              </label>) : null}
             <div className="rw-muted small">{`เหตุผล: ${review.reason}`}</div>
             <div className="rl-review-f">
               <button type="button" className="btn btn-ghost" onClick={() => review.res(false)}>กลับไปแก้</button>
-              <button type="button" className={`btn ${review.qrOut ? "btn-danger" : "btn-accent"}`} onClick={() => review.res(true)} data-testid="mod-review-ok">{`บันทึก ${ver}`}</button>
+              <button type="button" className={`btn ${review.qrOut ? "btn-danger" : "btn-accent"}`} onClick={() => review.res(review.sync ? "sync" : true)} data-testid="mod-review-ok">{`บันทึก ${ver}`}</button>
             </div>
           </div>
         </div>) : null}

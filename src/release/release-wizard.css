@@ -1334,6 +1334,8 @@ tr.rl-flash > td { animation: rl-flash 1.5s ease-out; }
 .rl-review { width: min(1100px, 100%); max-height: 92vh; overflow: auto; background: var(--surface, #fff); border-radius: 12px; padding: 16px; display: grid; gap: 10px; box-shadow: 0 20px 60px rgba(0,0,0,.25); }
 .rl-review-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px; font-size: 16px; }
 .rl-review-f { display: flex; justify-content: flex-end; gap: 8px; }
+.rl-review-sync { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--warn, var(--border-strong)); border-radius: 10px; background: var(--surface-2); cursor: pointer; min-height: 44px; }
+.rl-review-sync input { width: 20px; height: 20px; margin-top: 2px; flex: none; }
 .rl-review-bad td { background: var(--bad-bg); }
 .rl-review-warn td { background: var(--warn-bg); }
 .dt-menu .mi.rl-mi-danger { color: var(--bad, #b42318); }

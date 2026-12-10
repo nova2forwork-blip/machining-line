@@ -2196,10 +2196,10 @@ export function modReviewRows(items, opsItems = [], rel = null) {
     else if (it.type === "addr") { what = "ยกเลิกที่อยู่แผง"; impact = "ที่อยู่นี้ยังไม่ได้ปล่อย"; }
     else if (it.type === "mat" || it.type === "len") {
       what = it.type === "mat" ? "วัสดุ (INV)" : "ความยาว";
-      if (released > 0) { impact = `ล็อตที่ปล่อยแล้ว (${fmt(released)} ชิ้น) ยังเป็นค่าเดิม — ล็อตถัดไปใช้ค่าใหม่`; lvl = "warn"; } else impact = "ล็อตถัดไปใช้ค่าใหม่";
+      if (released > 0) { impact = `ล็อตที่ปล่อยแล้ว (${fmt(released)} ชิ้น) ยังเป็นค่าเดิม — ล็อตถัดไปใช้ค่าใหม่ · เปลี่ยนด้วย = ติ๊กด้านล่าง`; lvl = "warn"; } else impact = "ล็อตถัดไปใช้ค่าใหม่";
     } else what = it.type || "";
     if (it.derived) what += " (ผลจากแก้ BOM ลูก)";
-    out.push({ code: it.code, kind: KIND[it.kind] || it.kind || "", what, before: it.type === "add" ? "—" : fmt(it.before), after: it.type === "cancel" || it.type === "addr" ? "ยกเลิก" : fmt(it.after), released, impact, lvl, derived: !!it.derived });
+    out.push({ code: it.code, type: it.type, kind: KIND[it.kind] || it.kind || "", what, before: it.type === "add" ? "—" : fmt(it.before), after: it.type === "cancel" || it.type === "addr" ? "ยกเลิก" : fmt(it.after), released, impact, lvl, derived: !!it.derived });
   }
   const rank = { bad: 0, warn: 1, "": 2 };
   return out.sort((a, b) => rank[a.lvl] - rank[b.lvl] || (a.derived ? 1 : 0) - (b.derived ? 1 : 0) || ncmp(a.code, b.code));

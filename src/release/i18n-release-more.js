@@ -203,7 +203,7 @@ const DICT = {
   // ── ★ 2026-11-30 สรุปก่อนบันทึก Modify ──
   "ผลต่อล็อตที่ปล่อยแล้ว": "Effect on released lots",
   "จำนวนทั้งใบ": "Total qty", "ยกเลิกที่อยู่แผง": "Cancel panel address",
-  "ปล่อยในล็อตถัดไป": "Released in the next lot", "ที่อยู่นี้ยังไม่ได้ปล่อย": "This address isn't released yet", "ล็อตถัดไปใช้ค่าใหม่": "Next lots use the new value",
+  "ปล่อยในล็อตถัดไป": "Released in the next lot", "ที่อยู่นี้ยังไม่ได้ปล่อย": "This address isn't released yet", "เปลี่ยนล็อตที่ปล่อยแล้วเป็นค่าใหม่ด้วย": "Also change released lots to the new value", "— ติ๊กเมื่อของในล็อตนั้นยังไม่ได้ตัด / ผลิต (น้ำหนักคิดใหม่ให้) · ไม่ติ๊ก = ล็อตที่ปล่อยแล้วคงค่าเดิม (ทำทีหลังได้ที่ปุ่ม \"อัปเดต ›\" หน้าล็อต)": "— tick when that lot is not cut / made yet (weight is recalculated) · unticked = released lots keep the old value (can be done later with \"Update ›\" on the lot page)", "ล็อตถัดไปใช้ค่าใหม่": "Next lots use the new value",
   "แบบฟอร์มเก่า (Enclos) ไม่มีความยาวในไฟล์ — ต้องกรอกความยาวเอง": "Old (Enclos) form: no length in the file — enter the length yourself",
   "แบบฟอร์มเก่าไม่มี INV ในไฟล์ — ต้องใส่รหัสวัตถุดิบเอง": "Old form: no INV in the file — enter the material code yourself",
   "ไม่มีความยาวในแบบ — ต้องกรอกเอง": "No length in the drawing — enter it yourself",
@@ -248,6 +248,7 @@ const TPLS = [
   ["ปล่อยแล้ว {1} แถว ไม่ตรงใบหลัก", "{1} released row(s) differ from the main sheet"],
   ["ไม่มี Weight/M {1} รหัส", "No Weight/M: {1} code(s)"],
   ["ล็อตที่ปล่อยแล้ว ({1} ชิ้น) ยังเป็นค่าเดิม — ล็อตถัดไปใช้ค่าใหม่", "Released lots ({1} pcs) keep the old value — next lots use the new value"],
+  ["ล็อตที่ปล่อยแล้ว ({1} ชิ้น) ยังเป็นค่าเดิม — ล็อตถัดไปใช้ค่าใหม่ · เปลี่ยนด้วย = ติ๊กด้านล่าง", "Released lots ({1} pcs) keep the old value — next lots use the new value · to change them too, tick below"],
   ["⚠ ตรวจแบบที่อัพ: {1} ไฟล์ควรดูก่อนบันทึก", "⚠ Check uploaded drawings: {1} file(s) to review before saving"],
   ["(จาก {1} ไฟล์ · ค่าที่ไม่มี / ไม่ตรง ต้องกรอกเองหลังบันทึก)", "(of {1} files · missing / mismatched values must be entered after saving)"],
   ["แผ่นคลี่ {1} × {2} ใหญ่กว่าแผ่นวัตถุดิบ {3} ({4} × {5}) — ตรวจ INV / แบบ", "Flat blank {1} × {2} is larger than sheet stock {3} ({4} × {5}) — check the INV / drawing"],

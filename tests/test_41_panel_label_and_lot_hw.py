@@ -76,3 +76,15 @@ def test_bunk_label_grid_fills_space():
     """TC-LBLHW-008 ป้ายบั้ง: ตารางที่อยู่ขยายเต็มช่องกลาง (ผู้ใช้ "ช่องว่างเยอะเกิน") · ≤ 4 แผง ตัวใหญ่ขึ้น"""
     assert ".bkgrid { flex: 1; align-content: space-evenly;" in LABELS
     assert 'g4${B.items.length <= 4 ? " few" : ""}' in LABELS
+
+
+REL_LOTS = (ROOT / "src" / "release" / "ReleaseLots.jsx").read_text(encoding="utf-8")
+
+
+@R
+def test_modify_review_offers_released_sync():
+    """TC-LBLHW-009 กล่องยืนยัน Modify: เปลี่ยนวัสดุ / ความยาวของเบอร์ที่ปล่อยแล้ว → มีช่องติ๊ก "เปลี่ยนล็อตที่ปล่อยแล้วเป็นค่าใหม่ด้วย"
+    ติ๊กแล้วบันทึก = อัปเดตแถวที่ปล่อยแล้วต่อทันที (ผู้ใช้ "ใครจะไปหาเจอ" ปุ่มอัปเดต ›)"""
+    assert 'data-testid="mod-review-sync"' in REL_LOTS
+    assert 'review.res(review.sync ? "sync" : true)' in REL_LOTS
+    assert 'if (ok === "sync" && api.syncReleasedRows && matOn.length)' in REL_LOTS
