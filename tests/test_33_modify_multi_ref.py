@@ -54,20 +54,24 @@ def test_sheet_multi_ref(js):
 
 @R
 def test_split_by_released(js):
-    """TC-MM-007 แยกตามใบที่ปล่อย QR ไว้: P-002 3 เบอร์ · P-004 2 · P-005 4 (P-005 ก็มี MAL132 / MAT551 ใน BOM แต่ใช้ของใบอื่น)"""
+    """TC-MM-007 แยกตามใบที่ปล่อย QR ไว้: P-002 3 เบอร์ · P-004 2 · P-005 4 + แถวไม่มีจำนวน (Rev / สี) ไปทุกใบที่ BOM ใช้เบอร์นั้นด้วย
+    (2026-12-10 ทดสอบจริง: สี F1 → F1B ของ MAL132 / MAT551 ต้องถึง P-005 ด้วย ไม่งั้นใบ P-005 สีผิด) · แถวที่มีจำนวน → ใบเดียว"""
     items = [{"code": c} for c in M005]
     rel = {"$map": [[c, {"$set": ["P-2"]}] for c in M005[:3]] + [[c, {"$set": ["P-4"]}] for c in M005[7:]] + [[c, {"$set": ["P-5"]}] for c in M005[3:7]]}
     r = js("splitModify", items, [P5, P4, P2], rel)
     assert [(g["plan"]["ro"], [x["code"] for x in g["items"]]) for g in r["groups"]] == [
-        ("P-002", M005[:3]), ("P-004", M005[7:]), ("P-005", M005[3:7])]
+        ("P-002", M005[:3]), ("P-004", M005[7:]), ("P-005", M005[:2] + M005[3:])]
     assert r["none"] == []
+    q = js("splitModify", [{"code": c, "qty": 2} for c in M005], [P5, P4, P2], rel)     # มีจำนวน → นับที่ใบเดียว (กันนับซ้ำ)
+    assert [(g["plan"]["ro"], [x["code"] for x in g["items"]]) for g in q["groups"]] == [
+        ("P-002", M005[:3]), ("P-004", M005[7:]), ("P-005", M005[3:7])]
 
 
 @R
 def test_split_without_release_data(js):
     """TC-MM-008 ไม่มีข้อมูลการปล่อย (ยังไม่เคยปล่อย / โหลดไม่ได้) → ใบเลขน้อยสุดที่ BOM มีเบอร์นั้น · ผลเท่ากับข้อมูลจริง"""
     r = js("splitModify", [{"code": c} for c in M005], [P5, P4, P2], None)
-    assert [(g["plan"]["ro"], len(g["items"])) for g in r["groups"]] == [("P-002", 3), ("P-004", 2), ("P-005", 4)]
+    assert [(g["plan"]["ro"], len(g["items"])) for g in r["groups"]] == [("P-002", 3), ("P-004", 2), ("P-005", 8)]   # 4 ของ P-005 + MAL132 / MAL530 / MAT551 ×2 ที่ BOM P-005 ใช้ (แถวไม่มีจำนวน)
 
 
 @N

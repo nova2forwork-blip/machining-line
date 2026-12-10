@@ -3,6 +3,7 @@
 import { registerI18n } from "../i18n-dom.js";
 
 const DICT = {
+  "เบอร์ในใบไม่ตรงกับเบอร์ไหนเลย แต่ต่างจากเบอร์นี้แค่ 1 ตัวอักษร": "The code on the sheet matches no code, but differs from this one by only 1 character",
   "ใบ Rev ล่าสุด": "Latest Rev sheet",
   // ── ข้อความบนจอ ──
   "📄 เพิ่ม / แทนที่แบบ (PDF)": "📄 Add / replace drawings (PDF)",
@@ -379,6 +380,22 @@ TPLS.push(
   ["เลือกซับในล็อตนี้แล้ว — อุปกรณ์ออกในใบเบิกล็อตนี้", "Subs selected in this lot — the hardware goes on this lot's issue sheet"],
   ["ติดอยู่ในซับที่ยังไม่ปล่อย ({1}) — ไม่ต้องเบิกแยก จะออกในใบเบิกของล็อตที่ปล่อยซับนั้น", "are inside subs not released yet ({1}) — no need to issue them separately, they go on the issue sheet of the lot that releases those subs"],
   ["ใบปล่อย {1}", "Release sheet {1}"],
+  // ★ 2026-12-10 ลบแล้วลงใหม่ด้วยไฟล์จริง
+  ["วันที่ในใบ {1} มาก่อน {2} (ใบที่อ้างถึง) — น่าจะพิมพ์ วัน/เดือน สลับ → ใช้ {3} (แก้ได้ที่ช่องวันที่)", "Date on the sheet {1} is earlier than {2} (the referenced sheet) — day/month probably swapped → using {3} (editable in the date field)"],
+  ["สี {1} → {2}", "Finish {1} → {2}"],
+  ["ในใบพิมพ์ผิด? = {1}", "Typo on the sheet? = {1}"],
+  ["แก้จำนวน/ยกเลิก {1} เบอร์", "Qty changes / cancels: {1} codes"],
+  ["แก้ BOM {1} จุด", "{1} BOM edits"],
+  ["เปลี่ยนวัสดุ/ความยาว {1} จุด", "{1} material / length changes"],
+  ["เพิ่ม {1} เบอร์", "{1} codes added"],
+  ["ยกเลิกแผง {1} ที่", "{1} panel addresses cancelled"],
+  ["ตามใบ {1}", "Per sheet {1}"],
+  ["แก้จำนวน {1}", "Qty edits {1}"],
+  ["ยกเลิกเบอร์ {1}", "Cancelled codes {1}"],
+  ["ยกเลิกที่อยู่ {1}", "Addresses cancelled {1}"],
+  ["แก้ BOM ลูก {1}", "Child BOM edits {1}"],
+  ["เปลี่ยนตามแบบ {1}", "Per drawing {1}"],
+  ["เลขในใบปะหน้าเป็น {1} แต่ช่อง Release เป็น {2} — ตรวจด้วย", "The number on the cover sheet is {1} but the Release field is {2} — please check"],
 );
 
 registerI18n({ dict: DICT, tpls: TPLS });

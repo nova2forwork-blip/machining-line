@@ -1925,11 +1925,16 @@ export function splitModify(items, plans, released = null) {
   const baseRo = (p) => roKey(p.ro).split(".")[0];
   const inBom = (p, c) => { const b = baseOf(c); const bom = p.bom || {}; return ["panels", "subs", "parts"].some((k) => Object.keys(bom[k] || {}).some((x) => baseOf(x) === b)); };
   const by = new Map(); const none = [];
+  const put = (p, it) => { const e = by.get(p.id) || by.set(p.id, { plan: p, items: [] }).get(p.id); e.items.push(it); };
   for (const it of items || []) {
     const rs = released && released.get(baseOf(it.code));
     const p = (rs && cands.find((x) => rs.has(baseRo(x)))) || cands.find((x) => inBom(x, it.code));
     if (!p) { none.push(it); continue; }
-    const e = by.get(p.id) || by.set(p.id, { plan: p, items: [] }).get(p.id); e.items.push(it);
+    put(p, it);
+    // ★ 2026-12-10 ทดสอบจริง M-005 (อ้างถึง P-002, P-004, P-005): MAL132 Rev B (สี F1 → F1B) ไปแค่ P-002 ที่ปล่อยก่อน
+    //   แต่ P-005 ก็ใช้ MAL132 (ปล่อยในล็อต P-005 4 ชิ้น) → ใบ P-005 ยังขึ้นสี F1 · แถวที่ไม่มีจำนวน (แก้แบบ / Rev / สี) = แบบเดียวกันทั้งโปรเจค
+    //   → ส่งให้ทุกใบที่อ้างถึงและ BOM ใช้เบอร์นั้น · แถวที่มีจำนวน ยังไปใบเดียว (กันนับซ้ำ)
+    if (!(Number(it.qty) > 0)) for (const x of cands) if (x !== p && inBom(x, it.code)) put(x, it);
   }
   return { groups: cands.filter((p) => by.has(p.id)).map((p) => by.get(p.id)), none };
 }
@@ -2049,6 +2054,10 @@ export function needOf(plan) {
   applyMatOv(p, plan);
   // ★ 2026-11-10 ความยาวที่ Modify เปลี่ยนตามแบบ (plan.lenOv) — ล็อตถัดไปใช้ค่าใหม่ · lOrig = ค่าเดิม (โชว์ขีดฆ่า)
   for (const r of [...p.parts, ...p.subs]) { const o = (plan.lenOv || {})[r.code]; if (o && Number(o.to) > 0) { r.lOrig = r.l; r.l = Number(o.to); r.lenVer = o.ver; } }
+  // ★ 2026-12-10 ทดสอบจริง M-005: สีที่ Modify เปลี่ยนตามแบบ (F1 → F1B) เดิมลงแค่คลังโปรเจค → ใบ P-002 (BOM เก็บสีตอนสร้างใบ) ช่อง REMARK ยังขึ้น F1 · plan.finOv = สีใหม่ของใบนี้
+  //   ใบที่บันทึกก่อนมี finOv → อ่านจากประวัติ Modify (สี / วัสดุที่มีสี) ตามลำดับ
+  const finOv = plan.finOv || (() => { const o = {}; for (const m of plan.mods || []) for (const it of m.items || []) { const to = it.type === "fin" ? it.after : it.type === "mat" ? it.fin : ""; if (String(to || "").trim()) o[it.code] = { to: String(to).trim().toUpperCase(), ver: m.ver }; } return o; })();
+  for (const r of [...p.parts, ...p.subs]) { const o = finOv[r.code]; if (o && String(o.to || "").trim()) { r.fOrig = r.f; r.f = String(o.to).trim(); r.finVer = o.ver; } }
   return p;
 }
 // ★ 2026-11-04 เปลี่ยนวัสดุ (วัสดุตามแบบไม่มี / หมด → ใช้ตัวอื่น) — เก็บกับแผน · ใบปล่อย / Total / วัสดุของล็อต ใช้ค่าใหม่
@@ -2221,8 +2230,10 @@ export function applyModToPlan(plan, mod) {
     else if (it.type === "qty") p.adj[it.code] = { qty: it.after, ver: mod.ver };
     else if (it.type === "add") p.extra.push({ kind: it.kind, code: it.code, qty: it.after, d: it.d || "", l: it.l ?? null, inv: it.inv || "", dest: it.dest, mod: mod.ver, ...(it.cat ? { cat: it.cat } : {}), ...(it.u ? { u: it.u } : {}), ...(it.src ? { src: it.src } : {}) });
     else if (it.type === "addr") p.cancelAddr[addrKey(it.code)] = mod.ver;
+    else if (it.type === "fin" && String(it.after || "").trim()) p.finOv = { ...(p.finOv || {}), [it.code]: { to: String(it.after).trim().toUpperCase(), ver: mod.ver } };
     else if (it.type === "len" && Number(it.after) > 0) p.lenOv = { ...(p.lenOv || {}), [it.code]: { to: Number(it.after), ver: mod.ver, file: it.file || "" } };   // ★ 2026-11-10 ความยาวใหม่ตามแบบ (Modify)
     else if (it.type === "mat" && String(it.after || "").trim()) { const cur = (p.matOv || {})[it.code]; const prev = cur ? (/^Modify /.test(String(cur.r || "")) ? cur.prev : cur) : undefined; p.matOv = { ...(p.matOv || {}), [it.code]: { to: String(it.after).trim().toUpperCase(), r: `Modify ${mod.ver}${it.file ? ` · แบบ ${it.file}` : ""}`, at: mod.at, by: mod.by, ...(prev ? { prev } : {}) } }; }   // prev = ค่าที่ตั้งเองก่อน Modify (แก้ M เอาออก → คืนค่านี้)   // ★ 2026-11-10 เปลี่ยนวัสดุผ่าน Modify (แบบ Rev ใหม่ INV ต่างจากเดิม)
+    if (it.type === "mat" && String(it.fin || "").trim()) p.finOv = { ...(p.finOv || {}), [it.code]: { to: String(it.fin).trim().toUpperCase(), ver: mod.ver } };
     if (it.type === "add" && it.kind === "sub" && it.procs) p.procOv = { ...(p.procOv || {}), [it.code]: it.procs };
   }
   return p;
@@ -2234,7 +2245,7 @@ export function applyModToPlan(plan, mod) {
 export function replayMods(plan, mods) {
   const fromMod = (o) => /^Modify /.test(String(o?.r || "")) || !!o?.ver;
   const keep = (ov) => Object.fromEntries(Object.entries(ov || {}).map(([k, o]) => [k, fromMod(o) ? o.prev : o]).filter(([, o]) => o && !fromMod(o)));
-  let p = { ...plan, adj: {}, cancel: {}, cancelAddr: {}, extra: (plan.extra || []).filter((x) => !x.mod), matOv: keep(plan.matOv), lenOv: keep(plan.lenOv), mods: [] };
+  let p = { ...plan, adj: {}, cancel: {}, cancelAddr: {}, extra: (plan.extra || []).filter((x) => !x.mod), matOv: keep(plan.matOv), lenOv: keep(plan.lenOv), finOv: keep(plan.finOv), mods: [] };
   for (const m of mods) { const r = applyModToPlan(p, { ...m, bomEdits: [] }); p = { ...r, bom: p.bom, bomEdits: plan.bomEdits, mods: [...p.mods, m] }; }
   return { ...p, bom: plan.bom, bomEdits: plan.bomEdits };
 }

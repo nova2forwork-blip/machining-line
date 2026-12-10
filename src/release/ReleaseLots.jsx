@@ -16,7 +16,7 @@ import { Pill, ModQty, Code, SUB_SHORT } from "./releaseUi.jsx";
 import { TotalsSection, DwgPutButton, openDrawingAt } from "./ReleaseTotals.jsx";
 import LotSheetPreview from "./LotSheetPreview.jsx";
 import { modLotOf, latestLotOf } from "./lotSheetExport.js";
-import { compareOrder, readOrderFile, readOrderPdf } from "./orderSheet.js";
+import { compareOrder, fixSwappedDate, readOrderFile, readOrderPdf } from "./orderSheet.js";
 import DwgFinder from "./DwgFinder.jsx";
 import PanelSizeFinder from "./PanelSizeFinder.jsx";   // ★ 2026-12-01 ขนาดแผงจากแบบ (ตร.ม.) ของใบที่บันทึกไปแล้ว   // ★ 2026-11-30 หาแบบที่ขาดจากโฟลเดอร์โปรเจค (แชร์ไดร์ฟ)
 import { useMatLens } from "./matLens.js";
@@ -98,7 +98,13 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
   const [inboxOnly, setInboxOnly] = useState(null);   // ★ 2026-12-03 ใบ Modify หลายใบ: { only: [เบอร์ของใบนี้], split: "P-002: 3 เบอร์ · …" }
   useEffect(() => { if (inbox && inbox.files && inbox.files.length) { setInboxFiles(inbox.files); setInboxOnly(inbox.only && inbox.only.length ? { only: inbox.only, split: inbox.split || "", others: inbox.others || [], none: inbox.none || [] } : null); setModify(inbox.mode === "add" ? "add" : true); if (onInboxUsed) onInboxUsed(); } }, [inbox]);   // eslint-disable-line react-hooks/exhaustive-deps
   // ★ 2026-11-10 ใบปะหน้า (plan.order) — เทียบกับของในใบ: แบบยังมาไม่ครบ → เตือน + ปุ่มเพิ่มรายการ
-  const orderCmp = useMemo(() => (plan.order ? compareOrder(plan.order, need) : []), [plan.order, need]);
+  // ★ 2026-12-10 ทดสอบจริง: หลัง M-007 (MSAAT550-5002 2 → 1) แถบเตือน "ตามใบปะหน้า … จำนวนไม่ตรง 2/1" ขึ้นตลอด — ใบปะหน้าคือยอดก่อน Modify
+  //   เบอร์ที่ Modify แก้แล้ว (รวมผลจากแก้ BOM ลูก) = ตั้งใจเปลี่ยน ไม่ใช่ลงผิด → ไม่นับว่าไม่ตรง
+  const orderCmp = useMemo(() => {
+    if (!plan.order) return [];
+    const touched = new Set(); for (const m of plan.mods || []) for (const it of m.items || []) touched.add(baseOf(it.code));
+    return compareOrder(plan.order, need).filter((x) => !(x.status === "less" || x.status === "more") || !touched.has(baseOf(x.code)));
+  }, [plan.order, plan.mods, need]);
   const orderMiss = orderCmp.filter((x) => x.status === "missing"), orderDiff = orderCmp.filter((x) => x.status === "less" || x.status === "more");
   const [cmpOpen, setCmpOpen] = useState(() => new Set());
   const [modsOpen, setModsOpen] = useState(false);
@@ -498,7 +504,7 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
               onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); setCmpOpen(new Set([m.ver])); setModsOpen(true); } }}>
               <div><button type="button" className="rl-smod-v rl-mlink" onClick={(e) => { e.stopPropagation(); setCmpOpen(new Set([m.ver])); setModsOpen(true); }} title="ดูก่อน / หลัง · แก้ได้">{m.ver} ›</button> <span className="rw-muted small">· {fmtD(m.date)} · {m.by}</span></div>
               {m.reason ? <div className="rw-muted small">{m.reason}</div> : null}
-              <ul className="rl-smod-list">{m.items.filter((it) => !it.derived).slice(0, 4).map((it, i) => <li key={i}><span className="rw-mono">{it.code}</span> {it.type === "add" ? `+${nf(it.after)}` : it.type === "cancel" ? "ยกเลิก" : it.type === "addr" ? "ยกเลิกที่อยู่" : it.type === "mat" ? `วัสดุ → ${it.after}` : it.type === "len" ? `ยาว → ${it.after}` : `${nf(it.before)} → ${nf(it.after)}`}</li>)}{m.items.filter((it) => !it.derived).length > 4 ? <li className="rw-muted">… อีก {m.items.filter((it) => !it.derived).length - 4} รายการ</li> : null}</ul>
+              <ul className="rl-smod-list">{m.items.filter((it) => !it.derived).slice(0, 4).map((it, i) => <li key={i}><span className="rw-mono">{it.code}</span> {it.type === "add" ? `+${nf(it.after)}` : it.type === "cancel" ? "ยกเลิก" : it.type === "addr" ? "ยกเลิกที่อยู่" : it.type === "mat" ? `วัสดุ → ${it.after}` : it.type === "len" ? `ยาว → ${it.after}` : it.type === "fin" ? `สี ${it.before || "—"} → ${it.after || "—"}` : it.type === "qty" ? `${nf(it.before)} → ${nf(it.after)}` : `${Number.isFinite(Number(it.before)) && it.before !== "" && it.before != null ? nf(it.before) : it.before || "—"} → ${Number.isFinite(Number(it.after)) && it.after !== "" && it.after != null ? nf(it.after) : it.after || "—"}`}</li>)}{m.items.filter((it) => !it.derived).length > 4 ? <li className="rw-muted">… อีก {m.items.filter((it) => !it.derived).length - 4} รายการ</li> : null}</ul>
               {plan.mods.length + (plan.bomFix?.length || 0) > 1 ? <button type="button" className="rw-link small" onClick={(e) => { e.stopPropagation(); setCmpOpen(new Set()); setModsOpen(true); }} title="Modify + อัปเดต (ไม่นับ M)">ประวัติทั้งหมด {plan.mods.length + (plan.bomFix?.length || 0)} ครั้ง</button> : null}
             </div>); })() : <div className="rw-muted small">ยังไม่เคย Modify</div>}
           {!plan.mods?.length && plan.bomFix?.length ? <button type="button" className="rw-link small" data-testid="rl-upd-link" onClick={() => { setCmpOpen(new Set()); setModsOpen(true); }}>ประวัติทั้งหมด {plan.bomFix.length} ครั้ง</button> : null}
@@ -768,7 +774,9 @@ function LotBuilder({ plan, need, rel, doneOf, leftOf, api, user, onPlanChange, 
     addrs: new Set(leftAddrReal.map((u) => String(u.addr).toUpperCase())),
     subs: new Map(need.subs.filter((s) => leftOf(s.code, s.qty) > 0).map((s) => [s.code, leftOf(s.code, s.qty)])),
     parts: new Map(need.parts.filter((p) => leftOf(p.code, p.qty) > 0).map((p) => [p.code, leftOf(p.code, p.qty)])),
-    hw: new Map(selHw),   // อุปกรณ์เลือกเองที่แท็บ ACCESSORIES (ติดแผงจะไปกับใบเบิกของแผงอยู่แล้ว)
+    // ★ 2026-12-10 ทดสอบจริง M-006: "เลือกทุกรายการที่ยังไม่ปล่อย" ไม่เอาอุปกรณ์ที่ M เพิ่ม (202SD / 250SD ของแผง Mockup) → ต้องไปติ๊กเองที่แท็บ ACCESSORIES
+    //   hwLeft หักส่วนที่จะมากับแผง / ซับที่ยังไม่ปล่อยแล้ว → เอาเฉพาะที่ยังเหลือจริง (ไม่ซ้ำกับใบเบิกของแผง)
+    hw: new Map([...selHw, ...hwList.filter((h) => hwLeft(h) > 0 && !selHw.has(h.code)).map((h) => [h.code, hwLeft(h)])]),
   });
   const setProc = (code, p, on) => {
     const cur = procList((plan.procOv || {})[code] ?? need.subs.find((s) => s.code === code)?.procs.join(", "));
@@ -813,8 +821,11 @@ function LotBuilder({ plan, need, rel, doneOf, leftOf, api, user, onPlanChange, 
         + [...ex.parts].filter(([c, qn]) => { const n = need.parts.find((x) => NC(x.code) === NC(c)); return n && doneOf(n.code) + (otherOf(rel, n.code)?.qty || 0) + (sel.parts.get(n.code) || 0) < qn - 1e-9; }).length;
       if (short) w.push(["warn", `แผงที่เลือกใช้ซับ/พาร์ท ${short} เบอร์ที่ยังไม่ปล่อย (ทั้งในล็อตนี้และก่อนหน้า) — ประกอบได้เมื่อของมาครบ`]);
     }
-    if (intoLot && modPick && roKey(modPick.no) === roKey(intoLot.no)) w.push(["warn", `ของที่ ${modPick.vers.join(", ")} เพิ่ม → ปล่อยเข้าล็อตเดิม ${intoLot.no} (ตามใบจริง: งานจาก M ใช้เลขใบเดิม) · ใบปล่อยจะขึ้น ${intoLot.no} (${modPick.vers[modPick.vers.length - 1]}) · อยากแยกล็อตใหม่ เลือกในช่องเลขล็อต`]);
-    if (intoLot) w.push(["warn", `เพิ่มเข้าล็อตเดิม ${intoLot.no} (${fmtD(intoLot.date)} · ${[intoLot.panels && `แผง ${nf(intoLot.panels)}`, intoLot.subs && `ซับ ${nf(intoLot.subs)} เบอร์`, intoLot.parts && `พาร์ท ${nf(intoLot.parts)} เบอร์`, intoLot.hw?.length && `อุปกรณ์ ${nf(intoLot.hw.length)}`].filter(Boolean).join(" · ") || "ว่าง"}) — ของใหม่จะอยู่ในใบปล่อย/ใบเบิกเดียวกัน QR ใหม่ต่อท้าย · ถ้าต้องการแยกล็อต ใช้ ${nextLotNo(plan.ro, rel.lots, skipLots)}`]);
+    // ★ 2026-12-10 ทดสอบจริง: ปล่อยของที่ M เพิ่มเข้าล็อตเดิม = ทางปกติ (ตามใบจริง) → แจ้งเฉย ๆ ไม่ถามยืนยันซ้ำ (เดิมต้องกดยืนยันอีกครั้งทุกรอบ)
+    //   เข้าล็อตเดิมที่ผู้ใช้เลือกเอง (ไม่ใช่ของจาก M) ยังถามเหมือนเดิม
+    const viaMod = !!(intoLot && modPick && roKey(modPick.no) === roKey(intoLot.no));
+    if (viaMod) w.push(["info", `ของที่ ${modPick.vers.join(", ")} เพิ่ม → ปล่อยเข้าล็อตเดิม ${intoLot.no} (ตามใบจริง: งานจาก M ใช้เลขใบเดิม) · ใบปล่อยจะขึ้น ${intoLot.no} (${modPick.vers[modPick.vers.length - 1]}) · อยากแยกล็อตใหม่ เลือกในช่องเลขล็อต`]);
+    if (intoLot) w.push([viaMod ? "info" : "warn", `เพิ่มเข้าล็อตเดิม ${intoLot.no} (${fmtD(intoLot.date)} · ${[intoLot.panels && `แผง ${nf(intoLot.panels)}`, intoLot.subs && `ซับ ${nf(intoLot.subs)} เบอร์`, intoLot.parts && `พาร์ท ${nf(intoLot.parts)} เบอร์`, intoLot.hw?.length && `อุปกรณ์ ${nf(intoLot.hw.length)}`].filter(Boolean).join(" · ") || "ว่าง"}) — ของใหม่จะอยู่ในใบปล่อย/ใบเบิกเดียวกัน QR ใหม่ต่อท้าย · ถ้าต้องการแยกล็อต ใช้ ${nextLotNo(plan.ro, rel.lots, skipLots)}`]);
     for (const r of ready) w.push([r.lvl === "stop" && !readyAck ? "block" : "warn", r.msg]);
     if (!/^P-\d+(\.\d+)?$/i.test(lotNo.trim())) w.push(["block", `เลขล็อตต้องเป็น ${plan.ro}.ตัวเลข หรือ ${plan.ro}`]);
     else if (roKey(lotNo).split(".")[0] !== roKey(plan.ro).split(".")[0]) w.push(["block", `เลขล็อตต้องขึ้นต้นด้วย ${plan.ro}`]);
@@ -965,7 +976,7 @@ ${cm.map((x) => `${x.kind === "panel" ? "แผง" : "ซับ"} ${x.code} × 
           {rows.length > 600 ? <div className="rw-muted small" style={{ padding: 10 }}>แสดง 600 จาก {nf(rows.length)} — ค้นหาเพื่อดูที่เหลือ (ปุ่มเลือกทั้งหมดเลือกครบ)</div> : null}
           {!rows.length ? <div className="rw-muted small" style={{ padding: 14 }}>ไม่มีรายการในใบนี้</div> : null}
         </div>
-        {warns.length ? <div className="rl-warns">{warns.map((w, i) => <div key={i} className={`rw-msg ${w[0] === "block" ? "bad" : "warn"}`}>{w[0] === "block" ? "✗" : "⚠"} {w[1]}</div>)}
+        {warns.length ? <div className="rl-warns">{warns.map((w, i) => <div key={i} className={`rw-msg ${w[0] === "block" ? "bad" : w[0] === "info" ? "info" : "warn"}`}>{w[0] === "block" ? "✗" : w[0] === "info" ? "ℹ" : "⚠"} {w[1]}</div>)}
           {stops.length ? <label className="rw-check rl-ack" title="เรื่องที่ทำให้นับของ / วัตถุดิบผิด — ติ๊กเมื่อตรวจแล้วและตั้งใจปล่อยทั้งที่ยังไม่ครบ (ระบบจะถามยืนยันอีกครั้งตอนกดปล่อย)"><input type="checkbox" checked={readyAck} onChange={(e) => setReadyAck(e.target.checked)} /> {`ตรวจแล้ว — ปล่อยทั้งที่ยังไม่ครบ (${stops.length} เรื่องข้างบน)`}</label> : null}</div> : null}
         {err.length ? <div className="rw-msg bad">✗ บันทึกไม่สำเร็จ — {err.join(" · ")}</div> : null}
         <div className="rl-dr-foot">
@@ -1098,7 +1109,11 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
   const isMatRow = (f) => f.what === "วัสดุ (INV)" || f.what === "ความยาว" || f.what === "ความยาวซับ" || f.what === "สี (FINISH)";
   const askRow = (f) => !!f.act || (isMatRow(f) && matChg.some((x) => (x.id || `${NC(x.code)}|${x.field || "mat"}`) === `${NC(f.code)}|${f.what === "วัสดุ (INV)" ? "mat" : f.what === "สี (FINISH)" ? "fin" : "len"}`));
   const undecided = addOnly ? 0 : found.filter((f) => askRow(f) && !f.dec).length;
-  const nChange = realChanges.length + addrs.size + adds.length + edits.length + matOn.length;
+  // ★ 2026-12-10 ทดสอบจริง M-008: วางแบบพาร์ท MAL119 (ไม่มีในใบ) พร้อมแบบซับที่เพิ่ม MAL119 เป็นลูกใหม่ → ระบบขอ "ใส่จำนวนเบอร์ใหม่" (บันทึกไม่ได้)
+  //   ทั้งที่จำนวนมาจาก BOM ซับแล้ว · ใส่เพิ่ม = นับซ้ำ → เบอร์ที่วางจากแบบ (ยังไม่ใส่จำนวน) และเป็นลูกใหม่ใน BOM รอบนี้ = ไม่ต้องใส่จำนวน · ไม่บันทึกเป็นเบอร์เพิ่มแยก
+  const viaBom = (a) => !addOnly && a.fromPdf && !(Number(a.qty) > 0) && bomFx.adds.some((x) => NC(x.code) === NC(a.code));
+  const addsQ = adds.filter((a) => !viaBom(a));
+  const nChange = realChanges.length + addrs.size + addsQ.length + edits.length + matOn.length;
   const [sheet, setSheet] = useState(null);   // ★ 2026-12-04 ย้ายขึ้นมา (revOnly / blockers ใช้)
   // ★ 2026-12-04 ผู้ใช้ (A10042 M-005): ใบ Modify แก้แค่ Rev + แบบเป็นสแกน (ไม่มีจำนวน / ความยาวให้แก้) → บันทึกได้ = บันทึก Rev ตามใบ Modify
   //   (หน้า Release โชว์ Rev ตามใบ Modify · ล็อต / QR ไม่เปลี่ยน)
@@ -1135,8 +1150,8 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
     !nChange && !undecided && !revOnly && "ยังไม่ได้แก้อะไร",
     adds.some((a) => !String(a.code || "").trim()) && `ใส่ Code อีก ${adds.filter((a) => !String(a.code || "").trim()).length} แถว (หรือลบแถวว่าง)`,
     badds.some((a) => !String(a.code || "").trim() || !(Number(a.qty) > 0)) && `ลูกที่เพิ่มยังไม่ครบ ${badds.filter((a) => !String(a.code || "").trim() || !(Number(a.qty) > 0)).length} แถว (ใส่เบอร์ + จำนวน/ชุด หรือลบแถว)`,
-    adds.some((a) => !(Number(a.qty) > 0)) && `ใส่จำนวนเบอร์ใหม่ ${adds.filter((a) => !(Number(a.qty) > 0)).length} เบอร์`,
-    ...addErrs,
+    addsQ.some((a) => !(Number(a.qty) > 0)) && `ใส่จำนวนเบอร์ใหม่ ${addsQ.filter((a) => !(Number(a.qty) > 0)).length} เบอร์`,
+    ...addErrs.filter((e) => !adds.some((a) => viaBom(a) && String(e).startsWith(`${a.code}:`))),
     !asUpdate && verErr,
     mixedUpd && !forceM && `แบบ ${updOwners.join(", ")} REV. ไม่ได้เปลี่ยน = อัปเดต (ไม่นับ M) แต่รอบนี้${ops.lotOps.size ? "ลดของที่ปล่อยแล้ว" : "มีการแก้อื่น"}ด้วย — บันทึกอัปเดตแยก (เอาการแก้อื่นออกก่อน) หรือกด "นับเป็น M"`,
     ops.errors.length && `${ops.errors.length} รายการลดไม่ได้ (ดูแถวสีแดง)`,
@@ -1174,7 +1189,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
     catch (e) { console.warn("store drawings", e); try { window.alert("บันทึกแล้ว แต่เก็บไฟล์แบบลงคลังไม่สำเร็จ — ปุ่ม \"ดูแบบ\" ยังเปิดไฟล์เดิม\n" + (e?.message || e)); } catch { /* ignore */ } }
   }
   // ★ 2026-11-12 ผู้ใช้: "ไม่ใส่เหตุผล save ไม่ได้" → เหตุผลไม่บังคับ · เว้นว่าง = ระบบสรุปให้จากสิ่งที่แก้
-  const autoReason = () => [realChanges.length && `แก้จำนวน/ยกเลิก ${realChanges.length} เบอร์`, edits.length && `แก้ BOM ${edits.length} จุด`, matOn.length && `เปลี่ยนวัสดุ/ความยาว ${matOn.length} จุด`, adds.length && `เพิ่ม ${adds.length} เบอร์`, addrs.size && `ยกเลิกแผง ${addrs.size} ที่`, sheet ? `ตามใบ ${sheet.roRaw || sheet.mVer || sheet.file || ""}` : ""].filter(Boolean).join(" · ") || "แก้ไข";
+  const autoReason = () => [realChanges.length && `แก้จำนวน/ยกเลิก ${realChanges.length} เบอร์`, edits.length && `แก้ BOM ${edits.length} จุด`, matOn.length && `เปลี่ยนวัสดุ/ความยาว ${matOn.length} จุด`, addsQ.length && `เพิ่ม ${addsQ.length} เบอร์`, addrs.size && `ยกเลิกแผง ${addrs.size} ที่`, sheet ? `ตามใบ ${sheet.roRaw || sheet.mVer || sheet.file || ""}` : ""].filter(Boolean).join(" · ") || "แก้ไข";
   // ★ 2026-12-08 พาร์ทใหม่ที่ยังไม่มีในใบ → แนบวัสดุ / ความยาว / Finish จากคลังมากับ edit (ตารางในแบบแผงไม่มีวัสดุ) · โหลดคลังไม่ได้ = บันทึกต่อได้
   async function libEdits(list) {
     const newParts = list.filter((e) => (e.type === "add" && e.kind !== "sub") || (e.type === "replace" && e.newCode)).map((e) => (e.type === "add" ? e.code : e.newCode)).filter((c) => c && !findKey((plan.bom || {}).parts || {}, c));
@@ -1238,7 +1253,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
         ...bomFx.adds.filter((a) => !manualCodes.has(NC(a.code))).map((a) => ({ kind: a.kind, type: "add", code: a.code, d: a.d, l: a.l, inv: a.inv, dest: a.kind === "part" ? ruleDest(ruleCat(a.code, "part"), a.code) : undefined, before: 0, after: a.qty, derived: true })),
         ...[...addrs].map((a) => ({ kind: "panel", type: "addr", code: a, unit: plan.units.find((u) => addrKey(u.addr) === a)?.unit || "", before: 1, after: 0 })),
         ...matOn.map((x) => ({ kind: x.kind || "part", type: x.field === "len" ? "len" : x.field === "fin" ? "fin" : "mat", code: x.code, before: x.from, after: x.to, file: x.file, ...(x.fin ? { fin: x.fin, finFrom: x.finFrom } : {}) })),
-        ...adds.map((a) => ({ kind: a.kind, type: "add", code: a.code.trim().toUpperCase(), d: a.d, l: a.l === "" ? null : Number(a.l), inv: a.inv, dest: a.kind === "hw" ? undefined : a.dest, procs: a.procs, before: 0, after: Number(a.qty), ...(a.cat ? { cat: a.cat } : {}), ...(a.kind === "hw" ? { u: a.u || "pcs." } : {}), ...(a.src ? { src: a.src } : {}) })),
+        ...addsQ.map((a) => ({ kind: a.kind, type: "add", code: a.code.trim().toUpperCase(), d: a.d, l: a.l === "" ? null : Number(a.l), inv: a.inv, dest: a.kind === "hw" ? undefined : a.dest, procs: a.procs, before: 0, after: Number(a.qty), ...(a.cat ? { cat: a.cat } : {}), ...(a.kind === "hw" ? { u: a.u || "pcs." } : {}), ...(a.src ? { src: a.src } : {}) })),
       ],
     };
     const qrOut = lotTouched.reduce((s, x) => s + x.qr, 0);
@@ -1250,7 +1265,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
         realChanges.filter((c) => c.type === "cancel").length && `• ยกเลิก ${realChanges.filter((c) => c.type === "cancel").length} เบอร์`,
         addrs.size && `• ยกเลิกที่อยู่แผง ${addrs.size} ที่ (ยังไม่ได้ปล่อย)`,
         edits.length && `• แก้ BOM ลูกใน${[...new Set(edits.map((e) => (e.scope === "panel" ? "แผง " : "ซับ ") + e.owner))].join(", ")} — ${edits.length} จุด (ผลต่อยอดต้องใช้ทั้งใบ ${derivedSet.size} เบอร์)`,
-        adds.length && `• เพิ่มเบอร์ใหม่ ${adds.length} เบอร์ (ปล่อยในล็อตถัดไป)`,
+        addsQ.length && `• เพิ่มเบอร์ใหม่ ${addsQ.length} เบอร์ (ปล่อยในล็อตถัดไป)`,
         revOnly && `• บันทึก Rev ตามใบ Modify ${sheet.roRaw || sheet.mVer || ""}: ${sheet.items.filter((it) => String(it.rev || "").trim()).map((it) => `${it.code} Rev ${String(it.rev).trim()}`).join(" · ")} — ไม่แก้จำนวน / ความยาว / ล็อต (QR เดิมใช้ต่อ)`,
         matOn.length && `• เปลี่ยนตามแบบ ${matOn.length} จุด: ${matOn.map((x) => `${x.code} ${x.field === "len" ? "ยาว" : x.field === "fin" ? "สี" : "วัสดุ"} ${x.from ?? "—"} → ${x.to}`).join(" · ")} (ใบปล่อย / ใบเบิกวัสดุใช้ค่าใหม่ · ล็อตที่ตัดไปแล้วไม่เปลี่ยน)`,
         lotTouched.length && `• แก้ในล็อต: ${lotTouched.map((x) => `${x.lot} (ยกเลิก QR ${nf(x.qr)} ใบ)`).join(" · ")} — QR ที่ยกเลิกเก็บเป็นหลักฐาน`,
@@ -1311,7 +1326,17 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
     const b = (c) => baseOf(c);
     const hasBase = (obj, c) => !!findKey(obj, c) || Object.keys(obj || {}).some((k) => b(k) === b(c));
     const dropOf = (c) => { const k = NC(c); if (dropped[k]) return dropped[k]; const hit = Object.keys(dropped).find((x) => b(x) === b(c)); return hit ? dropped[hit] : ""; };
-    if (sheet.kind === "modify") return sheet.items.map((it) => { const k = NC(it.code); const inPlan = hasBase(plan.bom.panels, it.code) ? "panel" : hasBase(plan.bom.subs, it.code) ? "sub" : need.parts.some((x) => NC(x.code) === k || b(x.code) === b(it.code)) ? "part" : ""; return { ...it, inPlan, drop: dropOf(it.code) }; });
+    const inPlanOf = (c) => { const k = NC(c); return hasBase(plan.bom.panels, c) ? "panel" : hasBase(plan.bom.subs, c) ? "sub" : need.parts.some((x) => NC(x.code) === k || b(x.code) === b(c)) ? "part" : ""; };
+    // ★ 2026-12-10 ทดสอบจริง M-007: ในใบพิมพ์ "MAL31-5001" (ตกเลข 5) ทั้งที่วางแบบ MAL531-5001 แล้ว → ขึ้น "ไม่อยู่ในใบ / ยังไม่ได้วางแบบ"
+    //   เบอร์ที่ไม่เจอ → หาเบอร์ที่ต่างกันแค่ 1 ตัวอักษร (ขาด / เกิน / ผิด 1 ตัว · เลขท้ายหลังขีดตรงกัน) ในแบบที่วาง / ในใบ — เจอตัวเดียว = ใช้ตัวนั้น + บอกว่าในใบพิมพ์ผิด
+    const oneEdit = (x, y) => { if (x === y || Math.abs(x.length - y.length) > 1) return false; let i = 0; while (i < x.length && i < y.length && x[i] === y[i]) i++; if (x.length === y.length) return x.slice(i + 1) === y.slice(i + 1); return x.length > y.length ? x.slice(i + 1) === y.slice(i) : x.slice(i) === y.slice(i + 1); };
+    const tail = (c) => (/-(\d+)$/.exec(b(c)) || [])[1] || "";
+    const nearOf = (c) => { const bc = b(c); if (!tail(c)) return ""; const pool = [...new Set([...Object.keys(dropped), ...Object.keys(plan.bom.panels || {}), ...Object.keys(plan.bom.subs || {}), ...need.parts.map((x) => x.code)].map((x) => b(x)))]; const hit = pool.filter((x) => tail(x) === tail(c) && oneEdit(x, bc)); return hit.length === 1 ? hit[0] : ""; };
+    if (sheet.kind === "modify") return sheet.items.map((it) => {
+      let inPlan = inPlanOf(it.code), drop = dropOf(it.code);
+      if (!inPlan && !drop) { const n = nearOf(it.code); if (n) return { ...it, inPlan: inPlanOf(n), drop: dropOf(n), typo: n }; }
+      return { ...it, inPlan, drop };
+    });
     return compareOrder(sheet, need).map((x) => ({ ...x, drop: dropOf(x.code) }));
   }, [sheet, dropped, plan.bom, need]);
   async function onModPdfs(list) {
@@ -1330,7 +1355,12 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
       if (o.kind === "modify") {
         if (!addOnly) {
           if (o.mNo && !verRaw) setVerRaw(String(o.mNo));
-          if (o.date) setDate(o.date);
+          if (o.date) {
+            const floor = [String(plan.date || "").slice(0, 10), ...(plan.mods || []).map((x) => String(x.date || "").slice(0, 10))].filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x)).sort().pop() || "";
+            const d2 = fixSwappedDate(o.date, floor, todayYmd());
+            if (d2 !== o.date) notes.push(`วันที่ในใบ ${o.date} มาก่อน ${floor} (ใบที่อ้างถึง) — น่าจะพิมพ์ วัน/เดือน สลับ → ใช้ ${d2} (แก้ได้ที่ช่องวันที่)`);
+            setDate(d2);
+          }
           if (!reason.trim()) setReason(`ตามใบ Modify ${o.roRaw || o.mVer}${o.part ? ` (${o.part})` : ""}${o.items.length ? " — " + o.items.map((x) => x.code + (x.rev ? " REV." + x.rev : "")).join(", ") : ""}${o.note ? " · " + o.note : ""}`);
         }
         notes.push(`ใบ Modify ${o.roRaw || o.mVer}${o.refRo ? ` (อ้างถึง ${o.refRo})` : ""}: แบบที่แก้ ${o.items.length} รายการ — ${o.items.map((x) => x.code + (x.rev ? " REV." + x.rev : "")).join(", ")}${o.issuedBy ? ` · โดย ${o.issuedBy}` : ""}`);
@@ -1540,7 +1570,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
             <td className="rw-muted small">{x.ro ? `Modify ที่ใบ ${x.ro}` : "—"}</td>
           </tr>) : (
           <tr key={`${x.code}|${i}`} className={(sheet.kind === "modify" ? !x.drop : x.status === "missing") ? "rl-errrow" : ""}>
-            <td className="r rw-muted">{x.item ?? ""}</td><td className="rw-mono"><b>{x.code}</b></td><td className="rw-desc">{x.d}</td>
+            <td className="r rw-muted">{x.item ?? ""}</td><td className="rw-mono"><b>{x.code}</b>{x.typo ? <div className="rl-typo small" title="เบอร์ในใบไม่ตรงกับเบอร์ไหนเลย แต่ต่างจากเบอร์นี้แค่ 1 ตัวอักษร">ในใบพิมพ์ผิด? = {x.typo}</div> : null}</td><td className="rw-desc">{x.d}</td>
             <td>{sheet.kind === "modify" ? (x.remark || (x.rev ? "REV." + x.rev : "")) : <>{nlen(x.qty)}{x.unit ? <small className="rw-muted"> {x.unit}</small> : null}</>}</td>
             <td>{sheet.kind === "modify" ? (x.inPlan ? <Pill tone="ok">{x.inPlan === "panel" ? "แผง" : x.inPlan === "sub" ? "ซับ" : "พาร์ท"}</Pill> : /^(เพิ่มเป็นเบอร์ใหม่|แทน )/.test(String(x.drop || "")) ? <Pill tone="info">เบอร์ใหม่ (เพิ่มในใบ)</Pill> : <Pill tone="bad">ไม่อยู่ในใบ</Pill>) : (x.status === "missing" ? <Pill tone="bad">ยังไม่อยู่ในใบ</Pill> : x.status === "ok" ? <Pill tone="ok">มี {nlen(x.have)}</Pill> : <Pill tone="warn">มี {nlen(x.have)}</Pill>)}</td>
             <td>{x.drop ? <span className="rw-ok small">✓ {x.drop}</span> : <span className="rl-errtxt small">ยังไม่ได้วางแบบ</span>}</td>
@@ -1798,7 +1828,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
         {err ? <div className="rw-msg bad">✗ {err}</div> : null}
         <div className="rl-dr-foot">
           <div className="rl-sum">
-            {addOnly ? <><b>เพิ่มรายการ:</b> พาร์ท/ซับ {adds.filter((a) => a.kind !== "hw").length} เบอร์ · อุปกรณ์ {adds.filter((a) => a.kind === "hw").length} รายการ <small className="rw-muted">· ไม่นับเป็น Modify</small></> : <><b>{ver}:</b> แก้จำนวน {realChanges.filter((c) => c.type === "qty").length} · ยกเลิกเบอร์ {realChanges.filter((c) => c.type === "cancel").length} · ยกเลิกที่อยู่ {addrs.size} · แก้ BOM ลูก {edits.length} · เพิ่ม {adds.length}{matOn.length ? <> · เปลี่ยนตามแบบ {matOn.length}</> : null}</>}
+            {addOnly ? <><b>เพิ่มรายการ:</b> พาร์ท/ซับ {adds.filter((a) => a.kind !== "hw").length} เบอร์ · อุปกรณ์ {adds.filter((a) => a.kind === "hw").length} รายการ <small className="rw-muted">· ไม่นับเป็น Modify</small></> : <><b>{ver}:</b> แก้จำนวน {realChanges.filter((c) => c.type === "qty").length} · ยกเลิกเบอร์ {realChanges.filter((c) => c.type === "cancel").length} · ยกเลิกที่อยู่ {addrs.size} · แก้ BOM ลูก {edits.length} · เพิ่ม {addsQ.length}{matOn.length ? <> · เปลี่ยนตามแบบ {matOn.length}</> : null}</>}
             {lotTouched.length ? <div className="rl-sum-chips">{lotTouched.map((x) => <Pill key={x.lot} tone="bad">{x.lot}: QR −{nf(x.qr)}</Pill>)}</div> : null}
             {noBomSubs.length ? <div className="rw-msg warn small" data-testid="mod-nobom-sub">⚠ ซับใหม่ยังไม่มีลูกใน BOM: <b className="rw-mono">{noBomSubs.join(", ")}</b> — วางแบบซับ (PDF) ในช่องแบบด้านบนเพื่อใส่ลูก · ถ้าบันทึกเลย พาร์ทลูกของซับนี้จะยังไม่ถูกนับเข้ายอดต้องใช้</div> : null}
             {blockers.length ? <div className="rl-todo"><b className="rl-errtxt">ยังบันทึกไม่ได้ — เหลือ</b>{todos.map((x, i) => (x.go ? <button key={i} type="button" className="rl-todo-i go" onClick={x.go}>{x.t} →</button> : <span key={i} className="rl-todo-i">{x.t}</span>))}</div> : <div className="rw-ok small">✓ พร้อมบันทึก</div>}

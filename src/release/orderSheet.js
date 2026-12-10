@@ -33,6 +33,14 @@ const dateOf = (v) => {
   return "";
 };
 // ★ 2026-12-01 replay A10038: หัวคอลัมน์จำนวนเขียน "Qty/Sets" (ใบ Modify M-048 …) / "Sets" (M-070 … M-082) — เดิมรับแค่ "Qty" → ใบนั้นอ่านได้ 0 รายการ
+// ★ 2026-12-10 ทดสอบจริง: ใบ Modify พิมพ์วันที่แบบ วัน/เดือน (9/11/26 = 9 พ.ย.) แต่ Excel เก็บเป็น เดือน/วัน (11 ก.ย.) → วันที่มาก่อนใบที่อ้างถึง
+//   ถ้าวันที่ < วันที่ขั้นต่ำ (วัน Release / M ก่อนหน้า) และสลับวัน-เดือนแล้วไม่ก่อนขั้นต่ำ + ไม่เกินวันนี้ → ใช้ค่าที่สลับ
+export function fixSwappedDate(ymd, floor, today = "") {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd || ""); if (!m || !floor || ymd >= floor) return ymd;
+  if (+m[3] > 12 || m[2] === m[3]) return ymd;
+  const sw = `${m[1]}-${m[3]}-${m[2]}`;
+  return sw >= floor && (!today || sw <= today) ? sw : ymd;
+}
 const QTY_HDR = /^(qty|quantity|sets?)\.?(\s*\/\s*(sets?|units?|pcs\.?))?$/;
 const isHdr = (cells) => { const t = cells.map((c) => S(c).toLowerCase()); return t.some((x) => x === "item") && t.some((x) => /^part\s*no\.?$/.test(x)) && t.some((x) => QTY_HDR.test(x)); };
 

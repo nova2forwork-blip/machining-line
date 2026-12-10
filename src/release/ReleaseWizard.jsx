@@ -305,7 +305,11 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
       if (!o.items.length) { setOrderMsg({ bad: `อ่าน ${f.name} ไม่ได้รายการ — ${o.warn.join(" · ") || "ไม่พบตาราง Item / Part No. / Qty (ใช่ฟอร์ม Release for Production / Order ไหม)"}` }); return; }
       setOrder(o); setOrderHw([]);
       const patch = {}; let multiHit = null;
-      if (o.ro && !hdr.ro.trim()) patch.ro = o.ro;
+      // ★ 2026-12-10 ทดสอบจริง (ลงใหม่ P-002 → P-005): วางใบปะหน้า P-003 (ใบสั่งวัตถุดิบ) แล้ววาง P-004 → ช่อง Release ค้าง P-003 · วันที่ไม่ตามใบ (27.10.2026 / 02.11.2026)
+      //   เลข / วันที่ที่ระบบเติมจากใบปะหน้าใบก่อน (ผู้ใช้ไม่ได้พิมพ์เอง) = ใช้ของใบใหม่ · ใบสั่งวัตถุดิบล้วน (TAKE OFF) ไม่เติมเลข (ไม่ต้องสร้าง Release)
+      const ok0 = orderKinds(o); const takeOff = ok0.mat && !ok0.mode;
+      if (o.ro && !takeOff && (!hdr.ro.trim() || (autoRo.current && roKey(hdr.ro) === roKey(autoRo.current)))) { patch.ro = o.ro; autoRo.current = o.ro; }
+      if (o.date && !takeOff && /^\d{4}-\d{2}-\d{2}$/.test(o.date) && (hdr.date === todayYmd() || hdr.date === autoDate.current)) { patch.date = o.date; autoDate.current = o.date; }
       if (!hdr.projectId && o.projectCode) {
         const pc = NC(o.projectCode); const full = NC(o.projectFull || "");
         const hit = projects.filter((p) => { const c = NC(p.code); return c === full || c === pc || c.startsWith(pc + "-") || c.startsWith(pc); });
@@ -315,7 +319,7 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
       if (o.zone && !hdr.note.trim()) patch.note = o.zone;
       if (Object.keys(patch).length) setHdr((h) => ({ ...h, ...patch }));
       const notes = [`${o.file}: ${o.roRaw || o.ro || "ไม่มีเลข Release"} · ${o.items.length} รายการ`];
-      if (o.ro && hdr.ro.trim() && roKey(hdr.ro) !== roKey(o.ro)) notes.push(`เลขในใบปะหน้าเป็น ${o.ro} แต่ช่อง Release เป็น ${normalizeRO(hdr.ro)} — ตรวจด้วย`);
+      if (o.ro && !takeOff && !patch.ro && hdr.ro.trim() && roKey(hdr.ro) !== roKey(o.ro)) notes.push(`เลขในใบปะหน้าเป็น ${o.ro} แต่ช่อง Release เป็น ${normalizeRO(hdr.ro)} — ตรวจด้วย`);
       // ★ 2026-11-12 เจอหลายโปรเจค (รหัสเดียวกันหลายตึก / ขึ้นต้นเหมือนกัน) ≠ ไม่เจอ → บอกให้ถูก ให้เลือกตึกเอง
       if (o.projectCode && !patch.projectId && !hdr.projectId) notes.push(multiHit ? `⚠ ${o.projectFull || o.projectCode} ตรงกับ ${multiHit.length} โปรเจค (${multiHit.slice(0, 4).map((p) => `${p.code}${p.name ? " " + p.name : ""}`).join(" · ")}${multiHit.length > 4 ? " …" : ""}) — เลือกโปรเจค / ตึกเอง` : `⚠ หาโปรเจค ${o.projectFull || o.projectCode} ในระบบไม่เจอ — เลือกเอง`);
       if (o.warn.length) notes.push(o.warn.join(" · "));
@@ -347,6 +351,7 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
   //   (เดิม: วางแบบตอนยังไม่เลือกโปรเจค แล้ววางใบปะหน้า A10042 → ระบบเลือก A10042-US เอง แล้วเก็บแบบลงคลังของโปรเจคนั้นทันที)
   //   libPid = โปรเจคที่ผู้ใช้อนุญาตให้เก็บเอง: (ก) โปรเจคที่ผู้ใช้เลือกเองอยู่แล้วตอนวางแบบ (ข) กดปุ่ม "เก็บเข้าคลังของโปรเจคนี้"
   const [libPid, setLibPid] = useState("");
+  const autoRo = useRef(""); const autoDate = useRef("");   // เลข / วันที่ที่เติมจากใบปะหน้า (ไม่ใช่ผู้ใช้พิมพ์) → ใบปะหน้าใบใหม่ทับได้
   const autoPid = useRef("");   // โปรเจคที่ระบบเลือกให้จากใบปะหน้า (ผู้ใช้ยังไม่ได้ยืนยัน)
   const [libSave, setLibSave] = useState(null);   // { msg } | { ok, warn } | { err }
   const libBusy = useRef(false);
