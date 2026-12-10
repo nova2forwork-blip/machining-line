@@ -10227,6 +10227,8 @@ const DEPT_ALL = { value: "all", label: "ทั้งหมด", sub: "ทุก
 // ★ 2026-11-19 ผู้ใช้: "แยกกระจกออกจากพาร์ท จะได้หาง่าย" — แท็บ Glass ของหน้าพิมพ์ QR (ป้าย QR กระจกของแผง · เดิมปนอยู่ในแท็บ Machine)
 const DEPT_GLASS = { value: "glass", label: "Glass", sub: "กระจก · QR ต่อแผ่น", color: "var(--info-fg)", solid: "var(--info)", soft: "var(--info-bg)", icon: "qr" };
 // extra = แท็บเพิ่มเฉพาะหน้า (ต่อท้าย) เช่น DEPT_GLASS ของหน้าพิมพ์ QR
+const DEPT_PRESET = { panel: "90x30", glass: "90x30", packing: "90x40" };   // ขนาดป้ายเริ่มต้นของแต่ละแท็บ (หน้าพิมพ์ QR)
+const AUTO_PRESET = new Set(["76x12", "90x30", "90x40"]);   // เปลี่ยนให้เฉพาะตอนยังเป็นขนาดที่ระบบตั้ง (ผู้ใช้เลือกเองไว้ = ไม่ทับ)
 function DeptTabs({ value, onChange, counts, withAll = false, only = null, allSub = null, extra = null }) {
   const tabs = [...(withAll ? [allSub ? { ...DEPT_ALL, sub: allSub } : DEPT_ALL, ...DEPT_TABS] : DEPT_TABS).filter((d) => !only || d.value === "all" || only.includes(d.value)), ...(extra || [])];
   return (
@@ -11115,8 +11117,9 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
         </div>
       </div>
 
+      {/* ★ 2026-12-10 ผู้ใช้ "packing / glass ออกแบบใหม่ไปแล้ว" → แท็บ Glass = 9 × 3 (ป้ายกระจกแบบใหม่) · Packing = 9 × 4 (ป้ายบั้ง) — เดิมค้าง 7.6 × 1.2 = ป้ายตกไปแบบเก่า */}
       {/* ★ 2026-11-19 เข้าแท็บ Assembly = ตั้งขนาดเป็น "ป้ายแผง 9 × 3 ซม." ให้ (เปลี่ยนเองได้) · ออกจากแท็บ = กลับค่าเริ่มต้น ถ้ายังเป็นขนาดป้ายแผงอยู่ */}
-      <DeptTabs value={deptFilter} onChange={(v) => { setDeptFilter(v); setReleaseOrder(""); setReleaseIds([]); setLabelPreset((cur) => (v === "panel" ? (cur === "76x12" ? "90x30" : cur) : (cur === "90x30" ? "76x12" : cur))); }} extra={[DEPT_GLASS]} />
+      <DeptTabs value={deptFilter} onChange={(v) => { setDeptFilter(v); setReleaseOrder(""); setReleaseIds([]); setLabelPreset((cur) => (AUTO_PRESET.has(cur) ? (DEPT_PRESET[v] || "76x12") : cur)); }} extra={[DEPT_GLASS]} />
 
       {/* ★ 2026-11-11 ผู้ใช้: "ออกแบบใหม่" → แถวเดียว: ค้นหา · Projects · Release · Part · ปุ่มค้นหา QR / ล้าง (เดิมช่องค้นหาเต็มแถว + ดรอปดาว 3 ช่อง + ปุ่มอีกแถว) */}
       <Card title="เลือกล็อตที่ต้องการพิมพ์">

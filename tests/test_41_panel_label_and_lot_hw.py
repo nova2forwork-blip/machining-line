@@ -62,3 +62,10 @@ def test_panel_without_address_uses_block_label():
     """TC-LBLHW-006 แผงที่ยังไม่มีที่อยู่ (เช่นจาก Packing) ใช้ป้ายแบบใหม่ ไม่ตกไปป้ายแบบเก่า (MDF NO. / REL NO.)"""
     assert '...(!glassOf && part.kind === "panel" ? { panel: true } : {}),' in APP
     assert "if ((L.addr || L.panel) && !L.panelNo && blockOk) return panelBlock(u, L, svg);" in LABELS
+
+
+@R
+def test_label_size_follows_tab():
+    """TC-LBLHW-007 หน้าพิมพ์ QR: แท็บ Glass = 9 × 3 · Packing = 9 × 4 · Assembly = 9 × 3 (ขนาดที่ผู้ใช้เลือกเองไม่ถูกทับ)"""
+    assert 'const DEPT_PRESET = { panel: "90x30", glass: "90x30", packing: "90x40" };' in APP
+    assert 'setLabelPreset((cur) => (AUTO_PRESET.has(cur) ? (DEPT_PRESET[v] || "76x12") : cur));' in APP
