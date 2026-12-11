@@ -42,6 +42,8 @@
   --warn: #d97706;   --warn-bg: #fdf1dc;   --warn-line: #f3c77a;   --warn-fg: #8a5300;
   --bad: #e5484d;    --bad-bg: #fdecec;    --bad-line: #f3b4b4;    --bad-fg: #b42318;
   --violet: #6d4aff; --violet-bg: #f1edff; --violet-line: #c9bcff; --violet-fg: #5b3ce0;
+  /* ★ 2026-12-11 สีป้าย M ตามเลข M (M-001 … วนทุก 8) — ป้ายทึบ ตัวขาว ดูต่างกันชัดในตาราง / การ์ดล็อต */
+  --m1: #c62828; --m2: #c2410c; --m3: #a16207; --m4: #15803d; --m5: #0f766e; --m6: #1d4ed8; --m7: #6d28d9; --m8: #be185d; --m-ink: #ffffff;
 
   --radius-lg: 24px;
   --radius: 18px;
@@ -2069,3 +2071,7 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: var(--wa
 /* ★ 2026-12-10 ตาราง Release: ป้าย M ล่าสุดของล็อต ข้างเลขล็อต (สีแดงเหมือน M บนหัวใบปล่อย) */
 .prj-lot-m { margin-left: 6px; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 700;
   color: var(--bad-fg); background: var(--bad-bg); border: 1px solid var(--bad-line); }
+/* ป้าย M แยกสีตามเลข (ใส่คู่กับ .prj-lot-m / .rl-slot-m) */
+.m-tag { color: var(--m-ink) !important; background: var(--mc, var(--m1)) !important; border-color: var(--mc, var(--m1)) !important; letter-spacing: .3px; font-variant-numeric: tabular-nums; }
+.m-tag.mt1 { --mc: var(--m1); } .m-tag.mt2 { --mc: var(--m2); } .m-tag.mt3 { --mc: var(--m3); } .m-tag.mt4 { --mc: var(--m4); }
+.m-tag.mt5 { --mc: var(--m5); } .m-tag.mt6 { --mc: var(--m6); } .m-tag.mt7 { --mc: var(--m7); } .m-tag.mt8 { --mc: var(--m8); }

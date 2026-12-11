@@ -33,7 +33,7 @@ import { useTheme } from "./theme.js";
 import "./i18n-app.js";   // ★ คำแปลอังกฤษเพิ่มของแอปสำนักงาน
 import { realReleaseApi } from "./release/releaseApi.js";
 import { modUndoStep } from "./release/modUndo.js";
-import { lotLastMod as relLotLastMod, NC as relNC, baseOf as relBaseOf, revLetter as relRev, glassOfNote, addrsFromNote, unitAddrOf, dwgAsOf as relDwgAsOf, lotDwgAsOf as relLotAsOf, sheetKeyOf as relSheetKeyOf, SHEETS as REL_SHEETS, inPlan as relInPlan } from "./release/releaseCore.js";
+import { lotLastMod as relLotLastMod, mToneClass as relMTone, NC as relNC, baseOf as relBaseOf, revLetter as relRev, glassOfNote, addrsFromNote, unitAddrOf, dwgAsOf as relDwgAsOf, lotDwgAsOf as relLotAsOf, sheetKeyOf as relSheetKeyOf, SHEETS as REL_SHEETS, inPlan as relInPlan } from "./release/releaseCore.js";
 import { useUndoState, useUndoHistory, pushUndoGate, planChangeLabel } from "./undo.js";
 import { buildPostPaint, postPaintTotals, buildPostPaintWorkbook, editPostPaintRow } from "./release/postPaint.js";   // ★ 2026-12-01 DO Post Paint
 // ★ 2026-10-13: ปล่อยงานแบบใหม่ 4 ขั้น (สร้าง Release → Address & Unit → อัพ PDF → บันทึก) — โหลดเฉพาะตอนเปิด
@@ -9951,7 +9951,7 @@ function PlanOrderCell({ g, left, L }) {
       <b>{g.plan.ro}</b>
       {/* ★ 2026-12-11 ผู้ใช้: "เพิ่ม M ในนี้ด้วย อยากรู้ว่าปล่อยจริงถึง M ไหนแล้วในแต่ละ P" → M ล่าสุดของใบ (ตามวันที่ในเอกสาร) */}
       {(() => { const ms = (g.plan.mods || []).filter((m) => m && m.ver); if (!ms.length) return null; const last = [...ms].sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")) || (a.no || 0) - (b.no || 0)).pop();
-        return <span className="prj-lot-m" data-testid="prj-plan-m" title={L(`Modify ล่าสุดของใบนี้ — ปล่อยถึง ${last.ver} แล้ว (${ms.length} ครั้ง: ${ms.map((m) => m.ver).join(", ")})`, `Latest Modify on this release — released up to ${last.ver} (${ms.length}: ${ms.map((m) => m.ver).join(", ")})`)}>{last.ver}</span>; })()}
+        return <span className={`prj-lot-m ${relMTone(last.ver)}`} data-testid="prj-plan-m" title={L(`Modify ล่าสุดของใบนี้ — ปล่อยถึง ${last.ver} แล้ว (${ms.length} ครั้ง: ${ms.map((m) => m.ver).join(", ")})`, `Latest Modify on this release — released up to ${last.ver} (${ms.length}: ${ms.map((m) => m.ver).join(", ")})`)}>{last.ver}</span>; })()}
       {st ? (st.left ? <span className="prj-st warn">{L(`เหลือ ${fmtNum(st.left)} รายการ`, `${fmtNum(st.left)} left`)}</span> : <span className="prj-st ok">{L("ปล่อยครบ", "Fully released")}</span>) : null}
     </span>);
 }
@@ -10518,7 +10518,7 @@ function ReleasePage({ user, goTo }) {
             { key: "lots", header: <LotsAllBtn rows={relTree} openPlans={openPlans} setOpenPlans={setOpenPlans} en={getLang() === "en"} />, dataLabel: "ล็อต", thStyle: { width: "1%", whiteSpace: "nowrap", paddingRight: 4 }, tdStyle: { width: "1%", whiteSpace: "nowrap", paddingRight: 4 }, cell: (g) => g.isPlan ? <PlanLotsBtn g={g} open={openPlans.has(g.openKey)} onToggle={() => setOpenPlans((o) => { const n = new Set(o); n.has(g.openKey) ? n.delete(g.openKey) : n.add(g.openKey); return n; })} L={(th, en) => (getLang() === "en" ? en : th)} /> : null },
             { key: "date", header: "วันที่", sortKey: "date", cell: (g) => fmtD(g.date) },
             { key: "project", header: "โปรเจค", sortKey: "project", cell: (g) => g.projectCode },
-            { key: "order", header: "Release Order", sortKey: "order", cell: (g) => g.isPlan ? <PlanOrderCell g={g} left={planLeftAll} L={(th, en) => (getLang() === "en" ? en : th)} /> : g.childOf ? <span className="prj-lot-cell">└ {g.releaseOrder}{g.lastMod ? <span className="prj-lot-m" title={`Modify ล่าสุดที่แก้ของในล็อตนี้ — หัวใบปล่อย ${g.releaseOrder} (${g.lastMod})`}>{g.lastMod}</span> : null}</span> : (g.releaseOrder || (g.releases[0]?.part_master?.part_no ?? "-")) },
+            { key: "order", header: "Release Order", sortKey: "order", cell: (g) => g.isPlan ? <PlanOrderCell g={g} left={planLeftAll} L={(th, en) => (getLang() === "en" ? en : th)} /> : g.childOf ? <span className="prj-lot-cell">└ {g.releaseOrder}{g.lastMod ? <span className={`prj-lot-m ${relMTone(g.lastMod)}`} title={`Modify ล่าสุดที่แก้ของในล็อตนี้ — หัวใบปล่อย ${g.releaseOrder} (${g.lastMod})`}>{g.lastMod}</span> : null}</span> : (g.releaseOrder || (g.releases[0]?.part_master?.part_no ?? "-")) },
             { key: "parts", header: "Part No.", sortKey: "parts", align: "right", cell: (g) => (
                 <>{fmtNum(g.releases.length)} Part{g.matchCount ? <div style={{ fontSize: 12, color: "var(--muted)", whiteSpace: "nowrap" }}>ตรงที่ค้น {fmtNum(g.matchCount)}</div> : null}</>
               ) },
@@ -15718,7 +15718,7 @@ function ProjectReleasesView({ project, user, goTo, onBack }) {
             columns={[
               { key: "lots", header: <LotsAllBtn rows={treeRows} openPlans={openPlans} setOpenPlans={setOpenPlans} en={getLang() === "en"} />, dataLabel: "ล็อต", thStyle: { width: "1%", whiteSpace: "nowrap", paddingRight: 4 }, tdStyle: { width: "1%", whiteSpace: "nowrap", paddingRight: 4 }, cell: (g) => g.isPlan ? <PlanLotsBtn g={g} open={openPlans.has(g.openKey)} onToggle={() => togglePlan(g)} L={L} /> : null },
               { key: "date", header: "วันที่", sortKey: "date", cell: (g) => fmtD(g.date) },
-              { key: "order", header: "Release Order", sortKey: "order", cell: (g) => g.isPlan ? <PlanOrderCell g={g} left={planLeft} L={L} /> : g.childOf ? <span className="prj-lot-cell">└ {g.releaseOrder}{g.lastMod ? <span className="prj-lot-m" title={`Modify ล่าสุดที่แก้ของในล็อตนี้ — หัวใบปล่อย ${g.releaseOrder} (${g.lastMod})`}>{g.lastMod}</span> : null}</span> : (g.releaseOrder || (g.releases[0]?.part_master?.part_no ?? "-")) },
+              { key: "order", header: "Release Order", sortKey: "order", cell: (g) => g.isPlan ? <PlanOrderCell g={g} left={planLeft} L={L} /> : g.childOf ? <span className="prj-lot-cell">└ {g.releaseOrder}{g.lastMod ? <span className={`prj-lot-m ${relMTone(g.lastMod)}`} title={`Modify ล่าสุดที่แก้ของในล็อตนี้ — หัวใบปล่อย ${g.releaseOrder} (${g.lastMod})`}>{g.lastMod}</span> : null}</span> : (g.releaseOrder || (g.releases[0]?.part_master?.part_no ?? "-")) },
               { key: "parts", header: "Part No.", sortKey: "parts", align: "right", cell: (g) => <>{fmtNum(g.releases.length)} Part{g.matchCount ? <div style={{ fontSize: 12, color: "var(--muted)", whiteSpace: "nowrap" }}>ตรงที่ค้น {fmtNum(g.matchCount)}</div> : null}</> },
               { key: "qty", header: "จำนวน", sortKey: "qty", align: "right", cell: (g) => `${fmtNum(g.totalQty)} ชิ้น` },
               { key: "finished", header: "เสร็จแล้ว", sortKey: "finished", align: "right",

@@ -170,7 +170,7 @@ process.stdout.write(JSON.stringify([
     assert d == ["M-005", "", ""]
     assert 'data-testid="rl-slot-m"' in SRC("ReleaseLots.jsx")
     app = (ROOT / "src" / "App.jsx").read_text(encoding="utf-8")                  # ตาราง Release: แถวล็อตที่กางออก
-    assert "lotLastMod as relLotLastMod" in app and app.count('className="prj-lot-m"') == 3   # ล็อต 2 ที่ + แถวใบหลัก (TC-REDO-013)
+    assert "lotLastMod as relLotLastMod" in app and app.count('className={`prj-lot-m ${relMTone(') == 3   # ล็อต 2 ที่ + แถวใบหลัก (TC-REDO-013 · สีตาม M TC-REDO-017)
 
 
 @R
@@ -279,3 +279,17 @@ def test_sheet_header_shows_m_only_when_that_sheet_has_a_rev():
     assert "function sheetRo(meta, sh)" in ex and 'const m = sh.rev ? (sh.mod != null ? sh.mod : meta.mod || "") : "";' in ex
     assert ex.count("sheetRo(meta, sh)") >= 3   # นิยาม + HTML + Excel
     assert 'sh.mod = n ? tm[n - 1].ver : "";' in ex
+
+
+@R
+def test_m_tags_get_a_colour_per_m_number():
+    """TC-REDO-017 ผู้ใช้: "แยกสี M ได้ไหม จะได้ดูง่าย" — mToneClass: M-001 = mt1 … วนทุก 8 · สีเป็นตัวแปรกลาง --m1..--m8"""
+    d = _node("""
+const C = await import(%s);
+process.stdout.write(JSON.stringify(["M-001", "M-005", "M-008", "M-009", "M-016", "", null].map(C.mToneClass)));
+""" % json.dumps(CORE))
+    assert d == ["m-tag mt1", "m-tag mt5", "m-tag mt8", "m-tag mt1", "m-tag mt8", "m-tag", "m-tag"]
+    css = (ROOT / "src" / "styles.css").read_text(encoding="utf-8")
+    assert "--m8:" in css and ".m-tag.mt8 { --mc: var(--m8); }" in css
+    app = (ROOT / "src" / "App.jsx").read_text(encoding="utf-8")
+    assert app.count("relMTone(") == 3 and "mToneClass(lm)" in SRC("ReleaseLots.jsx")

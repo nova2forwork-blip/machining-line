@@ -2824,6 +2824,8 @@ export function lotModsAfter(plan, lot) {
 export const touchesM = (m, set, own) => (m.items || []).some((it) => !it.derived && set.has(NC(it.code)))
   || (m.bomEdits || []).some((e) => own.has(NC(e.owner)) && (set.has(NC(e.code)) || set.has(NC(e.newCode)) || set.has(NC(e.owner))));
 // ★ 2026-12-10 ผู้ใช้: การ์ดล็อต "เพิ่ม M-008 ข้างๆ ด้วย" → M ล่าสุดที่แก้ของในล็อตนี้ (กติกาเดียวกับหัวใบ P-005 (M-008))
+// ★ 2026-12-11 ผู้ใช้: "แยกสี M ได้ไหม จะได้ดูง่าย" → คลาสสีตามเลข M (M-001 = mt1 … วนทุก 8) · ใช้คู่กับ .m-tag
+export const mToneClass = (ver) => { const n = Number((/(\d+)\s*$/.exec(String(ver || "")) || [])[1]); return n > 0 ? `m-tag mt${((n - 1) % 8) + 1}` : "m-tag"; };
 export function lotLastMod(plan, lot) {
   const after = lotModsAfter(plan, lot); if (!after.length) return "";
   const lotSet = new Set((lot.rows || []).map((r) => NC(r.code)));
