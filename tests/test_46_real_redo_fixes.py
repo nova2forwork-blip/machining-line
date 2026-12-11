@@ -391,3 +391,16 @@ process.stdout.write(JSON.stringify(o.items.map((i) => [i.code, i.rev || "", i.v
     assert "dv[NC(d.code)] = String(d.title.SHEET_VER)" in lots and 'data-testid="rl-ver-bad"' in lots and 'data-testid="rl-ver-row"' in lots
     assert "!x.drop || x.verBad" in lots                                    # Ver. ไม่ตรง = เปิดตารางให้เห็นเอง
     assert 'data-testid="inbox-ver-bad"' in inbox and "dw?.data?.title?.SHEET_VER" in inbox
+
+
+@R
+def test_sub_panel_child_code_and_length_warnings():
+    """TC-REDO-026 ผู้ใช้: "เบอร์ ความยาว ในแบบซับ แผง ด้วย ให้แจ้งเตือน"
+    (1) ลูกในแบบซับ/แผงเป็นเบอร์ใหม่ / ความยาวเปลี่ยน แต่ใบ Modify ไม่มีเบอร์นี้ (2) ความยาวลูกในตารางไม่ตรงกับหัวแบบพาร์ทที่วาง · อุปกรณ์ (ไม่มีความยาว) ไม่เตือน"""
+    lots, css = SRC("ReleaseLots.jsx"), SRC("release-wizard.css")
+    assert 'e.k !== "hw" && (bl.get(c) > 0 || e.k === "part" || e.k === "sub")' in lots
+    assert "isNew: !seen.has(c) && !fullQ.has(c)" in lots
+    assert "mod && !onSheet(k.code) && (k.isNew || lenChg)" in lots
+    assert "Math.abs(k.l - dlv) > 2" in lots and "Math.abs(k.l - cl) > 2" in lots
+    assert "{sheetEl}{kidWarnEl}" in lots and 'data-testid="rl-kid-warn"' in lots
+    assert ".rl-kid-warn" in css

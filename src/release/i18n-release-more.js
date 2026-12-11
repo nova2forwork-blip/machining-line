@@ -3,6 +3,7 @@
 import { registerI18n } from "../i18n-dom.js";
 
 const DICT = {
+  "ตรวจว่าวางแบบถูกครั้ง และแบบซับกับแบบพาร์ทตรงกัน — เตือนเท่านั้น ไม่บล็อกการบันทึก": "Check the drawings are from the right Modify and the sub and part drawings agree — warning only, saving is not blocked",
   "Ver. ในกรอบชื่อแบบที่วาง ไม่ตรงกับ Ver. ที่ใบ Modify ระบุ — ตรวจว่าใช้ไฟล์แบบถูกครั้งหรือไม่": "The Ver. in the dropped drawing's title block differs from the Ver. on the Modify sheet — check the right drawing file was used",
   "Ver. ในกรอบชื่อแบบ ไม่ตรงกับ Ver. ที่ใบ Modify ระบุ — อาจเป็นแบบของ Modify ครั้งถัดไป": "The drawing's Ver. differs from the Ver. on the Modify sheet — it may be the next Modify's drawing",
   // ★ 2026-12-11 หน้าตัวอย่างใบปล่อย: เลือกใบ ครั้งแรก / M / รวม
@@ -437,6 +438,10 @@ TPLS.push(
   ["⚠ Ver. แบบไม่ตรงใบ {1} รายการ — อาจวางแบบของ Modify ครั้งถัดไป", "⚠ Drawing Ver. differs from the sheet on {1} items — this may be the next Modify's drawing"],
   ["⚠ ใบระบุ Ver.{1} · แบบที่วาง Ver.{2}", "⚠ Sheet says Ver.{1} · dropped drawing is Ver.{2}"],
   ["⚠ แบบที่วางเป็น Ver.{1}", "⚠ dropped drawing is Ver.{1}"],
+  ["⚠ ตรวจเบอร์ / ความยาว ในแบบซับ-แผง {1} จุด", "⚠ Check codes / lengths in the sub / panel drawings: {1}"],
+  ["{1}: ลูก {2} เป็นเบอร์ใหม่ในแบบ แต่ใบ Modify ไม่มีเบอร์นี้", "{1}: child {2} is new in the drawing but the Modify sheet doesn't list it"],
+  ["{1}: ลูก {2} ยาว {3} → {4} แต่ใบ Modify ไม่มีเบอร์นี้", "{1}: child {2} length {3} → {4} but the Modify sheet doesn't list it"],
+  ["{1}: ตารางเขียน {2} ยาว {3} แต่แบบพาร์ทที่วางยาว {4}", "{1}: the table says {2} is {3} long but the dropped part drawing says {4}"],
   ["⚠ Ver. ของแบบไม่ตรงกับใบ {1} รายการ — ตรวจว่าวางไฟล์แบบถูกครั้งหรือไม่ (แบบที่ใหม่กว่าจะพาของ Modify ครั้งถัดไปมาด้วย)", "⚠ Drawing Ver. differs from the sheet on {1} items — check the right drawing files were dropped (a newer drawing brings the next Modify's changes along)"]
 );
 

@@ -1328,7 +1328,10 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
   const pdfRef = useRef(null);
   // ★ 2026-11-10 ใบปะหน้าของรอบนี้: ใบ Modify (FM(DE)-00 "Release for Modification" · M-060 อ้างถึง P-089 · รายการแบบที่แก้ UA2007 REV.A …)
   //   หรือใบปะหน้า Release (FM(DE)-03) ตอน "เพิ่มรายการ" — วางได้ในช่องเดียวกับแบบ (xls/xlsx/pdf) → เติมเลข M / วันที่ / เหตุผล + เช็กลิสต์ว่าแบบที่แก้มาครบไหม
-  const [dropVer, setDropVer] = useState({});   // ★ 2026-12-11 NC(code) → Ver. ในกรอบแบบที่วาง (เทียบกับ Ver. ที่ใบ Modify ระบุ)
+  const [dropVer, setDropVer] = useState({});
+  // ★ 2026-12-11 ผู้ใช้: "เบอร์ ความยาว ในแบบซับ แผง ด้วย ให้แจ้งเตือน" — ลูกในตารางของแบบซับ/แผงที่วาง (เบอร์ใหม่ · ความยาว) + ความยาวในหัวแบบพาร์ทที่วาง
+  const [kidRows, setKidRows] = useState([]);   // { scope, owner, code, k, l, isNew }
+  const [dropLen, setDropLen] = useState({});   // NC(code) → ความยาว (มม.) จากหัวแบบพาร์ทที่วาง   // ★ 2026-12-11 NC(code) → Ver. ในกรอบแบบที่วาง (เทียบกับ Ver. ที่ใบ Modify ระบุ)
   const [dropped, setDropped] = useState({});   // NC(code) → ข้อความสรุปจากแบบที่วาง (เช่น "จำนวนเปลี่ยน 2 · ลูกใหม่ 1")
   // ★ 2026-11-17 ผู้ใช้: "จำนวนมีอยู่แล้ว" (ช่อง Qty ของใบ Modify / ใบปะหน้า) → เบอร์ใหม่ที่ยังไม่มีจำนวน ใช้จำนวนจากใบให้เลย (แก้ได้)
   //   ทำครั้งเดียวต่อเบอร์ (sheetQ) — ลบจำนวนทิ้งเองแล้วไม่เติมกลับ · วางใบก่อนหรือหลังแบบก็ได้
@@ -1361,6 +1364,26 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
     });
     return compareOrder(sheet, need).map((x) => ({ ...x, drop: dropOf(x.code) }));
   }, [sheet, dropped, dropVer, plan.bom, need]);
+  // ★ 2026-12-11 เตือน 2 แบบ: (1) ลูกในแบบซับ/แผงเป็นเบอร์ใหม่ หรือความยาวเปลี่ยน แต่ใบ Modify ไม่มีเบอร์นี้ (ทดสอบจริง M-008: MAL119 โผล่ในแบบซับ แต่ใบไม่มี = แบบผิดครั้ง)
+  //   (2) ความยาวลูกในตารางแบบซับ/แผง ไม่ตรงกับหัวแบบพาร์ทที่วาง · คลาดได้ 2 มม. (ตารางเป็นฟุต-นิ้ว ปัด 1/16")
+  const kidWarn = useMemo(() => {
+    const out = []; const mod = sheet && sheet.kind === "modify";
+    const onSheet = (c) => (sheet?.items || []).some((it) => baseOf(it.code) === baseOf(c));
+    const curL = (c) => { const x = need.parts.find((y) => NC(y.code) === NC(c)) || need.subs.find((y) => NC(y.code) === NC(c)); return x && Number(x.l) > 0 ? Number(x.l) : null; };
+    const where = (k) => `${k.scope === "panel" ? "แผง" : "ซับ"} ${k.owner}`;
+    for (const k of kidRows) {
+      const cl = curL(k.code), dlv = dropLen[NC(k.code)];
+      const lenChg = k.l > 0 && cl && Math.abs(k.l - cl) > 2;
+      if (mod && !onSheet(k.code) && (k.isNew || lenChg)) out.push({ t: "sheet", code: k.code, msg: `${where(k)}: ลูก ${k.code} ${k.isNew ? "เป็นเบอร์ใหม่ในแบบ" : `ยาว ${nlen(cl)} → ${nlen(k.l)}`} แต่ใบ Modify ไม่มีเบอร์นี้` });
+      if (k.l > 0 && dlv > 0 && Math.abs(k.l - dlv) > 2) out.push({ t: "len", code: k.code, msg: `${where(k)}: ตารางเขียน ${k.code} ยาว ${nlen(k.l)} แต่แบบพาร์ทที่วางยาว ${nlen(dlv)}` });
+    }
+    return out;
+  }, [kidRows, dropLen, sheet, need]);
+  const kidWarnEl = kidWarn.length ? (
+    <div className="rw-order-check warn" style={{ marginBottom: 10 }} data-testid="rl-kid-warn">
+      <div className="rw-order-h"><b>⚠ ตรวจเบอร์ / ความยาว ในแบบซับ-แผง {kidWarn.length} จุด</b><span className="rw-muted">ตรวจว่าวางแบบถูกครั้ง และแบบซับกับแบบพาร์ทตรงกัน — เตือนเท่านั้น ไม่บล็อกการบันทึก</span></div>
+      <ul className="rl-kid-warn">{kidWarn.map((w, i) => <li key={i} className="rl-errtxt small" data-kind={w.t}>{w.msg}</li>)}</ul>
+    </div>) : null;
   async function onModPdfs(list) {
     const files = [...list].filter((f) => /\.(pdf|csv|xlsx?|xlsm)$/i.test(f.name)); if (!files.length) return;
     setPdfMsg({ info: `กำลังอ่าน ${files.length} ไฟล์…` });
@@ -1423,9 +1446,10 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
         return { name: f.name, size: f.size || 0, ...(f.lastModified ? { fileDate: day(f.lastModified) } : {}), ...(dw.length ? { dwg: dw } : {}) }; });
       setSrcFiles((o) => [...o.filter((x) => !ent.some((y) => y.name === x.name)), ...ent]); }
     const exists = (c) => need.parts.concat(need.subs).some((x) => NC(x.code) === NC(c)) || adds.some((a) => NC(a.code) === NC(c));
-    const srN = {}; const dv = {};
+    const srN = {}; const dv = {}; const kr = []; const dl = {};
     for (const d of all) {
       if (d.code && d.title && d.title.SHEET_VER) dv[NC(d.code)] = String(d.title.SHEET_VER);
+      if (d.kind === "part" && d.code) { const L0 = parseFloat(d.title?.LENGTH); if (Number.isFinite(L0) && L0 > 0) dl[NC(d.code)] = L0; }
       const scope = d.kind === "panel" ? "panel" : d.kind === "sub" ? "sub" : null;
       const col = scope ? bomCol(scope) : null;
       // ★ 2026-12-08 ผู้ใช้ (A10042 P-005 M-006): ซับใหม่ที่ Modify ก่อนหน้าเพิ่มเข้าแผง แต่ยังไม่มี BOM ซับในใบ → วางแบบซับ = ใส่ลูกตามแบบ (ถามทีละจุดเหมือนลูกใหม่)
@@ -1459,6 +1483,8 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
         const fullQ = new Map(); const fullK = new Map(); for (const f of ent.full || []) { if ((f[4] || "") === "ยกเลิก" || f[0] === "sub") continue; const fc = NC(f[1]); if (!seen.has(fc)) { fullQ.set(fc, (fullQ.get(fc) || 0) + (Number(f[2]) || 0)); fullK.set(fc, f[0]); } }
         for (const [c, e] of pdfQ) if (!seen.has(c) && e.qty > 0) { if (picked(c)) { npk++; continue; }
           if (fullQ.has(c)) { if (Math.abs(fullQ.get(c) - e.qty) < 1e-9) continue; const hwL = fullK.get(c) === "hw" || e.k === "hw"; const na1 = { scope, owner: ok, kind: hwL ? "hw" : "part", code: e.code, qty: String(e.qty), d: e.d, ...(hwL ? { u: e.u } : {}) }; na++; foundL.push({ act: { t: "badd", a: na1 }, code: e.code, what: "จำนวนลูก/ชุด", from: nf(fullQ.get(c), 2), to: nf(e.qty, 2), where: `ลูกใน${scope === "panel" ? "แผง" : "ซับ"} ${ok}`, tone: "chg" }); continue; } const na1 = ({ scope, owner: ok, ...(subNoRow ? { ownerD: d.title?.DESC || subNoRow.d || "", ownerL: Number.isFinite(parseFloat(d.title?.LENGTH)) ? parseFloat(d.title.LENGTH) : subNoRow.l ?? null } : {}), kind: e.k === "hw" ? "hw" : e.k === "sub" || /^M?SA/i.test(e.code) || findKey(plan.bom.subs, e.code) ? "sub" : "part", code: e.code, qty: String(e.qty), d: e.d, ...(e.k === "hw" ? { u: e.u } : {}) }); na++; foundL.push({ act: { t: "badd", a: na1 }, code: e.code, what: "ลูกใหม่", from: "—", to: `${nf(e.qty, 2)}/ชุด`, where: `ลูกใน${scope === "panel" ? "แผง" : "ซับ"} ${ok}`, tone: "new" }); }
+        { const bl = new Map(); for (const b0 of d.bom || []) { const to = ren[NC(b0.code)]; const c = NC(to || b0.code); if (c && Number(b0.len) > 0 && !bl.has(c)) bl.set(c, Number(b0.len)); }
+          for (const [c, e] of pdfQ) if (e.qty > 0 && e.k !== "hw" && (bl.get(c) > 0 || e.k === "part" || e.k === "sub")) kr.push({ scope, owner: ok, code: e.code, k: e.k || "", l: bl.get(c) ?? null, isNew: !seen.has(c) && !fullQ.has(c) }); }
         // ความยาวซับตามหัวกระดาษ
         if (scope === "sub") { const cs = need.subs.find((x) => NC(x.code) === NC(ok)); const Ls = parseFloat(d.title?.LENGTH); if (cs && Number.isFinite(Ls) && Ls > 0 && (cs.l == null || Math.abs(Ls - Number(cs.l)) > 0.05)) { const ent = { id: `${NC(ok)}|len`, code: ok, kind: "sub", field: "len", from: cs.l ?? "—", to: Ls, file: d.file, on: false }; setMatChg((m) => [...m.filter((x) => x.id !== ent.id), ent]); foundL.push({ code: ok, what: "ความยาวซับ", from: cs.l ?? "—", to: Ls, where: "ซับ", tone: "chg" }); } }
         const sum = [nq && `จำนวนเปลี่ยน ${nq}`, nc && `ยกเลิก ${nc}`, na && `ลูกใหม่ ${na}`, npk && `ปล่อยเป็นรายการตรงอยู่แล้ว ${npk}`].filter(Boolean).join(" · ") || "ตรงกับ BOM เดิม ไม่มีอะไรเปลี่ยน";
@@ -1539,6 +1565,8 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
     if (Object.keys(srN).length) setSameRev((o) => { const n = { ...o }; for (const [k, v] of Object.entries(srN)) { if (v) n[k] = v; else delete n[k]; } return n; });
     if (Object.keys(drops).length) setDropped((o) => ({ ...o, ...drops }));
     if (Object.keys(dv).length) setDropVer((o) => ({ ...o, ...dv }));
+    if (Object.keys(dl).length) setDropLen((o) => ({ ...o, ...dl }));
+    if (kr.length) setKidRows((o) => [...o.filter((x) => !kr.some((y) => NC(y.owner) === NC(x.owner))), ...kr]);
     if (Object.keys(bChg).length) setBchg((o) => ({ ...o, ...bChg }));
     if (bAdds.length) setBadds((a) => [...a.filter((x) => !bAdds.some((y) => y.scope === x.scope && NC(y.owner) === NC(x.owner) && NC(y.code) === NC(x.code))), ...bAdds]);
     if (newAdds.length) { setAdds((a) => [...a, ...newAdds]); setTab("add"); notes.push(`เพิ่มเบอร์ใหม่ ${newAdds.length} เบอร์ — ใส่จำนวนในตาราง (ข้อมูลอื่นแก้ได้)`); }
@@ -1762,7 +1790,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
               <b>{l}</b><small>{n != null ? `${nf(n)} รายการ` : k === "bom" ? "แก้เบอร์/จำนวนลูกในแผง" : "เบอร์ที่ไม่มีใน BOM"}{tabCount(k) ? <em>แก้ {tabCount(k)}</em> : null}</small>
             </button>))}
         </div>}
-        <div className="rl-dr-top" ref={topRef}>{pdfDropEl}{sheetEl}{matChgEl}{pdfMsgEl}</div>
+        <div className="rl-dr-top" ref={topRef}>{pdfDropEl}{sheetEl}{kidWarnEl}{matChgEl}{pdfMsgEl}</div>
         {tab !== "add" && tab !== "bom" && !(tab === "sub" && bowner) ? (
           <div className="rl-tools">
             <input className="input rw-search" style={{ marginTop: 0 }} placeholder={tab === "addr" ? "ค้นหาที่อยู่ / Unit" : "ค้นหาเบอร์ / description"} value={q} onChange={(e) => setQ(e.target.value)} />

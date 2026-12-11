@@ -750,6 +750,7 @@ tr:hover .rt-matbtn, .rt-matbtn:focus { opacity: 1; }
 .rw-order-check .rw-order-h .btn { margin-left: auto; }
 .rw-order-tbl td, .rw-order-tbl th { padding: 5px 8px; font-size: 12.5px; }
 .rw-order-tbl .rl-errrow td { background: var(--bad-bg); }
+.rl-kid-warn { margin: 6px 0 0; padding-left: 20px; display: grid; gap: 3px; }
 .rw-order-tbl .rl-otherrow td { background: var(--surface-2, #f3f4f6); }   /* ★ 2026-12-03 เบอร์ของใบอื่น (ใบ Modify หลายใบ) */
 
 /* ★ 2026-11-10 กล่องรับเอกสาร */
