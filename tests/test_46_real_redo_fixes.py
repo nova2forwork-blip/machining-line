@@ -391,6 +391,7 @@ process.stdout.write(JSON.stringify(o.items.map((i) => [i.code, i.rev || "", i.v
     assert "dv[NC(d.code)] = String(d.title.SHEET_VER)" in lots and 'data-testid="rl-ver-bad"' in lots and 'data-testid="rl-ver-row"' in lots
     assert "!x.drop || x.verBad" in lots                                    # Ver. ไม่ตรง = เปิดตารางให้เห็นเอง
     assert 'data-testid="inbox-ver-bad"' in inbox and "dw?.data?.title?.SHEET_VER" in inbox
+    assert inbox.count('data-testid="inbox-ver-bad"') == 2 and "const vb = dvOf(i)" in inbox   # ใบที่แยกหลาย Release ก็เตือน
 
 
 @R
