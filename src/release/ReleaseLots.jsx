@@ -15,7 +15,7 @@ import { drawingNoteLines, guessKind, libFillOf, NC, normalizeRO, ncmp, nf, nlen
 import { Pill, ModQty, Code, SUB_SHORT } from "./releaseUi.jsx";
 import { TotalsSection, DwgPutButton, openDrawingAt } from "./ReleaseTotals.jsx";
 import LotSheetPreview, { ModSheetsAll } from "./LotSheetPreview.jsx";
-import { modFullOf, latestLotOf, origLotOf, lotLastMod } from "./lotSheetExport.js";
+import { modFullOf, latestLotOf, origLotOf, lotLastMod, issueDateOf } from "./lotSheetExport.js";
 import { compareOrder, fixSwappedDate, readOrderFile, readOrderPdf } from "./orderSheet.js";
 import DwgFinder from "./DwgFinder.jsx";
 import PanelSizeFinder from "./PanelSizeFinder.jsx";   // ★ 2026-12-01 ขนาดแผงจากแบบ (ตร.ม.) ของใบที่บันทึกไปแล้ว   // ★ 2026-11-30 หาแบบที่ขาดจากโฟลเดอร์โปรเจค (แชร์ไดร์ฟ)
@@ -328,7 +328,11 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
     <div className="rw rl">
       {fixLot && rel.lots.find((L) => L.no === fixLot) ? <WindowGuard name="หน้าต่างย้ายใบ / ยกเลิก" onClose={() => setFixLot(null)}><LotFixDrawer prod={prod} lot={rel.lots.find((L) => L.no === fixLot)} plan={plan} need={need} api={api} user={user} rowSheets={rowSheets} onPlanChange={onPlanChange}
         onClose={() => setFixLot(null)} onDone={(msg) => { setFixLot(null); onSheetMoved && onSheetMoved({ msg }); }} /></WindowGuard> : null}
-      {sheetPrev ? <LotSheetPreview args={sheetPrev} onClose={() => setSheetPrev(null)} /> : null}
+      {sheetPrev ? <LotSheetPreview args={sheetPrev} onClose={() => setSheetPrev(null)} onSaved={async (np) => {
+        // ★ 2026-12-11 แก้วันที่ในใบปล่อย → วันที่ของ M เปลี่ยน = ประวัติ Modify ของล็อตในฐานข้อมูลตาม (เหมือนแก้ใน ✎ แก้ M) · โหลดใบใหม่ให้หน้านี้เห็นค่าที่บันทึก
+        for (const nm of (np.mods || [])) { const om = (plan.mods || []).find((x) => x && x.ver === nm.ver); if (om && nm.date && nm.date !== om.date && api.syncModDate) { try { await api.syncModDate({ plan, lots: rel.lots.map((L) => L.no), mod: nm, date: nm.date }); } catch { /* ประวัติในฐานข้อมูลไม่ตาม = ไม่ขวางการบันทึกใบ */ } } }
+        if (onConflict) await onConflict();
+      }} /> : null}
       {modAll ? <ModSheetsAll ver={modAll.ver} items={modAll.items} userName={user?.name || ""} onClose={() => setModAll(null)} /> : null}
       <div className="page-head rw-head">
         <div>
@@ -368,7 +372,7 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
                   <div className="rl-lot-hw">
                   <button type="button" className="rl-lot-h" onClick={() => (onOpenLot && !L.hwOnly ? onOpenLot(L.no) : setOpen(open === L.no ? null : L.no))} aria-expanded={onOpenLot && !L.hwOnly ? undefined : open === L.no}>
                     <b className="rw-mono">{L.no}</b>
-                    <span className="rw-muted">{fmtD(L.date)}</span>
+                    <span className="rw-muted">{fmtD(issueDateOf(plan, L))}</span>
                     {lotVers.length ? <Pill tone="mod">Modify {lotVers.join(", ")}</Pill> : null}
                     <span>{[L.panels && `แผง ${nf(L.panels)}`, L.subs && `ซับ ${nf(L.subs)} เบอร์`, L.parts && `พาร์ท ${nf(L.parts)} เบอร์`, L.hw && L.hw.length && `อุปกรณ์ ${nf(L.hw.length)} รายการ`].filter(Boolean).join(" · ")}{L.hwOnly ? <> <Pill tone="muted">ใบเบิก · ไม่มี QR</Pill></> : null}</span>
                     {(() => { const pg = lotProg(L); if (!pg || !pg.t) return null;
@@ -485,7 +489,7 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
           {rel.lots.length ? [...rel.lots].reverse().slice(0, lotsAll ? undefined : 5).map((L) => { const pg = lotProg(L); return (
             <div key={L.no} className={`rl-slot click ${open === L.no ? "on" : ""}`} title={`เปิด ${L.no}`}
               onClick={(e) => { if (e.target.closest("button, a, input, select")) return; if (onOpenLot && !L.hwOnly) onOpenLot(L.no); else setOpen(open === L.no ? null : L.no); }}>
-              <div className="rl-slot-top"><b className="rw-mono">{L.no}</b>{(() => { const lm = L.hwOnly ? "" : lotLastMod(plan, L); return lm ? <span className={`rl-slot-m rw-mono ${mToneClass(lm)}`} data-testid="rl-slot-m" title={`Modify ล่าสุดที่แก้ของในล็อตนี้ — หัวใบปล่อย ${L.no} (${lm})`}>{lm}</span> : null; })()}<span className="rw-muted small">{fmtD(L.date)}</span></div>
+              <div className="rl-slot-top"><b className="rw-mono">{L.no}</b>{(() => { const lm = L.hwOnly ? "" : lotLastMod(plan, L); return lm ? <span className={`rl-slot-m rw-mono ${mToneClass(lm)}`} data-testid="rl-slot-m" title={`Modify ล่าสุดที่แก้ของในล็อตนี้ — หัวใบปล่อย ${L.no} (${lm})`}>{lm}</span> : null; })()}<span className="rw-muted small">{fmtD(issueDateOf(plan, L))}</span></div>
               <div className="rw-muted small">{[L.panels && `แผง ${nf(L.panels)}`, L.subs && `ซับ ${nf(L.subs)} เบอร์`, L.parts && `พาร์ท ${nf(L.parts)} เบอร์`, L.hw && L.hw.length && `อุปกรณ์ ${nf(L.hw.length)}`].filter(Boolean).join(" · ")}{pg && pg.t ? ` · ทำแล้ว ${pg.pct}%` : ""}</div>
               {/* ★ 2026-12-01 ผู้ใช้: "ใบปล่อยต้องกดพิมพ์ถึงจะรู้ว่ามีอะไรบ้าง" → บอกใบงานของล็อตตรงนี้เลย (กี่เบอร์ต่อใบ) */}
               {(() => { const m = new Map(); L.rows.filter((r) => !r.mod_cancelled_at).forEach((r) => rowSheets(r).forEach((k) => m.set(k, (m.get(k) || 0) + 1))); const xs = SHEETS.filter((s) => m.has(s.k));

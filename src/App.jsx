@@ -9885,7 +9885,8 @@ function buildReleaseTree(groups, plans, { includeEmpty = false, sort, acc, open
   for (const t of top) { out.push(t); if (t.isPlan && open.has(t.openKey)) for (const x of t.children) {
     // ★ 2026-12-10 ผู้ใช้: ป้าย M ล่าสุดของล็อต (เช่น M-008) ข้างเลขล็อต — กติกาเดียวกับหัวใบปล่อย / การ์ดล็อต
     let lastMod = ""; try { lastMod = (t.plan?.mods || []).length ? relLotLastMod(t.plan, { no: x.releaseOrder, date: x.date, rows: (x.releases || []).map((r) => ({ code: r.part_master?.part_no || "", at: r.release_date || null })) }) : ""; } catch { lastMod = ""; }
-    out.push({ ...x, key: "lot:" + x.key, childOf: t.openKey, lastMod });
+    // ★ 2026-12-11 วันที่ที่แก้ในใบปล่อยของล็อต (plan.lotDate) = วันที่ที่โชว์ในตาราง
+    out.push({ ...x, key: "lot:" + x.key, childOf: t.openKey, lastMod, date: (t.plan?.lotDate || {})[x.releaseOrder] || x.date });
   } }
   return out;
 }

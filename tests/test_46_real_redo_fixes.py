@@ -303,3 +303,18 @@ def test_modify_release_sheets_have_no_cover():
     assert "!(args.lot && args.lot.mod) && (model.sheets.some((x) => x.cover)" in prev
     i = prev.index("export function ModSheetsAll"); blk = prev[i:]
     assert "const covers = false;" in blk and 'aria-label="ใบปะหน้า"' not in blk
+
+
+@R
+def test_issue_date_editable_and_linked():
+    """TC-REDO-019 ผู้ใช้: "ให้แก้วันที่ในใบปล่อยได้ แล้วก็ให้ลิงก์ในแอปด้วย"
+    ใบล็อต → plan.lotDate[ล็อต] · ใบ M → plan.mods[].date (+ ประวัติ Modify ใน DB) · การ์ดล็อต / ตาราง Release โชว์วันที่เดียวกัน"""
+    ex, prev, rl = SRC("lotSheetExport.js"), SRC("LotSheetPreview.jsx"), SRC("ReleaseLots.jsx")
+    app = (ROOT / "src" / "App.jsx").read_text(encoding="utf-8")
+    assert "export function issueDateOf(plan, lot)" in ex and "export function withIssueDates(plan, dates)" in ex
+    assert "export function parseIssueDate(t)" in ex
+    assert 'edA({ ed: "date", sheet: meta.dateKey })' in ex and 'edA({ ed: "date", sheet: c.dateKey })' in ex
+    assert "latest: false, no: `${ro} (${ver})`" in ex   # ใบ M แก้วันที่ได้ · ใบล่าสุดไม่ได้
+    assert 'el.dataset.ed === "date"' in prev and "withIssueDates(cur, dateDraft.current)" in prev
+    assert "fmtD(issueDateOf(plan, L))" in rl and "api.syncModDate({ plan, lots: rel.lots.map((L) => L.no), mod: nm, date: nm.date })" in rl
+    assert "(t.plan?.lotDate || {})[x.releaseOrder] || x.date" in app

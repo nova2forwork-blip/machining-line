@@ -1,7 +1,7 @@
 // ตัวอย่างใบปล่อย (PRODUCTION ORDER) ของล็อต — เห็นหน้ากระดาษก่อน แล้วโหลดได้ทั้ง Excel และ PDF (พิมพ์ → บันทึกเป็น PDF)
 import { useEffect, useMemo, useRef, useState } from "react";
 import Icon from "../icons.jsx";
-import { buildLotModel, lotSheetsHtml, downloadLotSheets, mergeSheetEdit } from "./lotSheetExport.js";
+import { buildLotModel, lotSheetsHtml, downloadLotSheets, mergeSheetEdit, parseIssueDate, withIssueDates } from "./lotSheetExport.js";
 import { getLang } from "../i18n-dom.js";
 import "./release-wizard.css";
 import "./i18n-release.js";   // คำแปลอังกฤษของหน้า Release
@@ -25,10 +25,11 @@ export default function LotSheetPreview({ args: args0, onClose, onSaved = null, 
   }, [args0.plan && args0.plan.id]);   // eslint-disable-line react-hooks/exhaustive-deps
   const lotNo = args0.lot && args0.lot.no;
   const basePlan = live ? { ...args0.plan, sheetEdit: live.sheetEdit || {}, lotIssue: live.lotIssue || args0.plan.lotIssue, matOv: live.matOv || args0.plan.matOv, _at: live._at } : args0.plan;
-  const draft = useRef({}); const [nChg, setNChg] = useState(0); const [saving, setSaving] = useState(""); const [okMsg, setOkMsg] = useState("");
+  const draft = useRef({}); const dateDraft = useRef({}); const [nChg, setNChg] = useState(0); const [saving, setSaving] = useState(""); const [okMsg, setOkMsg] = useState("");
   // ★ 2026-12-02 MATERIAL ที่แก้ในใบ = เปลี่ยนวัสดุของเบอร์ (plan.matOv — แบบเดียวกับช่อง MATERIAL หน้า Total) · ว่าง = กลับไปใช้วัสดุตามแบบ
   const matDraft = useRef({});   // { [เบอร์]: INV ใหม่ ("" = ใช้ตามแบบ) }
   const nMat = () => Object.keys(matDraft.current).length;
+  const nDt = () => Object.keys(dateDraft.current).length;
   const matOvWith = (cur) => { const m = { ...(cur || {}) }; const who = (args0.userName || "").trim(); for (const [code, to] of Object.entries(matDraft.current)) { if (!to) delete m[code]; else m[code] = { to, r: `แก้ในใบปล่อย ${lotNo || ""}`.trim(), at: new Date().toISOString(), ...(who ? { by: who } : {}) }; } return m; };
   const planWith = (d) => ({ ...basePlan, ...(nMat() ? { matOv: matOvWith(basePlan.matOv) } : {}), sheetEdit: { ...(basePlan.sheetEdit || {}), [lotNo]: mergeSheetEdit(((basePlan.sheetEdit || {})[lotNo]) || {}, d) } });
   // ★ ภาษาใบพิมพ์ = ภาษาที่เลือกในแอปตอนเปิดตัวอย่าง
@@ -65,7 +66,7 @@ export default function LotSheetPreview({ args: args0, onClose, onSaved = null, 
   // หน้ากระดาษโหลดใหม่ (เปลี่ยนใบ / บันทึก) → ที่แก้ค้างไว้ยังไม่บันทึกหาย → ล้างตัวนับ
   // จำนวน / MATERIAL ที่แก้ = รายการ Modify (ไม่ใช่ข้อความในใบ) · { [เบอร์]: { qty, qty0, mat, mat0 } }
   const modDraft = useRef({}); const [nMod, setNMod] = useState(0);
-  useEffect(() => { draft.current = {}; matDraft.current = {}; setNChg(0); modDraft.current = {}; setNMod(0); }, [html]);
+  useEffect(() => { draft.current = {}; dateDraft.current = {}; matDraft.current = {}; setNChg(0); modDraft.current = {}; setNMod(0); }, [html]);
   const cntText = () => Object.values(draft.current).reduce((a, s) => a + Object.values(s).reduce((b, x) => b + Object.keys(x).length, 0), 0);
   function onFrameLoad() {
     const doc = frame.current && frame.current.contentDocument; if (!doc) return;
@@ -76,7 +77,7 @@ export default function LotSheetPreview({ args: args0, onClose, onSaved = null, 
         const code = el.dataset.row, to = v.toUpperCase();
         if (to === String(el.dataset.orig || "").toUpperCase()) delete matDraft.current[code]; else matDraft.current[code] = to;
         el.classList.toggle("chg", code in matDraft.current);
-        setNChg(cntText() + nMat()); setOkMsg("");
+        setNChg(cntText() + nMat() + nDt()); setOkMsg("");
         return;
       }
       if (el.dataset.ed === "qty") {
@@ -89,6 +90,13 @@ export default function LotSheetPreview({ args: args0, onClose, onSaved = null, 
         setNMod(Object.values(modDraft.current).reduce((a, x) => a + ("qty" in x ? 1 : 0) + ("mat" in x ? 1 : 0), 0)); setOkMsg("");
         return;
       }
+      if (el.dataset.ed === "date") {   // วันที่ออกใบ → ลิงก์ไปที่ล็อต / M / ใบหลัก (ทุกใบที่ใช้วันที่เดียวกันเปลี่ยนตาม)
+        const ok = !!parseIssueDate(v);
+        if (ok) dateDraft.current[sk] = parseIssueDate(v); else delete dateDraft.current[sk];
+        doc.querySelectorAll(`[data-ed="date"][data-sheet="${CSS.escape(sk)}"]`).forEach((x) => { if (x !== el) x.innerText = v; x.classList.toggle("chg", ok); x.classList.toggle("bad", !ok); });
+        setNChg(cntText() + nMat() + nDt()); setOkMsg("");
+        return;
+      }
       if (el.dataset.ed === "cover") {
         const k = el.dataset.k; d.__cover = d.__cover || {}; d.__cover[sk] = { ...(d.__cover[sk] || {}), [k]: v };
         doc.querySelectorAll(`[data-ed="cover"][data-sheet="${CSS.escape(sk)}"][data-k="${k}"]`).forEach((x) => { if (x !== el) x.innerText = v; x.classList.add("chg"); x.removeAttribute("data-auto"); });
@@ -96,7 +104,7 @@ export default function LotSheetPreview({ args: args0, onClose, onSaved = null, 
         const row = el.dataset.row, col = el.dataset.col; d[sk] = d[sk] || {}; d[sk][row] = { ...(d[sk][row] || {}), [col]: v };
       }
       el.classList.add("chg");
-      setNChg(cntText() + nMat()); setOkMsg("");
+      setNChg(cntText() + nMat() + nDt()); setOkMsg("");
     });
     // Enter = จบช่อง (ไม่ขึ้นบรรทัดใหม่ในใบ)
     doc.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target && e.target.closest && e.target.closest("[data-ed]")) { e.preventDefault(); e.target.blur(); } });
@@ -114,7 +122,7 @@ export default function LotSheetPreview({ args: args0, onClose, onSaved = null, 
     try {
       // ใบล่าสุดก่อนบันทึก (กันทับของที่คนอื่นเพิ่งแก้) → รวมเฉพาะ sheetEdit ของล็อตนี้
       const r = await listPlans(basePlan.projectId || null); const cur = ((r && r.plans) || []).find((x) => x.id === basePlan.id) || basePlan;
-      const next = { ...cur, ...(nMat() ? { matOv: matOvWith(cur.matOv) } : {}), sheetEdit: { ...(cur.sheetEdit || {}), [lotNo]: mergeSheetEdit(((cur.sheetEdit || {})[lotNo]) || {}, draft.current) } };
+      const next = { ...withIssueDates(cur, dateDraft.current), ...(nMat() ? { matOv: matOvWith(cur.matOv) } : {}), sheetEdit: { ...(cur.sheetEdit || {}), [lotNo]: mergeSheetEdit(((cur.sheetEdit || {})[lotNo]) || {}, draft.current) } };
       const res = await updatePlan(next);
       if (res && res.ok === false) throw new Error(res.reason || "save");
       setLive(next); setOkMsg("✓ บันทึกแล้ว — ใบปล่อยในหน้าล็อต / Excel / พิมพ์ ใช้ค่านี้"); if (onSaved) onSaved(next);

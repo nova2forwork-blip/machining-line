@@ -182,7 +182,7 @@ const ymdDate = (v) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || "
 function coverOf(key, { plan, need, lot, lm, rows, nRows, meta, projectName, coverSeq }) {
   const f = COVER_FORMS[key]; if (!f) return null;
   const ed = (((plan.sheetEdit || {})[lot.no] || {}).__cover || {})[key] || {};
-  const d = ymdDate(lot.date) || new Date();
+  const d = ymdDate(issueDateOf(plan, lot)) || new Date();
   const items = [];
   if (key === "CUTTING") {
     const iss = (plan.lotIssue || {})[lot.no] || {};
@@ -203,7 +203,7 @@ function coverOf(key, { plan, need, lot, lm, rows, nRows, meta, projectName, cov
     // หน้าทั้งหมด = ใบปะหน้า 1 + หน้าของใบงานที่แนบ (ค่าประมาณ · หน้าตัวอย่างพิมพ์นับจากหน้ากระดาษจริงให้อีกที)
     of: ed.of || String(1 + Math.max(1, Math.ceil((nRows || 0) / perPage))), ofAuto: !ed.of,
     project: plan.projectCode || "", name: ed.name || projectName || "",
-    issued: meta.by, date: fmtDate(d), rel: lot.no, remark: ed.remark || "", approved: ed.approved || "",
+    issued: meta.by, date: fmtDate(d), dateEd: meta.dateEd, dateKey: meta.dateKey, rel: lot.no, remark: ed.remark || "", approved: ed.approved || "",
     items: list,
   };
 }
@@ -328,6 +328,33 @@ export function modLotOf(plan, ver, { noRev = false } = {}) {
 //   นับเฉพาะ M ที่บันทึก "หลังปล่อยล็อต" (M ก่อนหน้านั้นอยู่ในค่าที่ปล่อยไปแล้ว)
 // lotModsAfter / touchesM / lotLastMod ย้ายไป releaseCore.js (2026-12-10 — ตาราง Release ใน App.jsx ใช้ด้วย) · re-export lotLastMod
 export { lotLastMod };
+// วันที่ออกใบ: ใบ M = วันที่ของ M · ใบล็อต = วันที่ที่แก้ไว้ (plan.lotDate[ล็อต]) หรือวันที่ปล่อยล็อต
+export function issueDateOf(plan, lot) {
+  if (!lot) return "";
+  if (lot.mod) { const m = (plan.mods || []).find((x) => x && x.ver === lot.mod); return (m && m.date) || lot.date || ""; }
+  if (lot.orig) return ((plan.lotDate || {})[lot.no]) || plan.date || lot.date || "";
+  return ((plan.lotDate || {})[lot.no]) || lot.date || "";
+}
+// วันที่ที่แก้ในหน้าตัวอย่าง { "L:<ล็อต>" | "M:<M>": "yyyy-mm-dd" } → ใบหลักใหม่ (ล็อต = plan.lotDate · M = plan.mods[].date)
+export function withIssueDates(plan, dates) {
+  const e = Object.entries(dates || {}); if (!e.length) return plan;
+  let next = { ...plan };
+  for (const [k, v] of e) {
+    if (k.startsWith("M:")) { const ver = k.slice(2); next.mods = (next.mods || []).map((m) => (m && m.ver === ver ? { ...m, date: v } : m)); }
+    else if (k.startsWith("L:")) next.lotDate = { ...(next.lotDate || {}), [k.slice(2)]: v };
+  }
+  return next;
+}
+// "11/11/2026" · "11/11/26" · "2026-11-11" → "2026-11-11" (ไม่ใช่วันที่ = null)
+export function parseIssueDate(t) {
+  const v = String(t || "").trim(); let y, m, d, x;
+  if ((x = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(v))) [, y, m, d] = x;
+  else if ((x = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/.exec(v))) { [, d, m, y] = x; if (y.length === 2) y = "20" + y; if (Number(y) > 2400) y = String(Number(y) - 543); }
+  else return null;
+  const dt = new Date(Number(y), Number(m) - 1, Number(d));
+  if (dt.getFullYear() !== Number(y) || dt.getMonth() !== Number(m) - 1 || dt.getDate() !== Number(d)) return null;
+  return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}
 // ★ 2026-12-11 ผู้ใช้: "ใบปล่อย ถ้าไม่มีการแก้ rev จะไม่มี (M)" — ใบที่ช่อง REV ว่าง หัวใบ = เลขล็อตเฉยๆ · มี REV = (M ล่าสุดที่แก้ใบนั้น)
 function sheetRo(meta, sh) {
   const base = meta.mod && String(meta.ro).endsWith(` (${meta.mod})`) ? String(meta.ro).slice(0, -(meta.mod.length + 3)) : String(meta.ro);
@@ -409,7 +436,7 @@ export function modFullOf(plan, ver) {
   let pi; try { pi = { ...replayMods({ ...plan, bom: bomI }, upto), bom: bomI, bomEdits: upto.flatMap((m) => m.bomEdits || []), mods: upto }; } catch { pi = plan; }
   const full = latestLotOf(pi); if (!full) return null;
   const ro = String(plan.ro || "").replace(/\s*\(.*\)$/, "");
-  const lot = { ...full.lot, no: `${ro} (${ver})`, date: ms[i].date || full.lot.date, by: ms[i].by || full.lot.by, mod: ver, revOf: x.lot.revOf || {}, onlyKeys: keys, matRows: x.lot.rows };
+  const lot = { ...full.lot, latest: false, no: `${ro} (${ver})`, date: ms[i].date || full.lot.date, by: ms[i].by || full.lot.by, mod: ver, revOf: x.lot.revOf || {}, onlyKeys: keys, matRows: x.lot.rows };
   return { plan: pi, need: full.need, lot, hwOverride: full.hwOverride };   // hwOverride = อุปกรณ์ทั้งใบหลัง M (ไม่บวก extraHw ซ้ำ)
 }
 // ★ 2026-12-10 ผู้ใช้: "ทำปุ่มพิมพ์ใบ M-000 ด้วย" — ใบปล่อยทั้งใบตอนปล่อยครั้งแรก (ก่อนทุก M · ย้อนการแก้ BOM ลูก · สี / ความยาว / วัสดุจาก M ไม่นับ)
@@ -535,7 +562,9 @@ export function buildLotModel({ plan, need, lot, userName, printDate, only = nul
   if (lm.hw.length) list.push({ sheet: { k: "FIXING", kind: "mat", tab: "ACCESSORIES" }, mat: true });
   // ★ 2026-11-24 ผู้ใช้: "วันที่ต้องตรงกัน" — ใบปะหน้าใช้วันที่ปล่อยล็อต แต่หัวใบงานเคยใช้วันที่พิมพ์ (เปิดดูวันไหนก็เป็นวันนั้น) → สองใบคนละวัน
   //   ตอนนี้หัวใบงานใช้ "วันที่ปล่อยล็อต" เหมือนใบปะหน้า (ไม่มีวันที่ของล็อต = วันที่พิมพ์) · ป้ายเปลี่ยนจาก Print date เป็น Date
-  const meta = { ro: lot.no, mod: lot.mod || "", project: plan.projectCode || "", by: lot.by || plan.by || userName || "", date: fmtDate(ymdDate(lot.date) || printDate || new Date()), lang: LANG, laterRows: lot.laterRows || 0 };
+  // ★ 2026-12-11 ผู้ใช้: "ให้แก้วันที่ในใบปล่อยได้ แล้วก็ให้ลิงก์ในแอปด้วย" → ใบล็อต: plan.lotDate[ล็อต] · ใบ M: วันที่ของ M (plan.mods[].date)
+  const dOv = issueDateOf(plan, lot);
+  const meta = { ro: lot.no, mod: lot.mod || "", dateKey: lot.mod ? `M:${lot.mod}` : `L:${lot.no}`, dateEd: !lot.latest, project: plan.projectCode || "", by: lot.by || plan.by || userName || "", date: fmtDate(ymdDate(dOv) || printDate || new Date()), lang: LANG, laterRows: lot.laterRows || 0 };
   const used = new Set();
   let sheets = list.map(({ sheet, rows, mat }) => {
     const sh0 = SHEETS.find((x) => x.k === sheet.k); const tabName = LANG === "en" && sh0 ? sh0.en || sheet.tab : sheet.tab;
@@ -736,7 +765,7 @@ export function coverHtml(c, logoUrl = "") {
 <td><span>Project Name / No. <b class="big">${esc(c.project)}</b></span><small>โครงการเลขที่ <b class="big"${cA("name")}>${esc(c.name)}</b></small></td>
 <td><span class="pgx"><b>Page</b><b>1</b><b>of</b><b class="cv-of"${c.ofAuto ? ' data-auto="1"' : ""}${cA("of")}>${esc(c.of)}</b></span><small class="pgx"><b>หน้า</b><b>1</b><b>/</b><b class="cv-of"${c.ofAuto ? ' data-auto="1"' : ""}${cA("of")}>${esc(c.of)}</b></small></td></tr></table>
 <div class="cv-to"><div class="lab"><span>To :</span><small>ถึง</small></div><div class="val"><span class="ul">${esc(c.toEn)}</span><small class="ul">${esc(c.toTh)}</small></div></div>
-<div class="cv-row"><div class="l"><span>Issued by : <u class="fill">${esc(c.issued)}</u></span><small>ออกใบสั่งงาน โดย</small></div><div class="r"><span>Date : <u class="fill b">${esc(c.date)}</u></span></div></div>
+<div class="cv-row"><div class="l"><span>Issued by : <u class="fill">${esc(c.issued)}</u></span><small>ออกใบสั่งงาน โดย</small></div><div class="r"><span>Date : <u class="fill b"${c.dateEd ? edA({ ed: "date", sheet: c.dateKey }) : ""}>${esc(c.date)}</u></span></div></div>
 <div class="cv-row"><div class="l"><span>Approved by : <u class="fill"${cA("approved")}>${esc(c.approved)}</u></span><small>อนุมัติโดย</small></div><div class="r"><span>Rel No. : <u class="fill b">${esc(c.rel)}</u></span><b class="rmk"${cA("remark")}>${esc(c.remark)}</b></div></div>
 <div class="cv-t3">INSTRUCTION  DETAILS</div>
 <table class="cv-tb"><colgroup><col style="width:13.7%"><col style="width:26.9%"><col style="width:14.1%"><col style="width:18%"><col style="width:27.3%"></colgroup>
@@ -786,7 +815,7 @@ export function lotSheetsHtml(model, { logoUrl = "", covers = true, editable = f
     const totRow = sh.total != null && sh.rows.length ? `<tr class="t">${sh.cols.map((c, i) => `<td class="${i + 1 === sh.totalAt || (sh.total2 != null && i === sh.totalAt) ? "n" : i + 2 === sh.totalAt ? "lab" : ""}">${i + 1 === sh.totalAt ? fmtN(sh.total) : sh.total2 != null && i === sh.totalAt ? fmtN(sh.total2) : i + 2 === sh.totalAt ? T("รวม", "Total") : ""}</td>`).join("")}</tr>` : "";
     return `<section class="pg ${land ? "land" : "port"}">
 <div class="top"><div class="logo">${logoUrl ? `<img src="${esc(logoUrl)}" alt="">` : ""}</div><div class="ttl"><b>PRODUCTION ORDER</b><br><b class="s">${esc(sh.line2)}</b></div><div class="rr"><table class="rrt"><tr><th>RPT:</th><td></td></tr><tr><th>REV:</th><td${sh.rev ? ' class="rv"' : ""}>${sh.rev ? `<b style="color:#c00000">${esc(sh.rev)}</b>` : ""}</td></tr></table></div></div>
-<div class="info"><div class="l"><b>Release Order : ${(() => { const sr = sheetRo(meta, sh); return sr.mod ? `${esc(sr.base)} <span style="color:#c00000">(${esc(sr.mod)})</span>` : esc(sr.text); })()}</b><b>Project : ${esc(meta.project)}</b></div><div class="m"><b>${esc(sh.t1)}</b><b>${esc(sh.t2)}</b></div><div class="r"><b>Date : ${esc(meta.date)}</b><b>Prepared by : ${esc(meta.by)}</b></div></div>
+<div class="info"><div class="l"><b>Release Order : ${(() => { const sr = sheetRo(meta, sh); return sr.mod ? `${esc(sr.base)} <span style="color:#c00000">(${esc(sr.mod)})</span>` : esc(sr.text); })()}</b><b>Project : ${esc(meta.project)}</b></div><div class="m"><b>${esc(sh.t1)}</b><b>${esc(sh.t2)}</b></div><div class="r"><b>Date : <span${meta.dateEd ? edA({ ed: "date", sheet: meta.dateKey }) : ""}>${esc(meta.date)}</span></b><b>Prepared by : ${esc(meta.by)}</b></div></div>
 ${mat ? `<div class="note">${esc(sh.note)}</div>` : ""}
 <table><colgroup>${colgroup}</colgroup><thead><tr>${head1}</tr>${head2}</thead><tbody>${body || `<tr><td colspan="${W}" class="grey">${T("(ไม่มีรายการ)", "(no items)")}</td></tr>`}${totRow}</tbody></table>
 </section>`;
