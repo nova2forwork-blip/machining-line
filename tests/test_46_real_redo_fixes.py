@@ -340,3 +340,15 @@ def test_lot_preview_print_m_for_every_p():
     assert 'data-testid="lp-mod-all"' in prev and "onModAll(mv.ver)" in prev and "allRos.length > 1" in prev
     assert "modAllRos={(ver) => modAllItems(ver).map((x) => x.plan.ro)} onModAll={openModAll}" in rl
     assert "setSheetPrev(null); setModAll({ ver, items })" in rl
+
+
+@R
+def test_mod_sheets_all_editable_and_back():
+    """TC-REDO-022 ผู้ใช้: หน้า "M ทุกใบ" "แก้ได้ด้วย" + "กดทุกใบแล้วกลับไปใบปล่อยไม่ได้"
+    ช่องเหลืองแก้ได้ เก็บแยกตาม P (data-plan) · วันที่ M เปลี่ยนทุกใบพร้อมกัน · ปุ่ม ← กลับ ไปหน้าใบล็อตที่ใบ M นั้น"""
+    prev, rl = SRC("LotSheetPreview.jsx"), SRC("ReleaseLots.jsx")
+    blk = prev[prev.index("export function ModSheetsAll"):]
+    assert "editable: true" in blk and 'data-plan="' in blk and 'data-testid="msa-save"' in blk
+    assert "withIssueDates(cur, dates)" in blk and 'data-testid="msa-back"' in blk
+    assert "back: sheetPrev ? { ...sheetPrev, view: ver } : null" in rl and "setSheetPrev(b)" in rl
+    assert "releasedOf(releases, before).lots.map((L) => L.no)" in rl

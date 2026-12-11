@@ -298,7 +298,7 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
   // ใบ (P) ในโปรเจคเดียวกันที่มี M เลขนี้ (ใบนี้ก่อน แล้วเรียงตามเลขใบ)
   const modPlans = (ver) => [plan, ...(plans || []).filter((p) => p.id !== plan.id && p.projectId === plan.projectId && p.status !== "cancelled" && p.kind !== "lib" && p.kind !== "draft").sort((a, b) => ncmp(String(a.ro), String(b.ro)))].filter((p) => (p.mods || []).some((m) => m && m.ver === ver));
   const modAllItems = (ver) => modPlans(ver).map((p) => { let x = null; try { x = modFullOf(p, ver); } catch { x = null; } return x && (x.lot.onlyKeys || []).length ? { ...x, plan: { ...x.plan, id: p.id } } : null; }).filter(Boolean);
-  const openModAll = (ver) => { const items = modAllItems(ver); if (items.length) { setModsOpen(false); setSheetPrev(null); setModAll({ ver, items }); } };
+  const openModAll = (ver) => { const items = modAllItems(ver); if (items.length) { setModsOpen(false); setModAll({ ver, items, back: sheetPrev ? { ...sheetPrev, view: ver } : null }); setSheetPrev(null); } };
   const [sheetPrev, setSheetPrev] = useState(null);   // ตัวอย่างใบปล่อย (PDF / Excel) ของล็อต
   // ★ ความคืบหน้าต่อล็อต: ยอดที่ทำแล้วต่อแถว release (get_release_modify_info) — โหลดเบื้องหลัง · ไม่ได้ = ไม่โชว์
   const lotKey = rel.lots.map((l) => `${l.no}:${l.rows.length}:${l.qty}`).join("|");
@@ -334,7 +334,11 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
         for (const nm of (np.mods || [])) { const om = (plan.mods || []).find((x) => x && x.ver === nm.ver); if (om && nm.date && nm.date !== om.date && api.syncModDate) { try { await api.syncModDate({ plan, lots: rel.lots.map((L) => L.no), mod: nm, date: nm.date }); } catch { /* ประวัติในฐานข้อมูลไม่ตาม = ไม่ขวางการบันทึกใบ */ } } }
         if (onConflict) await onConflict();
       }} /> : null}
-      {modAll ? <ModSheetsAll ver={modAll.ver} items={modAll.items} userName={user?.name || ""} onClose={() => setModAll(null)} /> : null}
+      {modAll ? <ModSheetsAll ver={modAll.ver} items={modAll.items} userName={user?.name || ""} onClose={() => setModAll(null)} onBack={modAll.back ? () => { const b = modAll.back; setModAll(null); setSheetPrev(b); } : null} onSaved={async (changed) => {
+        // วันที่ของ M ที่แก้ในหน้านี้ → ประวัติ Modify ของล็อตในฐานข้อมูลตาม (ทุกใบที่แก้) · แล้วโหลดใบนี้ใหม่
+        for (const { before, after } of changed) for (const nm of (after.mods || [])) { const om = (before.mods || []).find((x) => x && x.ver === nm.ver); if (om && nm.date && nm.date !== om.date && api.syncModDate) { try { await api.syncModDate({ plan: before, lots: releasedOf(releases, before).lots.map((L) => L.no), mod: nm, date: nm.date }); } catch { /* ไม่ขวางการบันทึกใบ */ } } }
+        if (onConflict) await onConflict();
+      }} /> : null}
       <div className="page-head rw-head">
         <div>
           <div className="rw-crumb"><button type="button" className="rw-link" onClick={onBack}>ปล่อยงาน (Release)</button> <span>/</span> {plan.ro}</div>

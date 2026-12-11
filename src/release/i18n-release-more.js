@@ -5,6 +5,8 @@ import { registerI18n } from "../i18n-dom.js";
 const DICT = {
   // ★ 2026-12-11 หน้าตัวอย่างใบปล่อย: เลือกใบ ครั้งแรก / M / รวม
   "พิมพ์ใบ:": "Print:",
+  "← กลับ": "← Back",
+  "กลับไปหน้าใบปล่อยของล็อตที่เปิดอยู่ก่อนหน้า": "Back to the lot release sheet you had open",
   "ปล่อยครั้งแรก": "First release",
   "รวมทั้งหมด": "Everything released",
   "ใบงาน:": "Work sheets:",
@@ -250,6 +252,7 @@ const DICT = {
 
 // แม่แบบที่มีค่าตอนรัน ({1} {2} = เบอร์ / จำนวน)
 const TPLS = [
+  ["บันทึกแล้ว {1} ใบ", "Saved {1} plans"],
   ["{1} ทุก P ({2})", "{1} all P ({2})"],
   ["พิมพ์ใบ {1} ของทุกใบหลักที่ {2} แก้ ({3}) ในครั้งเดียว", "Print the {1} sheets of every release plan {2} changed ({3}) in one go"],
   ["ใบ {1} — เฉพาะใบงานที่ {2} แก้ เอาไปแทนใบเดิม (ไม่มีใบปะหน้า)", "{1} sheets — only the work sheets {2} changed, to replace the old ones (no cover sheet)"],

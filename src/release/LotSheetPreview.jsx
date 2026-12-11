@@ -207,7 +207,11 @@ export default function LotSheetPreview({ args: args0, onClose, onSaved = null, 
 // ★ 2026-12-11 ผู้ใช้: "อยากได้ปุ่มปล่อย M นั้น ไม่ว่าจะอยู่ P ไหนก็ปริ้นได้เลย"
 //   ใบปล่อย M-xxx ของทุกใบ (P) ในโปรเจคที่ M นั้นแก้ — หน้ากระดาษต่อกันในหน้าเดียว พิมพ์ครั้งเดียว · Excel = ไฟล์ละใบ (P)
 //   items = [{ plan, need, lot, hwOverride }] (จาก modFullOf ของแต่ละใบ)
-export function ModSheetsAll({ ver, items, userName = "", onClose }) {
+// ★ 2026-12-11 ผู้ใช้: (หน้านี้) "แก้ได้ด้วย" → ช่องเหลืองแก้ได้เหมือนหน้าใบเดี่ยว · ช่องที่แก้เก็บแยกตามใบ (P) · วันที่ของ M = วันเดียวกันทุกใบ
+export function ModSheetsAll({ ver, items, userName = "", onClose, onSaved = null, onBack = null }) {
+  const [savedP, setSavedP] = useState(() => new Map());   // plan id → ใบที่บันทึกล่าสุด (ใช้สร้างหน้าใหม่)
+  const planOf = (x) => { const sp = savedP.get(x.plan.id); return sp ? { ...x.plan, sheetEdit: sp.sheetEdit, mods: (x.plan.mods || []).map((m) => { const n = (sp.mods || []).find((y) => y && y.ver === m.ver); return n ? { ...m, date: n.date } : m; }) } : x.plan; };
+  const draft = useRef({}); const dateDraft = useRef({}); const [nChg, setNChg] = useState(0); const [saving, setSaving] = useState(""); const [okMsg, setOkMsg] = useState("");
   const [off, setOff] = useState(() => new Set());
   const covers = false;   // ★ 2026-12-11 ใบ M = ใบงานไปแทนใบเดิมเท่านั้น ไม่มีใบปะหน้า
   const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
@@ -215,14 +219,55 @@ export function ModSheetsAll({ ver, items, userName = "", onClose }) {
   const on = items.filter((x) => !off.has(x.plan.id));
   const html = useMemo(() => {
     let logoUrl = ""; try { logoUrl = new URL(`${(import.meta.env && import.meta.env.BASE_URL) || "/"}brand/artclad-company.png`, window.location.origin).href; } catch { /* ไม่มีโลโก้ก็ได้ */ }
-    const docs = on.map((x) => lotSheetsHtml(buildLotModel({ ...x, userName, lang: getLang() }), { logoUrl, covers }));
+    const docs = on.map((x) => lotSheetsHtml(buildLotModel({ ...x, plan: planOf(x), userName, lang: getLang() }), { logoUrl, covers, editable: true }));
     if (!docs.length) return "<p style='padding:20px'>ไม่ได้เลือกใบ</p>";
     const body = (h) => { const i = h.indexOf("<body>"), j = h.lastIndexOf("</body>"); return i >= 0 && j > i ? h.slice(i + 6, j) : h; };
-    const first = docs[0]; const j = first.lastIndexOf("</body>");
-    // ตัด script ใบปะหน้าที่ซ้ำของใบถัดไปออก (ใบแรกมีแล้ว)
-    const rest = docs.slice(1).map((h) => body(h).replace(/<script[\s\S]*?<\/script>/g, "")).join("\n");
-    return j >= 0 ? first.slice(0, j) + rest + first.slice(j) : first + rest;
-  }, [on.map((x) => x.plan.id).join("|")]);   // eslint-disable-line react-hooks/exhaustive-deps
+    // แต่ละใบ (P) ห่อด้วย data-plan → ช่องที่แก้รู้ว่าเป็นของใบไหน · ตัด script ที่ซ้ำของใบถัดไปออก (ใบแรกมีแล้ว)
+    const wrap = (x, h) => `<div data-plan="${String(x.plan.id).replace(/"/g, "")}">${h}</div>`;
+    const first = docs[0]; const i0 = first.indexOf("<body>"), j0 = first.lastIndexOf("</body>");
+    const rest = docs.slice(1).map((h, k) => wrap(on[k + 1], body(h).replace(/<script[\s\S]*?<\/script>/g, ""))).join("\n");
+    return i0 >= 0 && j0 > i0 ? first.slice(0, i0 + 6) + wrap(on[0], first.slice(i0 + 6, j0)) + rest + first.slice(j0) : first + rest;
+  }, [on.map((x) => x.plan.id).join("|"), savedP]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { draft.current = {}; dateDraft.current = {}; setNChg(0); }, [html]);
+  const count = () => Object.values(draft.current).reduce((a, d) => a + Object.values(d).reduce((b, sh) => b + Object.values(sh).reduce((c, x) => c + Object.keys(x).length, 0), 0), 0) + Object.keys(dateDraft.current).length;
+  function onFrameLoad() {
+    const doc = frame.current && frame.current.contentDocument; if (!doc) return;
+    doc.addEventListener("input", (e) => {
+      const el = e.target && e.target.closest ? e.target.closest("[data-ed]") : null; if (!el) return;
+      const v = String(el.innerText || "").replace(/\s+/g, " ").trim(); const sk = el.dataset.sheet;
+      if (el.dataset.ed === "date") {   // วันที่ของ M = ทุกใบ (P) ในหน้านี้เปลี่ยนพร้อมกัน
+        const d = parseIssueDate(v); if (d) dateDraft.current[sk] = d; else delete dateDraft.current[sk];
+        doc.querySelectorAll(`[data-ed="date"][data-sheet="${CSS.escape(sk)}"]`).forEach((x) => { if (x !== el) x.innerText = v; x.classList.toggle("chg", !!d); x.classList.toggle("bad", !d); });
+        setNChg(count()); setOkMsg(""); return;
+      }
+      if (el.dataset.ed !== "cover" && el.dataset.ed !== "cell") return;
+      const box = el.closest("[data-plan]"); if (!box) return; const pid = box.dataset.plan;
+      const d = (draft.current[pid] = draft.current[pid] || {});
+      if (el.dataset.ed === "cover") { const k = el.dataset.k; d.__cover = d.__cover || {}; d.__cover[sk] = { ...(d.__cover[sk] || {}), [k]: v }; }
+      else { const row = el.dataset.row, col = el.dataset.col; d[sk] = d[sk] || {}; d[sk][row] = { ...(d[sk][row] || {}), [col]: v }; }
+      el.classList.add("chg"); setNChg(count()); setOkMsg("");
+    });
+    doc.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target && e.target.closest && e.target.closest("[data-ed]")) { e.preventDefault(); e.target.blur(); } });
+  }
+  async function saveEdits() {
+    if (!nChg || saving) return; setSaving("…"); setErr("");
+    try {
+      const dates = { ...dateDraft.current }; const ids = new Set([...Object.keys(draft.current), ...(Object.keys(dates).length ? on.map((x) => x.plan.id) : [])]);
+      const r = await listPlans(on[0] ? on[0].plan.projectId || null : null); const live = (r && r.plans) || [];
+      const done = new Map(savedP); const changed = [];
+      for (const x of on) {
+        if (!ids.has(x.plan.id)) continue;
+        const cur = live.find((p) => p.id === x.plan.id); if (!cur) throw new Error(`ไม่พบใบ ${x.plan.ro}`);
+        const lotNo = x.lot.no; const pd = draft.current[x.plan.id];
+        const next = { ...withIssueDates(cur, dates), ...(pd ? { sheetEdit: { ...(cur.sheetEdit || {}), [lotNo]: mergeSheetEdit(((cur.sheetEdit || {})[lotNo]) || {}, pd) } } : {}) };
+        const res = await updatePlan(next); if (res && res.ok === false) throw new Error(`${x.plan.ro}: ${res.reason || "save"}`);
+        done.set(x.plan.id, next); changed.push({ before: cur, after: next });
+      }
+      setSavedP(done); setOkMsg(`✓ บันทึกแล้ว ${changed.length} ใบ`);
+      if (onSaved) onSaved(changed);
+    } catch (e) { setErr("บันทึกไม่สำเร็จ: " + (e?.message || e)); }
+    setSaving("");
+  }
   useEffect(() => {
     const k = (e) => { if (e.key === "Escape") onClose(); };
     window.addEventListener("keydown", k); const prev = document.body.style.overflow; document.body.style.overflow = "hidden";
@@ -231,14 +276,16 @@ export function ModSheetsAll({ ver, items, userName = "", onClose }) {
   function printPdf() { const w = frame.current && frame.current.contentWindow; if (!w) return; try { w.focus(); w.print(); } catch (e) { setErr("พิมพ์ไม่สำเร็จ: " + (e?.message || e)); } }
   async function excel() {
     setBusy(true); setErr("");
-    try { for (const x of on) await downloadLotSheets({ ...x, userName, lang: getLang(), covers }); } catch (e) { setErr("สร้าง Excel ไม่สำเร็จ: " + (e?.message || e)); } finally { setBusy(false); }
+    try { for (const x of on) await downloadLotSheets({ ...x, plan: planOf(x), userName, lang: getLang(), covers }); } catch (e) { setErr("สร้าง Excel ไม่สำเร็จ: " + (e?.message || e)); } finally { setBusy(false); }
   }
   const ro = (p) => String(p.ro || "").replace(/\s*\(.*\)$/, "");
   return (
     <div className="lp-back" role="dialog" aria-modal="true" aria-label={`ใบปล่อย ${ver} ทุกใบ`} data-testid="mod-sheets-all">
       <div className="lp-bar">
+        {onBack ? <button type="button" className="lp-btn" onClick={onBack} data-testid="msa-back" title="กลับไปหน้าใบปล่อยของล็อตที่เปิดอยู่ก่อนหน้า">← กลับ</button> : null}
         <div className="lp-ttl"><b>{ver}</b><span>ใบปล่อย {ver} ทุกใบที่ {ver} แก้ · {items[0] ? items[0].plan.projectCode || "" : ""} · {on.length}/{items.length} ใบ</span></div>
         <div className="lp-act">
+          {nChg ? <button type="button" className="lp-btn pri" onClick={saveEdits} disabled={!!saving} data-testid="msa-save">{saving ? "กำลังบันทึก…" : `บันทึกที่แก้ (${nChg})`}</button> : null}
           <button type="button" className="lp-btn" onClick={excel} disabled={busy || !on.length} title="Excel ไฟล์ละใบปล่อย (P)"><Icon name="grid" size={15} /> {busy ? "กำลังสร้าง…" : `Excel (${on.length} ไฟล์)`}</button>
           <button type="button" className="lp-btn pri" onClick={printPdf} disabled={!on.length}><Icon name="printer" size={15} /> พิมพ์ / PDF</button>
           <button type="button" className="lp-btn" onClick={onClose} aria-label="ปิด">ปิด ✕</button>
@@ -250,9 +297,9 @@ export function ModSheetsAll({ ver, items, userName = "", onClose }) {
               <span className="lp-box" aria-hidden="true">{sel ? "✓" : ""}</span>{ro(x.plan)}<small>{(x.lot.onlyKeys || []).length}</small>
             </button>); })}
         </div>
-        {err ? <div className="rw-msg bad">{err}</div> : null}
+        <div className="lp-hint"><b className="lp-tag-y">ช่องเหลือง</b> คลิกแก้ได้ แล้วกด <b>บันทึกที่แก้</b>{okMsg ? <span className="lp-ok">{okMsg}</span> : null}{err ? <span className="lp-err"> · {err}</span> : null}</div>
       </div>
-      <iframe ref={frame} className="lp-frame" title={`ใบปล่อย ${ver} ทุกใบ`} srcDoc={html} />
+      <iframe ref={frame} className="lp-frame" title={`ใบปล่อย ${ver} ทุกใบ`} srcDoc={html} onLoad={onFrameLoad} />
     </div>
   );
 }
