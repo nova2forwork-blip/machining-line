@@ -509,6 +509,16 @@ async function readShopPage(pdfjsLib, doc, pageNo, fileName) {
       if (v) out.title.SHEET_REV = v.text.toUpperCase();
     }
   }
+  // ★ 2026-12-11 Ver. ของแบบ → title.SHEET_VER — ไว้เทียบกับ Ver. ที่ใบปะ Modify ระบุ (แบบพิมพ์ใหม่บางครั้งเปลี่ยนแค่ Ver. ไม่เปลี่ยน REV.)
+  //   ตารางประวัติแก้ไขมุมล่างขวา: หัว REV. | VER. | DATE | DWN BY · แถวอยู่เหนือหัว (แถวล่าสุดบนสุด) → เอา Ver. สูงสุดในคอลัมน์ VER.
+  {
+    const lb = words.filter((w) => /^VER\.?$/i.test(w.text) && w.top > vp.height * 0.7 && w.x0 > vp.width * 0.55).sort((a, b) => b.top - a.top)[0];
+    if (lb) {
+      const cx = (lb.x0 + lb.x1) / 2, h = lb.size || 8;
+      const vs = words.filter((w) => w.top < lb.top - 2 && w.top > lb.top - h * 14 && Math.abs((w.x0 + w.x1) / 2 - cx) < h * 1.6 && /^\d{1,2}$/.test(w.text)).map((w) => Number(w.text));
+      if (vs.length) out.title.SHEET_VER = String(Math.max(...vs));
+    }
+  }
   // ★ 2026-12-09 ผู้ใช้ (A10042 M-007 · MTG01-5001): แบบ MARKING ไม่มีช่อง REV. ในกรอบชื่อแบบ — Rev อยู่ในตารางประวัติแก้ไข "REV. # | DATE | DRAWN BY"
   //   (แถว 0 / 1 / 2 + วันที่ · แบบพิมพ์หมุนข้าง ตัวหนังสือแนวตั้ง) → เดิมอ่านเป็น "-" ทุก Rev → แบบ REV 2 ถูกบันทึกเป็น "อัปเดต" แทน M ใหม่
   //   → หาป้าย "REV. #" แล้วอ่านเลขในแถวที่มีวันที่ (ทิศเดียวกับป้าย) · เอา Rev สูงสุด

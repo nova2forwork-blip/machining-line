@@ -1328,6 +1328,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
   const pdfRef = useRef(null);
   // ★ 2026-11-10 ใบปะหน้าของรอบนี้: ใบ Modify (FM(DE)-00 "Release for Modification" · M-060 อ้างถึง P-089 · รายการแบบที่แก้ UA2007 REV.A …)
   //   หรือใบปะหน้า Release (FM(DE)-03) ตอน "เพิ่มรายการ" — วางได้ในช่องเดียวกับแบบ (xls/xlsx/pdf) → เติมเลข M / วันที่ / เหตุผล + เช็กลิสต์ว่าแบบที่แก้มาครบไหม
+  const [dropVer, setDropVer] = useState({});   // ★ 2026-12-11 NC(code) → Ver. ในกรอบแบบที่วาง (เทียบกับ Ver. ที่ใบ Modify ระบุ)
   const [dropped, setDropped] = useState({});   // NC(code) → ข้อความสรุปจากแบบที่วาง (เช่น "จำนวนเปลี่ยน 2 · ลูกใหม่ 1")
   // ★ 2026-11-17 ผู้ใช้: "จำนวนมีอยู่แล้ว" (ช่อง Qty ของใบ Modify / ใบปะหน้า) → เบอร์ใหม่ที่ยังไม่มีจำนวน ใช้จำนวนจากใบให้เลย (แก้ได้)
   //   ทำครั้งเดียวต่อเบอร์ (sheetQ) — ลบจำนวนทิ้งเองแล้วไม่เติมกลับ · วางใบก่อนหรือหลังแบบก็ได้
@@ -1350,13 +1351,16 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
     const oneEdit = (x, y) => { if (x === y || Math.abs(x.length - y.length) > 1) return false; let i = 0; while (i < x.length && i < y.length && x[i] === y[i]) i++; if (x.length === y.length) return x.slice(i + 1) === y.slice(i + 1); return x.length > y.length ? x.slice(i + 1) === y.slice(i) : x.slice(i) === y.slice(i + 1); };
     const tail = (c) => (/-(\d+)$/.exec(b(c)) || [])[1] || "";
     const nearOf = (c) => { const bc = b(c); if (!tail(c)) return ""; const pool = [...new Set([...Object.keys(dropped), ...Object.keys(plan.bom.panels || {}), ...Object.keys(plan.bom.subs || {}), ...need.parts.map((x) => x.code)].map((x) => b(x)))]; const hit = pool.filter((x) => tail(x) === tail(c) && oneEdit(x, bc)); return hit.length === 1 ? hit[0] : ""; };
+    // ★ 2026-12-11 ผู้ใช้ (ทดสอบจริง M-008): ใบระบุ "Rev.A,Ver.1" แต่วางแบบ Ver.2 (ของ M-009) → ของ M ถัดไปตกมาอยู่ M นี้ → เตือน Ver. ไม่ตรง
+    const verOf = (c) => { const k = NC(c); if (dropVer[k]) return dropVer[k]; const hit = Object.keys(dropVer).find((x) => b(x) === b(c)); return hit ? dropVer[hit] : ""; };
+    const withVer = (x, c) => { const dv = verOf(c); return x.ver && dv && dv !== x.ver ? { ...x, dwgVer: dv, verBad: true } : dv ? { ...x, dwgVer: dv } : x; };
     if (sheet.kind === "modify") return sheet.items.map((it) => {
       let inPlan = inPlanOf(it.code), drop = dropOf(it.code);
-      if (!inPlan && !drop) { const n = nearOf(it.code); if (n) return { ...it, inPlan: inPlanOf(n), drop: dropOf(n), typo: n }; }
-      return { ...it, inPlan, drop };
+      if (!inPlan && !drop) { const n = nearOf(it.code); if (n) return withVer({ ...it, inPlan: inPlanOf(n), drop: dropOf(n), typo: n }, n); }
+      return withVer({ ...it, inPlan, drop }, it.code);
     });
     return compareOrder(sheet, need).map((x) => ({ ...x, drop: dropOf(x.code) }));
-  }, [sheet, dropped, plan.bom, need]);
+  }, [sheet, dropped, dropVer, plan.bom, need]);
   async function onModPdfs(list) {
     const files = [...list].filter((f) => /\.(pdf|csv|xlsx?|xlsm)$/i.test(f.name)); if (!files.length) return;
     setPdfMsg({ info: `กำลังอ่าน ${files.length} ไฟล์…` });
@@ -1419,8 +1423,9 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
         return { name: f.name, size: f.size || 0, ...(f.lastModified ? { fileDate: day(f.lastModified) } : {}), ...(dw.length ? { dwg: dw } : {}) }; });
       setSrcFiles((o) => [...o.filter((x) => !ent.some((y) => y.name === x.name)), ...ent]); }
     const exists = (c) => need.parts.concat(need.subs).some((x) => NC(x.code) === NC(c)) || adds.some((a) => NC(a.code) === NC(c));
-    const srN = {};
+    const srN = {}; const dv = {};
     for (const d of all) {
+      if (d.code && d.title && d.title.SHEET_VER) dv[NC(d.code)] = String(d.title.SHEET_VER);
       const scope = d.kind === "panel" ? "panel" : d.kind === "sub" ? "sub" : null;
       const col = scope ? bomCol(scope) : null;
       // ★ 2026-12-08 ผู้ใช้ (A10042 P-005 M-006): ซับใหม่ที่ Modify ก่อนหน้าเพิ่มเข้าแผง แต่ยังไม่มี BOM ซับในใบ → วางแบบซับ = ใส่ลูกตามแบบ (ถามทีละจุดเหมือนลูกใหม่)
@@ -1533,6 +1538,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
     if (foundL.length) setFound((f) => { const same = (x, y) => y.code === x.code && y.what === x.what && y.where === x.where; return [...f.filter((x) => !foundL.some((y) => same(x, y))), ...foundL.map((y) => { const o = f.find((x) => same(x, y) && String(x.to) === String(y.to)); if (!o) return y; const k = { ...y }; if (o.dec) { k.dec = o.dec; if (o.own != null) k.own = o.own; } if (o.note && !o.noteFromPdf) { k.note = o.note; k.noteFromPdf = false; } return k; })]; });
     if (Object.keys(srN).length) setSameRev((o) => { const n = { ...o }; for (const [k, v] of Object.entries(srN)) { if (v) n[k] = v; else delete n[k]; } return n; });
     if (Object.keys(drops).length) setDropped((o) => ({ ...o, ...drops }));
+    if (Object.keys(dv).length) setDropVer((o) => ({ ...o, ...dv }));
     if (Object.keys(bChg).length) setBchg((o) => ({ ...o, ...bChg }));
     if (bAdds.length) setBadds((a) => [...a.filter((x) => !bAdds.some((y) => y.scope === x.scope && NC(y.owner) === NC(x.owner) && NC(y.code) === NC(x.code))), ...bAdds]);
     if (newAdds.length) { setAdds((a) => [...a, ...newAdds]); setTab("add"); notes.push(`เพิ่มเบอร์ใหม่ ${newAdds.length} เบอร์ — ใส่จำนวนในตาราง (ข้อมูลอื่นแก้ได้)`); }
@@ -1568,12 +1574,14 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
     autoOnly.current = null;
     setSheet(null);
   };
-  const sheetBad = !!sheet && sheetCmp.some((x) => (sheet.kind === "modify" ? !x.drop : x.status === "missing"));
+  const sheetBad = !!sheet && sheetCmp.some((x) => (sheet.kind === "modify" ? !x.drop || x.verBad : x.status === "missing"));
+  const verBadN = sheetCmp.filter((x) => x.verBad).length;
   const sheetEl = sheet ? (
     <div className={`rw-order-check ${sheetBad ? "warn" : "ok"}`} style={{ marginBottom: 10 }}>
       <div className="rw-order-h">
         <b>{sheet.kind === "modify" ? `ใบ Modify ${sheet.roRaw || sheet.mVer}` : `ใบปะหน้า ${sheet.roRaw || sheet.ro || sheet.file}`}</b>
         <span className="rw-muted">{[sheet.refRo && `อ้างถึง ${sheet.refRo}`, sheet.zone && `Zone ${sheet.zone}`, sheet.issuedBy && `โดย ${sheet.issuedBy}`, sheet.date].filter(Boolean).join(" · ")} · {sheet.items.length} รายการ{sheet.kind === "modify" ? ` · วางแบบแล้ว ${sheetCmp.filter((x) => x.drop).length}/${sheet.items.length}` : ""}</span>
+        {verBadN ? <span className="rl-errtxt small" data-testid="rl-ver-bad">⚠ Ver. แบบไม่ตรงใบ {verBadN} รายการ — อาจวางแบบของ Modify ครั้งถัดไป</span> : null}
         {sheetBad ? null : <span className="rw-ok small">✓ ครบทุกรายการ</span>}
         {sheetBad ? null : <button type="button" className="rw-link" onClick={() => setSheetOpen((o) => !o)} aria-expanded={sheetOpen}>{sheetOpen ? "ซ่อนรายการ" : "ดูรายการ"}</button>}
         <button type="button" className="rw-link" style={sheetBad ? undefined : { marginLeft: 0 }} onClick={() => dropSheet()}>เอาออก</button>
@@ -1591,7 +1599,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
             <td className="r rw-muted">{x.item ?? ""}</td><td className="rw-mono"><b>{x.code}</b>{x.typo ? <div className="rl-typo small" title="เบอร์ในใบไม่ตรงกับเบอร์ไหนเลย แต่ต่างจากเบอร์นี้แค่ 1 ตัวอักษร">ในใบพิมพ์ผิด? = {x.typo}</div> : null}</td><td className="rw-desc">{x.d}</td>
             <td>{sheet.kind === "modify" ? (x.remark || (x.rev ? "REV." + x.rev : "")) : <>{nlen(x.qty)}{x.unit ? <small className="rw-muted"> {x.unit}</small> : null}</>}</td>
             <td>{sheet.kind === "modify" ? (x.inPlan ? <Pill tone="ok">{x.inPlan === "panel" ? "แผง" : x.inPlan === "sub" ? "ซับ" : "พาร์ท"}</Pill> : /^(เพิ่มเป็นเบอร์ใหม่|แทน )/.test(String(x.drop || "")) ? <Pill tone="info">เบอร์ใหม่ (เพิ่มในใบ)</Pill> : <Pill tone="bad">ไม่อยู่ในใบ</Pill>) : (x.status === "missing" ? <Pill tone="bad">ยังไม่อยู่ในใบ</Pill> : x.status === "ok" ? <Pill tone="ok">มี {nlen(x.have)}</Pill> : <Pill tone="warn">มี {nlen(x.have)}</Pill>)}</td>
-            <td>{x.drop ? <span className="rw-ok small">✓ {x.drop}</span> : <span className="rl-errtxt small">ยังไม่ได้วางแบบ</span>}</td>
+            <td>{x.drop ? <span className="rw-ok small">✓ {x.drop}</span> : <span className="rl-errtxt small">ยังไม่ได้วางแบบ</span>}{x.verBad ? <div className="rl-errtxt small" data-testid="rl-ver-row" title="Ver. ในกรอบชื่อแบบที่วาง ไม่ตรงกับ Ver. ที่ใบ Modify ระบุ — ตรวจว่าใช้ไฟล์แบบถูกครั้งหรือไม่">⚠ ใบระบุ Ver.{x.ver} · แบบที่วาง Ver.{x.dwgVer}</div> : null}</td>
           </tr>))}</tbody>
       </table> : null}
     </div>) : null;

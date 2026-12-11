@@ -3,6 +3,8 @@
 import { registerI18n } from "../i18n-dom.js";
 
 const DICT = {
+  "Ver. ในกรอบชื่อแบบที่วาง ไม่ตรงกับ Ver. ที่ใบ Modify ระบุ — ตรวจว่าใช้ไฟล์แบบถูกครั้งหรือไม่": "The Ver. in the dropped drawing's title block differs from the Ver. on the Modify sheet — check the right drawing file was used",
+  "Ver. ในกรอบชื่อแบบ ไม่ตรงกับ Ver. ที่ใบ Modify ระบุ — อาจเป็นแบบของ Modify ครั้งถัดไป": "The drawing's Ver. differs from the Ver. on the Modify sheet — it may be the next Modify's drawing",
   // ★ 2026-12-11 หน้าตัวอย่างใบปล่อย: เลือกใบ ครั้งแรก / M / รวม
   "พิมพ์ใบ:": "Print:",
   "← กลับ": "← Back",
@@ -431,6 +433,11 @@ TPLS.push(
   ["แก้ BOM ลูก {1}", "Child BOM edits {1}"],
   ["เปลี่ยนตามแบบ {1}", "Per drawing {1}"],
   ["เลขในใบปะหน้าเป็น {1} แต่ช่อง Release เป็น {2} — ตรวจด้วย", "The number on the cover sheet is {1} but the Release field is {2} — please check"],
+  // ★ 2026-12-11 Ver. แบบไม่ตรงใบ Modify
+  ["⚠ Ver. แบบไม่ตรงใบ {1} รายการ — อาจวางแบบของ Modify ครั้งถัดไป", "⚠ Drawing Ver. differs from the sheet on {1} items — this may be the next Modify's drawing"],
+  ["⚠ ใบระบุ Ver.{1} · แบบที่วาง Ver.{2}", "⚠ Sheet says Ver.{1} · dropped drawing is Ver.{2}"],
+  ["⚠ แบบที่วางเป็น Ver.{1}", "⚠ dropped drawing is Ver.{1}"],
+  ["⚠ Ver. ของแบบไม่ตรงกับใบ {1} รายการ — ตรวจว่าวางไฟล์แบบถูกครั้งหรือไม่ (แบบที่ใหม่กว่าจะพาของ Modify ครั้งถัดไปมาด้วย)", "⚠ Drawing Ver. differs from the sheet on {1} items — check the right drawing files were dropped (a newer drawing brings the next Modify's changes along)"]
 );
 
 registerI18n({ dict: DICT, tpls: TPLS });

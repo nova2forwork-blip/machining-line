@@ -80,8 +80,8 @@ export function fromGrid(grid, fileName) {   // export ไว้ให้เท�
     const code = S(at(r, cCode)); const item = num(at(r, cItem));
     if (!code) { if (item == null) continue; out.warn.push(`แถว Item ${item}: ไม่มี Part No.`); continue; }
     const q = qtyOf(at(r, cQty)); const desc = cDesc >= 0 ? S(at(r, cDesc)) : "";
-    const remark = cRem >= 0 ? S(at(r, cRem)) : ""; const rv = /REV\.?\s*([A-Z0-9]+)/i.exec(remark);
-    out.items.push({ item, code: code.toUpperCase(), d: desc, qty: q.qty, unit: q.unit, remark, ...(rv ? { rev: rv[1].toUpperCase() } : {}) });
+    const remark = cRem >= 0 ? S(at(r, cRem)) : ""; const rv = /REV\.?\s*([A-Z0-9]+)/i.exec(remark); const vr = /VER\.?\s*(\d{1,2})\b/i.exec(remark);   // ★ 2026-12-11 "Rev.A,Ver.1" → ver 1 (เทียบกับ Ver. ในแบบที่วาง)
+    out.items.push({ item, code: code.toUpperCase(), d: desc, qty: q.qty, unit: q.unit, remark, ...(rv ? { rev: rv[1].toUpperCase() } : {}), ...(vr ? { ver: String(Number(vr[1])) } : {}) });
     if (q.qty == null && out.kind !== "modify" && !isTakeOff({ code, d: desc }) && !/MARKING/i.test(desc)) out.warn.push(`${code}: ไม่มีจำนวน`);   // แบบ MARKING ไม่มีจำนวนในใบ (แผงอยู่ในแบบ) = ปกติ   // ใบวัตถุดิบไม่มีจำนวน = ปกติ
   }
   // ★ 2026-12-01 replay A10038 M-009: ช่องอ้างถึงว่าง แต่เขียนไว้ในรายการ "30 mm THK DGU GLASS (Ref.P-003)" → ใช้เลขใบจากรายการ

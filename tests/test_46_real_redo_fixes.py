@@ -374,3 +374,20 @@ const C = await import(%s);
 process.stdout.write(JSON.stringify(["PRJ01- P-005", "PRJ01-P-005", "PRJ01-US P-005", "P-005", "5", "P-005 (VMU)", "AB123", "M-001"].map((v) => C.normalizeRO(v))));
 """ % json.dumps(CORE))
     assert d == ["P-005", "P-005", "P-005", "P-005", "P-005", "P-005 (VMU)", "AB123", "M-001"]
+
+
+@R
+def test_modify_sheet_ver_vs_dropped_drawing_ver():
+    """TC-REDO-025 ใบ Modify ระบุ "Rev.A,Ver.1" แต่วางแบบ Ver.2 (ของ Modify ครั้งถัดไป) → ของ M ถัดไปไปตกที่ M นี้ → อ่าน Ver. ทั้งสองฝั่งแล้วเตือน"""
+    d = _node("""
+const O = await import(%s);
+const g = [["ITEM", "PART NO.", "DESCRIPTION", "QTY", "REMARKS"], [1, "PRJ01-5003", "SUB", 1, "Rev.A,Ver.1"], [2, "PRJ01-5004", "SUB", 1, "Ver.2"], [3, "PRJ01-5005", "PART", 2, ""]];
+const o = O.fromGrid(g, "PRJ01-M-008.xlsx");
+process.stdout.write(JSON.stringify(o.items.map((i) => [i.code, i.rev || "", i.ver || ""])));
+""" % json.dumps(ORDER))
+    assert d == [["PRJ01-5003", "A", "1"], ["PRJ01-5004", "", "2"], ["PRJ01-5005", "", ""]]
+    core, lots, inbox = SRC("releaseCore.js"), SRC("ReleaseLots.jsx"), SRC("ReleaseInbox.jsx")
+    assert "out.title.SHEET_VER = String(Math.max(...vs))" in core          # Ver. สูงสุดในคอลัมน์ VER. ของตารางประวัติแก้ไข
+    assert "dv[NC(d.code)] = String(d.title.SHEET_VER)" in lots and 'data-testid="rl-ver-bad"' in lots and 'data-testid="rl-ver-row"' in lots
+    assert "!x.drop || x.verBad" in lots                                    # Ver. ไม่ตรง = เปิดตารางให้เห็นเอง
+    assert 'data-testid="inbox-ver-bad"' in inbox and "dw?.data?.title?.SHEET_VER" in inbox
