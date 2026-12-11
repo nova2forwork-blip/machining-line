@@ -2,7 +2,7 @@
 //   หัวใบ: โลโก้ · PRODUCTION ORDER · RPT/REV · Release Order / Project / Date (วันที่ปล่อยล็อต) / Prepared by · ตาราง (ไม่มีช่องเซ็น)
 //   ชีต: MACHINING PART → วัตถุดิบงานตัด · BENDING → วัตถุดิบงานพับ · STEEL → วัตถุดิบงานเหล็ก (วัตถุดิบต่อท้ายใบงานของตัวเอง) · SUB-ASSEMBLY (พับ/เชื่อม/ยิง/Site Item) · ASSEMBLY (แผง) · GLASS · ACCESSORIES (ของล็อตนี้)
 //   ใช้ ExcelJS (โหลดตอนกดปุ่มเท่านั้น) · buildLotWorkbook รับ ExcelJS เข้ามา → ทดสอบใน node ได้
-import { NC, SHEETS, isStar, addrsFromNote, findKey, lotMaterials, subLines, lineUom, sheetKeyOf, lotOf, ncmp, roKey, needOf, replayMods, addrKey, ADDR_TAG, planDwgRev, markingCodesOf, bomBefore, lotModsAfter, touchesM, lotLastMod } from "./releaseCore.js";
+import { NC, SHEETS, isStar, addrsFromNote, findKey, lotMaterials, subLines, lineUom, sheetKeyOf, lotOf, ncmp, roKey, needOf, replayMods, addrKey, ADDR_TAG, planDwgRev, markingCodesOf, bomBefore, applyBomEdits, lotModsAfter, touchesM, lotLastMod } from "./releaseCore.js";
 
 // หัวกลางของแต่ละใบ: [บรรทัดอังกฤษ, บรรทัดไทย]
 // ★ 2026-10-26 ภาษาใบพิมพ์ = ภาษาที่เลือกในแอป (args.lang "th" | "en") — หัวคอลัมน์ 2 ภาษาอยู่แล้ว · EN = ข้อความไทยล้วนเป็นอังกฤษ + ไม่มีแถวหัวภาษาไทย
@@ -387,6 +387,24 @@ export function modHistoryOf(plan) {
   for (const [k, list] of h) h.set(k, [...new Set(list)]);
   return h;
 }
+// ★ 2026-12-11 ผู้ใช้: "ใบปล่อยงาน Modify จะมีเฉพาะใบที่แก้ — คนงานเอาใบเก่าออก เอาใบใหม่ที่ rev แทนที่" (ใบจริง P-002 / P-005)
+//   → ใบปล่อย M-xxx = เฉพาะชนิดใบที่ M นั้นแตะ (ตัด / ซับ / อุปกรณ์ …) แต่ละใบ "ทั้งใบ" ตามสถานะหลัง M นั้น
+//     (จำนวนเดิมขีดฆ่า · หมายเหตุแดงว่าแก้ใน M ไหน) · REV ต่อชนิดใบ = ครั้งที่ใบนั้นถูกออกใหม่ · ใบเบิกวัสดุ = เฉพาะของที่ M ทำเพิ่ม
+export function modFullOf(plan, ver) {
+  const ms = plan.mods || []; const i = ms.findIndex((x) => x.ver === ver); if (i < 0) return null;
+  const x = modLotOf(plan, ver); if (!x) return null;
+  const keep = LANG;
+  const keys = [...new Set(buildLotModel({ plan, need: x.need, lot: x.lot, extraHw: x.extraHw, lang: keep }).all.map((a) => a.key))];
+  LANG = keep;
+  const upto = ms.slice(0, i + 1);
+  // BOM ลูก ณ M นี้ = ย้อนการแก้ทั้งหมด แล้วแก้ซ้ำเฉพาะ M ถึงตัวนี้ (ไม่งั้น MAL119 ที่ M-008 เพิ่มในซับ โผล่ในใบ M-006)
+  let bomI = plan.bom; try { bomI = bomBefore(plan.bom || {}); for (const m of upto) if ((m.bomEdits || []).length) bomI = applyBomEdits(bomI, m.bomEdits, m.ver); } catch { bomI = plan.bom; }
+  let pi; try { pi = { ...replayMods({ ...plan, bom: bomI }, upto), bom: bomI, bomEdits: upto.flatMap((m) => m.bomEdits || []), mods: upto }; } catch { pi = plan; }
+  const full = latestLotOf(pi); if (!full) return null;
+  const ro = String(plan.ro || "").replace(/\s*\(.*\)$/, "");
+  const lot = { ...full.lot, no: `${ro} (${ver})`, date: ms[i].date || full.lot.date, by: ms[i].by || full.lot.by, mod: ver, revOf: x.lot.revOf || {}, onlyKeys: keys, matRows: x.lot.rows };
+  return { plan: pi, need: full.need, lot, hwOverride: full.hwOverride };   // hwOverride = อุปกรณ์ทั้งใบหลัง M (ไม่บวก extraHw ซ้ำ)
+}
 // ★ 2026-12-10 ผู้ใช้: "ทำปุ่มพิมพ์ใบ M-000 ด้วย" — ใบปล่อยทั้งใบตอนปล่อยครั้งแรก (ก่อนทุก M · ย้อนการแก้ BOM ลูก · สี / ความยาว / วัสดุจาก M ไม่นับ)
 //   คืน plan ของสถานะต้นฉบับด้วย (mods ว่าง) → หัวใบ / REV / หมายเหตุไม่มี M · ใช้แสดง / พิมพ์อย่างเดียว ไม่บันทึกกลับ
 export function origLotOf(plan) {
@@ -492,14 +510,18 @@ export function buildLotModel({ plan, need, lot, userName, printDate, only = nul
   // ★ 2026-11-24 ผู้ใช้: "mat ต้องมาต่อแต่ละงานเลย ไม่ว่าจะเป็น MACHINING PART หรือ Bending"
   //   → ใบวัตถุดิบของแต่ละใบงานอยู่ "ถัดจากใบงานนั้นทันที": MACHINING PART → วัตถุดิบงานตัด · BENDING → วัตถุดิบงานพับ · STEEL → วัตถุดิบงานเหล็ก
   //   (เดิม: วัตถุดิบงานตัดไปอยู่ท้ายสุดหลังทุกใบ · งานพับ / เหล็กไม่มีใบวัตถุดิบ มีแต่ในใบปะหน้า) · GLASS / ACCESSORIES เป็นของงานประกอบ จึงอยู่ท้ายเหมือนเดิม
-  const lm = lotMaterials(plan, need, lot.rows, (r) => lotRowSheets(r, need), lot.no);
+  // ★ 2026-12-11 ใบ M แทนใบเดิม: ใบงานทั้งใบ แต่ใบเบิกวัสดุ = เฉพาะของที่ M นั้นทำเพิ่ม (lot.matRows) — ตามใบจริง P-002 (M-001) เบิกแค่วัสดุของ MAL531
+  const mRows = lot.matRows || lot.rows;
+  const byM = new Map(); if (lot.matRows) for (const r of mRows) for (const k of lotRowSheets(r, need)) (byM.get(k) || byM.set(k, []).get(k)).push(r);
+  const jobRows = (job) => (lot.matRows ? byM.get(job) : by.get(job));
+  const lm = lotMaterials(plan, need, mRows, (r) => lotRowSheets(r, need), lot.no);
   if (hwOverride) lm.hw = hwOverride.map((x) => ({ ...x }));
   else if (lot.mod) lm.hw = lm.hw.map((x) => ({ ...x, rm: x.rm || T(`${lot.mod} มากับแผง / ซับในใบนี้`, `${lot.mod} comes with panels / subs on this sheet`) }));
   if (extraHw && extraHw.length) lm.hw = mergeHw(lm.hw, extraHw);
   const after = (k, entry) => { const at = list.findIndex((x) => x.sheet.k === k); if (at >= 0) list.splice(at + 1, 0, entry); else list.push(entry); };
   if (lm.mat.length) after("CUTTING", { sheet: { k: "MAT", kind: "mat", tab: T("วัตถุดิบงานตัด", "CUTTING MATERIAL") }, mat: true });
   for (const [job, key, tab] of [["BENDING", "MAT-BENDING", T("วัตถุดิบงานพับ", "BENDING MATERIAL")], ["STEEL", "MAT-STEEL", T("วัตถุดิบงานเหล็ก", "STEEL MATERIAL")]]) {
-    const groups = by.has(job) ? jobMatGroups(by.get(job), need) : [];
+    const groups = jobRows(job) ? jobMatGroups(jobRows(job), need) : [];
     if (groups.length) after(job, { sheet: { k: key, kind: "mat", tab, groups }, mat: true });
   }
   if (lm.glass.length) list.push({ sheet: { k: "GLASS", kind: "mat", tab: "GLASS" }, mat: true });
@@ -508,7 +530,7 @@ export function buildLotModel({ plan, need, lot, userName, printDate, only = nul
   //   ตอนนี้หัวใบงานใช้ "วันที่ปล่อยล็อต" เหมือนใบปะหน้า (ไม่มีวันที่ของล็อต = วันที่พิมพ์) · ป้ายเปลี่ยนจาก Print date เป็น Date
   const meta = { ro: lot.no, mod: lot.mod || "", project: plan.projectCode || "", by: lot.by || plan.by || userName || "", date: fmtDate(ymdDate(lot.date) || printDate || new Date()), lang: LANG, laterRows: lot.laterRows || 0 };
   const used = new Set();
-  const sheets = list.map(({ sheet, rows, mat }) => {
+  let sheets = list.map(({ sheet, rows, mat }) => {
     const sh0 = SHEETS.find((x) => x.k === sheet.k); const tabName = LANG === "en" && sh0 ? sh0.en || sheet.tab : sheet.tab;
     let name = String(tabName).replace(/[\\/?*[\]:']/g, " ").slice(0, 31); if (used.has(name)) name = name.slice(0, 27) + " (2)"; used.add(name);
     const { cols: cols0, groups } = columnsFor(sheet);
@@ -523,6 +545,8 @@ export function buildLotModel({ plan, need, lot, userName, printDate, only = nul
     return { cover, rev: (lot.revOf || {})[sheet.k] || "", key: sheet.k, kind: sheet.kind, name, tab: String(tabName || name), cols, groups, two: cols.some((c) => c.th), t1, t2, line2: sheet.kind === "mat" ? "(ISSUE MATERIAL)" : sheet.kind === "sub" ? "" : "(CONFIRMATION)", rows: out, total, totalAt, total2, note: mat ? T(`${lot.latest ? `ใบเบิกวัสดุทั้งใบ Rev ล่าสุด (หลัง ${lot.mod}) — ยอดทั้งใบ ไม่ใช่ของล็อตเดียว · หมายเหตุแดง = แก้ใน M ไหน · แถวแดงขีดฆ่า = ยกเลิกแล้ว` : lot.mod ? `ใบเบิกวัสดุตาม ${lot.mod} — เฉพาะของที่ ${lot.mod} ทำเพิ่ม / ทำใหม่ · แถวแดงขีดฆ่า = ไม่ต้องใช้แล้ว (คืนสโตร์)` : `ใบเบิกวัสดุของล็อต ${lot.no} — คิดเฉพาะของที่ปล่อยในล็อตนี้`}${sheet.k === "MAT" ? " · REQUIRED QTY = ความยาวที่ต้องใช้คิดเป็นเส้น (ทศนิยม) · ACTUAL ISSUE = จำนวนเส้นที่เบิก (จัดชิ้นลงเส้น · เส้นใหม่ทุกล็อต · หรือยอดที่กรอก) · OFFCUT = เศษที่เหลือ ≥ 500 มม. (เก็บใช้ต่อได้)" : sheet.groups ? " · PARTS / PCS = จำนวนเบอร์ / จำนวนชิ้นที่ใช้วัตถุดิบนี้ · ACTUAL ISSUE = จำนวนที่เบิกจริง (สโตร์กรอก)" : ""}`, `${lot.latest ? `Whole-release material at the latest Rev (after ${lot.mod}) — whole release, not one lot · red remark = changed in which M · red struck row = cancelled` : lot.mod ? `Material issue for ${lot.mod} — only what ${lot.mod} adds / remakes · red struck rows = no longer needed (return to store)` : `Material issue for lot ${lot.no} — this lot only`}${sheet.k === "MAT" ? " · REQUIRED QTY = length needed in bars (decimal) · ACTUAL ISSUE = bars to issue (pieces packed onto bars · new bars per lot · or the entered figure) · OFFCUT = leftover ≥ 500 mm (keep for reuse)" : sheet.groups ? " · PARTS / PCS = part codes / pieces using this material · ACTUAL ISSUE = quantity actually issued (filled in by the store)" : ""}`) : "" };
   });
   if (!lot.mod && !lot.latest) applyLotMods(plan, lot, sheets, meta);   // ★ ล็อตที่มี M ของใบหลักมาแก้หลังปล่อย
+  // ★ 2026-12-11 lot.onlyKeys = ออกเฉพาะชนิดใบที่ M แตะ (ใบที่ไม่แก้ไม่ต้องออกใหม่)
+  if (lot.onlyKeys) sheets = sheets.filter((sh) => lot.onlyKeys.includes(sh.key));
   const pick = only && only.length ? sheets.filter((sh) => only.includes(sh.key)) : sheets;
   return { meta, sheets: pick, all: sheets.map((sh) => ({ key: sh.key, name: sh.tab || sh.name, kind: sh.kind, t1: sh.t1, rows: sh.rows.filter((r) => !r.kid).length })), file: `${T("ใบปล่อย", "Release sheet")} ${plan.projectCode ? plan.projectCode + " " : ""}${lot.no}`.replace(/[\\/:*?"<>|]/g, "-") };
 }

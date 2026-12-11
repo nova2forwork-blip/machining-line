@@ -64,9 +64,10 @@ def test_mod_sheet_hardware_return_and_issue():
 def test_mod_sheet_button_in_modify_history():
     """TC-MODSHEET-003 ปุ่ม "ใบปล่อย M-xxx" ในประวัติ Modify → หน้าตัวอย่างใบปล่อยตัวเดิม (PDF / Excel)"""
     rl = (ROOT / "src" / "release" / "ReleaseLots.jsx").read_text(encoding="utf-8")
-    assert 'import { modLotOf, latestLotOf, origLotOf, lotLastMod } from "./lotSheetExport.js";' in rl
+    # ★ 2026-12-11 ปุ่มเปลี่ยนเป็นใบแทนใบเดิม (modFullOf — ทั้งใบที่ M แตะ) · ใบเฉพาะแถว (modLotOf) ยังใช้นับ REV / ชนิดใบ
+    assert 'import { modFullOf, latestLotOf, origLotOf, lotLastMod } from "./lotSheetExport.js";' in rl
     i = rl.index('data-testid="rl-mod-sheet"'); blk = rl[i:i + 400]
-    assert "modLotOf(plan, m.ver)" in blk and "extraHw: x.extraHw" in blk
+    assert "modFullOf(plan, m.ver)" in blk and "hwOverride: x.hwOverride" in blk
     ex = (ROOT / "src" / "release" / "lotSheetExport.js").read_text(encoding="utf-8")
     assert "if (extraHw && extraHw.length) lm.hw = mergeHw(lm.hw, extraHw);" in ex
 

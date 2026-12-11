@@ -11,11 +11,11 @@ import Icon from "../icons.jsx";
 import { askConfirm } from "../confirm.jsx";
 import { useRowMenu } from "./RowMenu.jsx";
 import { getSession } from "../auth.js";
-import { drawingNoteLines, guessKind, libFillOf, NC, normalizeRO, ncmp, nf, nlen, inchToMm, suspectLen, lenFromNewReader, lenConfirmed, staleReleasedRows, findKey, isStar, SHEETS, PART_DESTS, isPartSheet, TOTALS, PROCS, procList, needOf, releasedOf, nextLotNo, lotOf, lotRows, lotReadiness, dwgKey, explodeFrom, roKey, otherOf, planLeftOf, markingCodesOf, splitModify, bomGaps, pullBomFromPlans, modifyOps, modReviewRows, bomEditEffects, ruleDest, modVer, nextModNo, lotModMap, addrKey, addrsFromNote, lotMaterials, refreshBomFromLib, sheetKeyOf, markingAsPanel, fillInvFromReleased, ruleCat, destLabel, readPdfFiles, baseOf, hwIssuedOf, CAT_DEST, replayMods, applyBomUpdate, planDwgRev, dwgRev, revNewer, childKindOf, firstLotNo, normalizeLotNo } from "./releaseCore.js";
+import { drawingNoteLines, guessKind, libFillOf, NC, normalizeRO, ncmp, nf, nlen, inchToMm, suspectLen, lenFromNewReader, lenConfirmed, staleReleasedRows, findKey, isStar, SHEETS, PART_DESTS, isPartSheet, TOTALS, PROCS, procList, needOf, releasedOf, nextLotNo, lotOf, lotRows, lotReadiness, dwgKey, explodeFrom, roKey, otherOf, planLeftOf, markingCodesOf, splitModify, refRoKey, bomGaps, pullBomFromPlans, modifyOps, modReviewRows, bomEditEffects, ruleDest, modVer, nextModNo, lotModMap, addrKey, addrsFromNote, lotMaterials, refreshBomFromLib, sheetKeyOf, markingAsPanel, fillInvFromReleased, ruleCat, destLabel, readPdfFiles, baseOf, hwIssuedOf, CAT_DEST, replayMods, applyBomUpdate, planDwgRev, dwgRev, revNewer, childKindOf, firstLotNo, normalizeLotNo } from "./releaseCore.js";
 import { Pill, ModQty, Code, SUB_SHORT } from "./releaseUi.jsx";
 import { TotalsSection, DwgPutButton, openDrawingAt } from "./ReleaseTotals.jsx";
 import LotSheetPreview from "./LotSheetPreview.jsx";
-import { modLotOf, latestLotOf, origLotOf, lotLastMod } from "./lotSheetExport.js";
+import { modFullOf, latestLotOf, origLotOf, lotLastMod } from "./lotSheetExport.js";
 import { compareOrder, fixSwappedDate, readOrderFile, readOrderPdf } from "./orderSheet.js";
 import DwgFinder from "./DwgFinder.jsx";
 import PanelSizeFinder from "./PanelSizeFinder.jsx";   // ★ 2026-12-01 ขนาดแผงจากแบบ (ตร.ม.) ของใบที่บันทึกไปแล้ว   // ★ 2026-11-30 หาแบบที่ขาดจากโฟลเดอร์โปรเจค (แชร์ไดร์ฟ)
@@ -541,7 +541,7 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
                 </div>
             ); } const m = e.m; return (
               <div key={m.ver} className="rl-mod">
-                <div className="rl-mod-h"><button type="button" className={`rl-mlink big ${cmpOpen.has(m.ver) ? "on" : ""}`} onClick={() => setCmpOpen((o) => { const n = new Set(o); if (n.has(m.ver)) n.delete(m.ver); else n.add(m.ver); return n; })} aria-expanded={cmpOpen.has(m.ver)} title="กดเพื่อดู / ซ่อน ตารางก่อน → หลัง">{m.ver} {cmpOpen.has(m.ver) ? "▾" : "▸"}</button> <b>{fmtD(m.date)}</b>{m.at && String(m.at).slice(0, 10) !== String(m.date || "").slice(0, 10) ? <span className="rw-muted small" title="วันที่ของ M ตามเอกสาร / วันที่บันทึกในระบบ (เรียงตามวันบันทึก)"> (บันทึก {fmtD(String(m.at).slice(0, 10))})</span> : null} <span className="rw-muted">· {m.by} · {(m.bomEdits || []).length ? `แก้ BOM ${m.bomEdits.length} จุด · ` : ""}{m.items.length} รายการ{m.edited?.length ? ` · แก้ไขแล้ว ${m.edited.length} ครั้ง (ล่าสุด ${m.edited[m.edited.length - 1].by})` : ""}</span>{modEdit !== m.ver ? <button type="button" className="btn btn-ghost btn-sm rl-mod-editbtn" data-testid="rl-mod-sheet" onClick={() => { const x = modLotOf(plan, m.ver); if (!x) return; setModsOpen(false); setSheetPrev({ plan, need: x.need, lot: x.lot, extraHw: x.extraHw, userName: user?.name || "" }); }} title={`ใบงาน / ใบเบิก เฉพาะเบอร์ที่ ${m.ver} แก้ (หัวใบ ${String(plan.ro || "").replace(/\s*\(.*\)$/, "")} (${m.ver})) · PDF / Excel`}><Icon name="printer" size={14} /> ใบปล่อย {m.ver}</button> : null}{onPlanChange && modEdit !== m.ver ? <button type="button" className="btn btn-ghost btn-sm rl-mod-editbtn" onClick={() => setModEdit(m.ver)}>✎ แก้ {m.ver}</button> : null}</div>
+                <div className="rl-mod-h"><button type="button" className={`rl-mlink big ${cmpOpen.has(m.ver) ? "on" : ""}`} onClick={() => setCmpOpen((o) => { const n = new Set(o); if (n.has(m.ver)) n.delete(m.ver); else n.add(m.ver); return n; })} aria-expanded={cmpOpen.has(m.ver)} title="กดเพื่อดู / ซ่อน ตารางก่อน → หลัง">{m.ver} {cmpOpen.has(m.ver) ? "▾" : "▸"}</button> <b>{fmtD(m.date)}</b>{m.at && String(m.at).slice(0, 10) !== String(m.date || "").slice(0, 10) ? <span className="rw-muted small" title="วันที่ของ M ตามเอกสาร / วันที่บันทึกในระบบ (เรียงตามวันบันทึก)"> (บันทึก {fmtD(String(m.at).slice(0, 10))})</span> : null} <span className="rw-muted">· {m.by} · {(m.bomEdits || []).length ? `แก้ BOM ${m.bomEdits.length} จุด · ` : ""}{m.items.length} รายการ{m.edited?.length ? ` · แก้ไขแล้ว ${m.edited.length} ครั้ง (ล่าสุด ${m.edited[m.edited.length - 1].by})` : ""}</span>{modEdit !== m.ver ? <button type="button" className="btn btn-ghost btn-sm rl-mod-editbtn" data-testid="rl-mod-sheet" onClick={() => { const x = modFullOf(plan, m.ver); if (!x) return; setModsOpen(false); setSheetPrev({ plan: x.plan, need: x.need, lot: x.lot, hwOverride: x.hwOverride, userName: user?.name || "" }); }} title={`ใบแทนใบเดิม — เฉพาะใบที่ ${m.ver} แก้ (ตัด / ซับ / อุปกรณ์ …) ทั้งใบหลัง ${m.ver} · REV ใบละครั้งที่ออกใหม่ · ใบเบิกวัสดุ = เฉพาะของที่ทำเพิ่ม · หัวใบ ${String(plan.ro || "").replace(/\s*\(.*\)$/, "")} (${m.ver}) · PDF / Excel`}><Icon name="printer" size={14} /> ใบปล่อย {m.ver}</button> : null}{onPlanChange && modEdit !== m.ver ? <button type="button" className="btn btn-ghost btn-sm rl-mod-editbtn" onClick={() => setModEdit(m.ver)}>✎ แก้ {m.ver}</button> : null}</div>
                 {m.reason && modEdit !== m.ver ? <div className="rl-mod-reason">เหตุผล: {m.reason}</div> : null}
                 {m.files?.length && modEdit !== m.ver ? <div className="rl-mod-reason" data-testid="rl-mod-files">ไฟล์ที่ใช้: {m.files.map((f, i) => <span key={i}>{i ? " · " : ""}<b className="rw-mono">{f.name}</b>{(f.dwg || []).length ? ` (${f.dwg.map((d) => [d.code, d.rev && `Rev ${d.rev}`, d.plot && `พิมพ์ ${d.plot}`].filter(Boolean).join(" ")).join(", ")})` : ""}{f.fileDate ? ` · ไฟล์ลงวันที่ ${fmtD(f.fileDate)}` : ""}</span>)}</div> : null}
                 {modEdit === m.ver ? <ModEditor m={m} need={need} doneOf={doneOf} onCancel={() => setModEdit(null)} onSave={async (nm) => {
@@ -1004,15 +1004,18 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
   const autoOnly = useRef(null);
   const onlyHas = (c) => { const o = only || autoOnly.current; return !o || o.only.some((x) => NC(x) === NC(c) || baseOf(x) === baseOf(c)); };
   const scopeOf = async (o) => {
-    if (only || addOnly || !o || o.kind !== "modify" || !(o.refRos && o.refRos.length > 1)) return null;
+    // ★ 2026-12-11 ผู้ใช้: "ใบปะ reference ใส่ไม่ครบทุก P" → ใบอ้างใบเดียวก็แยก · หาจากทุกใบของโปรเจค (เบอร์ที่ปล่อยอยู่ใบอื่น → ใบนั้น)
+    const refs = o && o.refRos && o.refRos.length ? o.refRos : o && o.refRo ? [o.refRo] : [];
+    if (only || addOnly || !o || o.kind !== "modify" || !refs.length) return null;
     const ro0 = (p) => roKey(String(p.ro).split(".")[0]);
-    if (!o.refRos.some((r) => roKey(r) === ro0(plan))) return null;   // ใบนี้ไม่อยู่ในที่อ้างถึง → เตือน "เปิดใบถูกไหม" ตามเดิม
-    const cands = (plans || []).filter((p) => p.id !== plan.id && p.projectId === plan.projectId && o.refRos.some((r) => roKey(r) === ro0(p)));
+    if (!refs.some((r) => refRoKey(r) === ro0(plan))) return null;   // ใบนี้ไม่อยู่ในที่อ้างถึง → เตือน "เปิดใบถูกไหม" ตามเดิม
+    const cands = (plans || []).filter((p) => p.id !== plan.id && p.projectId === plan.projectId && p.status !== "cancelled" && p.kind !== "lib" && p.kind !== "draft");
     cands.push(plan);
     let relRos = null; try { relRos = api.releasedRosOf ? await api.releasedRosOf(plan.projectId, o.items.map((i) => i.code)) : null; } catch { relRos = null; }
-    const sp = splitModify(o.items, cands, relRos);
+    const sp = splitModify(o.items, cands, relRos, new Set(refs.map(refRoKey)));
+    if (refs.length === 1 && sp.groups.every((g) => g.plan.id === plan.id)) return null;   // ทุกเบอร์อยู่ใบนี้ = เหมือนเดิม
     const mine = sp.groups.find((g) => g.plan.id === plan.id);
-    return { only: (mine ? mine.items : []).map((i) => i.code), split: sp.groups.map((g) => `${g.plan.ro}: ${g.items.length} เบอร์`).join(" · "), others: sp.groups.filter((g) => g.plan.id !== plan.id).map((g) => ({ ro: g.plan.ro, codes: g.items.map((i) => i.code) })), none: sp.none.map((i) => i.code) };
+    return { only: [...(mine ? mine.items : []), ...sp.none].map((i) => i.code), split: sp.groups.map((g) => `${g.plan.ro}: ${g.items.length} เบอร์`).join(" · "), others: sp.groups.filter((g) => g.plan.id !== plan.id).map((g) => ({ ro: g.plan.ro, codes: g.items.map((i) => i.code) })), none: sp.none.map((i) => i.code) };
   };
   // ★ 2026-11-09 addOnly = "เพิ่มรายการ" — เพิ่มเบอร์/Site Item/อุปกรณ์ที่ยังไม่มีในใบ โดยไม่นับเป็น Modify (ไม่มีเลข M · ไม่ลงประวัติ Modify)
   // ★ 2026-11-12 S4: เปิดที่แท็บที่มีของที่แก้ (เดิม init.bchg = {} ก็ถือว่ามี → เปิดแท็บ "ซับ" ว่าง ผู้ใช้คิดว่าค่าหาย)

@@ -1920,21 +1920,43 @@ export function modRefsOf(raw) {
 // แยกรายการในใบ Modify ไปตามใบ: ① ใบที่ปล่อย QR ของเบอร์นั้นไว้ (released: Map baseOf(code) → Set ของเลขใบ เช่น "P-2")
 //   ② ยังไม่เคยปล่อย = ใบแรก (เลขน้อยสุด) ที่ BOM มีเบอร์นั้น · ③ ไม่เจอในใบที่อ้างถึงเลย = none (ให้ผู้ใช้เลือกเอง)
 //   คืน { groups: [{ plan, items }] (เรียงตามเลขใบ), none: [items] }
-export function splitModify(items, plans, released = null) {
+// ★ 2026-12-11 ผู้ใช้: "เวลา Modify ลิ้งค์ part ด้วย บางทีใบปะ reference ใส่ไม่ครบทุก P" (M-006 / M-007 / M-008 อ้างแค่ P-005 แต่ MAL132 / MAL531 ทำที่ P-002)
+//   plans = ทุกใบของโปรเจค (ไม่ใช่แค่ใบที่อ้างถึง) · refs = เลขใบที่ใบปะหน้าอ้างถึง (Set ของ roKey)
+//   1) ปล่อย QR แล้ว → ใบที่ปล่อยจริง  2) ยังไม่ปล่อย → ใบที่อ้างถึงที่ BOM ใช้  3) ไม่มี → ใบไหนก็ได้ที่ BOM ใช้
+//   แถวที่ไปใบที่ใบปะหน้าไม่ได้อ้าง → it.xref = true (หน้าจอบอกให้เห็น)
+// เลขใบที่ใบปะหน้าอ้างถึง → roKey ของใบหลัก ("PRJ01- P-005" / "P-005.1" → P-005)
+export function refRoKey(r) { const m = String(r || "").match(/P[\s-]*\d+/i); return roKey(m ? m[0] : String(r || "").split(".")[0]); }
+// ห่างกัน 1 ตัวอักษร (แทน / เพิ่ม / ลบ) · ส่วนตัวเลขท้าย (หลัง "-" ตัวสุดท้าย) ต้องเหมือนกัน
+export function oneEditApart(a, b) {
+  a = String(a || ""); b = String(b || ""); if (!a || !b || a === b) return false;
+  const t = (x) => (x.match(/-(\d+)$/) || [])[1] || ""; if (t(a) !== t(b) || !t(a)) return false;
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0; while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  if (a.length === b.length) return a.slice(i + 1) === b.slice(i + 1);
+  return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
+}
+export function splitModify(items, plans, released = null, refs = null) {
   const cands = [...(plans || [])].sort((a, b) => (Number((roKey(a.ro).match(/\d+/) || [0])[0]) - Number((roKey(b.ro).match(/\d+/) || [0])[0])));
   const baseRo = (p) => roKey(p.ro).split(".")[0];
   const inBom = (p, c) => { const b = baseOf(c); const bom = p.bom || {}; return ["panels", "subs", "parts"].some((k) => Object.keys(bom[k] || {}).some((x) => baseOf(x) === b)); };
   const by = new Map(); const none = [];
   const put = (p, it) => { const e = by.get(p.id) || by.set(p.id, { plan: p, items: [] }).get(p.id); e.items.push(it); };
-  for (const it of items || []) {
-    const rs = released && released.get(baseOf(it.code));
-    const p = (rs && cands.find((x) => rs.has(baseRo(x)))) || cands.find((x) => inBom(x, it.code));
+  // เบอร์ในใบพิมพ์ผิด 1 ตัว (M-007 "MAL31-5001" = MAL531-5001) → ใช้เบอร์ใกล้ที่มีตัวเดียวใน BOM ของโปรเจค
+  const allBase = [...new Set(cands.flatMap((p) => ["panels", "subs", "parts"].flatMap((k) => Object.keys((p.bom || {})[k] || {}).map(baseOf))))];
+  const near = (c) => { const b = baseOf(c); if (allBase.includes(b)) return null; const hit = allBase.filter((x) => oneEditApart(x, b)); return hit.length === 1 ? hit[0] : null; };
+  for (const it0 of items || []) {
+    const nb = near(it0.code); const it = nb ? { ...it0, typoOf: nb } : it0; const key = nb || it0.code;
+    const rs = released && (released.get(baseOf(key)) || released.get(baseOf(it0.code)));
+    const isRef = (x) => !refs || refs.has(baseRo(x));
+    const p = (rs && (cands.find((x) => rs.has(baseRo(x)) && isRef(x)) || cands.find((x) => rs.has(baseRo(x))))) || cands.find((x) => isRef(x) && inBom(x, key)) || cands.find((x) => inBom(x, key));
     if (!p) { none.push(it); continue; }
-    put(p, it);
+    const mark = (x, row) => (refs && !isRef(x) ? { ...row, xref: true } : row);
+    put(p, mark(p, it));
     // ★ 2026-12-10 ทดสอบจริง M-005 (อ้างถึง P-002, P-004, P-005): MAL132 Rev B (สี F1 → F1B) ไปแค่ P-002 ที่ปล่อยก่อน
     //   แต่ P-005 ก็ใช้ MAL132 (ปล่อยในล็อต P-005 4 ชิ้น) → ใบ P-005 ยังขึ้นสี F1 · แถวที่ไม่มีจำนวน (แก้แบบ / Rev / สี) = แบบเดียวกันทั้งโปรเจค
     //   → ส่งให้ทุกใบที่อ้างถึงและ BOM ใช้เบอร์นั้น · แถวที่มีจำนวน ยังไปใบเดียว (กันนับซ้ำ)
-    if (!(Number(it.qty) > 0)) for (const x of cands) if (x !== p && inBom(x, it.code)) put(x, it);
+    //   (ใบที่ใบปะหน้าไม่ได้อ้าง: ไปเฉพาะเมื่อปล่อยเบอร์นั้นจริง — ไม่กระจายไปทุกใบที่ BOM มี)
+    if (!(Number(it.qty) > 0)) for (const x of cands) if (x !== p && inBom(x, key) && (isRef(x) || (rs && rs.has(baseRo(x))))) put(x, mark(x, it));
   }
   return { groups: cands.filter((p) => by.has(p.id)).map((p) => by.get(p.id)), none };
 }

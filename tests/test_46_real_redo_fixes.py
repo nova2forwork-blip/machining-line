@@ -171,3 +171,54 @@ process.stdout.write(JSON.stringify([
     assert 'data-testid="rl-slot-m"' in SRC("ReleaseLots.jsx")
     app = (ROOT / "src" / "App.jsx").read_text(encoding="utf-8")                  # ตาราง Release: แถวล็อตที่กางออก
     assert "lotLastMod as relLotLastMod" in app and app.count('className="prj-lot-m"') == 2
+
+
+@R
+def test_modify_links_parts_to_the_release_that_made_them_even_if_cover_does_not_reference_it():
+    """TC-REDO-010 ผู้ใช้: "เวลา Modify ลิ้งค์ part ด้วย บางทีใบปะ reference ใส่ไม่ครบทุก P"
+    ใบจริง M-008 อ้างแค่ P-005 แต่ MAL531 ปล่อยที่ P-002 → P-002 (xref) · เบอร์พิมพ์ผิด 1 ตัว (MAL31) ก็ตามไป · ใบอ้างถึงยังได้แถวแก้แบบ"""
+    d = _node("""
+const C = await import(%s);
+const P = (id, ro, parts) => ({ id, ro, bom: { panels: {}, subs: {}, parts: Object.fromEntries(parts.map((c) => [c, {}])) } });
+const plans = [P(2, "P-902", ["PA5-001 A", "PA1-001 A"]), P(5, "P-905", ["PA5-001 A", "PS1-001"])];
+const rel = new Map([["PA5-001", new Set(["P-902"])], ["PA1-001", new Set(["P-902"])]]);
+const refs = new Set(["A10-  P-905"].map(C.refRoKey));
+const a = C.splitModify([{ code: "PA5-001", rev: "B" }, { code: "PS1-001", rev: "A" }, { code: "PA1-001", qty: 4 }], plans, rel, refs);
+const b = C.splitModify([{ code: "PX5-001", rev: "A" }], plans, rel, refs);         // พิมพ์ผิด 1 ตัว (PA5 → PX5) · ใกล้ได้ตัวเดียว
+const out = (r) => r.groups.map((g) => [g.plan.ro, g.items.map((i) => i.code + (i.typoOf ? "=" + i.typoOf : "") + (i.xref ? "*" : ""))]);
+process.stdout.write(JSON.stringify([out(a), out(b), [...refs], C.oneEditApart("MAL531-5001", "MAL31-5001"), C.oneEditApart("MAL531-5001", "MAL532-5002")]));
+""" % json.dumps(CORE))
+    assert d[0] == [["P-902", ["PA5-001*", "PA1-001*"]], ["P-905", ["PA5-001", "PS1-001"]]]
+    assert d[1] == [["P-902", ["PX5-001=PA5-001*"]], ["P-905", ["PX5-001=PA5-001"]]]
+    assert d[2] == ["P-905"] and d[3] is True and d[4] is False
+    inbox, lots = SRC("ReleaseInbox.jsx"), SRC("ReleaseLots.jsx")
+    assert "refs.length > 1 || outside" in inbox and "ใบปะหน้าไม่ได้อ้าง · ทำที่ใบนี้จริง" in inbox
+    assert "refs.length === 1 && sp.groups.every((g) => g.plan.id === plan.id)" in lots
+
+
+@R
+def test_modify_sheet_replaces_only_the_touched_sheets_whole_with_rev_per_sheet():
+    """TC-REDO-011 ผู้ใช้: "ใบปล่อยงาน Modify จะมีเฉพาะใบที่แก้ … เอาใบเก่าออก เอาใบใหม่ที่ rev แทนที่"
+    ใบ M = ชนิดใบที่ M แตะเท่านั้น · ทั้งใบ ณ หลัง M นั้น (ไม่มีของที่ M ถัดไปเพิ่ม) · REV ต่อชนิดใบ · ใบเบิกวัสดุ = เฉพาะของที่ M ทำเพิ่ม"""
+    d = _node("""
+const C = await import(%s); const L = await import(%s);
+const plan0 = { ro: "P-902", date: "2026-10-27", units: [{ addr: "A1", unit: "U1" }],
+  bom: { parts: { "PA1-001 A": { d: "ANGLE", l: 500, m: "INV1", u: "pcs." }, "PA2-001 A": { d: "ANGLE", l: 300, m: "INV1", u: "pcs." }, "PA3-001 A": { d: "ANGLE", l: 200, m: "INV2", u: "pcs." } },
+         subs: {}, panels: { U1: { items: [["part", "PA1-001 A", 4], ["part", "PA2-001 A", 2]] } } } };
+const m1 = { no: 1, ver: "M-001", date: "2026-10-28", by: "t", items: [{ code: "PA2-001 A", kind: "part", type: "qty", before: 2, after: 3 }], bomEdits: [] };
+const m2 = { no: 2, ver: "M-002", date: "2026-11-02", by: "t", items: [{ code: "PA3-001 A", kind: "part", type: "add", before: 0, after: 2 }], bomEdits: [] };
+const plan = C.applyModToPlan(C.applyModToPlan(plan0, m1), m2);
+const x = L.modFullOf(plan, "M-001"); const y = L.modFullOf(plan, "M-002");
+const mdl = (z) => L.buildLotModel({ plan: z.plan, need: z.need, lot: z.lot, hwOverride: z.hwOverride });
+const sum = (m) => ({ ro: m.meta.ro, sheets: m.sheets.map((s) => [s.key, s.rev, s.rows.filter((r) => !r.kid).map((r) => [r.vals[1], r.vals[2]])]) });
+process.stdout.write(JSON.stringify([sum(mdl(x)), sum(mdl(y))]));
+""" % (json.dumps(CORE), json.dumps(SHEET)))
+    m1, m2 = d
+    assert m1["ro"] == "P-902 (M-001)"
+    cut1 = dict((k, (rev, rows)) for k, rev, rows in m1["sheets"])
+    assert cut1["CUTTING"][0] == "A" and [r[0] for r in cut1["CUTTING"][1]] == ["PA1-001 A", "PA2-001 A"]   # ทั้งใบ · ไม่มี PA3 (M-002 เพิ่มทีหลัง)
+    assert [r[1] for r in cut1["MAT"][1]] != [] and all(r[0] == "INV1" for r in cut1["MAT"][1])         # เบิกเฉพาะวัสดุของที่ M-001 ทำเพิ่ม
+    cut2 = dict((k, (rev, rows)) for k, rev, rows in m2["sheets"])
+    assert cut2["CUTTING"][0] == "B" and [r[0] for r in cut2["CUTTING"][1]] == ["PA1-001 A", "PA2-001 A", "PA3-001 A"]
+    assert set(cut1) <= {"CUTTING", "MAT"}                                                                 # ใบที่ไม่แก้ไม่ออกใหม่
+    assert "const x = modFullOf(plan, m.ver)" in SRC("ReleaseLots.jsx")

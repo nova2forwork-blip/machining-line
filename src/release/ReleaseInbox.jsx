@@ -7,7 +7,7 @@
 // ══════════════════════════════════════════════════════════════════════════
 import { useEffect, useMemo, useRef, useState } from "react";
 import Icon from "../icons.jsx";
-import { dwgRev, NC, baseOf, findKey, findLatest, readPdfFiles, roKey, nf, nlen, buildBom, makeCatOf, newerRevOf, splitModify } from "./releaseCore.js";
+import { dwgRev, NC, baseOf, findKey, findLatest, readPdfFiles, roKey, nf, nlen, buildBom, makeCatOf, newerRevOf, splitModify, refRoKey } from "./releaseCore.js";
 import { readOrderFile, readOrderPdf } from "./orderSheet.js";
 import { Pill } from "./releaseUi.jsx";
 import "./release-wizard.css";
@@ -136,21 +136,25 @@ export default function ReleaseInbox({ plans = [], projects = [], api = null, us
     const list = [];
     for (const s of docs.filter((x) => x.type === "modify")) {
       const o = s.data;
-      // ★ 2026-12-03 ผู้ใช้: ใบ Modify อ้างถึงหลายใบ (M-005 → P-002, P-004, P-005) → แยกเบอร์ตามใบที่ปล่อยไว้ · กดยืนยันแล้วเปิด Modify ทีละใบ
-      if (o.refRos && o.refRos.length > 1) {
-        const k = "modify:" + s.file.name; const cands = []; const missRefs = [];
-        for (const r of o.refRos) { const mm = byRo(r, o.projectCode, o.projectFull); const p = mm.plan || mm.choices.find((x) => x.id === roPick[k + "|" + r]); if (p) cands.push(p); else missRefs.push({ ro: r, choices: mm.choices }); }
-        const rm = relMap[k]; const split = splitModify(o.items, cands, rm instanceof Map ? rm : null);
-        const mine = drawings.filter((d) => o.items.some((i) => sameCode(i.code, d.data.code))); mine.forEach((d) => used.add(keyOf(d)));
-        list.push({ k, sheet: s, multi: true, cands, missRefs, split, rel: rm, drawings: mine, missing: o.items.filter((i) => !mine.some((d) => sameCode(d.data.code, i.code))) });
-        continue;
-      }
-      const m = o.refRo ? byRo(o.refRo, o.projectCode, o.projectFull) : { plan: null, choices: [] };
-      const k = "modify:" + s.file.name; const plan = m.plan || m.choices.find((p) => p.id === roPick[k]) || null;
-      const codes = { has: (c) => o.items.some((i) => sameCode(i.code, c)) };
-      const mine = drawings.filter((d) => codes.has(d.data.code)); mine.forEach((d) => used.add(keyOf(d)));
+      // ★ 2026-12-03 ผู้ใช้: ใบ Modify อ้างถึงหลายใบ (M-005 → P-002, P-004, P-005) → แยกเบอร์ตามใบที่ปล่อยไว้ · กดยืนยันแล้วเปิด M
+      // ★ 2026-12-11 ผู้ใช้: "ใบปะ reference ใส่ไม่ครบทุก P" → หาใบจากทุกใบของโปรเจค (ใบที่อ้างถึง + ใบอื่นที่ปล่อยเบอร์นั้นจริง)
+      //   ใบปะหน้าอ้างใบเดียว แต่บางเบอร์ปล่อยอยู่ใบอื่น (M-008 อ้าง P-005 · MAL531 อยู่ P-002) → แยกเหมือนใบอ้างหลายใบ
+      const k = "modify:" + s.file.name;
+      const refs = o.refRos && o.refRos.length ? o.refRos : o.refRo ? [o.refRo] : [];
+      const refPlans = []; const missRefs = [];
+      for (const r of refs) { const mm = byRo(r, o.projectCode, o.projectFull); const p = mm.plan || mm.choices.find((x) => x.id === roPick[k + "|" + r]) || (refs.length === 1 ? mm.choices.find((x) => x.id === roPick[k]) : null); if (p) refPlans.push(p); else missRefs.push({ ro: r, choices: mm.choices }); }
+      const pid = refPlans[0] && refPlans[0].projectId;
+      const live = (p) => p && p.status !== "cancelled" && p.kind !== "lib" && p.kind !== "draft";
+      const cands = pid ? [...new Map([...refPlans, ...(plans || []).filter((p) => p.projectId === pid && live(p))].map((p) => [p.id, p])).values()] : refPlans;
+      const refSet = new Set(refs.map(refRoKey));
+      const rm = relMap[k]; const split = splitModify(o.items, cands, rm instanceof Map ? rm : null, refSet);
+      const outside = split.groups.some((g) => !refSet.has(roKey(String(g.plan.ro).split(".")[0])));
+      const mine = drawings.filter((d) => o.items.some((i) => sameCode(i.code, d.data.code))); mine.forEach((d) => used.add(keyOf(d)));
       const missing = o.items.filter((i) => !mine.some((d) => sameCode(d.data.code, i.code)));
-      list.push({ k, sheet: s, plan, choices: m.choices, drawings: mine, missing, refRo: o.refRo });
+      if (refs.length > 1 || outside) { list.push({ k, sheet: s, multi: true, refs, refSet, cands, missRefs, split, rel: rm, drawings: mine, missing }); continue; }
+      const m = { plan: refPlans[0] || null, choices: missRefs[0] ? missRefs[0].choices : [] };
+      const plan = m.plan;
+      list.push({ k, sheet: s, plan, choices: m.choices, drawings: mine, missing, refRo: o.refRo, linkCands: plan ? cands : null, rel: rm });
     }
     for (const s of docs.filter((x) => x.type === "order")) {
       const o = s.data; const m = o.ro ? byRo(o.ro, o.projectCode, o.projectFull) : { plan: null, choices: [] };
@@ -195,10 +199,11 @@ export default function ReleaseInbox({ plans = [], projects = [], api = null, us
   // ใบ Modify หลายใบ: ถามฐานข้อมูลว่าแต่ละเบอร์ปล่อย QR ไว้ใบไหน (ไม่ได้ = แยกตาม BOM ของใบ)
   useEffect(() => {
     for (const j of jobs) {
-      if (!j.multi || !j.cands.length || relMap[j.k] !== undefined || !api?.releasedRosOf) continue;
+      const jc = j.multi ? j.cands : j.linkCands;   // ★ 2026-12-11 ใบอ้างใบเดียวก็ตรวจ (หาเบอร์ที่ปล่อยอยู่ใบอื่น)
+      if (!jc || !jc.length || relMap[j.k] !== undefined || !api?.releasedRosOf) continue;
       setRelMap((x) => ({ ...x, [j.k]: "loading" }));
       const codes = j.codes || j.sheet.data.items.map((i) => i.code);
-      Promise.all([...new Set(j.cands.map((p) => p.projectId))].map((pid) => api.releasedRosOf(pid, codes)))
+      Promise.all([...new Set(jc.map((p) => p.projectId))].map((pid) => api.releasedRosOf(pid, codes)))
         .then((ms) => { const m = new Map(); for (const x of ms) for (const [c, set] of x) m.set(c, new Set([...(m.get(c) || []), ...set])); setRelMap((r) => ({ ...r, [j.k]: m })); })
         .catch((e) => setRelMap((r) => ({ ...r, [j.k]: { err: String(e?.message || e) } })));
     }
@@ -244,20 +249,20 @@ export default function ReleaseInbox({ plans = [], projects = [], api = null, us
               const hasDwg = (i) => j.drawings.some((d) => sameCode(d.data.code, i.code));
               return (
                 <div key={j.k} className={`rw-inbox-job ${G.length ? "" : "bad"}`} data-testid="mod-split">
-                  <div className="rw-inbox-job-h">{o ? <><Pill tone="mod">ใบ Modify</Pill> <b>{o.roRaw || o.mVer}</b> <span className="rw-muted">อ้างถึง {o.refRos.join(", ")}{o.refMods?.length ? ` · ${o.refMods.join(", ")} (ใบ Modify เดิม — ดูอย่างเดียว)` : ""}{o.issuedBy ? ` · โดย ${o.issuedBy}` : ""}{o.date ? ` · ${o.date}` : ""}</span></>
+                  <div className="rw-inbox-job-h">{o ? <><Pill tone="mod">ใบ Modify</Pill> <b>{o.roRaw || o.mVer}</b> <span className="rw-muted">อ้างถึง {(j.refs || o.refRos || []).join(", ")}{o.refMods?.length ? ` · ${o.refMods.join(", ")} (ใบ Modify เดิม — ดูอย่างเดียว)` : ""}{o.issuedBy ? ` · โดย ${o.issuedBy}` : ""}{o.date ? ` · ${o.date}` : ""}</span></>
                     : <><Pill tone="muted">แบบ (ไม่มีใบ Modify)</Pill> <b>{j.codes.length} แบบ</b> <span className="rw-muted">โปรเจค {j.project.code} (จากหัวแบบ) · แบบละ 1 ใบ = ใบที่ปล่อย QR ไว้</span></>}
                     {G.length ? <span className="rw-ok">→ แยกเป็น {G.length} ใบ{[...new Set(G.map((g) => g.plan.projectCode).filter(Boolean))].length ? ` ของ ${[...new Set(G.map((g) => g.plan.projectCode).filter(Boolean))].join(", ")}` : ""}: {sum}</span> : <span className="rl-errtxt">→ ไม่พบ Release ที่อ้างถึงในระบบ</span>}</div>
                   {j.rel === "loading" ? <div className="rw-muted small">กำลังตรวจว่าแต่ละเบอร์ปล่อยไว้ใบไหน…</div> : j.rel && j.rel.err ? <div className="rw-muted small">ตรวจจากของที่ปล่อยไม่ได้ ({j.rel.err}) — แยกตาม BOM ของใบ (ใบเลขน้อยสุดที่มีเบอร์นั้น)</div> : null}
                   {j.missRefs.map((m) => <div key={m.ro} className="rw-inbox-job-b">{m.choices.length ? <><span className="rl-errtxt small">{m.ro} มีหลายโปรเจค — เลือก: </span>{m.choices.map((p) => <button key={p.id} type="button" className="btn btn-ghost btn-sm" onClick={() => setRoPick((x) => ({ ...x, [j.k + "|" + m.ro]: p.id }))}>{p.ro} · {p.projectCode || "?"}</button>)}</> : <span className="rl-errtxt small">ไม่พบ Release {m.ro}{o.projectFull || o.projectCode ? ` ของ ${o.projectFull || o.projectCode}` : ""} ในระบบ</span>}</div>)}
                   {G.map((g) => (
                     <div key={g.plan.id} className="rw-inbox-job-b rw-split-row">
-                      <b className="rw-mono">{g.plan.ro}</b> <span className="rw-muted small">{g.items.length} {j.loose ? "แบบ" : "เบอร์"}:</span> {g.items.map((i) => <Pill key={i.code} tone={hasDwg(i) ? "ok" : "muted"} title={hasDwg(i) ? "วางแบบแล้ว" : "ยังไม่มีแบบ — เปิด Modify แล้ววางทีหลังได้"}>{i.code}{i.rev ? ` REV.${i.rev}` : ""}{hasDwg(i) ? " ✓" : ""}</Pill>)}
+                      <b className="rw-mono">{g.plan.ro}</b> {j.refSet && !j.refSet.has(roKey(String(g.plan.ro).split(".")[0])) ? <><Pill tone="warn" title="ใบปะหน้าไม่ได้อ้างถึงใบนี้ แต่เบอร์เหล่านี้ปล่อย / ทำที่ใบนี้จริง → ลิงก์มาให้ (เปลี่ยนได้โดยเปิดใบอื่นเอง)">ใบปะหน้าไม่ได้อ้าง · ทำที่ใบนี้จริง</Pill> </> : null}<span className="rw-muted small">{g.items.length} {j.loose ? "แบบ" : "เบอร์"}:</span> {g.items.map((i) => <Pill key={i.code} tone={hasDwg(i) ? "ok" : "muted"} title={hasDwg(i) ? "วางแบบแล้ว" : "ยังไม่มีแบบ — เปิด Modify แล้ววางทีหลังได้"}>{i.code}{i.rev ? ` REV.${i.rev}` : ""}{hasDwg(i) ? " ✓" : ""}</Pill>)}
                       {ok ? <span className="rw-split-act">
                         {saved(g) ? <Pill tone="ok">✓ บันทึก Modify แล้ว</Pill> : (host.opened || []).includes(g.plan.id) ? <Pill tone="info">เปิดแล้ว</Pill> : null}
                         <button type="button" className={`btn btn-sm ${saved(g) ? "btn-ghost" : "btn-accent"}`} onClick={() => { markDoc(host, { opened: [...new Set([...(host.opened || []), g.plan.id])] }); onOpenModify(g.plan, filesFor(g), { only: g.items.map((i) => i.code), split: sum, others: G.filter((x) => x !== g).map((x) => ({ ro: x.plan.ro, codes: x.items.map((i) => i.code) })), none: j.split.none.map((i) => i.code) }); }}>✎ เปิด Modify {g.plan.ro} ({g.items.length} {j.loose ? "แบบ" : "เบอร์"})</button>
                       </span> : null}
                     </div>))}
-                  {j.split.none.length ? <div className="rw-inbox-job-b"><span className="rl-errtxt small">ไม่พบใน {o ? o.refRos.join(", ") : "ใบของโปรเจคนี้"} {j.split.none.length} เบอร์: </span>{j.split.none.map((i) => <Pill key={i.code} tone="bad">{i.code}</Pill>)} <span className="rw-muted small">— เปิด Modify ใบที่ถูกแล้ววางแบบเองได้</span></div> : null}
+                  {j.split.none.length ? <div className="rw-inbox-job-b"><span className="rl-errtxt small">ไม่พบใน {o ? (j.refs || o.refRos || []).join(", ") : "ใบของโปรเจคนี้"} {j.split.none.length} เบอร์: </span>{j.split.none.map((i) => <Pill key={i.code} tone="bad">{i.code}</Pill>)} <span className="rw-muted small">— เปิด Modify ใบที่ถูกแล้ววางแบบเองได้</span></div> : null}
                   <div className="rw-inbox-job-a">
                     {G.length && !ok ? <button type="button" className="btn btn-accent btn-sm" data-testid="mod-split-ok" onClick={() => markDoc(host, { splitOk: true })}>✓ ยืนยันแยกเป็น {G.length} ใบ</button> : null}
                     {ok ? <span className="rw-muted small">{o ? `เลข ${o.mVer || o.roRaw} เดียวกันทุกใบ · ` : ""}เปิดทีละใบ บันทึกแล้วกลับมาเปิดใบถัดไป</span> : null}
