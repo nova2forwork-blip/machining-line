@@ -9949,6 +9949,9 @@ function PlanOrderCell({ g, left, L }) {
   return (
     <span className="prj-plan-cell">
       <b>{g.plan.ro}</b>
+      {/* ★ 2026-12-11 ผู้ใช้: "เพิ่ม M ในนี้ด้วย อยากรู้ว่าปล่อยจริงถึง M ไหนแล้วในแต่ละ P" → M ล่าสุดของใบ (ตามวันที่ในเอกสาร) */}
+      {(() => { const ms = (g.plan.mods || []).filter((m) => m && m.ver); if (!ms.length) return null; const last = [...ms].sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")) || (a.no || 0) - (b.no || 0)).pop();
+        return <span className="prj-lot-m" data-testid="prj-plan-m" title={L(`Modify ล่าสุดของใบนี้ — ปล่อยถึง ${last.ver} แล้ว (${ms.length} ครั้ง: ${ms.map((m) => m.ver).join(", ")})`, `Latest Modify on this release — released up to ${last.ver} (${ms.length}: ${ms.map((m) => m.ver).join(", ")})`)}>{last.ver}</span>; })()}
       {st ? (st.left ? <span className="prj-st warn">{L(`เหลือ ${fmtNum(st.left)} รายการ`, `${fmtNum(st.left)} left`)}</span> : <span className="prj-st ok">{L("ปล่อยครบ", "Fully released")}</span>) : null}
     </span>);
 }

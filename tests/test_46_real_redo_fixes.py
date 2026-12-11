@@ -170,7 +170,7 @@ process.stdout.write(JSON.stringify([
     assert d == ["M-005", "", ""]
     assert 'data-testid="rl-slot-m"' in SRC("ReleaseLots.jsx")
     app = (ROOT / "src" / "App.jsx").read_text(encoding="utf-8")                  # ตาราง Release: แถวล็อตที่กางออก
-    assert "lotLastMod as relLotLastMod" in app and app.count('className="prj-lot-m"') == 2
+    assert "lotLastMod as relLotLastMod" in app and app.count('className="prj-lot-m"') == 3   # ล็อต 2 ที่ + แถวใบหลัก (TC-REDO-013)
 
 
 @R
@@ -233,3 +233,11 @@ def test_print_one_modify_across_every_release_it_touched():
     assert "p.projectId === plan.projectId" in lots and "(p.mods || []).some((m) => m && m.ver === ver)" in lots
     assert "export function ModSheetsAll" in prev and 'data-testid="mod-sheets-all"' in prev
     assert "for (const x of on) await downloadLotSheets" in prev
+
+
+@R
+def test_project_release_rows_show_latest_modify_per_release():
+    """TC-REDO-013 ผู้ใช้: "เพิ่ม M ในนี้ด้วย อยากรู้ว่าปล่อยจริงถึง M ไหนแล้วในแต่ละ P" — แถวใบหลักในหน้าโปรเจค = M ล่าสุดตามวันที่เอกสาร"""
+    app = (ROOT / "src" / "App.jsx").read_text(encoding="utf-8")
+    i = app.index("function PlanOrderCell("); blk = app[i:i + 1600]
+    assert 'data-testid="prj-plan-m"' in blk and "localeCompare(String(b.date" in blk and "{last.ver}</span>" in blk
