@@ -45,6 +45,8 @@ export default function LotSheetPreview({ args: args0, onClose, onSaved = null, 
   const lastM = useMemo(() => { if (!realLot) return ""; try { return lotLastMod(basePlan, args0.lot) || ""; } catch { return ""; } }, [realLot, basePlan, args0.lot]);
   const [view, setView] = useState(() => args0.view || "first");   // ป้าย M บนการ์ดล็อต = เปิดที่ใบ M นั้นเลย
   const mv = modViews.find((x) => x.ver === view);
+  // M ที่ไม่มีใบงาน (ไม่ได้แก้ใบนี้) → กลับไปใบปล่อยครั้งแรก (ไม่ให้หัวบอก M แต่โชว์ใบครั้งแรก)
+  useEffect(() => { if (view !== "first" && view !== "all" && !mv) setView("first"); }, [view, mv]);
   // ★ 2026-12-11 ผู้ใช้: "ให้ปริ้น M ทุก P ที่แก้ด้วย ในแต่ละ M" → ดู M ไหนอยู่ = ปุ่มพิมพ์ M นั้นของทุกใบหลัก (P) ที่ M นี้แก้ ในครั้งเดียว
   const allRos = useMemo(() => { if (!mv || !modAllRos) return []; try { return modAllRos(mv.ver) || []; } catch { return []; } }, [mv && mv.ver, modAllRos]);   // eslint-disable-line react-hooks/exhaustive-deps
   const args = useMemo(() => ({ ...args0, plan: basePlan, ...(view === "all" && args0.lot ? { lot: { ...args0.lot, all: true } } : {}), ...(mv ? { ...mv.x, plan: mv.x.plan || basePlan } : {}), ...(live && JSON.stringify(live.matOv || {}) !== JSON.stringify(args0.plan.matOv || {}) ? { need: needOf(basePlan) } : {}), lang: getLang() }), [args0, live, view, mv]);   // eslint-disable-line react-hooks/exhaustive-deps

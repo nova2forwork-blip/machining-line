@@ -339,7 +339,7 @@ def test_lot_preview_print_m_for_every_p():
     prev, rl = SRC("LotSheetPreview.jsx"), SRC("ReleaseLots.jsx")
     assert 'data-testid="lp-mod-all"' in prev and "onModAll(mv.ver)" in prev and "allRos.length > 1" in prev
     assert "modAllRos={(ver) => modAllItems(ver).map((x) => x.plan.ro)} onModAll={openModAll}" in rl
-    assert "setSheetPrev(null); setModAll({ ver, items })" in rl
+    assert "setModAll({ ver, items, back:" in rl and "setSheetPrev(null); } };" in rl
 
 
 @R
@@ -352,3 +352,15 @@ def test_mod_sheets_all_editable_and_back():
     assert "withIssueDates(cur, dates)" in blk and 'data-testid="msa-back"' in blk
     assert "back: sheetPrev ? { ...sheetPrev, view: ver } : null" in rl and "setSheetPrev(b)" in rl
     assert "releasedOf(releases, before).lots.map((L) => L.no)" in rl
+
+
+@R
+def test_lot_modify_history_cards_open_m_sheet():
+    """TC-REDO-023 ผู้ใช้: ประวัติการแก้ไข (Modify) ของล็อต "กดดูได้ และออกแบบให้สวย"
+    การ์ด M สีตามเลข M · กด = เปิดใบปล่อยของล็อตที่ใบ M นั้น · M ที่ไม่มีใบงานของใบนี้ = เปิดใบครั้งแรก"""
+    app = (ROOT / "src" / "App.jsx").read_text(encoding="utf-8"); prev = SRC("LotSheetPreview.jsx")
+    css = (ROOT / "src" / "styles.css").read_text(encoding="utf-8")
+    assert 'data-testid="lot-pm-card"' in app and "onClick={() => exportReleaseSheet(m.ver)}" in app
+    assert "async function exportReleaseSheet(view = null)" in app and "onClick={exportReleaseSheet}" not in app
+    assert 'className="lot-pm-now"' in app and ".lot-pm-m.mt8 { --mc: var(--m8); }" in css
+    assert 'if (view !== "first" && view !== "all" && !mv) setView("first")' in prev

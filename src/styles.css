@@ -1664,12 +1664,31 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: var(--wa
 .rs-clear:hover { background: var(--accent-tint); }
 
 /* ★ 2026-11-11 หน้าล็อต: Modify ของใบหลัก */
-.lot-pm { margin-bottom: 8px; }
-.lot-pm-h { font-size: 11.5px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 6px; }
-.lot-pm-m { border-left: 3px solid var(--violet-line); background: rgba(143,116,255,.06); border-radius: 0 10px 10px 0; padding: 7px 10px; margin-bottom: 6px; font-size: 12.5px; }
-.lot-pm-top { display: flex; align-items: baseline; gap: 8px; } .lot-pm-top b { font-family: var(--font-mono); color: var(--violet); font-size: 13px; } .lot-pm-top span { color: var(--muted); font-size: 12px; }
-.lot-pm-r { color: var(--muted); font-size: 12px; }
-.lot-pm-m ul { margin: 3px 0; padding-left: 16px; } .lot-pm-m li b { font-family: var(--font-mono); }
+.lot-pm { margin-bottom: 8px; display: flex; flex-direction: column; gap: 8px; }
+.lot-pm-h { font-size: 11.5px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+/* ★ 2026-12-11 การ์ด M ในประวัติ Modify ของล็อต — สีตามเลข M (--mc จาก .mtN) · กดเปิดใบ M */
+.lot-pm-m { --mc: var(--m1); display: block; width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer;
+  border: 1px solid var(--border); border-left: 4px solid var(--mc); border-radius: 12px; padding: 10px 12px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--mc) 12%, transparent), transparent 70%); font-size: 12.5px;
+  transition: border-color .15s, transform .15s, box-shadow .15s; }
+.lot-pm-m.mt1 { --mc: var(--m1); } .lot-pm-m.mt2 { --mc: var(--m2); } .lot-pm-m.mt3 { --mc: var(--m3); } .lot-pm-m.mt4 { --mc: var(--m4); }
+.lot-pm-m.mt5 { --mc: var(--m5); } .lot-pm-m.mt6 { --mc: var(--m6); } .lot-pm-m.mt7 { --mc: var(--m7); } .lot-pm-m.mt8 { --mc: var(--m8); }
+.lot-pm-m:hover:not(:disabled) { border-color: var(--mc); box-shadow: 0 4px 14px color-mix(in srgb, var(--mc) 25%, transparent); transform: translateY(-1px); }
+.lot-pm-m:focus-visible { outline: 2px solid var(--mc); outline-offset: 2px; }
+.lot-pm-m.miss { opacity: .72; } .lot-pm-m.miss:hover { opacity: 1; }
+.lot-pm-top { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.lot-pm-top .m-tag { font-family: var(--font-mono); font-size: 12.5px; font-weight: 800; padding: 2px 9px; border-radius: 999px; border: 1px solid; }
+.lot-pm-top > span { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.lot-pm-cnt { margin-left: auto; font-style: normal; font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 999px; white-space: nowrap;
+  color: var(--muted); background: var(--surface-2); border: 1px solid var(--border); }
+.lot-pm-m.hit .lot-pm-cnt { color: var(--mc); border-color: var(--mc); background: color-mix(in srgb, var(--mc) 12%, transparent); }
+.lot-pm-r { color: var(--muted); font-size: 12px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.lot-pm-m:hover .lot-pm-r { -webkit-line-clamp: unset; }
+.lot-pm-m ul { margin: 4px 0; padding-left: 16px; } .lot-pm-m li b { font-family: var(--font-mono); }
+.lot-pm-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; font-size: 11.5px; color: var(--muted); }
+.lot-pm-open { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; color: var(--mc); }
+.lot-pm-now { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; } .lot-pm-now small { font-size: 11px; color: var(--muted); font-weight: 600; }
+.lot-pm-now .m-tag { font-family: var(--font-mono); font-size: 12px; font-weight: 800; padding: 1px 9px; border-radius: 999px; border: 1px solid; }
 .rs-search.sm { flex: 0 1 340px; min-width: 220px; width: 340px; height: 34px; font-weight: 400; }
 .rs-search.sm input { font-size: 13px; }
 
@@ -2073,6 +2092,6 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: var(--wa
 .prj-lot-m { margin-left: 6px; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 700;
   color: var(--bad-fg); background: var(--bad-bg); border: 1px solid var(--bad-line); }
 /* ป้าย M แยกสีตามเลข (ใส่คู่กับ .prj-lot-m / .rl-slot-m) */
-.m-tag { color: var(--m-ink) !important; background: var(--mc, var(--m1)) !important; border-color: var(--mc, var(--m1)) !important; letter-spacing: .3px; font-variant-numeric: tabular-nums; }
+.m-tag { white-space: nowrap; flex-shrink: 0; color: var(--m-ink) !important; background: var(--mc, var(--m1)) !important; border-color: var(--mc, var(--m1)) !important; letter-spacing: .3px; font-variant-numeric: tabular-nums; }
 .m-tag.mt1 { --mc: var(--m1); } .m-tag.mt2 { --mc: var(--m2); } .m-tag.mt3 { --mc: var(--m3); } .m-tag.mt4 { --mc: var(--m4); }
 .m-tag.mt5 { --mc: var(--m5); } .m-tag.mt6 { --mc: var(--m6); } .m-tag.mt7 { --mc: var(--m7); } .m-tag.mt8 { --mc: var(--m8); }

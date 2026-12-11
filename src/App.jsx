@@ -9275,7 +9275,7 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
       mlsToast("เปิด DO Post Paint ไม่สำเร็จ: " + (e?.message || e), "error");
     } finally { setSheetBusy(false); }
   }
-  async function exportReleaseSheet() {
+  async function exportReleaseSheet(view = null) {   // view = "M-008" → เปิดที่ใบ M นั้น (กดจากประวัติ Modify)
     if (sheetBusy || !hdr.ro) return;
     setSheetBusy(true);
     try {
@@ -9290,7 +9290,7 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
       // ใบปะหน้า: Instruction No. = ครั้งที่ปล่อยในเดือนนั้น (นับทุกโปรเจค แยกใบ) — โหลดไม่ได้ = ใช้เลขล็อตไปก่อน
       let coverSeq = null;
       try { const ex = await import("./release/lotSheetExport.js"); coverSeq = ex.coverSeqOf(lot.no, await realReleaseApi.monthReleases(String(lot.date || "").slice(0, 7))); } catch (e) { console.warn("cover seq", e); }
-      setSheetPrev({ plan, need: core.needOf(plan), lot, userName: user?.name || "", projectName, coverSeq });
+      setSheetPrev({ plan, need: core.needOf(plan), lot, userName: user?.name || "", projectName, coverSeq, ...(typeof view === "string" && view ? { view } : {}) });
     } catch (e) {
       console.warn("export release sheet error", e);
       mlsToast("สร้างใบปล่อยไม่สำเร็จ: " + (e?.message || e), "error");
@@ -9347,7 +9347,7 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {/* ★ 2026-10-19: ใบปล่อย (PRODUCTION ORDER) ของล็อตนี้ — Excel 1 ชีตต่อใบงาน + ช่องเซ็น (ต้องมี Release แบบใหม่ของล็อต) */}
           {hdr.ro ? (
-            <Btn variant="accent" onClick={exportReleaseSheet} disabled={sheetBusy}
+            <Btn variant="accent" onClick={() => exportReleaseSheet()} disabled={sheetBusy}
               title="ดูตัวอย่างใบปล่อย (PRODUCTION ORDER) ของล็อตนี้ แล้วโหลดเป็น PDF หรือ Excel — แยกชีตตามใบงาน มีช่องเซ็นอนุมัติ">
               <Icon name="printer" size={15} /> {sheetBusy ? "กำลังเปิด…" : "ใบปล่อย (PDF / Excel)"}
             </Btn>
@@ -9601,13 +9601,13 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
           <Card title={lang === "en" ? "Lot release sheet" : "ใบปล่อยของล็อต"}>
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               <Btn variant={lotSheetOpen ? "primary" : "ghost"} size="sm" onClick={() => setLotSheetOpen((v) => !v)}>{lotSheetOpen ? (lang === "en" ? "Hide sheet" : "ซ่อนใบปล่อย") : (lang === "en" ? "View / edit sheet" : "ดู / แก้ใบปล่อย")}</Btn>
-              <Btn variant="ghost" size="sm" onClick={exportReleaseSheet} disabled={sheetBusy}><Icon name="printer" size={13} /> {lang === "en" ? "Print / PDF / Excel" : "พิมพ์ / PDF / Excel"}</Btn>
+              <Btn variant="ghost" size="sm" onClick={() => exportReleaseSheet()} disabled={sheetBusy}><Icon name="printer" size={13} /> {lang === "en" ? "Print / PDF / Excel" : "พิมพ์ / PDF / Excel"}</Btn>
             </div>
           </Card>) : null}
         {hdr.ro && (
           <Card
             title={<span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>{lang === "en" ? "Modify history" : "ประวัติการแก้ไข (Modify)"}
-              {modReady && <span style={{ fontFamily: "var(--font-mono)", fontSize: 11.5, fontWeight: 700, padding: "1px 8px", borderRadius: 7, background: "var(--violet-bg)", color: MOD_PURPLE, border: "1px solid var(--violet-line)" }}>{lang === "en" ? "now" : "ตอนนี้"} {headVer}{headVer === pmLast && headVer !== curVersion ? (lang === "en" ? " (master)" : " (ใบหลัก)") : ""}</span>}</span>}
+              {modReady && headVer ? <span className="lot-pm-now"><small>{lang === "en" ? "now" : "ตอนนี้"}</small><b className={relMTone(headVer)}>{headVer}</b>{headVer === pmLast && headVer !== curVersion ? <small>{lang === "en" ? "master" : "ใบหลัก"}</small> : null}</span> : null}</span>}
             right={modReady ? (
               <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
                 <span style={{ fontSize: 12, color: "var(--muted)", fontWeight: 600 }}>{pmMine.length ? (lang === "en" ? `master ${pmMine.length} · lot ` : `ใบหลัก ${pmMine.length} · ล็อต `) : ""}{modList.length} {lang === "en" ? "time(s)" : "ครั้ง"}{nCancelled ? (lang === "en" ? ` · ${nCancelled} cancelled` : ` · ยกเลิก ${nCancelled}`) : ""}</span>
@@ -9622,13 +9622,16 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
                   {planModList.length ? (
                     <div className="lot-pm">
                       <div className="lot-pm-h">{lang === "en" ? "Master release" : "ใบหลัก"} {planMods.ro}</div>
+                      {/* ★ 2026-12-11 ผู้ใช้: "กดดูได้ และออกแบบให้สวย" → การ์ด M สีตามเลข M · กด = เปิดใบปล่อย M นั้นของล็อตนี้ · เหตุผลยาวพับไว้ 2 บรรทัด */}
                       {[...planModList].reverse().map((m) => { const its = (m.items || []).filter((it) => !it.derived); const mine = its.filter((it) => lotCodes.has(planMods.NC(it.code))); const rest = its.length - mine.length; return (
-                        <div key={m.ver} className="lot-pm-m">
-                          <div className="lot-pm-top"><b>{m.ver}</b><span>{fmtYmd(m.date)}{m.by ? ` · ${m.by}` : ""}</span></div>
+                        <button type="button" key={m.ver} className={`lot-pm-m ${relMTone(m.ver).split(" ").pop()} ${mine.length ? "hit" : "miss"}`} onClick={() => exportReleaseSheet(m.ver)} disabled={sheetBusy} data-testid="lot-pm-card"
+                          title={lang === "en" ? `Open the ${m.ver} release sheet of this lot` : `เปิดใบปล่อย ${m.ver} ของล็อตนี้`}>
+                          <div className="lot-pm-top"><b className={relMTone(m.ver)}>{m.ver}</b><span>{fmtYmd(m.date)}{m.by ? ` · ${m.by}` : ""}</span>
+                            <em className="lot-pm-cnt">{mine.length ? (lang === "en" ? `${mine.length} in this lot` : `แก้ล็อตนี้ ${mine.length}`) : (lang === "en" ? "not this lot" : "ไม่แตะล็อตนี้")}</em></div>
                           {m.reason ? <div className="lot-pm-r">{m.reason}</div> : null}
                           {mine.length ? <ul>{mine.map((it, k) => <li key={k}><b>{it.code}</b> {pmItemText(it)}</li>)}</ul> : null}
-                          <div className="lot-pm-r">{mine.length ? (rest ? (lang === "en" ? `+ ${rest} change(s) on parts not in this lot` : `+ อีก ${rest} รายการ เป็นเบอร์ที่ไม่อยู่ในล็อตนี้`) : "") : (lang === "en" ? `${its.length} change(s) — none on parts in this lot` : `${its.length} รายการ — ไม่มีเบอร์ของล็อตนี้`)}</div>
-                        </div>); })}
+                          <div className="lot-pm-foot"><span>{its.length} {lang === "en" ? "change(s)" : "รายการ"}{mine.length && rest ? (lang === "en" ? ` · ${rest} on other lots` : ` · อีก ${rest} อยู่ล็อตอื่น`) : ""}</span><span className="lot-pm-open"><Icon name="printer" size={12} /> {lang === "en" ? "View sheet" : "ดูใบ"} ›</span></div>
+                        </button>); })}
                       <div className="lot-pm-h" style={{ marginTop: 10 }}>{lang === "en" ? "This lot" : "ล็อตนี้"}</div>
                     </div>) : null}
                   <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 236, overflow: "auto" }}>
