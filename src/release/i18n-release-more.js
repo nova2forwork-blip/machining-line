@@ -3,6 +3,9 @@
 import { registerI18n } from "../i18n-dom.js";
 
 const DICT = {
+  "ไม่ได้เลือกใบ": "No release selected",
+  "ใบปล่อย:": "Releases:",
+  "Excel ไฟล์ละใบปล่อย (P)": "Excel, one file per release (P)",
   "ใบปะหน้าไม่ได้อ้าง · ทำที่ใบนี้จริง": "Not referenced on the cover · actually made on this release",
   "ใบปะหน้าไม่ได้อ้างถึงใบนี้ แต่เบอร์เหล่านี้ปล่อย / ทำที่ใบนี้จริง → ลิงก์มาให้ (เปลี่ยนได้โดยเปิดใบอื่นเอง)": "The cover sheet does not reference this release, but these codes were released / made here → linked here (open another release yourself to change)",
   "รวมทุกเบอร์ที่ปล่อยในล็อตนี้ตั้งแต่ครั้งแรก (รวมที่ปล่อยเพิ่มตาม Modify)": "Every code released in this lot since the first release (incl. items added by a Modify)",
@@ -387,6 +390,11 @@ TPLS.push(
   ["เลือกซับในล็อตนี้แล้ว — อุปกรณ์ออกในใบเบิกล็อตนี้", "Subs selected in this lot — the hardware goes on this lot's issue sheet"],
   ["ติดอยู่ในซับที่ยังไม่ปล่อย ({1}) — ไม่ต้องเบิกแยก จะออกในใบเบิกของล็อตที่ปล่อยซับนั้น", "are inside subs not released yet ({1}) — no need to issue them separately, they go on the issue sheet of the lot that releases those subs"],
   ["ใบปล่อย {1}", "Release sheet {1}"],
+  ["{1} ทุกใบ ({2})", "{1} all releases ({2})"],
+  ["ใบปล่อย {1} ทุกใบ", "{1} release sheets, all releases"],
+  ["ใบปล่อย {1} ทุกใบที่ {2} แก้ · {3} · {4}/{5} ใบ", "{1} release sheets for every release {2} changed · {3} · {4}/{5}"],
+  ["Excel ({1} ไฟล์)", "Excel ({1} files)"],
+  ["พิมพ์ใบปล่อย {1} ของทุกใบที่ {2} แก้ในครั้งเดียว: {3} · PDF / Excel", "Print the {1} sheets of every release {2} changed at once: {3} · PDF / Excel"],
   ["ใบแทนใบเดิม — เฉพาะใบที่ {1} แก้ (ตัด / ซับ / อุปกรณ์ …) ทั้งใบหลัง {2} · REV ใบละครั้งที่ออกใหม่ · ใบเบิกวัสดุ = เฉพาะของที่ทำเพิ่ม · หัวใบ {3} ({4}) · PDF / Excel", "Replaces the old sheet — only the sheets {1} changed (cutting / sub / accessories …), whole sheet after {2} · REV per sheet = times re-issued · material issue = only what has to be made · header {3} ({4}) · PDF / Excel"],
   ["ของที่ปล่อยเพิ่มในล็อตนี้ทีหลังตาม Modify {1} รายการ ไม่อยู่ในใบนี้ — พิมพ์จาก \"ใบปล่อย M-00x\" ในประวัติ Modify", "{1} items released into this lot later by a Modify are not on this sheet — print them from \"Release sheet M-00x\" in the Modify history"],
   // ★ 2026-12-10 ลบแล้วลงใหม่ด้วยไฟล์จริง

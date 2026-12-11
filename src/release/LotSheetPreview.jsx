@@ -168,3 +168,64 @@ export default function LotSheetPreview({ args: args0, onClose, onSaved = null, 
     </div>
   );
 }
+
+// ★ 2026-12-11 ผู้ใช้: "อยากได้ปุ่มปล่อย M นั้น ไม่ว่าจะอยู่ P ไหนก็ปริ้นได้เลย"
+//   ใบปล่อย M-xxx ของทุกใบ (P) ในโปรเจคที่ M นั้นแก้ — หน้ากระดาษต่อกันในหน้าเดียว พิมพ์ครั้งเดียว · Excel = ไฟล์ละใบ (P)
+//   items = [{ plan, need, lot, hwOverride }] (จาก modFullOf ของแต่ละใบ)
+export function ModSheetsAll({ ver, items, userName = "", onClose }) {
+  const [off, setOff] = useState(() => new Set());
+  const [covers, setCoversRaw] = useState(() => { try { const v = localStorage.getItem("mls-lot-cover"); return v === "0" ? false : v === "see" ? "see" : "full"; } catch { return "full"; } });
+  const setCovers = (v) => { setCoversRaw(v); try { localStorage.setItem("mls-lot-cover", v === false ? "0" : v); } catch { /* ignore */ } };
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
+  const frame = useRef(null);
+  const on = items.filter((x) => !off.has(x.plan.id));
+  const html = useMemo(() => {
+    let logoUrl = ""; try { logoUrl = new URL(`${(import.meta.env && import.meta.env.BASE_URL) || "/"}brand/artclad-company.png`, window.location.origin).href; } catch { /* ไม่มีโลโก้ก็ได้ */ }
+    const docs = on.map((x) => lotSheetsHtml(buildLotModel({ ...x, userName, lang: getLang() }), { logoUrl, covers }));
+    if (!docs.length) return "<p style='padding:20px'>ไม่ได้เลือกใบ</p>";
+    const body = (h) => { const i = h.indexOf("<body>"), j = h.lastIndexOf("</body>"); return i >= 0 && j > i ? h.slice(i + 6, j) : h; };
+    const first = docs[0]; const j = first.lastIndexOf("</body>");
+    // ตัด script ใบปะหน้าที่ซ้ำของใบถัดไปออก (ใบแรกมีแล้ว)
+    const rest = docs.slice(1).map((h) => body(h).replace(/<script[\s\S]*?<\/script>/g, "")).join("\n");
+    return j >= 0 ? first.slice(0, j) + rest + first.slice(j) : first + rest;
+  }, [on.map((x) => x.plan.id).join("|"), covers]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const k = (e) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", k); const prev = document.body.style.overflow; document.body.style.overflow = "hidden";
+    return () => { window.removeEventListener("keydown", k); document.body.style.overflow = prev; };
+  }, [onClose]);
+  function printPdf() { const w = frame.current && frame.current.contentWindow; if (!w) return; try { w.focus(); w.print(); } catch (e) { setErr("พิมพ์ไม่สำเร็จ: " + (e?.message || e)); } }
+  async function excel() {
+    setBusy(true); setErr("");
+    try { for (const x of on) await downloadLotSheets({ ...x, userName, lang: getLang(), covers }); } catch (e) { setErr("สร้าง Excel ไม่สำเร็จ: " + (e?.message || e)); } finally { setBusy(false); }
+  }
+  const ro = (p) => String(p.ro || "").replace(/\s*\(.*\)$/, "");
+  return (
+    <div className="lp-back" role="dialog" aria-modal="true" aria-label={`ใบปล่อย ${ver} ทุกใบ`} data-testid="mod-sheets-all">
+      <div className="lp-bar">
+        <div className="lp-ttl"><b>{ver}</b><span>ใบปล่อย {ver} ทุกใบที่ {ver} แก้ · {items[0] ? items[0].plan.projectCode || "" : ""} · {on.length}/{items.length} ใบ</span></div>
+        <div className="lp-act">
+          <button type="button" className="lp-btn" onClick={excel} disabled={busy || !on.length} title="Excel ไฟล์ละใบปล่อย (P)"><Icon name="grid" size={15} /> {busy ? "กำลังสร้าง…" : `Excel (${on.length} ไฟล์)`}</button>
+          <button type="button" className="lp-btn pri" onClick={printPdf} disabled={!on.length}><Icon name="printer" size={15} /> พิมพ์ / PDF</button>
+          <button type="button" className="lp-btn" onClick={onClose} aria-label="ปิด">ปิด ✕</button>
+        </div>
+        <div className="lp-pick" role="group" aria-label="ใบปล่อยที่จะพิมพ์">
+          <span className="lp-pick-lab">ใบปล่อย:</span>
+          {items.map((x) => { const sel = !off.has(x.plan.id); return (
+            <button key={x.plan.id} type="button" className={`lp-chip part ${sel ? "on" : ""}`} aria-pressed={sel} onClick={() => setOff((o) => { const n = new Set(o); if (n.has(x.plan.id)) n.delete(x.plan.id); else n.add(x.plan.id); return n; })} title={`${ro(x.plan)} (${ver}) · ${(x.lot.onlyKeys || []).join(", ")}`}>
+              <span className="lp-box" aria-hidden="true">{sel ? "✓" : ""}</span>{ro(x.plan)}<small>{(x.lot.onlyKeys || []).length}</small>
+            </button>); })}
+        </div>
+        <div className="lp-pick" role="group" aria-label="ใบปะหน้า">
+          <span className="lp-pick-lab">ใบปะหน้า:</span>
+          {[[false, "ไม่ใส่"], ["full", "แบบเต็ม"], ["see", "แบบสั้น"]].map(([v, l]) => (
+            <button key={String(v)} type="button" className={`lp-chip part ${covers === v ? "on" : ""}`} onClick={() => setCovers(v)} aria-pressed={covers === v}>
+              <span className="lp-box" aria-hidden="true">{covers === v ? "✓" : ""}</span>{l}
+            </button>))}
+        </div>
+        {err ? <div className="rw-msg bad">{err}</div> : null}
+      </div>
+      <iframe ref={frame} className="lp-frame" title={`ใบปล่อย ${ver} ทุกใบ`} srcDoc={html} />
+    </div>
+  );
+}

@@ -222,3 +222,14 @@ process.stdout.write(JSON.stringify([sum(mdl(x)), sum(mdl(y))]));
     assert cut2["CUTTING"][0] == "B" and [r[0] for r in cut2["CUTTING"][1]] == ["PA1-001 A", "PA2-001 A", "PA3-001 A"]
     assert set(cut1) <= {"CUTTING", "MAT"}                                                                 # ใบที่ไม่แก้ไม่ออกใหม่
     assert "const x = modFullOf(plan, m.ver)" in SRC("ReleaseLots.jsx")
+
+
+@R
+def test_print_one_modify_across_every_release_it_touched():
+    """TC-REDO-012 ผู้ใช้: "อยากได้ปุ่มปล่อย M นั้น ไม่ว่าจะอยู่ P ไหนก็ปริ้นได้เลย"
+    ปุ่ม "M-xxx ทุกใบ" ในประวัติ Modify → ใบ M นั้นของทุกใบ (P) ในโปรเจคที่มี M เลขนี้ ต่อกันในหน้าเดียว · Excel ไฟล์ละใบ"""
+    lots, prev = SRC("ReleaseLots.jsx"), SRC("LotSheetPreview.jsx")
+    assert 'data-testid="rl-mod-sheet-all"' in lots and "modPlans(m.ver).length > 1" in lots
+    assert "p.projectId === plan.projectId" in lots and "(p.mods || []).some((m) => m && m.ver === ver)" in lots
+    assert "export function ModSheetsAll" in prev and 'data-testid="mod-sheets-all"' in prev
+    assert "for (const x of on) await downloadLotSheets" in prev
