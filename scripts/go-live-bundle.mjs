@@ -41,6 +41,7 @@ export const GO_LIVE_FILES = [
   "migration-cleanup-2026-12-10.sql",
   "migration-release-material-2026-12-10.sql",
   "migration-modno-sheet-2026-12-10.sql",
+  "migration-plan-touch-2026-12-11.sql",
 ];
 
 const root = new URL("..", import.meta.url);
