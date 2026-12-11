@@ -328,6 +328,12 @@ export function modLotOf(plan, ver, { noRev = false } = {}) {
 //   นับเฉพาะ M ที่บันทึก "หลังปล่อยล็อต" (M ก่อนหน้านั้นอยู่ในค่าที่ปล่อยไปแล้ว)
 // lotModsAfter / touchesM / lotLastMod ย้ายไป releaseCore.js (2026-12-10 — ตาราง Release ใน App.jsx ใช้ด้วย) · re-export lotLastMod
 export { lotLastMod };
+// ★ 2026-12-11 ผู้ใช้: "ใบปล่อย ถ้าไม่มีการแก้ rev จะไม่มี (M)" — ใบที่ช่อง REV ว่าง หัวใบ = เลขล็อตเฉยๆ · มี REV = (M ล่าสุดที่แก้ใบนั้น)
+function sheetRo(meta, sh) {
+  const base = meta.mod && String(meta.ro).endsWith(` (${meta.mod})`) ? String(meta.ro).slice(0, -(meta.mod.length + 3)) : String(meta.ro);
+  const m = sh.rev ? (sh.mod != null ? sh.mod : meta.mod || "") : "";
+  return { base, mod: m, text: m ? `${base} (${m})` : base };
+}
 function applyLotMods(plan, lot, sheets, meta) {
   const after = lotModsAfter(plan, lot); if (!after.length) return;
   const codeOf = (id) => NC(String(id ?? "").split(/[@#]/)[0]);
@@ -342,8 +348,9 @@ function applyLotMods(plan, lot, sheets, meta) {
   meta.ro = `${meta.ro} (${last})`; meta.mod = last;
   const hist = modHistoryOf({ ...plan, mods: mine.map((m) => ({ ...m, bomEdits: (m.bomEdits || []).filter((e) => own.has(NC(e.owner))) })) });
   for (const sh of sheets) {
-    const n = mine.filter((m) => touchesM(m, sets.get(sh.key) || new Set(), own)).length;
+    const tm = mine.filter((m) => touchesM(m, sets.get(sh.key) || new Set(), own)); const n = tm.length;
     if (n && !sh.rev) sh.rev = revLetter(n);
+    sh.mod = n ? tm[n - 1].ver : "";   // ★ 2026-12-11 หัวใบ = M ล่าสุดที่แก้ใบนี้ (ใบไม่ถูกแก้ = ไม่มี M)
     const rmAt = sh.cols.findIndex((c) => isRm(c.en)); if (rmAt < 0) continue;
     for (const r of sh.rows) {
       if (r.kid || r.id == null || r.edited) continue;
@@ -621,9 +628,9 @@ export function buildLotWorkbook(ExcelJS, args) {
     let aEnd = 1; { let acc = 0; for (let i = 0; i < W; i++) { acc += cols[i].w; aEnd = i + 1; if (acc >= needL) break; } }
     let bStart = W; { let acc = 0; for (let i = W - 1; i >= 0; i--) { acc += cols[i].w; bStart = i + 1; if (acc >= 30) break; } }
     if (bStart <= aEnd + 1) { aEnd = Math.max(1, Math.min(aEnd, W - 3)); bStart = Math.min(W, aEnd + 2); }
-    const roText = `Release Order : ${lot.no}`;
+    const sr = sheetRo(meta, sh); const roText = `Release Order : ${sr.text}`;
     ws.getRow(5).height = 20; ws.getRow(6).height = 20;
-    put(5, 1, aEnd, meta.mod && roText.endsWith(`(${meta.mod})`) ? { richText: [{ text: roText.slice(0, -(meta.mod.length + 2)), font: { name: FONT, size: 12, bold: true } }, { text: `(${meta.mod})`, font: { name: FONT, size: 12, bold: true, color: RED } }] } : roText, { bold: true, size: 12 }, { horizontal: "left" });   // ★ M สีแดง
+    put(5, 1, aEnd, sr.mod ? { richText: [{ text: `Release Order : ${sr.base} `, font: { name: FONT, size: 12, bold: true } }, { text: `(${sr.mod})`, font: { name: FONT, size: 12, bold: true, color: RED } }] } : roText, { bold: true, size: 12 }, { horizontal: "left" });   // ★ M สีแดง
     put(5, aEnd + 1, bStart - 1, t1, { bold: true, size: 12 }, { horizontal: "center" });
     put(5, bStart, W, `Date : ${today}`, { bold: true, size: 12 }, { horizontal: "right" });
     put(6, 1, aEnd, `Project : ${plan.projectCode}`, { bold: true, size: 12 }, { horizontal: "left" });
@@ -778,7 +785,7 @@ export function lotSheetsHtml(model, { logoUrl = "", covers = true, editable = f
     const totRow = sh.total != null && sh.rows.length ? `<tr class="t">${sh.cols.map((c, i) => `<td class="${i + 1 === sh.totalAt || (sh.total2 != null && i === sh.totalAt) ? "n" : i + 2 === sh.totalAt ? "lab" : ""}">${i + 1 === sh.totalAt ? fmtN(sh.total) : sh.total2 != null && i === sh.totalAt ? fmtN(sh.total2) : i + 2 === sh.totalAt ? T("รวม", "Total") : ""}</td>`).join("")}</tr>` : "";
     return `<section class="pg ${land ? "land" : "port"}">
 <div class="top"><div class="logo">${logoUrl ? `<img src="${esc(logoUrl)}" alt="">` : ""}</div><div class="ttl"><b>PRODUCTION ORDER</b><br><b class="s">${esc(sh.line2)}</b></div><div class="rr"><table class="rrt"><tr><th>RPT:</th><td></td></tr><tr><th>REV:</th><td${sh.rev ? ' class="rv"' : ""}>${sh.rev ? `<b style="color:#c00000">${esc(sh.rev)}</b>` : ""}</td></tr></table></div></div>
-<div class="info"><div class="l"><b>Release Order : ${meta.mod && String(meta.ro).endsWith(`(${meta.mod})`) ? `${esc(String(meta.ro).slice(0, -(meta.mod.length + 2)))}<span style="color:#c00000">(${esc(meta.mod)})</span>` : esc(meta.ro)}</b><b>Project : ${esc(meta.project)}</b></div><div class="m"><b>${esc(sh.t1)}</b><b>${esc(sh.t2)}</b></div><div class="r"><b>Date : ${esc(meta.date)}</b><b>Prepared by : ${esc(meta.by)}</b></div></div>
+<div class="info"><div class="l"><b>Release Order : ${(() => { const sr = sheetRo(meta, sh); return sr.mod ? `${esc(sr.base)} <span style="color:#c00000">(${esc(sr.mod)})</span>` : esc(sr.text); })()}</b><b>Project : ${esc(meta.project)}</b></div><div class="m"><b>${esc(sh.t1)}</b><b>${esc(sh.t2)}</b></div><div class="r"><b>Date : ${esc(meta.date)}</b><b>Prepared by : ${esc(meta.by)}</b></div></div>
 ${mat ? `<div class="note">${esc(sh.note)}</div>` : ""}
 <table><colgroup>${colgroup}</colgroup><thead><tr>${head1}</tr>${head2}</thead><tbody>${body || `<tr><td colspan="${W}" class="grey">${T("(ไม่มีรายการ)", "(no items)")}</td></tr>`}${totRow}</tbody></table>
 </section>`;

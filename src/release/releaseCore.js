@@ -73,14 +73,24 @@ export const CATS = ["MACHINING PART", "BENDING PART", "STEEL PART", "SUB-ASSEMB
 export const QR_CATS = new Set(["MACHINING PART", "BENDING PART", "STEEL PART", "SITE ITEM"]);   // พาร์ทที่ผลิตเอง = มี QR (Site Item = ชิ้นที่มี * ส่งไปไซต์ แต่ยังผลิตเอง)
 export const PROCS = ["พับ", "เชื่อม", "ยิง", "Site Item"];   // ลำดับแสดงผล: พับ · เชื่อม · ยิง · Site Item
 // หมวดอัตโนมัติ (ปุ่ม Auto): เบอร์ที่มี * = SITE ITEM · ที่เหลือตามรหัสเบอร์ (ruleCatBase)
-export function ruleCat(code, kind) {
+export function ruleCat(code, kind, inv = "") {
   if (kind !== "sub" && kind !== "enclos" && isStar(code)) return "SITE ITEM";
-  return ruleCatBase(code, kind);
+  return ruleCatBase(code, kind, inv);
+}
+// ★ 2026-12-11 ผู้ใช้: "ดูที่หมวดหมู่ในใบ Take Off" — INV บอกว่าวัสดุอยู่ Take Off หมวดไหน (PRJ-TW-INV-K01 = Galvanized · D = Alum Panel · ST = Steel)
+//   เบอร์ FS… ที่เป็น galvanized backpan (INV KA / KB / KD) = แผ่นพับ → งานพับ (ไม่ใช่งานเหล็ก) · INV แผ่นอลู D… = งานพับ · INV ST / FS = งานเหล็ก
+//   ไม่มี INV / INV กลุ่มอื่น (extrusion AL / E / S …) → ใช้กฎเบอร์ตามเดิม
+export const invGroup = (inv) => { const v = NC(inv || ""); const m = /-([A-Z]+)\d/.exec(v) || /^([A-Z]+)\d/.exec(v); return m ? m[1] : ""; };
+export function invCat(inv) {
+  const g = invGroup(inv); if (!g) return null;
+  if (/^K/.test(g) || /^D[A-Z]?$/.test(g)) return "BENDING PART";
+  if (g === "ST" || g === "FS") return "STEEL PART";
+  return null;
 }
 // ★ 2026-12-11 ผู้ใช้: "งานพับ ทำไมมาอยู่ machine" (MFA183-5001 A = ช่องพับ AA5052 แต่ขึ้น MACHINING PART)
 //   บางโปรเจคเติม "M" หน้าเบอร์ทั้งโปรเจค (MAL / MAT / MFA / MSAAT …) → ตัด M ออกก่อนดูหมวด เมื่อที่เหลือเป็นหมวดพับ / เหล็ก / ซับ
 export const stripPrjM = (c) => (/^M(SF|AP|SP|FA|FS|SAAL|SAAP|SASF)/.test(c) ? c.slice(1) : c);
-export function ruleCatBase(code, kind) {
+export function ruleCatBase(code, kind, inv = "") {
   const c = stripPrjM(NC(code));
   if (kind === "sub") return "SUB-ASSEMBLY PART";
   if (kind === "enclos") return "SUB-ASSEMBLY BY ENCLOS";
@@ -89,6 +99,7 @@ export function ruleCatBase(code, kind) {
   if (c.startsWith("UA-")) return "VENT";
   if (c.startsWith("HP")) return "FASTENER & GASKET";
   if (c.startsWith("R&D")) return "FASTENER & GASKET";   // R&D-xxx = ของจัดซื้อ/ซิลิโคน/ปะเก็น/อะแดปเตอร์กระจก (เช่น R&D-ACS800, R&D-AA-17) ไม่ผลิตเอง ไม่ต้องมี QR / PDF
+  { const ic = kind !== "sub" && kind !== "enclos" && kind !== "hw" ? invCat(inv) : null; if (ic) return ic; }   // หมวดใน Take Off ก่อนกฎเบอร์
   if (/^(SF|AP|SP|FA)/.test(c)) return "BENDING PART";
   if (c.startsWith("FS")) return "STEEL PART";
   return "MACHINING PART";
@@ -1468,7 +1479,7 @@ export function planRelease(units, bom, catOf, picks = null) {
     const d = bom.parts[findKey(bom.parts, p.code)] || {};
     const k = d.k === "hw" || p.kind === "hw" ? "hw" : d.k || p.kind || "part";   // บรรทัดจาก PDF ที่อ่านเป็นสกรู/ยาง (hw) → ใบเบิก ไม่ใช่พาร์ท QR
     const cat = catOf(p.code, k);
-    const base = PART_CATS.includes(cat) ? cat : ruleCat(p.code, k);
+    const base = PART_CATS.includes(cat) ? cat : ruleCat(p.code, k, d.binv || d.m || "");
     const row = { code: p.code, qty: p.qty, cat, base, k, d: d.d || "", l: d.l ?? null, h: d.h ?? null, f: d.f || "", ...(d.ff ? { ff: 1 } : {}), inv: d.binv || d.m || "", ml: d.ml ?? null, u: d.u || "", mm: !!d.mm, rev: d.rev || "", bw: d.bw ?? null, bh: d.bh ?? null };   // bw × bh = DEVELOP SIZE (แผ่นคลี่)
     if (k === "hw" || base === "FASTENER & GASKET") hw.push(row);
     else if (base === "GLASS") glass.push(row);
@@ -1563,7 +1574,7 @@ export const PART_DESTS = ["CUTTING", "BENDING", "STEEL"];
 export const CAT_DEST = { "MACHINING PART": "CUTTING", "BENDING PART": "BENDING", "STEEL PART": "STEEL" };
 export const destLabel = (d) => (SHEETS.find((s) => s.k === d) || {}).label || d;
 export const isPartSheet = (k) => PART_DESTS.includes(k);
-export const ruleDest = (cat, code = "") => { const c = !PART_CATS.includes(cat) || cat === "SITE ITEM" ? ruleCatBase(code, "part") : cat; return c === "MACHINING PART" ? "CUTTING" : c === "STEEL PART" ? "STEEL" : "BENDING"; };
+export const ruleDest = (cat, code = "", inv = "") => { const c = !PART_CATS.includes(cat) || cat === "SITE ITEM" ? ruleCatBase(code, "part", inv) : cat; return c === "MACHINING PART" ? "CUTTING" : c === "STEEL PART" ? "STEEL" : "BENDING"; };
 
 // ══ หัว Total 3 อย่าง (ตามแท็บ Excel: Total Part · Total Sub-Assembly · Total Mat.) แต่ละอย่างมีหัวข้อย่อย ══
 //   Part / Sub = ของที่ปล่อยเป็นล็อต (มี QR) · Mat. = ใบเบิกวัสดุ (ไม่มี QR — วัตถุดิบงานตัด / กระจก / สกรู-ยาง)
@@ -1996,13 +2007,14 @@ export function groupCatOf(groups, code) {
 export function seedPartGroups(bom) {
   const pre = (code) => { const m = /^([A-Z]+)/.exec(NC(code)); return m ? m[1] : NC(code).slice(0, 2); };
   const m = new Map(PART_CATS.filter((k) => k !== "SUB-ASSEMBLY PART").map((k) => [k, new Set()]));
-  for (const [code, p] of Object.entries(bom.parts || {})) { const cat = ruleCat(code, p.k || "part"); if (!m.has(cat)) continue; m.get(cat).add(isStar(code) ? "*" : pre(code)); }
+  for (const [code, p] of Object.entries(bom.parts || {})) { const cat = ruleCat(code, p.k || "part", p.binv || p.m || ""); if (!m.has(cat)) continue; m.get(cat).add(isStar(code) ? "*" : pre(code)); }
   return [...m.entries()].map(([name, set]) => ({ name, prefixes: [...set].sort() }));
 }
 export function makeCatOf(bom, catOv = {}, plan = null) {
   const kindOf = (code, kind) => (kind === "sub" ? "sub" : (bom.parts[findKey(bom.parts, code)] || {}).k || kind);
   if (plan && plan.partMode === "setting") return (code, kind) => { const k = kindOf(code, kind); if (k === "sub") return "SUB-ASSEMBLY PART"; return catOv[code] || groupCatOf(plan.partGroups, code); };
-  return (code, kind) => catOv[code] || ruleCat(code, kindOf(code, kind));
+  const invOf = (code) => { const p = bom.parts[findKey(bom.parts, code)] || {}; return p.binv || p.m || ""; };
+  return (code, kind) => catOv[code] || ruleCat(code, kindOf(code, kind), invOf(code));
 }
 // ★ 2026-12-02 ผู้ใช้: "part แยกพับ กับ machine ได้เองได้ไหม หลังเห็นข้อมูลแล้ว แต่ยังให้แก้ได้เหมือนเดิม"
 //   กติกาตัวหน้าเบอร์ถูก 99.5% (เทียบรายงานทำมือ A10035 3,125 เบอร์) · ที่ผิดคือเบอร์ที่คนย้ายเอง (เช่น MI03-300 ตะแกรงกันนก → พับ)
@@ -2047,7 +2059,7 @@ export function needOf(plan) {
       if (ex) { ex.qty += Number(x.qty) || 0; ex.added = ex.added || addTag(x); ex.extraQty = (ex.extraQty || 0) + (Number(x.qty) || 0); }
       else p.hw.push({ code: x.code, qty: Number(x.qty) || 0, cat: "FASTENER & GASKET", base: "FASTENER & GASKET", k: "hw", d: x.d || "", l: x.l ?? null, h: null, f: "", inv: x.inv || "", ml: null, u: x.u || "pcs.", mm: false, rev: "", added: addTag(x) });
     }
-    else if (!p.parts.some((s) => NC(s.code) === NC(x.code))) p.parts.push({ code: x.code, qty: x.qty, cat: x.cat || ruleCat(x.code, "part"), base: x.cat && PART_CATS.includes(x.cat) ? x.cat : ruleCat(x.code, "part"), k: "part", d: x.d || "", l: x.l ?? null, h: null, f: "", inv: x.inv || ((plan.bom.parts || {})[findKey(plan.bom.parts, x.code)] || {}).binv || ((plan.bom.parts || {})[findKey(plan.bom.parts, x.code)] || {}).m || "", u: "", mm: false, rev: "", bw: ((plan.bom.parts || {})[findKey(plan.bom.parts, x.code)] || {}).bw ?? null, bh: ((plan.bom.parts || {})[findKey(plan.bom.parts, x.code)] || {}).bh ?? null, added: addTag(x) });
+    else if (!p.parts.some((s) => NC(s.code) === NC(x.code))) p.parts.push({ code: x.code, qty: x.qty, cat: x.cat || ruleCat(x.code, "part", x.inv), base: x.cat && PART_CATS.includes(x.cat) ? x.cat : ruleCat(x.code, "part", x.inv), k: "part", d: x.d || "", l: x.l ?? null, h: null, f: "", inv: x.inv || ((plan.bom.parts || {})[findKey(plan.bom.parts, x.code)] || {}).binv || ((plan.bom.parts || {})[findKey(plan.bom.parts, x.code)] || {}).m || "", u: "", mm: false, rev: "", bw: ((plan.bom.parts || {})[findKey(plan.bom.parts, x.code)] || {}).bw ?? null, bh: ((plan.bom.parts || {})[findKey(plan.bom.parts, x.code)] || {}).bh ?? null, added: addTag(x) });
     else partMerge.push(x);   // ★ 2026-11-09 เบอร์มีอยู่แล้ว (เช่น อยู่ใน BOM แผง) → บวกจำนวนเพิ่ม (เช่น Site Item ส่งไซต์เพิ่มจากแบบ mock-up) — ใส่หลังปรับ adj/cancel
   }
   const adj = plan.adj || {}, cancel = plan.cancel || {};
@@ -2074,7 +2086,7 @@ export function needOf(plan) {
   }
   p.panels.forEach((x) => { x.orig = (plan.units || []).filter((u) => u.unit === x.code).length; });
   p.subs.forEach((s) => { s.procs = procList((plan.procOv || {})[s.code] ?? ruleProc(s.code)); });
-  p.parts.forEach((x) => { x.dest = (plan.destOv || {})[x.code] || (plan.extra || []).find((e) => e.code === x.code)?.dest || ruleDest(x.cat, x.code); });
+  p.parts.forEach((x) => { x.dest = (plan.destOv || {})[x.code] || (plan.extra || []).find((e) => e.code === x.code)?.dest || ruleDest(x.cat, x.code, x.inv); });
   p.cancelledAddr = cAddr;
   applyMatOv(p, plan);
   // ★ 2026-11-10 ความยาวที่ Modify เปลี่ยนตามแบบ (plan.lenOv) — ล็อตถัดไปใช้ค่าใหม่ · lOrig = ค่าเดิม (โชว์ขีดฆ่า)

@@ -251,3 +251,31 @@ const C = await import(%s);
 process.stdout.write(JSON.stringify(["MFA1-001 A", "MSF2-001", "MFS3-001", "MAL1-001 A", "MAT5-001", "FA1-001", "MT-01"].map((c) => C.ruleCatBase(c, "part")).concat([C.ruleProc("MSAAP1-001"), C.ruleProc("MSAAT1-001")])));
 """ % json.dumps(CORE))
     assert d == ["BENDING PART", "BENDING PART", "STEEL PART", "MACHINING PART", "MACHINING PART", "BENDING PART", "MACHINING PART", "พับ", "ยิง"]
+
+
+@R
+def test_take_off_group_from_inv_decides_bending_or_steel():
+    """TC-REDO-015 ผู้ใช้: "ดูที่หมวดหมู่ในใบ Take Off" — INV K… (Galvanized) / D… (Alum Panel) = งานพับ · ST / FS = งานเหล็ก
+    เช่น FS… "22 GA GALVANIZED STEEL BACKPAN" INV KD… = งานพับ (เดิมตามเบอร์ FS = งานเหล็ก) · ไม่มี INV = กฎเบอร์เดิม"""
+    d = _node("""
+const C = await import(%s);
+const r = [
+  C.ruleCat("FS115-1001 A", "part", "PRJ-KD122380"), C.ruleCat("FS115-1001 A", "part", ""), C.ruleCat("FS01-001", "part", "FS1200C"),
+  C.ruleCat("SB01-001", "part", "DA180450"), C.ruleCat("ST03-001", "part", "PRJ-ST03"), C.ruleCat("HZ02-001", "part", "PRJ-AL39700D"),
+  C.ruleCat("SA01-001", "sub", "DA180450"), C.ruleCat("HP01-001", "part", "DA1"), C.ruleCat("SF2-001 A", "part", "KA122480"),
+];
+const bom = { panels: {}, subs: {}, parts: { "FS9-001 A": { k: "part", m: "KB120240" } } };
+r.push(C.makeCatOf(bom, {})("FS9-001 A", "part"), C.ruleDest("", "FS9-001 A", "KB120240"));
+process.stdout.write(JSON.stringify(r));
+""" % json.dumps(CORE))
+    assert d == ["BENDING PART", "STEEL PART", "STEEL PART", "BENDING PART", "STEEL PART", "MACHINING PART",
+                 "SUB-ASSEMBLY PART", "FASTENER & GASKET", "BENDING PART", "BENDING PART", "BENDING"]
+
+
+@R
+def test_sheet_header_shows_m_only_when_that_sheet_has_a_rev():
+    """TC-REDO-016 ผู้ใช้: "ใบปล่อย ถ้าไม่มีการแก้ rev จะไม่มี (M)" — หัวใบ (PDF + Excel) ใช้ sheetRo: REV ว่าง = เลขล็อตเฉยๆ · มี REV = M ล่าสุดที่แก้ใบนั้น"""
+    ex = SRC("lotSheetExport.js")
+    assert "function sheetRo(meta, sh)" in ex and 'const m = sh.rev ? (sh.mod != null ? sh.mod : meta.mod || "") : "";' in ex
+    assert ex.count("sheetRo(meta, sh)") >= 3   # นิยาม + HTML + Excel
+    assert 'sh.mod = n ? tm[n - 1].ver : "";' in ex

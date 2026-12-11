@@ -31,9 +31,10 @@ export function cbLineOf(r) {
   const tag = tagOf(r.note);
   if (tag) return tag.startsWith("CUTTING") ? "CUTTING" : tag.startsWith("BENDING") ? "BENDING" : tag.startsWith("STEEL") ? "STEEL" : "";
   const code = String((r.part_master && r.part_master.part_no) || "");
-  const cat = ruleCat(code, "part");
+  const inv = (r.part_master && (r.part_master.inventory_code || r.part_master.material)) || r.material || "";   // หมวดใน Take Off (INV)
+  const cat = ruleCat(code, "part", inv);
   if (cat === "GLASS" || cat === "FASTENER & GASKET" || cat === "VENT") return "";
-  return ruleDest(cat, code);
+  return ruleDest(cat, code, inv);
 }
 
 // ★ 2026-12-02 ผู้ใช้ "ดูตารางนี้ด้วย" (ให้เหมือนไฟล์ Summary เดิม): LEVEL / Description ต่อเลข Release
