@@ -2,7 +2,7 @@
 //   หัวใบ: โลโก้ · PRODUCTION ORDER · RPT/REV · Release Order / Project / Date (วันที่ปล่อยล็อต) / Prepared by · ตาราง (ไม่มีช่องเซ็น)
 //   ชีต: MACHINING PART → วัตถุดิบงานตัด · BENDING → วัตถุดิบงานพับ · STEEL → วัตถุดิบงานเหล็ก (วัตถุดิบต่อท้ายใบงานของตัวเอง) · SUB-ASSEMBLY (พับ/เชื่อม/ยิง/Site Item) · ASSEMBLY (แผง) · GLASS · ACCESSORIES (ของล็อตนี้)
 //   ใช้ ExcelJS (โหลดตอนกดปุ่มเท่านั้น) · buildLotWorkbook รับ ExcelJS เข้ามา → ทดสอบใน node ได้
-import { NC, SHEETS, isStar, addrsFromNote, findKey, lotMaterials, subLines, lineUom, sheetKeyOf, lotOf, ncmp, roKey, needOf, replayMods, addrKey, ADDR_TAG, planDwgRev, markingCodesOf, bomBefore } from "./releaseCore.js";
+import { NC, SHEETS, isStar, addrsFromNote, findKey, lotMaterials, subLines, lineUom, sheetKeyOf, lotOf, ncmp, roKey, needOf, replayMods, addrKey, ADDR_TAG, planDwgRev, markingCodesOf, bomBefore, lotModsAfter, touchesM, lotLastMod } from "./releaseCore.js";
 
 // หัวกลางของแต่ละใบ: [บรรทัดอังกฤษ, บรรทัดไทย]
 // ★ 2026-10-26 ภาษาใบพิมพ์ = ภาษาที่เลือกในแอป (args.lang "th" | "en") — หัวคอลัมน์ 2 ภาษาอยู่แล้ว · EN = ข้อความไทยล้วนเป็นอังกฤษ + ไม่มีแถวหัวภาษาไทย
@@ -326,24 +326,8 @@ export function modLotOf(plan, ver, { noRev = false } = {}) {
 //   ล็อตปล่อยไปแล้ว แล้วใบหลักมี M มาแก้เบอร์ในล็อต → ใบปล่อยของล็อตต้องขึ้นตามหลักเดียวกับใบ Rev:
 //   หัวใบ "P-005 (M-005)" (M แดง) · REV ของใบที่ M แตะ = A, B, C … · หมายเหตุแดง = M ไหนแก้อะไร
 //   นับเฉพาะ M ที่บันทึก "หลังปล่อยล็อต" (M ก่อนหน้านั้นอยู่ในค่าที่ปล่อยไปแล้ว)
-function lotModsAfter(plan, lot) {
-  const ms = plan.mods || []; if (!ms.length) return [];
-  const ts = (lot.rows || []).map((r) => Date.parse(r.at || "") || 0).filter(Boolean);
-  const relAt = ts.length ? Math.min(...ts) :   // ★ ปล่อยครั้งแรกของล็อต (ของที่ M เพิ่มเข้าล็อตเดิมทีหลัง ไม่ทำให้ M หายจากหัวใบ)
-    (Date.parse(`${String(lot.date || "").slice(0, 10)}T23:59:59`) || 0);
-  return ms.filter((m) => (Date.parse(m.at || "") || Date.parse(`${String(m.date || "").slice(0, 10)}T12:00:00`) || 0) > relAt);
-}
-// แก้ BOM ลูก: นับเมื่อแผง / ซับเจ้าของอยู่ในล็อตนี้ (หรือเป็นแผง marking ที่อุปกรณ์ออกเบิกแยก) — ไม่ใช่แค่รหัสอุปกรณ์ตรงกัน
-const touchesM = (m, set, own) => (m.items || []).some((it) => !it.derived && set.has(NC(it.code)))
-  || (m.bomEdits || []).some((e) => own.has(NC(e.owner)) && (set.has(NC(e.code)) || set.has(NC(e.newCode)) || set.has(NC(e.owner))));
-// ★ 2026-12-10 ผู้ใช้: การ์ดล็อต "เพิ่ม M-008 ข้างๆ ด้วย" → M ล่าสุดที่แก้ของในล็อตนี้ (กติกาเดียวกับหัวใบ P-005 (M-008))
-export function lotLastMod(plan, lot) {
-  const after = lotModsAfter(plan, lot); if (!after.length) return "";
-  const lotSet = new Set((lot.rows || []).map((r) => NC(r.code)));
-  const own = new Set([...lotSet, ...[...markingCodesOf(plan)].map(NC)]);
-  const mine = after.filter((m) => touchesM(m, lotSet, own));
-  return mine.length ? mine[mine.length - 1].ver : "";
-}
+// lotModsAfter / touchesM / lotLastMod ย้ายไป releaseCore.js (2026-12-10 — ตาราง Release ใน App.jsx ใช้ด้วย) · re-export lotLastMod
+export { lotLastMod };
 function applyLotMods(plan, lot, sheets, meta) {
   const after = lotModsAfter(plan, lot); if (!after.length) return;
   const codeOf = (id) => NC(String(id ?? "").split(/[@#]/)[0]);

@@ -2065,3 +2065,7 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: var(--wa
 .xs-nw b .cp-cell input{width:100% !important;height:20px !important;min-height:0;padding:0 4px;border:0 !important;border-radius:0 !important;box-shadow:none !important;background:var(--ok-bg);font:inherit;font-weight:700;text-align:right}
 .xs-nw b.wide .cp-cell input{text-align:left}
 @media screen { :root[data-theme="night"] .brand-logo { content: url(/brand/artclad-mark-dark.svg); } }
+
+/* ★ 2026-12-10 ตาราง Release: ป้าย M ล่าสุดของล็อต ข้างเลขล็อต (สีแดงเหมือน M บนหัวใบปล่อย) */
+.prj-lot-m { margin-left: 6px; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 700;
+  color: var(--bad-fg); background: var(--bad-bg); border: 1px solid var(--bad-line); }

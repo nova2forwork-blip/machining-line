@@ -33,7 +33,7 @@ import { useTheme } from "./theme.js";
 import "./i18n-app.js";   // ★ คำแปลอังกฤษเพิ่มของแอปสำนักงาน
 import { realReleaseApi } from "./release/releaseApi.js";
 import { modUndoStep } from "./release/modUndo.js";
-import { NC as relNC, baseOf as relBaseOf, revLetter as relRev, glassOfNote, addrsFromNote, unitAddrOf, dwgAsOf as relDwgAsOf, lotDwgAsOf as relLotAsOf, sheetKeyOf as relSheetKeyOf, SHEETS as REL_SHEETS, inPlan as relInPlan } from "./release/releaseCore.js";
+import { lotLastMod as relLotLastMod, NC as relNC, baseOf as relBaseOf, revLetter as relRev, glassOfNote, addrsFromNote, unitAddrOf, dwgAsOf as relDwgAsOf, lotDwgAsOf as relLotAsOf, sheetKeyOf as relSheetKeyOf, SHEETS as REL_SHEETS, inPlan as relInPlan } from "./release/releaseCore.js";
 import { useUndoState, useUndoHistory, pushUndoGate, planChangeLabel } from "./undo.js";
 import { buildPostPaint, postPaintTotals, buildPostPaintWorkbook, editPostPaintRow } from "./release/postPaint.js";   // ★ 2026-12-01 DO Post Paint
 // ★ 2026-10-13: ปล่อยงานแบบใหม่ 4 ขั้น (สร้าง Release → Address & Unit → อัพ PDF → บันทึก) — โหลดเฉพาะตอนเปิด
@@ -9882,7 +9882,11 @@ function buildReleaseTree(groups, plans, { includeEmpty = false, sort, acc, open
   }));
   const top = sort.sortRows([...planRows, ...loose], acc);
   const out = [];
-  for (const t of top) { out.push(t); if (t.isPlan && open.has(t.openKey)) for (const x of t.children) out.push({ ...x, key: "lot:" + x.key, childOf: t.openKey }); }
+  for (const t of top) { out.push(t); if (t.isPlan && open.has(t.openKey)) for (const x of t.children) {
+    // ★ 2026-12-10 ผู้ใช้: ป้าย M ล่าสุดของล็อต (เช่น M-008) ข้างเลขล็อต — กติกาเดียวกับหัวใบปล่อย / การ์ดล็อต
+    let lastMod = ""; try { lastMod = (t.plan?.mods || []).length ? relLotLastMod(t.plan, { no: x.releaseOrder, date: x.date, rows: (x.releases || []).map((r) => ({ code: r.part_master?.part_no || "", at: r.release_date || null })) }) : ""; } catch { lastMod = ""; }
+    out.push({ ...x, key: "lot:" + x.key, childOf: t.openKey, lastMod });
+  } }
   return out;
 }
 // สถานะใบหลัก (เหลือกี่รายการ) — คิดแบบเดียวกับการ์ด "Release ที่ยังปล่อยไม่ครบ" (โหลด releaseCore ตอนใช้)
@@ -10511,7 +10515,7 @@ function ReleasePage({ user, goTo }) {
             { key: "lots", header: <LotsAllBtn rows={relTree} openPlans={openPlans} setOpenPlans={setOpenPlans} en={getLang() === "en"} />, dataLabel: "ล็อต", thStyle: { width: "1%", whiteSpace: "nowrap", paddingRight: 4 }, tdStyle: { width: "1%", whiteSpace: "nowrap", paddingRight: 4 }, cell: (g) => g.isPlan ? <PlanLotsBtn g={g} open={openPlans.has(g.openKey)} onToggle={() => setOpenPlans((o) => { const n = new Set(o); n.has(g.openKey) ? n.delete(g.openKey) : n.add(g.openKey); return n; })} L={(th, en) => (getLang() === "en" ? en : th)} /> : null },
             { key: "date", header: "วันที่", sortKey: "date", cell: (g) => fmtD(g.date) },
             { key: "project", header: "โปรเจค", sortKey: "project", cell: (g) => g.projectCode },
-            { key: "order", header: "Release Order", sortKey: "order", cell: (g) => g.isPlan ? <PlanOrderCell g={g} left={planLeftAll} L={(th, en) => (getLang() === "en" ? en : th)} /> : g.childOf ? <span className="prj-lot-cell">└ {g.releaseOrder}</span> : (g.releaseOrder || (g.releases[0]?.part_master?.part_no ?? "-")) },
+            { key: "order", header: "Release Order", sortKey: "order", cell: (g) => g.isPlan ? <PlanOrderCell g={g} left={planLeftAll} L={(th, en) => (getLang() === "en" ? en : th)} /> : g.childOf ? <span className="prj-lot-cell">└ {g.releaseOrder}{g.lastMod ? <span className="prj-lot-m" title={`Modify ล่าสุดที่แก้ของในล็อตนี้ — หัวใบปล่อย ${g.releaseOrder} (${g.lastMod})`}>{g.lastMod}</span> : null}</span> : (g.releaseOrder || (g.releases[0]?.part_master?.part_no ?? "-")) },
             { key: "parts", header: "Part No.", sortKey: "parts", align: "right", cell: (g) => (
                 <>{fmtNum(g.releases.length)} Part{g.matchCount ? <div style={{ fontSize: 12, color: "var(--muted)", whiteSpace: "nowrap" }}>ตรงที่ค้น {fmtNum(g.matchCount)}</div> : null}</>
               ) },
@@ -15711,7 +15715,7 @@ function ProjectReleasesView({ project, user, goTo, onBack }) {
             columns={[
               { key: "lots", header: <LotsAllBtn rows={treeRows} openPlans={openPlans} setOpenPlans={setOpenPlans} en={getLang() === "en"} />, dataLabel: "ล็อต", thStyle: { width: "1%", whiteSpace: "nowrap", paddingRight: 4 }, tdStyle: { width: "1%", whiteSpace: "nowrap", paddingRight: 4 }, cell: (g) => g.isPlan ? <PlanLotsBtn g={g} open={openPlans.has(g.openKey)} onToggle={() => togglePlan(g)} L={L} /> : null },
               { key: "date", header: "วันที่", sortKey: "date", cell: (g) => fmtD(g.date) },
-              { key: "order", header: "Release Order", sortKey: "order", cell: (g) => g.isPlan ? <PlanOrderCell g={g} left={planLeft} L={L} /> : g.childOf ? <span className="prj-lot-cell">└ {g.releaseOrder}</span> : (g.releaseOrder || (g.releases[0]?.part_master?.part_no ?? "-")) },
+              { key: "order", header: "Release Order", sortKey: "order", cell: (g) => g.isPlan ? <PlanOrderCell g={g} left={planLeft} L={L} /> : g.childOf ? <span className="prj-lot-cell">└ {g.releaseOrder}{g.lastMod ? <span className="prj-lot-m" title={`Modify ล่าสุดที่แก้ของในล็อตนี้ — หัวใบปล่อย ${g.releaseOrder} (${g.lastMod})`}>{g.lastMod}</span> : null}</span> : (g.releaseOrder || (g.releases[0]?.part_master?.part_no ?? "-")) },
               { key: "parts", header: "Part No.", sortKey: "parts", align: "right", cell: (g) => <>{fmtNum(g.releases.length)} Part{g.matchCount ? <div style={{ fontSize: 12, color: "var(--muted)", whiteSpace: "nowrap" }}>ตรงที่ค้น {fmtNum(g.matchCount)}</div> : null}</> },
               { key: "qty", header: "จำนวน", sortKey: "qty", align: "right", cell: (g) => `${fmtNum(g.totalQty)} ชิ้น` },
               { key: "finished", header: "เสร็จแล้ว", sortKey: "finished", align: "right",

@@ -159,7 +159,7 @@ process.stdout.write(JSON.stringify([a.rows.map((r) => r.code), a.laterRows, b.r
 def test_lot_card_shows_last_m_of_the_lot():
     """TC-REDO-009 ผู้ใช้: การ์ดล็อต "เพิ่ม M-008 ข้างๆ ด้วย" → M ล่าสุดที่แก้ของในล็อต (M ที่ไม่แตะของในล็อต / ก่อนปล่อย ไม่นับ)"""
     d = _node("""
-const L = await import(%s);
+const L = await import(%s);   // lotSheetExport re-export จาก releaseCore
 const lot = { no: "P-905", date: "2026-11-03", rows: [{ code: "PA1", at: "2026-11-03T09:00:00Z" }] };
 const mk = (ver, date, code) => ({ ver, date, items: [{ code, type: "qty" }], bomEdits: [] });
 process.stdout.write(JSON.stringify([
@@ -169,3 +169,5 @@ process.stdout.write(JSON.stringify([
 """ % json.dumps(SHEET))
     assert d == ["M-005", "", ""]
     assert 'data-testid="rl-slot-m"' in SRC("ReleaseLots.jsx")
+    app = (ROOT / "src" / "App.jsx").read_text(encoding="utf-8")                  # ตาราง Release: แถวล็อตที่กางออก
+    assert "lotLastMod as relLotLastMod" in app and app.count('className="prj-lot-m"') == 2

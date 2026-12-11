@@ -2774,3 +2774,23 @@ export function lotRows(plan, need, sel, note = "") {
   for (const [unit, addrs] of byUnit) rows.push({ kind: "panel", code: unit, qty: addrs.length, length_mm: null, material: null, remark: [note, addrNote(addrs)].filter(Boolean).join(" · "), sheet: ["panel"], addrs });
   return rows;
 }
+
+// ── M ของล็อต (ย้ายมาจาก lotSheetExport.js 2026-12-10) ─────────────────────────
+export function lotModsAfter(plan, lot) {
+  const ms = plan.mods || []; if (!ms.length) return [];
+  const ts = (lot.rows || []).map((r) => Date.parse(r.at || "") || 0).filter(Boolean);
+  const relAt = ts.length ? Math.min(...ts) :   // ★ ปล่อยครั้งแรกของล็อต (ของที่ M เพิ่มเข้าล็อตเดิมทีหลัง ไม่ทำให้ M หายจากหัวใบ)
+    (Date.parse(`${String(lot.date || "").slice(0, 10)}T23:59:59`) || 0);
+  return ms.filter((m) => (Date.parse(m.at || "") || Date.parse(`${String(m.date || "").slice(0, 10)}T12:00:00`) || 0) > relAt);
+}
+// แก้ BOM ลูก: นับเมื่อแผง / ซับเจ้าของอยู่ในล็อตนี้ (หรือเป็นแผง marking ที่อุปกรณ์ออกเบิกแยก) — ไม่ใช่แค่รหัสอุปกรณ์ตรงกัน
+export const touchesM = (m, set, own) => (m.items || []).some((it) => !it.derived && set.has(NC(it.code)))
+  || (m.bomEdits || []).some((e) => own.has(NC(e.owner)) && (set.has(NC(e.code)) || set.has(NC(e.newCode)) || set.has(NC(e.owner))));
+// ★ 2026-12-10 ผู้ใช้: การ์ดล็อต "เพิ่ม M-008 ข้างๆ ด้วย" → M ล่าสุดที่แก้ของในล็อตนี้ (กติกาเดียวกับหัวใบ P-005 (M-008))
+export function lotLastMod(plan, lot) {
+  const after = lotModsAfter(plan, lot); if (!after.length) return "";
+  const lotSet = new Set((lot.rows || []).map((r) => NC(r.code)));
+  const own = new Set([...lotSet, ...[...markingCodesOf(plan)].map(NC)]);
+  const mine = after.filter((m) => touchesM(m, lotSet, own));
+  return mine.length ? mine[mine.length - 1].ver : "";
+}

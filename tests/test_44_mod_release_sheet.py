@@ -199,4 +199,4 @@ def test_modify_additions_go_into_original_lot():
     assert rl.count("lotManual.current = true;") >= 5
     assert "ปล่อยเข้าล็อตเดิม ${intoLot.no} (ตามใบจริง: งานจาก M ใช้เลขใบเดิม)" in rl
     ex = (ROOT / "src" / "release" / "lotSheetExport.js").read_text(encoding="utf-8")
-    assert "const relAt = ts.length ? Math.min(...ts) :" in ex
+    assert "const relAt = ts.length ? Math.min(...ts) :" in (ROOT / "src" / "release" / "releaseCore.js").read_text(encoding="utf-8")   # lotModsAfter ย้ายไป releaseCore (2026-12-10)
