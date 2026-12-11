@@ -151,7 +151,7 @@ def test_lot_page_header_counts_master_modify():
     app = (ROOT / "src" / "App.jsx").read_text(encoding="utf-8")
     assert "const pmMine = planModList.filter((m) => (m.items || []).some((it) => !it.derived && lotCodes.has(planMods.NC(it.code))) || (m.bomEdits || []).some((e) => lotCodes.has(planMods.NC(e.owner))));" in app
     assert "const headVer = pmLast && vNum(pmLast) > vNum(curVersion) ? pmLast : curVersion;" in app
-    assert '"ตอนนี้"} {headVer}' in app and "`ใบหลัก ${pmMine.length} · ล็อต `" in app
+    assert '"ตอนนี้"}</small><b className={relMTone(headVer)}>{headVer}</b>' in app and "`ใบหลัก ${pmMine.length} · ล็อต `" in app
     assert "ล็อตนี้ยังไม่เคยแก้แยก — วัสดุ / ความยาวเปลี่ยนตาม" in app
 
 

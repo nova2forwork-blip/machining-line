@@ -292,7 +292,7 @@ process.stdout.write(JSON.stringify(["M-001", "M-005", "M-008", "M-009", "M-016"
     css = (ROOT / "src" / "styles.css").read_text(encoding="utf-8")
     assert "--m8:" in css and ".m-tag.mt8 { --mc: var(--m8); }" in css
     app = (ROOT / "src" / "App.jsx").read_text(encoding="utf-8")
-    assert app.count("relMTone(") == 3 and "mToneClass(lm)" in SRC("ReleaseLots.jsx")
+    assert app.count("relMTone(") == 6 and "mToneClass(lm)" in SRC("ReleaseLots.jsx")
 
 
 @R
