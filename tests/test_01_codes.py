@@ -115,7 +115,7 @@ def test_dwg_rev_ignores_code_letter(js):
     ("TC-CODE-044", "SF01-010", "part", "BENDING PART"),
     ("TC-CODE-045", "AP01-001", "part", "BENDING PART"),
     ("TC-CODE-046", "FS01-001", "part", "STEEL PART"),
-    ("TC-CODE-047", "MFA183-5001 A", "part", "MACHINING PART"),
+    ("TC-CODE-047", "MFA183-5001 A", "part", "BENDING PART"),   # ★ 2026-12-11 ผู้ใช้: M นำหน้าทั้งโปรเจค · FA = งานพับ
     ("TC-CODE-048", "HZ02-025*", "part", "SITE ITEM"),
     ("TC-CODE-049", "SA01-001", "sub", "SUB-ASSEMBLY PART"),
     ("TC-CODE-050", "SA01-001*", "sub", "SUB-ASSEMBLY PART"),      # ซับมี * ก็ยังเป็นซับ

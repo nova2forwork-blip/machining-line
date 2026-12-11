@@ -63,7 +63,7 @@ def test_need_panel_mode_quantities(js):
 def test_need_destinations_and_processes(js):
     """TC-PLAN-002 ใบงานของพาร์ท / งานของซับ ตามรหัสเบอร์"""
     n = js("needOf", plan_of())
-    assert {p["code"]: p["dest"] for p in n["parts"]} == {"FS01-001": "STEEL", "HZ02-025": "CUTTING", "MFA183-5001 A": "CUTTING", "SF01-010": "BENDING"}
+    assert {p["code"]: p["dest"] for p in n["parts"]} == {"FS01-001": "STEEL", "HZ02-025": "CUTTING", "MFA183-5001 A": "BENDING", "SF01-010": "BENDING"}   # MFA = งานพับ (TC-REDO-014)
     assert {s["code"]: s["procs"] for s in n["subs"]} == {"SA01-001": ["ยิง"], "SAAL-002": ["เชื่อม"]}
 
 

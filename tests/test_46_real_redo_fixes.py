@@ -241,3 +241,13 @@ def test_project_release_rows_show_latest_modify_per_release():
     app = (ROOT / "src" / "App.jsx").read_text(encoding="utf-8")
     i = app.index("function PlanOrderCell("); blk = app[i:i + 1600]
     assert 'data-testid="prj-plan-m"' in blk and "localeCompare(String(b.date" in blk and "{last.ver}</span>" in blk
+
+
+@R
+def test_project_wide_m_prefix_does_not_hide_bending_parts():
+    """TC-REDO-014 ผู้ใช้: "งานพับ ทำไมมาอยู่ machine" — โปรเจคที่เติม M หน้าเบอร์ทั้งโปรเจค: MFA… = งานพับ (FA…) · MAL… ยังเป็นงานตัด"""
+    d = _node("""
+const C = await import(%s);
+process.stdout.write(JSON.stringify(["MFA1-001 A", "MSF2-001", "MFS3-001", "MAL1-001 A", "MAT5-001", "FA1-001", "MT-01"].map((c) => C.ruleCatBase(c, "part")).concat([C.ruleProc("MSAAP1-001"), C.ruleProc("MSAAT1-001")])));
+""" % json.dumps(CORE))
+    assert d == ["BENDING PART", "BENDING PART", "STEEL PART", "MACHINING PART", "MACHINING PART", "BENDING PART", "MACHINING PART", "พับ", "ยิง"]

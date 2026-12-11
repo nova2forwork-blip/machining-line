@@ -77,8 +77,11 @@ export function ruleCat(code, kind) {
   if (kind !== "sub" && kind !== "enclos" && isStar(code)) return "SITE ITEM";
   return ruleCatBase(code, kind);
 }
+// ★ 2026-12-11 ผู้ใช้: "งานพับ ทำไมมาอยู่ machine" (MFA183-5001 A = ช่องพับ AA5052 แต่ขึ้น MACHINING PART)
+//   บางโปรเจคเติม "M" หน้าเบอร์ทั้งโปรเจค (MAL / MAT / MFA / MSAAT …) → ตัด M ออกก่อนดูหมวด เมื่อที่เหลือเป็นหมวดพับ / เหล็ก / ซับ
+export const stripPrjM = (c) => (/^M(SF|AP|SP|FA|FS|SAAL|SAAP|SASF)/.test(c) ? c.slice(1) : c);
 export function ruleCatBase(code, kind) {
-  const c = NC(code);
+  const c = stripPrjM(NC(code));
   if (kind === "sub") return "SUB-ASSEMBLY PART";
   if (kind === "enclos") return "SUB-ASSEMBLY BY ENCLOS";
   if (kind === "hw") return "FASTENER & GASKET";
@@ -92,7 +95,7 @@ export function ruleCatBase(code, kind) {
 }
 // งานของซับ (1 ซับมีได้หลายงาน เก็บเป็น "เชื่อม, ยิง")
 export function ruleProc(code) {
-  const c = NC(code);
+  const c = stripPrjM(NC(code));
   if (isStar(c)) return "Site Item";
   if (/^SAAL/.test(c)) return "เชื่อม";
   if (/^(SAAP|SASF)/.test(c)) return "พับ";
