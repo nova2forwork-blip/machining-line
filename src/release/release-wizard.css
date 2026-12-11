@@ -13,6 +13,8 @@
 .rw-head { margin-bottom: 14px; align-items: flex-end; }
 .rw-crumb { font-size: 12.5px; color: var(--muted); margin-bottom: 4px; display: flex; gap: 6px; align-items: center; }
 .rw-crumb span { color: var(--muted-2); }
+/* ★ 2026-12-11 ผู้ใช้: "ปุ่มย้อนกลับมันเล็กไป" → ปุ่มกลับเต็มขนาด (≥ 36px) มีลูกศร · หัวทาง (breadcrumb) ยังอยู่ */
+.rw-crumb { font-size: 13px; margin-bottom: 8px; gap: 8px; }
 .rw-head-right { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .rw-saved { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--muted); }
 .rw-saved .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--rw-ring); }

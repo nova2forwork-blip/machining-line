@@ -150,7 +150,7 @@ export default function ProjectLib({ projectId, projectCode, api, user, onBack, 
     <div className="rw pl">
       <div className="page-head rw-head">
         <div>
-          <div className="rw-crumb"><button type="button" className="rw-link" onClick={goBack}>โปรเจค {projectCode}</button> <span>/</span> ซับ / พาร์ท ของโปรเจค</div>
+          <div className="rw-crumb"><button type="button" className="rw-back" onClick={goBack} data-testid="rw-back"><span aria-hidden="true">←</span> โปรเจค {projectCode}</button> <span>/</span> ซับ / พาร์ท ของโปรเจค</div>
           <div className="page-title">ซับ / พาร์ท ของโปรเจค {projectCode}</div>
           <div className="page-sub">ลงแบบซับ (SA…) และแบบพาร์ทไว้ที่โปรเจค แยกหมวด · Release ลงแค่แผง แล้วระบบดึงซับ/พาร์ทที่แผงใช้จากที่นี่ให้เอง</div>
         </div>

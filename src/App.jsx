@@ -6610,7 +6610,7 @@ function AssemblyVerifyPage({ initialQr, onConsumeInitial, initialFilter = null 
             <div className="page-sub">{R ? [R.isPackage ? "แพ็ก" : KIND_TXT[R.nestKind] || "ซับ", R.parentName && R.parentName !== R.parentNo ? R.parentName : "", sel?.project_code && sel.project_code !== "-" ? sel.project_code : "", sel?.qr_code && sel.qr_code !== R.parentNo ? `QR ${sel.qr_code}` : "", R.finished ? "เสร็จแล้ว" : ""].filter(Boolean).join(" · ") : "ตรวจงานประกอบ / แพ็ก"}</div>
           </div>
           <div style={{ display: "flex", gap: 8 }}>
-            <Btn variant="ghost" onClick={back}>← กลับ</Btn>
+            <button type="button" className="rw-back" onClick={back} data-testid="rw-back"><span aria-hidden="true">←</span> กลับ</button>
           </div>
         </div>
         {busy && <Card><div style={{ color: "var(--muted)", padding: 8 }}>กำลังโหลด…</div></Card>}
@@ -9306,9 +9306,9 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
       <div className="page-head">
         <div>
           <div style={{ display: "flex", gap: 8, marginBottom: 8, flexWrap: "wrap" }}>
-            <Btn variant="ghost" size="sm" onClick={onBack}>
-              <Icon name="arrowLeft" size={14} /> กลับไปหน้า Release
-            </Btn>
+            <button type="button" className="rw-back" onClick={onBack} data-testid="rw-back">
+              <Icon name="arrowLeft" size={16} /> กลับไปหน้า Release
+            </button>
             <Btn variant="ghost" size="sm" onClick={() => loadStats()} title="โหลดความคืบหน้าล่าสุด">
               <Icon name="refresh" size={14} /> รีเฟรช
             </Btn>
@@ -14000,7 +14000,7 @@ function MachineScanDetail({ machine, onBack, initialRange, backLabel }) {
       <div className="page-head">
         <div>
           <div style={{ display: "flex", gap: 8, marginBottom: 8, flexWrap: "wrap" }}>
-            <Btn variant="ghost" size="sm" onClick={onBack}><Icon name="arrowLeft" size={14} /> {backLabel || (lang === "en" ? "Back to machines" : "กลับหน้าสรุปเครื่องจักร")}</Btn>
+            <button type="button" className="rw-back" onClick={onBack} data-testid="rw-back"><Icon name="arrowLeft" size={16} /> {backLabel || (lang === "en" ? "Back to machines" : "กลับหน้าสรุปเครื่องจักร")}</button>
           </div>
           <div className="page-title" style={{ fontFamily: "var(--font-mono)", letterSpacing: ".02em" }}>{machine.code || "—"}</div>
           <div className="page-sub">{machine.name}{machine.name ? " · " : ""}{lang === "en" ? "all scans of this machine · pick the dates you want" : "การสแกนทั้งหมดของเครื่องนี้ · เลือกช่วงวันที่ที่ต้องการดูได้"}</div>
@@ -15657,7 +15657,7 @@ function ProjectReleasesView({ project, user, goTo, onBack }) {
       <div className="page-head">
         <div>
           <div style={{ display: "flex", gap: 8, marginBottom: 8, flexWrap: "wrap" }}>
-            <Btn variant="ghost" size="sm" onClick={onBack}><Icon name="arrowLeft" size={14} /> กลับไปหน้า Projects</Btn>
+            <button type="button" className="rw-back" onClick={onBack} data-testid="rw-back"><Icon name="arrowLeft" size={16} /> กลับไปหน้า Projects</button>
           </div>
           <div className="page-title">{project.code} — {project.name}</div>
           <div className="page-sub">{L("Release ทั้งหมดในโปรเจคนี้ · แตะแถวเพื่อดู Part และรายละเอียด · สร้างงานใหม่ในโปรเจคนี้ได้จากปุ่ม เพิ่ม / นำเข้า",

@@ -341,7 +341,7 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
       }} /> : null}
       <div className="page-head rw-head">
         <div>
-          <div className="rw-crumb"><button type="button" className="rw-link" onClick={onBack}>ปล่อยงาน (Release)</button> <span>/</span> {plan.ro}</div>
+          <div className="rw-crumb"><button type="button" className="rw-back" onClick={onBack} data-testid="rw-back"><span aria-hidden="true">←</span> ปล่อยงาน (Release)</button> <span>/</span> {plan.ro}</div>
           <div className="page-title rl-title">Release {plan.ro} <Pill tone="ok">ใช้งาน</Pill>{plan.mods?.length ? <button type="button" className="rl-pillbtn" onClick={() => { setCmpOpen(new Set([plan.mods[plan.mods.length - 1].ver])); setModsOpen(true); }} title="ดูประวัติ Modify / เปรียบเทียบ"><Pill tone="mod">ตอนนี้ {plan.mods[plan.mods.length - 1].ver} ›</Pill></button> : null}</div>
           <div className="page-sub">{plan.projectCode}{plan.note ? ` · ${plan.note}` : ""} · {fmtD(plan.date)} · จัดทำโดย {plan.by} · PDF {plan.pdfs?.length || 0} ไฟล์</div>
         </div>

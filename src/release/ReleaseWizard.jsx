@@ -592,7 +592,7 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
     <div className="rw" ref={topRef}>
       <div className="page-head rw-head">
         <div>
-          <div className="rw-crumb"><button type="button" className="rw-link" onClick={onCancel}>ปล่อยงาน (Release)</button> <span>/</span> ปล่อยงานใหม่</div>
+          <div className="rw-crumb"><button type="button" className="rw-back" onClick={onCancel} data-testid="rw-back"><span aria-hidden="true">←</span> ปล่อยงาน (Release)</button> <span>/</span> ปล่อยงานใหม่</div>
           <div className="page-title">ปล่อยงานใหม่</div>
           <div className="page-sub">{itemsMode ? "สร้าง Release → เลือกซับ / พาร์ท จากคลังของโปรเจค → ตรวจและบันทึก · ระบบแตกลูกของซับและสร้าง QR ให้" : "สร้าง Release → ลงที่อยู่ → อัพ PDF แบบ → ตรวจและบันทึก · ระบบนับแผง สร้าง BOM และ QR ให้"}</div>
         </div>

@@ -2094,3 +2094,9 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: var(--wa
 .m-tag { white-space: nowrap; flex-shrink: 0; color: var(--m-ink) !important; background: var(--mc, var(--m1)) !important; border-color: var(--mc, var(--m1)) !important; letter-spacing: .3px; font-variant-numeric: tabular-nums; }
 .m-tag.mt1 { --mc: var(--m1); } .m-tag.mt2 { --mc: var(--m2); } .m-tag.mt3 { --mc: var(--m3); } .m-tag.mt4 { --mc: var(--m4); }
 .m-tag.mt5 { --mc: var(--m5); } .m-tag.mt6 { --mc: var(--m6); } .m-tag.mt7 { --mc: var(--m7); } .m-tag.mt8 { --mc: var(--m8); }
+/* ★ 2026-12-11 ผู้ใช้: "ปุ่มย้อนกลับมันเล็กไป · หน้าอื่นๆ ด้วย" → ปุ่มกลับแบบเดียวกันทุกหน้า (≥ 36px มีลูกศร) */
+.rw-back { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 14px; border-radius: 999px; cursor: pointer;
+  font: inherit; font-size: 13.5px; font-weight: 700; color: var(--text); background: var(--surface-2); border: 1px solid var(--border-strong); }
+.rw-back span, .rw-back svg { color: var(--accent, var(--text)); font-size: 16px; line-height: 1; }
+.rw-back:hover { border-color: var(--accent, var(--text)); }
+.rw-back:focus-visible { outline: 2px solid var(--accent, var(--text)); outline-offset: 2px; }
