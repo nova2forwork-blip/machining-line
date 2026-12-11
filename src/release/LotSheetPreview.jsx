@@ -1,12 +1,12 @@
 // ตัวอย่างใบปล่อย (PRODUCTION ORDER) ของล็อต — เห็นหน้ากระดาษก่อน แล้วโหลดได้ทั้ง Excel และ PDF (พิมพ์ → บันทึกเป็น PDF)
 import { useEffect, useMemo, useRef, useState } from "react";
 import Icon from "../icons.jsx";
-import { buildLotModel, lotSheetsHtml, downloadLotSheets, mergeSheetEdit, parseIssueDate, withIssueDates } from "./lotSheetExport.js";
+import { buildLotModel, lotSheetsHtml, downloadLotSheets, mergeSheetEdit, parseIssueDate, withIssueDates, modFullOf, lotLastMod } from "./lotSheetExport.js";
 import { getLang } from "../i18n-dom.js";
 import "./release-wizard.css";
 import "./i18n-release.js";   // คำแปลอังกฤษของหน้า Release
 import { listPlans, updatePlan } from "./releaseApi.js";
-import { needOf } from "./releaseCore.js";
+import { needOf, mToneClass } from "./releaseCore.js";
 
 const SEL_KEY = "mls-lot-sheet-pick";   // ใบที่เลือกล่าสุด (key ของใบ) · null = ทุกใบ
 const kindTone = (k) => (k === "sub" ? "sub" : k === "panel" ? "panel" : k === "mat" ? "mat" : "part");
@@ -23,7 +23,6 @@ export default function LotSheetPreview({ args: args0, onClose, onSaved = null, 
     listPlans(p0.projectId || null).then((r) => { const p = ((r && r.plans) || []).find((x) => x.id === p0.id); if (alive && p) setLive(p); }).catch(() => {});
     return () => { alive = false; };
   }, [args0.plan && args0.plan.id]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const lotNo = args0.lot && args0.lot.no;
   const basePlan = live ? { ...args0.plan, sheetEdit: live.sheetEdit || {}, lotIssue: live.lotIssue || args0.plan.lotIssue, matOv: live.matOv || args0.plan.matOv, _at: live._at } : args0.plan;
   const draft = useRef({}); const dateDraft = useRef({}); const [nChg, setNChg] = useState(0); const [saving, setSaving] = useState(""); const [okMsg, setOkMsg] = useState("");
   // ★ 2026-12-02 MATERIAL ที่แก้ในใบ = เปลี่ยนวัสดุของเบอร์ (plan.matOv — แบบเดียวกับช่อง MATERIAL หน้า Total) · ว่าง = กลับไปใช้วัสดุตามแบบ
@@ -35,11 +34,22 @@ export default function LotSheetPreview({ args: args0, onClose, onSaved = null, 
   // ★ ภาษาใบพิมพ์ = ภาษาที่เลือกในแอปตอนเปิดตัวอย่าง
   // ★ 2026-12-02 วัสดุที่เปลี่ยนในใบ (matOv) → คิดยอดใหม่ (ใบงาน + ใบเบิกวัตถุดิบ) ไม่ต้องปิดเปิดหน้าตัวอย่าง
   // ★ 2026-12-10 ผู้ใช้: "หน้ารวมทุกเบอร์ที่ปล่อยไปแล้ว รวมตั้งแต่แรก ไว้ดูทั้งหมด" → สลับ ใบนี้ (ปล่อยครั้งแรก) / รวมทุกครั้งที่ปล่อยในล็อต
-  const [allRel, setAllRel] = useState(false);
-  const args = useMemo(() => ({ ...args0, plan: basePlan, ...(allRel && args0.lot ? { lot: { ...args0.lot, all: true } } : {}), ...(live && JSON.stringify(live.matOv || {}) !== JSON.stringify(args0.plan.matOv || {}) ? { need: needOf(basePlan) } : {}), lang: getLang() }), [args0, live, allRel]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // ★ 2026-12-11 ผู้ใช้: "จะปริ้น M 8 ไปปล่อย ใช้ยังไงยุ่งยากจัง" → ปุ่มเลือกใบในหน้านี้เลย: ปล่อยครั้งแรก · M ทุกตัวที่แก้ใบนี้ · รวมทุกครั้ง
+  //   view = "first" | "all" | "M-008" · เปิดจากใบ M / ใบล่าสุดโดยตรง = ไม่มีปุ่มเลือก
+  const realLot = !!(args0.lot && !args0.lot.mod && !args0.lot.orig && !args0.lot.latest && !args0.lot.all);
+  const modViews = useMemo(() => {
+    if (!realLot) return [];
+    const out = []; for (const m of (basePlan.mods || [])) { if (!m || !m.ver || out.some((x) => x.ver === m.ver)) continue; let x = null; try { x = modFullOf(basePlan, m.ver); } catch { x = null; } if (x && x.lot && (x.lot.onlyKeys || []).length) out.push({ ver: m.ver, date: m.date || "", x }); }
+    return out;
+  }, [realLot, basePlan]);
+  const lastM = useMemo(() => { if (!realLot) return ""; try { return lotLastMod(basePlan, args0.lot) || ""; } catch { return ""; } }, [realLot, basePlan, args0.lot]);
+  const [view, setView] = useState(() => args0.view || "first");   // ป้าย M บนการ์ดล็อต = เปิดที่ใบ M นั้นเลย
+  const mv = modViews.find((x) => x.ver === view);
+  const args = useMemo(() => ({ ...args0, plan: basePlan, ...(view === "all" && args0.lot ? { lot: { ...args0.lot, all: true } } : {}), ...(mv ? { ...mv.x, plan: mv.x.plan || basePlan } : {}), ...(live && JSON.stringify(live.matOv || {}) !== JSON.stringify(args0.plan.matOv || {}) ? { need: needOf(basePlan) } : {}), lang: getLang() }), [args0, live, view, mv]);   // eslint-disable-line react-hooks/exhaustive-deps
   const frame = useRef(null);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
   // ★ เลือกใบที่จะพิมพ์/โหลด (2026-10-26) — จำที่เลือกล่าสุดไว้ในเครื่อง (เช่น ฝ่ายตัดพิมพ์แค่ MACHINING)
+  const lotNo = args.lot && args.lot.no;   // ช่องที่แก้ในใบ เก็บตามใบที่ดูอยู่ (ล็อต / "P-005 (M-008)")
   const full = useMemo(() => buildLotModel(args), [args]);
   const keys = full.all.map((x) => x.key);
   const [sel, setSel] = useState(() => {
@@ -47,6 +57,9 @@ export default function LotSheetPreview({ args: args0, onClose, onSaved = null, 
     const s = Array.isArray(saved) ? keys.filter((k) => saved.includes(k)) : [];
     return s.length ? s : keys;
   });
+  // เปลี่ยนใบ (ครั้งแรก / M / รวม) → ชุดใบงานเปลี่ยน = เลือกทุกใบของชุดใหม่
+  const viewSeen = useRef(view);
+  useEffect(() => { if (viewSeen.current !== view) { viewSeen.current = view; setSel(keys); } }, [view, keys.join("|")]);   // eslint-disable-line react-hooks/exhaustive-deps
   const choose = (next) => { setSel(next); try { localStorage.setItem(SEL_KEY, JSON.stringify(next.length === keys.length ? null : next)); } catch { /* ignore */ } };
   // ตอนเลือก "ทั้งหมด" อยู่ → กดใบไหน = เอาเฉพาะใบนั้น · หลังจากนั้นกด = เพิ่ม/เอาออกทีละใบ (เหลืออย่างน้อย 1)
   const toggle = (k) => {
@@ -146,7 +159,7 @@ export default function LotSheetPreview({ args: args0, onClose, onSaved = null, 
   return (
     <div className="lp-back" role="dialog" aria-modal="true" aria-label="ตัวอย่างใบปล่อย">
       <div className="lp-bar">
-        <div className="lp-ttl"><b>{model.meta.ro}</b><span>ใบปล่อย · {model.meta.project} · เลือก {n}/{keys.length} ใบ</span>{model.meta.laterRows || allRel ? <span className="lp-later" data-testid="lp-later">{allRel ? "รวมทุกเบอร์ที่ปล่อยในล็อตนี้ตั้งแต่ครั้งแรก (รวมที่ปล่อยเพิ่มตาม Modify)" : <>ของที่ปล่อยเพิ่มในล็อตนี้ทีหลังตาม Modify {model.meta.laterRows} รายการ ไม่อยู่ในใบนี้ — พิมพ์จาก "ใบปล่อย M-00x" ในประวัติ Modify</>}{" "}<button type="button" className="lp-btn sm" data-testid="lp-allrel" aria-pressed={allRel} onClick={() => setAllRel((v) => !v)}>{allRel ? "กลับเป็นใบปล่อยครั้งแรก" : "ดูรวมทุกเบอร์ที่ปล่อย"}</button></span> : null}</div>
+        <div className="lp-ttl"><b>{realLot ? `${args0.lot.no} · ${view === "first" ? "ปล่อยครั้งแรก" : view === "all" ? "รวมทั้งหมด" : view}` : model.meta.ro}</b><span>ใบปล่อย · {model.meta.project} · เลือก {n}/{keys.length} ใบ</span></div>
         <div className="lp-act">
           {nMod ? <button type="button" className="lp-btn pri" style={{ background: "#6d4aff", borderColor: "#6d4aff" }} onClick={toModify} disabled={!!saving} data-testid="lp-modify" title="จำนวน / MATERIAL ผูกกับ QR และยอดที่ปล่อย → เปิด Modify พร้อมรายการที่แก้ (ใส่เหตุผลแล้วบันทึกเป็นเลข M)">{`แก้จำนวน → Modify (${nMod})`}</button> : null}
           {nChg ? <button type="button" className="lp-btn pri" onClick={saveEdits} disabled={!!saving} data-testid="lp-save" title="บันทึกช่องที่แก้ (สีเหลืองเข้ม) — หน้าล็อต / Excel / พิมพ์ ใช้ค่าเดียวกัน">{saving ? "กำลังบันทึก…" : `บันทึกที่แก้ (${nChg})`}</button> : null}
@@ -154,8 +167,17 @@ export default function LotSheetPreview({ args: args0, onClose, onSaved = null, 
           <button type="button" className="lp-btn pri" onClick={printPdf} disabled={!n}><Icon name="printer" size={15} /> พิมพ์ / PDF</button>
           <button type="button" className="lp-btn" onClick={onClose} aria-label="ปิด">ปิด ✕</button>
         </div>
+        {realLot && (modViews.length || model.meta.laterRows) ? (
+          <div className="lp-pick lp-view" role="group" aria-label="พิมพ์ใบไหน" data-testid="lp-view">
+            <span className="lp-pick-lab">พิมพ์ใบ:</span>
+            <button type="button" className={`lp-chip part ${view === "first" ? "on" : ""}`} aria-pressed={view === "first"} onClick={() => setView("first")} title="ใบที่ปล่อยครั้งแรก (ไม่รวมของที่เพิ่มตาม Modify)">ปล่อยครั้งแรก</button>
+            {modViews.map((x) => (
+              <button key={x.ver} type="button" className={`lp-chip lp-mchip ${mToneClass(x.ver)} ${view === x.ver ? "on" : ""}`} aria-pressed={view === x.ver} onClick={() => setView(x.ver)} data-testid="lp-view-m"
+                title={`ใบ ${x.ver} — เฉพาะใบงานที่ ${x.ver} แก้ เอาไปแทนใบเดิม (ไม่มีใบปะหน้า)`}>{x.ver}{x.ver === lastM ? <small>ล่าสุด</small> : null}</button>))}
+            <button type="button" className={`lp-chip part ${view === "all" ? "on" : ""}`} aria-pressed={view === "all"} onClick={() => setView("all")} data-testid="lp-allrel" title="ทุกเบอร์ที่ปล่อยในล็อตนี้ รวมที่เพิ่มตาม Modify">รวมทั้งหมด</button>
+          </div>) : null}
         <div className="lp-pick" role="group" aria-label="เลือกใบที่จะพิมพ์">
-          <span className="lp-pick-lab">ใบที่จะพิมพ์ / โหลด:</span>
+          <span className="lp-pick-lab">ใบงาน:</span>
           <button type="button" className={`lp-chip all ${only ? "" : "on"}`} onClick={() => choose(keys)} aria-pressed={!only}>ทั้งหมด</button>
           {full.all.map((x) => { const on = sel.includes(x.key); return (
             <button key={x.key} type="button" className={`lp-chip ${kindTone(x.kind)} ${on ? "on" : ""}`} onClick={() => toggle(x.key)} aria-pressed={on} title={on && sel.length === 1 ? "ต้องเลือกอย่างน้อย 1 ใบ" : x.t1}>
@@ -170,7 +192,7 @@ export default function LotSheetPreview({ args: args0, onClose, onSaved = null, 
                 <span className="lp-box" aria-hidden="true">{covers === v ? "✓" : ""}</span>{l}{v ? <small>{model.sheets.filter((x) => x.cover).length}</small> : null}
               </button>))}
           </div>) : null}
-        <div className="lp-hint"><b style={{ background: "#fff7cc", color: "#7a5a00", padding: "0 6px", borderRadius: 4 }}>ช่องสีเหลือง</b> คลิกแก้ในหน้ากระดาษได้เลย แล้วกด <b>บันทึกที่แก้</b> (ใบปล่อยในหน้าล็อตเปลี่ยนตาม) · MATERIAL ที่แก้ = เปลี่ยนวัสดุของเบอร์นั้น (ใบเบิกวัตถุดิบเปลี่ยนตาม · ลบให้ว่าง = กลับไปใช้ตามแบบ){onModify ? <> · <b style={{ background: "#ede9fe", color: "#4c2fcf", padding: "0 6px", borderRadius: 4 }}>ช่องสีม่วง</b> จำนวน → กดแล้วเปิด Modify ให้ยืนยัน</> : " · จำนวน แก้ที่ Modify"}{okMsg ? <span style={{ color: "#16a34a", marginLeft: 8 }}>{okMsg}</span> : null} · ปุ่ม <b>พิมพ์ / PDF</b> → ที่ปลายทางเลือก <b>“บันทึกเป็น PDF”</b> (Save as PDF) · ปุ่ม <b>Excel</b> โหลดไฟล์ .xlsx · แต่ละใบงานขึ้นหน้าใหม่{err ? <span className="lp-err"> · {err}</span> : null}</div>
+        <div className="lp-hint"><b className="lp-tag-y">ช่องเหลือง</b> คลิกแก้ได้ แล้วกด <b>บันทึกที่แก้</b>{onModify ? <> · <b className="lp-tag-p">ช่องม่วง</b> แก้จำนวน → เปิด Modify</> : null}{okMsg ? <span className="lp-ok">{okMsg}</span> : null}{err ? <span className="lp-err"> · {err}</span> : null}</div>
       </div>
       <iframe ref={frame} className="lp-frame" title="ตัวอย่างใบปล่อย" srcDoc={html} onLoad={onFrameLoad} />
     </div>

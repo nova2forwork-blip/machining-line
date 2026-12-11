@@ -1367,3 +1367,15 @@ tr.rl-flash > td { animation: rl-flash 1.5s ease-out; }
 /* ★ 2026-12-10 การ์ดล็อต: ป้าย M ล่าสุดข้างเลขล็อต (สีแดงเหมือน M บนหัวใบปล่อย) */
 .rl-slot-m { margin-left: 8px; margin-right: auto; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 700;
   color: var(--bad-fg); background: var(--bad-bg); border: 1px solid var(--bad-line); }
+/* ★ 2026-12-11 หน้าตัวอย่างใบปล่อย: ปุ่มเลือก ปล่อยครั้งแรก / M-xxx / รวมทั้งหมด · คำอธิบายสั้น */
+.lp-view .lp-chip{font-size:13.5px;font-weight:700;padding:7px 14px;min-height:36px}
+.lp-view .lp-chip.on.part{color:var(--text);background:var(--surface-2);border-color:var(--warn);box-shadow:0 0 0 2px var(--warn)}
+.lp-chip.lp-mchip{opacity:.55}
+.lp-chip.lp-mchip.on{opacity:1;box-shadow:0 0 0 2px var(--text)}
+.lp-chip.lp-mchip small{font-weight:600;opacity:.9}
+.lp-tag-y,.lp-tag-p{padding:0 6px;border-radius:4px}
+.lp-hint .lp-tag-y{background:var(--ed-y-bg);color:var(--ed-y-ink)}
+.lp-hint .lp-tag-p{background:var(--ed-p-bg);color:var(--ed-p-ink)}
+.lp-ok{color:var(--ok);margin-left:8px}
+button.rl-slot-m { cursor: pointer; font-family: inherit; border-width: 1px; border-style: solid; }
+button.rl-slot-m:hover { filter: brightness(1.12); text-decoration: underline; }

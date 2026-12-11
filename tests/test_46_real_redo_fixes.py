@@ -152,7 +152,7 @@ process.stdout.write(JSON.stringify([a.rows.map((r) => r.code), a.laterRows, b.r
     assert d == [["PA1", "PA2", "PA3"], 2, 5, 5, 5]
     assert 'data-testid="lp-allrel"' in SRC("LotSheetPreview.jsx")
     assert "lot = lotFirstBatch(plan, lot);" in SRC("lotSheetExport.js")
-    assert 'data-testid="lp-later"' in SRC("LotSheetPreview.jsx")
+    assert 'data-testid="lp-view"' in SRC("LotSheetPreview.jsx")   # 2026-12-11 ข้อความยาว → ปุ่มเลือก ปล่อยครั้งแรก / M / รวมทั้งหมด
 
 
 @R
@@ -318,3 +318,16 @@ def test_issue_date_editable_and_linked():
     assert 'el.dataset.ed === "date"' in prev and "withIssueDates(cur, dateDraft.current)" in prev
     assert "fmtD(issueDateOf(plan, L))" in rl and "api.syncModDate({ plan, lots: rel.lots.map((L) => L.no), mod: nm, date: nm.date })" in rl
     assert "(t.plan?.lotDate || {})[x.releaseOrder] || x.date" in app
+
+
+@R
+def test_lot_preview_print_m_in_one_click():
+    """TC-REDO-020 ผู้ใช้: "จะปริ้น M 8 ไปปล่อย ใช้ยังไงยุ่งยากจัง · คำอธิบายยาวมาก"
+    หน้าตัวอย่างใบล็อตมีปุ่ม ปล่อยครั้งแรก / M-xxx / รวมทั้งหมด · ป้าย M บนการ์ดล็อตเปิดใบ M นั้นเลย · คำอธิบายสั้น"""
+    prev, rl = SRC("LotSheetPreview.jsx"), SRC("ReleaseLots.jsx")
+    assert 'data-testid="lp-view"' in prev and 'data-testid="lp-view-m"' in prev and 'data-testid="lp-allrel"' in prev
+    assert 'useState(() => args0.view || "first")' in prev and "modFullOf(basePlan, m.ver)" in prev
+    assert "setSel(keys)" in prev   # เปลี่ยนใบ = เลือกทุกใบงานของชุดใหม่
+    assert 'view: lm })' in rl and '<button type="button" className={`rl-slot-m' in rl
+    hint = prev[prev.index('<div className="lp-hint">'):]; hint = hint[:hint.index("</div>")]
+    assert "Save as PDF" not in hint and "MATERIAL ที่แก้" not in hint

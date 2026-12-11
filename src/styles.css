@@ -44,6 +44,7 @@
   --violet: #6d4aff; --violet-bg: #f1edff; --violet-line: #c9bcff; --violet-fg: #5b3ce0;
   /* ★ 2026-12-11 สีป้าย M ตามเลข M (M-001 … วนทุก 8) — ป้ายทึบ ตัวขาว ดูต่างกันชัดในตาราง / การ์ดล็อต */
   --m1: #c62828; --m2: #c2410c; --m3: #a16207; --m4: #15803d; --m5: #0f766e; --m6: #1d4ed8; --m7: #6d28d9; --m8: #be185d; --m-ink: #ffffff;
+  --ed-y-bg: #fff7cc; --ed-y-ink: #7a5a00; --ed-p-bg: #ede9fe; --ed-p-ink: #4c2fcf;   /* ช่องแก้ได้ในใบปล่อย (เหลือง = ข้อความ · ม่วง = จำนวน → Modify) */
 
   --radius-lg: 24px;
   --radius: 18px;

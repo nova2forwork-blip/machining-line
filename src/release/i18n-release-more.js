@@ -3,6 +3,17 @@
 import { registerI18n } from "../i18n-dom.js";
 
 const DICT = {
+  // ★ 2026-12-11 หน้าตัวอย่างใบปล่อย: เลือกใบ ครั้งแรก / M / รวม
+  "พิมพ์ใบ:": "Print:",
+  "ปล่อยครั้งแรก": "First release",
+  "รวมทั้งหมด": "Everything released",
+  "ใบงาน:": "Work sheets:",
+  "ช่องเหลือง": "Yellow fields",
+  "คลิกแก้ได้ แล้วกด": "can be edited — then press",
+  "ช่องม่วง": "Purple fields",
+  "แก้จำนวน → เปิด Modify": "quantity → opens Modify",
+  "ใบที่ปล่อยครั้งแรก (ไม่รวมของที่เพิ่มตาม Modify)": "Sheets as first released (without items added by Modify)",
+  "ทุกเบอร์ที่ปล่อยในล็อตนี้ รวมที่เพิ่มตาม Modify": "Every part released in this lot, including items added by Modify",
   "ไม่ได้เลือกใบ": "No release selected",
   "ใบปล่อย:": "Releases:",
   "Excel ไฟล์ละใบปล่อย (P)": "Excel, one file per release (P)",
@@ -239,6 +250,8 @@ const DICT = {
 
 // แม่แบบที่มีค่าตอนรัน ({1} {2} = เบอร์ / จำนวน)
 const TPLS = [
+  ["ใบ {1} — เฉพาะใบงานที่ {2} แก้ เอาไปแทนใบเดิม (ไม่มีใบปะหน้า)", "{1} sheets — only the work sheets {2} changed, to replace the old ones (no cover sheet)"],
+  ["พิมพ์ใบ {1} ของล็อตนี้ (ใบงานที่ {2} แก้ เอาไปแทนใบเดิม)", "Print the {1} sheets of this lot (work sheets {2} changed, to replace the old ones)"],
   ["ใช้พื้นที่ {1}%", "Area used {1}%"],
   ["บันทึก {1} ของ Release {2}?", "Save {1} for Release {2}?"],
   ["ตรวจก่อน-หลังทุกเบอร์ · {1} รายการ", "Check before / after for every code · {1} item(s)"],
