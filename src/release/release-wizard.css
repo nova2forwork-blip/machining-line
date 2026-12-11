@@ -1379,3 +1379,5 @@ tr.rl-flash > td { animation: rl-flash 1.5s ease-out; }
 .lp-ok{color:var(--ok);margin-left:8px}
 button.rl-slot-m { cursor: pointer; font-family: inherit; border-width: 1px; border-style: solid; }
 button.rl-slot-m:hover { filter: brightness(1.12); text-decoration: underline; }
+.lp-view .lp-modall{margin-left:12px;font-weight:700;min-height:36px;display:inline-flex;align-items:center;gap:6px}
+.lp-view .lp-modall small{font-weight:500;opacity:.85}

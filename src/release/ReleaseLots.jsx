@@ -297,7 +297,8 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
   const [modAll, setModAll] = useState(null);   // ★ 2026-12-11 ใบปล่อย M-xxx ของทุกใบ (P) ในโปรเจค — { ver, items }
   // ใบ (P) ในโปรเจคเดียวกันที่มี M เลขนี้ (ใบนี้ก่อน แล้วเรียงตามเลขใบ)
   const modPlans = (ver) => [plan, ...(plans || []).filter((p) => p.id !== plan.id && p.projectId === plan.projectId && p.status !== "cancelled" && p.kind !== "lib" && p.kind !== "draft").sort((a, b) => ncmp(String(a.ro), String(b.ro)))].filter((p) => (p.mods || []).some((m) => m && m.ver === ver));
-  const openModAll = (ver) => { const items = modPlans(ver).map((p) => { const x = modFullOf(p, ver); return x && (x.lot.onlyKeys || []).length ? { ...x, plan: { ...x.plan, id: p.id } } : null; }).filter(Boolean); if (items.length) { setModsOpen(false); setModAll({ ver, items }); } };
+  const modAllItems = (ver) => modPlans(ver).map((p) => { let x = null; try { x = modFullOf(p, ver); } catch { x = null; } return x && (x.lot.onlyKeys || []).length ? { ...x, plan: { ...x.plan, id: p.id } } : null; }).filter(Boolean);
+  const openModAll = (ver) => { const items = modAllItems(ver); if (items.length) { setModsOpen(false); setSheetPrev(null); setModAll({ ver, items }); } };
   const [sheetPrev, setSheetPrev] = useState(null);   // ตัวอย่างใบปล่อย (PDF / Excel) ของล็อต
   // ★ ความคืบหน้าต่อล็อต: ยอดที่ทำแล้วต่อแถว release (get_release_modify_info) — โหลดเบื้องหลัง · ไม่ได้ = ไม่โชว์
   const lotKey = rel.lots.map((l) => `${l.no}:${l.rows.length}:${l.qty}`).join("|");
@@ -328,7 +329,7 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
     <div className="rw rl">
       {fixLot && rel.lots.find((L) => L.no === fixLot) ? <WindowGuard name="หน้าต่างย้ายใบ / ยกเลิก" onClose={() => setFixLot(null)}><LotFixDrawer prod={prod} lot={rel.lots.find((L) => L.no === fixLot)} plan={plan} need={need} api={api} user={user} rowSheets={rowSheets} onPlanChange={onPlanChange}
         onClose={() => setFixLot(null)} onDone={(msg) => { setFixLot(null); onSheetMoved && onSheetMoved({ msg }); }} /></WindowGuard> : null}
-      {sheetPrev ? <LotSheetPreview args={sheetPrev} onClose={() => setSheetPrev(null)} onSaved={async (np) => {
+      {sheetPrev ? <LotSheetPreview args={sheetPrev} onClose={() => setSheetPrev(null)} modAllRos={(ver) => modAllItems(ver).map((x) => x.plan.ro)} onModAll={openModAll} onSaved={async (np) => {
         // ★ 2026-12-11 แก้วันที่ในใบปล่อย → วันที่ของ M เปลี่ยน = ประวัติ Modify ของล็อตในฐานข้อมูลตาม (เหมือนแก้ใน ✎ แก้ M) · โหลดใบใหม่ให้หน้านี้เห็นค่าที่บันทึก
         for (const nm of (np.mods || [])) { const om = (plan.mods || []).find((x) => x && x.ver === nm.ver); if (om && nm.date && nm.date !== om.date && api.syncModDate) { try { await api.syncModDate({ plan, lots: rel.lots.map((L) => L.no), mod: nm, date: nm.date }); } catch { /* ประวัติในฐานข้อมูลไม่ตาม = ไม่ขวางการบันทึกใบ */ } } }
         if (onConflict) await onConflict();

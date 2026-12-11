@@ -331,3 +331,12 @@ def test_lot_preview_print_m_in_one_click():
     assert 'view: lm })' in rl and '<button type="button" className={`rl-slot-m' in rl
     hint = prev[prev.index('<div className="lp-hint">'):]; hint = hint[:hint.index("</div>")]
     assert "Save as PDF" not in hint and "MATERIAL ที่แก้" not in hint
+
+
+@R
+def test_lot_preview_print_m_for_every_p():
+    """TC-REDO-021 ผู้ใช้: "ให้ปริ้น M ทุก P ที่แก้ด้วย ในแต่ละ M" — ดูใบ M ในหน้าตัวอย่างใบล็อต → ปุ่ม "M-xxx ทุก P (n)" เปิดใบ M นั้นของทุก P"""
+    prev, rl = SRC("LotSheetPreview.jsx"), SRC("ReleaseLots.jsx")
+    assert 'data-testid="lp-mod-all"' in prev and "onModAll(mv.ver)" in prev and "allRos.length > 1" in prev
+    assert "modAllRos={(ver) => modAllItems(ver).map((x) => x.plan.ro)} onModAll={openModAll}" in rl
+    assert "setSheetPrev(null); setModAll({ ver, items })" in rl

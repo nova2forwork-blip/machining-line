@@ -15,7 +15,7 @@ const kindTone = (k) => (k === "sub" ? "sub" : k === "panel" ? "panel" : k === "
 //   ช่องสีเหลืองในหน้ากระดาษ (ใบปะหน้า: Instruction No. · หน้า · ชื่อโครงการ · หมายเหตุใต้ Rel No. · Approved by / ตาราง: สั่งตัดเพิ่ม · REV. · REMARK · ADDRESS)
 //   พิมพ์แก้ในหน้ากระดาษได้เลย → บันทึกลง plan.sheetEdit[ล็อต] ที่เดียวกับ "ใบปล่อยของล็อต" ในหน้าล็อต → หน้าล็อต / Excel / พิมพ์ ใช้ค่าเดียวกัน
 //   เปิดหน้าตัวอย่าง = โหลดใบล่าสุดจากฐานข้อมูลก่อน (ที่แก้ในหน้าล็อตมาด้วย) · จำนวน / วัสดุ แก้ไม่ได้ที่นี่ (ผูกกับ QR — ใช้ Modify)
-export default function LotSheetPreview({ args: args0, onClose, onSaved = null, onModify = null }) {
+export default function LotSheetPreview({ args: args0, onClose, onSaved = null, onModify = null, modAllRos = null, onModAll = null }) {
   // ★ ใบล่าสุดจากฐานข้อมูล (ค่าที่แก้ในหน้าล็อต / ครั้งก่อน) — ไม่ได้ = ใช้ใบที่ส่งมา
   const [live, setLive] = useState(null);
   useEffect(() => {
@@ -45,6 +45,8 @@ export default function LotSheetPreview({ args: args0, onClose, onSaved = null, 
   const lastM = useMemo(() => { if (!realLot) return ""; try { return lotLastMod(basePlan, args0.lot) || ""; } catch { return ""; } }, [realLot, basePlan, args0.lot]);
   const [view, setView] = useState(() => args0.view || "first");   // ป้าย M บนการ์ดล็อต = เปิดที่ใบ M นั้นเลย
   const mv = modViews.find((x) => x.ver === view);
+  // ★ 2026-12-11 ผู้ใช้: "ให้ปริ้น M ทุก P ที่แก้ด้วย ในแต่ละ M" → ดู M ไหนอยู่ = ปุ่มพิมพ์ M นั้นของทุกใบหลัก (P) ที่ M นี้แก้ ในครั้งเดียว
+  const allRos = useMemo(() => { if (!mv || !modAllRos) return []; try { return modAllRos(mv.ver) || []; } catch { return []; } }, [mv && mv.ver, modAllRos]);   // eslint-disable-line react-hooks/exhaustive-deps
   const args = useMemo(() => ({ ...args0, plan: basePlan, ...(view === "all" && args0.lot ? { lot: { ...args0.lot, all: true } } : {}), ...(mv ? { ...mv.x, plan: mv.x.plan || basePlan } : {}), ...(live && JSON.stringify(live.matOv || {}) !== JSON.stringify(args0.plan.matOv || {}) ? { need: needOf(basePlan) } : {}), lang: getLang() }), [args0, live, view, mv]);   // eslint-disable-line react-hooks/exhaustive-deps
   const frame = useRef(null);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
@@ -175,6 +177,9 @@ export default function LotSheetPreview({ args: args0, onClose, onSaved = null, 
               <button key={x.ver} type="button" className={`lp-chip lp-mchip ${mToneClass(x.ver)} ${view === x.ver ? "on" : ""}`} aria-pressed={view === x.ver} onClick={() => setView(x.ver)} data-testid="lp-view-m"
                 title={`ใบ ${x.ver} — เฉพาะใบงานที่ ${x.ver} แก้ เอาไปแทนใบเดิม (ไม่มีใบปะหน้า)`}>{x.ver}{x.ver === lastM ? <small>ล่าสุด</small> : null}</button>))}
             <button type="button" className={`lp-chip part ${view === "all" ? "on" : ""}`} aria-pressed={view === "all"} onClick={() => setView("all")} data-testid="lp-allrel" title="ทุกเบอร์ที่ปล่อยในล็อตนี้ รวมที่เพิ่มตาม Modify">รวมทั้งหมด</button>
+            {mv && onModAll && allRos.length > 1 ? (
+              <button type="button" className={`lp-btn sm lp-modall ${mToneClass(mv.ver)}`} onClick={() => onModAll(mv.ver)} data-testid="lp-mod-all"
+                title={`พิมพ์ใบ ${mv.ver} ของทุกใบหลักที่ ${mv.ver} แก้ (${allRos.join(", ")}) ในครั้งเดียว`}><Icon name="printer" size={14} /> {mv.ver} ทุก P ({allRos.length}) <small>{allRos.join(" · ")}</small></button>) : null}
           </div>) : null}
         <div className="lp-pick" role="group" aria-label="เลือกใบที่จะพิมพ์">
           <span className="lp-pick-lab">ใบงาน:</span>

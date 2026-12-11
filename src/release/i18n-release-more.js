@@ -250,6 +250,8 @@ const DICT = {
 
 // แม่แบบที่มีค่าตอนรัน ({1} {2} = เบอร์ / จำนวน)
 const TPLS = [
+  ["{1} ทุก P ({2})", "{1} all P ({2})"],
+  ["พิมพ์ใบ {1} ของทุกใบหลักที่ {2} แก้ ({3}) ในครั้งเดียว", "Print the {1} sheets of every release plan {2} changed ({3}) in one go"],
   ["ใบ {1} — เฉพาะใบงานที่ {2} แก้ เอาไปแทนใบเดิม (ไม่มีใบปะหน้า)", "{1} sheets — only the work sheets {2} changed, to replace the old ones (no cover sheet)"],
   ["พิมพ์ใบ {1} ของล็อตนี้ (ใบงานที่ {2} แก้ เอาไปแทนใบเดิม)", "Print the {1} sheets of this lot (work sheets {2} changed, to replace the old ones)"],
   ["ใช้พื้นที่ {1}%", "Area used {1}%"],
