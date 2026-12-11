@@ -1532,8 +1532,10 @@ export function projectContext(releases, projectCode) {
 // เลข Release: P-ตัวเลข (+ "(…)" ต่อท้ายได้) · เทียบซ้ำแบบเลขเดียวกัน P-9 = P-09 = P-009 (กติกาเดียวกับ releaseOrderKey ใน supabase.js)
 export const RELEASE_ORDER_RE = /^P-\d+(\s*\(.*\))?$/i;
 export function normalizeRO(raw) {
-  const s = String(raw || "").replace(/[‐-―−]/g, "-").trim().toUpperCase();   // ★ 2026-12-10 ขีดยาว (– จาก Word / Excel) = ขีดธรรมดา
+  let s = String(raw || "").replace(/[‐-―−]/g, "-").trim().toUpperCase();   // ★ 2026-12-10 ขีดยาว (– จาก Word / Excel) = ขีดธรรมดา
   if (!s) return "";
+  // ★ 2026-12-11 ใบ Modify จริงเขียน "PRJ01- P-005" / "PRJ01-US P-005" (รหัสโปรเจคนำหน้า) → เดิมจับใบไม่เจอ "ไม่พบ Release" · ตัดรหัสโปรเจคออก
+  { const pm = s.match(/^[A-Z]{1,4}\d{2,}(?:-[A-Z]{1,3})?\s*-?\s*(P\s*-?\s*\d+[\s\S]*)$/); if (pm) s = pm[1].trim(); }
   if (/^\d+$/.test(s)) return `P-${s.padStart(3, "0")}`;
   const m = s.match(/^P\s*-?\s*0*(\d+)(\s*\(.*\))?$/);
   if (m) return `P-${m[1].padStart(3, "0")}${m[2] ? " " + m[2].trim() : ""}`;

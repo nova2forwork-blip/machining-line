@@ -364,3 +364,13 @@ def test_lot_modify_history_cards_open_m_sheet():
     assert "async function exportReleaseSheet(view = null)" in app and "onClick={exportReleaseSheet}" not in app
     assert 'className="lot-pm-now"' in app and ".lot-pm-m.mt8 { --mc: var(--m8); }" in css
     assert 'if (view !== "first" && view !== "all" && !mv) setView("first")' in prev
+
+
+@R
+def test_modify_ref_with_project_prefix_finds_the_release():
+    """TC-REDO-024 ใบ Modify จริงเขียนอ้างถึง "PRJ01- P-005" (รหัสโปรเจค + ขีด + เว้นวรรค) → เดิม "ไม่พบ Release" ในกล่องรับเอกสาร"""
+    d = _node("""
+const C = await import(%s);
+process.stdout.write(JSON.stringify(["PRJ01- P-005", "PRJ01-P-005", "PRJ01-US P-005", "P-005", "5", "P-005 (VMU)", "AB123", "M-001"].map((v) => C.normalizeRO(v))));
+""" % json.dumps(CORE))
+    assert d == ["P-005", "P-005", "P-005", "P-005", "P-005", "P-005 (VMU)", "AB123", "M-001"]
