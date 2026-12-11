@@ -154,7 +154,7 @@ export default function LotSheetPreview({ args: args0, onClose, onSaved = null, 
               <span className="lp-box" aria-hidden="true">{on ? "✓" : ""}</span>{x.name}<small>{x.rows}</small>
             </button>); })}
         </div>
-        {model.sheets.some((x) => x.cover) || full.all.some((x) => ["CUTTING", "BENDING", "STEEL"].includes(x.key)) ? (
+        {!(args.lot && args.lot.mod) && (model.sheets.some((x) => x.cover) || full.all.some((x) => ["CUTTING", "BENDING", "STEEL"].includes(x.key))) ? (
           <div className="lp-pick" role="group" aria-label="ใบปะหน้า">
             <span className="lp-pick-lab">ใบปะหน้า:</span>
             {[[false, "ไม่ใส่", "ไม่มีใบปะหน้า"], ["full", "แบบเต็ม", "มีรายการวัตถุดิบ (Inventory Code / Stock Length / Total Req'd) + SEE ATTACHED FILE"], ["see", "แบบสั้น", "มีแค่ SEE ATTACHED FILE — ไม่มีรายการ"]].map(([v, l, tip]) => (
@@ -174,8 +174,7 @@ export default function LotSheetPreview({ args: args0, onClose, onSaved = null, 
 //   items = [{ plan, need, lot, hwOverride }] (จาก modFullOf ของแต่ละใบ)
 export function ModSheetsAll({ ver, items, userName = "", onClose }) {
   const [off, setOff] = useState(() => new Set());
-  const [covers, setCoversRaw] = useState(() => { try { const v = localStorage.getItem("mls-lot-cover"); return v === "0" ? false : v === "see" ? "see" : "full"; } catch { return "full"; } });
-  const setCovers = (v) => { setCoversRaw(v); try { localStorage.setItem("mls-lot-cover", v === false ? "0" : v); } catch { /* ignore */ } };
+  const covers = false;   // ★ 2026-12-11 ใบ M = ใบงานไปแทนใบเดิมเท่านั้น ไม่มีใบปะหน้า
   const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
   const frame = useRef(null);
   const on = items.filter((x) => !off.has(x.plan.id));
@@ -188,7 +187,7 @@ export function ModSheetsAll({ ver, items, userName = "", onClose }) {
     // ตัด script ใบปะหน้าที่ซ้ำของใบถัดไปออก (ใบแรกมีแล้ว)
     const rest = docs.slice(1).map((h) => body(h).replace(/<script[\s\S]*?<\/script>/g, "")).join("\n");
     return j >= 0 ? first.slice(0, j) + rest + first.slice(j) : first + rest;
-  }, [on.map((x) => x.plan.id).join("|"), covers]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [on.map((x) => x.plan.id).join("|")]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const k = (e) => { if (e.key === "Escape") onClose(); };
     window.addEventListener("keydown", k); const prev = document.body.style.overflow; document.body.style.overflow = "hidden";
@@ -215,13 +214,6 @@ export function ModSheetsAll({ ver, items, userName = "", onClose }) {
             <button key={x.plan.id} type="button" className={`lp-chip part ${sel ? "on" : ""}`} aria-pressed={sel} onClick={() => setOff((o) => { const n = new Set(o); if (n.has(x.plan.id)) n.delete(x.plan.id); else n.add(x.plan.id); return n; })} title={`${ro(x.plan)} (${ver}) · ${(x.lot.onlyKeys || []).join(", ")}`}>
               <span className="lp-box" aria-hidden="true">{sel ? "✓" : ""}</span>{ro(x.plan)}<small>{(x.lot.onlyKeys || []).length}</small>
             </button>); })}
-        </div>
-        <div className="lp-pick" role="group" aria-label="ใบปะหน้า">
-          <span className="lp-pick-lab">ใบปะหน้า:</span>
-          {[[false, "ไม่ใส่"], ["full", "แบบเต็ม"], ["see", "แบบสั้น"]].map(([v, l]) => (
-            <button key={String(v)} type="button" className={`lp-chip part ${covers === v ? "on" : ""}`} onClick={() => setCovers(v)} aria-pressed={covers === v}>
-              <span className="lp-box" aria-hidden="true">{covers === v ? "✓" : ""}</span>{l}
-            </button>))}
         </div>
         {err ? <div className="rw-msg bad">{err}</div> : null}
       </div>

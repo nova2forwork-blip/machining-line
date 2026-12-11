@@ -293,3 +293,13 @@ process.stdout.write(JSON.stringify(["M-001", "M-005", "M-008", "M-009", "M-016"
     assert "--m8:" in css and ".m-tag.mt8 { --mc: var(--m8); }" in css
     app = (ROOT / "src" / "App.jsx").read_text(encoding="utf-8")
     assert app.count("relMTone(") == 3 and "mToneClass(lm)" in SRC("ReleaseLots.jsx")
+
+
+@R
+def test_modify_release_sheets_have_no_cover():
+    """TC-REDO-018 ผู้ใช้: "ปล่อยงานแบบ M จะไม่มีใบปะใหม่ มีแค่งานเอาไปแทน" — ใบของ M (lot.mod) ไม่มีใบปะหน้า · ตัวเลือกใบปะหน้าไม่โชว์"""
+    ex, prev = SRC("lotSheetExport.js"), SRC("LotSheetPreview.jsx")
+    assert "const cover = !mat && !lot.mod && COVER_FORMS[sheet.k]" in ex
+    assert "!(args.lot && args.lot.mod) && (model.sheets.some((x) => x.cover)" in prev
+    i = prev.index("export function ModSheetsAll"); blk = prev[i:]
+    assert "const covers = false;" in blk and 'aria-label="ใบปะหน้า"' not in blk
