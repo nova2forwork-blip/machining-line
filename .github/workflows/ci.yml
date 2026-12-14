@@ -6,8 +6,9 @@ name: CI
 
 on:
   push:
-    branches: [local-test]
+    branches: [local-test, main]   # main: เตรียมไว้ใช้หลังขึ้นระบบ (ไฟล์นี้ต้องไปถึง main ก่อน ถึงจะเริ่มรันบน main)
   pull_request:
+    branches: [main, local-test]   # PR ที่จะเข้า main / local-test
   workflow_dispatch:
 
 permissions:
