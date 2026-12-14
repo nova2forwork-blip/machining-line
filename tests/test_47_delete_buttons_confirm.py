@@ -25,8 +25,13 @@ LABEL_RE = re.compile(r"ลบ|Delete|🗑|name=\"trash\"|name='trash'")
 # ปุ่มที่ผ่านได้โดยไม่มี askConfirm ในไฟล์เดียวกัน — key = (ไฟล์, onClick ตัดช่องว่าง) → (คำที่ต้องอยู่บนปุ่ม, เหตุผล)
 # เพิ่มที่นี่ได้เฉพาะปุ่มที่ "ไม่ลบข้อมูลจริง" หรือถามยืนยันที่อื่น (และมีเทสด้านล่างคุมไว้)
 ALLOW = {
+    # หน้าต่างเปิดจากเมนูไม่ได้ (ผู้ใช้เลือก 2026-12-14 · test_hidden_windows_stay_hidden คุม — เปิดกลับเมื่อไหร่ต้องทำขีดฆ่า + คืนก่อน)
     ("src/App.jsx", "()=>removeGroup(gi)"): ("trash",
-        "เสี่ยง — ลบเบอร์แม่ทั้งกลุ่มในฟอร์มปล่อยงานประกอบที่ยังไม่บันทึก ไม่ถาม และปิดหน้าต่างไม่เตือน · แจ้งผู้ใช้ 2026-12-14 รอตัดสิน"),
+        "หน้าต่างเปิดจากเมนูไม่ได้ — 'เพิ่ม / นำเข้า เบอร์ประกอบ + แผง' (open = subasm) ลบเบอร์แม่ทั้งกลุ่มไม่ถาม"),
+    ("src/App.jsx", "()=>removeChild(gi,ci)"): ("ลบลูก",
+        "หน้าต่างเปิดจากเมนูไม่ได้ — 'เพิ่ม / นำเข้า เบอร์ประกอบ + แผง' (open = subasm) ✕ ลบลูกไม่ถาม"),
+    ("src/App.jsx", "()=>removeRow(r.id)"): ("ลบแถว",
+        "หน้าต่างเปิดจากเมนูไม่ได้ — 'เพิ่มพาร์ทเสริม' (open = add) ✕ ลบแถวไม่ถาม"),
     ("src/App.jsx", "()=>setEditing(r)"): ("กำลังลบ", "ปุ่ม 'แก้ไข' — คำว่าลบขึ้นเฉพาะตอนกำลังลบอยู่ (สถานะ)"),
     ("src/App.jsx", "onDelete"): ("ลบ Part นี้", "ReleaseEditModal ส่งต่อให้ handleDelete — ถามยืนยันพร้อมเลข Part (คุมใน test_delete_props_confirm)"),
     ("src/App.jsx", "doPreview"): ("ตรวจจำนวนก่อนลบ", "แค่นับจำนวนให้ดูก่อน ยังไม่ลบ"),
@@ -38,10 +43,22 @@ ALLOW = {
     ("src/Station.jsx", "()=>setConfirmClear(true)"): ("ล้างทิ้ง", "เปิดแถบยืนยัน 'ล้างทิ้งถาวร? … ยืนยันล้าง / ยกเลิก' ในตัว"),
 }
 
+# ปุ่มลบที่ใช้งานอยู่และยังไม่ถาม — รู้แล้ว รอแก้ (รายงานผู้ใช้ 2026-12-14 · ยังไม่สั่งแก้)
+# แก้เสร็จแล้วให้ลบออกจากที่นี่ · ปุ่มใหม่ที่ไม่ถามห้ามเพิ่มที่นี่ — ทำขีดฆ่า + คืน หรือถามพร้อมชื่อ
+PENDING = {
+    ("src/release/bomEdit.jsx", "()=>delDraft(d.id)"): ("ลบแถวใหม่", "× ลบแถวใหม่ (ที่เพิ่งเพิ่ม) ในตาราง BOM ของหน้าปล่อยงาน — ไม่ถาม"),
+    ("src/release/releaseUi.jsx", "()=>delGroup(n)"): ("ลบหมวด", "× ลบหมวด Part (แถบหมวด) — ไม่ถาม"),
+    ("src/release/ReleaseWizard.jsx", "()=>del(i)"): ("ลบแถว", "× ลบแถวที่อยู่ในตัวช่วยปล่อยงานใหม่ — ไม่ถาม"),
+}
+
+
+BUTTONS = ("button", "Btn")
+CLICKABLE = ("span", "div", "a", "td", "li", "b", "i")   # ★ 2026-12-14 ปุ่มลบที่ไม่ใช่ <button> (เช่น <span onClick> ✕) — นับเมื่อมี onClick
+
 
 def _tags(src):
-    """ไล่ <button …>…</button> และ <Btn …>…</Btn> → (บรรทัด, ส่วนหัวแท็ก, ข้อความในปุ่ม)"""
-    for m in re.finditer(r"<(button|Btn)\b", src):
+    """ไล่ <button>/<Btn> ทุกตัว และ <span>/<div>/… ที่มี onClick → (บรรทัด, ส่วนหัวแท็ก, ข้อความในปุ่ม)"""
+    for m in re.finditer(r"<(%s)\b" % "|".join(BUTTONS + CLICKABLE), src):
         i, depth, quote = m.end(), 0, None
         while i < len(src):            # หา > ที่ปิดหัวแท็ก (ข้าม {…} และสตริง)
             c = src[i]
@@ -58,6 +75,8 @@ def _tags(src):
                 break
             i += 1
         head = src[m.start():i + 1]
+        if m.group(1) in CLICKABLE and "onClick=" not in head:
+            continue
         if head.endswith("/>"):
             body = ""
         else:
@@ -125,13 +144,19 @@ def _check():
         rel = f.relative_to(ROOT).as_posix()
         pos = 0
         for line, head, body in _tags(src):
-            label = body + " " + (re.search(r'title=\{?"([^"]*)"', head) or [None, ""])[1]
-            if not LABEL_RE.search(body):
+            if not head.startswith(("<button", "<Btn")):
+                body = body[:200]                    # <div onClick> อาจครอบเนื้อหายาว — ดูแค่ต้นๆ
+            attrs = " ".join(re.findall(r'(?:title|aria-label)=\{?["`]([^"`]*)["`]', head))
+            label = body + " " + attrs               # ปุ่มไอคอน (✕ / ถังขยะ) บอกว่าลบผ่าน title
+            if not LABEL_RE.search(label):
                 continue
             seen += 1
             oc = _onclick(head)
             key = (rel, re.sub(r"\s+", "", oc))
-            if key in ALLOW and ALLOW[key][0] in head + body:
+            ok_list = ALLOW.get(key) or PENDING.get(key)
+            if ok_list and ok_list[0] in head + body:
+                continue
+            if "data-restore" in head:                # ปุ่ม "คืน" ของแบบขีดฆ่า (title มีคำว่า "ยังไม่ลบ")
                 continue
             if "data-strike" in head and "data-restore" in src:
                 continue
@@ -170,11 +195,38 @@ def test_delete_props_confirm():
 @R
 def test_allow_reasons_and_still_used():
     """TC-DEL-003 รายการยกเว้นต้องมีเหตุผล และยังมีปุ่มนั้นอยู่จริง (ไม่ค้างเป็นข้อยกเว้นลอยๆ)"""
-    for (rel, oc), (word, why) in ALLOW.items():
-        assert len(why) > 10, f"{rel} {oc}: ต้องมีเหตุผล"
-        src = (ROOT / rel).read_text(encoding="utf-8")
-        assert any(re.sub(r"\s+", "", _onclick(h)) == oc and word in h + b for _, h, b in _tags(src)), \
-            f"ข้อยกเว้นไม่มีปุ่มแล้ว — ลบออกจาก ALLOW: {rel} {oc}"
+    for name, table in (("ALLOW", ALLOW), ("PENDING", PENDING)):
+        for (rel, oc), (word, why) in table.items():
+            assert len(why) > 10, f"{rel} {oc}: ต้องมีเหตุผล"
+            src = (ROOT / rel).read_text(encoding="utf-8")
+            assert any(re.sub(r"\s+", "", _onclick(h)) == oc and word in h + b for _, h, b in _tags(src)), \
+                f"ข้อยกเว้นไม่มีปุ่มแล้ว (แก้แล้ว?) — ลบออกจาก {name}: {rel} {oc}"
+
+
+def _code_only(src):
+    """ตัดคอมเมนต์ // … และ {/* … */} / /* … */ ออก (ไว้หาว่าโค้ดจริงเปิดหน้าต่างไหน)"""
+    src = re.sub(r"/\*.*?\*/", "", src, flags=re.S)
+    return "\n".join(re.sub(r"(^|\s)//.*", "", ln) for ln in src.split("\n"))
+
+
+@R
+def test_hidden_windows_stay_hidden():
+    """TC-DEL-005 หน้าต่างที่ยกเว้นเพราะ 'เปิดจากเมนูไม่ได้' ต้องยังเปิดไม่ได้จริง
+    (subasm = เพิ่ม / นำเข้า เบอร์ประกอบ + แผง · add = เพิ่มพาร์ทเสริม) — ถ้าเอากลับเข้าเมนู เทสนี้ตก:
+    ต้องทำปุ่มลบในหน้าต่างนั้นเป็นแบบขีดฆ่า + คืน (+ เตือนตอนปิด) ก่อน แล้วค่อยเอาออกจาก ALLOW"""
+    hidden = ("subasm", "add")
+    opens = re.compile(r"""(?:pick|setCreateOpen|setOpen|onPick|onCreate|openCreate)\(\s*["'`](%s)["'`]""" % "|".join(hidden))
+    keys = re.compile(r"""key:\s*["'`](%s)["'`]""" % "|".join(hidden))
+    for f in FILES:
+        code = _code_only(f.read_text(encoding="utf-8"))
+        rel = f.relative_to(ROOT).as_posix()
+        for m in opens.finditer(code):
+            raise AssertionError(f"{rel}: เปิดหน้าต่าง '{m.group(1)}' ได้แล้ว — ทำปุ่มลบในหน้าต่างนั้นให้ปลอดภัยก่อน แล้วเอาออกจาก ALLOW")
+    app = _code_only((ROOT / "src" / "App.jsx").read_text(encoding="utf-8"))
+    menu = _fn_body(app, "releaseCreateItems", len(app))
+    assert menu, "หา releaseCreateItems (เมนูสร้างงาน) ไม่เจอ"
+    found = keys.findall(menu)
+    assert not found, f"เมนูสร้างงานมี {found} กลับมาแล้ว — ทำปุ่มลบในหน้าต่างนั้นให้ปลอดภัยก่อน แล้วเอาออกจาก ALLOW"
 
 
 @R
