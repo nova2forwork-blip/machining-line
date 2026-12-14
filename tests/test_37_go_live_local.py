@@ -65,7 +65,8 @@ def test_rehearse_and_doc_use_local_storage_sql():
         assert must in doc, must
 
 
-BK = ["deploy/local/backup.sh", "deploy/local/restore-check.sh", "deploy/local/restore.sh"]
+BK = ["deploy/local/backup.sh", "deploy/local/restore-check.sh", "deploy/local/restore.sh", "deploy/local/notify.sh", "deploy/local/images.sh"]
+RESTORES = ["deploy/local/restore-check.sh", "deploy/local/restore.sh"]
 
 
 def test_backup_scripts_strict_and_parse():
@@ -76,7 +77,8 @@ def test_backup_scripts_strict_and_parse():
         raw = (ROOT / p).read_bytes()
         assert raw.startswith(b"#!/usr/bin/env bash\n"), f"{p}: ต้องขึ้นด้วย shebang bash แบบ LF"
         assert b"\r\n" not in raw, f"{p}: มี CRLF (รันบน Ubuntu ไม่ได้)"
-        assert "set -euo pipefail" in raw.decode("utf-8"), p
+        if p != "deploy/local/notify.sh":   # ไฟล์ที่ถูก source — ใช้ค่าของสคริปต์ที่เรียก ไม่ตั้งเอง
+            assert "set -euo pipefail" in raw.decode("utf-8"), p
         if bash:
             r = subprocess.run([bash, "-n", str(ROOT / p)], capture_output=True, text=True)
             assert r.returncode == 0, f"{p}: {r.stderr}"
@@ -93,7 +95,7 @@ def test_backup_checks_itself_and_restore_asks_first():
     assert '[ "$ans" = RESTORE ]' in r and 'YES:-0' in r
     assert r.index('"$ans" = RESTORE') < r.index("docker stop"), "ถามก่อนหยุด service"
     assert r.index("docker stop") < r.index("drop database if exists postgres"), "หยุด service ก่อนลบฐาน"
-    for p in BK[1:]:
+    for p in RESTORES:
         s = read(p)
         assert '/DONE" ]' in s and "sha256sum -c" in s, p
     assert "mls_restore_check" in read("deploy/local/restore-check.sh") and "drop database if exists postgres" not in read("deploy/local/restore-check.sh")
@@ -111,10 +113,84 @@ def test_backup_cron_env_and_doc_agree():
             raise AssertionError(f"ค่าตั้งตัวอย่างไม่ควรมีค่าลับ: {line.split('=')[0]}")
     keys = set(re.findall(r"^#?\s*([A-Z_]+)=", env, re.M))
     # ค่าตั้งที่สคริปต์อ่านจากข้างนอก = ${NAME:-ค่าเริ่ม} หรือ ${NAME:?…} — ต้องมีในไฟล์ตัวอย่าง (ยกเว้นตัวเลือกตอนรัน)
-    run_opts = {"YES", "KEEP", "CHECK_DB", "REPO", "HEAD"}   # HEAD = ตัวแปรภายใน restore-check
+    run_opts = {"YES", "KEEP", "CHECK_DB", "REPO", "PIN_FILE", "REQUIRED"} | {"HEAD", "SET", "FAIL_MSG"}   # ตัวเลือกตอนรัน | ตัวแปรภายใน
     for p in BK:
         conf = set(re.findall(r"\$\{([A-Z_]+):[-?]", read(p))) - run_opts
         assert conf <= keys, f"{p}: ค่าตั้งที่ไม่มีใน backup.env.example {sorted(conf - keys)}"
     doc = read("GO-LIVE-LOCAL.md")
-    for must in ["backup.sh", "restore-check.sh", "restore.sh", "mls-backup.cron", "backup.env.example", "cold spare", "RESTORE", "cron.job"]:
+    for must in ["backup.sh", "restore-check.sh", "restore.sh", "notify.sh", "images.sh", "docker-compose.pin.yml", "mls-backup.cron", "backup.env.example", "cold spare", "RESTORE", "cron.job", "go-live-sec-1"]:
         assert must in doc, must
+
+
+def test_scripts_lf_and_executable_in_git():
+    """TC-LOCAL-008 *.sh เป็น LF เสมอ (.gitattributes) และเป็น 100755 ใน git — คัดลอกจาก Windows ไป Ubuntu แล้วรันได้เลย"""
+    import shutil, subprocess
+    attrs = read(".gitattributes")
+    assert re.search(r"^\*\.sh\s+text\s+eol=lf\s*$", attrs, re.M), ".gitattributes ต้องมี *.sh text eol=lf"
+    git = shutil.which("git")
+    if not git or not (ROOT / ".git").exists():
+        return
+    sh = sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "deploy/local").glob("*.sh"))
+    assert set(BK) <= set(sh), sh
+    out = subprocess.run([git, "ls-files", "-s", "--", *sh], cwd=ROOT, capture_output=True, text=True).stdout
+    modes = {line.split("\t")[1]: line.split()[0] for line in out.splitlines()}
+    for p in sh:
+        if p in modes:   # ไฟล์ที่ยังไม่ได้ add — ตรวจตอน commit รอบหน้า
+            assert modes[p] == "100755", f"{p}: โหมดใน git = {modes[p]} (ต้อง 100755 · git update-index --chmod=+x)"
+    eol = subprocess.run([git, "check-attr", "eol", "--", *sh], cwd=ROOT, capture_output=True, text=True).stdout
+    assert all(l.endswith(": eol: lf") for l in eol.splitlines()), eol
+
+
+def test_backup_prunes_only_after_new_set_verified():
+    """TC-LOCAL-009 ลบชุดเก่าหลังชุดใหม่ผ่านตรวจครบเท่านั้น · เก็บ KEEP_MIN ชุดดีเสมอ · ล้ม = .failed + ไม่ลบ"""
+    b = read("deploy/local/backup.sh")
+    done, prune = b.index('date -Iseconds > "$SET/DONE"'), b.index('STAGE="ลบชุดเก่า"')
+    assert b.index("sha256sum -c --quiet SHA256SUMS") < done < prune, "ลำดับ: ตรวจ SHA → DONE → ลบชุดเก่า"
+    guard = b[prune:prune + 400]
+    assert '[ -f "$SET/DONE" ]' in guard and "sha256sum -c" in guard, "ขั้นลบต้องตรวจชุดใหม่ซ้ำก่อน"
+    assert "KEEP_MIN" in b[prune:] and "good_sets" in b[prune:], "ต้องเก็บ KEEP_MIN ชุดดีล่าสุดเสมอ"
+    assert not re.search(r"find [^\n]*-mtime[^\n]*(rm|-delete)", b), "ห้ามลบตามอายุไฟล์อย่างเดียว"
+    assert "NAME_RE" in b[prune:], "ลบเฉพาะโฟลเดอร์ชื่อแบบ backup"
+    assert b.index("rclone check") < b.index("rclone purge"), "คลาวด์: ลบของเก่าหลังตรวจสำเนาใหม่"
+    assert 'mv "$SET" "$SET.failed"' in b and "trap on_exit EXIT" in b
+    assert "mountpoint -q" in b and "flock -n" in b
+    # บั๊กที่เคยเจอ: [ … ] && echo ใน loop ที่อยู่ใน $(… | …) — ตัวสุดท้ายไม่ผ่าน = ทั้ง pipeline ล้ม (pipefail) → ออกเงียบ
+    for p in BK:
+        assert not re.search(r'\]\s*&&\s*echo "\$\w+"\s*;?\s*(done|$)', read(p), re.M), f"{p}: ใช้ if … then echo; fi ใน loop"
+
+
+def test_images_pinned_and_checked():
+    """TC-LOCAL-010 รุ่น image ล็อกด้วย tag + digest ในไฟล์ compose · ตรวจรุ่นอยู่ในขั้นตรวจรับ / กู้"""
+    pin = read("deploy/local/docker-compose.pin.yml")
+    imgs = dict(re.findall(r"^  ([a-z_-]+):[^\n]*\n    image: (\S+)", pin, re.M))
+    assert {"db", "storage", "rest", "realtime", "auth", "kong"} <= set(imgs), imgs
+    for svc, img in imgs.items():
+        assert re.fullmatch(r"[\w./-]+:[\w.-]+@sha256:[0-9a-f]{64}", img), f"{svc}: {img} (ต้อง <image>:<tag>@sha256:<digest>)"
+        assert ":latest" not in img, svc
+    doc = read("GO-LIVE-LOCAL.md")
+    for svc in ["db", "storage", "rest", "realtime", "auth", "kong"]:
+        tag = imgs[svc].split("@")[0].rsplit(":", 1)[1]
+        assert f"`{tag}`" in doc, f"GO-LIVE-LOCAL.md ไม่ได้บอกรุ่น {svc} {tag} ตรงไฟล์ล็อก"
+    assert '"$(dirname "$0")/images.sh" check' in read("deploy/local/restore.sh")
+    cut = doc[doc.index("8. **ตรวจรับ**"):]
+    assert cut.index("images.sh check") < cut.index("acceptance.mjs"), "ตรวจรุ่น image ก่อน acceptance"
+    assert "docker-compose.pin.yml" in doc[doc.index("## 6."):], "กู้เครื่องสำรองต้องเปิดด้วยไฟล์ล็อก"
+
+
+def test_notify_wired_and_json_safe():
+    """TC-LOCAL-011 backup / ซ้อมกู้ แจ้งผลทุกทาง (ล้มกลางทางก็แจ้ง) · JSON ของ webhook ไม่เพี้ยน (ภาษาไทย / คำพูด / ขึ้นบรรทัด)"""
+    import json, shutil, subprocess
+    b, rc, n = read("deploy/local/backup.sh"), read("deploy/local/restore-check.sh"), read("deploy/local/notify.sh")
+    for s in (b, rc):
+        assert '. "$(dirname "$0")/notify.sh"' in s
+    assert "notify fail" in b[b.index("on_exit()"):b.index("trap on_exit EXIT")], "ล้มที่ไหนก็ต้องแจ้ง"
+    assert re.search(r"trap '[^']*notify fail[^']*' EXIT", rc), "ซ้อมกู้ล้มกลางทางต้องแจ้ง"
+    for k in ["STATUS_FILE", "ALERT_WEBHOOK", "ALERT_EMAIL", "PING_URL", "ALERT_FORMAT", "ALERT_ON"]:
+        assert k in n, k
+    assert "--data-binary @-" in n and "--data-raw" not in n, "ส่ง body ทาง stdin (ไม่ผ่าน argv)"
+    bash = shutil.which("bash")
+    if bash:
+        txt = 'บรรทัด "1" \\ tab\tท้าย\nบรรทัด 2'
+        r = subprocess.run([bash, "-c", '. deploy/local/notify.sh; _json "$1"', "_", txt], cwd=ROOT, capture_output=True)
+        assert r.returncode == 0, r.stderr
+        assert json.loads(r.stdout.decode("utf-8")) == txt

@@ -19,7 +19,8 @@ STORAGE_CONTAINER="${STORAGE_CONTAINER:-supabase-storage}"
 STORAGE_PATH="${STORAGE_PATH:-/var/lib/storage}"
 # service ที่ต่อฐาน postgres อยู่ (ชื่อ container ของ docker compose ทางการ) — ต้องหยุดก่อนลบฐาน
 APP_CONTAINERS="${APP_CONTAINERS:-supabase-auth supabase-rest realtime-dev.supabase-realtime supabase-meta supabase-pooler supabase-edge-functions supabase-analytics supabase-studio}"
-if [ -z "$SET" ]; then SET="$(ls -1d "${BACKUP_DIR:?}"/*/ | sort | while read -r d; do [ -f "$d/DONE" ] && echo "$d"; done | tail -1)"; fi
+if [ -z "$SET" ]; then SET="$(ls -1d "${BACKUP_DIR:?}"/*/ | sort | while read -r d; do if [ -f "$d/DONE" ]; then echo "$d"; fi; done | tail -1)"; fi
+[ -n "$SET" ] || { echo "✗ ไม่พบชุด backup ที่มี DONE ใน ${BACKUP_DIR:-?}"; exit 1; }
 SET="${SET%/}"
 [ -f "$SET/DONE" ] || { echo "✗ $SET ไม่มี DONE (backup ไม่ครบ) — เลือกชุดอื่น"; exit 1; }
 PSQL() { docker exec -i "$DB_CONTAINER" psql -X -q -U supabase_admin -h localhost -v ON_ERROR_STOP=1 -tA -F $'\t' "$@"; }
@@ -74,14 +75,22 @@ SQL
 SVC='^table	(storage\.migrations|auth\.schema_migrations)	'
 DIFF="$(diff <(grep -E '^(table|bucket_rows)' "$SET/counts.tsv" | grep -vE "$SVC" | sort) <(printf '%s\n' "$GOT" | grep -vE "$SVC" | sort) | grep -E '^[<>]' || true)"
 SVCD="$(diff <(grep -E "$SVC" "$SET/counts.tsv" | sort) <(printf '%s\n' "$GOT" | grep -E "$SVC" | sort) | grep -E '^>' | cut -f2 | tr '\n' ' ' || true)"
-[ -z "$SVCD" ] || echo "⚠ image ของเครื่องนี้ไม่ตรงกับเครื่องเดิม: service รัน migration เพิ่มเอง ($SVCD) — ข้อมูลงานไม่กระทบ แต่ต้องรัน acceptance.mjs ให้ผ่าน (go-live-sec อาศัยพฤติกรรมของ storage-api) · ล็อกรุ่นตาม GO-LIVE-LOCAL.md หัวข้อ 1"
+[ -z "$SVCD" ] || echo "⚠ service รัน migration เพิ่มเอง ($SVCD) = image ใหม่กว่าเครื่องเดิม — ข้อมูลงานไม่กระทบ (ดูผลตรวจรุ่น image ด้านล่าง)"
 FILES="$(docker exec "$STORAGE_CONTAINER" sh -c "cd '$STORAGE_PATH' && find . -type f" | awk -F/ 'NF >= 5 { n[$4]++ } END { for (b in n) printf "%s\t%d\n", b, n[b] }' | sort)"
 ROWS="$(printf '%s\n' "$GOT" | awk -F'\t' '$1=="bucket_rows"{print $2"\t"$3}' | sort)"
 JOBS="$(PSQL -d postgres -c "select count(*) from cron.job" 2>/dev/null || echo "?")"
 NR="$(awk -F'\t' '$1=="table"{s+=$3} END{print s}' "$SET/counts.tsv")"
+# รุ่น image ของเครื่องนี้ต้องตรงไฟล์ล็อก (go-live-sec อาศัยพฤติกรรมของ storage-api รุ่นที่ทดสอบ)
+echo "· ตรวจรุ่น image (deploy/local/images.sh check):"
+IMG_OK=1; "$(dirname "$0")/images.sh" check || IMG_OK=0
 if [ -z "$DIFF" ] && [ "$FILES" = "$ROWS" ]; then
-  echo "✓ กู้ครบ: แถวตรงทุกตาราง ($NR แถว) · ไฟล์ Storage ตรงกับแถวทุก bucket · งานตั้งเวลา (pg_cron) $JOBS งาน"
-  echo "  ต่อ: รัน go-live-2-check / go-live-sec-check / go-live-anon-check + scripts/acceptance.mjs (GO-LIVE-LOCAL.md หัวข้อ 6)"
+  echo "✓ กู้ข้อมูลครบ: แถวตรงทุกตาราง ($NR แถว) · ไฟล์ Storage ตรงกับแถวทุก bucket · งานตั้งเวลา (pg_cron) $JOBS งาน"
+  if [ "$IMG_OK" = 1 ]; then
+    echo "  ต่อ: รัน go-live-2-check / go-live-sec-check / go-live-anon-check + scripts/acceptance.mjs (GO-LIVE-LOCAL.md หัวข้อ 6)"
+  else
+    echo "✗ แต่รุ่น image ไม่ตรงไฟล์ล็อก — ยังไม่เปิดให้หน้างานใช้: docker compose -f docker-compose.yml -f deploy/local/docker-compose.pin.yml up -d แล้วตรวจใหม่"
+    exit 1
+  fi
 else
   echo "✗ กู้ไม่ครบ: ตารางที่จำนวนไม่ตรง $(printf '%s\n' "$DIFF" | cut -f2 | sort -u | grep -c . || true) · ไฟล์ Storage $([ "$FILES" = "$ROWS" ] && echo ตรง || echo ไม่ตรง)"
   exit 1

@@ -9,16 +9,22 @@ set -euo pipefail
 
 SET="${1:-}"; CONF="${2:-/etc/mls-backup.env}"
 [ -f "$CONF" ] && . "$CONF"
+. "$(dirname "$0")/notify.sh"
+STATUS_FILE="${STATUS_FILE:-/var/log/mls-backup.status}"
+FINISHED=0; FAILS=""
+# ล้มกลางทาง (คำสั่งไหนพัง) ก็ต้องแจ้ง — ไม่ให้ซ้อมกู้พังเงียบ
+trap 'rc=$?; [ "$FINISHED" = 1 ] || notify fail "ซ้อมกู้ backup ล้มกลางทาง" "ชุด: ${SET:-ไม่พบชุดที่มี DONE} · exit $rc · log: /var/log/mls-backup.log"' EXIT
 DB_CONTAINER="${DB_CONTAINER:-supabase-db}"
 CHECK_DB="${CHECK_DB:-mls_restore_check}"
 REPO="${REPO:-$(cd "$(dirname "$0")/../.." && pwd)}"
-if [ -z "$SET" ]; then SET="$(ls -1d "${BACKUP_DIR:?}"/*/ | sort | while read -r d; do [ -f "$d/DONE" ] && echo "$d"; done | tail -1)"; fi
+if [ -z "$SET" ]; then SET="$(ls -1d "${BACKUP_DIR:?}"/*/ 2>/dev/null | sort | while read -r d; do if [ -f "$d/DONE" ]; then echo "$d"; fi; done | tail -1)"; fi
+[ -n "$SET" ] || { echo "✗ ไม่พบชุด backup ที่มี DONE ใน ${BACKUP_DIR:-?}"; exit 1; }
 SET="${SET%/}"
 [ -f "$SET/DONE" ] || { echo "✗ $SET ไม่มี DONE (backup ไม่ครบ)"; exit 1; }
 
 ok=0; bad=0
 pass() { echo "  ✓ $*"; ok=$((ok + 1)); }
-miss() { echo "  ✗ $*"; bad=$((bad + 1)); }
+miss() { echo "  ✗ $*"; bad=$((bad + 1)); FAILS="$FAILS"$'\n'"- $*"; }
 PSQL() { docker exec -i "$DB_CONTAINER" psql -X -q -U supabase_admin -h localhost -v ON_ERROR_STOP=1 -tA -F $'\t' "$@"; }
 
 echo "· ซ้อมกู้ $SET → ฐานชั่วคราว $CHECK_DB"
@@ -58,4 +64,7 @@ done
 
 [ "${KEEP:-0}" = 1 ] || PSQL -d postgres -c "drop database if exists $CHECK_DB with (force);"
 echo "$([ $bad -eq 0 ] && echo ✓ ซ้อมกู้ผ่าน || echo ✗ ซ้อมกู้ไม่ผ่าน) $ok/$((ok + bad))"
+FINISHED=1
+if [ $bad -eq 0 ]; then notify ok "ซ้อมกู้ผ่าน $ok/$ok" "ชุด $(basename "$SET")"
+else notify fail "ซ้อมกู้ไม่ผ่าน $ok/$((ok + bad))" "ชุด $(basename "$SET")$FAILS"; fi
 [ $bad -eq 0 ]

@@ -1,0 +1,34 @@
+# ล็อกรุ่น image ของ Supabase self-hosted ให้ตรงกับชุดที่ทดสอบผ่าน (npm run verify · pytest · acceptance.mjs · ซ้อมกู้)
+# ทั้งเครื่องหลักและเครื่องสำรองต้องใช้ไฟล์นี้ — ห้ามใช้ tag latest / ห้าม auto-update (watchtower ฯลฯ)
+#
+# ใช้:  docker compose -f docker-compose.yml -f <path>/docker-compose.pin.yml -f <path>/docker-compose.caddy.yml up -d
+# ตรวจ: deploy/local/images.sh check        (container ที่รันอยู่ = รุ่นในไฟล์นี้ทุกตัว · ใช้ในขั้นตรวจรับเครื่อง)
+# เก็บไว้ใช้แบบไม่มีเน็ต (เครื่องสำรอง): deploy/local/images.sh save /mnt/nas/mls-images
+#
+# รูปแบบ <image>:<tag>@sha256:<digest> — tag อ่านง่าย · digest กันกรณี tag ถูกย้ายไปชี้รุ่นอื่น
+# ชื่อ service = ของ docker-compose.yml ทางการ (supabase/docker) · ตัวที่ไม่มีในไฟล์นี้ (imgproxy / functions / supavisor)
+#   แอปไม่ได้ใช้ — ใช้ตาม tag ในไฟล์ compose ทางการที่ดาวน์โหลด (ไม่ใช่ latest) หรือปิดไปเลย
+#
+# เปลี่ยนรุ่น = แก้ไฟล์นี้ + ทดสอบใหม่ทั้งชุดในเครื่อง dev (ให้ตรงกับ supabase start) แล้ว acceptance.mjs บนเครื่องจริงผ่าน
+# ทดสอบล่าสุด 2026-12-14 (supabase CLI ในเครื่อง dev)
+services:
+  db:
+    image: public.ecr.aws/supabase/postgres:17.12.0.006@sha256:1fe65f6411963e7aee04b9bbf4dbec784879cf179e447ca54b040454bb01e6a7
+  storage:   # go-live-sec อาศัยพฤติกรรมของ storage-api รุ่นนี้ (ตั๋วอัปโหลด / policy)
+    image: public.ecr.aws/supabase/storage-api:v1.103.0@sha256:d41d83a851da27a16ad6e6910a96a4d448171e5db84070eb1edb721d3ae4921a
+  rest:
+    image: public.ecr.aws/supabase/postgrest:v16.6@sha256:5ce030c153500fe90ba157da4da8ba99ab51d3bc7b95e071bd0b544b67a632f7
+  realtime:
+    image: public.ecr.aws/supabase/realtime:v2.181.0@sha256:27812acbb70de5ea9b6a72c180c9ff4248003e21a660e01ab72a372317152c0b
+  auth:
+    image: public.ecr.aws/supabase/gotrue:v2.199.0@sha256:85c8323c05854ba911a8b2968c513e7e1b4cf7ebf75a30124ae923e7127cf01f
+  kong:
+    image: public.ecr.aws/supabase/kong:2.8.1@sha256:1b53405d8680a09d6f44494b7990bf7da2ea43f84a258c59717d4539abf09f6d
+  meta:
+    image: public.ecr.aws/supabase/postgres-meta:v1.1.0@sha256:f17802969c3c001c198c2834879b03bb8d0df1e8d4285f89de6d6cf84cc5501c
+  studio:
+    image: public.ecr.aws/supabase/studio:2026.11.30-sha-2135b29@sha256:4f8a96d736c1bfb5a5459c4027961b40ea5d58c8326cf7ccdd161a8f9a818925
+  analytics:
+    image: ghcr.io/supabase/logflare:1.50.15@sha256:a82f96c8845c1bcab128cfe17b4e325943ab949b657e9629a0bcc66f1d363179
+  vector:
+    image: public.ecr.aws/supabase/vector:0.58.0-alpine@sha256:5dcf67db0ee378caa87f3395cb9484ebe3e97bb0334d119f2ac33116e00c5773
