@@ -582,6 +582,10 @@ const DICT = {
 };
 
 const TPLS = [
+// ★ 2026-12-14 หน้าต่าง BOM: ขีดฆ่า + คืน
+["ขีดฆ่าไว้ {1} รายการ — จะลบตอนกด “บันทึก BOM” · กด “คืน” เพื่อเอากลับ", "{1} item(s) struck out — deleted when you click “Save BOM” · click “Restore” to bring back"],
+["คืน {1} (ยังไม่ลบ)", "Restore {1} (not deleted)"],
+["ขีดฆ่า {1} — ลบจริงตอนกดบันทึก", "Strike out {1} — deleted when you click Save"],
 [
 "ซ่อนอยู่ {1} คอลัมน์ — กดเพื่อเลือก",
 "{1} columns hidden — click to choose"
@@ -2938,7 +2942,7 @@ registerI18n({
     "เบอร์ *": "Code *", "รายละเอียด": "Details", "จำนวน *": "Qty *", "หน่วย": "Unit", "น้ำหนัก": "Weight", "สูง (มม.)": "Height (mm)",
     "เลขกล่อง *": "Box no. *", "เลขกล่อง": "Box no.", "ชื่องาน (เช่น ANCHOR)": "Job name (e.g. ANCHOR)", "ตำแหน่ง / ด้าน": "Location / side", "ชั้น": "Level",
     "Release Order เช่น P-100": "Release Order e.g. P-100", "ลบกล่องนี้ออกจากตาราง": "Remove this box from the table", "ลบแถวนี้": "Delete this row",
-    "ปิดโดยไม่บันทึก": "Close without saving", "อยู่ต่อ": "Stay", "เลือกโปรเจคที่ช่องด้านบนก่อนบันทึก": "Choose the project above before saving",
+    "ปิดโดยไม่บันทึก": "Close without saving", "อยู่ต่อ": "Stay", "คืน": "Restore", "ลูกตัวนี้ขีดฆ่าไว้ — กด “คืน” ที่แถวนั้นแทน": "This child is struck out — click “Restore” on that row instead", "เลือกโปรเจคที่ช่องด้านบนก่อนบันทึก": "Choose the project above before saving",
     "บันทึกเป็น Modify ต้องใส่เหตุผลก่อน": "Enter a reason before saving as Modify", "ไม่มีสิ่งที่เปลี่ยนให้บันทึกเป็น Modify": "Nothing changed to save as a Modify",
     "มีรายการที่แก้ไว้ยังไม่ได้บันทึก — ปิดแล้วที่แก้ไว้จะหาย": "You have unsaved changes — closing will discard them",
   },

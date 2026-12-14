@@ -18393,9 +18393,14 @@ const PM_KINDS = [
 ];
 const kindLabel = (k) => (PM_KINDS.find((x) => x.value === (k || "part"))?.label || "พาร์ท");
 
+// ลายเซ็น BOM (ลูก:จำนวน เรียงตาม id) — เทียบว่าแก้ไปจากตอนโหลดหรือยัง
+const bomSig = (list) => list.map((r) => `${r.child_pm_id}:${Number(r.qty) || 0}`).sort().join(",");
+
 // กำหนด BOM ของเบอร์แม่ (ซับ/แผง/แพ็ก) — เลือกลูกในโปรเจคเดียวกัน + จำนวน
 function BomEditorModal({ parent, allParts, onClose, onSaved }) {
-  const [rows, setRows] = useState(null);   // null = loading · [{child_pm_id, qty, part_no, part_name, kind}]
+  const [rows, setRows] = useState(null);   // null = loading · [{child_pm_id, qty, part_no, part_name, kind, removed?}]
+  const [orig, setOrig] = useState("");   // BOM ตอนโหลด (child:qty) — เทียบว่ามีที่แก้ค้าง
+  const asking = useRef(false);   // กันกล่อง "ปิดโดยไม่บันทึก?" ซ้อน (กด Esc ระหว่างกล่องเปิด)
   const [pick, setPick] = useState("");
   const [pickQty, setPickQty] = useState(1);
   const [busy, setBusy] = useState(false);
@@ -18411,28 +18416,47 @@ function BomEditorModal({ parent, allParts, onClose, onSaved }) {
   useEffect(() => {
     let alive = true;
     setRows(null); setLoadErr("");
-    getBom(parent.id, { strict: true }).then((b) => { if (alive) setRows((b || []).map((x) => ({
-      child_pm_id: x.child_pm_id, qty: x.qty, part_no: x.part_no, part_name: x.part_name, kind: x.kind,
-    }))); }).catch((e) => { if (alive) setLoadErr(String(e?.message || e)); });
+    getBom(parent.id, { strict: true }).then((b) => {
+      if (!alive) return;
+      const list = (b || []).map((x) => ({ child_pm_id: x.child_pm_id, qty: x.qty, part_no: x.part_no, part_name: x.part_name, kind: x.kind }));
+      setRows(list); setOrig(bomSig(list));
+    }).catch((e) => { if (alive) setLoadErr(String(e?.message || e)); });
     return () => { alive = false; };
   }, [parent.id, loadTick]);
 
   function addChild() {
     if (!pick || !rows) return;
-    if (rows.some((r) => r.child_pm_id === pick)) { setErr("มีลูกตัวนี้อยู่แล้ว — แก้จำนวนในตารางแทน"); return; }
+    const dup = rows.find((r) => r.child_pm_id === pick);
+    if (dup) { setErr(dup.removed ? "ลูกตัวนี้ขีดฆ่าไว้ — กด “คืน” ที่แถวนั้นแทน" : "มีลูกตัวนี้อยู่แล้ว — แก้จำนวนในตารางแทน"); return; }
     const c = candidates.find((p) => p.id === pick);
     setRows([...rows, { child_pm_id: pick, qty: Math.max(1, Number(pickQty) || 1), part_no: c?.part_no, part_name: c?.part_name, kind: c?.kind }]);
     setPick(""); setPickQty(1); setErr("");
   }
-  const removeChild = (id) => setRows(rows.filter((r) => r.child_pm_id !== id));
+  // ★ 2026-12-14 กด "ลบ" = ขีดฆ่าแถว (ยังไม่ลบ) · ปุ่มกลายเป็น "คืน" · ลบจริงตอนกด "บันทึก BOM" เท่านั้น
+  const toggleRemove = (id) => setRows(rows.map((r) => (r.child_pm_id === id ? { ...r, removed: !r.removed } : r)));
   const setQty = (id, q) => setRows(rows.map((r) => (r.child_pm_id === id ? { ...r, qty: Math.max(1, Number(q) || 1) } : r)));
+  const kept = rows ? rows.filter((r) => !r.removed) : [];
+  const nRemoved = rows ? rows.length - kept.length : 0;
+  const dirty = rows !== null && bomSig(kept) !== orig;
+
+  // ปิดหน้าต่าง (× / Esc / พื้นหลัง / ยกเลิก) ตอนมีที่แก้ค้าง → ถามก่อน
+  async function tryClose() {
+    if (busy || asking.current) return;
+    if (dirty) {
+      asking.current = true;
+      const ok = await askConfirm({ message: "มีรายการที่แก้ไว้ยังไม่ได้บันทึก — ปิดแล้วที่แก้ไว้จะหาย", tone: "warn", confirmText: "ปิดโดยไม่บันทึก", cancelText: "อยู่ต่อ" });
+      asking.current = false;
+      if (!ok) return;
+    }
+    onClose();
+  }
 
   async function save() {
     setBusy(true); setErr("");
     try {
-      const res = await setBom(parent.id, rows.map((r) => ({ child_pm_id: r.child_pm_id, qty: r.qty })));
+      const res = await setBom(parent.id, kept.map((r) => ({ child_pm_id: r.child_pm_id, qty: r.qty })));
       if (res?.ok) {
-        auditRecord("set_bom", "part_master", parent.id, { part_no: parent.part_no, parts: rows.length, qty: rows.reduce((a, r) => a + (Number(r.qty) || 0), 0) });   // ★ รอบ 12 (B14)
+        auditRecord("set_bom", "part_master", parent.id, { part_no: parent.part_no, parts: kept.length, qty: kept.reduce((a, r) => a + (Number(r.qty) || 0), 0) });   // ★ รอบ 12 (B14)
         mlsToast("บันทึก BOM แล้ว", "success"); onSaved && onSaved(); onClose();
       }
       else setErr("บันทึกไม่สำเร็จ" + (res?.reason ? ` (${res.reason})` : ""));
@@ -18443,7 +18467,7 @@ function BomEditorModal({ parent, allParts, onClose, onSaved }) {
   const avail = rows ? candidates.filter((c) => !rows.some((r) => r.child_pm_id === c.id)) : [];
 
   return (
-    <Modal title={`กำหนด BOM — ${parent.part_no}`} sub={`${kindLabel(parent.kind)} · ประกอบจากลูก (ต้องอยู่โปรเจคเดียวกัน)`} onClose={onClose} locked={busy} wide>
+    <Modal title={`กำหนด BOM — ${parent.part_no}`} sub={`${kindLabel(parent.kind)} · ประกอบจากลูก (ต้องอยู่โปรเจคเดียวกัน)`} onClose={tryClose} locked={busy} wide>
       {loadErr ? (
         <div style={{ fontSize: 13, color: "var(--danger-hi)", display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
           โหลด BOM เดิมไม่สำเร็จ — ยังแก้ไม่ได้ (กันบันทึกทับ BOM จริง) · {loadErr.slice(0, 120)}
@@ -18472,21 +18496,24 @@ function BomEditorModal({ parent, allParts, onClose, onSaved }) {
                 <thead><tr><th>ลูก (Part No.)</th><th>ชื่อ</th><th>ชนิด</th><th>จำนวน/ชุด</th><th></th></tr></thead>
                 <tbody>
                   {rows.map((r) => (
-                    <tr key={r.child_pm_id}>
+                    <tr key={r.child_pm_id} className={r.removed ? "bom-row-del" : undefined}>
                       <td style={{ fontFamily: "var(--font-mono)", fontWeight: 600, whiteSpace: "nowrap" }}>{r.part_no}</td>
                       <td style={{ color: "var(--muted)", whiteSpace: "nowrap" }}>{r.part_name}</td>
                       <td style={{ fontSize: 12.5 }}>{kindLabel(r.kind)}</td>
-                      <td><NumField min="1" value={r.qty} onChange={(e) => setQty(r.child_pm_id, e.target.value)} style={{ maxWidth: 80 }} /></td>
-                      <td><button type="button" className="row-act danger tap-exact" onClick={() => removeChild(r.child_pm_id)}>ลบ</button></td>
+                      <td><NumField min="1" value={r.qty} onChange={(e) => setQty(r.child_pm_id, e.target.value)} disabled={r.removed} style={{ maxWidth: 80 }} /></td>
+                      <td>{r.removed
+                        ? <button type="button" className="row-act" data-restore onClick={() => toggleRemove(r.child_pm_id)} title={`คืน ${r.part_no} (ยังไม่ลบ)`}>คืน</button>
+                        : <button type="button" className="row-act danger" data-strike onClick={() => toggleRemove(r.child_pm_id)} title={`ขีดฆ่า ${r.part_no} — ลบจริงตอนกดบันทึก`}>ลบ</button>}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           )}
+          {nRemoved > 0 && <div className="bom-del-note">{`ขีดฆ่าไว้ ${nRemoved} รายการ — จะลบตอนกด “บันทึก BOM” · กด “คืน” เพื่อเอากลับ`}</div>}
           {err && <div style={{ color: "var(--danger-hi)", fontSize: 12.5, marginTop: 8 }}>{err}</div>}
           <div className="modal-actions" style={{ marginTop: 16 }}>
-            <Btn variant="ghost" onClick={onClose} disabled={busy}>ยกเลิก</Btn>
+            <Btn variant="ghost" onClick={tryClose} disabled={busy}>ยกเลิก</Btn>
             <Btn variant="accent" onClick={save} disabled={busy}>{busy ? "กำลังบันทึก..." : "บันทึก BOM"}</Btn>
           </div>
         </>

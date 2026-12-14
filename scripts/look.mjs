@@ -9,6 +9,7 @@
 //
 // ตัวเลือก:
 //   --tab=release          หน้าออฟฟิศ: เปิดเมนูนี้ (projects release labels report verify packing daily machines parts machinereports materials setup)
+//   --click="fill:<selector>|ข้อความ"  พิมพ์ลงช่อง (เช่น ช่องค้นหา) ตามลำดับเดียวกับคลิก
 //   --click="text=xxx"     คลิกตามลำดับหลังหน้าโหลด (ใส่ได้หลายครั้ง · selector แบบ Playwright)
 //   --machine=CT-001       หน้าเครื่อง: ล็อกอินเป็นพนักงานชั่วคราวของเครื่องนั้น (ไม่ใส่ = ถ่ายแค่หน้า login)
 //   --only=desktop,ipad    เลือกขนาด (desktop 1440 · ipad 1180 · mobile 390)
@@ -272,7 +273,13 @@ async function shoot(browser, base, shot, size) {
     await p.waitForLoadState("networkidle", { timeout: WAIT + 6000 }).catch(() => {});
     await p.waitForTimeout(WAIT);
     for (const c of shot.clicks || []) {
-      try { await p.locator(c).first().click({ timeout: 8000 }); await p.waitForTimeout(WAIT); }
+      // "fill:<selector>|<ข้อความ>" = พิมพ์ลงช่อง (เช่น ช่องค้นหา) แทนการคลิก
+      const fill = c.startsWith("fill:") ? c.slice(5).split("|") : null;
+      try {
+        if (fill) await p.locator(fill[0]).first().fill(fill.slice(1).join("|"), { timeout: 8000 });
+        else await p.locator(c).first().click({ timeout: 8000 });
+        await p.waitForTimeout(WAIT);
+      }
       catch (e) { errors.push(`click ไม่ได้: ${c} (${e.message.split("\n")[0]})`); }
     }
     const file = path.join(outDir, `${shot.id}-${size.name}.png`);
