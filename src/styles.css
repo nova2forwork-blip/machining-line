@@ -1607,6 +1607,13 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: var(--wa
   /* ปุ่มเล็กมุมจอ (ย่อเมนู 28px · เลือกคอลัมน์ 32px · สลับภาษา 34px) — ขยายพื้นที่แตะรอบปุ่มเป็นอย่างน้อย --tap */
   .nav-fold, .lang-toggle-btn { position: relative; }
   .nav-fold::after, .dt-colbtn::after, .lang-toggle-btn::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, var(--tap)); height: max(100%, var(--tap)); transform: translate(-50%, -50%); }
+  /* ★ 2026-12-14 หน้ารายงานสรุป / Material: ปุ่ม 24–34px (สลับช่วง วัน/สัปดาห์ · กก./ชิ้น · แท็บ · ช่วงวันที่ · แก้ไข/ลบในแถว · ตัวกรอง · วิธีใช้ · ปุ่มเล็ก)
+     ขยายเฉพาะแนวตั้ง (กว้างเท่าปุ่มเดิม) → ปุ่มที่วางเรียงกันในแถวไม่ทับกัน · ขนาดที่เห็นเท่าเดิม */
+  .btn-sm, .howto-btn, .pb-opt, .pb-refresh, .row-act, .mat-chip, .chip, .rp-seg button, .mat-seg button { position: relative; }
+  .btn-sm::after, .howto-btn::after, .pb-opt::after, .pb-refresh::after, .row-act::after, .mat-chip::after, .chip::after, .rp-seg button::after, .mat-seg button::after {
+    content: ""; position: absolute; left: 0; right: 0; top: 50%; height: max(100%, var(--tap)); transform: translateY(-50%);
+  }
+  .pb-refresh::after { left: 50%; width: max(100%, var(--tap)); transform: translate(-50%, -50%); }   /* ปุ่มไอคอนเดี่ยว 32px → กว้างด้วย */
 }
 
 /* ★ 2026-11-04 สถานี = บัญชีล็อกอิน */
