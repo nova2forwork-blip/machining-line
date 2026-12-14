@@ -4,6 +4,9 @@
 "เพิ่มกฎหรือเทสที่จับได้ ถ้ามีปุ่มลบใหม่ที่ไม่ถามยืนยัน" · ยอมรับแบบ "ขีดฆ่า + คืน" ด้วย
 
 ปุ่มลบ = <button> / <Btn> ที่ข้อความบนปุ่มมี "ลบ" / "Delete" / 🗑 หรือไอคอน trash
+★ 2026-12-14 นับปุ่มที่ "ทำให้ของหาย / ถูกแทนที่" ด้วย: ล้าง · รีเซ็ต · แทนที่ · …ทับ (อัปโหลดทับ / เขียนทับ) · Reset · Replace · Overwrite · Clear
+   ปุ่มคำกลุ่มนี้ที่เปลี่ยนแค่สถานะบนจอ (ล้างคำค้น / ตัวกรอง / ที่เลือก) ผ่านเอง — ตัวจัดการเรียกแค่ setXxx(...) ของ React
+   (ถ้าเรียกฟังก์ชันอื่น เช่นบันทึก / ลบในฐาน → ต้องถามยืนยันพร้อมชื่อเหมือนปุ่มลบ)
 ปลอดภัยเมื่อ (อย่างใดอย่างหนึ่ง):
   1. ฟังก์ชันที่ปุ่มเรียก (หรือฟังก์ชันที่มันเรียกต่อ 1 ชั้น) มี askConfirm( และข้อความถามไม่ใช่ประโยคตายตัว
      (ต้องมี ${…} / ตัวแปร — คือบอกชื่อหรือจำนวนของที่จะลบ)
@@ -20,7 +23,9 @@ R = pytest.mark.regression
 ROOT = Path(__file__).resolve().parent.parent
 FILES = sorted(p for p in (ROOT / "src").rglob("*.jsx"))
 
-LABEL_RE = re.compile(r"ลบ|Delete|🗑|name=\"trash\"|name='trash'")
+DEL_RE = re.compile(r"ลบ|Delete|🗑|name=\"trash\"|name='trash'")
+CLEAR_RE = re.compile(r"ล้าง|รีเซ็ต|รีเซต|แทนที่|ทับ|[Rr]eset|[Rr]eplace|[Oo]verwrite|\bClear\b")
+LABEL_RE = re.compile(DEL_RE.pattern + "|" + CLEAR_RE.pattern)
 
 # ปุ่มที่ผ่านได้โดยไม่มี askConfirm ในไฟล์เดียวกัน — key = (ไฟล์, onClick ตัดช่องว่าง) → (คำที่ต้องอยู่บนปุ่ม, เหตุผล)
 # เพิ่มที่นี่ได้เฉพาะปุ่มที่ "ไม่ลบข้อมูลจริง" หรือถามยืนยันที่อื่น (และมีเทสด้านล่างคุมไว้)
@@ -41,6 +46,15 @@ ALLOW = {
     ("src/release/ReleaseWizard.jsx", "onRemove"): ("เอาไฟล์นี้ออก", "เอาไฟล์ที่เพิ่งวางออกจากตัวช่วย — ยังไม่บันทึกอะไร วางใหม่ได้"),
     ("src/release/ReleaseWizard.jsx", "()=>setPicks([])"): ("ล้างที่เลือก", "ล้างตัวเลือก ไม่ลบข้อมูล"),
     ("src/Station.jsx", "()=>setConfirmClear(true)"): ("ล้างทิ้ง", "เปิดแถบยืนยัน 'ล้างทิ้งถาวร? … ยืนยันล้าง / ยกเลิก' ในตัว"),
+    # ★ 2026-12-14 ปุ่มคำ ล้าง / แทนที่ / รีเซ็ต ที่ไม่ได้ทำให้ข้อมูลที่บันทึกแล้วหาย
+    ("src/Station.jsx", "onClear"): ("ยืนยันล้าง", "ปุ่ม 'ยืนยันล้าง' ในแถบยืนยัน (กดหลัง 'ล้างทิ้ง' → แถบถาม 'ล้างทิ้งถาวร?' แล้ว)"),
+    ("src/Station.jsx", "()=>stnHardReload(false)"): ("stn-crash-reload", "โหลดใหม่ + ล้างแคชแอป / service worker เท่านั้น — คิวงานออฟไลน์อยู่ใน localStorage ไม่โดนล้าง (ออฟไลน์ = โหลดใหม่เฉยๆ)"),
+    ("src/App.jsx", "()=>mlsHardReload(false)"): ("ล้างแคช", "โหลดใหม่ + ล้างแคชแอป / service worker เท่านั้น — ข้อมูลในเครื่อง (localStorage) และในฐานไม่โดนล้าง"),
+    ("src/App.jsx", "onReset"): ("คืนค่าเริ่มต้น", "คืนลำดับ / การซ่อนคอลัมน์ของตารางเป็นค่าเริ่มต้น — ไม่แตะข้อมูล"),
+    ("src/App.jsx", "()=>onChange([])"): ("ล้าง", "ล้างรายการที่ติ๊กเลือกในตัวกรองแบบหลายตัวเลือก — ไม่แตะข้อมูล"),
+    ("src/release/ReleaseInbox.jsx", "clear"): ("ล้างทั้งหมด", "เอาไฟล์ที่เพิ่งวางออกจากกล่องรับเอกสาร (ยังไม่ได้บันทึกอะไร) — ไฟล์ต้นฉบับยังอยู่ วางใหม่ได้"),
+    ("src/release/ReleaseTotals.jsx", "pick"): ("แทนที่แบบ", "เลือกไฟล์แบบ PDF เข้าคลัง — แบบชื่อซ้ำไม่ทับของเดิม (ของเดิมเก็บในประวัติคลังแบบ ตั้งแต่ 5f099b2)"),
+    ("src/release/ReleaseWizard.jsx", "()=>apply(paste)"): ("ใช้ข้อมูลนี้ (แทนที่)", "แทนที่แถว Address & Unit ในตัวช่วยปล่อยงานที่ยังไม่บันทึก — บนปุ่มเขียน (แทนที่) ชัด และมีปุ่มต่อท้ายให้เลือกข้างกัน"),
 }
 
 # ปุ่มลบที่ใช้งานอยู่และยังไม่ถาม — รู้แล้ว รอแก้ (รายงานผู้ใช้ 2026-12-14 · ยังไม่สั่งแก้)
@@ -137,6 +151,27 @@ def _confirm_ok(text):
     return False
 
 
+JS_WORDS = {"if", "for", "while", "switch", "return", "catch", "function", "Set", "Map", "Array", "Number", "String", "Boolean", "Date"}
+
+
+def _ui_only(src, oc, at):
+    """ตัวจัดการปุ่มเรียกแค่ setXxx(...) ของ React (เปลี่ยนสถานะบนจอ) — ตามเข้าไปในฟังก์ชันที่ตั้งชื่อ 1 ชั้น"""
+    calls = re.findall(r"\b([A-Za-z_$][\w$]*)\s*\(", oc)
+    names = calls or re.findall(r"^\s*([A-Za-z_$][\w$]*)\s*$", oc)
+    if not names:
+        return False
+    for n in names:
+        if re.match(r"set[A-Z]", n) or n in JS_WORDS:
+            continue
+        body = _fn_body(src, n, at)
+        if not body:
+            return False
+        inner = set(re.findall(r"\b([A-Za-z_$][\w$]*)\s*\(", body)) - {n}
+        if not inner or not all(re.match(r"set[A-Z]", x) or x in JS_WORDS for x in inner):
+            return False
+    return True
+
+
 def _check():
     bad, seen = [], 0
     for f in FILES:
@@ -162,6 +197,8 @@ def _check():
                 continue
             at = src.find(head, pos)
             pos = max(pos, at)
+            if not DEL_RE.search(label) and _ui_only(src, oc, at):   # ล้างคำค้น / ตัวกรอง / ที่เลือก — แค่สถานะบนจอ
+                continue
             text = oc
             for name in re.findall(r"\b([a-zA-Z_]\w*)\s*\(", oc) + re.findall(r"^\s*([a-zA-Z_]\w*)\s*$", oc):
                 body_fn = _fn_body(src, name, at)
@@ -178,7 +215,7 @@ def _check():
 def test_every_delete_button_is_safe():
     """TC-DEL-001 ปุ่มลบทุกปุ่ม: ถามยืนยันพร้อมชื่อ / ขีดฆ่า+คืน / อยู่ในรายการยกเว้นพร้อมเหตุผล"""
     seen, bad = _check()
-    assert seen >= 10, f"หาปุ่มลบเจอแค่ {seen} — ตัวสแกนน่าจะพัง"
+    assert seen >= 60, f"หาปุ่มลบ / ล้าง / แทนที่ เจอแค่ {seen} — ตัวสแกนน่าจะพัง"
     assert not bad, "ปุ่มลบที่ไม่ถามยืนยันพร้อมชื่อรายการ (และไม่ใช่แบบขีดฆ่า + คืน):\n" + "\n".join(bad)
 
 
