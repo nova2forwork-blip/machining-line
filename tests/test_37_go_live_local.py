@@ -194,3 +194,20 @@ def test_notify_wired_and_json_safe():
         r = subprocess.run([bash, "-c", '. deploy/local/notify.sh; _json "$1"', "_", txt], cwd=ROOT, capture_output=True)
         assert r.returncode == 0, r.stderr
         assert json.loads(r.stdout.decode("utf-8")) == txt
+
+
+def test_doc_files_exist_and_source_stated():
+    """TC-LOCAL-012 ทุกไฟล์ที่ GO-LIVE-LOCAL.md อ้าง (.sql / .mjs / .sh / .yml) มีอยู่จริง · และบอกว่าไฟล์มาจาก local-test ไม่ใช่ tag"""
+    doc = read("GO-LIVE-LOCAL.md")
+    names = set(re.findall(r"`((?:[\w.-]+/)*[\w.-]+\.(?:sql|mjs|sh|yml))`", doc))
+    assert len(names) >= 10, names
+    missing = []
+    for n in sorted(names):
+        if (ROOT / n).exists():
+            continue
+        hits = [p for p in ROOT.rglob(Path(n).name) if ".sim" not in p.parts and "node_modules" not in p.parts]
+        if not hits:
+            missing.append(n)
+    assert not missing, f"GO-LIVE-LOCAL.md อ้างไฟล์ที่ไม่มี: {missing}"
+    step5 = doc[doc.index("5. **รัน SQL ตามลำดับ**"):]
+    assert "`local-test`" in step5[:600] and "go-live-sec-1" in step5[:600], "ขั้นรัน SQL ต้องบอกแหล่งไฟล์ (local-test) แยกจาก tag เว็บ"

@@ -104,6 +104,7 @@ VITE_SUPABASE_ANON_KEY=<ANON_KEY ใหม่ของ server>
    ได้ไฟล์ทุก bucket + `manifest.json` (ชื่อ / ขนาด / sha256) · pg_dump ย้ายแค่รายชื่อไฟล์ (storage.objects) ไม่มีตัวไฟล์
 4. **กู้ฐานลง server** ตามวิธีของ `npm run rehearse` ขั้น 1 (roles → schema → data · error ที่คาดไว้: มีอยู่แล้ว / pg_cron / vault) แล้วนับแถวทุกตารางให้ตรงกับไฟล์ dump
 5. **รัน SQL ตามลำดับ** (ทุกไฟล์ transaction เดียว · error = หยุด ส่ง error มาให้ดู):
+   **ไฟล์ SQL / สคริปต์ทั้งหมดในหัวข้อนี้ เอาจาก branch `local-test` (0fc8f35 ขึ้นไป)** — tag `go-live-sec-1` ใช้ build เว็บ (`dist/`) อย่างเดียว · ใน tag ไม่มี `go-live-local-storage.sql` / `scripts/storage-copy.mjs` / `deploy/local/` และ `go-live-anon-check.sql` ของ tag มีแค่ 9 ข้อ (ขาดข้อ 10 packing-photos) · `go-live-1/2/sec*.sql` เหมือนกันทั้งสองที่
    1. `go-live-local-storage.sql` — policy ของ Storage ที่ Cloud มีแต่ dump ไม่รวม (ไม่มี = อัปรูปแพ็กจากหน้าเครื่องไม่ได้)
    2. `go-live-1.sql` → `go-live-1-check.sql` = `✓ ครบ 126/126`
    3. `go-live-2.sql` → `go-live-2-check.sql` = `✓ ครบ 176/176`
