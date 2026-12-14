@@ -4,6 +4,7 @@
 //   npm run look -- <หน้า> <ชื่อชุด> [ตัวเลือก]
 //     หน้า  = path ของแอป เช่น /  /station  /dashboard  (หรือ url เต็มของเครื่องนี้)
 //   npm run look -- all <ชื่อชุด>          ชุดมาตรฐาน: ทุกเมนูหน้าออฟฟิศ + จอ TV + หน้าเครื่อง (login)
+//   npm run look -- smoke <ชื่อชุด>        ชุดเล็ก 4 หน้า (ใช้ใน npm run verify)
 //   npm run look -- all หลังแก้ --compare=ก่อนแก้   เทียบกับชุดที่ถ่ายไว้ก่อน (ตัวเลข + ภาพคู่ ก่อน|หลัง)
 //
 // ตัวเลือก:
@@ -83,6 +84,14 @@ function plan() {
     shots.push({ id: "dashboard", path: "/dashboard", sizes: pick(["desktop"]) });
     shots.push({ id: MACHINE ? `station-${MACHINE}` : "station-login", path: "/station", machine: MACHINE, sizes: pick(["ipad", "mobile"]) });
     return shots;
+  }
+  if (target === "smoke") {   // ชุดเล็กสำหรับ npm run verify: หน้าหลักออฟฟิศ + Release + จอ TV + หน้าเครื่อง
+    return [
+      { id: "office-projects", path: "/", tab: "projects", sizes: pick(["desktop"]) },
+      { id: "office-release", path: "/", tab: "release", sizes: pick(["desktop"]) },
+      { id: "dashboard", path: "/dashboard", sizes: pick(["desktop"]) },
+      { id: MACHINE ? `station-${MACHINE}` : "station-login", path: "/station", machine: MACHINE, sizes: pick(["ipad"]) },
+    ];
   }
   const p = /^https?:/i.test(target) ? new URL(target).pathname : (target.startsWith("/") ? target : "/" + target);
   const tab = opt("tab", "");

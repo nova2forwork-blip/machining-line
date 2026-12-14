@@ -10,7 +10,8 @@
     "lan": "vite build && vite preview --host --mode https --port 5173 --strictPort",
     "reader-check": "node scripts/reader-check.mjs",
     "lint": "eslint .",
-    "look": "node scripts/look.mjs"
+    "look": "node scripts/look.mjs",
+    "verify": "node scripts/verify.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.45.0",
