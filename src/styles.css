@@ -1614,6 +1614,8 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: var(--wa
     content: ""; position: absolute; left: 0; right: 0; top: 50%; height: max(100%, var(--tap)); transform: translateY(-50%);
   }
   .pb-refresh::after { left: 50%; width: max(100%, var(--tap)); transform: translate(-50%, -50%); }   /* ปุ่มไอคอนเดี่ยว 32px → กว้างด้วย */
+  /* ปุ่มลบที่ไม่ได้ถามยืนยันพร้อมชื่อรายการ (ตั้งค่า: ขั้นตอน / รายการ · ลูกใน BOM) → ไม่ขยาย ไม่ให้พื้นที่แตะทับแถวข้างเคียง */
+  .row-act.tap-exact::after { content: none; }
 }
 
 /* ★ 2026-11-04 สถานี = บัญชีล็อกอิน */

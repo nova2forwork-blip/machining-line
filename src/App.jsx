@@ -17832,7 +17832,11 @@ function OperationsCrud() {
     } catch (e) { mlsToast("เปลี่ยนประเภทไม่สำเร็จ: " + (e?.message || e), "error"); }
   }
   async function remove(id) {
-    if (!(await askConfirm({ message: "ลบขั้นตอนนี้?", tone: "danger", confirmText: "ลบ", cancelText: "ยกเลิก" }))) return;
+    // ★ 2026-12-14 บอกชื่อขั้นตอนที่จะลบ (เดิม "ลบขั้นตอนนี้?" เฉยๆ — กดผิดแถวแล้วไม่รู้ตัว)
+    const row = rows.find((r) => r.id === id);
+    const nm = row ? opLabel(row.name, lang) : "";
+    const en = lang === "en";
+    if (!(await askConfirm({ message: en ? `Delete step "${nm}"?` : `ลบขั้นตอน "${nm}"?`, tone: "danger", confirmText: en ? "Delete" : "ลบ", cancelText: en ? "Cancel" : "ยกเลิก" }))) return;
     try { await deleteRow("operations", id); load(); }
     catch (e) { mlsToast("ลบไม่ได้ — ขั้นตอนนี้ถูกใช้งานอยู่ (มีเครื่อง/งาน/การสแกนอ้างอิงถึง)", "error"); }
   }
@@ -17873,13 +17877,14 @@ function OperationsCrud() {
             cell: (r) => { const dest = opTypeDest(r.op_type || "machining"); return (
               <><span style={{ fontWeight: 600 }}>{dest.th}</span><span style={{ color: "var(--muted)", marginLeft: 6 }}>{dest.path}</span></>
             ); } },
-          { key: "manage", header: "", dataLabel: "", cell: (r) => <button type="button" className="row-act danger" onClick={() => remove(r.id)}>ลบ</button> },
+          { key: "manage", header: "", dataLabel: "", cell: (r) => <button type="button" className="row-act danger tap-exact" onClick={() => remove(r.id)}>ลบ</button> },
         ]} />
     </Card>
   );
 }
 
 function SimpleCrud({ table, fields }) {
+  const [lang] = useLang();
   const [rows, setRows] = useState([]);
   const [form, setForm] = useUndoable({});
   const load = useCallback(async () => setRows(await listRows(table, { order: fields[0].key })), [table, fields]);
@@ -17897,7 +17902,11 @@ function SimpleCrud({ table, fields }) {
     setForm({}); load();
   }
   async function remove(id) {
-    if (!(await askConfirm({ message: "ลบรายการนี้?", tone: "danger", confirmText: "ลบ", cancelText: "ยกเลิก" }))) return;
+    // ★ 2026-12-14 บอกชื่อรายการที่จะลบ (ค่าในช่องแรก เช่น ชื่อแผนก) — เดิม "ลบรายการนี้?" เฉยๆ
+    const row = rows.find((r) => r.id === id);
+    const nm = row ? String(row[fields[0].key] ?? "") : "";
+    const en = lang === "en";
+    if (!(await askConfirm({ message: en ? `Delete "${nm}"?` : `ลบ "${nm}"?`, tone: "danger", confirmText: en ? "Delete" : "ลบ", cancelText: en ? "Cancel" : "ยกเลิก" }))) return;
     try {
       await deleteRow(table, id);
       load();
@@ -17922,7 +17931,7 @@ function SimpleCrud({ table, fields }) {
       <DataTable id={`simple-crud-${table}`} wrapClass="table-wrap" tableClass="data-table" rows={rows} rowKey={(r) => r.id}
         columns={[
           ...fields.map((f) => ({ key: f.key, header: f.label, align: f.type === "number" ? "right" : undefined, cell: (r) => r[f.key] })),
-          { key: "__manage", header: "", dataLabel: "", cell: (r) => <button type="button" className="row-act danger" onClick={() => remove(r.id)}>ลบ</button> },
+          { key: "__manage", header: "", dataLabel: "", cell: (r) => <button type="button" className="row-act danger tap-exact" onClick={() => remove(r.id)}>ลบ</button> },
         ]} />
     </Card>
   );
@@ -18468,7 +18477,7 @@ function BomEditorModal({ parent, allParts, onClose, onSaved }) {
                       <td style={{ color: "var(--muted)", whiteSpace: "nowrap" }}>{r.part_name}</td>
                       <td style={{ fontSize: 12.5 }}>{kindLabel(r.kind)}</td>
                       <td><NumField min="1" value={r.qty} onChange={(e) => setQty(r.child_pm_id, e.target.value)} style={{ maxWidth: 80 }} /></td>
-                      <td><button type="button" className="row-act danger" onClick={() => removeChild(r.child_pm_id)}>ลบ</button></td>
+                      <td><button type="button" className="row-act danger tap-exact" onClick={() => removeChild(r.child_pm_id)}>ลบ</button></td>
                     </tr>
                   ))}
                 </tbody>
