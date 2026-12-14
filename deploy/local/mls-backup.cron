@@ -1,0 +1,10 @@
+# วางที่ /etc/cron.d/mls-backup (เจ้าของ root · สิทธิ์ 644) · เวลาเครื่อง = Asia/Bangkok (timedatectl set-timezone Asia/Bangkok)
+# เวลา backup: 02:00 (ร่าง — รอยืนยันว่าไม่มีกะดึก · เปลี่ยนเลข 2 ในบรรทัดแรก)
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+# ทุกคืน: backup ทั้งชุด (ฐาน + ไฟล์ Storage + ค่าลับ) → NAS + คลาวด์เข้ารหัส
+0 2 * * *  root  /opt/mls/deploy/local/backup.sh /etc/mls-backup.env >> /var/log/mls-backup.log 2>&1
+
+# วันที่ 1 ของเดือน: ซ้อมกู้ชุดล่าสุดลงฐานชั่วคราว (ไม่แตะระบบจริง) + ตรวจจำนวนแถว / ไฟล์ / ไฟล์ตรวจขึ้นระบบ
+30 3 1 * *  root  /opt/mls/deploy/local/restore-check.sh "" /etc/mls-backup.env >> /var/log/mls-backup.log 2>&1

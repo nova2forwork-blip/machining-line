@@ -63,3 +63,58 @@ def test_rehearse_and_doc_use_local_storage_sql():
     assert order == sorted(order), "ลำดับรัน SQL ใน GO-LIVE-LOCAL.md ผิด"
     for must in ["storage-copy.mjs export", "storage-copy.mjs compare", "acceptance.mjs", "Local DNS Override", "ปิดระบบ Cloud เก่า"]:
         assert must in doc, must
+
+
+BK = ["deploy/local/backup.sh", "deploy/local/restore-check.sh", "deploy/local/restore.sh"]
+
+
+def test_backup_scripts_strict_and_parse():
+    """TC-LOCAL-005 สคริปต์ backup / กู้: หยุดเมื่อคำสั่งไหนล้ม (set -euo pipefail) · LF · bash อ่านผ่าน (ถ้ามี bash)"""
+    import shutil, subprocess
+    bash = shutil.which("bash")
+    for p in BK:
+        raw = (ROOT / p).read_bytes()
+        assert raw.startswith(b"#!/usr/bin/env bash\n"), f"{p}: ต้องขึ้นด้วย shebang bash แบบ LF"
+        assert b"\r\n" not in raw, f"{p}: มี CRLF (รันบน Ubuntu ไม่ได้)"
+        assert "set -euo pipefail" in raw.decode("utf-8"), p
+        if bash:
+            r = subprocess.run([bash, "-n", str(ROOT / p)], capture_output=True, text=True)
+            assert r.returncode == 0, f"{p}: {r.stderr}"
+
+
+def test_backup_checks_itself_and_restore_asks_first():
+    """TC-LOCAL-006 backup ตรวจตัวเองก่อนเขียน DONE · กู้จริงต้องพิมพ์ RESTORE · ทุกตัวปฏิเสธชุดไม่ครบ / ไฟล์เสีย"""
+    b = read("deploy/local/backup.sh")
+    for must in ["pg_dump", "storage.tar", "secrets.tar", "counts.tsv", "SHA256SUMS", "bucket_files", "bucket_rows", "MIN_RATIO", "pg_restore -l"]:
+        assert must in b, must
+    assert b.index("bucket_rows") < b.index('> "$SET/DONE"') and b.index("SHA256SUMS") < b.index('> "$SET/DONE"'), "DONE ต้องเขียนหลังตรวจครบ"
+    assert b.index('pg_dump') < b.index('storage.tar'), "ฐานก่อน แล้วไฟล์ Storage ทันที"
+    r = read("deploy/local/restore.sh")
+    assert '[ "$ans" = RESTORE ]' in r and 'YES:-0' in r
+    assert r.index('"$ans" = RESTORE') < r.index("docker stop"), "ถามก่อนหยุด service"
+    assert r.index("docker stop") < r.index("drop database if exists postgres"), "หยุด service ก่อนลบฐาน"
+    for p in BK[1:]:
+        s = read(p)
+        assert '/DONE" ]' in s and "sha256sum -c" in s, p
+    assert "mls_restore_check" in read("deploy/local/restore-check.sh") and "drop database if exists postgres" not in read("deploy/local/restore-check.sh")
+
+
+def test_backup_cron_env_and_doc_agree():
+    """TC-LOCAL-007 cron เรียกสคริปต์ที่มีจริง · ค่าตั้งตัวอย่างไม่มีค่าลับ · GO-LIVE-LOCAL.md อ้างครบ"""
+    cron = read("deploy/local/mls-backup.cron")
+    for path in re.findall(r"/opt/mls/(deploy/local/[\w.-]+\.sh)", cron):
+        assert (ROOT / path).exists(), path
+    assert "backup.sh" in cron and "restore-check.sh" in cron
+    env = read("deploy/local/backup.env.example")
+    for line in env.splitlines():
+        if re.match(r"\s*#?\s*[A-Z_]*(PASS|SECRET|KEY|TOKEN)[A-Z_]*=", line):
+            raise AssertionError(f"ค่าตั้งตัวอย่างไม่ควรมีค่าลับ: {line.split('=')[0]}")
+    keys = set(re.findall(r"^#?\s*([A-Z_]+)=", env, re.M))
+    # ค่าตั้งที่สคริปต์อ่านจากข้างนอก = ${NAME:-ค่าเริ่ม} หรือ ${NAME:?…} — ต้องมีในไฟล์ตัวอย่าง (ยกเว้นตัวเลือกตอนรัน)
+    run_opts = {"YES", "KEEP", "CHECK_DB", "REPO", "HEAD"}   # HEAD = ตัวแปรภายใน restore-check
+    for p in BK:
+        conf = set(re.findall(r"\$\{([A-Z_]+):[-?]", read(p))) - run_opts
+        assert conf <= keys, f"{p}: ค่าตั้งที่ไม่มีใน backup.env.example {sorted(conf - keys)}"
+    doc = read("GO-LIVE-LOCAL.md")
+    for must in ["backup.sh", "restore-check.sh", "restore.sh", "mls-backup.cron", "backup.env.example", "cold spare", "RESTORE", "cron.job"]:
+        assert must in doc, must
