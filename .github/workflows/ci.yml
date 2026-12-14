@@ -1,0 +1,64 @@
+# ตรวจทุกครั้งที่ push ขึ้น local-test (และ PR): lint → build → pytest แบบไม่มีฐานข้อมูล
+# - ไม่มี secret · ไม่ต่อ Supabase ใดๆ (เทสที่ต้องใช้ฐานในเครื่องจะข้ามเอง เพราะชี้ DSN ไปพอร์ตที่ไม่มีอะไรเปิด)
+# - ด่าน SQL check / smoke / rehearse ยังต้องรันในเครื่อง (npm run verify / npm run rehearse) — ต้องมี supabase start + ข้อมูลจริง
+# - ไม่มี package-lock.json ใน repo (ตั้งใจ) → npm install ตาม package.json
+name: CI
+
+on:
+  push:
+    branches: [local-test]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: ติดตั้งแพ็กเกจ
+        run: npm install --no-audit --no-fund
+
+      - name: lint
+        run: npm run lint
+
+      - name: build
+        run: npm run build
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: ติดตั้งแพ็กเกจเทส
+        run: python -m pip install -r tests/requirements.txt
+
+      - name: pytest (ไม่มีฐานข้อมูล)
+        env:
+          MLS_TEST_DSN: postgresql://postgres:postgres@127.0.0.1:1/postgres
+          PYTHONIOENCODING: utf-8
+        run: python -m pytest tests -q -p no:cacheprovider --junit-xml=pytest.xml
+
+      - name: กันผ่านลอยๆ (เทสต้องรันจริงอย่างน้อย 900 ข้อ)
+        if: always()
+        run: |
+          python - <<'EOF'
+          import sys, xml.etree.ElementTree as ET
+          s = ET.parse("pytest.xml").getroot()
+          s = s if s.tag == "testsuite" else s.find("testsuite")
+          t, f, e, k = (int(s.get(x, 0)) for x in ("tests", "failures", "errors", "skipped"))
+          passed = t - f - e - k
+          print(f"ผ่าน {passed} · ข้าม {k} · ตก {f} · error {e}")
+          sys.exit(0 if passed >= 900 and not f and not e else 1)
+          EOF
