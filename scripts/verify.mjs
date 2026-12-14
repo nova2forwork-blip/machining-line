@@ -112,7 +112,13 @@ const STAGES = [
         const rows = (Array.isArray(res) ? res.at(-1) : res).rows.map((x) => Object.values(x).filter(Boolean).join(" · "));
         fs.writeFileSync(path.join(OUT, "sql.log"), rows.join("\n") + "\n");
         const head = rows[0] || "";
-        if (head.startsWith("✓")) return { ok: true, summary: `${head.replace(/^✓\s*/, "")} (ฟังก์ชัน ตาราง คอลัมน์ สิทธิ์ ตรงกับ go-live-2-check.sql)`, details: [] };
+        // ★ 2026-12-14 go-live-sec: ไฟล์แบบ PDF ต้องล็อกด้วยตั๋ว — ฐานในเครื่องต้องรัน go-live-sec.sql แล้วด้วย
+        const sec = await db.query(fs.readFileSync(path.join(ROOT, "go-live-sec-check.sql"), "utf8"));
+        const secRows = (Array.isArray(sec) ? sec.at(-1) : sec).rows;
+        const secSum = secRows.find((x) => Number(x.n) === 99)?.ok || "";
+        fs.appendFileSync(path.join(OUT, "sql.log"), secRows.map((x) => `${x.ok} ${x.name}`).join("\n") + "\n");
+        if (!secSum.startsWith("✓")) return { ok: false, summary: `go-live-sec-check.sql ${secSum} — ฐานในเครื่องยังไม่ได้รัน go-live-sec.sql`, details: secRows.filter((x) => x.ok === "✗").map((x) => x.name) };
+        if (head.startsWith("✓")) return { ok: true, summary: `${head.replace(/^✓\s*/, "")} (ฟังก์ชัน ตาราง คอลัมน์ สิทธิ์ ตรงกับ go-live-2-check.sql) · go-live-sec ${secSum.replace(/^✓\s*/, "")}`, details: [] };
         return { ok: false, summary: `ไม่ตรง ${rows.length - 1} รายการ (${head}) — ฐานในเครื่องยังไม่ได้รัน migration ล่าสุด หรือไฟล์ตรวจยังไม่ได้อัปเดต`, details: rows.slice(1, 11) };
       } catch (e) {
         return { ok: false, summary: "รันไฟล์ตรวจ SQL ไม่สำเร็จ", details: [e.message] };

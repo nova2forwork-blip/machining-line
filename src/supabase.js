@@ -36,8 +36,44 @@ function fetchWithTimeout(input, init = {}) {
     if (outer.aborted) ctl.abort();
     else { try { outer.addEventListener("abort", () => ctl.abort(), { once: true }); } catch { /* ignore */ } }
   }
-  const timer = setTimeout(() => { try { ctl.abort(); } catch { /* ignore */ } }, ms);
-  return fetch(input, { ...init, signal: ctl.signal }).finally(() => clearTimeout(timer));
+  const go = (i2) => {
+    const timer = setTimeout(() => { try { ctl.abort(); } catch { /* ignore */ } }, ms);
+    return fetch(input, { ...i2, signal: ctl.signal }).finally(() => clearTimeout(timer));
+  };
+  // แนบตั๋วเฉพาะคำขอที่เกี่ยวกับ release-pdfs (copy ระบุ bucket ใน body) — รูปแพ็กหน้าเครื่องไม่ต้องรอขอตั๋ว
+  const pdf = ms === FETCH_TIMEOUT_UPLOAD_MS && (/\/release-pdfs(\/|$|\?)/.test(url) || (typeof init.body === "string" && init.body.includes('"release-pdfs"')));
+  return pdf ? withStorageTicket(init).then(go) : go(init);
+}
+
+// ★ 2026-12-14 go-live-sec: ไฟล์แบบ (bucket release-pdfs) ดู / อัปโหลด / ลบ ได้เฉพาะคนที่ล็อกอิน
+//   ขอ "ตั๋ว" ด้วย token (RPC release_pdf_ticket · อายุ 20 นาที) แล้วต่อท้าย X-Client-Info ทุกคำขอ Storage
+//   ("… mls-ticket=<ตั๋ว>") — policy ใน go-live-sec.sql อ่านจาก header นี้ · ใช้ X-Client-Info เพราะ supabase-js
+//   ส่งอยู่แล้วทุกคำขอ (ผ่าน CORS ของ Supabase Cloud แน่นอน) · ไม่มี token / ฐานยังไม่มี RPC = ส่งแบบเดิม
+const PDF_TICKET_MARGIN_MS = 3 * 60 * 1000;
+let _pdfTk = null, _pdfTkFor = null, _pdfTkMissing = false, _pdfTkWait = null;
+async function storageTicket() {
+  const tk = authToken();
+  if (!tk || _pdfTkMissing) return null;
+  if (_pdfTk && _pdfTkFor === tk && _pdfTk.exp - Date.now() > PDF_TICKET_MARGIN_MS) return _pdfTk.id;
+  if (!_pdfTkWait) {
+    _pdfTkWait = (async () => {
+      const { data, error } = await supabase.rpc("release_pdf_ticket", { p_token: tk });
+      if (error) { if (isMissingFnErr(error, "release_pdf_ticket")) _pdfTkMissing = true; else console.warn("release_pdf_ticket error", error); return null; }
+      if (!data || !data.ok || !data.ticket) return null;
+      const exp = new Date(data.expires_at).getTime();
+      _pdfTk = { id: data.ticket, exp: isFinite(exp) ? exp : Date.now() + 15 * 60 * 1000 }; _pdfTkFor = tk;
+      return _pdfTk.id;
+    })().finally(() => { _pdfTkWait = null; });
+  }
+  return _pdfTkWait;
+}
+async function withStorageTicket(init) {
+  let id = null;
+  try { id = await storageTicket(); } catch (e) { console.warn("storage ticket", e); }
+  if (!id) return init;
+  const h = new Headers(init && init.headers);
+  h.set("X-Client-Info", `${(h.get("X-Client-Info") || "supabase-js").replace(/\s*mls-ticket=\S+/g, "")} mls-ticket=${id}`);
+  return { ...init, headers: h };
 }
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON, { global: { fetch: fetchWithTimeout } });

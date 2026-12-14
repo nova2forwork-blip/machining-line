@@ -6,8 +6,11 @@
 //   3 batch1     รัน go-live-1.sql (หยุดที่ error แรก) → go-live-1-check.sql ต้อง ✓ ครบ · เทียบจำนวนแถวก่อน/หลัง
 //   4 web1-db1   เว็บรุ่นชุด 1 (build จาก commit ตัดชุด 1) เปิดทุกเมนู + หน้าเครื่อง + จอ TV กับฐานหลังชุด 1 = ค่าตั้งต้น
 //   5 batch2     รัน go-live-2.sql 2 รอบ (รอบสองต้องไม่เปลี่ยนจำนวนแถว = รันซ้ำได้) → go-live-2-check.sql ต้อง ✓ ครบ
-//   6 rollback   เว็บรุ่นชุด 1 กับฐานหลังชุด 2 (= ถ้าต้องถอยกลับเฉพาะเว็บ) ต้องไม่มีปัญหาใหม่เทียบกับขั้น 4
-//   7 web2-db2   เว็บรุ่นปัจจุบัน (ไฟล์ในเครื่อง) กับฐานหลังชุด 2 ต้องไม่มีคำขอ API พัง
+//   6 sec        รัน go-live-sec.sql 2 รอบ (แพตช์ล็อกไฟล์แบบ PDF ด้วยตั๋ว) → go-live-sec-check.sql ต้อง ✓ 8/8 · แถวข้อมูลไม่เปลี่ยน
+//   7 anon       go-live-anon-check.sql: สิทธิ์ของ anon (ตาราง / คอลัมน์รหัส / bucket / ฟังก์ชันที่เขียนได้) ต้อง ✓ ครบ
+//                (ตรวจที่นี่เพราะฐาน dev ในเครื่องให้ anon สิทธิ์เต็ม — ผลในเครื่องเชื่อไม่ได้)
+//   8 rollback   เว็บรุ่นชุด 1 กับฐานหลังชุด 2 (= ถ้าต้องถอยกลับเฉพาะเว็บ) ต้องไม่มีปัญหาใหม่เทียบกับขั้น 4
+//   9 web2-db2   เว็บรุ่นปัจจุบัน (ไฟล์ในเครื่อง) กับฐานหลังชุด 2 ต้องไม่มีคำขอ API พัง
 //
 // ใช้:  npm run rehearse  [-- --dump=.sim/prod-dump] [--b1=fc4ca9a] [--keep] [--json]
 //   --keep  ไม่ลบฐาน prod_rehearsal ตอนจบ (ไว้ตรวจต่อ — ลบเองด้วย drop database prod_rehearsal)
@@ -207,7 +210,9 @@ const STAGES = [
     if (sh("docker", ["inspect", DBC, "--format", "{{.State.Running}}"]).out.trim() !== "true") return { ok: false, summary: `container ${DBC} ไม่ได้เปิด — supabase start ก่อน` };
     sh("docker", ["exec", DBC, "sh", "-c", `rm -rf ${CT} && mkdir -p ${CT}`]);
     for (const f of ["roles.sql", "schema.sql", "data.sql"]) cpIn(path.join(DUMP, f), f);
-    let r = sh("docker", ["exec", DBC, "sh", "-c", `pg_dump -U supabase_admin -h localhost -d postgres -s -n auth -n storage > ${CT}/authstorage.sql`]);
+    // ★ 2026-12-14 ตัด CREATE POLICY ของฐาน dev ออก — policy ของ Storage ในสำเนาต้องมาจาก migration เท่านั้น
+    //   (เดิมติด policy ของเครื่องมาด้วย → สำเนาดูเหมือนมี policy ที่ฐานจริงยังไม่มี · และ policy ที่อ้างฟังก์ชันใหม่ทำให้กู้ไม่ผ่าน)
+    let r = sh("docker", ["exec", DBC, "sh", "-c", `pg_dump -U supabase_admin -h localhost -d postgres -s -n auth -n storage | sed '/^CREATE POLICY/,/;$/d' > ${CT}/authstorage.sql`]);
     if (r.code !== 0) return { ok: false, summary: "อ่านโครง auth / storage จากฐานในเครื่องไม่ได้", details: [r.err.trim()] };
     r = psql("postgres", { user: "supabase_admin", sql: `drop database if exists ${DB} with (force); create database ${DB};` });
     if (r.code !== 0) return { ok: false, summary: "สร้างฐานชั่วคราวไม่ได้", details: [firstErr(r.err)] };
@@ -259,6 +264,25 @@ const STAGES = [
     await reloadRest();
     const ch = diffSnap(sPre, s2);
     return { ok: c.ok && !rerun.length, summary: `รอบ 1 ${b.secs} วิ · รอบ 2 ${b2.secs} วิ${rerun.length ? ` · รอบ 2 เปลี่ยนจำนวนแถว ${rerun.length} ตาราง (รันซ้ำไม่ปลอดภัย)` : " · รอบ 2 ไม่เปลี่ยนอะไร"} · ตรวจ ${c.head}`, details: [...c.rows, ...rerun, ...ch.slice(0, 6).map((x) => "ชุด 2 เปลี่ยน " + x)] };
+  } },
+  // ★ 2026-12-14 go-live-sec: แพตช์ความปลอดภัยไฟล์แบบ (ขึ้นรอบเดียวกับชุด 1+2) — รัน 2 รอบ (รันซ้ำได้) + ไฟล์ตรวจ 8/8
+  { id: "sec", name: "รันแพตช์ความปลอดภัย (go-live-sec.sql) 2 รอบ + ตรวจ", async run() {
+    const s0 = await snapshot();
+    const b = runBundle("go-live-sec.sql");
+    if (!b.ok) return { ok: false, summary: "go-live-sec.sql หยุดที่ error (รอบ 1)", details: b.errors };
+    const b2 = runBundle("go-live-sec.sql");
+    if (!b2.ok) return { ok: false, summary: "go-live-sec.sql รันซ้ำไม่ได้ (รอบ 2)", details: b2.errors };
+    const ch = diffSnap(s0, await snapshot()).filter((x) => !/public\.(sessions|audit_log|upload_tickets)\b/.test(x));
+    const rows = q1(DB, fs.readFileSync(path.join(ROOT, "go-live-sec-check.sql"), "utf8")).split("\n");
+    const sum = (rows.find((l) => l.startsWith("99|")) || "").split("|")[1] || "(ไม่มีผล)";
+    await reloadRest();
+    return { ok: sum.startsWith("✓") && !ch.length, summary: `${sum} · แถวข้อมูลไม่เปลี่ยน${ch.length ? ` ✗ (${ch.length} ตาราง)` : ""}`,
+      details: [...rows.filter((l) => /\|✗\|/.test(l)).map((l) => l.split("|")[2]), ...ch.slice(0, 5)] };
+  } },
+  // ★ 2026-12-14 ด่านสิทธิ์ anon บนสำเนาข้อมูลจริง (ฐาน dev ในเครื่องให้ anon สิทธิ์เต็ม = ตรวจที่นั่นไม่ได้)
+  { id: "anon", name: "สิทธิ์ของ anon (คนถือ anon key) หลังชุด 1+2+sec", async run() {
+    const c = runCheck("go-live-anon-check.sql");
+    return { ok: c.ok, summary: c.head, details: c.rows.filter((l) => l.includes("✗")) };
   } },
   { id: "rollback", name: "ถอยกลับ: เว็บรุ่นชุด 1 กับฐานหลังชุด 2", async run() {
     const s = await smoke(web1);
