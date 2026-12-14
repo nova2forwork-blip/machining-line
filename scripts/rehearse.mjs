@@ -2,7 +2,7 @@
 //
 // ขั้น (ตามลำดับ · ตกขั้นไหนหยุดตรงนั้น · เก็บกวาดทุกครั้ง):
 //   1 restore    กู้ dump (.sim/prod-dump/roles.sql schema.sql data.sql) ลงฐานชั่วคราว prod_rehearsal ใน container ของ supabase start
-//                + storage-policies.sql (policy ของ Storage บนเว็บจริง — dump ของ supabase ไม่รวม · ไม่มีไฟล์ = เตือนท้ายผล)
+//                + go-live-local-storage.sql 2 รอบ (policy ของ Storage ที่ Cloud มีแต่ dump ไม่รวม = ขั้นแรกของเครื่อง local จริง)
 //   2 counts     นับแถวในฐานเทียบกับในไฟล์ dump ทุกตาราง (ต้องตรงทุกตาราง)
 //   3 batch1     รัน go-live-1.sql (หยุดที่ error แรก) → go-live-1-check.sql ต้อง ✓ ครบ · เทียบจำนวนแถวก่อน/หลัง
 //   4 web1-db1   เว็บรุ่นชุด 1 (build จาก commit ตัดชุด 1) เปิดทุกเมนู + หน้าเครื่อง + จอ TV กับฐานหลังชุด 1 = ค่าตั้งต้น
@@ -232,15 +232,13 @@ const STAGES = [
       unexpected += bad.length;
       if (errs.length) det.push(`${f}.sql: error ${errs.length}${bad.length ? ` (ไม่คาดไว้ ${bad.length}: ${tally(bad).slice(0, 4).join(" / ")})` : " (คาดไว้ทั้งหมด: มีอยู่แล้ว / pg_cron / vault)"}`);
     }
-    // ★ 2026-12-14 dump ของ supabase ไม่รวม policy ของ Storage → ใส่ของเว็บจริงจาก storage-policies.sql (ผลจาก pg_policies)
-    const spf = path.join(DUMP, "storage-policies.sql");
-    if (fs.existsSync(spf)) {
-      cpIn(spf, "storage-policies.sql");
-      const rr = psql(DB, { user: "supabase_admin", stop: false, file: `${CT}/storage-policies.sql` });
-      const errs = errLines(rr.err); unexpected += errs.length;
-      det.push(errs.length ? `storage-policies.sql: error ${errs.length} (${tally(errs).slice(0, 2).join(" / ")})` : `ใส่ policy ของ Storage ตามเว็บจริง ${q1(DB, "select count(*) from pg_policies where schemaname='storage'")} ตัว`);
-    } else { result.noStoragePolicies = true; det.push("ไม่มี storage-policies.sql ในโฟลเดอร์ dump → policy ของ Storage ในสำเนาไม่ตรงเว็บจริง (ด่าน anon ข้อ Storage เชื่อได้ไม่เต็ม)"); }
     psql("postgres", { user: "supabase_admin", sql: `alter database ${DB} owner to postgres;` });
+    // ★ 2026-12-14 dump ของ Cloud ไม่รวม policy ของ Storage → go-live-local-storage.sql (ขั้นแรกของเครื่อง local จริง) · รัน 2 รอบ = รันซ้ำได้
+    for (const round of [1, 2]) {
+      const b = runBundle("go-live-local-storage.sql");
+      if (!b.ok) { unexpected += b.errors.length || 1; det.push(`go-live-local-storage.sql รอบ ${round}: ${b.errors.join(" / ")}`); break; }
+      if (round === 2) det.push(`go-live-local-storage.sql 2 รอบ: policy ของ Storage ${q1(DB, "select count(*) from pg_policies where schemaname='storage'")} ตัว`);
+    }
     return { ok: !unexpected, summary: unexpected ? `กู้ไม่สะอาด: error ที่ไม่คาดไว้ ${unexpected} จุด` : "กู้ครบ ไม่มี error ที่ไม่คาดไว้", details: det };
   } },
   { id: "counts", name: "นับแถวทุกตารางเทียบกับไฟล์ dump", async run() {
@@ -363,6 +361,6 @@ if (result.ok) L.push(`✓ ซ้อมผ่านทุกขั้น (${STAG
 else { const f = result.stages.find((s) => s.status === "fail"); L.push(`✗ ซ้อมไม่ผ่าน — ตกขั้นที่ ${STAGES.findIndex((s) => s.id === f.id) + 1} "${f.name}"`); }
 L.push("");
 result.stages.forEach((s, i) => { L.push(`${{ pass: "✓", fail: "✗", not_run: "·" }[s.status]} ${i + 1}. ${s.name}: ${s.summary}`); s.details.forEach((d) => L.push(`     - ${d}`)); });
-L.push("", `ไม่ได้ซ้อม: ไฟล์ใน Storage (PDF / รูป) · งานตั้งเวลา pg_cron · ล็อกอินแบบ Supabase Auth${result.noStoragePolicies ? " · policy ของ Storage บนเว็บจริง (ไม่มี storage-policies.sql)" : ""}`, `ผลเต็ม (JSON): ${path.relative(ROOT, path.join(OUT, "result.json")).replace(/\\/g, "/")}${KEEP ? ` · เก็บฐาน ${DB} ไว้ (ลบเองเมื่อเสร็จ)` : " · ลบฐานสำเนาแล้ว"}`);
+L.push("", `ไม่ได้ซ้อม: ไฟล์ใน Storage (PDF / รูป) · งานตั้งเวลา pg_cron · ล็อกอินแบบ Supabase Auth`, `ผลเต็ม (JSON): ${path.relative(ROOT, path.join(OUT, "result.json")).replace(/\\/g, "/")}${KEEP ? ` · เก็บฐาน ${DB} ไว้ (ลบเองเมื่อเสร็จ)` : " · ลบฐานสำเนาแล้ว"}`);
 console.log(AS_JSON ? JSON.stringify(result, null, 2) : "\n" + L.join("\n"));
 process.exitCode = result.ok ? 0 : 1;

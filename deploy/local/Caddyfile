@@ -1,0 +1,38 @@
+# Caddy — หน้าบ้านเครื่อง local จริง (แม่แบบ · ยังไม่ได้ทดสอบบนเครื่องจริง ต้องผ่าน scripts/acceptance.mjs ก่อนเปิดใช้)
+# - HTTPS ด้วยใบรับรองจริง (Let's Encrypt แบบ DNS-01): iPad ไม่ต้องลงใบรับรอง · กล้องสแกน QR + service worker ใช้ได้
+#   DNS-01 ใช้แค่ระเบียน TXT บน DNS สาธารณะ — ไม่ต้องมี A record สาธารณะ (ชื่อเครื่องชี้ IP ภายในผ่าน Local DNS Override เท่านั้น)
+#   ต้องออกเน็ตเฉพาะตอนขอ / ต่ออายุใบรับรอง (ทุก ~60 วัน · Caddy ทำเอง ถ้าเน็ตดับวันนั้นจะลองใหม่เอง ใบเดิมยังใช้ได้ถึง 90 วัน)
+# - เสิร์ฟไฟล์ dist/ (build แล้ว ไม่รัน Vite) + ส่งต่อ API ไป Kong ตามเส้นทางเดียวกับ vite.config.js (devProxy)
+# - เปิดออก LAN แค่พอร์ต 443 (+80 ไว้ redirect) · Kong / Postgres / Studio ห้ามเปิดออก LAN
+# ค่าใน env ของ container caddy: APP_DOMAIN (เช่น app.<โดเมน>) · ACME_EMAIL · DNS_API_TOKEN (token ของผู้ให้บริการ DNS · สิทธิ์แก้ DNS โดเมนเดียว)
+{
+	email {$ACME_EMAIL}
+}
+
+{$APP_DOMAIN} {
+	tls {
+		dns cloudflare {$DNS_API_TOKEN}
+		resolvers 1.1.1.1 8.8.8.8
+	}
+
+	encode zstd gzip
+
+	# API → Kong (WebSocket ของ /realtime/v1 ผ่านเองอัตโนมัติ)
+	@api path /rest/v1/* /storage/v1/* /auth/v1/* /functions/v1/* /realtime/v1/*
+	handle @api {
+		request_body {
+			max_size 60MB
+		}
+		reverse_proxy kong:8000
+	}
+
+	# หน้าเว็บ (SPA: /station /dashboard ฯลฯ ตกมาที่ index.html)
+	handle {
+		root * /srv/dist
+		header /sw.js Cache-Control "no-cache"
+		header /index.html Cache-Control "no-cache"
+		header /assets/* Cache-Control "public, max-age=31536000, immutable"
+		try_files {path} /index.html
+		file_server
+	}
+}

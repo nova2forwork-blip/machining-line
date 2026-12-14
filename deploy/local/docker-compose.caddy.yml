@@ -1,0 +1,32 @@
+# เพิ่ม Caddy เข้าชุด Supabase self-hosted (แม่แบบ · ยังไม่ได้ทดสอบบนเครื่องจริง)
+# ใช้:  docker compose -f docker-compose.yml -f <path>/docker-compose.caddy.yml up -d
+# ค่าลับ (DNS_API_TOKEN) อยู่ใน .env ของเครื่อง server เท่านั้น — ห้ามใส่ในไฟล์นี้ / ห้าม commit
+services:
+  caddy:
+    build:
+      context: .
+      dockerfile: Dockerfile.caddy
+    restart: unless-stopped
+    ports:
+      - "443:443"
+      - "80:80"
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL}
+      DNS_API_TOKEN: ${DNS_API_TOKEN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./dist:/srv/dist:ro
+      - caddy-data:/data        # ใบรับรอง — ต้องอยู่ใน backup ด้วย (ไม่มี = ขอใหม่ได้ แต่ต้องออกเน็ต)
+      - caddy-config:/config
+    depends_on:
+      - kong
+
+  # ปิดพอร์ตของ Kong / Postgres จาก LAN: ให้ฟังแค่ในเครื่อง (Caddy คุยกับ kong ผ่านเครือข่าย docker)
+  kong:
+    ports: !override
+      - "127.0.0.1:8000:8000"
+
+volumes:
+  caddy-data:
+  caddy-config:
