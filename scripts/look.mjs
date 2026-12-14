@@ -16,7 +16,10 @@
 //   --wait=3000            รอหลังโหลด / หลังคลิก (ms) · --full ถ่ายทั้งหน้า · --dark ธีมมืด (night) · --lang=en
 //   --role=admin           บทบาทบัญชีชั่วคราวของหน้าออฟฟิศ (ตั้งต้น admin — เห็นทุกเมนู)
 //   --compare=<ชุดเดิม>    เทียบผลกับชุดเดิม
+//   --css="<css>"          ใส่ CSS ชั่วคราวก่อนถ่าย / วัด (ลองหน้าตาโดยไม่แก้ไฟล์ · ใช้พิสูจน์ว่าการวัดจับได้)
 //
+// วัด: ล้นจอ · ปุ่ม < 44px / < 32px (นับพื้นที่แตะ ::before/::after) · พื้นที่แตะทับกัน (จิ้ม 9 จุดในปุ่ม ดูว่าเบราว์เซอร์ส่งให้ปุ่มอื่น
+//      ที่กล่องตัวเองไม่ครอบจุดนั้นไหม = พื้นที่แตะที่ขยายออกทับปุ่มข้างๆ · เฉพาะส่วนที่อยู่ในจอ) · ข้อความล้น · NaN · console error · request พัง
 // ผล: .sim/look/<ชื่อชุด>/<หน้า>-<ขนาด>.png + report.json + summary.md  (.sim ไม่ขึ้น git — ภาพอาจมีข้อมูลจริง)
 //
 // ความปลอดภัย:
@@ -223,6 +226,29 @@ function measure(touchMin) {
   }
   small.sort((a, b) => a.m - b.m);
   const tiny = small.filter((o) => o.m < 32).length;
+  // ★ 2026-12-14 พื้นที่แตะทับกัน: จิ้ม 9 จุดในตัวปุ่ม A (ส่วนที่อยู่ในจอ) แล้วถามเบราว์เซอร์ว่าใครได้แตะจริง (elementFromPoint)
+  //   ได้ปุ่ม B ที่ "กล่องของตัวเองไม่ครอบจุดนั้น" = พื้นที่แตะที่ขยายออก (::before/::after) ของ B ทับ A → กด A แล้วไปโดน B
+  //   (หน้าต่าง / เมนูที่เปิดทับ: ปุ่มบนหน้าต่างมีกล่องครอบจุดนั้นเอง จึงไม่นับ)
+  const hitOverlap = []; const seenPair = new Set();
+  const owner = (n) => { for (let p = n; p && p !== document.body; p = p.parentElement) if (targets.has(p)) return p; return null; };
+  for (const el of targets) {
+    if (!vis(el) || el.disabled) continue;
+    const r = el.getBoundingClientRect();
+    const L = Math.max(r.left, 0), R = Math.min(r.right, W), T = Math.max(r.top, 0), B = Math.min(r.bottom, window.innerHeight);
+    if (R - L < 4 || B - T < 4) continue;
+    let stolenBy = null, hits = 0;
+    for (const fx of [0.15, 0.5, 0.85]) for (const fy of [0.2, 0.5, 0.8]) {
+      const x = L + (R - L) * fx, y = T + (B - T) * fy;
+      const o = owner(document.elementFromPoint(x, y));
+      if (!o || o === el || el.contains(o) || o.contains(el)) continue;
+      const or = o.getBoundingClientRect();
+      if (x >= or.left && x <= or.right && y >= or.top && y <= or.bottom) continue;   // B อยู่ตรงนั้นจริง (ซ้อนกันทั้งกล่อง / หน้าต่างเปิดทับ)
+      stolenBy = o; hits++;
+    }
+    if (!stolenBy) continue;
+    const key = label(el) + "|" + label(stolenBy); if (seenPair.has(key)) continue; seenPair.add(key);
+    hitOverlap.push({ el: label(el), by: label(stolenBy), points: hits });
+  }
   const textClip = [];
   for (const el of document.querySelectorAll("button, td, th, label, .btn, h1, h2, h3, span, div")) {
     if (textClip.length >= 12) break;
@@ -238,6 +264,7 @@ function measure(touchMin) {
   const bodyText = (document.body.innerText || "");
   return { viewport: `${W}x${window.innerHeight}`, pageWidth: pageW, hScroll: pageW > W + 1, overflow, tapCount,
     smallTargets: small.length, tinyTargets: tiny, small: small.slice(0, 25).map(({ m, ...o }) => o), textClip,
+    hitOverlaps: hitOverlap.length, hitOverlap: hitOverlap.slice(0, 20),
     nanOnScreen: /\bNaN\b|\bundefined\b/.test(bodyText) };
 }
 
@@ -282,6 +309,7 @@ async function shoot(browser, base, shot, size) {
       }
       catch (e) { errors.push(`click ไม่ได้: ${c} (${e.message.split("\n")[0]})`); }
     }
+    if (opt("css")) { await p.addStyleTag({ content: opt("css") }); await p.waitForTimeout(300); }   // ลอง CSS ชั่วคราว (ไม่แก้ไฟล์)
     const file = path.join(outDir, `${shot.id}-${size.name}.png`);
     await p.screenshot({ path: file, fullPage: flag("full") });
     const m = await p.evaluate(measure, 44);
@@ -335,14 +363,14 @@ fs.writeFileSync(path.join(outDir, "report.json"), JSON.stringify(report, null, 
 const lines = [`# npm run look · ${setName}`, "", `${report.at} · ${base}${COMPARE ? ` · เทียบกับ ${COMPARE}` : ""}`, ""];
 const n = (v) => (v === undefined ? "–" : String(v));
 const delta = (a, b) => (b === undefined || a === undefined || a === b ? n(a) : `${b} → ${a}`);
-lines.push("| หน้า | ขนาด | ล้นจอ | ปุ่ม < 44px | < 32px | ข้อความล้น | NaN | console error | request พัง |", "|---|---|---|---|---|---|---|---|---|");
+lines.push("| หน้า | ขนาด | ล้นจอ | ปุ่ม < 44px | < 32px | พื้นที่แตะทับ | ข้อความล้น | NaN | console error | request พัง |", "|---|---|---|---|---|---|---|---|---|---|");
 let problems = 0;
 for (const [id, bySize] of Object.entries(report.shots)) for (const [sz, r] of Object.entries(bySize)) {
   if (r.error) { lines.push(`| ${id} | ${sz} | ถ่ายไม่ได้: ${r.error} |||||||`); problems++; continue; }
   const b = report.compare?.prev?.[id]?.[sz];
   const err = r.consoleErrors.length, bad = r.badRequests.length;
 
-  lines.push(`| ${id} | ${sz} | ${delta(r.hScroll ? "ล้น" : "–", b ? (b.hScroll ? "ล้น" : "–") : undefined)} | ${delta(r.smallTargets, b?.smallTargets)} | ${delta(r.tinyTargets, b?.tinyTargets)} | ${delta(r.textClip.length, b?.textClip?.length)} | ${r.nanOnScreen ? "มี" : "–"} | ${delta(err, b?.consoleErrors?.length)} | ${delta(bad, b?.badRequests?.length)} |`);
+  lines.push(`| ${id} | ${sz} | ${delta(r.hScroll ? "ล้น" : "–", b ? (b.hScroll ? "ล้น" : "–") : undefined)} | ${delta(r.smallTargets, b?.smallTargets)} | ${delta(r.tinyTargets, b?.tinyTargets)} | ${delta(r.hitOverlaps ?? 0, b ? b.hitOverlaps ?? 0 : undefined)} | ${delta(r.textClip.length, b?.textClip?.length)} | ${r.nanOnScreen ? "มี" : "–"} | ${delta(err, b?.consoleErrors?.length)} | ${delta(bad, b?.badRequests?.length)} |`);
 }
 lines.push("", "ปุ่ม < 44px ของ desktop ดูประกอบเท่านั้น (ใช้เมาส์) · หน้าเครื่อง / iPad ต้องกดด้วยถุงมือได้", "");
 for (const [id, bySize] of Object.entries(report.shots)) for (const [sz, r] of Object.entries(bySize)) {
@@ -351,6 +379,7 @@ for (const [id, bySize] of Object.entries(report.shots)) for (const [sz, r] of O
   if (r.note) det.push(`- ${r.note}`);
   r.overflow.slice(0, 5).forEach((o) => det.push(`- ล้นจอ: ${o.el} ขอบขวา ${o.right}px`));
   if (sz !== "desktop") r.small.slice(0, 6).forEach((o) => det.push(`- ปุ่มเล็ก: ${o.el} ${o.w}x${o.h}`));
+  (r.hitOverlap || []).slice(0, 6).forEach((o) => det.push(`- พื้นที่แตะทับ: กด ${o.el} แล้วไปโดน ${o.by} (${o.points}/9 จุด)`));
   r.textClip.slice(0, 4).forEach((o) => det.push(`- ข้อความล้น: ${o.el} ต้องการ ${o.need}px มี ${o.has}px`));
   r.consoleErrors.slice(0, 4).forEach((e) => det.push(`- console: ${e}`));
   r.badRequests.slice(0, 4).forEach((e) => det.push(`- request: ${e}`));

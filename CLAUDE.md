@@ -29,7 +29,7 @@
 - แก้เสร็จ → **verifier** (รัน `npm run verify` ทั้ง 5 ด่าน) แทนการรันเองในบทสนทนาหลัก
 - แก้ข้อความบนหน้าจอออฟฟิศ → **i18n-checker**
 - แก้หน้าตา → ก่อนแก้ `npm run look -- <หน้า> <ชื่อ>-ก่อน` · หลังแก้ `npm run look -- <หน้า> <ชื่อ>-หลัง --compare=<ชื่อ>-ก่อน`
-  (ภาพหลายขนาด + วัดปุ่มเล็ก/ล้นจอ/ข้อความล้น/NaN/console error + ภาพคู่ ก่อน|หลัง) แล้วส่ง path ภาพ + `summary.md` ให้ **ui-reviewer**
+  (ภาพหลายขนาด + วัดปุ่มเล็ก/พื้นที่แตะทับกัน/ล้นจอ/ข้อความล้น/NaN/console error + ภาพคู่ ก่อน|หลัง · ลอง CSS ชั่วคราว `--css="…"`) แล้วส่ง path ภาพ + `summary.md` ให้ **ui-reviewer**
   หน้าออฟฟิศ `/ --tab=release` · หน้าเครื่อง `/station --machine=CT-001` · จอ TV `/dashboard` · คลิกต่อ `--click="text=…"` · ทุกหน้า `all`
   ผลอยู่ `.sim/look/<ชื่อชุด>/` · เปิดได้เฉพาะเว็บในเครื่องนี้ (ต้องเปิด dev server + supabase start) · วิธีใช้เต็มอยู่หัวไฟล์ `scripts/look.mjs`
 - เพิ่ม/แก้ `migration-*.sql` → **migration-guard**

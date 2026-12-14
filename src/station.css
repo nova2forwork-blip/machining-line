@@ -639,6 +639,7 @@ table.stn-rec tr.stn-new td { color: var(--st-red); font-weight: 600; background
   appearance: none; border: 1.5px solid var(--st-line); background: var(--st-panel); color: var(--st-ink);
   font-size: 13px; font-weight: 800; padding: 5px 12px; border-radius: 8px;
   cursor: pointer; font-family: inherit; line-height: 1; letter-spacing: .03em;
+  position: relative;   /* ★ 2026-12-14 ให้พื้นที่แตะ ::after อิงปุ่มตัวเอง — เดิมอิงแถบ .stn-tools ทั้งแถบ → กด "ไทย" แล้วไปโดน "โหมดมืด" (look วัดพื้นที่แตะทับ) */
 }
 .stn-lang:active { transform: scale(.95); }
 /* บนจอเครื่อง วางมุมบนซ้ายของเซลล์รหัสเครื่อง (มุมขวามีปุ่ม "เต็มจอ" อยู่แล้ว)
