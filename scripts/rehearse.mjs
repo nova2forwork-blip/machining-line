@@ -6,13 +6,14 @@
 //   2 counts     นับแถวในฐานเทียบกับในไฟล์ dump ทุกตาราง (ต้องตรงทุกตาราง)
 //   3 batch1     รัน go-live-1.sql (หยุดที่ error แรก) → go-live-1-check.sql ต้อง ✓ ครบ · เทียบจำนวนแถวก่อน/หลัง
 //   4 web1-db1   เว็บรุ่นชุด 1 (build จาก commit ตัดชุด 1) เปิดทุกเมนู + หน้าเครื่อง + จอ TV กับฐานหลังชุด 1 = ค่าตั้งต้น
+//                + เขียนจริงแบบเว็บชุด 1 (writeSuite: ล็อกอิน · สแกน · ซิงค์ซ้ำ · คิวออฟไลน์เก่า · วัสดุ เพิ่ม/แก้/ลบ · BOM) ต้องผ่านครบ
 //   5 batch2     รัน go-live-2.sql 2 รอบ (รอบสองต้องไม่เปลี่ยนจำนวนแถว = รันซ้ำได้) → go-live-2-check.sql ต้อง ✓ ครบ
 //   6 sec        รัน go-live-sec.sql 2 รอบ (แพตช์ล็อกไฟล์แบบ PDF ด้วยตั๋ว) → go-live-sec-check.sql ต้อง ✓ 8/8 · แถวข้อมูลไม่เปลี่ยน
 //   7 anon       go-live-anon-check.sql: สิทธิ์ของ anon (ตาราง / คอลัมน์รหัส / bucket / ฟังก์ชันที่เขียนได้) ต้อง ✓ ครบ
 //                (ตรวจที่นี่เพราะฐาน dev ในเครื่องให้ anon สิทธิ์เต็ม — ผลในเครื่องเชื่อไม่ได้)
 //   8 sec-rollback  go-live-sec-rollback.sql 2 รอบ: ไม่ error · แถวข้อมูลไม่เปลี่ยน · policy / ฟังก์ชันตั๋วหาย · policy อื่นของ Storage อยู่ครบ
 //                แล้วใส่ go-live-sec.sql กลับ ต้อง ✓ 8/8 (ขั้นถัดไปจึงรันบนฐานที่มีแพตช์)
-//   9 rollback   เว็บรุ่นชุด 1 กับฐานหลังชุด 2 (= ถ้าต้องถอยกลับเฉพาะเว็บ) ต้องไม่มีปัญหาใหม่เทียบกับขั้น 4
+//   9 rollback   เว็บรุ่นชุด 1 กับฐานหลังชุด 2 + sec (= ถ้าต้องถอยกลับเฉพาะเว็บ) ต้องไม่มีปัญหาใหม่เทียบกับขั้น 4 + เขียนจริงแบบเว็บชุด 1 ผ่านครบ
 //  10 web2-db2   เว็บรุ่นปัจจุบัน (ไฟล์ในเครื่อง · หรือ --web2=<commit/tag>) กับฐานหลังชุด 2 + sec ต้องไม่มีคำขอ API พัง
 //
 // ใช้:  npm run rehearse  [-- --dump=.sim/prod-dump] [--b1=fc4ca9a] [--web2=go-live-sec] [--keep] [--json]
@@ -145,6 +146,74 @@ function makeAccounts() {
   const r = psql(DB, { sql }); if (r.code !== 0) throw new Error("สร้างบัญชีทดสอบในฐานสำเนาไม่ได้: " + firstErr(r.err));
 }
 
+// ★ 2026-12-14 ซ้อมถอยกลับแบบ "เขียนจริง": เรียก RPC ที่เว็บชุด 1 (fc4ca9a) ใช้เขียนข้อมูล ด้วยพารามิเตอร์รูปแบบเดียวกับโค้ดรุ่นนั้น
+//   (src/supabase.js @fc4ca9a: recordMachineWork · คิวออฟไลน์ flushQueue · saveMaterial · deleteMaterial · setBom · auth.js verify_login)
+//   ผ่าน PostgREST ชั่วคราวของฐานสำเนา (anon แบบเดียวกับเว็บ) · เขียนเฉพาะฐานสำเนา · รายงานแค่จำนวน / เหตุผล ไม่มีเนื้อข้อมูล
+async function rpcRest(fn, body) {
+  const r = await fetch(`http://127.0.0.1:${restPort}/rpc/${fn}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch { /* ไม่ใช่ JSON */ }
+  return { status: r.status, data: j, err: r.ok ? null : `HTTP ${r.status} ${j?.code || ""} ${String(j?.message || t).slice(0, 100)}` };
+}
+async function writeSuite(off) {
+  const out = []; const chk = (name, cond, extra = "") => out.push({ name, ok: !!cond, extra: cond ? "" : extra });
+  const login = async (a) => { const r = await rpcRest("verify_login", { p_code: a.code, p_password: a.pw }); return (Array.isArray(r.data) ? r.data[0]?.token : r.data?.token) || null; };
+  const op = await login(accounts.op), adm = await login(accounts.admin);
+  chk("ล็อกอิน operator + admin (verify_login)", op && adm);
+  if (!op || !adm) return out;
+  const n = (sql) => Number(q1(DB, sql) || 0);
+  // หน้าเครื่อง: payload แบบ recordMachineWork @fc4ca9a
+  const mw = (qr, cid, at) => rpcRest("record_machine_work", { p_token: op, p_qr: qr, p_quantity: 1, p_material_length: null, p_process_seconds: 5, p_status: "inprocess", p_client_id: cid, p_recorded_at: at, p_operation_id: null });
+  const qrs = q1(DB, `select qr_code from part_units where qr_code is not null order by qr_code limit 40 offset ${off}`).split("\n").filter(Boolean);
+  let hit = null, httpErr = []; const reasons = {};
+  for (const qr of qrs) {
+    const r = await mw(qr, crypto.randomUUID(), new Date().toISOString());
+    if (r.err) { httpErr.push(r.err); continue; }
+    if (r.data?.ok) { hit = qr; break; }
+    reasons[r.data?.reason || "?"] = (reasons[r.data?.reason || "?"] || 0) + 1;
+  }
+  chk("หน้าเครื่อง record_machine_work: ไม่มีคำขอพัง", !httpErr.length, tally(httpErr).slice(0, 2).join(" / "));
+  chk("หน้าเครื่อง record_machine_work: บันทึกงานได้จริง", hit, `ลอง ${qrs.length} ป้าย · เหตุผล ${JSON.stringify(reasons)}`);
+  if (hit) {
+    const cid = crypto.randomUUID(), at = new Date().toISOString();
+    const c0 = n("select count(*) from machine_records"); const a = await mw(hit, cid, at);
+    const c1 = n("select count(*) from machine_records"); const b = await mw(hit, cid, at);
+    const c2 = n("select count(*) from machine_records");
+    chk("ซิงค์ซ้ำ client_id เดิม: ไม่เกิดแถวซ้ำ", a.data?.ok && !b.err && c1 > c0 && c2 === c1, `ครั้งแรก +${c1 - c0} · ครั้งที่สอง +${c2 - c1} ${b.err || ""}`);
+    // คิวออฟไลน์รุ่นเก่า: งานที่สแกนไว้ 3 วันก่อน ส่งตอนนี้ (flushQueue ส่ง { ...item.machineWork, p_token })
+    const cidOld = crypto.randomUUID(), old = new Date(Date.now() - 3 * 86400e3).toISOString();
+    const q = await mw(hit, cidOld, old);
+    const kept = q1(DB, `select count(*) from machine_records where client_id = '${cidOld}' and abs(extract(epoch from recorded_at - '${old}'::timestamptz)) < 1`);
+    chk("คิวออฟไลน์ (สแกน 3 วันก่อน): บันทึกได้ · เวลาเดิมไม่เปลี่ยน", q.data?.ok && Number(kept) > 0, q.err || q.data?.reason || `แถวที่เวลาตรง ${kept}`);
+    const sc = crypto.randomUUID(), s0 = n("select count(*) from scan_logs");
+    const s1r = await rpcRest("record_scan_by_qr_idem", { p_token: op, p_qr: hit, p_client_id: sc }); const s1 = n("select count(*) from scan_logs");
+    const s2r = await rpcRest("record_scan_by_qr_idem", { p_token: op, p_qr: hit, p_client_id: sc }); const s2 = n("select count(*) from scan_logs");
+    chk("คิวออฟไลน์ record_scan_by_qr_idem: ไม่พัง · ส่งซ้ำไม่ซ้ำ", !s1r.err && !s2r.err && s2 === s1, `${s1r.err || s2r.err || ""} ครั้งแรก +${s1 - s0} ครั้งที่สอง +${s2 - s1}`);
+  }
+  // ออฟฟิศ: วัสดุ (saveMaterial base @fc4ca9a) เพิ่ม → แก้ → ลบ
+  const pid = q1(DB, "select id from projects order by created_at limit 1");
+  const base = { p_token: adm, p_id: null, p_project_id: pid, p_inv: "ZZRB-" + crypto.randomBytes(3).toString("hex"), p_wpm: "1.5", p_len: "6000", p_qty: "2", p_note: null };
+  const m1 = await rpcRest("material_save", base); const mid = m1.data?.row?.id;
+  chk("ออฟฟิศ material_save เพิ่มวัสดุ", m1.data?.ok && mid, m1.err || JSON.stringify(m1.data).slice(0, 80));
+  if (mid) {
+    const m2 = await rpcRest("material_save", { ...base, p_id: mid, p_len: "5800" });
+    const len = q1(DB, `select coalesce(length_mm::text, '') from materials where id = '${mid}'`).trim();
+    chk("ออฟฟิศ material_save แก้วัสดุ", m2.data?.ok, m2.err || JSON.stringify(m2.data).slice(0, 80) + " len=" + len);
+    const m3 = await rpcRest("material_delete", { p_token: adm, p_id: mid });
+    chk("ออฟฟิศ material_delete ลบวัสดุ", !m3.err && m3.data?.ok !== false && n(`select count(*) from materials where id = '${mid}'`) === 0, m3.err || JSON.stringify(m3.data).slice(0, 80));
+  }
+  // ออฟฟิศ: BOM (setBom @fc4ca9a) ส่งชุดเดิมกลับ → จำนวนลูกเท่าเดิม
+  const parent = q1(DB, "select parent_pm_id from bom_components group by 1 order by count(*) desc, 1 limit 1");
+  if (parent) {
+    const comps = JSON.parse(q1(DB, `select json_agg(json_build_object('child_pm_id', child_pm_id, 'qty', qty) order by seq, id) from bom_components where parent_pm_id = '${parent}'`));
+    const b0 = n(`select count(*) from bom_components where parent_pm_id = '${parent}'`);
+    const r = await rpcRest("authz_set_bom", { p_token: adm, p_parent_pm_id: parent, p_components: comps });
+    const b1 = n(`select count(*) from bom_components where parent_pm_id = '${parent}'`);
+    chk("ออฟฟิศ authz_set_bom บันทึก BOM ชุดเดิม", !r.err && r.data?.ok !== false && b1 === b0, r.err || `${JSON.stringify(r.data).slice(0, 60)} ลูก ${b0}→${b1}`);
+  } else chk("ออฟฟิศ authz_set_bom: มี BOM ให้ทดสอบ", false, "ฐานไม่มี bom_components");
+  return out;
+}
+const suiteText = (s) => `${s.filter((x) => x.ok).length}/${s.length}`;
+
 // เปิดเว็บ (dist) ผ่านเซิร์ฟเวอร์เล็ก ๆ ที่ส่ง /rest/v1 ต่อไป PostgREST ชั่วคราว → กดทุกเมนู + จอ TV + หน้าเครื่อง
 //   เก็บเฉพาะ: คำขอ API ที่ตอบ ≥ 400 (ชื่อ RPC / ตาราง + สถานะ + code), page error, console error — ไม่เก็บข้อมูลในหน้า
 async function smoke(dist) {
@@ -260,7 +329,10 @@ const STAGES = [
     web1 = buildWeb("b1", prepareSource());
     await startRest(); makeAccounts();
     base1 = await smoke(web1);
-    return { ok: true, summary: `เปิด ${base1.visited.length} หน้า · API ปกติ ${base1.okCalls} ครั้ง (${base1.endpoints} ชนิด) · ปัญหาที่มีอยู่เดิม ${smokeProblems(base1).length}`, details: smokeProblems(base1).slice(0, 8) };
+    const w = await writeSuite(0);   // ค่าตั้งต้น: วิธีเขียนแบบเว็บชุด 1 ต้องใช้ได้กับฐานชุด 1 ก่อน (ไม่งั้นการเทียบหลังชุด 2 ไม่มีความหมาย)
+    const bad = w.filter((x) => !x.ok);
+    return { ok: !bad.length, summary: `เปิด ${base1.visited.length} หน้า · API ปกติ ${base1.okCalls} ครั้ง (${base1.endpoints} ชนิด) · ปัญหาที่มีอยู่เดิม ${smokeProblems(base1).length} · เขียนจริงแบบเว็บชุด 1 ${suiteText(w)}`,
+      details: [...bad.map((x) => `✗ ${x.name}: ${x.extra}`), ...smokeProblems(base1).slice(0, 8)] };
   } },
   { id: "batch2", name: "รันชุด 2 (go-live-2.sql) 2 รอบ + ตรวจ", async run() {
     const sPre = await snapshot();   // ถ่ายหลังขั้น 4 (บัญชีทดสอบ / ล็อกอิน) — ความต่างที่รายงานจึงมาจากชุด 2 เท่านั้น
@@ -318,7 +390,10 @@ const STAGES = [
   { id: "rollback", name: "ถอยกลับ: เว็บรุ่นชุด 1 กับฐานหลังชุด 2", async run() {
     const s = await smoke(web1);
     const before = new Set(smokeProblems(base1)), now = smokeProblems(s), fresh = now.filter((x) => !before.has(x));
-    return { ok: !fresh.length, summary: fresh.length ? `มีปัญหาใหม่ ${fresh.length} จุด เทียบกับก่อนรันชุด 2` : `ใช้ได้เหมือนเดิม · API ปกติ ${s.okCalls} ครั้ง · ไม่มีปัญหาใหม่`, details: fresh.slice(0, 10) };
+    const w = await writeSuite(40);   // ★ เขียนจริงแบบเว็บชุด 1 บนฐานหลังชุด 2 + sec (ป้ายชุดใหม่ ไม่ซ้ำกับขั้น 4)
+    const bad = w.filter((x) => !x.ok);
+    return { ok: !fresh.length && !bad.length, summary: `${fresh.length ? `มีปัญหาใหม่ ${fresh.length} จุด เทียบกับก่อนรันชุด 2` : `เปิดดูได้เหมือนเดิม · API ปกติ ${s.okCalls} ครั้ง · ไม่มีปัญหาใหม่`} · เขียนจริงแบบเว็บชุด 1 ${suiteText(w)}`,
+      details: [...bad.map((x) => `✗ ${x.name}: ${x.extra}`), ...fresh.slice(0, 10)] };
   } },
   { id: "web2-db2", name: W2 ? `เว็บรุ่น ${W2} กับฐานหลังชุด 2 + sec` : "เว็บรุ่นปัจจุบันกับฐานหลังชุด 2", async run() {
     web2 = W2 ? buildWeb("w2", prepareSource(W2, "w2")) : buildWeb("head", ROOT);
