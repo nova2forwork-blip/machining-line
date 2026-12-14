@@ -23,18 +23,20 @@ policy ของ bucket `release-pdfs` จากชุด 1 ไม่ได้�
 (`X-Client-Info` เพราะ supabase-js ส่ง header นี้อยู่แล้วทุกคำขอ = ผ่าน CORS ของ Supabase Cloud แน่นอน · Storage บนเว็บจริงเป็นรุ่นเดียวกับในเครื่อง: migration ล่าสุด `s3-multipart-uploads-parts-index`)
 
 ### ซ้อม / ทดสอบแล้ว (2026-12-14)
-- `npm run rehearse` บนสำเนาข้อมูลจริง: **ผ่าน 9/9** — กู้ dump 72 ตาราง 26,607 แถว ตรงทุกตาราง → ชุด 1 ✓ 126/126 → เว็บชุด 1 → ชุด 2 ×2 ✓ 176/176 → **go-live-sec ×2 ✓ 8/8 แถวข้อมูลไม่เปลี่ยน → สิทธิ์ anon ✓ 9/9** (`go-live-anon-check.sql`) → ถอยกลับ (เว็บชุด 1 + DB ล่าสุด) ไม่มีปัญหาใหม่ → เว็บ `go-live-sec` + DB ล่าสุด เปิด 14 หน้า ไม่มีคำขอ API พัง
+- `npm run rehearse -- --web2=go-live-sec` บนสำเนาข้อมูลจริง + policy ของ Storage ตามเว็บจริง 4 ตัว: **ผ่าน 10/10** — กู้ dump 72 ตาราง 26,607 แถว ตรงทุกตาราง → ชุด 1 ✓ 126/126 → เว็บชุด 1 → ชุด 2 ×2 ✓ 176/176 → **go-live-sec ×2 ✓ 8/8 แถวข้อมูลไม่เปลี่ยน → สิทธิ์ anon ✓ 10/10** (`go-live-anon-check.sql`) → **ถอยแพตช์ ×2 ไม่ error แถวข้อมูลไม่เปลี่ยน policy อื่นอยู่ครบ แล้วใส่กลับ ✓ 8/8** → ถอยกลับ (เว็บชุด 1 + DB ล่าสุด) ไม่มีปัญหาใหม่ → เว็บ `go-live-sec` + DB ล่าสุด เปิด 14 หน้า ไม่มีคำขอ API พัง
 - Storage ในเครื่อง (storage-api รุ่นเดียวกับ Cloud) ด้วย API ตรง **32/32**: มีตั๋ว → list / upload / upsert เขียนทับ / copy / Signed URL / download / remove 3 ไฟล์พร้อมกัน ได้ · ไม่มีตั๋ว → ทุกคำสั่งไม่ได้ ไฟล์ไม่ถูกเขียนทับ / ลบ · ตั๋วปลอม / ของ bucket อื่น / หมดอายุ / พนักงานถูกปิด → ไม่ได้ · ไม่ใช่ PDF / ไฟล์ 51 MB → ไม่ได้ · anon อ่าน / เพิ่มตั๋วตรงไม่ได้
 - โค้ดเว็บจริงของ tag ในเบราว์เซอร์ (ล็อกอินผ่านหน้าจอ) **16/16**: ฟังก์ชันของแอปเอง (`listStorage` / `signedUrls` / `getLibPdfUrl` / `removePdfFiles`) ทำงานครบ · ขอตั๋วครั้งเดียวแล้วใช้ซ้ำ · ทุกคำขอ `release-pdfs` แนบตั๋ว · ออกจากระบบแล้วอัปโหลดไม่ได้
 - `go-live-sec-rollback.sql`: ถอดแล้ว anon กลับมาทำได้เหมือนเว็บ `c37dc79` · ใส่ `go-live-sec.sql` กลับแล้วถูกกันอีก · รันซ้ำได้ทั้งคู่
+- **อยู่ร่วมกับ policy ของ Storage ที่มีอยู่บนเว็บจริง** (ผล pg_policies 14 ธ.ค.): ใส่ policy เดียวกันในฐานในเครื่องแล้วทดสอบ API **38/38** — ตั๋วของ bucket หนึ่งใช้กับอีก bucket ไม่ได้ · การอัปรูปแพ็กแบบเดิมยังทำงาน
 - ไม่ได้ซ้อม: ไฟล์ใน Storage บนเว็บจริง (ตรวจด้วยมือในรายการทดสอบข้อ S1–S4) · pg_cron · Supabase Auth (แอปไม่ใช้)
 
 ### ก่อนวันขึ้น (ทำล่วงหน้าได้)
 1. **สำรองฐานข้อมูล**: dump แบบเดียวกับ 14 ธ.ค. (schema / data / roles) ลงโฟลเดอร์ใหม่ เช่น `.sim\prod-dump-<วันที่>\`
 2. **เช็ก Storage** ตาม [วิธีดาวน์โหลดไฟล์ใน Storage](#วิธีดาวน์โหลดไฟล์ใน-storage-ก่อนขึ้นจริง) (14 ธ.ค.: มี bucket `packing-photos` เดียว ไม่มีไฟล์)
-3. ให้ Claude รัน `npm run rehearse` บน dump ใหม่จาก tag `go-live-sec` → ต้องผ่าน 9/9
-4. เตรียมโปรเจคทดสอบ `TEST-GOLIVE` + PDF ของพาร์ทเดียวกัน 2 Rev (เช่น Rev A / Rev B) + ถ้ามี แบบแผง/ซับที่มีฮาร์ดแวร์
-5. ตรวจงานตั้งเวลา (pg_cron) และ Edge Function เก่าที่ไม่ใช้แล้ว แล้วลบทิ้ง (รายละเอียดคุยกับ Claude — ไม่เขียนใน repo)
+3. รัน SQL นี้ใน SQL Editor แล้วส่งผลให้ Claude (อ่านอย่างเดียว · Claude อัปเดต `.sim\prod-dump-<วันที่>\storage-policies.sql` — dump ไม่รวม policy ของ Storage)<br>`select policyname, permissive, cmd, roles, qual, with_check from pg_policies where schemaname = 'storage' order by policyname;`
+4. ให้ Claude รัน `npm run rehearse -- --dump=<โฟลเดอร์ใหม่> --web2=go-live-sec` จาก `local-test` → ต้องผ่าน 10/10 (ขั้น 10 build เว็บจาก tag = เว็บที่จะปล่อยจริง)
+5. เตรียมโปรเจคทดสอบ `TEST-GOLIVE` + PDF ของพาร์ทเดียวกัน 2 Rev (เช่น Rev A / Rev B) + ถ้ามี แบบแผง/ซับที่มีฮาร์ดแวร์
+6. ตรวจงานตั้งเวลา (pg_cron) และ Edge Function เก่าที่ไม่ใช้แล้ว แล้วลบทิ้ง (รายละเอียดคุยกับ Claude — ไม่เขียนใน repo)
 
 ### วันขึ้น (ช่วงที่ไม่มีคนสแกน เช่น พักเที่ยงหรือหลังเลิกงาน · ราว 45 นาที)
 1. **แจ้งหน้าไลน์** ว่าจะหยุดใช้ประมาณ 20 นาที
@@ -42,7 +44,7 @@ policy ของ bucket `release-pdfs` จากชุด 1 ไม่ได้�
    1. `go-live-1.sql` → `go-live-1-check.sql` ต้องได้ `✓ ครบ 126/126`
    2. `go-live-2.sql` → `go-live-2-check.sql` ต้องได้ `✓ ครบ 176/176` (หลังรันชุด 2 แล้ว `go-live-1-check.sql` จะได้ 120/126 — ปกติ)
    3. `go-live-sec.sql` → `go-live-sec-check.sql` ต้องได้ `✓ ครบ 8/8`
-   4. (แนะนำ) `go-live-anon-check.sql` → ต้องได้ `✓ ครบ 9/9` · ถ้ามี ✗ ส่งแถวนั้นมา (มีแค่ชื่อตาราง / bucket / ฟังก์ชัน)
+   4. (แนะนำ) `go-live-anon-check.sql` → ต้องได้ `✓ ครบ 10/10` · ถ้ามี ✗ ส่งแถวนั้นมา (มีแค่ชื่อตาราง / bucket / ฟังก์ชัน)
    - SQL Editor แสดงผลเฉพาะคำสั่งสุดท้าย — ไฟล์ตรวจทุกไฟล์จึงตอบเป็นตารางเดียว
 3. **Claude เลื่อน `main` ไปที่ tag `go-live-sec` แล้ว push** (ไม่ใช่ `local-test` และไม่ใช่ `c37dc79`) → รอ Vercel ขึ้น Ready
 4. **ทดสอบตาม** [ชุด 1 ข้อ 1–12](#รายการทดสอบหลังขึ้นจริง-ชุด-1) + [ชุด 2 ข้อ 13–22](#รายการทดสอบหลังขึ้นจริง-ชุด-2) ด้วยโปรเจค `TEST-GOLIVE` + ข้อ S1–S4 ด้านล่าง
@@ -53,11 +55,11 @@ policy ของ bucket `release-pdfs` จากชุด 1 ไม่ได้�
 |---|---|---|
 | S1 | ล็อกอิน office แล้วอัป PDF ในคลังของ `TEST-GOLIVE` + เปิดดูแบบจากใบ Release | อัปได้ · เปิดได้ (เหมือนข้อ 3–4) |
 | S2 | **ลองเป็นคนนอก** (หลังข้อ S1 มีไฟล์แล้ว): PowerShell บนคอมเครื่องไหนก็ได้ · `$k` = ค่า `VITE_SUPABASE_ANON_KEY` ใน Vercel (key นี้อยู่ในโค้ดเว็บอยู่แล้ว ไม่ใช่ความลับ) · `<ref>` = รหัสโปรเจคใน URL<br>`Invoke-RestMethod -Method Post -Uri "https://<ref>.supabase.co/storage/v1/object/list/release-pdfs" -Headers @{apikey=$k; Authorization="Bearer $k"} -ContentType "application/json" -Body '{"prefix":"","limit":5}'` | ไม่ได้รายการอะไรกลับมาเลย (ว่าง) ทั้งที่ข้อ S1 มีไฟล์ |
-| S3 | `go-live-anon-check.sql` | `✓ ครบ 9/9` (ข้อ 7 = release-pdfs ล็อกด้วยตั๋ว) |
+| S3 | `go-live-anon-check.sql` | `✓ ครบ 10/10` (ข้อ 7 = release-pdfs ล็อกด้วยตั๋ว · ข้อ 10 = packing-photos ยังกันลบ / เขียนทับ) |
 | S4 | ลบใบ Release / ลบโปรเจค `TEST-GOLIVE` (ข้อ 10–11 / 22) แล้วดู Storage › `release-pdfs` ใน Dashboard | ไฟล์แบบของโปรเจคทดสอบหายไปด้วย (ลบหลายไฟล์ผ่านตั๋วได้) |
 
 ### ถ้าต้องย้อน (รอบเดียว)
-- **แอปไป `c37dc79` (tag `go-live-2`)**: Vercel › Deployments › Promote ตัวนั้น **และ** รัน `go-live-sec-rollback.sql` (ไม่รัน = ดู / อัปโหลดแบบไม่ได้) · ช่องโหว่ไฟล์แบบกลับมา → รีบขึ้น `go-live-sec` ใหม่
+- **ถ้า S1–S4 ไม่ผ่าน (ดู / อัปแบบไม่ได้)**: แอปไป `c37dc79` (tag `go-live-2`): Vercel › Deployments › Promote ตัวนั้น **และ** รัน `go-live-sec-rollback.sql` (ไม่รัน = ดู / อัปโหลดแบบไม่ได้) → `go-live-sec-check.sql` ได้ 3/8 = ถอยแล้ว · ซ้อมแล้วใน `rehearse` ขั้น 8: รัน 2 รอบไม่ error แถวข้อมูลไม่เปลี่ยน policy อื่นของ Storage อยู่ครบ · ช่องโหว่ไฟล์แบบกลับมา → แก้แล้วรีบขึ้น `go-live-sec` ใหม่
 - **แอปไปชุด 1 (`fc4ca9a`)**: เหมือนข้อบน (รัน `go-live-sec-rollback.sql`) + ใช้ [ข้อความแจ้งหน้างาน](#ข้อความแจ้งหน้างาน-ใช้เมื่อถอยเว็บกลับไปชุด-1) + ข้อควรรู้ของ [ถ้าต้องย้อน (ชุด 2)](#ถ้าต้องย้อน-ชุด-2)
 - **ฐานข้อมูล**: ไม่ต้องย้อน (ซ้อมแล้วว่าเว็บชุด 1 ใช้กับ DB ล่าสุดได้) · ถ้าจำเป็นจริงๆ restore จาก dump ก่อนวันขึ้น
 

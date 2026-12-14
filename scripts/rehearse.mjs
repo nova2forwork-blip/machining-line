@@ -2,6 +2,7 @@
 //
 // ขั้น (ตามลำดับ · ตกขั้นไหนหยุดตรงนั้น · เก็บกวาดทุกครั้ง):
 //   1 restore    กู้ dump (.sim/prod-dump/roles.sql schema.sql data.sql) ลงฐานชั่วคราว prod_rehearsal ใน container ของ supabase start
+//                + storage-policies.sql (policy ของ Storage บนเว็บจริง — dump ของ supabase ไม่รวม · ไม่มีไฟล์ = เตือนท้ายผล)
 //   2 counts     นับแถวในฐานเทียบกับในไฟล์ dump ทุกตาราง (ต้องตรงทุกตาราง)
 //   3 batch1     รัน go-live-1.sql (หยุดที่ error แรก) → go-live-1-check.sql ต้อง ✓ ครบ · เทียบจำนวนแถวก่อน/หลัง
 //   4 web1-db1   เว็บรุ่นชุด 1 (build จาก commit ตัดชุด 1) เปิดทุกเมนู + หน้าเครื่อง + จอ TV กับฐานหลังชุด 1 = ค่าตั้งต้น
@@ -9,10 +10,13 @@
 //   6 sec        รัน go-live-sec.sql 2 รอบ (แพตช์ล็อกไฟล์แบบ PDF ด้วยตั๋ว) → go-live-sec-check.sql ต้อง ✓ 8/8 · แถวข้อมูลไม่เปลี่ยน
 //   7 anon       go-live-anon-check.sql: สิทธิ์ของ anon (ตาราง / คอลัมน์รหัส / bucket / ฟังก์ชันที่เขียนได้) ต้อง ✓ ครบ
 //                (ตรวจที่นี่เพราะฐาน dev ในเครื่องให้ anon สิทธิ์เต็ม — ผลในเครื่องเชื่อไม่ได้)
-//   8 rollback   เว็บรุ่นชุด 1 กับฐานหลังชุด 2 (= ถ้าต้องถอยกลับเฉพาะเว็บ) ต้องไม่มีปัญหาใหม่เทียบกับขั้น 4
-//   9 web2-db2   เว็บรุ่นปัจจุบัน (ไฟล์ในเครื่อง) กับฐานหลังชุด 2 ต้องไม่มีคำขอ API พัง
+//   8 sec-rollback  go-live-sec-rollback.sql 2 รอบ: ไม่ error · แถวข้อมูลไม่เปลี่ยน · policy / ฟังก์ชันตั๋วหาย · policy อื่นของ Storage อยู่ครบ
+//                แล้วใส่ go-live-sec.sql กลับ ต้อง ✓ 8/8 (ขั้นถัดไปจึงรันบนฐานที่มีแพตช์)
+//   9 rollback   เว็บรุ่นชุด 1 กับฐานหลังชุด 2 (= ถ้าต้องถอยกลับเฉพาะเว็บ) ต้องไม่มีปัญหาใหม่เทียบกับขั้น 4
+//  10 web2-db2   เว็บรุ่นปัจจุบัน (ไฟล์ในเครื่อง · หรือ --web2=<commit/tag>) กับฐานหลังชุด 2 + sec ต้องไม่มีคำขอ API พัง
 //
-// ใช้:  npm run rehearse  [-- --dump=.sim/prod-dump] [--b1=fc4ca9a] [--keep] [--json]
+// ใช้:  npm run rehearse  [-- --dump=.sim/prod-dump] [--b1=fc4ca9a] [--web2=go-live-sec] [--keep] [--json]
+//   --web2  build เว็บขั้น 10 จาก commit / tag (ก่อนขึ้นจริงใช้ --web2=go-live-sec = เว็บที่จะปล่อยจริง ไม่ใช่งานชุด 3 บน local-test)
 //   --keep  ไม่ลบฐาน prod_rehearsal ตอนจบ (ไว้ตรวจต่อ — ลบเองด้วย drop database prod_rehearsal)
 // ผล: .sim/rehearse/result.json + ข้อความสรุปสั้น · exit 0 = ผ่านทุกขั้น
 //
@@ -37,6 +41,7 @@ const opt = (k, d) => { const a = argv.find((x) => x.startsWith(`--${k}=`)); ret
 const flag = (k) => argv.includes(`--${k}`);
 const DUMP = path.resolve(ROOT, opt("dump", ".sim/prod-dump"));
 const B1 = opt("b1", "fc4ca9a");
+const W2 = opt("web2", "");   // ★ 2026-12-14 เว็บขั้นสุดท้ายจาก commit / tag (เช่น --web2=go-live-sec) แทนไฟล์ในเครื่อง
 const KEEP = flag("keep"), AS_JSON = flag("json");
 const DBC = "supabase_db_machining-line", RESTC = "supabase_rest_machining-line";
 const DB = "prod_rehearsal", CT = "/tmp/rehearse";
@@ -100,13 +105,13 @@ function buildWeb(label, srcDir) {
   if (r.code !== 0 || !fs.existsSync(path.join(out, "index.html"))) throw new Error(`build เว็บ ${label} ไม่ผ่าน: ${(r.err || r.out).trim().split("\n").slice(-3).join(" ")}`);
   return out;
 }
-function prepareB1Source() {
-  const src = path.join(TMP, "src-b1");
+function prepareSource(ref = B1, label = "b1") {
+  const src = path.join(TMP, "src-" + label);
   fs.mkdirSync(src, { recursive: true });
-  const tar = path.join(TMP, "b1.tar");
-  let r = sh("git", ["archive", "--format=tar", "-o", tar, B1]); if (r.code !== 0) throw new Error(`git archive ${B1}: ${r.err.trim()}`);
-  r = sh("tar", ["-xf", "b1.tar", "-C", "src-b1"], { cwd: TMP });   // ชื่อสั้น: tar บน Windows อ่าน "C:" เป็นชื่อเครื่อง
-  if (r.code !== 0) throw new Error("แตกไฟล์ชุด 1 ไม่ได้: " + r.err.trim());
+  const tar = path.join(TMP, label + ".tar");
+  let r = sh("git", ["archive", "--format=tar", "-o", tar, ref]); if (r.code !== 0) throw new Error(`git archive ${ref}: ${r.err.trim()}`);
+  r = sh("tar", ["-xf", label + ".tar", "-C", "src-" + label], { cwd: TMP });   // ชื่อสั้น: tar บน Windows อ่าน "C:" เป็นชื่อเครื่อง
+  if (r.code !== 0) throw new Error(`แตกไฟล์ ${ref} ไม่ได้: ` + r.err.trim());
   fs.copyFileSync(path.join(ROOT, ".env.local"), path.join(src, ".env.local"));   // ค่า same-origin + anon key ของ supabase ในเครื่อง
   fs.symlinkSync(path.join(ROOT, "node_modules"), path.join(src, "node_modules"), "junction");
   return src;
@@ -227,6 +232,14 @@ const STAGES = [
       unexpected += bad.length;
       if (errs.length) det.push(`${f}.sql: error ${errs.length}${bad.length ? ` (ไม่คาดไว้ ${bad.length}: ${tally(bad).slice(0, 4).join(" / ")})` : " (คาดไว้ทั้งหมด: มีอยู่แล้ว / pg_cron / vault)"}`);
     }
+    // ★ 2026-12-14 dump ของ supabase ไม่รวม policy ของ Storage → ใส่ของเว็บจริงจาก storage-policies.sql (ผลจาก pg_policies)
+    const spf = path.join(DUMP, "storage-policies.sql");
+    if (fs.existsSync(spf)) {
+      cpIn(spf, "storage-policies.sql");
+      const rr = psql(DB, { user: "supabase_admin", stop: false, file: `${CT}/storage-policies.sql` });
+      const errs = errLines(rr.err); unexpected += errs.length;
+      det.push(errs.length ? `storage-policies.sql: error ${errs.length} (${tally(errs).slice(0, 2).join(" / ")})` : `ใส่ policy ของ Storage ตามเว็บจริง ${q1(DB, "select count(*) from pg_policies where schemaname='storage'")} ตัว`);
+    } else { result.noStoragePolicies = true; det.push("ไม่มี storage-policies.sql ในโฟลเดอร์ dump → policy ของ Storage ในสำเนาไม่ตรงเว็บจริง (ด่าน anon ข้อ Storage เชื่อได้ไม่เต็ม)"); }
     psql("postgres", { user: "supabase_admin", sql: `alter database ${DB} owner to postgres;` });
     return { ok: !unexpected, summary: unexpected ? `กู้ไม่สะอาด: error ที่ไม่คาดไว้ ${unexpected} จุด` : "กู้ครบ ไม่มี error ที่ไม่คาดไว้", details: det };
   } },
@@ -246,7 +259,7 @@ const STAGES = [
     return { ok: c.ok, summary: `รันผ่านใน ${b.secs} วิ · ตรวจ ${c.head}${ch.length ? ` · จำนวนแถวเปลี่ยน ${ch.length} ตาราง (ตารางใหม่ / เติมค่าตั้งต้น)` : " · จำนวนแถวเดิมทุกตาราง"}`, details: [...c.rows, ...ch.slice(0, 8)] };
   } },
   { id: "web1-db1", name: "เว็บรุ่นชุด 1 กับฐานหลังชุด 1 (ค่าตั้งต้น)", async run() {
-    web1 = buildWeb("b1", prepareB1Source());
+    web1 = buildWeb("b1", prepareSource());
     await startRest(); makeAccounts();
     base1 = await smoke(web1);
     return { ok: true, summary: `เปิด ${base1.visited.length} หน้า · API ปกติ ${base1.okCalls} ครั้ง (${base1.endpoints} ชนิด) · ปัญหาที่มีอยู่เดิม ${smokeProblems(base1).length}`, details: smokeProblems(base1).slice(0, 8) };
@@ -284,13 +297,33 @@ const STAGES = [
     const c = runCheck("go-live-anon-check.sql");
     return { ok: c.ok, summary: c.head, details: c.rows.filter((l) => l.includes("✗")) };
   } },
+  // ★ 2026-12-14 ซ้อมถอยแพตช์ (ถ้าทดสอบ S1–S4 หลังขึ้นไม่ผ่าน): go-live-sec-rollback.sql 2 รอบ → ต้องไม่ error · แถวข้อมูลไม่เปลี่ยน
+  //   · policy + ฟังก์ชันตั๋วหายจริง (anon ข้อ 7 ✗ = กลับไปเหมือนฐานของเว็บ c37dc79) · policy อื่นของ Storage ยังอยู่ครบ · แล้วใส่แพตช์กลับ ต้อง 8/8 อีกครั้ง
+  { id: "sec-rollback", name: "ซ้อมถอยแพตช์ (go-live-sec-rollback.sql) 2 รอบ แล้วใส่กลับ", async run() {
+    const pols = () => q1(DB, "select coalesce(string_agg(policyname, ',' order by policyname), '') from pg_policies where schemaname='storage'").split(",");
+    const secSum = () => (q1(DB, fs.readFileSync(path.join(ROOT, "go-live-sec-check.sql"), "utf8")).split("\n").find((l) => l.startsWith("99|")) || "").split("|")[1] || "(ไม่มีผล)";
+    const T = "mls release-pdfs need ticket";
+    const s0 = await snapshot(), keep = pols().filter((x) => x && x !== T);
+    for (const round of [1, 2]) { const b = runBundle("go-live-sec-rollback.sql"); if (!b.ok) return { ok: false, summary: `go-live-sec-rollback.sql error (รอบ ${round})`, details: b.errors }; }
+    const ch = diffSnap(s0, await snapshot()).filter((x) => !/public\.(sessions|audit_log|upload_tickets)\b/.test(x));
+    const p1 = pols(), lost = keep.filter((x) => !p1.includes(x)), gone = !p1.includes(T);
+    const fns = q1(DB, "select count(*) from pg_proc where proname in ('release_pdf_ticket','_release_pdf_ticket_ok')");
+    const a7 = runCheck("go-live-anon-check.sql").rows.find((l) => /(^|\D)7\. /.test(l)) || "";
+    const offSum = secSum();
+    const b = runBundle("go-live-sec.sql");
+    if (!b.ok) return { ok: false, summary: "ใส่ go-live-sec.sql กลับหลังถอยไม่ได้", details: b.errors };
+    const back = secSum(); await reloadRest();
+    const ok = gone && fns === "0" && !lost.length && !ch.length && a7.includes("✗") && back.startsWith("✓");
+    return { ok, summary: `ถอย 2 รอบไม่ error · policy ตั๋ว${gone ? "หาย" : "ยังอยู่ ✗"} · ฟังก์ชันตั๋วเหลือ ${fns} · ตรวจแพตช์ระหว่างถอย ${offSum} · anon ข้อ 7 ${a7.includes("✗") ? "✗ (กลับเหมือนฐานของ c37dc79 ตามคาด)" : "ไม่ตก ✗"} · policy อื่นของ Storage ${lost.length ? `หาย ${lost.length} ✗` : `อยู่ครบ ${keep.length}`} · แถวข้อมูล${ch.length ? `เปลี่ยน ${ch.length} ✗` : "ไม่เปลี่ยน"} → ใส่กลับ ${back}`,
+      details: [...lost.map((x) => "policy หาย: " + x), ...ch.slice(0, 5)] };
+  } },
   { id: "rollback", name: "ถอยกลับ: เว็บรุ่นชุด 1 กับฐานหลังชุด 2", async run() {
     const s = await smoke(web1);
     const before = new Set(smokeProblems(base1)), now = smokeProblems(s), fresh = now.filter((x) => !before.has(x));
     return { ok: !fresh.length, summary: fresh.length ? `มีปัญหาใหม่ ${fresh.length} จุด เทียบกับก่อนรันชุด 2` : `ใช้ได้เหมือนเดิม · API ปกติ ${s.okCalls} ครั้ง · ไม่มีปัญหาใหม่`, details: fresh.slice(0, 10) };
   } },
-  { id: "web2-db2", name: "เว็บรุ่นปัจจุบันกับฐานหลังชุด 2", async run() {
-    web2 = buildWeb("head", ROOT);
+  { id: "web2-db2", name: W2 ? `เว็บรุ่น ${W2} กับฐานหลังชุด 2 + sec` : "เว็บรุ่นปัจจุบันกับฐานหลังชุด 2", async run() {
+    web2 = W2 ? buildWeb("w2", prepareSource(W2, "w2")) : buildWeb("head", ROOT);
     const s = await smoke(web2);
     const p = smokeProblems(s);
     return { ok: !p.length, summary: p.length ? `พบปัญหา ${p.length} จุด` : `เปิด ${s.visited.length} หน้า · API ปกติ ${s.okCalls} ครั้ง (${s.endpoints} ชนิด) · ไม่มีปัญหา`, details: p.slice(0, 10) };
@@ -301,9 +334,9 @@ function cleanup() {
   sh("docker", ["rm", "-f", REST_NAME]);
   if (!KEEP) psql("postgres", { user: "supabase_admin", sql: `drop database if exists ${DB} with (force);` });
   sh("docker", ["exec", DBC, "rm", "-rf", CT]);   // สำเนา dump ใน container
-  const jn = path.join(TMP, "src-b1", "node_modules");
-  try { if (fs.lstatSync(jn)) fs.rmdirSync(jn); } catch { /* ไม่มี */ }   // ลบแค่ทางลัด (junction) ไม่แตะ node_modules จริง
-  if (!fs.existsSync(jn)) fs.rmSync(TMP, { recursive: true, force: true });
+  const jns = ["b1", "w2"].map((l) => path.join(TMP, "src-" + l, "node_modules"));
+  for (const jn of jns) try { if (fs.lstatSync(jn)) fs.rmdirSync(jn); } catch { /* ไม่มี */ }   // ลบแค่ทางลัด (junction) ไม่แตะ node_modules จริง
+  if (jns.every((jn) => !fs.existsSync(jn))) fs.rmSync(TMP, { recursive: true, force: true });
   if (!fs.existsSync(path.join(ROOT, "node_modules", "vite"))) console.error("⚠ node_modules ของโปรเจกต์หาย — npm install ใหม่");
 }
 
@@ -330,6 +363,6 @@ if (result.ok) L.push(`✓ ซ้อมผ่านทุกขั้น (${STAG
 else { const f = result.stages.find((s) => s.status === "fail"); L.push(`✗ ซ้อมไม่ผ่าน — ตกขั้นที่ ${STAGES.findIndex((s) => s.id === f.id) + 1} "${f.name}"`); }
 L.push("");
 result.stages.forEach((s, i) => { L.push(`${{ pass: "✓", fail: "✗", not_run: "·" }[s.status]} ${i + 1}. ${s.name}: ${s.summary}`); s.details.forEach((d) => L.push(`     - ${d}`)); });
-L.push("", "ไม่ได้ซ้อม: ไฟล์ใน Storage (PDF / รูป) · งานตั้งเวลา pg_cron · ล็อกอินแบบ Supabase Auth", `ผลเต็ม (JSON): ${path.relative(ROOT, path.join(OUT, "result.json")).replace(/\\/g, "/")}${KEEP ? ` · เก็บฐาน ${DB} ไว้ (ลบเองเมื่อเสร็จ)` : " · ลบฐานสำเนาแล้ว"}`);
+L.push("", `ไม่ได้ซ้อม: ไฟล์ใน Storage (PDF / รูป) · งานตั้งเวลา pg_cron · ล็อกอินแบบ Supabase Auth${result.noStoragePolicies ? " · policy ของ Storage บนเว็บจริง (ไม่มี storage-policies.sql)" : ""}`, `ผลเต็ม (JSON): ${path.relative(ROOT, path.join(OUT, "result.json")).replace(/\\/g, "/")}${KEEP ? ` · เก็บฐาน ${DB} ไว้ (ลบเองเมื่อเสร็จ)` : " · ลบฐานสำเนาแล้ว"}`);
 console.log(AS_JSON ? JSON.stringify(result, null, 2) : "\n" + L.join("\n"));
 process.exitCode = result.ok ? 0 : 1;

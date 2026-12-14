@@ -63,6 +63,17 @@ c(n, name, ok, detail) as (
     null
   union all
   select 9, 'ฟังก์ชันที่ anon เรียกได้และเขียนข้อมูล ต้องตรวจ token', not exists (select 1 from bad_fn), (select string_agg(proname, ', ') from bad_fn)
+  union all   -- ★ 2026-12-14 packing-photos เปิดให้ anon (policy ALL) → ต้องมี policy RESTRICTIVE "mls packing" กันลบ / เขียนทับ / อัปโดยไม่มีตั๋ว
+  select 10, 'packing-photos: anon ลบ / เขียนทับไม่ได้ · อัปโหลดต้องมีตั๋ว (policy restrictive "mls packing")',
+    not exists (select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects' and permissive = 'PERMISSIVE'
+                and roles && array['anon', 'public']::name[] and coalesce(qual, '') || coalesce(with_check, '') like '%packing-photos%')
+    or (select count(distinct cmd) = 3 from pg_policies where schemaname = 'storage' and tablename = 'objects' and permissive = 'RESTRICTIVE'
+          and roles && array['anon']::name[] and (
+            (cmd in ('DELETE', 'UPDATE') and qual like '%<> ''packing-photos''%')
+            or (cmd = 'INSERT' and with_check like '%<> ''packing-photos''%' and with_check like '%_upload_ticket_ok(%'))),
+    (select string_agg(cmd, ', ') from (values ('DELETE'), ('UPDATE'), ('INSERT')) v(cmd) where not exists (
+      select 1 from pg_policies p where p.schemaname = 'storage' and p.tablename = 'objects' and p.permissive = 'RESTRICTIVE' and p.cmd = v.cmd
+        and p.roles && array['anon']::name[] and coalesce(p.qual, p.with_check) like '%<> ''packing-photos''%'))
 )
 select ok, name, detail from (
   select 0 as n, case when bool_and(ok) then '✓ ครบ ' else '✗ ไม่ครบ ' end || count(*) filter (where ok) || '/' || count(*) as ok, 'สรุปสิทธิ์ anon' as name, null as detail from c
