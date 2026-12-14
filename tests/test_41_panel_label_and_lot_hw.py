@@ -45,7 +45,7 @@ def test_print_window_opened_on_click():
 def test_lot_hw_left_subtracts_same_lot_subs():
     """TC-LBLHW-004 อุปกรณ์ "เหลือ" หักส่วนที่ติดแผง / ซับที่เลือกในล็อตเดียวกัน + ตอนบันทึกตัดไม่ให้เกิน"""
     assert "const hwWithSel = useMemo(" in LOTS
-    assert "h.qty - hwDoneOf(h.code) - Math.max(hwPending.get(NC(h.code)) || 0, hwWithSel.get(NC(h.code)) || 0)" in LOTS
+    assert "looseHwLeft(h.qty, hwDoneOf(h.code), hwPending.get(NC(h.code)), hwWithSel.get(NC(h.code)))" in LOTS   # ตัวเลขจริงทดสอบใน TC-PLAN-083..085
     assert "Math.min(selHw.get(h.code) || 0, hwLeft(h))" in LOTS
 
 
@@ -100,8 +100,7 @@ def test_panel_block_label_has_n_of_n():
 @R
 def test_loose_hw_reserves_unreleased_assemblies():
     """TC-LBLHW-011 (SIM1) อุปกรณ์ "เหลือ" กันส่วนที่จะมากับแผง / ซับที่ยังไม่ปล่อย — เดิมเบิกก่อนแล้วปล่อยแผงทีหลัง = สกรูแผงซ้ำ (31 → 42)"""
-    assert "const hwPending = useMemo(() => {" in REL_LOTS
-    assert "Math.max(hwPending.get(NC(h.code)) || 0, hwWithSel.get(NC(h.code)) || 0)" in REL_LOTS
+    assert "const hwPending = useMemo(() => pendingLotHw(plan, need, rel), [plan, need, rel]);" in REL_LOTS   # ตัวเลขจริง: TC-PLAN-083..085
 
 
 @R
@@ -116,7 +115,8 @@ def test_hw_coming_with_unreleased_sub_is_explained():
     แถวต้องบอก "มากับซับ …" (ไม่ใช่ ✓) + ปุ่มปล่อยพร้อมซับ · แถบอธิบายบนตาราง · ติ๊กแผง/ซับแล้วไม่ทิ้งอุปกรณ์ที่ติ๊กไว้"""
     from pathlib import Path
     rl = (Path(__file__).resolve().parent.parent / "src" / "release" / "ReleaseLots.jsx").read_text(encoding="utf-8")
-    assert "m.src.get(k).push({ kind: r.kind, code: r.code, qty: r.qty, n })" in rl
+    core = (Path(__file__).resolve().parent.parent / "src" / "release" / "releaseCore.js").read_text(encoding="utf-8")
+    assert "m.src.get(k).push({ kind: r.kind, code: r.code, qty: r.qty, n })" in core   # ย้ายไป pendingLotHw 2026-12-14
     assert "const hwComing = (h) =>" in rl and "const pickComing = (list) =>" in rl
     assert 'data-testid="rl-hw-coming"' in rl and 'data-testid="rl-hw-pick"' in rl and 'data-testid="rl-hw-comingbar"' in rl
     assert rl.count("parts: new Map(s0.parts), hw: new Map(s0.hw || []) };   // ★ 2026-12-10 เดิมทิ้งอุปกรณ์ที่ติ๊กไว้") == 2

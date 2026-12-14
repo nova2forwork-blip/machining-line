@@ -11,7 +11,7 @@ import Icon from "../icons.jsx";
 import { askConfirm } from "../confirm.jsx";
 import { useRowMenu } from "./RowMenu.jsx";
 import { getSession } from "../auth.js";
-import { drawingNoteLines, guessKind, libFillOf, NC, normalizeRO, ncmp, nf, nlen, inchToMm, suspectLen, lenFromNewReader, lenConfirmed, staleReleasedRows, findKey, isStar, SHEETS, PART_DESTS, isPartSheet, TOTALS, PROCS, procList, needOf, releasedOf, nextLotNo, lotOf, lotRows, lotReadiness, dwgKey, explodeFrom, roKey, otherOf, planLeftOf, markingCodesOf, splitModify, refRoKey, mToneClass, bomGaps, pullBomFromPlans, modifyOps, modReviewRows, bomEditEffects, ruleDest, modVer, nextModNo, lotModMap, addrKey, addrsFromNote, lotMaterials, refreshBomFromLib, sheetKeyOf, markingAsPanel, fillInvFromReleased, ruleCat, destLabel, readPdfFiles, baseOf, hwIssuedOf, CAT_DEST, replayMods, applyBomUpdate, planDwgRev, dwgRev, revNewer, childKindOf, firstLotNo, normalizeLotNo } from "./releaseCore.js";
+import { drawingNoteLines, guessKind, libFillOf, NC, normalizeRO, ncmp, nf, nlen, inchToMm, suspectLen, lenFromNewReader, lenConfirmed, staleReleasedRows, findKey, isStar, SHEETS, PART_DESTS, isPartSheet, TOTALS, PROCS, procList, needOf, releasedOf, nextLotNo, lotOf, lotRows, lotReadiness, dwgKey, explodeFrom, roKey, otherOf, planLeftOf, markingCodesOf, splitModify, refRoKey, mToneClass, bomGaps, pullBomFromPlans, modifyOps, modReviewRows, bomEditEffects, ruleDest, modVer, nextModNo, lotModMap, addrKey, addrsFromNote, lotMaterials, refreshBomFromLib, sheetKeyOf, markingAsPanel, fillInvFromReleased, ruleCat, destLabel, readPdfFiles, baseOf, hwIssuedOf, pendingLotHw, looseHwLeft, CAT_DEST, replayMods, applyBomUpdate, planDwgRev, dwgRev, revNewer, childKindOf, firstLotNo, normalizeLotNo } from "./releaseCore.js";
 import { Pill, ModQty, Code, SUB_SHORT } from "./releaseUi.jsx";
 import { TotalsSection, DwgPutButton, openDrawingAt } from "./ReleaseTotals.jsx";
 import LotSheetPreview, { ModSheetsAll } from "./LotSheetPreview.jsx";
@@ -679,21 +679,10 @@ function LotBuilder({ plan, need, rel, doneOf, leftOf, api, user, onPlanChange, 
   // ★ 2026-12-10 SIM1: สกรูที่ "เหลือ" ต้องกันส่วนที่ติดมากับแผง / ซับที่ยังไม่ปล่อยไว้ด้วย (ไม่ใช่แค่ที่เลือกในล็อตนี้)
   //   เดิมเบิกอุปกรณ์ "เหลือ" ไปก่อน แล้วค่อยปล่อยแผง → สกรูของแผงถูกเบิกซ้ำ (ใบมี 31 · ปล่อยแล้ว 42)
   //   เหลือ = ยอดใบ − เบิกแล้ว (ติดแผง / ซับที่ปล่อย + เบิกเองล็อตก่อน ๆ) − ที่จะมากับแผง / ซับที่ยังไม่ปล่อย (รวมที่เลือกในล็อตนี้)
-  const hwPending = useMemo(() => {
-    const rows = [];
-    const mk = markingCodesOf(plan); const pq = new Map(); for (const u of plan.units || []) { const a = String(u.addr || "").toUpperCase(); if (need.cancelledAddr[addrKey(u.addr)] || mk.has(NC(u.unit)) || rel.addrLot.has(a)) continue; pq.set(u.unit, (pq.get(u.unit) || 0) + 1); }
-    for (const [code, qty] of pq) rows.push({ kind: "panel", code, qty });
-    for (const x of need.subs || []) { if (x.cancelled) continue; const q = leftOf(x.code, x.qty); if (q > 0) rows.push({ kind: "subassembly", code: x.code, qty: q }); }
-    const m = new Map(); m.src = new Map(); if (!rows.length) return m;
-    // ★ 2026-12-10 ผู้ใช้: "เลือกครบ 7 แต่ปล่อยได้แค่ 2" — จำว่าแต่ละตัวมากับแผง / ซับไหน (โชว์แทน ✓ + ปุ่มเลือกซับนั้นในล็อตนี้)
-    for (const r of rows) for (const x of lotMaterials(plan, need, [r], () => []).hw || []) {
-      const k = NC(x.code), n = Number(x.qty) || 0; if (!(n > 0)) continue;
-      m.set(k, (m.get(k) || 0) + n);
-      if (!m.src.has(k)) m.src.set(k, []); m.src.get(k).push({ kind: r.kind, code: r.code, qty: r.qty, n });
-    }
-    return m;
-  }, [plan, need, rel, leftOf]);
-  const hwLeft = (h) => Math.max(0, Math.round((h.qty - hwDoneOf(h.code) - Math.max(hwPending.get(NC(h.code)) || 0, hwWithSel.get(NC(h.code)) || 0)) * 1000) / 1000);
+  //   ★ 2026-12-10 ผู้ใช้: "เลือกครบ 7 แต่ปล่อยได้แค่ 2" — hwPending.src จำว่าแต่ละตัวมากับแผง / ซับไหน (โชว์แทน ✓ + ปุ่มเลือกซับนั้นในล็อตนี้)
+  //   การคำนวณอยู่ใน releaseCore (pendingLotHw / looseHwLeft) — pytest TC-PLAN-083..085 ทดสอบตัวเลขจริง
+  const hwPending = useMemo(() => pendingLotHw(plan, need, rel), [plan, need, rel]);
+  const hwLeft = (h) => looseHwLeft(h.qty, hwDoneOf(h.code), hwPending.get(NC(h.code)), hwWithSel.get(NC(h.code)));
   // อุปกรณ์ที่ "เหลือเบิก" เป็น 0 เพราะจะมากับแผง / ซับที่ยังไม่ปล่อย (ไม่ใช่เพราะเบิกไปแล้ว)
   const hwComing = (h) => (hwLeft(h) <= 0 && h.qty - hwDoneOf(h.code) > 1e-9 ? (hwPending.src?.get(NC(h.code)) || []) : []);
   const subsAllSel = (list) => list.filter((x) => x.kind === "subassembly").every((x) => (sel.subs.get(x.code) || 0) >= x.qty);

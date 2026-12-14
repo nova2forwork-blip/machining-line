@@ -11,7 +11,8 @@
     "reader-check": "node scripts/reader-check.mjs",
     "lint": "eslint .",
     "look": "node scripts/look.mjs",
-    "verify": "node scripts/verify.mjs"
+    "verify": "node scripts/verify.mjs",
+    "rehearse": "node scripts/rehearse.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.45.0",

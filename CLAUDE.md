@@ -18,8 +18,10 @@
 - `local-test` ต่อ Supabase ในเครื่อง (`supabase start`, ดู `vite.config.js`) ทดสอบกับข้อมูลในเครื่องได้เต็มที่
   ห้ามต่อ Supabase ตัวจริงบนเว็บ
 - รายงานผู้ใช้: ข้อสรุปก่อน สั้นๆ และบอกชัดว่าอะไรทดสอบแล้ว / ยังไม่ได้ทดสอบ
-- ขึ้นจริง: ทำตาม `GO-LIVE.md` — ผู้ใช้รัน `go-live-all.sql` (รวม migration ทั้งหมดตามลำดับ) แล้วตรวจด้วย `go-live-check.sql`
+- ขึ้นจริง: ทำตาม `GO-LIVE.md` — เป็นชุด: ผู้ใช้รัน `go-live-1.sql` → ตรวจ `go-live-1-check.sql` · ต่อด้วย `go-live-2.sql` → `go-live-2-check.sql` (Claude ไม่รัน SQL บนเว็บจริง)
   migration ใหม่ → เพิ่มชื่อใน `scripts/go-live-bundle.mjs` แล้วรัน `node scripts/go-live-bundle.mjs` (pytest จะเตือนถ้าลืม)
+  **ชุด 2 ล็อกแล้วที่ tag `go-live-2`** — งานใหม่ทั้งหมดไปชุดถัดไป · migration ใหม่ไป `go-live-3.sql` · ห้ามแก้ไฟล์ migration ของชุด 1–2
+  ซ้อมขึ้นจริงบนสำเนาข้อมูลจริง: `npm run rehearse` (ต้องมี dump ใน `.sim/prod-dump` · รายงานแค่จำนวนและผลตรวจ)
 
 ## Subagent ตรวจงาน (`.claude/agents/`) — เรียกตามจังหวะนี้
 - จะแก้โค้ดในไฟล์ใหญ่ (App.jsx / Station.jsx / src/release/*) → ให้ **code-scout** หาตำแหน่งก่อน อย่าอ่านทั้งไฟล์

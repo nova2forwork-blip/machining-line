@@ -1,4 +1,4 @@
--- go-live-2.sql — ขึ้นจริงชุดที่ 2 จาก 2 · สร้างอัตโนมัติจาก scripts/go-live-bundle.mjs (ห้ามแก้ไฟล์นี้ตรงๆ)
+-- go-live-2.sql — ขึ้นจริงชุดที่ 2 · สร้างอัตโนมัติจาก scripts/go-live-bundle.mjs (ห้ามแก้ไฟล์นี้ตรงๆ) · ล็อกแล้ว 2026-12-14 (tag go-live-2)
 -- migration 11 ไฟล์ (ที่ 26–36) · รันหลัง go-live-1.sql เท่านั้น (go-live-1-check.sql ต้องได้ ✓ ครบ 126/126 ก่อน)
 -- รันเสร็จแล้ว → รัน go-live-2-check.sql · ขั้นตอนดู GO-LIVE.md หัวข้อ "ชุดที่ 2"
 begin;

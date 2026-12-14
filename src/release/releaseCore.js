@@ -1925,6 +1925,31 @@ export const markingCodesOf = (plan) => {
   for (const [c, v] of Object.entries((plan && plan.markOv) || {})) { if (v) s.add(NC(c)); else s.delete(NC(c)); }
   return s;
 };
+
+// ★ 2026-12-10 SIM1 (ย้ายจาก ReleaseLots 2026-12-14 ให้ pytest ทดสอบการคำนวณได้จริง): อุปกรณ์ที่จะมากับแผง / ซับที่ยังไม่ปล่อย
+//   เดิมเบิกอุปกรณ์ "เหลือ" ไปก่อน แล้วค่อยปล่อยแผง → สกรูของแผงถูกเบิกซ้ำ (ใบมี 31 · ปล่อยแล้ว 42)
+//   คืน Map(รหัส NC → จำนวน) · .src = Map(รหัส → [{ kind, code, qty, n }]) = มากับแผง / ซับไหน (หน้าล็อตโชว์แทน ✓)
+//   แผง: ไม่นับที่อยู่ที่ยกเลิก / แผง marking / ที่อยู่ที่ปล่อยแล้ว · ซับ: ยอดที่ยังไม่ปล่อย (หักที่ปล่อยในใบนี้ + ใบอื่น)
+export function pendingLotHw(plan, need, rel) {
+  const rows = [];
+  const mk = markingCodesOf(plan); const pq = new Map();
+  for (const u of plan.units || []) { const a = String(u.addr || "").toUpperCase(); if (need.cancelledAddr[addrKey(u.addr)] || mk.has(NC(u.unit)) || rel.addrLot.has(a)) continue; pq.set(u.unit, (pq.get(u.unit) || 0) + 1); }
+  for (const [code, qty] of pq) rows.push({ kind: "panel", code, qty });
+  for (const x of need.subs || []) {
+    if (x.cancelled) continue;
+    const q = Math.max(0, Math.round((x.qty - (rel.byCode.get(NC(x.code))?.qty || 0) - (otherOf(rel, x.code)?.qty || 0)) * 1000) / 1000);
+    if (q > 0) rows.push({ kind: "subassembly", code: x.code, qty: q });
+  }
+  const m = new Map(); m.src = new Map(); if (!rows.length) return m;
+  for (const r of rows) for (const x of lotMaterials(plan, need, [r], () => []).hw || []) {
+    const k = NC(x.code), n = Number(x.qty) || 0; if (!(n > 0)) continue;
+    m.set(k, (m.get(k) || 0) + n);
+    if (!m.src.has(k)) m.src.set(k, []); m.src.get(k).push({ kind: r.kind, code: r.code, qty: r.qty, n });
+  }
+  return m;
+}
+// อุปกรณ์ที่ "เหลือ" ให้เบิกเองได้ = ยอดใบ − เบิกแล้ว − ที่จะมากับแผง / ซับที่ยังไม่ปล่อย (หรือที่เลือกในล็อตนี้ ถ้ามากกว่า)
+export const looseHwLeft = (qty, done, pending, withSel) => Math.max(0, Math.round((qty - (done || 0) - Math.max(pending || 0, withSel || 0)) * 1000) / 1000);
 export function planLeftOf(plan, releases, need0 = null) {
   const need = need0 || needOf(plan); const rel = releasedOf(releases, plan); const mk = markingCodesOf(plan);
   const live = (plan.units || []).filter((u) => !need.cancelledAddr[addrKey(u.addr)] && !mk.has(NC(u.unit)));

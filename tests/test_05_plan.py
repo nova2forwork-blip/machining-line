@@ -385,6 +385,63 @@ def test_issued_hardware_counts_glass(js):
     assert m["GL-01"]["qty"] == 2 and m["HP-001"]["qty"] == 20
 
 
+# ── อุปกรณ์ "เหลือ" ให้เบิกเอง ต้องกันส่วนที่จะมากับแผง / ซับที่ยังไม่ปล่อย (บั๊กเบิกซ้ำ SIM1 2026-12-10 · แก้ในชุด 2) ──
+#   ชุด 1 (fc4ca9a) คิด เหลือ = ยอดใบ − เบิกแล้ว − ที่เลือกในล็อตนี้ → เบิกสกรู "เหลือ" ไปก่อน แล้วปล่อยแผงทีหลัง = สกรูของแผงถูกเบิกซ้ำ
+def hw_plan(extra=None):
+    """UA1001 ×3 (สกรูแผง HP-001 ×10/แผง = 30) + ซับ SA01-001 ×6 มีสกรู HS-002 ×4/ซับ = 24"""
+    p = plan_of(extra=extra or [])
+    p["bom"]["subs"]["SA01-001"]["items"].append(["hw", "HS-002", 4])
+    p["bom"]["parts"]["HS-002"] = {"d": "SUB SCREW", "k": "hw", "u": "pcs."}
+    return p
+
+
+def hw_state(js, p, rows):
+    need, _, issued, pending = js.steps([
+        {"fn": "needOf", "args": [p]},
+        {"fn": "releasedOf", "args": [rows, p]},
+        {"fn": "hwIssuedOf", "args": [p, {"$ref": 0}, {"$ref": 1}]},
+        {"fn": "pendingLotHw", "args": [p, {"$ref": 0}, {"$ref": 1}]},
+    ])
+    sheet = {h["code"]: h["qty"] for h in need["hw"]}
+    issued = {k: v["qty"] for k, v in issued["$map"]}
+    pending = dict(pending["$map"])
+    left = {c: js("looseHwLeft", q, issued.get(c, 0), pending.get(c, 0), 0) for c, q in sheet.items()}
+    return sheet, issued, pending, left
+
+
+@R
+def test_loose_hw_left_reserves_unreleased_panels_and_subs(js):
+    """TC-PLAN-083 ยังไม่ปล่อยอะไร: สกรูทุกตัวจะมากับแผง / ซับ → "เหลือ" ให้เบิกเอง = 0 (ชุด 1 ให้เบิกได้ 30 + 24 = เบิกซ้ำ)"""
+    sheet, issued, pending, left = hw_state(js, hw_plan(), [])
+    assert sheet == {"HP-001": 30, "HS-002": 24} and issued == {}
+    assert pending == {"HP-001": 30, "HS-002": 24}
+    assert left == {"HP-001": 0, "HS-002": 0}
+    assert {c: q - issued.get(c, 0) for c, q in sheet.items()} == {"HP-001": 30, "HS-002": 24}   # สูตรชุด 1 (ไม่กัน) = เบิกซ้ำได้ทั้งหมด
+
+
+@R
+def test_loose_hw_left_after_partial_release_never_double_counts(js):
+    """TC-PLAN-084 ปล่อยแผง 1 ที่อยู่ + ซับ 2 ตัวแล้ว: เบิกแล้ว + จะมากับของที่ยังไม่ปล่อย = ยอดใบพอดี (ไม่ขาด ไม่เกิน) · เหลือเบิกเอง 0"""
+    rows = [rel("P-900.1", "SA01-001", 2, "subassembly"), rel("P-900.2", "UA1001", 1, "panel", "ที่อยู่: 25-E-301")]
+    sheet, issued, pending, left = hw_state(js, hw_plan(), rows)
+    assert (issued["HP-001"], pending["HP-001"]) == (10, 20)
+    assert (issued["HS-002"], pending["HS-002"]) == (8, 16)
+    assert all(issued.get(c, 0) + pending.get(c, 0) == q for c, q in sheet.items())
+    assert left == {"HP-001": 0, "HS-002": 0}
+
+
+@R
+@B
+def test_loose_hw_left_keeps_true_loose_items(js):
+    """TC-PLAN-085 สกรูที่เพิ่มเข้าใบเอง (ไม่ได้มากับแผง) ยังเบิกเองได้ครบ · ปล่อยแผงครบแล้ว = ไม่กันอะไรอีก · ที่เลือกในล็อตนี้มากกว่า = ใช้ค่านั้น"""
+    sheet, _, pending, left = hw_state(js, hw_plan(extra=[{"code": "HP-001", "kind": "hw", "qty": 5}]), [])
+    assert sheet["HP-001"] == 35 and pending["HP-001"] == 30 and left["HP-001"] == 5
+    rows = [rel("P-900.1", "UA1001", 3, "panel", "ที่อยู่: 25-E-301, 25-E-302, 25-E-303"), rel("P-900.1", "SA01-001", 6, "subassembly")]
+    _, _, pending, left = hw_state(js, hw_plan(), rows)
+    assert pending == {} and left == {"HP-001": 0, "HS-002": 0}
+    assert js("looseHwLeft", 30, 0, 10, 25) == 5 and js("looseHwLeft", 10, 12, 0, 0) == 0 and js("looseHwLeft", 1, 0.3333, 0, 0) == 0.667
+
+
 # ── Site Item ไม่มี INV (sim-test 2026-11-18) ──
 @R
 def test_inv_filled_from_released_rows(js):

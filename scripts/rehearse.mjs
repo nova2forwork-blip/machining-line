@@ -1,0 +1,311 @@
+// npm run rehearse — ซ้อมขึ้นจริง 2 ชุด บนสำเนาข้อมูลจริงใน Supabase ในเครื่อง (คำสั่งเดียว)
+//
+// ขั้น (ตามลำดับ · ตกขั้นไหนหยุดตรงนั้น · เก็บกวาดทุกครั้ง):
+//   1 restore    กู้ dump (.sim/prod-dump/roles.sql schema.sql data.sql) ลงฐานชั่วคราว prod_rehearsal ใน container ของ supabase start
+//   2 counts     นับแถวในฐานเทียบกับในไฟล์ dump ทุกตาราง (ต้องตรงทุกตาราง)
+//   3 batch1     รัน go-live-1.sql (หยุดที่ error แรก) → go-live-1-check.sql ต้อง ✓ ครบ · เทียบจำนวนแถวก่อน/หลัง
+//   4 web1-db1   เว็บรุ่นชุด 1 (build จาก commit ตัดชุด 1) เปิดทุกเมนู + หน้าเครื่อง + จอ TV กับฐานหลังชุด 1 = ค่าตั้งต้น
+//   5 batch2     รัน go-live-2.sql 2 รอบ (รอบสองต้องไม่เปลี่ยนจำนวนแถว = รันซ้ำได้) → go-live-2-check.sql ต้อง ✓ ครบ
+//   6 rollback   เว็บรุ่นชุด 1 กับฐานหลังชุด 2 (= ถ้าต้องถอยกลับเฉพาะเว็บ) ต้องไม่มีปัญหาใหม่เทียบกับขั้น 4
+//   7 web2-db2   เว็บรุ่นปัจจุบัน (ไฟล์ในเครื่อง) กับฐานหลังชุด 2 ต้องไม่มีคำขอ API พัง
+//
+// ใช้:  npm run rehearse  [-- --dump=.sim/prod-dump] [--b1=fc4ca9a] [--keep] [--json]
+//   --keep  ไม่ลบฐาน prod_rehearsal ตอนจบ (ไว้ตรวจต่อ — ลบเองด้วย drop database prod_rehearsal)
+// ผล: .sim/rehearse/result.json + ข้อความสรุปสั้น · exit 0 = ผ่านทุกขั้น
+//
+// ความปลอดภัย / ข้อมูลจริง:
+//   - ทำงานใน container ของ supabase start (docker) เท่านั้น ไม่ต่ออินเทอร์เน็ต ไม่แตะฐาน postgres ที่ใช้พัฒนา (ยกเว้นอ่านโครง auth/storage)
+//   - ไม่พิมพ์เนื้อข้อมูล: รายงานแค่ชื่อตาราง จำนวนแถว ชื่อ RPC สถานะ HTTP และ error ระดับโครงสร้าง (error ของ data.sql นับจำนวนอย่างเดียว)
+//   - บัญชีทดสอบ (สุ่มรหัส) สร้างเฉพาะในฐาน prod_rehearsal ซึ่งถูกลบตอนจบ · PostgREST ชั่วคราวใช้ค่าตั้งของ supabase ในเครื่อง (อ่านตอนรัน ไม่เก็บในไฟล์)
+// ต้องมี: supabase start · ไฟล์ dump ใน .sim/prod-dump (ไม่ขึ้น git) · playwright (ใน .sim) · node_modules ของโปรเจกต์
+import { spawnSync } from "node:child_process";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import readline from "node:readline";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const argv = process.argv.slice(2);
+const opt = (k, d) => { const a = argv.find((x) => x.startsWith(`--${k}=`)); return a ? a.slice(k.length + 3) : d; };
+const flag = (k) => argv.includes(`--${k}`);
+const DUMP = path.resolve(ROOT, opt("dump", ".sim/prod-dump"));
+const B1 = opt("b1", "fc4ca9a");
+const KEEP = flag("keep"), AS_JSON = flag("json");
+const DBC = "supabase_db_machining-line", RESTC = "supabase_rest_machining-line";
+const DB = "prod_rehearsal", CT = "/tmp/rehearse";
+const OUT = path.join(ROOT, ".sim", "rehearse");
+const TMP = path.join(os.tmpdir(), "mls-rehearse-" + crypto.randomBytes(3).toString("hex"));
+const REST_NAME = "mls_rehearse_rest";
+const START = Date.now();
+fs.mkdirSync(OUT, { recursive: true });
+const log = (s) => { if (!AS_JSON) process.stdout.write(s); };
+
+// ── ตัวช่วย docker / psql ──
+function sh(cmd, args, o = {}) {
+  const r = spawnSync(cmd, args, { encoding: "utf8", maxBuffer: 1024 * 1024 * 1024, timeout: (o.min || 30) * 60000, input: o.input, cwd: o.cwd || ROOT, env: { ...process.env, ...(o.env || {}) } });
+  return { code: r.status, out: r.stdout || "", err: (r.stderr || "") + (r.error ? "\n" + r.error.message : "") };
+}
+function psql(db, { sql, file, user = "postgres", stop = true, fmt = [] }) {
+  const a = ["exec", "-i", DBC, "psql", "-X", "-q", "-U", user, "-h", "localhost", "-d", db, "-v", `ON_ERROR_STOP=${stop ? 1 : 0}`, ...fmt, "-f", file || "-"];
+  return sh("docker", a, { input: sql });
+}
+const q1 = (db, sql, user) => { const r = psql(db, { sql, user, fmt: ["-tA", "-F", "|"] }); if (r.code !== 0) throw new Error(firstErr(r.err) || "psql ล้ม"); return r.out.trim(); };
+const errLines = (s) => s.split(/\r?\n/).filter((l) => /\bERROR:/.test(l)).map((l) => l.replace(/^psql:[^:]*:\d+:\s*/, "").replace(/^ERROR:\s*/, "").trim());
+const firstErr = (s) => errLines(s)[0] || "";
+const tally = (a) => [...a.reduce((m, x) => m.set(x, (m.get(x) || 0) + 1), new Map())].map(([k, n]) => (n > 1 ? `${k} ×${n}` : k));
+function cpIn(local, name) { const r = sh("docker", ["cp", local, `${DBC}:${CT}/${name}`]); if (r.code !== 0) throw new Error(`docker cp ${name}: ${r.err.trim()}`); return `${CT}/${name}`; }
+
+async function snapshot() {
+  const tables = q1(DB, "select n.nspname||'.'||c.relname from pg_class c join pg_namespace n on n.oid=c.relnamespace where c.relkind in ('r','p') and n.nspname in ('public','storage','auth') order by 1").split("\n").filter(Boolean);
+  const sql = tables.map((t) => { const [s, n] = t.split("."); return `select '${t}', count(*) from "${s}"."${n}"`; }).join(" union all ");
+  return new Map(q1(DB, sql).split("\n").filter(Boolean).map((l) => { const [t, n] = l.split("|"); return [t, +n]; }));
+}
+const diffSnap = (a, b) => [...new Set([...a.keys(), ...b.keys()])].filter((t) => a.get(t) !== b.get(t)).map((t) => `${t}: ${a.get(t) ?? "ไม่มี"} → ${b.get(t) ?? "ไม่มี"}`);
+
+function runCheck(file) {
+  const r = psql(DB, { file: cpIn(path.join(ROOT, file), path.basename(file)), fmt: ["-tA", "-F", " · "] });
+  if (r.code !== 0) return { ok: false, head: "รันไฟล์ตรวจไม่ได้: " + firstErr(r.err), rows: [] };
+  const rows = r.out.split("\n").map((s) => s.replace(/( · )+$/, "").trim()).filter(Boolean);
+  return { ok: (rows[0] || "").startsWith("✓"), head: rows[0] || "(ไม่มีผล)", rows: rows.slice(1, 11) };
+}
+function runBundle(file) {
+  const t0 = Date.now();
+  const r = psql(DB, { file: cpIn(path.join(ROOT, file), path.basename(file)) });
+  return { ok: r.code === 0, secs: Math.round((Date.now() - t0) / 1000), errors: tally(errLines(r.err)).slice(0, 8) };
+}
+
+// นับแถวในไฟล์ dump (บล็อก COPY) — อ่านทีละบรรทัด ไม่เก็บเนื้อข้อมูล
+async function dumpCounts(file) {
+  const m = new Map(); let t = null, n = 0;
+  const rl = readline.createInterface({ input: fs.createReadStream(file, { encoding: "utf8" }), crlfDelay: Infinity });
+  for await (const l of rl) {
+    if (t === null) { const mm = /^COPY ([^ ]+) /.exec(l); if (mm) { t = mm[1].replace(/"/g, ""); n = 0; } continue; }
+    if (l === "\\.") { m.set(t, (m.get(t) || 0) + n); t = null; continue; }
+    n++;
+  }
+  return m;
+}
+
+// ── เว็บรุ่นชุด 1 / รุ่นปัจจุบัน + PostgREST ชั่วคราว ──
+function buildWeb(label, srcDir) {
+  const out = path.join(TMP, "web-" + label);
+  const r = sh(process.execPath, [path.join(ROOT, "node_modules/vite/bin/vite.js"), "build", "--outDir", out, "--emptyOutDir", "--logLevel", "error"], { cwd: srcDir, min: 10 });
+  if (r.code !== 0 || !fs.existsSync(path.join(out, "index.html"))) throw new Error(`build เว็บ ${label} ไม่ผ่าน: ${(r.err || r.out).trim().split("\n").slice(-3).join(" ")}`);
+  return out;
+}
+function prepareB1Source() {
+  const src = path.join(TMP, "src-b1");
+  fs.mkdirSync(src, { recursive: true });
+  const tar = path.join(TMP, "b1.tar");
+  let r = sh("git", ["archive", "--format=tar", "-o", tar, B1]); if (r.code !== 0) throw new Error(`git archive ${B1}: ${r.err.trim()}`);
+  r = sh("tar", ["-xf", "b1.tar", "-C", "src-b1"], { cwd: TMP });   // ชื่อสั้น: tar บน Windows อ่าน "C:" เป็นชื่อเครื่อง
+  if (r.code !== 0) throw new Error("แตกไฟล์ชุด 1 ไม่ได้: " + r.err.trim());
+  fs.copyFileSync(path.join(ROOT, ".env.local"), path.join(src, ".env.local"));   // ค่า same-origin + anon key ของ supabase ในเครื่อง
+  fs.symlinkSync(path.join(ROOT, "node_modules"), path.join(src, "node_modules"), "junction");
+  return src;
+}
+let restPort = 0;
+async function startRest() {
+  const info = JSON.parse(sh("docker", ["inspect", RESTC, "--format", "{{json .}}"]).out || "null");
+  if (!info) throw new Error(`ไม่พบ container ${RESTC} (supabase start แล้วหรือยัง?)`);
+  const env = info.Config.Env.map((e) => (e.startsWith("PGRST_DB_URI=") ? e.replace(/\/[^/?]+(\?|$)/, `/${DB}$1`) : e))
+    .filter((e) => !e.startsWith("PGRST_DB_SCHEMAS=")).concat(["PGRST_DB_SCHEMAS=public"]);
+  const envFile = path.join(TMP, "rest.env"); fs.writeFileSync(envFile, env.join("\n") + "\n");
+  sh("docker", ["rm", "-f", REST_NAME]);
+  const net = Object.keys(info.NetworkSettings.Networks)[0];
+  const r = sh("docker", ["run", "-d", "--rm", "--name", REST_NAME, "--network", net, "--env-file", envFile, "-p", "127.0.0.1::3000", info.Config.Image]);
+  fs.rmSync(envFile, { force: true });
+  if (r.code !== 0) throw new Error("เปิด PostgREST ชั่วคราวไม่ได้: " + r.err.trim());
+  restPort = +(/:(\d+)\s*$/.exec(sh("docker", ["port", REST_NAME, "3000"]).out.trim().split("\n")[0]) || [])[1];
+  for (let i = 0; i < 60; i++) { if (await httpOk(`http://127.0.0.1:${restPort}/`)) return; await new Promise((s) => setTimeout(s, 500)); }
+  throw new Error("PostgREST ชั่วคราวไม่ตอบ");
+}
+const httpOk = (u) => new Promise((ok) => { const q = http.get(u, (r) => { r.resume(); ok(r.statusCode < 500); }); q.on("error", () => ok(false)); q.setTimeout(2000, () => { q.destroy(); ok(false); }); });
+function reloadRest() { sh("docker", ["kill", "-s", "SIGUSR1", REST_NAME]); return new Promise((s) => setTimeout(s, 1500)); }
+
+let accounts = null;
+function makeAccounts() {
+  const machine = q1(DB, "select id from machines order by code limit 1");
+  if (!machine) throw new Error("ฐานสำเนาไม่มีเครื่องจักรสักเครื่อง — ทดสอบหน้าเครื่องไม่ได้");
+  const mk = (code, role, m) => ({ code, pw: crypto.randomBytes(9).toString("base64url"), role, m });
+  accounts = { admin: mk("TMP-RB-ADM", "admin", null), op: mk("TMP-RB-OP", "operator", machine) };
+  const sql = Object.values(accounts).map((a) => `insert into employees(code,name,role,active,password_hash,multi_session,machine_id) values('${a.code}','ซ้อมขึ้นจริง','${a.role}',true,extensions.crypt('${a.pw}',extensions.gen_salt('bf',8)),true,${a.m ? `'${a.m}'` : "null"}) on conflict (code) do update set password_hash=excluded.password_hash, active=true, role=excluded.role, machine_id=excluded.machine_id;`).join("\n");
+  const r = psql(DB, { sql }); if (r.code !== 0) throw new Error("สร้างบัญชีทดสอบในฐานสำเนาไม่ได้: " + firstErr(r.err));
+}
+
+// เปิดเว็บ (dist) ผ่านเซิร์ฟเวอร์เล็ก ๆ ที่ส่ง /rest/v1 ต่อไป PostgREST ชั่วคราว → กดทุกเมนู + จอ TV + หน้าเครื่อง
+//   เก็บเฉพาะ: คำขอ API ที่ตอบ ≥ 400 (ชื่อ RPC / ตาราง + สถานะ + code), page error, console error — ไม่เก็บข้อมูลในหน้า
+async function smoke(dist) {
+  const req = createRequire(path.join(ROOT, ".sim", "package.json"));
+  const { chromium } = req("playwright");
+  const MIME = { ".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".svg": "image/svg+xml", ".png": "image/png", ".json": "application/json", ".webmanifest": "application/manifest+json", ".woff2": "font/woff2" };
+  const srv = http.createServer((rq, rs) => {
+    if (rq.url.startsWith("/rest/v1/")) {
+      const p = http.request({ host: "127.0.0.1", port: restPort, path: rq.url.slice(8), method: rq.method, headers: { ...rq.headers, host: "127.0.0.1:" + restPort } }, (r) => { rs.writeHead(r.statusCode, r.headers); r.pipe(rs); });
+      p.on("error", () => { rs.writeHead(502); rs.end(); }); rq.pipe(p); return;
+    }
+    if (/^\/(auth|storage|realtime|functions)\/v1\//.test(rq.url)) { rs.writeHead(404); rs.end(); return; }   // ซ้อมเฉพาะฐานข้อมูล (ไม่มีไฟล์ Storage)
+    let f = path.join(dist, decodeURIComponent(rq.url.split("?")[0]));
+    if (!f.startsWith(dist) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) f = path.join(dist, "index.html");
+    rs.writeHead(200, { "content-type": MIME[path.extname(f)] || "application/octet-stream" }); fs.createReadStream(f).pipe(rs);
+  });
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const o = { okCalls: 0, endpoints: new Set(), bad: [], pageerr: [], console: [], visited: [] };
+  const browser = await chromium.launch();
+  const session = async (fn) => {
+    const ctx = await browser.newContext({ serviceWorkers: "block", viewport: { width: 1440, height: 900 } });
+    const p = await ctx.newPage();
+    p.on("response", async (r) => {
+      const u = new URL(r.url()); if (!u.pathname.startsWith("/rest/v1/")) return;
+      const k = u.pathname.slice(8);
+      if (r.status() < 400) { o.okCalls++; o.endpoints.add(k); return; }
+      let code = ""; try { const j = await r.json(); code = String((j && (j.code || j.message)) || "").slice(0, 60); } catch { /* ignore */ }
+      o.bad.push(`${r.status()} ${r.request().method()} ${k} ${code}`.trim());
+    });
+    p.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource|\/(auth|storage|realtime)\/v1\//.test(m.text())) o.console.push(m.text().replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, "<id>").slice(0, 140)); });
+    p.on("pageerror", (e) => o.pageerr.push(String(e.message).slice(0, 140)));
+    try { await fn(p); } catch (e) { o.pageerr.push("SCRIPT " + String(e.message).split("\n")[0].slice(0, 140)); }
+    await ctx.close();
+  };
+  const settle = (p, ms = 3000) => p.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {}).then(() => p.waitForTimeout(ms));
+  try {
+    await session(async (p) => {
+      await p.goto(base + "/"); await p.waitForTimeout(1500);
+      await p.fill('input[placeholder="รหัสพนักงาน"]', accounts.admin.code); await p.fill("input[type=password]", accounts.admin.pw); await p.click("text=เข้าสู่ระบบ");
+      await settle(p);
+      for (const m of ["โปรเจค", "ปล่อยงาน (Release)", "พิมพ์ QR / ป้าย", "รายงานข้อมูลสแกน", "ตรวจงานประกอบ", "Packing List", "รายงานสรุป", "สรุปเครื่องจักร", "สรุป Part", "รายงานปัญหาเครื่อง", "บันทึก Material", "ตั้งค่า"]) {
+        const loc = p.getByText(m, { exact: true }).first();
+        if (!(await loc.count())) { o.visited.push(m + " (ไม่มีเมนูนี้ในรุ่นนี้)"); continue; }
+        await loc.click({ timeout: 8000 }).catch(() => {}); await settle(p); o.visited.push(m);
+      }
+      await p.goto(base + "/dashboard"); await settle(p, 4000); o.visited.push("/dashboard");
+    });
+    await session(async (p) => {
+      await p.goto(base + "/station"); await p.waitForTimeout(2000);
+      await p.locator("form input:not([type=password])").first().fill(accounts.op.code); await p.fill("input[type=password]", accounts.op.pw);
+      await p.locator("form button[type=submit], form button").last().click();
+      await settle(p, 4000);
+      o.visited.push("/station" + ((await p.locator("input[type=password]").count()) ? " (เข้าไม่ได้ — ยังอยู่หน้า login)" : ""));
+    });
+  } finally { await browser.close(); srv.close(); }
+  return { okCalls: o.okCalls, endpoints: o.endpoints.size, bad: tally(o.bad), pageerr: tally(o.pageerr), console: tally(o.console), visited: o.visited };
+}
+const smokeProblems = (s) => [...s.bad.map((x) => "API " + x), ...s.pageerr.map((x) => "page error " + x), ...s.console.map((x) => "console " + x), ...s.visited.filter((v) => /เข้าไม่ได้/.test(v))];
+
+// ── ขั้น ──
+const dirty = sh("git", ["status", "--porcelain", "--untracked-files=no"]).out.split("\n").filter(Boolean).length;   // ไฟล์ที่แก้แต่ยังไม่ commit (เว็บรุ่นปัจจุบัน / ไฟล์ SQL อ่านจากไฟล์ในเครื่อง)
+const result = { ok: false, at: new Date().toISOString(), b1: B1, head: sh("git", ["rev-parse", "--short", "HEAD"]).out.trim(), dirtyFiles: dirty, dump: path.relative(ROOT, DUMP).replace(/\\/g, "/"), stages: [], stoppedAt: null };
+let snap0, snap1, web1, web2, base1;   // snap1 = หลังชุด 1
+const STAGES = [
+  { id: "restore", name: "กู้สำเนาข้อมูลจริงลงฐานชั่วคราว", async run() {
+    for (const f of ["roles.sql", "schema.sql", "data.sql"]) if (!fs.existsSync(path.join(DUMP, f))) return { ok: false, summary: `ไม่มีไฟล์ ${f} ใน ${result.dump} — dump ข้อมูลจริงก่อน (ดู GO-LIVE.md)` };
+    if (sh("docker", ["inspect", DBC, "--format", "{{.State.Running}}"]).out.trim() !== "true") return { ok: false, summary: `container ${DBC} ไม่ได้เปิด — supabase start ก่อน` };
+    sh("docker", ["exec", DBC, "sh", "-c", `rm -rf ${CT} && mkdir -p ${CT}`]);
+    for (const f of ["roles.sql", "schema.sql", "data.sql"]) cpIn(path.join(DUMP, f), f);
+    let r = sh("docker", ["exec", DBC, "sh", "-c", `pg_dump -U supabase_admin -h localhost -d postgres -s -n auth -n storage > ${CT}/authstorage.sql`]);
+    if (r.code !== 0) return { ok: false, summary: "อ่านโครง auth / storage จากฐานในเครื่องไม่ได้", details: [r.err.trim()] };
+    r = psql("postgres", { user: "supabase_admin", sql: `drop database if exists ${DB} with (force); create database ${DB};` });
+    if (r.code !== 0) return { ok: false, summary: "สร้างฐานชั่วคราวไม่ได้", details: [firstErr(r.err)] };
+    psql(DB, { user: "supabase_admin", stop: false, sql: `create schema if not exists extensions; create extension if not exists pgcrypto with schema extensions; create extension if not exists "uuid-ossp" with schema extensions; do $$begin create publication supabase_realtime; exception when duplicate_object then null; end$$;` });
+    const det = []; let unexpected = 0;
+    for (const f of ["authstorage", "roles", "schema", "data"]) {
+      const rr = psql(DB, { user: "supabase_admin", stop: false, file: `${CT}/${f}.sql` });
+      const errs = errLines(rr.err);
+      if (f === "data") { if (errs.length) { unexpected += errs.length; det.push(`data.sql: error ${errs.length} (ไม่แสดงข้อความ เพราะอาจมีข้อมูลจริง)`); } continue; }
+      // ที่คาดไว้: role / ของ supabase ที่มีอยู่แล้วในเครื่อง · pg_cron / vault (ไม่มีใน supabase ในเครื่อง — งานตั้งเวลาไม่ได้ซ้อม)
+      const bad = errs.filter((e) => !/already exists|pg_cron|schema "cron"|cron\.|vault|can only create extension in database postgres|must be owner|permission denied to (alter|grant)|reserved/i.test(e));
+      unexpected += bad.length;
+      if (errs.length) det.push(`${f}.sql: error ${errs.length}${bad.length ? ` (ไม่คาดไว้ ${bad.length}: ${tally(bad).slice(0, 4).join(" / ")})` : " (คาดไว้ทั้งหมด: มีอยู่แล้ว / pg_cron / vault)"}`);
+    }
+    psql("postgres", { user: "supabase_admin", sql: `alter database ${DB} owner to postgres;` });
+    return { ok: !unexpected, summary: unexpected ? `กู้ไม่สะอาด: error ที่ไม่คาดไว้ ${unexpected} จุด` : "กู้ครบ ไม่มี error ที่ไม่คาดไว้", details: det };
+  } },
+  { id: "counts", name: "นับแถวทุกตารางเทียบกับไฟล์ dump", async run() {
+    const file = await dumpCounts(path.join(DUMP, "data.sql"));
+    snap0 = await snapshot();
+    const bad = [...file].filter(([t, n]) => snap0.get(t.includes(".") ? t : "public." + t) !== n).map(([t, n]) => `${t}: ไฟล์ ${n} · ฐาน ${snap0.get(t.includes(".") ? t : "public." + t) ?? "ไม่มีตาราง"}`);
+    const rows = [...file.values()].reduce((a, b) => a + b, 0);
+    return { ok: !bad.length, summary: bad.length ? `ไม่ตรง ${bad.length} ตาราง` : `ตรงทุกตาราง (${file.size} ตาราง · ${rows.toLocaleString()} แถว)`, details: bad.slice(0, 10) };
+  } },
+  { id: "batch1", name: "รันชุด 1 (go-live-1.sql) + ตรวจ", async run() {
+    const b = runBundle("go-live-1.sql");
+    if (!b.ok) return { ok: false, summary: "go-live-1.sql หยุดที่ error", details: b.errors };
+    const c = runCheck("go-live-1-check.sql");
+    snap1 = await snapshot();
+    const ch = diffSnap(snap0, snap1);
+    return { ok: c.ok, summary: `รันผ่านใน ${b.secs} วิ · ตรวจ ${c.head}${ch.length ? ` · จำนวนแถวเปลี่ยน ${ch.length} ตาราง (ตารางใหม่ / เติมค่าตั้งต้น)` : " · จำนวนแถวเดิมทุกตาราง"}`, details: [...c.rows, ...ch.slice(0, 8)] };
+  } },
+  { id: "web1-db1", name: "เว็บรุ่นชุด 1 กับฐานหลังชุด 1 (ค่าตั้งต้น)", async run() {
+    web1 = buildWeb("b1", prepareB1Source());
+    await startRest(); makeAccounts();
+    base1 = await smoke(web1);
+    return { ok: true, summary: `เปิด ${base1.visited.length} หน้า · API ปกติ ${base1.okCalls} ครั้ง (${base1.endpoints} ชนิด) · ปัญหาที่มีอยู่เดิม ${smokeProblems(base1).length}`, details: smokeProblems(base1).slice(0, 8) };
+  } },
+  { id: "batch2", name: "รันชุด 2 (go-live-2.sql) 2 รอบ + ตรวจ", async run() {
+    const sPre = await snapshot();   // ถ่ายหลังขั้น 4 (บัญชีทดสอบ / ล็อกอิน) — ความต่างที่รายงานจึงมาจากชุด 2 เท่านั้น
+    const b = runBundle("go-live-2.sql");
+    if (!b.ok) return { ok: false, summary: "go-live-2.sql หยุดที่ error (รอบ 1)", details: b.errors };
+    const s2 = await snapshot();
+    const b2 = runBundle("go-live-2.sql");
+    if (!b2.ok) return { ok: false, summary: "go-live-2.sql รันซ้ำไม่ได้ (รอบ 2)", details: b2.errors };
+    const s3 = await snapshot();
+    const rerun = diffSnap(s2, s3).filter((x) => !/public\.(sessions|audit_log)\b/.test(x));
+    const c = runCheck("go-live-2-check.sql");
+    await reloadRest();
+    const ch = diffSnap(sPre, s2);
+    return { ok: c.ok && !rerun.length, summary: `รอบ 1 ${b.secs} วิ · รอบ 2 ${b2.secs} วิ${rerun.length ? ` · รอบ 2 เปลี่ยนจำนวนแถว ${rerun.length} ตาราง (รันซ้ำไม่ปลอดภัย)` : " · รอบ 2 ไม่เปลี่ยนอะไร"} · ตรวจ ${c.head}`, details: [...c.rows, ...rerun, ...ch.slice(0, 6).map((x) => "ชุด 2 เปลี่ยน " + x)] };
+  } },
+  { id: "rollback", name: "ถอยกลับ: เว็บรุ่นชุด 1 กับฐานหลังชุด 2", async run() {
+    const s = await smoke(web1);
+    const before = new Set(smokeProblems(base1)), now = smokeProblems(s), fresh = now.filter((x) => !before.has(x));
+    return { ok: !fresh.length, summary: fresh.length ? `มีปัญหาใหม่ ${fresh.length} จุด เทียบกับก่อนรันชุด 2` : `ใช้ได้เหมือนเดิม · API ปกติ ${s.okCalls} ครั้ง · ไม่มีปัญหาใหม่`, details: fresh.slice(0, 10) };
+  } },
+  { id: "web2-db2", name: "เว็บรุ่นปัจจุบันกับฐานหลังชุด 2", async run() {
+    web2 = buildWeb("head", ROOT);
+    const s = await smoke(web2);
+    const p = smokeProblems(s);
+    return { ok: !p.length, summary: p.length ? `พบปัญหา ${p.length} จุด` : `เปิด ${s.visited.length} หน้า · API ปกติ ${s.okCalls} ครั้ง (${s.endpoints} ชนิด) · ไม่มีปัญหา`, details: p.slice(0, 10) };
+  } },
+];
+
+function cleanup() {
+  sh("docker", ["rm", "-f", REST_NAME]);
+  if (!KEEP) psql("postgres", { user: "supabase_admin", sql: `drop database if exists ${DB} with (force);` });
+  sh("docker", ["exec", DBC, "rm", "-rf", CT]);   // สำเนา dump ใน container
+  const jn = path.join(TMP, "src-b1", "node_modules");
+  try { if (fs.lstatSync(jn)) fs.rmdirSync(jn); } catch { /* ไม่มี */ }   // ลบแค่ทางลัด (junction) ไม่แตะ node_modules จริง
+  if (!fs.existsSync(jn)) fs.rmSync(TMP, { recursive: true, force: true });
+  if (!fs.existsSync(path.join(ROOT, "node_modules", "vite"))) console.error("⚠ node_modules ของโปรเจกต์หาย — npm install ใหม่");
+}
+
+try {
+  for (const [i, s] of STAGES.entries()) {
+    if (result.stoppedAt) { result.stages.push({ id: s.id, name: s.name, status: "not_run", summary: "ยังไม่ได้รัน (ขั้นก่อนหน้าไม่ผ่าน)", details: [] }); continue; }
+    log(`${i + 1}/${STAGES.length} ${s.name} … `);
+    const t0 = Date.now(); let r;
+    try { r = await s.run(); } catch (e) { r = { ok: false, summary: "ขั้นนี้ทำงานผิดพลาด: " + e.message.split("\n")[0] }; }
+    const secs = Math.round((Date.now() - t0) / 1000);
+    result.stages.push({ id: s.id, name: s.name, status: r.ok ? "pass" : "fail", seconds: secs, summary: r.summary, details: r.details || [] });
+    log(r.ok ? `ผ่าน (${secs} วิ)\n` : `ไม่ผ่าน (${secs} วิ)\n`);
+    if (!r.ok) result.stoppedAt = s.id;
+  }
+} finally { cleanup(); }
+result.ok = !result.stoppedAt;
+result.seconds = Math.round((Date.now() - START) / 1000);
+result.kept = KEEP ? DB : null;
+fs.writeFileSync(path.join(OUT, "result.json"), JSON.stringify(result, null, 2));
+
+const L = [];
+const mins = (s) => (s >= 60 ? `${Math.floor(s / 60)} นาที ${s % 60} วินาที` : `${s} วินาที`);
+if (result.ok) L.push(`✓ ซ้อมผ่านทุกขั้น (${STAGES.length}/${STAGES.length}) ใช้เวลา ${mins(result.seconds)} — ชุด 1 = ${B1} · ชุด 2 = ${dirty ? `ไฟล์ในเครื่อง (${result.head} + แก้ยังไม่ commit ${dirty} ไฟล์ — ยังไม่ใช่ผลของ commit นั้นพอดี)` : `commit ${result.head} พอดี (ไม่มีไฟล์ค้าง)`}`);
+else { const f = result.stages.find((s) => s.status === "fail"); L.push(`✗ ซ้อมไม่ผ่าน — ตกขั้นที่ ${STAGES.findIndex((s) => s.id === f.id) + 1} "${f.name}"`); }
+L.push("");
+result.stages.forEach((s, i) => { L.push(`${{ pass: "✓", fail: "✗", not_run: "·" }[s.status]} ${i + 1}. ${s.name}: ${s.summary}`); s.details.forEach((d) => L.push(`     - ${d}`)); });
+L.push("", "ไม่ได้ซ้อม: ไฟล์ใน Storage (PDF / รูป) · งานตั้งเวลา pg_cron · ล็อกอินแบบ Supabase Auth", `ผลเต็ม (JSON): ${path.relative(ROOT, path.join(OUT, "result.json")).replace(/\\/g, "/")}${KEEP ? ` · เก็บฐาน ${DB} ไว้ (ลบเองเมื่อเสร็จ)` : " · ลบฐานสำเนาแล้ว"}`);
+console.log(AS_JSON ? JSON.stringify(result, null, 2) : "\n" + L.join("\n"));
+process.exitCode = result.ok ? 0 : 1;
