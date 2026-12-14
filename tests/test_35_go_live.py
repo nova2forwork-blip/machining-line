@@ -58,3 +58,36 @@ def test_gl_004_bundle_up_to_date():
         sql = (ROOT / f).read_bytes().decode("utf8").lstrip("﻿")  # ไม่แปลง CRLF (ให้ตรงกับ node)
         assert hashlib.md5(sql.encode("utf8")).hexdigest()[:8] == h, f"{f} เปลี่ยนแล้ว — รัน node scripts/go-live-bundle.mjs"
     assert bundle.lstrip().splitlines()[3].strip() == "begin;" and bundle.rstrip().endswith("commit;")
+
+
+BATCH1_COUNT = 25  # ขึ้นจริง 2 ชุด (2026-12-14): ชุด 1 = 25 ไฟล์แรก ณ commit fc4ca9a
+
+
+def _heads(name):
+    text = (ROOT / name).read_text(encoding="utf8")
+    return text, re.findall(r"^-- ═══ \d+/\d+  (\S+)  \(md5 ([0-9a-f]{8})\) ═══$", text, re.M)
+
+
+def _md5_now(f):
+    sql = (ROOT / f).read_bytes().decode("utf8").lstrip("﻿")
+    return hashlib.md5(sql.encode("utf8")).hexdigest()[:8]
+
+
+@P
+def test_gl_005_batch2_up_to_date():
+    """go-live-2.sql = ไฟล์ที่ 26 ถึงท้ายรายการ ตามเนื้อไฟล์ล่าสุด (migration ใหม่ต้องเข้าชุด 2 เสมอ)"""
+    text, heads = _heads("go-live-2.sql")
+    assert [h[0] for h in heads] == _listed()[BATCH1_COUNT:], "go-live-2.sql ไม่ตรงรายการ — รัน node scripts/go-live-bundle.mjs"
+    for f, h in heads:
+        assert _md5_now(f) == h, f"{f} เปลี่ยนแล้ว — รัน node scripts/go-live-bundle.mjs"
+    lines = text.lstrip().splitlines()
+    assert "begin;" in lines[:5] and text.rstrip().endswith("commit;")
+
+
+@N
+def test_gl_006_batch1_files_frozen():
+    """ไฟล์ของชุด 1 ห้ามแก้หลังจุดตัด — ถ้าแก้ go-live-1.sql (แช่แข็ง) จะไม่ได้ของใหม่ และชุด 2 ก็ไม่มี"""
+    _, heads = _heads("go-live-1.sql")
+    assert [h[0] for h in heads] == _listed()[:BATCH1_COUNT], "25 ไฟล์แรกของรายการต้องตรงกับ go-live-1.sql"
+    changed = [f for f, h in heads if _md5_now(f) != h]
+    assert not changed, f"ไฟล์ของชุด 1 ถูกแก้หลังจุดตัด (ให้เขียน migration ใหม่แทน): {changed}"
