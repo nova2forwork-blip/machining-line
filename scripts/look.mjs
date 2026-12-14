@@ -12,7 +12,7 @@
 //   --click="text=xxx"     คลิกตามลำดับหลังหน้าโหลด (ใส่ได้หลายครั้ง · selector แบบ Playwright)
 //   --machine=CT-001       หน้าเครื่อง: ล็อกอินเป็นพนักงานชั่วคราวของเครื่องนั้น (ไม่ใส่ = ถ่ายแค่หน้า login)
 //   --only=desktop,ipad    เลือกขนาด (desktop 1440 · ipad 1180 · mobile 390)
-//   --wait=3000            รอหลังโหลด / หลังคลิก (ms) · --full ถ่ายทั้งหน้า · --dark โหมดมืด · --lang=en
+//   --wait=3000            รอหลังโหลด / หลังคลิก (ms) · --full ถ่ายทั้งหน้า · --dark ธีมมืด (night) · --lang=en
 //   --role=admin           บทบาทบัญชีชั่วคราวของหน้าออฟฟิศ (ตั้งต้น admin — เห็นทุกเมนู)
 //   --compare=<ชุดเดิม>    เทียบผลกับชุดเดิม
 //
@@ -245,6 +245,8 @@ async function shoot(browser, base, shot, size) {
   const ctx = await browser.newContext({ viewport: size.viewport, hasTouch: !!size.hasTouch, isMobile: !!size.isMobile, deviceScaleFactor: size.deviceScaleFactor || 1,
     userAgent: size.userAgent, ignoreHTTPSErrors: true, colorScheme: flag("dark") ? "dark" : "light" });
   if (shot.tab) await ctx.addInitScript((t) => { try { sessionStorage.setItem("mls.nav", JSON.stringify({ tab: t })); } catch { /* ignore */ } }, shot.tab);
+  // แอปจำธีมเองใน localStorage "mls-theme" (soft / night · src/theme.js) ไม่ได้ดูค่ามืดของเครื่อง → ตั้งให้ตรง ๆ
+  await ctx.addInitScript((t) => { try { localStorage.setItem("mls-theme", t); } catch { /* ignore */ } }, flag("dark") ? "night" : "soft");
   const p = await ctx.newPage();
   const errors = [], badReq = [];
   p.on("console", (m) => { if (m.type() === "error") errors.push(m.text().slice(0, 200)); });

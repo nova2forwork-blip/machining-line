@@ -10,6 +10,7 @@
      night = ธีม 2 "Night Shift" โหมดมืด ฟ้าน้ำแข็ง ฟอนต์ Inter + Noto Sans Thai
    สีทุกจุดใช้ตัวแปรด้านล่าง — สถานะ: ok = เสร็จ/ผ่าน · info = กำลังทำ · warn = เหลือ/เตือน · danger = ผิด/ลบ · violet = แก้แบบ (Modify/Rev) */
 :root {
+  --tap: 44px;   /* พื้นที่แตะขั้นต่ำบนจอสัมผัส (iPad / มือถือ · กดด้วยถุงมือได้) */
   --bg: #eceffa;
   --bg-grid: #e3e6f5;
   --surface: #ffffff;
@@ -191,6 +192,8 @@ a { color: var(--accent-dk); }
 .nav-item svg { stroke: var(--muted); flex-shrink: 0; transition: stroke .15s ease; }
 .nav-item.active svg, .nav-item:hover svg { stroke: var(--text); }
 .nav-item.active svg { stroke: var(--accent); }
+/* ★ 2026-12-14 npm run look: เมนูซ้ายบน iPad สูง 38px → --tap (จอสัมผัสเท่านั้น · desktop เท่าเดิม · แถบเมนูเลื่อนได้อยู่แล้ว) */
+@media (pointer: coarse) { .nav-item { min-height: var(--tap); } }
 
 .sidebar-footer {
   margin-top: auto; padding-top: 14px; border-top: 1px solid var(--border-soft);
@@ -1596,6 +1599,15 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: var(--wa
 .prj-chev-all:hover:not(:disabled), .prj-chev-all.on { border-color: var(--accent); background: var(--accent-tint); }
 .prj-chev-all:disabled { opacity: .45; cursor: default; }
 .prj-chev-btn:hover, .prj-chev-btn.on { border-color: var(--accent); background: var(--accent-tint); }
+/* ★ 2026-12-14 npm run look: บน iPad ปุ่ม "▸ N ล็อต" สูงแค่ 20–22px — จอสัมผัสขยายพื้นที่แตะเป็น --tap (มองไม่เห็น)
+   หน้าตาและความแน่นของตารางเท่าเดิม · เมาส์ (desktop) ไม่เปลี่ยน */
+@media (pointer: coarse) {
+  .prj-chev-btn, .prj-chev-all { position: relative; }
+  .prj-chev-btn::after, .prj-chev-all::after { content: ""; position: absolute; left: -4px; right: -4px; top: 50%; height: var(--tap); transform: translateY(-50%); }
+  /* ปุ่มเล็กมุมจอ (ย่อเมนู 28px · เลือกคอลัมน์ 32px · สลับภาษา 34px) — ขยายพื้นที่แตะรอบปุ่มเป็นอย่างน้อย --tap */
+  .nav-fold, .lang-toggle-btn { position: relative; }
+  .nav-fold::after, .dt-colbtn::after, .lang-toggle-btn::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, var(--tap)); height: max(100%, var(--tap)); transform: translate(-50%, -50%); }
+}
 
 /* ★ 2026-11-04 สถานี = บัญชีล็อกอิน */
 .stp-card .acc, .stp-acc .acc { font-size: 11.5px; margin-top: 3px; width: max-content; padding: 1px 8px; border-radius: 99px; }
@@ -1656,6 +1668,7 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: var(--wa
 .rs-sel { height: 40px; max-width: 260px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font: inherit; font-size: 13.5px; color: var(--text); cursor: pointer; }
 .rs-dates { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); }
 .rs-dates input { border: 0; outline: 0; background: transparent; font: inherit; font-size: 13.5px; color: var(--text); width: 128px; }
+@media (pointer: coarse) { .rs-dates { height: var(--tap); } .rs-dates input { align-self: stretch; } }   /* ★ 2026-12-14 iPad: ช่องวันที่สูงเต็มกล่อง (เดิมแตะได้แค่ 20px) */
 .rs-dl { font-size: 12px; font-weight: 600; color: var(--muted); }
 .rs-dash { color: var(--muted); }
 .rs-sel.on, .rs-dates.on { border-color: var(--accent); background: var(--accent-tint); }
