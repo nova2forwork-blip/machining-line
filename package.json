@@ -12,7 +12,8 @@
     "lint": "eslint .",
     "look": "node scripts/look.mjs",
     "verify": "node scripts/verify.mjs",
-    "rehearse": "node scripts/rehearse.mjs"
+    "rehearse": "node scripts/rehearse.mjs",
+    "api-check": "node scripts/api-check.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.45.0",

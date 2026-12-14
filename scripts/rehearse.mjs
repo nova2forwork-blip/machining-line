@@ -15,6 +15,7 @@
 //                แล้วใส่ go-live-sec.sql กลับ ต้อง ✓ 8/8 (ขั้นถัดไปจึงรันบนฐานที่มีแพตช์)
 //   9 rollback   เว็บรุ่นชุด 1 กับฐานหลังชุด 2 + sec (= ถ้าต้องถอยกลับเฉพาะเว็บ) ต้องไม่มีปัญหาใหม่เทียบกับขั้น 4 + เขียนจริงแบบเว็บชุด 1 ผ่านครบ
 //  10 web2-db2   เว็บรุ่นปัจจุบัน (ไฟล์ในเครื่อง · หรือ --web2=<commit/tag>) กับฐานหลังชุด 2 + sec ต้องไม่มีคำขอ API พัง
+//                + api-check: ทุก .rpc / .from ในโค้ดรุ่นนั้น ต้องมีฟังก์ชัน / พารามิเตอร์ / ตาราง / คอลัมน์ในฐานสำเนาจริง (scripts/api-check.mjs)
 //
 // ใช้:  npm run rehearse  [-- --dump=.sim/prod-dump] [--b1=fc4ca9a] [--web2=go-live-sec] [--keep] [--json]
 //   --web2  build เว็บขั้น 10 จาก commit / tag (ก่อนขึ้นจริงใช้ --web2=go-live-sec = เว็บที่จะปล่อยจริง ไม่ใช่งานชุด 3 บน local-test)
@@ -399,7 +400,13 @@ const STAGES = [
     web2 = W2 ? buildWeb("w2", prepareSource(W2, "w2")) : buildWeb("head", ROOT);
     const s = await smoke(web2);
     const p = smokeProblems(s);
-    return { ok: !p.length, summary: p.length ? `พบปัญหา ${p.length} จุด` : `เปิด ${s.visited.length} หน้า · API ปกติ ${s.okCalls} ครั้ง (${s.endpoints} ชนิด) · ไม่มีปัญหา`, details: p.slice(0, 10) };
+    // ★ 2026-12-14 ชื่อฟังก์ชัน / พารามิเตอร์ / ตาราง / คอลัมน์ ทุกจุดในโค้ดเว็บรุ่นนี้ ต้องมีในฐานสำเนา (scripts/api-check.mjs · อ่านอย่างเดียว)
+    const ac = sh(process.execPath, [path.join(ROOT, "scripts", "api-check.mjs"), `--db=${DB}`, "--json", ...(W2 ? [`--ref=${W2}`] : [])]);
+    let api = null; try { api = JSON.parse(ac.out.trim().split("\n").pop()); } catch { /* อ่านผลไม่ได้ */ }
+    if (!api) p.push("api-check รันไม่ได้: " + (ac.err || ac.out).trim().split("\n")[0]);
+    else p.push(...api.bad.map((b) => "api-check: " + b));
+    const apiTxt = api ? ` · api-check rpc ${api.rpcCalls} จุด / from ${api.tableCalls} จุด (${api.columnRefs} คอลัมน์) ไม่ตรง ${api.bad.length}` : "";
+    return { ok: !p.length, summary: (p.length ? `พบปัญหา ${p.length} จุด` : `เปิด ${s.visited.length} หน้า · API ปกติ ${s.okCalls} ครั้ง (${s.endpoints} ชนิด) · ไม่มีปัญหา`) + apiTxt, details: p.slice(0, 10) };
   } },
 ];
 

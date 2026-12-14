@@ -12,7 +12,7 @@
   หน้าเครื่องยังต้องกดง่ายด้วยถุงมือ (≥ 44px) อ่านชัดในโรงงาน · ตารางออฟฟิศยังต้องแน่น กรอกเร็ว วางจาก Excel ได้
 - แก้เสร็จ → `npm run verify` ให้ผ่านทุกด่าน → commit + push ทันที
   **ห้ามบอกผู้ใช้ว่างานเสร็จ ถ้า `npm run verify` ยังไม่ผ่าน** (หรือยังไม่ได้รัน) — ตกด่านไหน ให้รายงานตามจริงว่าตกเพราะอะไร
-  ด่าน: lint → build → pytest → SQL check (ฐานในเครื่องตรงกับ `go-live-2-check.sql`) → smoke (look 4 หน้า) · ตกด่านไหนหยุดตรงนั้น
+  ด่าน: lint → build → pytest → SQL check (ฐานในเครื่องตรงกับ `go-live-2-check.sql` + `npm run api-check`: ทุก `.rpc` / `.from` ในโค้ด มีฟังก์ชัน พารามิเตอร์ ตาราง คอลัมน์ สิทธิ์ anon ในฐานจริง · `--ref=<tag>` ตรวจโค้ดของ tag) → smoke (look 4 หน้า) · ตกด่านไหนหยุดตรงนั้น
   ผล: `.sim/verify/result.json` · รันเฉพาะด่าน `npm run verify -- --only=sql` · ต้องเปิด `supabase start` + dev server
   ยังไม่มี: ด่าน DB reset และ type check — **รอ baseline schema** (เพิ่มเมื่อมีไฟล์ schema ตั้งต้นที่สร้างฐานใหม่ได้)
 - `local-test` ต่อ Supabase ในเครื่อง (`supabase start`, ดู `vite.config.js`) ทดสอบกับข้อมูลในเครื่องได้เต็มที่
