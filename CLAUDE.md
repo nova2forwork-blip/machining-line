@@ -22,8 +22,10 @@
   รู้ชื่อฟังก์ชัน/RPC อยู่แล้ว → รัน `node scripts/code-index.mjs <ชื่อ>` เองได้เลย (ได้ ไฟล์:บรรทัด + ที่เรียกใช้ + SQL ล่าสุด ใน 1 คำสั่ง)
 - แก้เสร็จ → **verifier** (build + lint + pytest) แทนการรันเองในบทสนทนาหลัก
 - แก้ข้อความบนหน้าจอออฟฟิศ → **i18n-checker**
-- แก้หน้าตา → `node .sim/uitest/shots.mjs <url> <ชื่อชุด>` (ภาพ 3 ขนาด + วัดปุ่มเล็ก/ล้นจอ · สคริปต์อยู่ใน .sim เครื่องนี้) แล้วส่ง path ภาพ + ผลวัดให้ **ui-reviewer**
-  หน้าออฟฟิศ `--tab=release` · หน้าเครื่อง `--machine=CT-001` · คลิกต่อ `--click="text=…"` · ผลอยู่ `.sim/uitest/out/<ชื่อชุด>/`
+- แก้หน้าตา → ก่อนแก้ `npm run look -- <หน้า> <ชื่อ>-ก่อน` · หลังแก้ `npm run look -- <หน้า> <ชื่อ>-หลัง --compare=<ชื่อ>-ก่อน`
+  (ภาพหลายขนาด + วัดปุ่มเล็ก/ล้นจอ/ข้อความล้น/NaN/console error + ภาพคู่ ก่อน|หลัง) แล้วส่ง path ภาพ + `summary.md` ให้ **ui-reviewer**
+  หน้าออฟฟิศ `/ --tab=release` · หน้าเครื่อง `/station --machine=CT-001` · จอ TV `/dashboard` · คลิกต่อ `--click="text=…"` · ทุกหน้า `all`
+  ผลอยู่ `.sim/look/<ชื่อชุด>/` · เปิดได้เฉพาะเว็บในเครื่องนี้ (ต้องเปิด dev server + supabase start) · วิธีใช้เต็มอยู่หัวไฟล์ `scripts/look.mjs`
 - เพิ่ม/แก้ `migration-*.sql` → **migration-guard**
 - ก่อน commit / push ทุกครั้ง → **public-repo-guard**
 - ก่อน "ขึ้นจริง" หรือหลังฟีเจอร์ใหญ่ → **coverage-auditor** (หาจุดบอด) แล้ว `/sim-test` ตามจุดที่มันชี้
