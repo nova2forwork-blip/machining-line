@@ -508,7 +508,7 @@ const DICT = {
  "ตาราง · ซ่อนคอลัมน์ไว้: ของฉัน": "tables · hidden columns: mine",
  "เลือกวิธีกู้คืนสำหรับโปรเจคนี้ (สแนปช็อตนี้มี": "Choose a restore method for this project (this snapshot has",
  "แถว):": "rows):",
- "คืนเฉพาะ Part / Release / QR ที่ถูกลบไป —": "Restore only deleted Parts / Releases / QRs —",
+ "คืนเฉพาะ Part / Release / QR / ใบ Release / BOM / วัสดุ / Packing ที่ถูกลบไป —": "Restore only deleted Parts / Releases / QRs / Release sheets / BOM / materials / packing —",
  "ข้อมูลเดิมและงานที่สแกนใหม่ทั้งหมดยังอยู่ครบ": "existing data and all new scans stay intact",
  "ไม่ทับข้อมูลปัจจุบัน": "Does not overwrite current data",
  "โครงโปรเจคกลับเป็นสภาพวันนั้นเป๊ะ —": "Project structure returns exactly to that day —",

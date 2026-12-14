@@ -1,10 +1,16 @@
 -- go-live-2-check.sql — ตรวจหลังรัน go-live-2.sql (ขึ้นจริงชุดที่ 2 = สภาพสุดท้ายหลังทั้ง 2 ชุด) · อ่านอย่างเดียว ไม่แก้อะไร
--- ผลที่ถูก: แถวเดียว "✓ ครบ 170/170" · ถ้ามีแถว ✗ = ยังไม่ได้รัน หรือรันไม่ครบ (ส่งแถวนั้นให้ Claude ดู)
+-- ผลที่ถูก: แถวเดียว "✓ ครบ 176/176" · ถ้ามีแถว ✗ = ยังไม่ได้รัน หรือรันไม่ครบ (ส่งแถวนั้นให้ Claude ดู)
 --   ตรวจทุกอย่างของทั้ง 2 ชุด (ไม่ใช่แค่ชุด 2) · หลังรันชุด 2 แล้ว go-live-1-check.sql จะได้ไม่ครบ เป็นเรื่องปกติ เพราะชุด 2 แทนที่ฟังก์ชันบางตัวของชุด 1
 --   fn = ฟังก์ชัน (เทียบเนื้อโค้ดด้วย md5 โดยตัดตัวขึ้นบรรทัด CR ออกก่อน — วางไฟล์แบบ CRLF หรือ LF ได้ผลเท่ากัน)
 --   gone_fn = ฟังก์ชันเก่าที่ต้องถูกลบแล้ว · tbl / col / idx / trg / pol / bkt = ตาราง คอลัมน์ index trigger policy bucket
--- ค่าที่คาดไว้มาจากการซ้อม go-live-1.sql แล้ว go-live-2.sql บนสำเนาข้อมูลจริง 2026-12-14
+-- ค่าที่คาดไว้มาจากการซ้อม go-live-1.sql แล้ว go-live-2.sql บนสำเนาข้อมูลจริง 2026-12-14 (รวม migration-backup-coverage-2026-12-14.sql)
 with expect(kind, name, h) as (values
+  ('fn', '_backup_extra_tables()', 'd4a5f7a10712b31426190287b3d47cc8'),
+  ('fn', '_backup_insert_rows(p_table text, p_rows jsonb)', 'b9af86bc63ffd75b7039830437b94dc8'),
+  ('fn', '_backup_project_tables()', '6ca0b3d0f4a7e848a2776c3297973176'),
+  ('fn', '_mls_snapshot_project_core(p_project_id uuid, p_kind text)', 'f97e19dcceafb93fe6f72572f3e28364'),
+  ('fn', 'backup_extra_import(p_token text, p_data jsonb)', 'cd4e3e03e3c474db0289d8dcf96ad556'),
+  ('fn', 'restore_backup(p_token text, p_backup_id uuid, p_mode text)', '0ee64d37a08c477a6d6b52da0941bc41'),
   ('bkt', 'release-pdfs', null),
   ('col', 'releases.material', null),
   ('col', 'container_plan.bunk_no', null),

@@ -16966,7 +16966,7 @@ function RestoreModal({ backup, onClose, onDone }) {
               style={{ textAlign: "left", cursor: "pointer", padding: "14px 16px", borderRadius: 10, border: "1px solid var(--border-soft, #e1e9e5)", background: "var(--surface-2, #f6faf8)", fontFamily: "inherit" }}>
               <div style={{ fontWeight: 700, color: "var(--accent-dk)", marginBottom: 4 }}>กู้เฉพาะที่หายไป (แนะนำ)</div>
               <div style={{ fontSize: 12.5, color: "var(--muted)", lineHeight: 1.6 }}>
-                คืนเฉพาะ Part / Release / QR ที่ถูกลบไป — <b>ข้อมูลเดิมและงานที่สแกนใหม่ทั้งหมดยังอยู่ครบ</b> ไม่ทับข้อมูลปัจจุบัน
+                คืนเฉพาะ Part / Release / QR / ใบ Release / BOM / วัสดุ / Packing ที่ถูกลบไป — <b>ข้อมูลเดิมและงานที่สแกนใหม่ทั้งหมดยังอยู่ครบ</b> ไม่ทับข้อมูลปัจจุบัน
               </div>
             </button>
             <button onClick={() => setMode("replace")}
