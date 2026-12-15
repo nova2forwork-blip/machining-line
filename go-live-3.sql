@@ -1,9 +1,9 @@
 -- go-live-3.sql — ขึ้นจริงชุดที่ 3 · สร้างอัตโนมัติจาก scripts/go-live-bundle.mjs (ห้ามแก้ไฟล์นี้ตรงๆ) · ยังไม่ได้ซ้อม จนกว่าจะรัน npm run rehearse
--- migration 5 ไฟล์ (ที่ 37–41) · รันหลัง go-live-2.sql เท่านั้น (go-live-2-check.sql ต้องได้ ✓ ครบก่อน)
+-- migration 6 ไฟล์ (ที่ 37–42) · รันหลัง go-live-2.sql เท่านั้น (go-live-2-check.sql ต้องได้ ✓ ครบก่อน)
 -- รันเสร็จแล้ว → รัน go-live-3-check.sql ต้องได้ ✓ ครบ · go-live-2-check.sql จะได้ ✗ 175/176 โดยแถว ✗ มีแค่ record_machine_work ตัวเดิม (ชุด 3 แทนแล้ว — ปกติ · แถวอื่น ✗ = หยุด)
 begin;
 
--- ═══ 37/41  migration-packing-qty-2026-12-14.sql  (md5 5d60264a) ═══
+-- ═══ 37/42  migration-packing-qty-2026-12-14.sql  (md5 5d60264a) ═══
 -- ════════════════════════════════════════════════════════════════════════════
 -- 2026-12-14  แพ็กตามจำนวนบนป้าย (open-questions #4 · ชุด go-live-3 · ไฟล์ที่ 37)
 --   เดิม: record_assembly_batch ไม่กันชิ้นที่อยู่ในบั้งหนึ่งแล้ว ไม่ให้ใส่บั้งอื่นอีก
@@ -415,7 +415,7 @@ grant execute on function public.record_assembly_batch(text, text, integer, json
 grant execute on function public.remove_assembly_child(text, uuid, uuid) to anon, authenticated, service_role;
 ;
 
--- ═══ 38/41  migration-scan-dup-2026-12-15.sql  (md5 0d169353) ═══
+-- ═══ 38/42  migration-scan-dup-2026-12-15.sql  (md5 0d169353) ═══
 -- ═══════════════════════════════════════════════════════════
 -- 2026-12-15  กันสแกนจบงานซ้ำ 2 เครื่อง (open-questions #5 · ชุด go-live-3 · ไฟล์ที่ 38)
 --   เดิม: record_machine_work กันซ้ำแค่ client_id เดียวกัน · คนละเครื่องสแกนป้ายเดียวกัน ขั้นตอนเดียวกัน = นับ 2 ครั้ง
@@ -784,7 +784,7 @@ grant execute on function public.list_pack_conflicts(uuid, text) to anon, authen
 notify pgrst, 'reload schema';
 ;
 
--- ═══ 39/41  migration-bom-history-2026-12-15.sql  (md5 afe64eb3) ═══
+-- ═══ 39/42  migration-bom-history-2026-12-15.sql  (md5 afe64eb3) ═══
 -- ═══════════════════════════════════════════════════════════
 -- 2026-12-15  ประวัติแก้ BOM แบบ "ก่อน → หลัง" (open-questions #2 · ชุด go-live-3 · ไฟล์ที่ 39)
 --   เดิม: กด "บันทึก BOM" มีแค่ audit ฝั่งเว็บ (set_bom: เหลือลูกกี่ตัว รวมกี่ชิ้น) — ไม่รู้ว่าลูกตัวไหนเพิ่ม / เอาออก / แก้จำนวนจากเท่าไร
@@ -935,7 +935,7 @@ grant execute on function public.authz_bom_history(text, uuid, integer, bigint) 
 notify pgrst, 'reload schema';
 ;
 
--- ═══ 40/41  migration-scan-lock-2026-12-15.sql  (md5 bc9edeec) ═══
+-- ═══ 40/42  migration-scan-lock-2026-12-15.sql  (md5 bc9edeec) ═══
 -- ═══════════════════════════════════════════════════════════════════════
 -- 2026-12-15  สแกนผ่านในเสี้ยววินาทีที่ออฟฟิศยกเลิกรีลีส / ปิดโปรเจกต์ (open-questions #10 · ชุด go-live-3 · ไฟล์ที่ 40)
 --   เดิม (ไฟล์ 38): record_machine_work ตรวจ "ปิดโปรเจกต์" / "ยกเลิกรีลีสใน Modify" ก่อนได้ล็อก และ advisory lock (รีลีส + ขั้นตอน)
@@ -1264,7 +1264,7 @@ grant execute on function public.record_machine_work(text, text, integer, numeri
 notify pgrst, 'reload schema';
 ;
 
--- ═══ 41/41  migration-pack-lock-2026-12-15.sql  (md5 80fca3a5) ═══
+-- ═══ 41/42  migration-pack-lock-2026-12-15.sql  (md5 80fca3a5) ═══
 -- ════════════════════════════════════════════════════════════════════════════
 -- 2026-12-15  แพ็กรอออฟฟิศปิดโปรเจกต์ / ยกเลิกรีลีส (open-questions #12 · ชุด go-live-3 · ไฟล์ที่ 41)
 --   เดิม: record_assembly_batch ตรวจ "โปรเจกต์ปิด" / "รีลีสถูกยกเลิกใน Modify" ของบั้งแม่ก่อนได้ล็อก และไม่ล็อกแถว
@@ -1591,6 +1591,79 @@ $function$;
 
 -- สิทธิ์: create or replace คงสิทธิ์เดิมของตัวไฟล์ 37 (ไม่แตะ PUBLIC) · grant ซ้ำไว้กันฐานที่ขาด
 grant execute on function public.record_assembly_batch(text, text, integer, jsonb, uuid, uuid, timestamp with time zone, boolean) to anon, authenticated, service_role;
+;
+
+-- ═══ 42/42  migration-backup-closed-2026-12-15.sql  (md5 70a7c9b5) ═══
+-- ═══════════════════════════════════════════════════════════════════════
+-- 2026-12-15  สำรองรายวันไม่ล้มเมื่อมีโปรเจกต์ปิด + Export / นำเข้าก้อนเสริมใช้ตัวตรวจ admin ตัวเต็ม
+--             (เจอจากเทส #7 ข้อ 1 · ชุด go-live-3 · ไฟล์ที่ 42 · correction-log 11)
+--   A) เดิม: _mls_daily_backup_core เก็บโปรเจกต์ที่ปิดแล้วเป็นจุดกู้คืนชนิด 'closed' (เก็บครั้งเดียว ไม่สำรองซ้ำทุกคืน)
+--          แต่ข้อห้าม project_backups_kind_check รับแค่ 'auto' / 'manual'
+--          → มีโปรเจกต์ปิดแม้ 1 ตัว = สำรองรายวันล้มทั้งก้อน (ทุกโปรเจกต์ไม่ได้จุดกู้คืนใหม่) และล้มซ้ำทุกวัน
+--             หน้าเว็บ (ensureDailyBackup) แค่เตือนใน console · ฐานจริงเป็นแบบเดียวกัน (ยังไม่โดนเพราะยังไม่มีโปรเจกต์ปิด)
+--      แก้: ขยายข้อห้ามให้รับ 'closed' · ฟังก์ชันสำรอง / ตัดของเก่า / รายการ / กู้ ไม่ต้องแก้ (รองรับ 'closed' อยู่แล้ว:
+--           prune_backups ไม่ลบ manual / closed · list_backups คืนทุกชนิด · restore_backup ไม่ดูชนิด ·
+--           หน้าเว็บรุ่นปัจจุบันและ go-live-sec-1 แสดง "ชุดปิดโปรเจค" อยู่แล้ว)
+--   B) เดิม: backup_extra_export / backup_extra_import ตรวจผู้เรียกด้วย _mls_session_employee + role = 'admin'
+--          ซึ่งไม่ดู superseded_at → session ที่ถูกเครื่องอื่นแทน หรือถูก authz_force_logout แล้ว ยังดึง / นำเข้าก้อนเสริมได้
+--      แก้: ใช้ _mls_require_admin (ตัวเดียวกับ restore_backup / import_backup / list_backups):
+--           session ต้องยังไม่หมดอายุ · ไม่ถูกแทน · บัญชีเปิดอยู่ · เป็น admin
+--      ไม่เปลี่ยน: ชื่อ / พารามิเตอร์ / ค่าที่คืน / timeout / สิทธิ์ → เว็บทุกรุ่นเรียกได้เหมือนเดิม (ข้อความ error ละเอียดขึ้น)
+--      ฟังก์ชันอื่นที่ยังรับ session ที่ถูกแทน (ฝั่งออฟฟิศ / _require) → open-questions (แพตช์ความปลอดภัยแยก ไม่ปนชุด 3)
+--   ถอย: rollback-backup-closed.sql (คืนเฉพาะ B · คงข้อห้ามที่กว้างขึ้นไว้)
+--   รันซ้ำได้ · ไม่ลบ / ไม่แก้ข้อมูล (ตรวจแถวเดิมตอนเพิ่มข้อห้าม: ตารางเล็ก ล็อกสั้น)
+-- ═══════════════════════════════════════════════════════════════════════
+
+-- A) ข้อห้ามชนิดจุดกู้คืน: auto / manual / closed
+alter table public.project_backups drop constraint if exists project_backups_kind_check;
+alter table public.project_backups add constraint project_backups_kind_check
+  check (kind = any (array['auto'::text, 'manual'::text, 'closed'::text]));
+
+-- B) Export ก้อนเสริม (ปุ่ม Export ในหน้า Set) — admin เท่านั้น ด้วยตัวตรวจตัวเต็ม
+create or replace function public.backup_extra_export(p_token text)
+ returns jsonb
+ language plpgsql
+ security definer
+ set search_path to 'public'
+ set statement_timeout to '20s'
+as $$
+declare v_t text; v_rows jsonb; v_out jsonb := '{}'::jsonb;
+begin
+  perform public._mls_require_admin(p_token);   -- หมดอายุ / ถูกแทน / ปิดบัญชี / ไม่ใช่ admin = error
+  foreach v_t in array public._backup_extra_tables() loop
+    if to_regclass('public.' || v_t) is null then continue; end if;
+    execute format('select coalesce(jsonb_agg(to_jsonb(t)), ''[]''::jsonb) from public.%I t', v_t) into v_rows;
+    v_out := v_out || jsonb_build_object(v_t, v_rows);
+  end loop;
+  return v_out;
+end;
+$$;
+
+-- B) นำเข้าก้อนเสริม (ปุ่มนำเข้า) — admin เท่านั้น ด้วยตัวตรวจตัวเต็ม · ผลลัพธ์รูปแบบเดิม
+create or replace function public.backup_extra_import(p_token text, p_data jsonb)
+ returns jsonb
+ language plpgsql
+ security definer
+ set search_path to 'public'
+ set statement_timeout to '60s'
+as $$
+declare v_t text; v_out jsonb := '{}'::jsonb;
+begin
+  perform public._mls_require_admin(p_token);   -- หมดอายุ / ถูกแทน / ปิดบัญชี / ไม่ใช่ admin = error
+  if p_data is null or jsonb_typeof(p_data) <> 'object' then return jsonb_build_object('ok', false, 'reason', 'bad_data'); end if;
+  foreach v_t in array public._backup_extra_tables() loop
+    if to_regclass('public.' || v_t) is null or jsonb_typeof(p_data->v_t) <> 'array' then continue; end if;
+    v_out := v_out || jsonb_build_object(v_t, public._backup_insert_rows(v_t, p_data->v_t));
+  end loop;
+  return jsonb_build_object('ok', true, 'tables', v_out);
+end;
+$$;
+
+-- สิทธิ์: create or replace คงสิทธิ์เดิม (ไม่แตะ PUBLIC) · grant ซ้ำไว้กันฐานที่ขาด (เว็บเรียกผ่าน anon key)
+grant execute on function public.backup_extra_export(text) to anon, authenticated, service_role;
+grant execute on function public.backup_extra_import(text, jsonb) to anon, authenticated, service_role;
+
+notify pgrst, 'reload schema';
 ;
 
 commit;

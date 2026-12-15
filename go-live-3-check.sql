@@ -3,6 +3,7 @@
 --   ตรวจเฉพาะของชุด 3 · ของชุด 1–2 ตรวจด้วย go-live-2-check.sql (หลังรันชุด 3 ได้ ✗ 175/176 โดย ✗ มีแค่ฟังก์ชันที่ประกาศ gone_fn ข้างล่าง = ปกติ)
 --   fn = ฟังก์ชัน (เทียบเนื้อโค้ดด้วย md5 หลังตัด CR) · gone_fn = ฟังก์ชันเก่าที่ต้องถูกลบแล้ว
 --   anon = anon เรียกได้ (หน้าเครื่องใช้) · no_anon = anon ต้องเรียกไม่ได้ (ตัวช่วยภายใน)
+--   chk = ข้อห้ามของตาราง (ชื่อ ตาราง.ข้อห้าม · ต้องมีข้อความที่ระบุอยู่ในข้อห้าม)
 --   data = ตรวจข้อมูล (ต้องได้ 0) · closed_tbl = ตารางที่ต้องมี · เปิด RLS · ไม่มี policy · anon / authenticated ไม่มีสิทธิ์ตาราง
 -- ค่าที่คาดไว้มาจากฐานในเครื่องหลังรัน migration ของชุด 3 (2026-12-14)
 --   ไฟล์ 37 migration-packing-qty-2026-12-14.sql — แพ็กตามจำนวนบนป้าย (open-questions #4)
@@ -14,6 +15,8 @@
 --     record_machine_work เนื้อโค้ดใหม่ (ชื่อ / พารามิเตอร์ / สิทธิ์ เดิม) → md5 ในแถว fn ด้านล่างเป็นของไฟล์ 40 (ไฟล์ 38 = 2a4f3529…)
 --   ไฟล์ 41 migration-pack-lock-2026-12-15.sql — แพ็กรอออฟฟิศปิดโปรเจกต์ / ยกเลิกรีลีส (open-questions #12)
 --     record_assembly_batch เนื้อโค้ดใหม่ (ชื่อ / พารามิเตอร์ / สิทธิ์ เดิม) → md5 ในแถว fn เปลี่ยน (ตัวของไฟล์ 37 = 555daf7a…)
+--   ไฟล์ 42 migration-backup-closed-2026-12-15.sql — สำรองรายวันไม่ล้มเมื่อมีโปรเจกต์ปิด + Export / นำเข้าก้อนเสริมใช้ _mls_require_admin (correction-log 11)
+--     ข้อห้าม project_backups_kind_check รับ 'closed' · backup_extra_export / backup_extra_import เนื้อโค้ดใหม่ (ชื่อ / พารามิเตอร์ / สิทธิ์ เดิม)
 with expect(kind, name, h) as (values
   ('fn', '_asm_lock_units(p_ids uuid[])', '141d3ef49dfd30440b1bb9a0d4bdddcb'),
   ('fn', '_pkg_holders(p_child uuid)', '0c68428d10840fe5a23153769d412e0f'),
@@ -40,6 +43,11 @@ with expect(kind, name, h) as (values
   ('no_anon', '_asm_lock_units(uuid[])', null),
   ('no_anon', '_pkg_holders(uuid)', null),
   ('no_anon', '_pkg_lot_packed(uuid)', null),
+  ('fn', 'backup_extra_export(p_token text)', '6e9f77ee86868b649fabaffe0432b308'),
+  ('fn', 'backup_extra_import(p_token text, p_data jsonb)', '6d54d08a11ad80ee66c9ce622aef837c'),
+  ('anon', 'backup_extra_export(text)', null),
+  ('anon', 'backup_extra_import(text,jsonb)', null),
+  ('chk', 'project_backups.project_backups_kind_check', '''closed'''),
   ('data', 'ป้ายใบละชิ้นที่อยู่ในบั้งเกิน 1 ชิ้น', null),
   ('data', 'ล็อตที่แพ็กลงบั้งรวมเกินจำนวนของล็อต', null)
 ), res as (
@@ -61,6 +69,11 @@ with expect(kind, name, h) as (values
                              or has_table_privilege('authenticated', c.oid, 'select,insert,update,delete') then 'anon / authenticated มีสิทธิ์ตาราง'
                            else 'ok' end
                          from (select null) z left join pg_class c on c.oid = to_regclass('public.' || e.name))
+      when 'chk' then (select case when c.oid is null then null
+                           when not c.convalidated then 'ยังไม่ตรวจแถวเดิม (NOT VALID)'
+                           when pg_get_constraintdef(c.oid) like '%' || e.h || '%' then 'ok' else 'ยังไม่รับ ' || e.h end
+                         from (select null) z left join pg_constraint c
+                           on c.conrelid = to_regclass('public.' || split_part(e.name, '.', 1)) and c.conname = split_part(e.name, '.', 2))
       when 'data' then (select case when n = 0 then 'ok' else 'เจอ ' || n || ' รายการ' end from (
         select count(*) as n from (
           select l.child_unit_id

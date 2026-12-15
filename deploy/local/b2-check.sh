@@ -2,6 +2,7 @@
 # ผลของ go-live-2-check บนฐานหลังชุด 3 (ใช้ใน restore-check.sh · ตรรกะเดียวกับ scripts/b3-replaced.mjs ของ verify / rehearse)
 #   go-live-2-check.sql ล็อกที่ tag go-live-2 (ห้ามแก้) → ฟังก์ชันที่ชุด 3 ลบตัวเดิมแล้วสร้างใหม่ จะขึ้น ✗ ที่แถวของตัวเดิม
 #   ยอมได้เฉพาะแถวที่ประกาศใน go-live-3-check.sql เป็น ('gone_fn', '<ชื่อ>') และ ✓ + ✗ ที่ยอม = ทั้งหมด พอดี
+#   ★ 2026-12-15 (ไฟล์ 42): ('fn', '<ชื่อ>') ก็ยอม = ชุด 3 แทนเนื้อโค้ดของตัวชื่อ / พารามิเตอร์เดิม (go-live-3-check ตรวจ md5 ตัวใหม่)
 #   (ผู้เรียกต้องตรวจ go-live-3-check ให้ ✓ ด้วย — ยืนยันว่าตัวเดิมหายจริง และตัวใหม่ตรง md5)
 #
 # b2_after_b3 "<ผล go-live-2-check (psql -tA · คั่นด้วย tab หรือ |)>" <path go-live-3-check.sql>
@@ -11,7 +12,7 @@ b2_after_b3() {
   [ -f "$g3" ] || return 1
   head="$(printf '%s\n' "$out" | head -1)"
   case "$head" in "✗"*) ;; *) return 1 ;; esac
-  gone="$(grep -oE "\('gone_fn', *'[^']+'" "$g3" | sed -E "s/^\('gone_fn', *'//; s/'\$//")"
+  gone="$(grep -oE "\('(gone_fn|fn)', *'[^']+'" "$g3" | sed -E "s/^\('(gone_fn|fn)', *'//; s/'\$//")"
   [ -n "$gone" ] || return 1
   bad="$(printf '%s\n' "$out" | sed 1d | grep '^✗' | awk -F'[\t|]' '{ s = $NF; sub(/[ \t]+$/, "", s); print s }' || true)"
   [ -n "$bad" ] || return 1

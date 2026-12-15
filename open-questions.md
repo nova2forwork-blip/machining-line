@@ -11,6 +11,7 @@
 ไม่มีข้อที่เป็นบั๊กที่เจอจริง — เป็น "ยังไม่มี pytest ยิงตรง" · บางข้อมีการตรวจทางอื่นอยู่แล้ว (look ล็อกอินผ่านหน้าจอ · rehearse ขั้น 4/9/10 ใช้ `verify_login` / `record_scan_by_qr_idem` บนสำเนาข้อมูลจริง)
 ลำดับที่ควรเติมเทส (pytest -m db):
 1. สำรอง / กู้ในแอป (`ensure_daily_backup` · `restore_backup` replace / merge · `import_backup`) — เคยลองมือบนสำเนาจริงตอน e4218e8 แต่ไม่มีเทสอัตโนมัติ
+   → 2026-12-15 เทสเจอบั๊ก 2 ข้อ → แก้ก่อนในไฟล์ 42 (correction-log 11) · เทสข้อนี้ = `test_57` (commit ถัดไป)
 2. ล็อกอิน / `session_takeover` / เปลี่ยนรหัส / ออกจากระบบ · สแกน QR `record_scan_by_qr_idem` ส่งซ้ำ + `edit_scan`
 3. Modify ลงฐาน (`apply_release_modify` → `revert_release_modify` กลับเท่าเดิม · ลดต่ำกว่ายอดสแกนต้องถูกกัน)
 4. ตัวเลข: `release_stats_bulk` = `release_op_progress` = `station_progress` = จอ TV (`tv_machine_status`) จากสแกนชุดเดียวกัน
@@ -41,13 +42,27 @@
 ผลกับผู้ใช้: ฝั่งที่ถูกตัด = แพ็กขึ้น error (หรือออฟฟิศกด Modify ไม่ผ่าน) → กดใหม่ได้ · เกิดยาก (ต้องแพ็กป้ายที่ยังไม่เคยสแกนในเสี้ยววินาทีเดียวกัน)
 ทางแก้ที่น่าจะถูก: Modify ล็อกทุกรีลีสของ Release Order เรียงตาม id ตั้งแต่ต้นคำสั่ง (ไฟล์ใหม่ชุด 3 · แตะ `apply_release_modify` / `revert_release_modify`) — ต้องร่างแผนก่อน
 
+### 15. session ที่ถูกแทน / ถูกบังคับออก ยังเรียก RPC ฝั่งออฟฟิศได้ (เจอจากเทส #7 ข้อ 1 · 2026-12-15) — แพตช์ความปลอดภัยแยก (ผู้ใช้ 2026-12-15 · ไม่ปนชุด 3)
+ตัวตรวจผู้เรียกมี 3 แบบ: `_mls_require_admin` ตรวจครบ (หมดอายุ · ถูกแทน · บัญชีปิด · role) · `_mls_session_employee` ไม่ดู `superseded_at` · `_require(p_token, role)` ดูแค่ `sessions.expires_at` + role ของ session (ไม่ดู `superseded_at` และไม่ดูว่าบัญชีถูกปิด)
+- ตั้งใจไว้ส่วนหนึ่ง: เครื่องหน้างานที่ถูกแทน ยังส่งงานที่ค้างในคิวได้ (คอมเมนต์ใน `go-live-1.sql` ตอน `session_takeover`) → ฝั่งสแกน / แพ็ก / แจ้งหยุด ต้องคงไว้
+- แต่ฝั่งออฟฟิศได้ผลเดียวกันไปด้วย: `_mls_require_office` เรียก `_mls_session_employee` → ทุก RPC ออฟฟิศที่ใช้ตัวนี้ · ตัวอย่าง admin เท่านั้น: `set_app_setting` · `_require(…, 'admin')`: `release_trash_purge` (ลบถาวร) · `release_trash_restore` · `release_plan_restore` · ออฟฟิศ: `apply_release_modify` · `revert_release_modify` · `edit_scan` · `part_master_update` ฯลฯ (`_mls_session_employee` ถูกเรียกใน 56 ฟังก์ชัน)
+- ผล: `authz_force_logout` / ล็อกอินที่เครื่องอื่น ตัดแค่หน้าเว็บ (session_probe) แต่ token เดิมยังแก้ข้อมูลออฟฟิศได้จนหมดอายุ (30 วัน) · บัญชีที่ถูกปิดยังผ่าน `_require` ได้ถ้า session ยังไม่หมดอายุ
+- ไฟล์ 42 ปิดเฉพาะกลุ่มสำรอง / กู้แล้ว (`backup_extra_*` → `_mls_require_admin` · `test_57a` `bc_007` กวาดทั้งกลุ่ม)
+- ทางที่น่าจะถูก (ยังไม่ตัดสิน): ตัวตรวจฝั่งออฟฟิศ / admin ไม่รับ session ที่ถูกแทน + บัญชีปิด · ฝั่งเครื่องหน้างานคงเดิม · เทส role × `authz_*` (#7 ข้อ 5) ใส่กรณี session ที่ถูกแทนด้วย
+
 ### เช็กแล้ว ไม่ต้องทำ: เบิกอุปกรณ์ล็อตเดียวกันพร้อมกัน (2026-12-14)
 เบิกอุปกรณ์อยู่ในใบ Release (หน้าออฟฟิศ · ไม่ผ่านคิวออฟไลน์) บันทึกด้วย `release_plan_save` ที่ล็อกแถว + เทียบเวลาที่เปิดใบ (p_base_at)
 ลอง 6 คนกดบันทึกใบเดียวกันวินาทีเดียวกัน → ผ่าน 1 · อีก 5 ได้ "ใบนี้ถูกแก้จากที่อื่น" (conflict) · ลำดับก่อน-หลังมีเทสแล้ว (TC-DB-039)
 
 ## ปิดแล้ว
 
-### งานหลักชุด 3 (ไฟล์ 37–41 อยู่ใน go-live-3.sql · ยังไม่ขึ้นจริง)
+### งานหลักชุด 3 (ไฟล์ 37–42 อยู่ใน go-live-3.sql · ยังไม่ขึ้นจริง)
+
+#### ไฟล์ 42 สำรองรายวันกับโปรเจกต์ปิด + ตัวตรวจ admin ของ Export / นำเข้าก้อนเสริม — ✅ ทำแล้ว 2026-12-15 (เจอจากเทส #7 ข้อ 1 · ผู้ใช้อนุมัติ)
+- `migration-backup-closed-2026-12-15.sql`: ข้อห้าม `project_backups_kind_check` รับ `'closed'` · `backup_extra_export` / `backup_extra_import` ใช้ `_mls_require_admin`
+- ถอย: `rollback-backup-closed.sql` (คืน 2 ฟังก์ชัน · คงข้อห้ามที่กว้างขึ้น · ไม่ล้มแม้มีแถว closed แล้ว)
+- ตัวตรวจชุด 2 (`scripts/b3-replaced.mjs` · `deploy/local/b2-check.sh`) ยอมแถว `fn` ใน `go-live-3-check.sql` ด้วย → ชุด 2 ขึ้น `174/176 + 2 ตัวที่ชุด 3 แทนแล้ว`
+- เทส: `test_57a_backup_closed.py` (9 ข้อ) · `test_37` (ตัวตรวจชุด 2 ยอมแถว `fn`) · correction-log 11
 
 #### 1. ลบโค้ดหน้าต่างที่ไม่มีเมนูเปิดแล้ว — ✅ ทำแล้ว 2026-12-15 (ผู้ใช้อนุมัติแผน 2026-12-15 · หน้าเว็บอย่างเดียว ไม่มี SQL) · commit 2650be2
 - ลบ 5 หน้าต่าง: "เพิ่มพาร์ทเสริม" (add) · "นำเข้า Release จาก Excel" (import) · "เบอร์ประกอบ + แผง" (subasm) · "แผนลงตู้" (cntr) · "จัดบั้ง" (board)

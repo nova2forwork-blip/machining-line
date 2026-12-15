@@ -235,6 +235,17 @@ def test_restore_check_accepts_rows_replaced_by_batch3():
     ok = f"✗ ได้ 175/176\t\t\n✗ เวอร์ชันเก่า\tfn\t{rmw}"
     assert run(ok) == (0, "ครบ 175/176 + 1 ตัวที่ชุด 3 แทนแล้ว")
     assert run(ok.replace("\t", "|")) == (0, "ครบ 175/176 + 1 ตัวที่ชุด 3 แทนแล้ว")          # ผลแบบ psql -tA ค่าตั้งต้น
+    # ★ 2026-12-15 ไฟล์ 42: ชุด 3 แทนเนื้อโค้ดตัวชื่อเดิม (แถว 'fn' ใน go-live-3-check) ก็ยอม · ชื่อที่ไม่มีใน go-live-3-check ยังไม่ยอม
+    assert re.search(r"\('fn',\s*'backup_extra_import\(p_token text, p_data jsonb\)'", read("go-live-3-check.sql"))
+    ok2 = f"✗ ได้ 174/176\t\t\n✗ เวอร์ชันเก่า\tfn\tbackup_extra_import(p_token text, p_data jsonb)\n✗ เวอร์ชันเก่า\tfn\t{rmw}"
+    assert run(ok2) == (0, "ครบ 174/176 + 2 ตัวที่ชุด 3 แทนแล้ว")
+    assert run(ok2.replace("backup_extra_import(p_token text, p_data jsonb)", "backup_extra_export(p_token text, p_x jsonb)"))[0] == 1
+    from_js = subprocess.run(["node", "--input-type=module", "-e",
+                              "import { batch3Replaced, b2AfterBatch3 } from './scripts/b3-replaced.mjs';"
+                              "const rows = process.argv[1].split('\\n').map((r) => r.split('\\t').filter(Boolean).join(' · '));"
+                              "console.log(JSON.stringify(b2AfterBatch3(rows, batch3Replaced('.'))));", ok2],
+                             cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
+    assert '"ok":true' in from_js.stdout and "174/176 + 2" in from_js.stdout, from_js.stdout + from_js.stderr
     assert run(ok + "\n✗ ไม่มี\tfn\tsome_other_fn(x integer)")[0] == 1                     # ✗ อื่นปน
     assert run(ok.replace("175/176", "174/176"))[0] == 1                                    # จำนวนไม่ลงตัว
     assert run(ok.replace("175/176", "174/176") + "\n✗ ไม่มี\tfn\tsome_other_fn(x integer)")[0] == 1   # จำนวนลงตัว แต่มี ✗ อื่น

@@ -203,8 +203,8 @@ policy ของ bucket `release-pdfs` จากชุด 1 ไม่ได้�
 ## ชุดที่ 3 (กำลังทำ · ยังไม่ล็อก)
 
 ขึ้นหลังชุด 1 + 2 + แพตช์ความปลอดภัย ใช้งานได้แล้วเท่านั้น · SQL = `go-live-3.sql` (สร้างเองจาก `node scripts/go-live-bundle.mjs`) → ตรวจ `go-live-3-check.sql` ต้องได้ `✓ ครบ`
-และ `go-live-2-check.sql` ต้องได้ `✗ ได้ 175/176` โดย **แถวที่ ✗ มีแค่ `record_machine_work(... p_operation_id uuid)` ตัวเดียว** (ชุด 3 ลบตัวนี้แล้วสร้างตัวใหม่ที่มี `p_queued` — ไม่ใช่ของหาย)
-- ตัวที่ชุด 3 แทนแล้ว ประกาศใน `go-live-3-check.sql` เป็นแถว `gone_fn` (ตรวจว่าตัวเดิมหายจริง + ตัวใหม่ตรง md5) · `npm run verify` / `npm run rehearse` ไม่นับแถวนั้นของชุด 2 ว่าไม่ตรง (`scripts/b3-replaced.mjs`) · แถว ✗ อื่นของชุด 2 = ไม่ผ่าน · ไฟล์ `go-live-2-check.sql` ไม่แก้ (ล็อกที่ tag `go-live-2`)
+และ `go-live-2-check.sql` ต้องได้ `✗ ได้ 174/176` โดย **แถวที่ ✗ มีแค่ `record_machine_work(... p_operation_id uuid)` กับ `backup_extra_import`** (ชุด 3 ลบตัวแรกแล้วสร้างตัวใหม่ที่มี `p_queued` · ไฟล์ 42 แทนเนื้อโค้ดตัวที่สอง — ไม่ใช่ของหาย)
+- ตัวที่ชุด 3 แทนแล้ว ประกาศใน `go-live-3-check.sql` เป็นแถว `gone_fn` (ตรวจว่าตัวเดิมหายจริง + ตัวใหม่ตรง md5) หรือแถว `fn` ชื่อเดิม (แทนเนื้อโค้ด · ตรวจ md5 ตัวใหม่) · `npm run verify` / `npm run rehearse` ไม่นับแถวนั้นของชุด 2 ว่าไม่ตรง (`scripts/b3-replaced.mjs`) · แถว ✗ อื่นของชุด 2 = ไม่ผ่าน · ไฟล์ `go-live-2-check.sql` ไม่แก้ (ล็อกที่ tag `go-live-2`)
 - ไฟล์ 37 `migration-packing-qty-2026-12-14.sql` — แพ็กตามจำนวนบนป้าย (open-questions #4): เปลี่ยน `record_assembly_batch` (เพิ่ม `p_partial`) · `remove_assembly_child` · เพิ่ม `list_pack_conflicts`
 - ไฟล์ 38 `migration-scan-dup-2026-12-15.sql` — กันสแกนจบงานซ้ำ 2 เครื่อง (open-questions #5): `record_machine_work` ลบตัว 9 พารามิเตอร์ สร้างตัวใหม่ (+ `p_queued` ค่าตั้งต้น false) · `station_progress` คืน `unit_holder` / `label_scope` · `list_pack_conflicts` ลบตัวเดิม สร้างตัวใหม่ (+ `p_type`)
   ถอยเฉพาะงานนี้: `rollback-scan-dup.sql` (ทรานแซกชันเดียว · ไม่ลบข้อมูล · หลังถอย `go-live-2-check.sql` กลับ `✓ ครบ 176/176`) — ขั้นตอนใน GO-LIVE-LOCAL.md หัวข้อ "ถ้าต้องย้อน"
@@ -217,10 +217,15 @@ policy ของ bucket `release-pdfs` จากชุด 1 ไม่ได้�
 - ไฟล์ 41 `migration-pack-lock-2026-12-15.sql` — แพ็กรอออฟฟิศปิดโปรเจกต์ / ยกเลิกรีลีส (open-questions #12): เปลี่ยนเฉพาะเนื้อ `record_assembly_batch` (ชื่อ / พารามิเตอร์ / สิทธิ์ / เหตุผลที่คืน เดิม)
   หลังล็อกบั้ง + ลูก ล็อกแถว `projects` → `releases` ของบั้งแม่ด้วย `FOR SHARE` แล้วตรวจปิด / ยกเลิกซ้ำ · แถวหายระหว่างรอ = `parent_not_found` · ชุด 2 ยัง ✗ 175/176 แถวเดียวเท่าเดิม
   ถอยเฉพาะงานนี้: `rollback-pack-lock.sql` (คืนเป็นตัวของไฟล์ 37) · ถอย #4 ทั้งก้อน (รวม #12): `rollback-packing-qty.sql` (open-questions #11) — ขั้นตอนใน GO-LIVE-LOCAL.md หัวข้อ "ถ้าต้องย้อน"
+- ไฟล์ 42 `migration-backup-closed-2026-12-15.sql` — สำรองรายวันไม่ล้มเมื่อมีโปรเจกต์ปิด + Export / นำเข้าก้อนเสริมใช้ `_mls_require_admin` (correction-log 11 · เจอจากเทส #7)
+  ข้อห้าม `project_backups_kind_check` รับ `'closed'` (เดิมรับแค่ auto / manual → มีโปรเจกต์ปิดแม้ตัวเดียว สำรองรายวันล้มทั้งก้อนทุกวัน) · `backup_extra_export` / `backup_extra_import` เปลี่ยนเฉพาะเนื้อ (ชื่อ / พารามิเตอร์ / สิทธิ์ เดิม) → session ที่ถูกแทน / ถูกบังคับออก เรียกไม่ได้แล้ว
+  ชุด 2 ขึ้น ✗ 174/176 (`backup_extra_import` เป็นแถว ✗ ที่สอง · ประกาศเป็นแถว `fn` ใน `go-live-3-check.sql`)
+  ถอยเฉพาะงานนี้: `rollback-backup-closed.sql` (คืนเฉพาะ 2 ฟังก์ชัน · คงข้อห้ามที่รับ `'closed'` ไว้) — ขั้นตอนใน GO-LIVE-LOCAL.md หัวข้อ "ถ้าต้องย้อน"
 - ยังไม่ล็อก tag — ล็อกตอนผู้ใช้สั่งขึ้นชุด 3 (แบบเดียวกับ `go-live-2`)
 
 ### ซ้อมแล้ว (2026-12-15 บนสำเนาข้อมูลจริง · `npm run rehearse -- --web2=go-live-sec-1` ผ่าน 13/13)
-- `go-live-3.sql` รัน 2 รอบ ไม่ error · รอบสองไม่เปลี่ยนอะไร · แถวข้อมูลเดิมไม่เปลี่ยน · ชุด 3 `✓ ครบ 27/27` · ชุด 2 `175/176 + 1 ตัวที่ชุด 3 แทนแล้ว` (record_machine_work) · anon `✓ ครบ 10/10` · ตารางใหม่ว่าง 1 (`bom_history`) (ซ้อมรอบ #10 · 2026-12-15 · ไฟล์ 37–40)
+- `go-live-3.sql` รัน 2 รอบ ไม่ error · รอบสองไม่เปลี่ยนอะไร · แถวข้อมูลเดิมไม่เปลี่ยน · ชุด 3 `✓ ครบ 32/32` · ชุด 2 `174/176 + 2 ตัวที่ชุด 3 แทนแล้ว` (record_machine_work) · anon `✓ ครบ 10/10` · ตารางใหม่ว่าง 1 (`bom_history`) (ซ้อมรอบ #10 · 2026-12-15 · ไฟล์ 37–40)
+- รอบล่าสุด (2026-12-15 หลังเพิ่มไฟล์ 42 · 6 ไฟล์): ผ่าน 13/13 · ตาราง 72 · แถวตรงทุกตาราง · เว็บ `go-live-sec-1` / รุ่นปัจจุบัน กับฐานหลังชุด 3 api-check ไม่ตรง 0 · สำเนาข้อมูลจริงยังไม่มีโปรเจกต์ปิด = ข้อห้ามใหม่ไม่ติดแถวเดิม
 - **ถอยกลับได้**: เว็บที่แช่แข็ง (`go-live-sec-1`) กับฐานหลังชุด 3 เปิดได้ทุกหน้า · api-check ไม่ตรง 0 (เว็บเก่าเรียก `record_assembly_batch` 7 อาร์กิวเมนต์ / `record_machine_work` 9 อาร์กิวเมนต์ / `list_pack_conflicts` ไม่มี `p_type` ได้ / `authz_set_bom` ไม่มี `p_source` — พารามิเตอร์ใหม่มีค่าตั้งต้น)
 - เว็บรุ่นปัจจุบันกับฐานหลังชุด 3: เปิดได้ทุกหน้า · api-check ไม่ตรง 0
 - ข้อมูลจริงยังไม่มีการแพ็กลงบั้ง = ไม่มีของเดิมที่ผิดกฎใหม่

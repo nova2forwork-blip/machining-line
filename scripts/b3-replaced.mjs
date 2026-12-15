@@ -8,7 +8,8 @@ import path from "node:path";
 export function batch3Replaced(root) {
   const f = path.join(root, "go-live-3-check.sql");
   if (!fs.existsSync(f)) return [];
-  return [...fs.readFileSync(f, "utf8").matchAll(/\('gone_fn',\s*'([^']+)'/g)].map((m) => m[1]);
+  // ★ 2026-12-15 (ไฟล์ 42): ('fn', '<ชื่อ>') ก็นับ = ชุด 3 แทนเนื้อโค้ดของตัวชื่อ / พารามิเตอร์เดิม (go-live-3-check ตรวจ md5 ตัวใหม่แล้ว)
+  return [...fs.readFileSync(f, "utf8").matchAll(/\('(?:gone_fn|fn)',\s*'([^']+)'/g)].map((m) => m[1]);
 }
 
 // rows = แถวผลของ go-live-2-check (แถวแรก = สรุป "✓ ครบ N/N" / "✗ ได้ x/N") → ตัดแถว ✗ ที่ชุด 3 แทนแล้วออก
