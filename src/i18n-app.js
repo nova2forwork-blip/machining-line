@@ -543,6 +543,16 @@ const DICT = {
  "กดเพื่อเปิด/ปิดเส้น": "Click to show/hide line",
  "ซ่อนรหัสผ่าน": "Hide password",
  "แสดงรหัสผ่าน": "Show password",
+ // ★ 2026-12-15 #2 ประวัติแก้ BOM
+ "ประวัติแก้ BOM": "BOM change history",
+ "ใหม่อยู่บน · แสดงเฉพาะลูกที่เปลี่ยน": "Newest first · only changed children shown",
+ "ฐานข้อมูลยังไม่รองรับประวัติ BOM": "The database does not support BOM history yet",
+ "ยังไม่มีประวัติแก้ BOM ของเบอร์นี้": "No BOM changes recorded for this part yet",
+ "นำเข้าบั้ง": "Bunk import",
+ "แผนปล่อยงาน": "Release plan",
+ "คลังแบบ": "Drawing library",
+ "ไม่ระบุที่มา": "Unknown source",
+ "ซ่อนประวัติ": "Hide history",
  "เบราว์เซอร์บล็อกหน้าต่างพิมพ์ — กรุณาอนุญาต popup แล้วลองใหม่": "The browser blocked the print window — please allow pop-ups and try again"
 };
 
@@ -551,6 +561,7 @@ const TPLS = [
 // ★ 2026-12-14 หน้าต่าง BOM: ขีดฆ่า + คืน
 ["ขีดฆ่าไว้ {1} รายการ — จะลบตอนกด “บันทึก BOM” · กด “คืน” เพื่อเอากลับ", "{1} item(s) struck out — deleted when you click “Save BOM” · click “Restore” to bring back"],
 ["คืน {1} (ยังไม่ลบ)", "Restore {1} (not deleted)"],
+["โหลดประวัติไม่สำเร็จ: {1}", "Failed to load history: {1}"],
 ["ขีดฆ่า {1} — ลบจริงตอนกดบันทึก", "Strike out {1} — deleted when you click Save"],
 [
 "ซ่อนอยู่ {1} คอลัมน์ — กดเพื่อเลือก",

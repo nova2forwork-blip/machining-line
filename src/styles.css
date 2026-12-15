@@ -1339,6 +1339,23 @@ table.data-table tbody tr.bom-row-del > td, table.data-table tbody tr.bom-row-de
 .bom-row-del td:last-child { opacity: 1; text-decoration: none; }
 .bom-row-del input:disabled { cursor: not-allowed; }
 .bom-del-note { margin-top: 10px; padding: 8px 12px; border-radius: var(--radius-sm); font-size: 12.5px; color: var(--bad-fg); background: var(--bad-bg); border: 1px solid var(--bad-line); }
+/* ★ 2026-12-15 #2 ประวัติแก้ BOM — อยู่เหนือปุ่มบันทึก (ไม่บัง) · สูงสุด 260px / 26% ความสูงจอ เลื่อนในกล่อง ปุ่มบันทึกไม่ถูกดันตกจอ */
+.bom-hist { margin-top: 14px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); display: flex; flex-direction: column; gap: 8px; }
+.bom-hist-head { font-size: 13px; font-weight: 700; color: var(--text); }
+.bom-hist-head span { font-weight: 400; font-size: 12px; color: var(--muted); margin-left: 8px; }
+.bom-hist-note { font-size: 12.5px; color: var(--muted); }
+.bom-hist-list { max-height: min(260px, 26vh); overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.bom-hist-list > .btn { flex: none; min-height: 44px; }   /* iPad กดด้วยนิ้ว */
+@media (max-width: 640px) { .bom-hist-list { max-height: 20vh; } }
+.bom-hist-save { padding: 6px 8px; border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--border); }
+.bom-hist-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12.5px; color: var(--muted); margin-bottom: 4px; }
+.bom-hist-meta b { color: var(--text); font-weight: 600; }
+.bom-hist-src { padding: 0 6px; border-radius: 999px; border: 1px solid var(--border); font-size: 11.5px; }
+.bom-hist-line { display: grid; grid-template-columns: minmax(110px, 240px) 76px auto; justify-content: start; gap: 8px; font-size: 12.5px; padding: 2px 0; }
+.bom-hist-pno { font-family: var(--font-mono); font-weight: 600; overflow-wrap: anywhere; }
+.bom-hist-line[data-change="add"] .bom-hist-chg { color: var(--ok-fg); }
+.bom-hist-line[data-change="remove"] .bom-hist-chg { color: var(--bad-fg); }
+.bom-hist-qty { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .row-act:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .mat-link { border: 0; background: none; padding: 0; font: inherit; font-size: 13px; font-weight: 600; color: var(--accent-dk); cursor: pointer; }
 .mat-link.danger { color: var(--bad-fg); }

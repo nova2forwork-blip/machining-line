@@ -426,10 +426,12 @@ const STAGES = [
       // ★ 2026-12-15 (#5): แถวของชุด 2 ที่ชุด 3 แทนแล้ว (gone_fn ใน go-live-3-check) ไม่นับว่าไม่ตรง
       { const b = b2AfterBatch3(c2.all, batch3Replaced(ROOT)); c2.ok = b.ok; c2.head = b.ok ? "✓ " + b.summary : c2.head; c2.rows = b.ok ? [] : b.left; }
       await reloadRest();
-      const ch = diffSnap(sPre, s2).filter((x) => !/public\.(sessions|audit_log)\b/.test(x));
+      const chAll = diffSnap(sPre, s2).filter((x) => !/public\.(sessions|audit_log)\b/.test(x));
+      // ★ 2026-12-15 (#2): ตารางใหม่ที่ว่าง ("ไม่มี → 0") = ชุด 3 สร้างตาราง ไม่ใช่ข้อมูลเดิมเปลี่ยน → แสดงเป็นข้อมูล ไม่ตก
+      const fresh = chAll.filter((x) => /: ไม่มี → 0$/.test(x)), ch = chAll.filter((x) => !fresh.includes(x));
       return { ok: c3.ok && c2.ok && ca.ok && !rerun.length && !ch.length,
-        summary: `รอบ 1 ${b.secs} วิ · รอบ 2 ${b2.secs} วิ${rerun.length ? ` · รอบ 2 เปลี่ยนจำนวนแถว ${rerun.length} ตาราง` : " · รอบ 2 ไม่เปลี่ยนอะไร"} · ชุด 3 ${c3.head} · ชุด 2 ${c2.head} · anon ${ca.head}${ch.length ? ` · แถวข้อมูลเปลี่ยน ${ch.length} ตาราง ✗` : " · แถวข้อมูลไม่เปลี่ยน"}`,
-        details: [...c3.rows.filter((l) => l.includes("✗")), ...c2.rows.filter((l) => l.includes("✗")), ...ca.rows.filter((l) => l.includes("✗")), ...rerun.slice(0, 5), ...ch.slice(0, 5)] };
+        summary: `รอบ 1 ${b.secs} วิ · รอบ 2 ${b2.secs} วิ${rerun.length ? ` · รอบ 2 เปลี่ยนจำนวนแถว ${rerun.length} ตาราง` : " · รอบ 2 ไม่เปลี่ยนอะไร"} · ชุด 3 ${c3.head} · ชุด 2 ${c2.head} · anon ${ca.head}${ch.length ? ` · แถวข้อมูลเปลี่ยน ${ch.length} ตาราง ✗` : " · แถวข้อมูลไม่เปลี่ยน"}${fresh.length ? ` · ตารางใหม่ (ว่าง) ${fresh.length}` : ""}`,
+        details: [...c3.rows.filter((l) => l.includes("✗")), ...c2.rows.filter((l) => l.includes("✗")), ...ca.rows.filter((l) => l.includes("✗")), ...rerun.slice(0, 5), ...ch.slice(0, 5), ...fresh.map((x) => "ตารางใหม่ " + x)] };
     } },
     { id: "web2-db3", name: `ถอยกลับชุด 3: เว็บรุ่น ${W2 || "ปัจจุบัน"} กับฐานหลังชุด 3`, async run() {
       const r = await webCheck(web2, W2);

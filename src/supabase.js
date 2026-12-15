@@ -1678,10 +1678,26 @@ export async function resolveDeadLetter(id) {
 
 // ── BOM (ประกอบ/แพ็ก) — กำหนด/อ่าน รายการลูกของเบอร์แม่ ─────────────────────
 // components = [{ child_pm_id, qty }] · แทนที่ทั้งชุด · ลูกต้องอยู่โปรเจคเดียวกัน (DB บังคับ)
-export async function setBom(parentPmId, components) {
-  const { data, error } = await supabase.rpc("authz_set_bom", { p_token: authToken(), p_parent_pm_id: parentPmId, p_components: components });
+// ★ 2026-12-15 #2: source = มาจากหน้าไหน (part_master / bunk_import / release / plan / library) → ฐานเก็บประวัติก่อน → หลัง
+//   ฐานก่อนชุด 3 (ไม่มี p_source) → ส่งแบบเดิม
+export const BOM_SOURCES = ["part_master", "bunk_import", "release", "plan", "library"];
+export async function setBom(parentPmId, components, source) {
+  const args = { p_token: authToken(), p_parent_pm_id: parentPmId, p_components: components };
+  let { data, error } = await supabase.rpc("authz_set_bom", { ...args, p_source: source || null });
+  if (error && isMissingFnErr(error, "authz_set_bom")) ({ data, error } = await supabase.rpc("authz_set_bom", args));
   if (error) { console.warn("authz_set_bom error", error); flagAuth(error); throw error; }
   return data || { ok: false, reason: "unknown" };
+}
+// ★ 2026-12-15 #2: ประวัติแก้ BOM ของเบอร์แม่ — ทีละ limit ครั้งที่บันทึก · before = เวลาของครั้งเก่าสุดที่ได้ไปแล้ว
+//   { ok, more, rows: [{ save_id, at, change: add|remove|qty, child_part_no, qty_before, qty_after, source, actor_code, actor_name }] }
+//   ฐานก่อนชุด 3 = { ok:false, missing:true }
+export async function getBomHistory(parentPmId, { limit = 30, before = null } = {}) {
+  const { data, error } = await supabase.rpc("authz_bom_history", { p_token: authToken(), p_parent_pm_id: parentPmId, p_limit: limit, p_before: before });
+  if (error) {
+    if (isMissingFnErr(error, "authz_bom_history")) return { ok: false, missing: true, rows: [] };
+    console.warn("authz_bom_history error", error); flagAuth(error); throw error;
+  }
+  return data || { ok: false, rows: [] };
 }
 // ★ 2026-10-10 ตรวจรอบ 3: { strict:true } = อ่านไม่ได้ให้โยน error (หน้าแก้ BOM — เดิมได้ [] แล้วกดบันทึกทับ BOM จริงเป็นว่าง)
 //   ค่าเริ่มต้นเหมือนเดิม (คืน [])

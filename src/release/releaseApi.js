@@ -338,7 +338,7 @@ export async function saveRelease(payload, onProgress = () => {}, resume = null)
       const comps = b.children.map((c) => { const pm = pmBy.get(NC(c.code)); if (!pm && (c.kind === "sub" ? make.subs : make.parts)) missing.push(`${b.code} › ${c.code}`); return pm ? { child_pm_id: pm.id, qty: c.qty } : null; }).filter(Boolean);
       return { code: b.code, parent, comps };
     }).filter((j) => j.parent && j.comps.length);
-    const errs = await pool(jobs, 4, async (j) => { const r = await setBom(j.parent.id, j.comps); if (r && r.ok === false) throw new Error(r.reason || "set_bom"); }, (d, n) => onProgress(`ตั้ง BOM ${d}/${n}`));
+    const errs = await pool(jobs, 4, async (j) => { const r = await setBom(j.parent.id, j.comps, "release"); if (r && r.ok === false) throw new Error(r.reason || "set_bom"); }, (d, n) => onProgress(`ตั้ง BOM ${d}/${n}`));
     if (missing.length) st.errors.push(`ลูกที่ยังไม่มีในระบบ ${missing.length} รายการ (ข้ามใน BOM): ${missing.slice(0, 4).join(", ")}${missing.length > 4 ? " …" : ""}`);
     if (errs.length) st.errors.push(`ตั้ง BOM ไม่สำเร็จ ${errs.length} เบอร์ (${errs.slice(0, 4).map((x) => x.item.code).join(", ")})`); else st.boms = true;
   }
@@ -645,7 +645,7 @@ export async function savePlan({ plan, need, bomSave }, onProgress = () => {}, r
   if (!st.boms) {
     const missing = [];
     const jobs = bomSave.list.map((b) => ({ code: b.code, parent: pmBy.get(NC(b.code)), comps: b.children.map((c) => { const pm = pmBy.get(NC(c.code)); if (!pm) missing.push(`${b.code} › ${c.code}`); return pm ? { child_pm_id: pm.id, qty: c.qty } : null; }).filter(Boolean) })).filter((j) => j.parent && j.comps.length);
-    const errs = await pool(jobs, 4, async (j) => { const r = await setBom(j.parent.id, j.comps); if (r && r.ok === false) throw new Error(r.reason || "set_bom"); }, (d, n) => onProgress(`ตั้ง BOM ${d}/${n}`));
+    const errs = await pool(jobs, 4, async (j) => { const r = await setBom(j.parent.id, j.comps, "plan"); if (r && r.ok === false) throw new Error(r.reason || "set_bom"); }, (d, n) => onProgress(`ตั้ง BOM ${d}/${n}`));
     if (missing.length) st.errors.push(`ลูกที่ยังไม่มีในระบบ ${missing.length} รายการ: ${missing.slice(0, 4).join(", ")}`);
     if (errs.length) st.errors.push(`ตั้ง BOM ไม่สำเร็จ ${errs.length} เบอร์ (${errs.slice(0, 4).map((x) => x.item.code).join(", ")})`); else if (!missing.length) st.boms = true;
   }
@@ -703,7 +703,7 @@ export async function saveLibrary({ projectId, projectCode, bom, newCodes, catOv
     for (const it of bom.subs[c].items || []) { if ((it[4] || "") === "ยกเลิก") continue; const [t, cc0, q] = it; if (!(q > 0)) continue; const cc = t === "sub" ? cc0 : (findLatest(bom.parts, cc0) || cc0); const ok = t === "sub" ? !!findKey(bom.subs, cc) : qr(findKey(bom.parts, cc) || cc); if (!ok) continue; const pm = pmBy.get(NC(cc)); if (!pm) continue; const e = comp.get(pm.id) || { child_pm_id: pm.id, qty: 0 }; e.qty += q; comp.set(pm.id, e); }
     return { code: c, parent: pmBy.get(NC(c)), comps: [...comp.values()].map((e) => ({ ...e, qty: Math.max(1, Math.round(e.qty)) })) };
   }).filter((j) => j.parent && j.comps.length);
-  const e2 = await pool(jobs, 4, async (j) => { const r = await setBom(j.parent.id, j.comps); if (r && r.ok === false) throw new Error(r.reason || "set_bom"); }, (d, n) => onProgress(`ตั้ง BOM ซับ ${d}/${n}`));
+  const e2 = await pool(jobs, 4, async (j) => { const r = await setBom(j.parent.id, j.comps, "library"); if (r && r.ok === false) throw new Error(r.reason || "set_bom"); }, (d, n) => onProgress(`ตั้ง BOM ซับ ${d}/${n}`));
   if (e2.length) st.errors.push(`ตั้ง BOM ไม่สำเร็จ ${e2.length} เบอร์ (${e2.slice(0, 4).map((x) => x.item.code).join(", ")})`);
   const names = want.filter((w) => w.d).map((w) => [w, pmBy.get(NC(w.code))]).filter(([w, pm]) => pm && (!pm.part_name || NC(pm.part_name) === NC(pm.part_no)) && NC(w.d) !== NC(pm.part_no));
   await pool(names, 6, async ([w, pm]) => { await updatePartMaster(pm.id, { part_name: w.d, material: pm.material ?? null, unit_weight: pm.unit_weight ?? 0, default_length_mm: pm.default_length_mm ?? null }); }, (d, n) => onProgress(`เติมชื่อเบอร์ ${d}/${n}`));

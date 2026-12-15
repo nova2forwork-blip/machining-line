@@ -15,7 +15,7 @@ import {
   logoutSession, setEmployeeActive, deleteEmployee, deleteMachine, recalcPartStatus, sessionHeartbeat,
   listActiveSessions, forceLogoutSession, updateReleaseHeader, auditRecord, listAuditLog, changeMyPassword,
   saveReleaseLabelScopes,
-  listDeadLetter, resolveDeadLetter, listPackConflicts, setBom, getBom, setPkgManifest, bunkBoard, getShipmentDates, setShipmentDates, getContainerSizes, setContainerSizes, getShipmentSites, setShipmentSites, packingList, packingSave, createOperation, setOperationType,
+  listDeadLetter, resolveDeadLetter, listPackConflicts, setBom, getBom, getBomHistory, setPkgManifest, bunkBoard, getShipmentDates, setShipmentDates, getContainerSizes, setContainerSizes, getShipmentSites, setShipmentSites, packingList, packingSave, createOperation, setOperationType,
   getAssemblyState, listAssemblyParents, getUnitsByIds, getAssemblyBatches, assemblyChildParents, assemblyParentsOf,
   exportAllData, clearScansRelease, clearScansUnit, clearScansReleaseGroup,
   ensureDailyBackup, listBackups, snapshotAllProjects, restoreBackup, importBackup,
@@ -2857,7 +2857,7 @@ function BunkImportModal({ user, projects, onClose, onSaved, onNeedProject, init
     if (missing.length) throw new Error(`ไม่มีเบอร์ ${missing.join(", ")} ในโปรเจคนี้ — ปล่อยงานแผงเหล่านี้ก่อน หรือตรวจว่าเลือกโปรเจคถูก`);
     // ★ 2026-10-10 ตรวจรอบ 3: RPC ตอบ ok:false (ไม่ throw) → เดิมขึ้น "สำเร็จ" ทั้งที่ BOM/รายการบั้งไม่ถูกตั้ง
     if (components.length) {
-      const rb = await setBom(parentPm.id, components);
+      const rb = await setBom(parentPm.id, components, "bunk_import");
       if (rb && rb.ok === false) throw new Error(`ตั้ง BOM ของบั้ง ${code} ไม่สำเร็จ (${rb.reason || "error"})`);
     }
     // ★ ติดป้ายชนิดการแพ็ก (pack_type) ลง pkg_meta → สเตชันแพ็กแผง/แพ็กไซต์ไอเทมกรองบั้งของตัวเอง
@@ -16122,6 +16122,65 @@ const kindLabel = (k) => (PM_KINDS.find((x) => x.value === (k || "part"))?.label
 // ลายเซ็น BOM (ลูก:จำนวน เรียงตาม id) — เทียบว่าแก้ไปจากตอนโหลดหรือยัง
 const bomSig = (list) => list.map((r) => `${r.child_pm_id}:${Number(r.qty) || 0}`).sort().join(",");
 
+// ★ 2026-12-15 #2: ประวัติแก้ BOM (ก่อน → หลัง) — 1 กลุ่ม = กดบันทึก 1 ครั้ง · ใหม่อยู่บน · แสดงเฉพาะลูกที่เปลี่ยน
+const BOM_SRC_LABEL = { part_master: "Part Master", bunk_import: "นำเข้าบั้ง", release: "ปล่อยงาน", plan: "แผนปล่อยงาน", library: "คลังแบบ", unknown: "ไม่ระบุที่มา" };
+const BOM_CHANGE_LABEL = { add: "เพิ่ม", remove: "เอาออก", qty: "แก้จำนวน" };
+function BomHistoryPanel({ parentId }) {
+  const [rows, setRows] = useState(null);   // null = กำลังโหลด
+  const [more, setMore] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [missing, setMissing] = useState(false);
+  async function load(before) {
+    setBusy(true); setErr("");
+    try {
+      const r = await getBomHistory(parentId, { before });
+      if (r?.missing) { setMissing(true); setRows([]); return; }
+      setRows((old) => [...(before ? old || [] : []), ...(r?.rows || [])]); setMore(!!r?.more);
+    } catch (e) { setErr(String(e?.message || e).slice(0, 120)); if (!before) setRows([]); }
+    finally { setBusy(false); }
+  }
+  useEffect(() => { load(null); }, [parentId]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const groups = useMemo(() => {
+    const m = new Map();
+    for (const r of rows || []) { if (!m.has(r.save_id)) m.set(r.save_id, { ...r, lines: [] }); m.get(r.save_id).lines.push(r); }
+    for (const g of m.values()) g.lines.sort((a, b) => String(a.child_part_no || "").localeCompare(String(b.child_part_no || "")));
+    return [...m.values()];
+  }, [rows]);
+  const oldest = rows && rows.length ? Math.min(...rows.map((r) => r.id)) : null;
+  return (
+    <div className="bom-hist" data-bom-history>
+      <div className="bom-hist-head">ประวัติแก้ BOM <span>ใหม่อยู่บน · แสดงเฉพาะลูกที่เปลี่ยน</span></div>
+      {rows === null ? <div className="bom-hist-note">กำลังโหลด...</div>
+        : missing ? <div className="bom-hist-note">ฐานข้อมูลยังไม่รองรับประวัติ BOM</div>
+        : groups.length === 0 && !err ? <div className="bom-hist-note">ยังไม่มีประวัติแก้ BOM ของเบอร์นี้</div>
+        : (
+          <div className="bom-hist-list">
+            {groups.map((g) => (
+              <div key={g.save_id} className="bom-hist-save">
+                <div className="bom-hist-meta">
+                  <b>{fmtDT(g.at)}</b>
+                  <span>{[g.actor_code, g.actor_name].filter(Boolean).join(" ") || "-"}</span>
+                  <span className="bom-hist-src">{BOM_SRC_LABEL[g.source] || g.source}</span>
+                </div>
+                {g.lines.map((l) => (
+                  <div key={l.id} className="bom-hist-line" data-change={l.change}>
+                    <span className="bom-hist-pno">{l.child_part_no || "-"}</span>
+                    <span className="bom-hist-chg">{BOM_CHANGE_LABEL[l.change] || l.change}</span>
+                    <span className="bom-hist-qty">{l.qty_before ?? "–"} → {l.qty_after ?? "–"}</span>
+                  </div>
+                ))}
+              </div>
+            ))}
+            {/* "โหลดเพิ่ม" อยู่ท้ายรายการในกล่องเลื่อน — ไม่เพิ่มความสูง ไม่ดันปุ่มบันทึกตกจอ */}
+            {more && <Btn variant="ghost" size="sm" onClick={() => load(oldest)} disabled={busy}>{busy ? "กำลังโหลด..." : "โหลดเพิ่ม"}</Btn>}
+          </div>
+        )}
+      {err && <div className="bom-hist-note" style={{ color: "var(--bad-fg)" }}>{`โหลดประวัติไม่สำเร็จ: ${err}`}</div>}
+    </div>
+  );
+}
+
 // กำหนด BOM ของเบอร์แม่ (ซับ/แผง/แพ็ก) — เลือกลูกในโปรเจคเดียวกัน + จำนวน
 function BomEditorModal({ parent, allParts, onClose, onSaved }) {
   const [rows, setRows] = useState(null);   // null = loading · [{child_pm_id, qty, part_no, part_name, kind, removed?}]
@@ -16133,6 +16192,7 @@ function BomEditorModal({ parent, allParts, onClose, onSaved }) {
   const [err, setErr] = useState("");
   const [loadErr, setLoadErr] = useState("");   // ★ 2026-10-10 ตรวจรอบ 3: โหลด BOM เดิมไม่ได้ → ห้ามบันทึก (กันทับ BOM จริงเป็นว่าง)
   const [loadTick, setLoadTick] = useState(0);
+  const [showHist, setShowHist] = useState(false);   // ★ 2026-12-15 #2 ประวัติแก้ BOM
 
   const candidates = useMemo(
     () => allParts.filter((p) => p.project_id === parent.project_id && p.id !== parent.id),
@@ -16180,7 +16240,7 @@ function BomEditorModal({ parent, allParts, onClose, onSaved }) {
   async function save() {
     setBusy(true); setErr("");
     try {
-      const res = await setBom(parent.id, kept.map((r) => ({ child_pm_id: r.child_pm_id, qty: r.qty })));
+      const res = await setBom(parent.id, kept.map((r) => ({ child_pm_id: r.child_pm_id, qty: r.qty })), "part_master");
       if (res?.ok) {
         auditRecord("set_bom", "part_master", parent.id, { part_no: parent.part_no, parts: kept.length, qty: kept.reduce((a, r) => a + (Number(r.qty) || 0), 0) });   // ★ รอบ 12 (B14)
         mlsToast("บันทึก BOM แล้ว", "success"); onSaved && onSaved(); onClose();
@@ -16238,7 +16298,9 @@ function BomEditorModal({ parent, allParts, onClose, onSaved }) {
           )}
           {nRemoved > 0 && <div className="bom-del-note">{`ขีดฆ่าไว้ ${nRemoved} รายการ — จะลบตอนกด “บันทึก BOM” · กด “คืน” เพื่อเอากลับ`}</div>}
           {err && <div style={{ color: "var(--danger-hi)", fontSize: 12.5, marginTop: 8 }}>{err}</div>}
+          {showHist && <BomHistoryPanel parentId={parent.id} />}
           <div className="modal-actions" style={{ marginTop: 16 }}>
+            <Btn variant="ghost" onClick={() => setShowHist((v) => !v)} aria-expanded={showHist} style={{ marginRight: "auto" }}><Icon name="clock" size={14} /> {showHist ? "ซ่อนประวัติ" : "ประวัติ"}</Btn>
             <Btn variant="ghost" onClick={tryClose} disabled={busy}>ยกเลิก</Btn>
             <Btn variant="accent" onClick={save} disabled={busy}>{busy ? "กำลังบันทึก..." : "บันทึก BOM"}</Btn>
           </div>

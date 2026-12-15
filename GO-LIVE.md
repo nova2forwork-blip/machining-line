@@ -208,11 +208,14 @@ policy ของ bucket `release-pdfs` จากชุด 1 ไม่ได้�
 - ไฟล์ 37 `migration-packing-qty-2026-12-14.sql` — แพ็กตามจำนวนบนป้าย (open-questions #4): เปลี่ยน `record_assembly_batch` (เพิ่ม `p_partial`) · `remove_assembly_child` · เพิ่ม `list_pack_conflicts`
 - ไฟล์ 38 `migration-scan-dup-2026-12-15.sql` — กันสแกนจบงานซ้ำ 2 เครื่อง (open-questions #5): `record_machine_work` ลบตัว 9 พารามิเตอร์ สร้างตัวใหม่ (+ `p_queued` ค่าตั้งต้น false) · `station_progress` คืน `unit_holder` / `label_scope` · `list_pack_conflicts` ลบตัวเดิม สร้างตัวใหม่ (+ `p_type`)
   ถอยเฉพาะงานนี้: `rollback-scan-dup.sql` (ทรานแซกชันเดียว · ไม่ลบข้อมูล · หลังถอย `go-live-2-check.sql` กลับ `✓ ครบ 176/176`) — ขั้นตอนใน GO-LIVE-LOCAL.md หัวข้อ "ถ้าต้องย้อน"
+- ไฟล์ 39 `migration-bom-history-2026-12-15.sql` — ประวัติแก้ BOM ก่อน → หลัง (open-questions #2): ตารางใหม่ `bom_history` (RLS เปิด ไม่มี policy · anon / authenticated ไม่มีสิทธิ์ตาราง · เริ่มว่าง ไม่ย้อนสร้าง)
+  `authz_set_bom` ลบตัว 3 พารามิเตอร์ สร้างตัวใหม่ (+ `p_source` ค่าตั้งต้น null) · เพิ่ม `authz_bom_history` · ตัวเดิมไม่อยู่ใน `go-live-2-check.sql` → ชุด 2 ยัง ✗ 175/176 แถวเดียวเท่าเดิม
+  ถอยเฉพาะงานนี้: `rollback-bom-history.sql` (ทรานแซกชันเดียว · เก็บตาราง + ประวัติไว้) — ขั้นตอนใน GO-LIVE-LOCAL.md หัวข้อ "ถ้าต้องย้อน"
 - ยังไม่ล็อก tag — ล็อกตอนผู้ใช้สั่งขึ้นชุด 3 (แบบเดียวกับ `go-live-2`)
 
 ### ซ้อมแล้ว (2026-12-15 บนสำเนาข้อมูลจริง · `npm run rehearse -- --web2=go-live-sec-1` ผ่าน 13/13)
-- `go-live-3.sql` รัน 2 รอบ ไม่ error · รอบสองไม่เปลี่ยนอะไร · แถวข้อมูลเดิมไม่เปลี่ยน · ชุด 3 `✓ ครบ 21/21` · ชุด 2 `175/176 + 1 ตัวที่ชุด 3 แทนแล้ว` (record_machine_work) · anon `✓ ครบ 10/10` (ซ้อมรอบ #5 · 2026-12-15)
-- **ถอยกลับได้**: เว็บที่แช่แข็ง (`go-live-sec-1`) กับฐานหลังชุด 3 เปิดได้ทุกหน้า · api-check ไม่ตรง 0 (เว็บเก่าเรียก `record_assembly_batch` 7 อาร์กิวเมนต์ / `record_machine_work` 9 อาร์กิวเมนต์ / `list_pack_conflicts` ไม่มี `p_type` ได้ — พารามิเตอร์ใหม่มีค่าตั้งต้น)
+- `go-live-3.sql` รัน 2 รอบ ไม่ error · รอบสองไม่เปลี่ยนอะไร · แถวข้อมูลเดิมไม่เปลี่ยน · ชุด 3 `✓ ครบ 27/27` · ชุด 2 `175/176 + 1 ตัวที่ชุด 3 แทนแล้ว` (record_machine_work) · anon `✓ ครบ 10/10` · ตารางใหม่ว่าง 1 (`bom_history`) (ซ้อมรอบ #2 · 2026-12-15)
+- **ถอยกลับได้**: เว็บที่แช่แข็ง (`go-live-sec-1`) กับฐานหลังชุด 3 เปิดได้ทุกหน้า · api-check ไม่ตรง 0 (เว็บเก่าเรียก `record_assembly_batch` 7 อาร์กิวเมนต์ / `record_machine_work` 9 อาร์กิวเมนต์ / `list_pack_conflicts` ไม่มี `p_type` ได้ / `authz_set_bom` ไม่มี `p_source` — พารามิเตอร์ใหม่มีค่าตั้งต้น)
 - เว็บรุ่นปัจจุบันกับฐานหลังชุด 3: เปิดได้ทุกหน้า · api-check ไม่ตรง 0
 - ข้อมูลจริงยังไม่มีการแพ็กลงบั้ง = ไม่มีของเดิมที่ผิดกฎใหม่
 

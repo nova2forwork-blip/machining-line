@@ -1,13 +1,15 @@
 -- go-live-3-check.sql — ตรวจหลังรัน go-live-3.sql (ขึ้นจริงชุดที่ 3) · อ่านอย่างเดียว ไม่แก้ข้อมูล
 -- ผลที่ถูก: แถวแรก "✓ ครบ N/N" · ถ้ามีแถว ✗ = ยังไม่ได้รัน หรือรันไม่ครบ (ส่งผลทั้งหมดมาให้ดู)
---   ตรวจเฉพาะของชุด 3 · ของชุด 1–2 ตรวจด้วย go-live-2-check.sql (ต้องยัง ✓ ครบ 176/176 หลังรันชุด 3)
+--   ตรวจเฉพาะของชุด 3 · ของชุด 1–2 ตรวจด้วย go-live-2-check.sql (หลังรันชุด 3 ได้ ✗ 175/176 โดย ✗ มีแค่ฟังก์ชันที่ประกาศ gone_fn ข้างล่าง = ปกติ)
 --   fn = ฟังก์ชัน (เทียบเนื้อโค้ดด้วย md5 หลังตัด CR) · gone_fn = ฟังก์ชันเก่าที่ต้องถูกลบแล้ว
 --   anon = anon เรียกได้ (หน้าเครื่องใช้) · no_anon = anon ต้องเรียกไม่ได้ (ตัวช่วยภายใน)
---   data = ตรวจข้อมูล (ต้องได้ 0)
+--   data = ตรวจข้อมูล (ต้องได้ 0) · closed_tbl = ตารางที่ต้องมี · เปิด RLS · ไม่มี policy · anon / authenticated ไม่มีสิทธิ์ตาราง
 -- ค่าที่คาดไว้มาจากฐานในเครื่องหลังรัน migration ของชุด 3 (2026-12-14)
 --   ไฟล์ 37 migration-packing-qty-2026-12-14.sql — แพ็กตามจำนวนบนป้าย (open-questions #4)
 --   ไฟล์ 38 migration-scan-dup-2026-12-15.sql — กันสแกนจบงานซ้ำ 2 เครื่อง (open-questions #5)
 --     record_machine_work ตัวเดิม (9 พารามิเตอร์) ถูกแทนด้วยตัวใหม่ → go-live-2-check จะขึ้น ✗ เฉพาะแถวนี้ (ชุด 3 แทนแล้ว · ตรวจที่ gone_fn ข้างล่าง)
+--   ไฟล์ 39 migration-bom-history-2026-12-15.sql — ประวัติแก้ BOM ก่อน → หลัง (open-questions #2)
+--     authz_set_bom ตัวเดิม (3 พารามิเตอร์) ถูกแทนด้วยตัวใหม่ (+ p_source) — ไม่อยู่ใน go-live-2-check จึงไม่เพิ่ม ✗ ที่นั่น
 with expect(kind, name, h) as (values
   ('fn', '_asm_lock_units(p_ids uuid[])', '141d3ef49dfd30440b1bb9a0d4bdddcb'),
   ('fn', '_pkg_holders(p_child uuid)', '0c68428d10840fe5a23153769d412e0f'),
@@ -25,6 +27,12 @@ with expect(kind, name, h) as (values
   ('anon', 'station_progress(uuid,uuid,uuid,uuid,timestamp with time zone)', null),
   ('gone_fn', 'list_pack_conflicts(p_token uuid)', null),
   ('gone_fn', 'record_machine_work(p_token text, p_qr text, p_quantity integer, p_material_length numeric, p_process_seconds integer, p_status text, p_client_id uuid, p_recorded_at timestamp with time zone, p_operation_id uuid)', null),
+  ('fn', 'authz_set_bom(p_token text, p_parent_pm_id uuid, p_components jsonb, p_source text)', 'ced69a1cd5b389f362d8c839ae37d3a9'),
+  ('fn', 'authz_bom_history(p_token text, p_parent_pm_id uuid, p_limit integer, p_before bigint)', '44faedf7d884539fef448bc96a39e4a6'),
+  ('gone_fn', 'authz_set_bom(p_token text, p_parent_pm_id uuid, p_components jsonb)', null),
+  ('anon', 'authz_set_bom(text,uuid,jsonb,text)', null),
+  ('anon', 'authz_bom_history(text,uuid,integer,bigint)', null),
+  ('closed_tbl', 'bom_history', null),
   ('no_anon', '_asm_lock_units(uuid[])', null),
   ('no_anon', '_pkg_holders(uuid)', null),
   ('no_anon', '_pkg_lot_packed(uuid)', null),
@@ -42,6 +50,13 @@ with expect(kind, name, h) as (values
                          when has_function_privilege('anon', to_regprocedure('public.' || e.name), 'execute') then 'ok' else 'anon เรียกไม่ได้' end
       when 'no_anon' then case when to_regprocedure('public.' || e.name) is null then null
                          when has_function_privilege('anon', to_regprocedure('public.' || e.name), 'execute') then 'anon เรียกได้' else 'ok' end
+      when 'closed_tbl' then (select case when c.oid is null then null
+                           when not c.relrowsecurity then 'RLS ปิดอยู่'
+                           when exists (select 1 from pg_policies pp where pp.schemaname = 'public' and pp.tablename = e.name) then 'มี policy'
+                           when has_table_privilege('anon', c.oid, 'select,insert,update,delete')
+                             or has_table_privilege('authenticated', c.oid, 'select,insert,update,delete') then 'anon / authenticated มีสิทธิ์ตาราง'
+                           else 'ok' end
+                         from (select null) z left join pg_class c on c.oid = to_regclass('public.' || e.name))
       when 'data' then (select case when n = 0 then 'ok' else 'เจอ ' || n || ' รายการ' end from (
         select count(*) as n from (
           select l.child_unit_id
