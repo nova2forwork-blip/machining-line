@@ -47,6 +47,7 @@ export const GO_LIVE_FILES = [
   "migration-packing-qty-2026-12-14.sql",
   "migration-scan-dup-2026-12-15.sql",
   "migration-bom-history-2026-12-15.sql",
+  "migration-scan-lock-2026-12-15.sql",
 ];
 
 const root = new URL("..", import.meta.url);

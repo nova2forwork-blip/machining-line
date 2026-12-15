@@ -10,12 +10,14 @@
 --     record_machine_work ตัวเดิม (9 พารามิเตอร์) ถูกแทนด้วยตัวใหม่ → go-live-2-check จะขึ้น ✗ เฉพาะแถวนี้ (ชุด 3 แทนแล้ว · ตรวจที่ gone_fn ข้างล่าง)
 --   ไฟล์ 39 migration-bom-history-2026-12-15.sql — ประวัติแก้ BOM ก่อน → หลัง (open-questions #2)
 --     authz_set_bom ตัวเดิม (3 พารามิเตอร์) ถูกแทนด้วยตัวใหม่ (+ p_source) — ไม่อยู่ใน go-live-2-check จึงไม่เพิ่ม ✗ ที่นั่น
+--   ไฟล์ 40 migration-scan-lock-2026-12-15.sql — สแกนรอออฟฟิศยกเลิกรีลีส / ปิดโปรเจกต์ (open-questions #10)
+--     record_machine_work เนื้อโค้ดใหม่ (ชื่อ / พารามิเตอร์ / สิทธิ์ เดิม) → md5 ในแถว fn ด้านล่างเป็นของไฟล์ 40 (ไฟล์ 38 = 2a4f3529…)
 with expect(kind, name, h) as (values
   ('fn', '_asm_lock_units(p_ids uuid[])', '141d3ef49dfd30440b1bb9a0d4bdddcb'),
   ('fn', '_pkg_holders(p_child uuid)', '0c68428d10840fe5a23153769d412e0f'),
   ('fn', '_pkg_lot_packed(p_release uuid)', '8009746a1089177a282c5d2ac7ec4962'),
   ('fn', 'list_pack_conflicts(p_token uuid, p_type text)', '518a2ee9842ea7b8a9f7c71d5474ac2e'),
-  ('fn', 'record_machine_work(p_token text, p_qr text, p_quantity integer, p_material_length numeric, p_process_seconds integer, p_status text, p_client_id uuid, p_recorded_at timestamp with time zone, p_operation_id uuid, p_queued boolean)', '2a4f35291cf3381efb70c0aa4587217c'),
+  ('fn', 'record_machine_work(p_token text, p_qr text, p_quantity integer, p_material_length numeric, p_process_seconds integer, p_status text, p_client_id uuid, p_recorded_at timestamp with time zone, p_operation_id uuid, p_queued boolean)', 'ca01cab2984f65be1e5e1663729f3b08'),
   ('fn', 'station_progress(p_release_id uuid, p_operation_id uuid, p_machine_id uuid, p_part_unit_id uuid, p_since timestamp with time zone)', '9f3f872a5fe35e15d4affdc0eedd760d'),
   ('fn', 'record_assembly_batch(p_token text, p_parent_qr text, p_parent_qty integer, p_children jsonb, p_operation_id uuid, p_client_id uuid, p_recorded_at timestamp with time zone, p_partial boolean)', '555daf7aa580b16d426c0022a2ff024d'),
   ('fn', 'remove_assembly_child(p_token text, p_parent_unit_id uuid, p_child_unit_id uuid)', 'fc8e8ad3a165ab094a9f471252ae4300'),
