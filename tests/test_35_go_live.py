@@ -126,3 +126,22 @@ def test_gl_008_locked_bundles_byte_identical_to_tag():
         old = subprocess.run([git, "show", f"go-live-2:{f}"], cwd=ROOT, capture_output=True).stdout.decode("utf-8").replace("\r", "")
         now = (ROOT / f).read_text(encoding="utf-8").replace("\r", "")
         assert old == now, f"{f} ไม่ตรงกับ tag go-live-2 — ชุดที่ล็อกแล้วห้ามเปลี่ยน (รัน node scripts/go-live-bundle.mjs แล้วดู git diff)"
+
+
+@pytest.mark.parametrize("tag,files", [
+    ("go-live-sec-1", ("go-live-sec.sql", "go-live-sec-check.sql", "go-live-sec-rollback.sql")),   # แพตช์ความปลอดภัย (แช่แข็ง)
+    ("go-live-2", ("go-live-1-check.sql", "go-live-2-check.sql")),                                 # ไฟล์ตรวจของชุดที่ล็อก
+])
+def test_gl_009_frozen_patch_and_check_files(tag, files):
+    """ไฟล์แพตช์ / ไฟล์ตรวจของชุดที่แช่แข็งแล้ว ต้องเหมือน tag ทุกบรรทัด (ไม่สน CR) — กันสคริปต์ / งานชุดใหม่เผลอแตะ
+       (go-live-anon-check.sql ไม่อยู่ในนี้: ฝั่ง local-test เพิ่มข้อตรวจ Storage ข้อ 10 โดยตั้งใจ — correction-log ข้อ 6)"""
+    import shutil
+    import subprocess
+    git = shutil.which("git")
+    if not git or subprocess.run([git, "rev-parse", "-q", "--verify", f"refs/tags/{tag}"], cwd=ROOT, capture_output=True).returncode:
+        pytest.skip(f"ไม่มี git / tag {tag}")
+    for f in files:
+        old = subprocess.run([git, "show", f"{tag}:{f}"], cwd=ROOT, capture_output=True).stdout.decode("utf-8").replace("\r", "")
+        assert old, f"{f} ไม่มีใน tag {tag}"
+        now = (ROOT / f).read_text(encoding="utf-8").replace("\r", "")
+        assert old == now, f"{f} ไม่ตรงกับ tag {tag} — ไฟล์ที่แช่แข็งแล้วห้ามเปลี่ยน (ต้องแก้ = ทำไฟล์ใหม่ในชุดถัดไป)"

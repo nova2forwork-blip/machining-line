@@ -14,7 +14,7 @@
 //   8 sec-rollback  go-live-sec-rollback.sql 2 รอบ: ไม่ error · แถวข้อมูลไม่เปลี่ยน · policy / ฟังก์ชันตั๋วหาย · policy อื่นของ Storage อยู่ครบ
 //                แล้วใส่ go-live-sec.sql กลับ ต้อง ✓ 8/8 (ขั้นถัดไปจึงรันบนฐานที่มีแพตช์)
 //   9 rollback   เว็บรุ่นชุด 1 กับฐานหลังชุด 2 + sec (= ถ้าต้องถอยกลับเฉพาะเว็บ) ต้องไม่มีปัญหาใหม่เทียบกับขั้น 4 + เขียนจริงแบบเว็บชุด 1 ผ่านครบ
-//  11 batch3     (มี go-live-3.sql) รัน 2 รอบ · รอบสองไม่เปลี่ยน · แถวข้อมูลไม่เปลี่ยน · go-live-3-check ✓ + go-live-2-check ยัง ✓
+//  11 batch3     (มี go-live-3.sql) รัน 2 รอบ · รอบสองไม่เปลี่ยน · แถวข้อมูลไม่เปลี่ยน · go-live-3-check ✓ + go-live-2-check / anon-check ยัง ✓
 //  12 web2-db3   ถอยกลับชุด 3 = เว็บขั้น 10 (--web2) กับฐานหลังชุด 3 · smoke + api-check
 //  13 web3-db3   (เมื่อมี --web2) เว็บรุ่นปัจจุบันกับฐานหลังชุด 3 · smoke + api-check
 //  10 web2-db2   เว็บรุ่นปัจจุบัน (ไฟล์ในเครื่อง · หรือ --web2=<commit/tag>) กับฐานหลังชุด 2 + sec ต้องไม่มีคำขอ API พัง
@@ -421,12 +421,12 @@ const STAGES = [
       const b2 = runBundle("go-live-3.sql");
       if (!b2.ok) return { ok: false, summary: "go-live-3.sql รันซ้ำไม่ได้ (รอบ 2)", details: b2.errors };
       const rerun = diffSnap(s2, await snapshot()).filter((x) => !/public\.(sessions|audit_log)\b/.test(x));
-      const c3 = runCheck("go-live-3-check.sql"), c2 = runCheck("go-live-2-check.sql");
+      const c3 = runCheck("go-live-3-check.sql"), c2 = runCheck("go-live-2-check.sql"), ca = runCheck("go-live-anon-check.sql");   // สิทธิ์ anon ต้องยังครบหลังชุด 3
       await reloadRest();
       const ch = diffSnap(sPre, s2).filter((x) => !/public\.(sessions|audit_log)\b/.test(x));
-      return { ok: c3.ok && c2.ok && !rerun.length && !ch.length,
-        summary: `รอบ 1 ${b.secs} วิ · รอบ 2 ${b2.secs} วิ${rerun.length ? ` · รอบ 2 เปลี่ยนจำนวนแถว ${rerun.length} ตาราง` : " · รอบ 2 ไม่เปลี่ยนอะไร"} · ชุด 3 ${c3.head} · ชุด 2 ${c2.head}${ch.length ? ` · แถวข้อมูลเปลี่ยน ${ch.length} ตาราง ✗` : " · แถวข้อมูลไม่เปลี่ยน"}`,
-        details: [...c3.rows.filter((l) => l.includes("✗")), ...c2.rows.filter((l) => l.includes("✗")), ...rerun.slice(0, 5), ...ch.slice(0, 5)] };
+      return { ok: c3.ok && c2.ok && ca.ok && !rerun.length && !ch.length,
+        summary: `รอบ 1 ${b.secs} วิ · รอบ 2 ${b2.secs} วิ${rerun.length ? ` · รอบ 2 เปลี่ยนจำนวนแถว ${rerun.length} ตาราง` : " · รอบ 2 ไม่เปลี่ยนอะไร"} · ชุด 3 ${c3.head} · ชุด 2 ${c2.head} · anon ${ca.head}${ch.length ? ` · แถวข้อมูลเปลี่ยน ${ch.length} ตาราง ✗` : " · แถวข้อมูลไม่เปลี่ยน"}`,
+        details: [...c3.rows.filter((l) => l.includes("✗")), ...c2.rows.filter((l) => l.includes("✗")), ...ca.rows.filter((l) => l.includes("✗")), ...rerun.slice(0, 5), ...ch.slice(0, 5)] };
     } },
     { id: "web2-db3", name: `ถอยกลับชุด 3: เว็บรุ่น ${W2 || "ปัจจุบัน"} กับฐานหลังชุด 3`, async run() {
       const r = await webCheck(web2, W2);

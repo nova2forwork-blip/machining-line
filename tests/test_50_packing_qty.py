@@ -269,6 +269,7 @@ def test_pq_010_two_tablets_offline_real_queue(db, actors, project, asm):
         {"dev": 0, "op": "online"}, {"dev": 0, "op": "flush"},
         {"dev": 1, "op": "online"}, {"dev": 1, "op": "flush"},
         {"dev": 0, "op": "state"}, {"dev": 1, "op": "state"},
+        {"dev": 1, "op": "ack"}, {"dev": 1, "op": "state"},                    # กด "รับทราบ" บนแท็บเล็ต
     ]})
     st = [o["r"] for o in out if o["op"] == "state"]
     batches = [o["r"] for o in out if o["op"] == "batch"]
@@ -287,3 +288,125 @@ def test_pq_010_two_tablets_offline_real_queue(db, actors, project, asm):
     assert box_of == {k[0]: b[0], k[1]: b[0], k[2]: b[1], k[3]: b[2]}, box_of
     rows = q(db, "select qr, reason, machine_id::text from sync_dead_letter where qr = any(%s) and resolved_at is null", ([k[0], k[1]],))
     assert sorted(r[0] for r in rows) == sorted([k[0], k[1]]) and {r[2] for r in rows} == {s2["machine"]}, rows
+    # "รับทราบ" บนแท็บเล็ต = ล้างแค่รายการในเครื่อง · รายการฝั่งออฟฟิศยังเปิดอยู่ (ไม่มี resolved_at)
+    assert st[4]["conflicts"] == [] and st[4]["queue"] == 0, st[4]
+    assert one(db, "select count(*) from sync_dead_letter where qr = any(%s) and resolved_at is null", ([k[0], k[1]],)) == 2
+
+
+def _old_web_module():
+    """โค้ดคิวของเว็บที่แช่แข็ง (tag go-live-sec-1) ไว้ใน .sim/old-web (ไม่ขึ้น git) — dev server เสิร์ฟให้ import ได้"""
+    import shutil
+    import subprocess
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent
+    git = shutil.which("git")
+    if not git or subprocess.run([git, "rev-parse", "-q", "--verify", "refs/tags/go-live-sec-1"], cwd=root, capture_output=True).returncode:
+        pytest.skip("ไม่มี tag go-live-sec-1")
+    out = root / ".sim" / "old-web" / "go-live-sec-1"
+    out.mkdir(parents=True, exist_ok=True)
+    for f in ("supabase.js", "offline.js"):
+        (out / f).write_bytes(subprocess.run([git, "show", f"go-live-sec-1:src/{f}"], cwd=root, capture_output=True, check=True).stdout)
+    return "/.sim/old-web/go-live-sec-1/supabase.js"
+
+
+@R
+def test_pq_011_rollback_frozen_web_writes_on_batch3_db(db, actors, project, asm):
+    """ถอยกลับ: โค้ดของเว็บที่แช่แข็ง (go-live-sec-1 · เรียก record_assembly_batch 7 อาร์กิวเมนต์ ไม่มี p_partial) บนฐานหลังชุด 3
+       → แพ็กออนไลน์ได้ · คิวออฟไลน์ส่งได้ · ชนกฎใหม่ = ถูกปฏิเสธทั้งรอบ (ไม่บันทึกเกิน) แบบเดิมของเว็บนั้น (เข้า "ซิงค์ไม่สำเร็จ" · ไม่ค้างในคิว)"""
+    base = _web()
+    if not base:
+        pytest.skip("ไม่มี dev server (npm run dev:https) — ข้ามเทสคิวผ่านเว็บ")
+    mod = _old_web_module()
+    s1, s2 = asm[0], asm[3]
+    b = _boxes(db, actors, project, "PYT-PQB11", 3)
+    k = _kids(db, actors, project, "PYT-PQK11", 4, scope="unit")
+    def batch(st, box, kids):
+        return {"parentQr": box, "children": [{"qr": c, "qty": 1} for c in kids], "parentQty": 0, "operationId": st["op"]}
+    out = _tablets({"base": base, "mod": mod, "devices": [{"session": _session(db, s1)}, {"session": _session(db, s2)}], "steps": [
+        {"dev": 0, "op": "batch", "args": batch(s1, b[0], [k[0]])},             # ออนไลน์ ผ่าน
+        {"dev": 1, "op": "batch", "args": batch(s2, b[1], [k[0], k[1]])},       # ออนไลน์ ชน → ปฏิเสธทั้งรอบ
+        {"dev": 1, "op": "offline"},
+        {"dev": 1, "op": "batch", "args": batch(s2, b[1], [k[2]])},             # ออฟไลน์ เข้าคิว
+        {"dev": 1, "op": "batch", "args": batch(s2, b[2], [k[0]])},             # ออฟไลน์ ชน
+        {"dev": 1, "op": "online"}, {"dev": 1, "op": "flush"}, {"dev": 1, "op": "state"},
+    ]})
+    r = [o["r"] for o in out if o["op"] == "batch"]
+    assert r[0].get("ok") is True and not r[0].get("queued"), r[0]
+    assert r[1].get("ok") is False and r[1].get("reason") == "child_in_other_box", r[1]
+    assert r[2].get("queued") and r[3].get("queued"), r
+    flushed = [o["r"] for o in out if o["op"] == "flush"][0]
+    st = [o["r"] for o in out if o["op"] == "state"][0]
+    assert flushed > 0 and st["queue"] == 0, (flushed, st)                    # ไม่ค้างในคิว
+    assert st["rejected"] == ["child_in_other_box"], st                       # เว็บเก่า: ชิ้นที่ชนเข้า "ซิงค์ไม่สำเร็จ"
+    box_of = dict(q(db, """select c.qr_code, p.qr_code from assembly_links l join part_units c on c.id = l.child_unit_id
+                          join part_units p on p.id = l.parent_unit_id where c.qr_code = any(%s)""", (k,)))
+    assert box_of == {k[0]: b[0], k[2]: b[1]}, box_of                         # ไม่มีชิ้นไหนอยู่ 2 บั้ง
+
+
+@N
+def test_pq_012_office_resolve_rights(db, actors, project, asm, api):
+    """รายการชน: ออฟฟิศดูได้ (list_pack_conflicts) · หน้าเครื่องดูไม่ได้ · กด "✓ จัดการแล้ว" ต้องเป็น admin (ตรวจที่ฐาน)
+       · จัดการแล้ว = หายทั้งแถบ Packing List และการ์ด "ซิงค์ไม่สำเร็จ" (แถวเดียวกัน) · anon อ่าน / แก้ตารางตรงๆ ไม่ได้ (RLS)"""
+    import urllib.error
+    import urllib.request
+    from test_30_multi_station import _OPEN, _anon
+    s1, s2 = asm[0], asm[3]
+    b = _boxes(db, actors, project, "PYT-PQB12", 2)
+    k = _kids(db, actors, project, "PYT-PQK12", 1, scope="unit")
+    assert api("record_assembly_batch", _pack(s1, b[0], [(k[0], 1)]))["ok"]
+    r = api("record_assembly_batch", _pack(s2, b[1], [(k[0], 1)], partial=True))
+    assert r["ok"] is False and r["reported"] is True, r
+    rid = one(db, "select id from sync_dead_letter where qr = %s and resolved_at is null", (k[0],))
+    tok = {role: str(actors.tok[role]) for role in ("admin", "office", "operator")}
+    def pack_list(t):
+        return [x["qr"] for x in api("list_pack_conflicts", {"p_token": t})]
+    assert k[0] in pack_list(tok["office"]) and k[0] in pack_list(tok["admin"])
+    for bad in (tok["operator"], s2["token"], str(uuid.uuid4())):                        # หน้าเครื่อง / พนักงาน / token มั่ว
+        try:
+            res = api("list_pack_conflicts", {"p_token": bad})
+            assert not (isinstance(res, list) and any(x.get("qr") == k[0] for x in res)), res
+        except urllib.error.HTTPError:
+            pass
+    for bad in (tok["office"], tok["operator"], s2["token"]):                            # ไม่ใช่ admin = ปิดรายการไม่ได้
+        try:
+            api("authz_resolve_dead_letter", {"p_token": bad, "p_id": rid})
+        except urllib.error.HTTPError:
+            pass
+        assert one(db, "select resolved_at from sync_dead_letter where id = %s", (rid,)) is None, bad
+    # anon key ยิงตารางตรงๆ (ไม่ผ่าน RPC): อ่านไม่เห็น · แก้ไม่ได้
+    anon, base = _anon(), api.base
+    hdr = {"apikey": anon, "Content-Type": "application/json", "Prefer": "return=representation"}
+    with _OPEN.open(urllib.request.Request(f"{base}/rest/v1/sync_dead_letter?id=eq.{rid}&select=id", headers=hdr), timeout=10) as res:
+        assert json.loads(res.read() or b"[]") == []
+    try:
+        with _OPEN.open(urllib.request.Request(f"{base}/rest/v1/sync_dead_letter?id=eq.{rid}", data=b'{"resolved_at":"2026-01-01T00:00:00Z"}',
+                                               method="PATCH", headers=hdr), timeout=10) as res:
+            assert json.loads(res.read() or b"[]") == []
+    except urllib.error.HTTPError:
+        pass
+    assert one(db, "select resolved_at from sync_dead_letter where id = %s", (rid,)) is None
+    # admin กด "✓ จัดการแล้ว" (หน้า Packing List) → หายจากทั้ง 2 ที่
+    assert api("authz_resolve_dead_letter", {"p_token": tok["admin"], "p_id": rid})["ok"] is True
+    assert k[0] not in pack_list(tok["office"])
+    card = api("authz_list_dead_letter", {"p_token": tok["admin"], "p_include_resolved": False})
+    assert all(x["id"] != rid for x in card)
+
+
+@R
+def test_pq_013_remove_races_pack_no_deadlock(db, actors, project, asm, api):
+    """✕ เอาออกจากบั้ง 1 (เครื่องหนึ่ง) พร้อมกับใส่ชิ้นเดียวกันลงบั้ง 2 (อีกเครื่อง) 20 รอบ
+       → ไม่ deadlock / ไม่ error · ชิ้นอยู่ได้มากสุด 1 บั้งเสมอ · ใส่ไม่ได้ = child_in_other_box (เอาออกยังไม่เสร็จ)"""
+    s1, s2 = asm[3], asm[0]
+    b = _boxes(db, actors, project, "PYT-PQB13", 2)
+    k = _kids(db, actors, project, "PYT-PQK13", 20, scope="unit")
+    pb0 = _uid(db, b[0])
+    ok_after = 0
+    for qr in k:
+        assert api("record_assembly_batch", _pack(s1, b[0], [(qr, 1)]))["ok"]
+        rm = {"p_token": s1["token"], "p_parent_unit_id": pb0, "p_child_unit_id": _uid(db, qr)}
+        res = _par(lambda a: api(a[0], a[1]), [("remove_assembly_child", rm), ("record_assembly_batch", _pack(s2, b[1], [(qr, 1)]))], workers=2)
+        assert res[0].get("ok") is True, json.dumps(res, ensure_ascii=True)[:400]
+        assert res[1].get("ok") is True or res[1].get("reason") == "child_in_other_box", json.dumps(res, ensure_ascii=True)[:400]
+        ok_after += bool(res[1].get("ok"))
+        assert _in_boxes(db, qr) == (1 if res[1].get("ok") else 0)
+    assert 0 <= ok_after <= 20

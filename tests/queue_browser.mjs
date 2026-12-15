@@ -2,7 +2,8 @@
 //   (src/supabase.js ผ่าน Vite: await import("/src/supabase.js")) — ทดสอบคิวออฟไลน์ / ซิงค์ ทั้งทาง ไม่ใช่แค่ RPC
 // ใช้ (pytest เรียก): node tests/queue_browser.mjs <ไฟล์ JSON>   → พิมพ์ JSON ผลลัพธ์บรรทัดสุดท้าย
 //   JSON = { base, devices: [{ session: {...mls-session}, }], steps: [{ dev, op, ... }] }
-//   op: offline | online | batch (recordAssemblyBatch) | flush | state (คิว / ซิงค์ไม่สำเร็จ / ชนกับเครื่องอื่น)
+//   op: offline | online | batch (recordAssemblyBatch) | flush | ack (รับทราบรายการชน) | state (คิว / ซิงค์ไม่สำเร็จ / ชนกับเครื่องอื่น)
+//   mod: path ของโมดูลคิวที่จะโหลด (ตั้งต้น /src/supabase.js) — ใช้ลองโค้ดเว็บรุ่นที่แช่แข็งกับฐานรุ่นใหม่ (ถอยกลับ)
 // ต้องมี: dev server (npm run dev:https) + supabase start · playwright (ใน .sim/node_modules หรือ node_modules)
 import fs from "node:fs";
 import path from "node:path";
@@ -33,7 +34,7 @@ try {
     // หน้าเปล่าบน origin ของเว็บ (ไม่โหลดตัวแอป — มีแค่โมดูลคิว) · localStorage ของ context นี้ = แท็บเล็ตเครื่องหนึ่ง
     await page.route("**/__queue_test__", (rt) => rt.fulfill({ contentType: "text/html", body: "<!doctype html><title>queue test</title>" }));
     await page.goto(job.base + "/__queue_test__", { waitUntil: "domcontentloaded" });
-    await page.evaluate(async () => { window.__mls = await import("/src/supabase.js"); });
+    await page.evaluate(async (m) => { window.__mls = await import(m); }, job.mod || "/src/supabase.js");   // mod = โค้ดรุ่นอื่น (เช่น เว็บที่แช่แข็ง)
     devs.push({ ctx, page });
   }
   for (const st of job.steps) {
@@ -52,6 +53,7 @@ try {
         return -1;
       });
     }
+    else if (st.op === "ack") r = await page.evaluate(() => { window.__mls.clearSyncConflicts(); return true; });   // กด "รับทราบ" บนแท็บเล็ต
     else if (st.op === "state") {
       r = await page.evaluate(() => ({
         queue: JSON.parse(localStorage.getItem("mls-scan-queue") || "[]").length,
