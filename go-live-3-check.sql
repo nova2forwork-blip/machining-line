@@ -17,6 +17,8 @@
 --     record_assembly_batch เนื้อโค้ดใหม่ (ชื่อ / พารามิเตอร์ / สิทธิ์ เดิม) → md5 ในแถว fn เปลี่ยน (ตัวของไฟล์ 37 = 555daf7a…)
 --   ไฟล์ 42 migration-backup-closed-2026-12-15.sql — สำรองรายวันไม่ล้มเมื่อมีโปรเจกต์ปิด + Export / นำเข้าก้อนเสริมใช้ _mls_require_admin (correction-log 11)
 --     ข้อห้าม project_backups_kind_check รับ 'closed' · backup_extra_export / backup_extra_import เนื้อโค้ดใหม่ (ชื่อ / พารามิเตอร์ / สิทธิ์ เดิม)
+--   ไฟล์ 43 migration-session-cut-2026-12-15.sql — เปลี่ยนรหัส = ตัด session อื่น · token ที่ถูกแทนเปลี่ยนรหัส / takeover ไม่ได้ (correction-log 12)
+--     change_my_password / session_takeover เนื้อโค้ดใหม่ (ชื่อ / พารามิเตอร์ / สิทธิ์ เดิม) · session_takeover อยู่ใน go-live-1/2-check ด้วย → แถว fn ที่นี่ = ชุด 3 แทนแล้ว
 with expect(kind, name, h) as (values
   ('fn', '_asm_lock_units(p_ids uuid[])', '141d3ef49dfd30440b1bb9a0d4bdddcb'),
   ('fn', '_pkg_holders(p_child uuid)', '0c68428d10840fe5a23153769d412e0f'),
@@ -48,6 +50,10 @@ with expect(kind, name, h) as (values
   ('anon', 'backup_extra_export(text)', null),
   ('anon', 'backup_extra_import(text,jsonb)', null),
   ('chk', 'project_backups.project_backups_kind_check', '''closed'''),
+  ('fn', 'change_my_password(p_token text, p_old text, p_new text)', '30e4e85aa27ab4bb86ce4edf278ad2bb'),
+  ('fn', 'session_takeover(p_token uuid)', 'd1e4d74f2eb4579e4d5472ea50cf9acf'),
+  ('anon', 'change_my_password(text,text,text)', null),
+  ('anon', 'session_takeover(uuid)', null),
   ('data', 'ป้ายใบละชิ้นที่อยู่ในบั้งเกิน 1 ชิ้น', null),
   ('data', 'ล็อตที่แพ็กลงบั้งรวมเกินจำนวนของล็อต', null)
 ), res as (

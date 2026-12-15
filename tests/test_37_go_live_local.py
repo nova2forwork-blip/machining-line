@@ -240,6 +240,10 @@ def test_restore_check_accepts_rows_replaced_by_batch3():
     ok2 = f"✗ ได้ 174/176\t\t\n✗ เวอร์ชันเก่า\tfn\tbackup_extra_import(p_token text, p_data jsonb)\n✗ เวอร์ชันเก่า\tfn\t{rmw}"
     assert run(ok2) == (0, "ครบ 174/176 + 2 ตัวที่ชุด 3 แทนแล้ว")
     assert run(ok2.replace("backup_extra_import(p_token text, p_data jsonb)", "backup_extra_export(p_token text, p_x jsonb)"))[0] == 1
+    # ★ ไฟล์ 43: session_takeover เป็นแถว ✗ ที่สาม (ผลจริงหลังชุด 3)
+    ok3 = f"✗ ได้ 173/176\t\t\n✗ เวอร์ชันเก่า\tfn\tbackup_extra_import(p_token text, p_data jsonb)\n✗ เวอร์ชันเก่า\tfn\t{rmw}\n✗ เวอร์ชันเก่า\tfn\tsession_takeover(p_token uuid)"
+    assert run(ok3) == (0, "ครบ 173/176 + 3 ตัวที่ชุด 3 แทนแล้ว")
+    assert run(ok3.replace("session_takeover(p_token uuid)", "session_takeover(p_token text)"))[0] == 1
     from_js = subprocess.run(["node", "--input-type=module", "-e",
                               "import { batch3Replaced, b2AfterBatch3 } from './scripts/b3-replaced.mjs';"
                               "const rows = process.argv[1].split('\\n').map((r) => r.split('\\t').filter(Boolean).join(' · '));"

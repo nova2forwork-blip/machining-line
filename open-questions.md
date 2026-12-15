@@ -49,6 +49,7 @@
 - แต่ฝั่งออฟฟิศได้ผลเดียวกันไปด้วย: `_mls_require_office` เรียก `_mls_session_employee` → ทุก RPC ออฟฟิศที่ใช้ตัวนี้ · ตัวอย่าง admin เท่านั้น: `set_app_setting` · `_require(…, 'admin')`: `release_trash_purge` (ลบถาวร) · `release_trash_restore` · `release_plan_restore` · ออฟฟิศ: `apply_release_modify` · `revert_release_modify` · `edit_scan` · `part_master_update` ฯลฯ (`_mls_session_employee` ถูกเรียกใน 56 ฟังก์ชัน)
 - ผล: `authz_force_logout` / ล็อกอินที่เครื่องอื่น ตัดแค่หน้าเว็บ (session_probe) แต่ token เดิมยังแก้ข้อมูลออฟฟิศได้จนหมดอายุ (30 วัน) · บัญชีที่ถูกปิดยังผ่าน `_require` ได้ถ้า session ยังไม่หมดอายุ
 - ไฟล์ 42 ปิดเฉพาะกลุ่มสำรอง / กู้แล้ว (`backup_extra_*` → `_mls_require_admin` · `test_57a` `bc_007` กวาดทั้งกลุ่ม)
+- ไฟล์ 43 (2026-12-15 · ผู้ใช้อนุมัติ D1): `change_my_password` ไม่รับ token ที่ถูกแทน + เปลี่ยนรหัสแล้วตัด session อื่น (ถูกแทน + หมดอายุ → ตัวตรวจทุกแบบไม่รับทันที) · `session_takeover` ไม่รับ token ที่ถูกแทน · ที่เหลือ (56 ฟังก์ชัน) ยังพักไว้ข้อนี้
 - ทางที่น่าจะถูก (ยังไม่ตัดสิน): ตัวตรวจฝั่งออฟฟิศ / admin ไม่รับ session ที่ถูกแทน + บัญชีปิด · ฝั่งเครื่องหน้างานคงเดิม · เทส role × `authz_*` (#7 ข้อ 5) ใส่กรณี session ที่ถูกแทนด้วย
 
 ### เช็กแล้ว ไม่ต้องทำ: เบิกอุปกรณ์ล็อตเดียวกันพร้อมกัน (2026-12-14)
@@ -57,12 +58,16 @@
 
 ## ปิดแล้ว
 
-### งานหลักชุด 3 (ไฟล์ 37–42 อยู่ใน go-live-3.sql · ยังไม่ขึ้นจริง)
+### งานหลักชุด 3 (ไฟล์ 37–43 อยู่ใน go-live-3.sql · ยังไม่ขึ้นจริง)
+
+#### ไฟล์ 43 เปลี่ยนรหัส = ตัด session อื่น · token ที่ถูกแทนเปลี่ยนรหัส / takeover ไม่ได้ — ✅ ทำแล้ว 2026-12-15 (เจอจากเทส #7 ข้อ 2 · ผู้ใช้อนุมัติ D1)
+- `migration-session-cut-2026-12-15.sql` · ถอย: `rollback-session-cut.sql` · ชุด 2 ขึ้น `173/176 + 3 ตัวที่ชุด 3 แทนแล้ว` (`session_takeover` อยู่ใน go-live-2-check)
+- เทส: `test_58a_session_cut.py` · correction-log 12
 
 #### ไฟล์ 42 สำรองรายวันกับโปรเจกต์ปิด + ตัวตรวจ admin ของ Export / นำเข้าก้อนเสริม — ✅ ทำแล้ว 2026-12-15 (เจอจากเทส #7 ข้อ 1 · ผู้ใช้อนุมัติ)
 - `migration-backup-closed-2026-12-15.sql`: ข้อห้าม `project_backups_kind_check` รับ `'closed'` · `backup_extra_export` / `backup_extra_import` ใช้ `_mls_require_admin`
 - ถอย: `rollback-backup-closed.sql` (คืน 2 ฟังก์ชัน · คงข้อห้ามที่กว้างขึ้น · ไม่ล้มแม้มีแถว closed แล้ว)
-- ตัวตรวจชุด 2 (`scripts/b3-replaced.mjs` · `deploy/local/b2-check.sh`) ยอมแถว `fn` ใน `go-live-3-check.sql` ด้วย → ชุด 2 ขึ้น `174/176 + 2 ตัวที่ชุด 3 แทนแล้ว`
+- ตัวตรวจชุด 2 (`scripts/b3-replaced.mjs` · `deploy/local/b2-check.sh`) ยอมแถว `fn` ใน `go-live-3-check.sql` ด้วย → ชุด 2 ขึ้น `173/176 + 3 ตัวที่ชุด 3 แทนแล้ว` (หลังไฟล์ 43)
 - เทส: `test_57a_backup_closed.py` (9 ข้อ) · `test_37` (ตัวตรวจชุด 2 ยอมแถว `fn`) · correction-log 11
 
 #### 1. ลบโค้ดหน้าต่างที่ไม่มีเมนูเปิดแล้ว — ✅ ทำแล้ว 2026-12-15 (ผู้ใช้อนุมัติแผน 2026-12-15 · หน้าเว็บอย่างเดียว ไม่มี SQL) · commit 2650be2

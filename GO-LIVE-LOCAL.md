@@ -111,7 +111,7 @@ VITE_SUPABASE_ANON_KEY=<ANON_KEY ใหม่ของ server>
    4. `go-live-sec.sql` → `go-live-sec-check.sql` = `✓ ครบ 8/8`
    5. `go-live-anon-check.sql` = `✓ ครบ 10/10`
 
-   **หมายเหตุหลังรันชุด 3 (`go-live-3.sql`)**: `go-live-2-check.sql` (ล็อกที่ tag `go-live-2` แก้ไม่ได้) จะขึ้น `✗ ได้ 174/176` + แถว ✗ 2 แถวคือ `record_machine_work` ตัวเดิม 9 พารามิเตอร์ และ `backup_extra_import` (ไฟล์ 42 เปลี่ยนเนื้อโค้ด) = **ปกติ**
+   **หมายเหตุหลังรันชุด 3 (`go-live-3.sql`)**: `go-live-2-check.sql` (ล็อกที่ tag `go-live-2` แก้ไม่ได้) จะขึ้น `✗ ได้ 173/176` + แถว ✗ 3 แถวคือ `record_machine_work` ตัวเดิม 9 พารามิเตอร์ · `backup_extra_import` (ไฟล์ 42 เปลี่ยนเนื้อโค้ด) · `session_takeover` (ไฟล์ 43) = **ปกติ**
    (ชุด 3 ลบตัวเดิมแล้วสร้างตัวใหม่ / แทนเนื้อโค้ด · `go-live-3-check.sql` ต้อง `✓ ครบ` ซึ่งตรวจทั้งว่าตัวเดิมหายจริงและตัวใหม่ตรง) · ✗ แถวอื่น หรือ `go-live-3-check` ไม่ครบ = ผิด หยุดดูก่อน
    `restore-check.sh` / `npm run verify` / `npm run rehearse` ตัดสินแบบนี้ให้อัตโนมัติ (ยอมเฉพาะแถวที่ประกาศ `gone_fn` / `fn` ใน `go-live-3-check.sql`)
 
@@ -205,9 +205,20 @@ VITE_SUPABASE_ANON_KEY=<ANON_KEY ใหม่ของ server>
    ผล: `backup_extra_export` / `backup_extra_import` กลับเป็นตัวเดิม (session ที่ถูกแทน / ถูกบังคับออกเรียกได้อีก) · ชื่อ / พารามิเตอร์ / สิทธิ์ เดิม
    **คงไว้**: ข้อห้าม `project_backups_kind_check` ที่รับ `'closed'` (หดกลับ = สำรองรายวันล้มเมื่อมีโปรเจกต์ปิด และจะล้มถ้ามีแถวชุดปิดแล้ว) · ไฟล์ไม่มีคำสั่งแก้ตาราง / ข้อมูล
 3. ตรวจ: md5 `backup_extra_export` = `0df0ea829feb3ebc4b6709d0ab48c04b` · `backup_extra_import` = `cd4e3e03e3c474db0289d8dcf96ad556` · `go-live-anon-check.sql` ต้องผ่าน
-   `go-live-2-check.sql` กลับเป็น ✗ 175/176 (เหลือแถว `record_machine_work`) · `go-live-3-check.sql` จะขึ้น ✗ เฉพาะ 2 แถว `fn` ของ `backup_extra_*` = ถูกต้อง
+   `go-live-2-check.sql` แถว ✗ ลดลง 1 (`backup_extra_import` กลับเป็น ✓) · `go-live-3-check.sql` จะขึ้น ✗ เฉพาะ 2 แถว `fn` ของ `backup_extra_*` = ถูกต้อง
 4. เว็บ: ใช้ `dist/` เดิมต่อได้ (ไม่มีอะไรที่เว็บเรียกเปลี่ยน)
 ซ้อมแล้ว: pytest `test_bc_008` (ในทรานแซกชัน · มีแถวชุดปิดอยู่ก่อน · รัน 2 รอบ · ใส่ไฟล์ 42 กลับ) · `test_bc_009` (เนื้อโค้ด = สำเนาฐานจริง / ไฟล์ 36) + รันจริง 2 รอบบนฐานในเครื่อง → md5 ตรง · สิทธิ์เดิม → ใส่ไฟล์ 42 กลับ · ยังไม่ได้ซ้อมบนเครื่อง server จริง
+
+#### ถอยชุด 3 เฉพาะ "เปลี่ยนรหัส = ตัด session อื่น · token ที่ถูกแทน takeover ไม่ได้" (ไฟล์ 43 · correction-log 12 · หลังขึ้นชุด 3 แล้ว)
+ใช้เมื่อ: เปลี่ยนรหัสผ่าน หรือ "ใช้เครื่องนี้แทน" ตอนล็อกอิน ใช้ไม่ได้หลังขึ้นชุด 3 และรอแก้ไม่ได้ · ไม่ต้องถอยทั้งชุด 3 · ไม่ลบข้อมูล
+1. สำรองฐานก่อน (`deploy/local/backup.sh` หัวข้อ 5)
+2. รัน `rollback-session-cut.sql` บน server ด้วย `psql -v ON_ERROR_STOP=1 -f rollback-session-cut.sql` (ทรานแซกชันเดียว · รันซ้ำได้)
+   ผล: `change_my_password` / `session_takeover` กลับเป็นตัวก่อนชุด 3 (ตัวฐานจริง / ตัวของ go-live-1 · เปลี่ยนรหัสไม่ตัดเครื่องอื่น · token ที่ถูกแทนเปลี่ยนรหัส / takeover ได้อีก) · ชื่อ / พารามิเตอร์ / สิทธิ์ เดิม
+   ไม่คืน: session ที่ถูกตัดไปแล้วตอนเปลี่ยนรหัส (เครื่องนั้นล็อกอินใหม่ · งานค้างในคิวหน้าเครื่องส่งต่อหลังล็อกอิน)
+3. ตรวจ: md5 `change_my_password` = `01a10752c072005ca8ed33b452e7cfc0` · `session_takeover` = `965aa478170ad9fa15504dbda154c4f9` · `go-live-anon-check.sql` ต้องผ่าน
+   `go-live-2-check.sql` แถว ✗ ลดลง 1 (`session_takeover` กลับเป็น ✓) · `go-live-3-check.sql` จะขึ้น ✗ เฉพาะ 2 แถว `fn` ของไฟล์ 43 = ถูกต้อง
+4. เว็บ: ใช้ `dist/` เดิมต่อได้ (ชื่อ / พารามิเตอร์ที่เว็บเรียกไม่เปลี่ยน)
+ซ้อมแล้ว: pytest `test_sc_007` (ในทรานแซกชัน · รัน 2 รอบ · ใส่ไฟล์ 43 กลับ) · `test_sc_008` (เนื้อโค้ด = สำเนาฐานจริง / go-live-1) + รันจริง 2 รอบบนฐานในเครื่อง → md5 ตรง · สิทธิ์เดิม → ใส่ไฟล์ 43 กลับ · ยังไม่ได้ซ้อมบนเครื่อง server จริง
 
 ---
 
@@ -290,7 +301,7 @@ VITE_SUPABASE_ANON_KEY=<ANON_KEY ใหม่ของ server>
    - NAS เสียด้วย: ดึงชุดล่าสุดจากคลาวด์ `rclone copy mls-crypt:<ชุด> /mnt/restore/<ชุด>` (ต้องมี `rclone.conf` + รหัส crypt จากที่เก็บนอก server)
 5. **เปิด Supabase** `docker compose -f docker-compose.yml -f /opt/mls/deploy/local/docker-compose.pin.yml up -d` รอ db healthy · ไม่มีเน็ต: `deploy/local/images.sh load /mnt/nas/mls-images` ก่อน · `deploy/local/images.sh check` ต้อง ✓
 6. **กู้**: `deploy/local/restore.sh` (ชุดล่าสุดที่มี `DONE` · พิมพ์ `RESTORE`) → ต้อง `✓ กู้ข้อมูลครบ` และไม่มี `✗ รุ่น image ไม่ตรง` (มี = แก้ตามข้อความแล้วตรวจใหม่ ห้ามเปิดใช้)
-7. **ตรวจ**: `go-live-2-check.sql` 176/176 (ถ้ารันชุด 3 แล้ว: `174/176` + ✗ เฉพาะ `record_machine_work` ตัวเดิม กับ `backup_extra_import` และ `go-live-3-check.sql` ต้อง ✓ ครบ — หมายเหตุหัวข้อ 3 ข้อ 5) · `go-live-sec-check.sql` 8/8 · `go-live-anon-check.sql` 10/10 · `select count(*) from cron.job` เท่ากับเครื่องเดิม · `docker compose up -d caddy` · `acceptance.mjs` ผ่าน `https://app.<โดเมน>` ครบ
+7. **ตรวจ**: `go-live-2-check.sql` 176/176 (ถ้ารันชุด 3 แล้ว: `173/176` + ✗ เฉพาะ `record_machine_work` ตัวเดิม · `backup_extra_import` · `session_takeover` และ `go-live-3-check.sql` ต้อง ✓ ครบ — หมายเหตุหัวข้อ 3 ข้อ 5) · `go-live-sec-check.sql` 8/8 · `go-live-anon-check.sql` 10/10 · `select count(*) from cron.job` เท่ากับเครื่องเดิม · `docker compose up -d caddy` · `acceptance.mjs` ผ่าน `https://app.<โดเมน>` ครบ
 8. **แจ้งหน้างานใช้ต่อ** · iPad ที่มีคิวค้างจะส่งขึ้นเอง (UUID กันซ้ำ) · ข้อมูลที่กรอกในออฟฟิศหลัง backup ล่าสุด (สูงสุด ~1 วัน) **หาย ต้องกรอกซ้ำ** — ถ้ารับไม่ได้ เพิ่มรอบ backup เป็นทุก 4–6 ชม. (เปลี่ยนแค่ cron · สคริปต์รองรับ)
 9. หลังนิ่ง: ซ่อม / เปลี่ยนเครื่องหลัก → ทำให้เป็นเครื่องสำรองตัวใหม่ (ไม่ย้ายกลับกลางวัน)
 
@@ -321,5 +332,6 @@ VITE_SUPABASE_ANON_KEY=<ANON_KEY ใหม่ของ server>
 | `rollback-packing-qty.sql` | ถอยชุด 3 เฉพาะแพ็กตามจำนวนบนป้าย (#4 + #12) กลับเป็นตัวของฐานจริง · เก็บข้อมูล + `list_pack_conflicts` | pytest `test_pl_008` |
 | `rollback-scan-lock.sql` | ถอยชุด 3 เฉพาะการรอออฟฟิศยกเลิก / ปิดโปรเจกต์ (#10) กลับเป็น `record_machine_work` ของไฟล์ 38 | pytest `test_sr_007` |
 | `rollback-backup-closed.sql` | ถอยชุด 3 เฉพาะตัวตรวจ admin ของ `backup_extra_*` (ไฟล์ 42) · คงข้อห้ามที่รับ `'closed'` | pytest `test_bc_008` / `test_bc_009` |
+| `rollback-session-cut.sql` | ถอยชุด 3 เฉพาะ `change_my_password` / `session_takeover` (ไฟล์ 43) · คืนตัวก่อนชุด 3 | pytest `test_sc_007` / `test_sc_008` |
 | `rollback-bom-history.sql` | ถอยชุด 3 เฉพาะประวัติแก้ BOM (#2) กลับเป็น `authz_set_bom` ตัวเดิม (เก็บตารางประวัติ) | pytest `test_bh_016` ในทรานแซกชัน (ฐานในเครื่อง) · ยังไม่ได้ซ้อมบน server |
 | `npm run rehearse -- --web2=go-live-sec-1` | ซ้อมกู้ dump + ชุด 1 → 2 → sec + ถอยแพตช์ บนสำเนาข้อมูลจริง แล้วเปิดเว็บตัวปล่อยจริง | ผ่าน 10/10 (`go-live-sec` และ `go-live-sec-1` · 14 ธ.ค.) |

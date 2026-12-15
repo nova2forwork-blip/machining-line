@@ -286,5 +286,7 @@ def test_bc_010_batch2_rows_replaced_by_batch3_are_exactly_known():
         "record_machine_work(p_token text, p_qr text, p_quantity integer, p_material_length numeric, p_process_seconds integer, "
         "p_status text, p_client_id uuid, p_recorded_at timestamp with time zone, p_operation_id uuid)",   # ไฟล์ 38 (#5) ลบตัว 9 พารามิเตอร์
         "backup_extra_import(p_token text, p_data jsonb)",                                                 # ไฟล์ 42 แทนเนื้อโค้ด
+        "session_takeover(p_token uuid)",                                                                  # ไฟล์ 43 แทนเนื้อโค้ด
     }, b2 & b3
-    assert "174/176" in _read("scripts/go-live-bundle.mjs") and "174/176" in _read("GO-LIVE.md")
+    n = 176 - len(b2 & b3)
+    assert f"{n}/176" in _read("scripts/go-live-bundle.mjs") and f"{n}/176" in _read("GO-LIVE.md"), n

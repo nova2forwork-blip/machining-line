@@ -327,19 +327,23 @@ def test_sd_016_rollback_file_restores_batch2(db):
     sql = open(os.path.join(ROOT, "rollback-scan-dup.sql"), encoding="utf-8").read()
     assert sql.count("\nbegin;") == 1 and sql.count("\ncommit;") == 1
     body = sql.replace("\nbegin;", "\n").replace("\ncommit;", "\n").replace("notify pgrst, 'reload schema';", "")
-    # ไฟล์ 42 แทนเนื้อ backup_extra_import ของชุด 2 ด้วย (correction-log 11) → ถอยไฟล์นี้อย่างเดียวได้ 175/176 เหลือแถวนั้น
-    # · ถอยทั้งคู่ (ลำดับใดก็ได้ ไม่แตะฟังก์ชันเดียวกัน) ต้องกลับ ✓ ครบ
-    rb42 = open(os.path.join(ROOT, "rollback-backup-closed.sql"), encoding="utf-8").read()
-    assert rb42.count("\nbegin;") == 1 and rb42.count("\ncommit;") == 1
-    rb42 = rb42.replace("\nbegin;", "\n").replace("\ncommit;", "\n").replace("notify pgrst, 'reload schema';", "")
+    # ไฟล์ 42 / 43 แทนเนื้อ backup_extra_import / session_takeover ของชุด 2 ด้วย (correction-log 11 / 12)
+    # → ถอยไฟล์นี้อย่างเดียวได้ 174/176 เหลือ 2 แถวนั้น · ถอยครบทุกตัว (ลำดับใดก็ได้ ไม่แตะฟังก์ชันเดียวกัน) ต้องกลับ ✓ ครบ
+    def _rb(name):
+        t = open(os.path.join(ROOT, name), encoding="utf-8").read()
+        assert t.count("\nbegin;") == 1 and t.count("\ncommit;") == 1, name
+        return t.replace("\nbegin;", "\n").replace("\ncommit;", "\n").replace("notify pgrst, 'reload schema';", "")
+    others = [_rb("rollback-backup-closed.sql"), _rb("rollback-session-cut.sql")]
     chk2 = open(os.path.join(ROOT, "go-live-2-check.sql"), encoding="utf-8").read()
     with psycopg.connect(DSN) as c:   # autocommit ปิด = ทั้งหมดอยู่ในทรานแซกชันเดียว
         c.execute("set local lock_timeout = '10s'")
         c.execute(body)
         rows = c.execute(chk2).fetchall()
-        assert rows[0][0].startswith("✗ ได้ 175/176"), rows[0][0]
-        assert [r[2] for r in rows[1:] if not r[0].startswith("✓")] == ["backup_extra_import(p_token text, p_data jsonb)"], rows
-        c.execute(rb42)
+        assert rows[0][0].startswith("✗ ได้ 174/176"), rows[0][0]
+        assert sorted(r[2] for r in rows[1:] if not r[0].startswith("✓")) == [
+            "backup_extra_import(p_token text, p_data jsonb)", "session_takeover(p_token uuid)"], rows
+        for rb in others:
+            c.execute(rb)
         head = c.execute(chk2).fetchall()[0][0]
         assert head.startswith("✓ ครบ 176/176"), head
         n = c.execute("""select count(*) from pg_proc where pronamespace='public'::regnamespace

@@ -784,6 +784,7 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
   // heartbeat: บอกว่าเครื่องนี้ยังใช้บัญชีอยู่ (กันเครื่องอื่นเข้าแทน)
   // ถ้าถูก superseded (มีเครื่องใหม่เข้าแทนตอนเราเงียบไป) → "ซิงค์งานค้างให้หมดก่อน" แล้วค่อยเด้งออก
   // (token ที่ superseded ยังซิงค์ได้ → ข้อมูลไม่หาย)
+  // ★ 2026-12-15 ไฟล์ 43: ถูกตัดเพราะเปลี่ยนรหัสผ่าน = superseded + expired → เข้าทาง expired ก่อน (ล็อกอินใหม่ · คิวค้างอยู่ครบ ส่งต่อหลังล็อกอิน)
   useEffect(() => {
     let stopped = false;
     async function beat() {
