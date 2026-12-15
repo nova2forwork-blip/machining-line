@@ -9950,7 +9950,7 @@ function usePlanRefresh(load, loadPlans, setPlanView) {
     if (ps) setPlanView((v) => { if (!v || !v.plan) return v; const np = ps.find((x) => x.id === v.plan.id); return np ? { ...v, plan: np } : null; });
   }, [load, loadPlans, setPlanView]);
 }
-function ReleasePlanPage({ view, setView, releases, plans = [], user, setPlans, onReload, goTo, onOpenGroup = null, onInboxDone = null }) {
+export function ReleasePlanPage({ view, setView, releases, plans = [], user, setPlans, onReload, goTo, onOpenGroup = null, onInboxDone = null }) {
   // ★ 2026-11-17 เปิด Modify จากกล่องรับเอกสาร แล้วบันทึก M สำเร็จ → เอางานนั้นออกจากกล่อง (เดิมค้าง กดซ้ำเสี่ยงบันทึก M ซ้ำ)
   const inboxFilesRef = useRef(null);
   useEffect(() => { if (view?.inbox?.mode === "modify" && view.inbox.files?.length) inboxFilesRef.current = { plan: view.plan?.id, files: view.inbox.files }; }, [view?.inbox]);   // eslint-disable-line react-hooks/exhaustive-deps
