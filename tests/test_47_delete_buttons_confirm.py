@@ -32,13 +32,6 @@ LABEL_RE = re.compile(DEL_RE.pattern + "|" + CLEAR_RE.pattern)
 # ปุ่มที่ผ่านได้โดยไม่มี askConfirm ในไฟล์เดียวกัน — key = (ไฟล์, onClick ตัดช่องว่าง) → (คำที่ต้องอยู่บนปุ่ม, เหตุผล)
 # เพิ่มที่นี่ได้เฉพาะปุ่มที่ "ไม่ลบข้อมูลจริง" หรือถามยืนยันที่อื่น (และมีเทสด้านล่างคุมไว้)
 ALLOW = {
-    # หน้าต่างเปิดจากเมนูไม่ได้ (ผู้ใช้เลือก 2026-12-14 · test_hidden_windows_stay_hidden คุม — เปิดกลับเมื่อไหร่ต้องทำขีดฆ่า + คืนก่อน)
-    ("src/App.jsx", "()=>removeGroup(gi)"): ("trash",
-        "หน้าต่างเปิดจากเมนูไม่ได้ — 'เพิ่ม / นำเข้า เบอร์ประกอบ + แผง' (open = subasm) ลบเบอร์แม่ทั้งกลุ่มไม่ถาม"),
-    ("src/App.jsx", "()=>removeChild(gi,ci)"): ("ลบลูก",
-        "หน้าต่างเปิดจากเมนูไม่ได้ — 'เพิ่ม / นำเข้า เบอร์ประกอบ + แผง' (open = subasm) ✕ ลบลูกไม่ถาม"),
-    ("src/App.jsx", "()=>removeRow(r.id)"): ("ลบแถว",
-        "หน้าต่างเปิดจากเมนูไม่ได้ — 'เพิ่มพาร์ทเสริม' (open = add) ✕ ลบแถวไม่ถาม"),
     ("src/App.jsx", "()=>setEditing(r)"): ("กำลังลบ", "ปุ่ม 'แก้ไข' — คำว่าลบขึ้นเฉพาะตอนกำลังลบอยู่ (สถานะ)"),
     ("src/App.jsx", "onDelete"): ("ลบ Part นี้", "ReleaseEditModal ส่งต่อให้ handleDelete — ถามยืนยันพร้อมเลข Part (คุมใน test_delete_props_confirm)"),
     ("src/App.jsx", "doPreview"): ("ตรวจจำนวนก่อนลบ", "แค่นับจำนวนให้ดูก่อน ยังไม่ลบ"),
@@ -258,24 +251,31 @@ def _code_only(src):
 
 
 @R
-def test_hidden_windows_stay_hidden():
-    """TC-DEL-005 หน้าต่างที่ยกเว้นเพราะ 'เปิดจากเมนูไม่ได้' ต้องยังเปิดไม่ได้จริง
-    (subasm = เพิ่ม / นำเข้า เบอร์ประกอบ + แผง · add = เพิ่มพาร์ทเสริม) — ถ้าเอากลับเข้าเมนู เทสนี้ตก:
-    ต้องทำปุ่มลบในหน้าต่างนั้นเป็นแบบขีดฆ่า + คืน (+ เตือนตอนปิด) ก่อน แล้วค่อยเอาออกจาก ALLOW"""
-    hidden = ("subasm", "add")
-    opens = re.compile(r"""(?:pick|setCreateOpen|setOpen|onPick|onCreate|openCreate)\(\s*["'`](%s)["'`]""" % "|".join(hidden))
-    keys = re.compile(r"""key:\s*["'`](%s)["'`]""" % "|".join(hidden))
+def test_removed_windows_stay_removed():
+    """TC-DEL-005 หน้าต่างที่ไม่มีเมนูเปิด ลบโค้ดแล้ว (open-questions #1 · 2026-12-15) — ห้ามกลับมาแบบเงียบ ๆ
+    add = เพิ่มพาร์ทเสริม · import = นำเข้า Release จาก Excel · subasm = เบอร์ประกอบ + แผง · cntr = แผนลงตู้ · board = จัดบั้ง
+    (ปุ่มลบในหน้าต่างเหล่านั้นไม่ถามยืนยัน — ถ้าจะทำกลับ ต้องทำปุ่มลบให้ปลอดภัยก่อน แล้วแก้เทสนี้)"""
+    gone = ("AddReleaseModal", "ImportReleaseModal", "AssemblyReleaseModal", "ContainerPlanModal", "BunkBoardModal", "PackExportBtns")
+    keys = ("subasm", "add", "import", "cntr", "board")
+    opens = re.compile(r"""(?:pick|setCreateOpen|setOpen|onPick|onCreate|openCreate|onSwitch)\(\s*["'`](%s)["'`]""" % "|".join(keys))
     for f in FILES:
         code = _code_only(f.read_text(encoding="utf-8"))
         rel = f.relative_to(ROOT).as_posix()
+        for g in gone:
+            assert not re.search(r"\b%s\b" % g, code), f"{rel}: {g} กลับมาแล้ว"
         for m in opens.finditer(code):
-            raise AssertionError(f"{rel}: เปิดหน้าต่าง '{m.group(1)}' ได้แล้ว — ทำปุ่มลบในหน้าต่างนั้นให้ปลอดภัยก่อน แล้วเอาออกจาก ALLOW")
+            raise AssertionError(f"{rel}: เปิดหน้าต่าง '{m.group(1)}' ที่ลบไปแล้ว")
+    assert not (ROOT / "src" / "packExport.js").exists(), "src/packExport.js กลับมาแล้ว (ใช้แค่หน้าต่างแผนลงตู้ / จัดบั้ง ที่ลบไป)"
+    xi = (ROOT / "src" / "excelImport.js").read_text(encoding="utf-8")
+    for fn in ("parseReleaseExcel", "parseSubAssemblyExcel", "parseSubAssemblyText", "parsePanelReleaseExcel", "parsePanelReleaseText"):
+        assert not re.search(r"\bfunction\s+%s\b" % fn, xi), f"excelImport.js: {fn} กลับมาแล้ว (ใช้แค่ฟอร์มนำเข้าที่ลบไป)"
     app = _code_only((ROOT / "src" / "App.jsx").read_text(encoding="utf-8"))
     menu = _fn_body(app, "releaseCreateItems", len(app))
     assert menu, "หา releaseCreateItems (เมนูสร้างงาน) ไม่เจอ"
-    found = keys.findall(menu)
-    assert not found, f"เมนูสร้างงานมี {found} กลับมาแล้ว — ทำปุ่มลบในหน้าต่างนั้นให้ปลอดภัยก่อน แล้วเอาออกจาก ALLOW"
-
+    assert sorted(re.findall(r"""key:\s*["'`](\w+)["'`]""", menu)) == ["packing", "wizard"], "เมนูสร้างงานเปลี่ยน — ตรวจ / แก้เทสนี้"
+    body = _fn_body(app, "ReleaseCreateModals", len(app))
+    assert body, "หา ReleaseCreateModals ไม่เจอ"
+    assert sorted(set(re.findall(r"""open\s*===\s*["'`](\w+)["'`]""", body))) == ["bunk", "packing"], "ReleaseCreateModals รับค่าเปิดหน้าต่างเปลี่ยน"
 
 @R
 def test_bom_strike_restore():

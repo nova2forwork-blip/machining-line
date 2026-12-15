@@ -707,57 +707,7 @@ def test_db_board_lists_bunks_with_plan_and_packed(db, actors, project, two_bunk
     assert got["PYT-BK-B"]["plan"] is None and got["PYT-BK-B"]["packed"] == []
 
 
-# ───────────────────────── ส่งออก Excel / หน้าพิมพ์ ─────────────────────────
-def px(js, fn, *args):
-    return js(fn, *args, m="px")
-
-
-ITEMS = [
-    {"bunk_no": "BB-L03-C03", "shipment": "#BB06", "container_no": "CNTR-014", "row_no": None, "col_no": None, "len_mm": 3820, "w_mm": 1140, "packed": 0,
-     "manifest": [{"position": "A", "unit_no": "UA0315", "address_seq": "03-N-258", "width": 1600.2, "height": 3276.6, "weight": 597.44, "qty": 1}]},
-    {"bunk_no": "BB-L03-C02", "shipment": "#BB06", "load_date": "2026-11-14", "container_no": "CNTR-013", "row_no": 1, "col_no": 1, "len_mm": 3440, "w_mm": 1140, "packed": 2,
-     "manifest": [{"position": "A", "unit_no": "UA0315", "address_seq": "03-N-258", "width": 1600.2, "height": 3276.6, "weight": 100.5},
-                  {"position": "C", "unit_no": "UA0336", "address_seq": "03-N-260", "width": 1066.8, "height": 3276.6, "weight": 200.25, "qty": 2}]},
-    {"bunk_no": "BB-L01-C01", "shipment": "#BB04", "container_no": "", "manifest": []},
-]
-
-
-@P
-def test_export_sheets(js):
-    """TC-CNTR-130 ตาราง Excel: เรียง ชิป → ตู้ · 1 แถวต่อบั้ง (วันที่ชิป · จำนวนแผง · น้ำหนักรวม) · 1 แถวต่อแผง"""
-    r = px(js, "packSheets", ITEMS)
-    assert r["bunks"][0] == ["Shipment", "Loading date", "Container", "Bunk No.", "Row", "Slot", "Length (mm)", "Width (mm)", "Units", "Packed", "Weight"]
-    assert r["bunks"][1:] == [
-        ["#BB04", "", "", "BB-L01-C01", "", "", "", "", "", "", ""],
-        ["#BB06", "2026-11-14", "CNTR-013", "BB-L03-C02", 1, 1, 3440, 1140, 3, 2, 300.75],
-        ["#BB06", "", "CNTR-014", "BB-L03-C03", "", "", 3820, 1140, 1, 0, 597.44],
-    ]
-    assert r["units"][0][:2] == ["Shipment", "Loading date"]
-    assert [u[3:7] for u in r["units"][1:]] == [["BB-L03-C02", "A", "UA0315", "03-N-258"], ["BB-L03-C02", "C", "UA0336", "03-N-260"], ["BB-L03-C03", "A", "UA0315", "03-N-258"]]
-    assert r["units"][1][1] == "2026-11-14" and r["units"][2][9] == 2 and r["units"][1][9] == 1   # ไม่มี qty = 1
-
-
-@B
-def test_export_sheets_empty(js):
-    """TC-CNTR-131 ไม่มีรายการ → มีแต่หัวตาราง"""
-    r = px(js, "packSheets", [])
-    assert len(r["bunks"]) == 1 and len(r["units"]) == 1
-
-
-@P
-def test_export_print_html(js):
-    """TC-CNTR-132 หน้าพิมพ์: มีหัวเรื่อง · ชิป · ตู้ · บั้ง · แผง · บั้งไม่มีเลขตู้อยู่ใต้ "ยังไม่ระบุตู้\""""
-    h = px(js, "packPrintHtml", ITEMS, {"title": "A100 แผนแพ็ก", "sub": "ทดสอบ"})
-    for word in ("A100 แผนแพ็ก", "Shipment #BB06 — 14/11/2026", "Shipment #BB04", "ตู้ CNTR-013", "ตู้ CNTR-014", "ยังไม่ระบุตู้", "BB-L03-C02", "UA0336", "03-N-260", "แพ็กแล้ว 2"):
-        assert word in h, word
-    assert h.index("Shipment #BB04") < h.index("Shipment #BB06") and h.index("CNTR-013") < h.index("CNTR-014")
-
-
-@N
-def test_export_print_html_escapes(js):
-    """TC-CNTR-133 ข้อความที่มี < > & ในเลขบั้ง / หัวเรื่อง ไม่กลายเป็นโค้ดในหน้าพิมพ์"""
-    h = px(js, "packPrintHtml", [{"bunk_no": "<img src=x onerror=alert(1)>", "shipment": "#1&2", "container_no": "", "manifest": []}], {"title": "<b>x</b>"})
-    assert "<img src=x" not in h and "&lt;img src=x" in h and "#1&amp;2" in h and "<b>x</b>" not in h
+# (ส่งออก Excel / หน้าพิมพ์ ของแผนลงตู้ — TC-CNTR-130..133 ลบพร้อม src/packExport.js 2026-12-15 #1: หน้าต่างแผนลงตู้ / จัดบั้ง ไม่มีแล้ว)
 
 
 # ───────────────────────── วันที่ของชิป ─────────────────────────

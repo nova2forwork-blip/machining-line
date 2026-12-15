@@ -15,7 +15,6 @@ fs.writeFileSync(path.join(tmp, "lotSheetExport.mjs"), fs.readFileSync(path.join
 fs.writeFileSync(path.join(tmp, "planningExport.mjs"), fs.readFileSync(path.join(src, "planningExport.js"), "utf8").replace(/"\.\/releaseCore\.js"/g, '"./releaseCore.mjs"').replace(/"\.\/lotSheetExport\.js"/g, '"./lotSheetExport.mjs"'));   // ★ 2026-12-01 Excel แบบไฟล์ planning (m: "plan")
 fs.copyFileSync(path.join(src, "..", "containerPlan.js"), path.join(tmp, "containerPlan.mjs"));
 fs.copyFileSync(path.join(src, "..", "capacity.js"), path.join(tmp, "capacity.mjs"));             // ★ 2026-12-01 กำลังการผลิต (m: "cap")   // แผนลงตู้ (m: "cp")
-fs.copyFileSync(path.join(src, "..", "packExport.js"), path.join(tmp, "packExport.mjs"));
 fs.copyFileSync(path.join(src, "..", "packingListForm.js"), path.join(tmp, "packingListForm.mjs")); fs.copyFileSync(path.join(src, "..", "shipmentLoading.js"), path.join(tmp, "shipmentLoading.mjs"));   // ★ 2026-12-07 ฟอร์ม Shipment Loading (m: "sl")   // ★ 2026-12-07 ฟอร์ม Packing List (m: "pl")         // ส่งออกแผนแพ็ก (m: "px")
 fs.copyFileSync(path.join(src, "..", "packingForms.js"), path.join(tmp, "packingForms.mjs"));
 fs.writeFileSync(path.join(tmp, "packingPdf.mjs"), fs.readFileSync(path.join(src, "..", "packingPdf.js"), "utf8").replace(/"\.\/packingListForm\.js"/g, '"./packingListForm.mjs"'));   // ★ 2026-12-08 PDF Packing List สร้างเอง (m: "pdf")
@@ -26,7 +25,7 @@ fs.writeFileSync(path.join(tmp, "cutBendReport.mjs"), fs.readFileSync(path.join(
 fs.writeFileSync(path.join(tmp, "buildSheet.mjs"), fs.readFileSync(path.join(src, "buildSheet.js"), "utf8").replace(/"\.\/releaseCore\.js"/g, '"./releaseCore.mjs"'));   // ★ 2026-12-02 Build Sheet + Production Status (m: "bs")               // ★ 2026-12-01 DO Post Paint (m: "pp")       // take-off วัตถุดิบ → บันทึก Material (m: "to")     // ใบแพ็ก → ตารางแพ็กกิ้ง (m: "pf")
 
 const mods = { mt: await import(pathToFileURL(path.join(tmp, "metrics.mjs")).href), core: await import(pathToFileURL(path.join(tmp, "releaseCore.mjs")).href), order: await import(pathToFileURL(path.join(tmp, "orderSheet.mjs")).href),
-  cp: await import(pathToFileURL(path.join(tmp, "containerPlan.mjs")).href), px: await import(pathToFileURL(path.join(tmp, "packExport.mjs")).href), pl: await import(pathToFileURL(path.join(tmp, "packingListForm.mjs")).href), sl: await import(pathToFileURL(path.join(tmp, "shipmentLoading.mjs")).href),
+  cp: await import(pathToFileURL(path.join(tmp, "containerPlan.mjs")).href), pl: await import(pathToFileURL(path.join(tmp, "packingListForm.mjs")).href), sl: await import(pathToFileURL(path.join(tmp, "shipmentLoading.mjs")).href),
   pf: await import(pathToFileURL(path.join(tmp, "packingForms.mjs")).href), pdf: await import(pathToFileURL(path.join(tmp, "packingPdf.mjs")).href), lot: await import(pathToFileURL(path.join(tmp, "lotSheetExport.mjs")).href),
   plan: await import(pathToFileURL(path.join(tmp, "planningExport.mjs")).href), cap: await import(pathToFileURL(path.join(tmp, "capacity.mjs")).href),
   to: await import(pathToFileURL(path.join(tmp, "invTakeOff.mjs")).href), pp: await import(pathToFileURL(path.join(tmp, "postPaint.mjs")).href), cb: await import(pathToFileURL(path.join(tmp, "cutBendReport.mjs")).href), bs: await import(pathToFileURL(path.join(tmp, "buildSheet.mjs")).href) };

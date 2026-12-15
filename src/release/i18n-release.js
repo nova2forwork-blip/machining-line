@@ -690,7 +690,6 @@ const DICT = {
  "ใบที่จะพิมพ์ / โหลด:": "Sheets to print / download:",
  "ปุ่ม": "Button",
  "→ ที่ปลายทางเลือก": "→ for destination choose",
- "“บันทึกเป็น PDF”": "“Save as PDF”",
  "(Save as PDF) · ปุ่ม": "(Save as PDF) · Button",
  "โหลดไฟล์ .xlsx · แต่ละใบงานขึ้นหน้าใหม่": "downloads a .xlsx file · each work sheet on a new page",
  "เปิดไฟล์ไม่ได้:": "Cannot open file:",

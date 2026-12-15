@@ -4,16 +4,15 @@
 
 ## เปิดอยู่
 
-### 1. ลบโค้ดหน้าต่างที่ไม่มีเมนูเปิดแล้ว (งานถัดไป · commit แยก) — จด 2026-12-14
-หน้าต่างสร้างงานที่เอาออกจากเมนูแล้ว แต่โค้ดยังอยู่ใน `src/App.jsx` (เปิดได้จากโค้ดเท่านั้น):
-- `open = "subasm"` — "เพิ่ม / นำเข้า เบอร์ประกอบ + แผง" (`AssemblyReleaseModal`) · เอาออกจากเมนู 2026-10-13 (ใช้ "ปล่อยงานใหม่" แทน)
-- `open = "add"` — "เพิ่มพาร์ทเสริม" (`AddReleaseModal`) · เอาออก 2026-11-10
-- `open = "import"` — "นำเข้า Release จาก Excel" · เอาออก 2026-11-10
-- หน้าเดิมของ Packing ("แผนลงตู้" / "จัดบั้ง" / "นำเข้าฟอร์มบั้ง") — หมายเหตุใน `releaseCreateItems` บอกว่ายังอยู่ในโค้ด ต้องเช็กก่อนว่าเปิดไม่ได้จริง
-
-ก่อนลบ: ไล่ว่าฟังก์ชัน / helper ที่หน้าต่างเหล่านี้ใช้ ยังมีที่อื่นใช้ไหม (`code-index.mjs`) · ไม่แตะ SQL / RPC
-หลังลบ: เอาข้อยกเว้น "หน้าต่างเปิดจากเมนูไม่ได้" ออกจาก `tests/test_47_delete_buttons_confirm.py` (ALLOW) และปรับ `test_hidden_windows_stay_hidden`
-ตอนนี้ `test_hidden_windows_stay_hidden` ตกทันทีถ้ามีใครเอา subasm / add กลับเข้าเมนู (ต้องทำปุ่มลบให้ปลอดภัยก่อน)
+### 1. ลบโค้ดหน้าต่างที่ไม่มีเมนูเปิดแล้ว — ✅ ทำแล้ว 2026-12-15 (ผู้ใช้อนุมัติแผน 2026-12-15 · หน้าเว็บอย่างเดียว ไม่มี SQL)
+- ลบ 5 หน้าต่าง: "เพิ่มพาร์ทเสริม" (add) · "นำเข้า Release จาก Excel" (import) · "เบอร์ประกอบ + แผง" (subasm) · "แผนลงตู้" (cntr) · "จัดบั้ง" (board)
+  + helper ที่ใช้เฉพาะหน้าต่างเหล่านั้น (ตัวอ่าน BOM / ตารางที่วาง ฯลฯ) · `src/packExport.js` + เทส TC-CNTR-130..133 · CSS 14 class · คำแปล 61 รายการ (เก็บคำสั้นทั่วไป 21 รายการ)
+- เลิกโหลด part_master ตอนเปิดตัวช่วยปล่อยงาน / Packing (เดิมโหลดเพื่อ 2 ฟอร์มที่ลบ)
+- `src/excelImport.js`: ลบตัวอ่าน Excel ที่ใช้แค่ฟอร์มที่ลบ (parseReleaseExcel · parseSubAssembly* · parsePanelRelease* + helper) · เก็บ parseBunk* / readSheetsRaw
+  (`readContainerExcel` ไม่มีที่เรียกตั้งแต่ก่อน #1 — ยังไม่ลบ จดไว้)
+- ที่ยังอยู่: ปล่อยงานใหม่ · แพ็กกิ้ง (`PackingTableModal`) · นำเข้าฟอร์มบั้ง (`BunkImportModal` จากกล่องรับเอกสาร)
+- RPC ที่ไม่มีโค้ดเว็บชุด 3 เรียกแล้ว แต่เก็บในฐาน (เว็บ go-live-sec-1 ยังใช้): `container_plan_list` · `container_plan_save` · `bunk_move_units`
+- เทส: `test_47` test_removed_windows_stay_removed · `test_52_removed_windows.py` (ทางที่ยังใช้เปิดได้ในเบราว์เซอร์ · RPC 3 ตัวยังอยู่ + สิทธิ์ · ชุด 3 ไม่ลบ)
 
 ### 2. บันทึก BOM ควรเก็บว่า "ใครแก้อะไร" ละเอียดกว่านี้ไหม — ✅ ตัดสินแล้ว 2026-12-14 · ทำในชุด go-live-3
 ตอนนี้กด "บันทึก BOM" (ตั้งค่า › Part Master › กำหนด BOM) **มี** audit อยู่แล้ว: `auditRecord("set_bom", "part_master", <id แม่>, { part_no, parts, qty })`
