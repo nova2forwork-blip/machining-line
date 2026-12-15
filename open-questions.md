@@ -14,9 +14,9 @@
    → ✅ 2026-12-15 `test_57_backup_restore.py` (11 ข้อ · ทุกอย่างใน transaction แล้ว rollback · ลายนิ้วมือทั้งฐานก่อน = หลัง · โปรเจกต์ข้างเคียงต้องไม่เปลี่ยน) · mutation 13 แบบจับได้ครบ
      เทสเจอบั๊ก 2 ข้อ → แก้ในไฟล์ 42 ก่อน (correction-log 11 · `test_57a`) · ฐานในเครื่องไม่มี scan_logs เลย → เทสใส่เองใน transaction (รอบแรก mutation "ลบ scan_logs ทั้งตาราง" หลุด)
 2. ล็อกอิน / `session_takeover` / เปลี่ยนรหัส / ออกจากระบบ · สแกน QR `record_scan_by_qr_idem` ส่งซ้ำ + `edit_scan`
-   → ✅ 2026-12-15 `test_58` (ล็อกอิน / session) · `test_58b` (`edit_scan`) · `record_scan_by_qr_idem` ส่งซ้ำ → เติมใน `test_58` (ผู้ใช้สั่ง · ยังไม่ทำ)
+   → ✅ 2026-12-15 `test_58` (ล็อกอิน / session) · `test_58b` (`edit_scan`) · `record_scan_by_qr_idem` ส่งซ้ำ → เติมใน `test_58` (ผู้ใช้สั่ง) · ยิงเช็กแล้ว: ส่งซ้ำบันทึกครั้งเดียวถูกต้อง แต่ทางสแกน QR เก่ารับสแกนโปรเจกต์ปิด / รีลีสยกเลิก / บัญชีปิด → รอผู้ใช้ตัดสินก่อนเขียนเทส
 3. Modify ลงฐาน (`apply_release_modify` → `revert_release_modify` กลับเท่าเดิม · ลดต่ำกว่ายอดสแกนต้องถูกกัน)
-   → ยิงเช็กแล้วเจอบั๊ก: ย้อน M หลังสแกนเกินจำนวนเดิมได้ → แก้ในไฟล์ 45 ก่อน (correction-log 14 · `test_59a`) · `test_59` กำลังทำ
+   → ยิงเช็กแล้วเจอบั๊ก: ย้อน M หลังสแกนเกินจำนวนเดิมได้ → แก้ในไฟล์ 45 ก่อน (correction-log 14 · `test_59a`) · ✅ `test_59` (ทำแล้วย้อนกลับเท่าเดิม 9 ชนิด × 2 โหมด · ข้อห้ามขาทำ · สแกนจริงหลัง Modify แล้วกดย้อน · ชน M ใหม่กว่า / ข้ามใบ · สถานะ M · บทบาท · ดูผลก่อน · 21 mutation จับได้ครบ)
 4. ตัวเลข: `release_stats_bulk` = `release_op_progress` = `station_progress` = จอ TV (`tv_machine_status`) จากสแกนชุดเดียวกัน
 5. ~~`record_assembly_batch` / `remove_assembly_child`~~ (มีแล้วใน `test_50` จากข้อ 4) · อัปโหลดรูปแพ็ก / PDF ด้วยตั๋วจริง · เมทริกซ์ role × `authz_*`
 หมายเหตุ: `go-live-local-storage.sql` / `deploy/` ไม่อยู่ใน tag — ใช้จาก `local-test` ตามที่ GO-LIVE-LOCAL.md บอก (ไม่ใช่โค้ดเว็บ)
