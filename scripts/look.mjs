@@ -16,6 +16,7 @@
 //   --wait=3000            รอหลังโหลด / หลังคลิก (ms) · --full ถ่ายทั้งหน้า · --dark ธีมมืด (night) · --lang=en
 //   --role=admin           บทบาทบัญชีชั่วคราวของหน้าออฟฟิศ (ตั้งต้น admin — เห็นทุกเมนู)
 //   --compare=<ชุดเดิม>    เทียบผลกับชุดเดิม
+//   --eval="<js>"          รัน JS ในหน้าหลังคลิก ก่อนถ่าย (หลายครั้งได้ · เช่น ส่ง event mls-toast ถ่ายข้อความแจ้ง) — ห้ามใช้บันทึก / ลบ
 //   --ls="<key>|<ค่า>"     ใส่ localStorage ก่อนโหลด (หลายครั้งได้ · เช่น --ls='mls-sync-conflicts|[...]' ถ่ายหน้าเครื่องตอนมีรายการชน)
 //   --css="<css>"          ใส่ CSS ชั่วคราวก่อนถ่าย / วัด (ลองหน้าตาโดยไม่แก้ไฟล์ · ใช้พิสูจน์ว่าการวัดจับได้)
 //
@@ -316,6 +317,10 @@ async function shoot(browser, base, shot, size) {
       catch (e) { errors.push(`click ไม่ได้: ${c} (${e.message.split("\n")[0]})`); }
     }
     if (opt("css")) { await p.addStyleTag({ content: opt("css") }); await p.waitForTimeout(300); }   // ลอง CSS ชั่วคราว (ไม่แก้ไฟล์)
+    // ★ 2026-12-15 --eval="<js>" รันในหน้าหลังคลิก (เช่น ส่ง event "mls-toast" / "mls-confirm" เพื่อถ่ายข้อความแจ้ง / การ์ดยืนยัน) — ห้ามใช้บันทึก / ลบข้อมูล
+    for (const code of argv.filter((x) => x.startsWith("--eval=")).map((x) => x.slice(7))) {
+      try { await p.evaluate(code); await p.waitForTimeout(600); } catch (e) { errors.push(`eval ไม่ได้: ${e.message.split("\n")[0]}`); }
+    }
     const file = path.join(outDir, `${shot.id}-${size.name}.png`);
     await p.screenshot({ path: file, fullPage: flag("full") });
     const m = await p.evaluate(measure, 44);

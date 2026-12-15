@@ -2,6 +2,7 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { askConfirm } from "../confirm.jsx";
+import { removeWithUndo, cancelUndo, restoreGroup } from "../undoToast.js";
 import { NC, findKey, nlen, nf, PART_CATS, UNCAT, seedPartGroups, partGroupsOf } from "./releaseCore.js";
 
 export const SUB_SHORT = { "พับ": "พับ", "เชื่อม": "เชื่อม", "ยิง": "ยิง", "Site Item": "Site Item" };
@@ -24,7 +25,7 @@ export const ModTag = ({ ver }) => <button type="button" className="rw-pill mod 
 //   ใช้ทั้งหน้า Release (Total Part) และหน้า "ซับ / พาร์ท ของโปรเจค"
 //   props: mode ("auto"|"setting") · groups [{name, prefixes}] · catOv {code→หมวด} · bom (ไว้เดาตัวหน้าตอนกด Setting ครั้งแรก)
 //          counts Map(หมวด→จำนวน) · filter ("ALL"|หมวด) · onFilter(หมวด) · onChange({ partMode, partGroups, catOv, destOv })
-export function PartGroupBar({ mode, groups, catOv = {}, bom, counts, filter = "ALL", onFilter, onChange, hint = true }) {
+export function PartGroupBar({ mode, groups, catOv = {}, bom, counts, filter = "ALL", onFilter, onChange, hint = true, undoScope = "grp" }) {
   const setting = mode === "setting";
   const plan = { partMode: mode, partGroups: groups, catOv };
   const [newGrp, setNewGrp] = useState(""); const [newPre, setNewPre] = useState(""); const [editGrp, setEditGrp] = useState(null);
@@ -34,8 +35,12 @@ export function PartGroupBar({ mode, groups, catOv = {}, bom, counts, filter = "
   const setEdit = (v) => { setEdit0(v); try { localStorage.setItem("mls.grpEdit", v ? "1" : "0"); } catch { /* ignore */ } if (!v) setEditGrp(null); };
   const ed = setting && edit;
   const parsePre = (t) => [...new Set(String(t || "").split(/[\s,;/]+/).map((x) => x.trim().toUpperCase()).filter(Boolean))];
+  // ★ 2026-12-15 #3 ค่าล่าสุดของแถบ (ใช้หลัง await / ตอนกด "ย้อน" — ไม่ใช้ค่าเก่าตอนลบ)
+  const latest = useRef(null); latest.current = { groups, catOv, onChange, onFilter, filter, setting };
+  useEffect(() => () => cancelUndo(undoScope), [undoScope]);   // เปลี่ยนใบ / ปิดหน้า = ปุ่ม "ย้อน" ของใบเดิมใช้ไม่ได้แล้ว
   const setMode = async (m) => {
     if ((m === "auto") === !setting) return;
+    cancelUndo(undoScope);   // เปลี่ยนวิธีแยกหมวด = ย้อนการลบหมวดเดิมไม่ได้แล้ว
     if (m === "auto") {
       if (Object.keys(catOv).length && !(await askConfirm({ title: "กลับไปแยกหมวดอัตโนมัติ?", message: "หมวดที่ตั้งเองจะถูกล้าง แล้วระบบแยกหมวดให้ใหม่ตามกติกาเบอร์ (เบอร์ที่มี * → SITE ITEM)", tone: "warn", confirmText: "Auto", cancelText: "กลับ" }))) return;
       onChange({ partMode: "auto", catOv: {}, destOv: {} }); onFilter && onFilter("ALL");
@@ -48,7 +53,37 @@ export function PartGroupBar({ mode, groups, catOv = {}, bom, counts, filter = "
     onChange({ partGroups: (groups || []).map((g) => ((g.name || g) === old ? { name: n, prefixes: parsePre(editGrp.pre) } : g)), catOv: nc });
     if (filter === old && onFilter) onFilter(n); setEditGrp(null);
   };
-  const delGroup = (name) => { const nc = {}; for (const [c, v] of Object.entries(catOv)) if (v !== name) nc[c] = v; onChange({ partGroups: (groups || []).filter((g) => (g.name || g) !== name), catOv: nc }); if (filter === name && onFilter) onFilter("ALL"); };
+  // ★ 2026-12-15 #3 (ผู้ใช้อนุมัติ): ลบหมวด — มีพาร์ทที่จัดเข้าหมวดนี้ด้วยมือ = ถามก่อนพร้อมจำนวน · หมวดว่าง = ลบทันที
+  //   ลบแล้วรอบันทึกลงฐานสำเร็จก่อน จึงขึ้นข้อความ "ย้อน" 8 วิ · บันทึกไม่สำเร็จ = ไม่ขึ้น "ย้อน" (แถบแดงของหน้าใบบอกอยู่แล้ว · Ctrl+Z ยังใช้ได้)
+  //   "ย้อน" = ใส่หมวดกลับตำแหน่งเดิม + คืนการจัดด้วยมือเฉพาะพาร์ทที่ยังไม่ถูกจัดใหม่ · บันทึกคืนไม่สำเร็จ = แจ้งสีแดง
+  const ovOf = (cov, name) => { const o = {}; for (const [c, v] of Object.entries(cov || {})) if (v === name) o[c] = v; return o; };
+  const delGroup = async (name) => {
+    const nOv = Object.keys(ovOf(catOv, name)).length;
+    if (nOv && !(await askConfirm({ title: `ลบหมวด ${name}?`, tone: "danger", confirmText: "ลบหมวด", cancelText: "ยกเลิก",
+      message: `พาร์ท ${nf(nOv)} ตัวที่จัดเข้าหมวด ${name} เอง จะกลับไปแยกหมวดอัตโนมัติ — ลบแล้วกด "ย้อน" ได้ 8 วินาที` }))) return;
+    const L = latest.current;   // หลังถาม ใช้ค่าล่าสุด
+    const gs = L.groups || []; const index = gs.findIndex((g) => (g.name || g) === name);
+    if (index < 0) return;
+    const ov = ovOf(L.catOv, name);
+    const nc = {}; for (const [c, v] of Object.entries(L.catOv || {})) if (v !== name) nc[c] = v;
+    if (editGrp && editGrp.old === name) setEditGrp(null);
+    if (L.filter === name && L.onFilter) L.onFilter("ALL");
+    const res = await L.onChange({ partGroups: gs.filter((g) => (g.name || g) !== name), catOv: nc });
+    if (res && res.ok === false) return;
+    const removed = { group: gs[index], index, ov }; const back = Object.keys(ov).length;
+    removeWithUndo({
+      text: back ? `ลบหมวด ${name} แล้ว · พาร์ทที่จัดเอง ${nf(back)} ตัวกลับไปแยกอัตโนมัติ` : `ลบหมวด ${name} แล้ว`,
+      scope: undoScope, failText: `คืนหมวด ${name} ยังไม่ได้บันทึกลงฐาน`,
+      undo: async () => {
+        const N = latest.current;
+        if (!N.setting) return false;
+        const r = restoreGroup({ groups: N.groups, catOv: N.catOv }, removed);
+        if (r.already) return false;
+        const sv = await N.onChange({ partGroups: r.partGroups, catOv: r.catOv });
+        return sv && sv.ok === false ? sv : true;
+      },
+    });
+  };
   const total = [...(counts || new Map()).values()].reduce((a, b) => a + b, 0);
   const names = [...new Set([...partGroupsOf(plan), ...(setting ? [UNCAT] : [...(counts || new Map()).keys()])])].filter((n) => n && n !== "SUB-ASSEMBLY PART" && (ed || (counts && counts.get(n))));
   return (

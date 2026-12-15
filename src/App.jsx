@@ -29,6 +29,7 @@ import { printLabels, LABEL_PRESETS, bunkLabelInfo } from "./labels.js";
 import { tsvToRows } from "./tsv.js";
 import { useUpdateReady, applyUpdate } from "./updatePrompt.js";
 import { useLang, getLang } from "./i18n-dom.js";
+import { Toaster } from "./Toaster.jsx";
 import { useTheme } from "./theme.js";
 import "./i18n-app.js";   // ★ คำแปลอังกฤษเพิ่มของแอปสำนักงาน
 import { realReleaseApi } from "./release/releaseApi.js";
@@ -448,35 +449,7 @@ function DataTable({ id, columns, rows, rowKey, sort, sortAccessors, rowCtx, row
 function mlsToast(text, tone = "info") {
   try { window.dispatchEvent(new CustomEvent("mls-toast", { detail: { text, tone } })); } catch { /* ignore */ }
 }
-function Toaster() {
-  const [items, setItems] = useState([]);
-  useEffect(() => {
-    let idc = 0;
-    const on = (e) => {
-      const id = ++idc;
-      // ★ รอบ 12 (D): บางจุดส่ง "ok"/"err"/"warning" → เดิมไม่มีสี + error หายเร็ว · แปลงเป็นชื่อมาตรฐาน
-      const raw = e.detail.tone || "info";
-      const tone = { ok: "success", err: "error", danger: "error", warning: "warn" }[raw] || raw;
-      // ★ 2026-11-12 ข้อความเดียวกันซ้ำ (โหลดซ้ำ / StrictMode / หลายจุดแจ้งเรื่องเดียว) = ใบเดียว ต่อเวลาให้ · ค้างได้ไม่เกิน 4 ใบ (เก่าสุดออกก่อน)
-      // ข้อความเทคนิคจากเบราว์เซอร์ → ภาษาคน
-      const text = String(e.detail.text ?? "").replace(/(TypeError: )?(Failed to fetch|NetworkError[^·]*|Load failed)/gi, "ต่อเซิร์ฟเวอร์ไม่ได้ (เน็ตหลุด?)");
-      setItems((s) => [...s.filter((x) => !(x.text === text && x.tone === tone)), { id, text, tone }].slice(-4));
-      const ttl = tone === "error" ? 6500 : tone === "warn" ? 4500 : 3400;
-      setTimeout(() => setItems((s) => s.filter((x) => x.id !== id)), ttl);
-    };
-    window.addEventListener("mls-toast", on);
-    return () => window.removeEventListener("mls-toast", on);
-  }, []);
-  if (!items.length) return null;
-  return (
-    <div className="mls-toaster">
-      {items.map((it) => (
-        <div key={it.id} className={`mls-toast ${it.tone}`} role="status"
-          onClick={() => setItems((s) => s.filter((x) => x.id !== it.id))} title="แตะเพื่อปิด">{it.text}</div>
-      ))}
-    </div>
-  );
-}
+// Toaster (ตัวแสดงข้อความแจ้ง + ปุ่ม "ย้อน") อยู่ src/Toaster.jsx — แยกออกมาให้เทสในเบราว์เซอร์ mount ได้ (2026-12-15)
 
 // ── ป้ายบอกว่ากด Ctrl+Z ย้อนได้ (โผล่ครั้งแรกที่มีการแก้ไขในเซสชัน) ──────────────
 function UndoHint() {
@@ -9992,10 +9965,14 @@ function ReleasePlanPage({ view, setView, releases, plans = [], user, setPlans, 
   const saving = useRef(Promise.resolve());
   const [saveErr, setSaveErr] = useState("");
   const planRef = useRef(view?.plan); planRef.current = view?.plan;
+  // ★ 2026-12-15 #3 ผลของการบันทึกรอบที่มีการแก้นั้น (ลบหมวด → ขึ้น "ย้อน" เฉพาะเมื่อบันทึกลงฐานแล้ว)
+  const saveWaiters = useRef([]);
   const flush = () => {
     clearTimeout(timer.current);
     const p = pending.current; pending.current = null;
-    if (!p) return saving.current;
+    const waiters = saveWaiters.current; saveWaiters.current = [];
+    const settle = (r) => { for (const w of waiters) { try { w(r); } catch { /* ignore */ } } };
+    if (!p) { settle({ ok: true }); return saving.current; }
     saving.current = saving.current.then(async () => {
       const cur = planRef.current;
       const send = { ...p, _at: (cur && cur.id === p.id && cur._at) || p._at };
@@ -10003,12 +9980,14 @@ function ReleasePlanPage({ view, setView, releases, plans = [], user, setPlans, 
         await realReleaseApi.updatePlan(send);
         for (const x of [planRef.current, pending.current]) if (x && x.id === p.id) x._at = send._at;   // แก้ต่อจากใบนี้ = ใช้รุ่นใหม่
         setSaveErr("");
+        settle({ ok: true });
       } catch (e) {
         const m = String(e?.message || e);
         if (e?.code === "conflict") {
           if (pending.current && pending.current.id === p.id) { clearTimeout(timer.current); pending.current = null; }
           setSaveErr("");
           mlsToast(m, "error");
+          settle({ ok: false, error: m, conflict: true });
           await reloadLatest(p);
           return;
         }
@@ -10017,6 +9996,7 @@ function ReleasePlanPage({ view, setView, releases, plans = [], user, setPlans, 
         const msg = /fetch|network/i.test(m) || offline ? "เน็ตหลุด — จะลองบันทึกใหม่เองเมื่อเน็ตกลับมา" : /unauthorized|session/i.test(m) ? "session หมดอายุ — เข้าสู่ระบบใหม่ในแท็บอื่น แล้วกด “ลองบันทึกอีกครั้ง”" : m;
         if (!saveErrRef.current) mlsToast("ยังไม่ได้บันทึกการแก้ใบ: " + msg, "error");   // toast ครั้งเดียว (แถบแดงค้างอยู่แล้ว)
         saveErrRef.current = msg; setSaveErr(msg);
+        settle({ ok: false, error: msg });
       }
     });
     return saving.current;
@@ -10058,6 +10038,7 @@ function ReleasePlanPage({ view, setView, releases, plans = [], user, setPlans, 
     pending.current = p;
     clearTimeout(timer.current);
     timer.current = setTimeout(flush, 800);
+    return new Promise((res) => { saveWaiters.current.push(res); });   // ★ #3 ผลการบันทึก { ok, error }
   };
   // ★ 2026-11-04 Ctrl+Z / Ctrl+Y ย้อน/ทำซ้ำการแก้แผน (หมวด / ใบงาน / วัสดุ / ยอดเบิก / ใบปล่อย …) — ย้อนแล้วบันทึกให้เลย
   //   ปล่อยล็อต = งานในฐานข้อมูล → ล้างประวัติ (ยกเลิกล็อตด้วยปุ่มของมันเอง) · Modify (บันทึกเป็น M) = ขั้นพิเศษ ย้อนได้ (2026-11-12)
@@ -10065,7 +10046,7 @@ function ReleasePlanPage({ view, setView, releases, plans = [], user, setPlans, 
   const planId = view?.plan?.id;
   // ★ 2026-11-12 เปิดหน้าล็อตแล้วกลับ = หน้านี้ถูกปิด/เปิดใหม่ → เก็บประวัติ Ctrl+Z ไว้ แล้วใช้ต่อถ้าใบไม่เปลี่ยนระหว่างอยู่หน้าล็อต (เดิมหายหมด)
   useEffect(() => { hist.resume(planId, planRef.current); return () => hist.keep(planId, planRef.current); }, [planId]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const onPlanChange = (p) => { hist.record(view.plan, p); applyPlan(p); };
+  const onPlanChange = (p) => { hist.record(view.plan, p); return applyPlan(p); };   // ★ #3 คืนผลการบันทึก (Promise { ok, error })
   // ขั้น "บันทึกเป็น M" ในประวัติ Ctrl+Z: ย้อน = ยกเลิก M (ฐานข้อมูล + ใบหลัก) · ทำซ้ำได้เฉพาะ M ที่ไม่ได้แก้ในล็อต
   const showPlan = (p) => { clearTimeout(timer.current); pending.current = null; planRef.current = p; setView((v) => (v && v.plan && v.plan.id === p.id ? { ...v, plan: p } : v)); setPlans((ps) => ps.map((x) => (x.id === p.id ? p : x))); };
   const modUndoStepOf = (prev, np, mod) => modUndoStep({ prev, np, mod, api: realReleaseApi, user, showPlan, onReload: reload, toast: mlsToast, getAt: () => planRef.current?._at });

@@ -12,6 +12,8 @@
      (ต้องมี ${…} / ตัวแปร — คือบอกชื่อหรือจำนวนของที่จะลบ)
   2. ปุ่มมี data-strike = แบบ "ขีดฆ่า + คืน" (ลบจริงตอนกดบันทึก) และในไฟล์มีปุ่มคู่ data-restore
   3. อยู่ใน ALLOW พร้อมเหตุผล (ปุ่มที่ไม่ได้ลบข้อมูลจริง เช่น ลบแถวในฟอร์มที่ยังไม่บันทึก / ล้างช่องค้นหา)
+  4. ★ 2026-12-15 (#3) ลบทันทีแล้วมีปุ่ม "ย้อน": เรียก removeWithUndo({ text: `…${ชื่อ}…`, undo: ฟังก์ชัน }) (src/undoToast.js)
+     — ใช้กับของที่ยังไม่บันทึก / ย้อนได้ และกดบ่อย (ผู้ใช้อนุมัติ) · ข้อความต้องบอกชื่อ · undo ต้องเป็นฟังก์ชันจริง
 ปุ่มใหม่ที่ไม่เข้าข้อไหน → เทสตก พร้อมไฟล์:บรรทัด
 """
 import re
@@ -60,9 +62,7 @@ ALLOW = {
 # ปุ่มลบที่ใช้งานอยู่และยังไม่ถาม — รู้แล้ว รอแก้ (รายงานผู้ใช้ 2026-12-14 · ยังไม่สั่งแก้)
 # แก้เสร็จแล้วให้ลบออกจากที่นี่ · ปุ่มใหม่ที่ไม่ถามห้ามเพิ่มที่นี่ — ทำขีดฆ่า + คืน หรือถามพร้อมชื่อ
 PENDING = {
-    ("src/release/bomEdit.jsx", "()=>delDraft(d.id)"): ("ลบแถวใหม่", "× ลบแถวใหม่ (ที่เพิ่งเพิ่ม) ในตาราง BOM ของหน้าปล่อยงาน — ไม่ถาม"),
-    ("src/release/releaseUi.jsx", "()=>delGroup(n)"): ("ลบหมวด", "× ลบหมวด Part (แถบหมวด) — ไม่ถาม"),
-    ("src/release/ReleaseWizard.jsx", "()=>del(i)"): ("ลบแถว", "× ลบแถวที่อยู่ในตัวช่วยปล่อยงานใหม่ — ไม่ถาม"),
+    # ★ 2026-12-15 ว่างแล้ว (#3: 4 ปุ่มเปลี่ยนเป็น ลบทันที + "ย้อน" / ถามเมื่อมีพาร์ทจัดมือ) — ห้ามเพิ่มกลับ (test_pending_stays_empty)
 }
 
 
@@ -151,6 +151,17 @@ def _confirm_ok(text):
     return False
 
 
+def _undo_ok(text):
+    """ลบทันที + ปุ่มย้อน: removeWithUndo({ text: `…${…}…`, undo: <ฟังก์ชัน> }) — ข้อความบอกชื่อ · undo ไม่ใช่ค่าว่าง"""
+    for m in re.finditer(r"removeWithUndo\(\{", text):
+        call = text[m.end():m.end() + 900]
+        t = re.search(r"\btext:\s*([^\n]+)", call)
+        u = re.search(r"\bundo:\s*(async\s*)?(\([^)]*\)\s*=>|[a-z_]\w*\s*=>|function\b)", call)
+        if t and "${" in t.group(1) and u:
+            return True
+    return False
+
+
 JS_WORDS = {"if", "for", "while", "switch", "return", "catch", "function", "Set", "Map", "Array", "Number", "String", "Boolean", "Date"}
 
 
@@ -206,7 +217,7 @@ def _check():
                 for sub in set(re.findall(r"\b([a-zA-Z_]\w*)\s*\(", body_fn)) - {name}:
                     if len(sub) > 2 and sub not in ("askConfirm", "setBusy", "setErr", "mlsToast"):
                         text += "\n" + _fn_body(src, sub, at)[:3000]
-            if not _confirm_ok(text):
+            if not _confirm_ok(text) and not _undo_ok(text):
                 bad.append(f"{rel}:{line}  onClick={{{oc.strip()[:70]}}}  ข้อความ: {re.sub(r'<[^>]*>|\\s+', ' ', label).strip()[:40]}")
     return seen, bad
 
@@ -277,3 +288,22 @@ def test_bom_strike_restore():
     assert "onClose={tryClose}" in body and "onClick={tryClose}" in body   # × / Esc / พื้นหลัง / ยกเลิก
     assert "if (dirty) {" in body and "ปิดโดยไม่บันทึก" in body
     assert "data-strike" in body and "data-restore" in body and "bom-row-del" in body
+
+
+@R
+def test_pending_stays_empty():
+    """TC-DEL-004 รายการรอแก้ (PENDING) ต้องว่าง — ปุ่มลบใหม่ที่ไม่ถาม ต้องทำให้ปลอดภัย (ข้อ 1–4) ไม่ใช่พักไว้"""
+    assert not PENDING, f"มีปุ่มลบรอแก้: {list(PENDING)}"
+
+
+@R
+def test_undo_rule_rejects_fakes():
+    """TC-DEL-005 กฎข้อ 4 ไม่ปล่อยของหลอก: ข้อความตายตัว / ไม่มี undo / undo เป็นค่าว่าง = ไม่ผ่าน"""
+    ok = "removeWithUndo({ text: `ลบแถว ${code} แล้ว`, scope: k, undo: () => { put(x); return true; } })"
+    assert _undo_ok(ok)
+    assert _undo_ok("removeWithUndo({\n  text: `ลบ ${n}`,\n  undo: async () => restore(),\n})")
+    for bad in ("removeWithUndo({ text: \"ลบแถวแล้ว\", undo: () => put(x) })",          # ไม่บอกชื่อ
+                "removeWithUndo({ text: `ลบ ${n}` })",                                   # ไม่มี undo
+                "removeWithUndo({ text: `ลบ ${n}`, undo: null })",                      # undo ว่าง
+                "removeWithUndo({ text: `ลบ ${n}`, undo: undefined })"):
+        assert not _undo_ok(bad), bad

@@ -445,4 +445,22 @@ TPLS.push(
   ["⚠ Ver. ของแบบไม่ตรงกับใบ {1} รายการ — ตรวจว่าวางไฟล์แบบถูกครั้งหรือไม่ (แบบที่ใหม่กว่าจะพาของ Modify ครั้งถัดไปมาด้วย)", "⚠ Drawing Ver. differs from the sheet on {1} items — check the right drawing files were dropped (a newer drawing brings the next Modify's changes along)"]
 );
 
+// ★ 2026-12-15 #3 ลบทันที + "ย้อน" (src/undoToast.js) · การ์ดยืนยันลบหมวด
+Object.assign(DICT, {
+  "ย้อนไม่สำเร็จ": "Undo failed",
+  "ลบหมวด": "Delete category",
+  "(ยังไม่ใส่เบอร์)": "(no code yet)",
+});
+TPLS.push(
+  ["ลบหมวด {1} แล้ว · พาร์ทที่จัดเอง {2} ตัวกลับไปแยกอัตโนมัติ", "Category {1} deleted · {2} manually assigned part(s) back to automatic grouping"],
+  ["พาร์ท {1} ตัวที่จัดเข้าหมวด {2} เอง จะกลับไปแยกหมวดอัตโนมัติ — ลบแล้วกด \"ย้อน\" ได้ 8 วินาที", "{1} part(s) you assigned to category {2} will go back to automatic grouping — press \"Undo\" within 8 seconds"],
+  ["คืนหมวด {1} ยังไม่ได้บันทึกลงฐาน: {2}", "Category {1} restore not saved to the database: {2}"],
+  ["คืนหมวด {1} ยังไม่ได้บันทึกลงฐาน", "Category {1} restore not saved to the database"],
+  ["ย้อนไม่สำเร็จ: {1}", "Undo failed: {1}"],
+  ["ลบแถวใหม่ {1} แล้ว", "New row {1} deleted"],
+  ["ลบหมวด {1} แล้ว", "Category {1} deleted"],
+  ["ลบหมวด {1}?", "Delete category {1}?"],
+  ["ลบแถว {1} แล้ว", "Row {1} deleted"],
+);
+
 registerI18n({ dict: DICT, tpls: TPLS });

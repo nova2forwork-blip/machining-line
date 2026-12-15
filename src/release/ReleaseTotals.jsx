@@ -796,7 +796,7 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
       {grp === "part" && onPlanChange ? (
         <PartGroupBar mode={plan.partMode} groups={plan.partGroups} catOv={plan.catOv} bom={plan.bom} counts={catCount} filter={partGrp}
           onFilter={(g) => { setPartGrp(g); setLimit(PAGE); }}
-          onChange={(patch) => onPlanChange({ ...plan, ...patch })} />) : null}
+          onChange={(patch) => onPlanChange({ ...plan, ...patch })} undoScope={"grp:" + (plan.id || "")} />) : null}
 
       {grp === "mat" ? (
         <div className="rt-mode" role="tablist" aria-label="หมวดย่อยวัสดุ">

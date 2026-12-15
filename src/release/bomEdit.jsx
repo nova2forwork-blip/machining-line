@@ -15,6 +15,7 @@ import { NC, nf, nlen, findKey, addrKey, needOf, nextModNo, modVer, explodeLines
 import { askConfirm } from "../confirm.jsx";
 import { getSession } from "../auth.js";
 import { useUndoState } from "../undo.js";
+import { removeWithUndo, cancelUndo, insertKeyAt, nearOf } from "../undoToast.js";
 
 const EMPTY = { b: {}, a: {}, t: {}, c: {}, u: {}, m: {}, n: {} };   // n = ลูกใหม่ที่เพิ่มด้วยคลิกขวา (ยังไม่บันทึก)
 const AF = { d: "d", l: "l", f: "f", m: "m", rev: "rev", h: "h", ml: "ml", um: "u", pd: "d" };
@@ -28,7 +29,11 @@ export function useBomEdit({ plan, rel = null, onSaveDirect = null, onModify = n
   const [S, setS, resetHist] = useUndoState(EMPTY, { label: "แก้ตาราง" });
   const [cur, setCur] = useState(null);
   const [busy, setBusy] = useState(false);
-  const clear = () => { setS(EMPTY); setCur(null); setTimeout(resetHist, 0); };
+  // ★ 2026-12-15 #3 ปุ่ม "ย้อน" ของแถวใหม่ที่ลบ: ผูกกับตารางนี้ของใบนี้ — บันทึก / ล้างที่แก้ / เปลี่ยนใบ / ปิดหน้า = ปิดข้อความ ย้อนไม่ได้แล้ว
+  const [tblId] = useState(() => Math.random().toString(36).slice(2, 8));
+  const undoKey = `bom:${plan?.id || ""}:${tblId}`;
+  useEffect(() => () => cancelUndo(undoKey), [undoKey]);
+  const clear = () => { cancelUndo(undoKey); setS(EMPTY); setCur(null); setTimeout(resetHist, 0); };
   useEffect(() => { clear(); }, [(plan.mods || []).length, plan.ro]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const okey = (r) => (r.own ? `${r.own.scope}|${r.own.owner}|${r.own.oi}` : "");
@@ -85,7 +90,17 @@ export function useBomEdit({ plan, rel = null, onSaveDirect = null, onModify = n
   const nid = () => "n" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const addDraft = (d) => { const id = nid(); put("n", id, null, { kind: "part", code: "", q: "", d: "", ...d, id }); return id; };
   const setDraft = (id, patch) => setS((s) => (s.n[id] ? { ...s, n: { ...s.n, [id]: { ...s.n[id], ...patch } } } : s));
-  const delDraft = (id) => put("n", id, null, undefined);
+  // ★ 2026-12-15 #3 (ผู้ใช้อนุมัติ): × ลบแถวใหม่ทันที (ยังไม่บันทึก · กดบ่อย) + ข้อความ "ย้อน" 8 วิ → ใส่กลับตำแหน่งเดิม
+  //   ใส่กลับครั้งเดียว (มี id นี้แล้ว = ไม่ใส่ซ้ำ) · ตำแหน่ง clamp ตามแถวที่เหลือ · Ctrl+Z ยังใช้ได้เหมือนเดิม
+  const delDraft = (id) => {
+    const n0 = S.n || {}; const d = n0[id]; const near = nearOf(Object.keys(n0), Object.keys(n0).indexOf(id));
+    put("n", id, null, undefined);
+    if (!d) return;
+    removeWithUndo({
+      text: `ลบแถวใหม่ ${d.code || "(ยังไม่ใส่เบอร์)"} แล้ว`, scope: undoKey,
+      undo: () => { setS((s) => ((s.n || {})[id] ? s : { ...s, n: insertKeyAt(s.n, near, id, d) })); return true; },
+    });
+  };
   const drafts = Object.values(S.n || {});
   // ★ 2026-12-04 ผู้ใช้: "ตารางซับ กับพาร์ท ด้วย" — แถวเบอร์ใหม่ของใบ (top) จากตาราง Total Part / Total Sub
   //   บันทึกไม่นับ M = เพิ่มเข้า plan.extra (แบบเดียวกับปุ่ม "เพิ่มรายการ") · บันทึกเป็น M = ส่งไปแท็บเพิ่มเบอร์ของหน้า Modify

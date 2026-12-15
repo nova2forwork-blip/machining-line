@@ -7,6 +7,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Icon from "../icons.jsx";
 import { askConfirm } from "../confirm.jsx";
+import { removeWithUndo, cancelUndo, insertNear, nearOf } from "../undoToast.js";
 import { drawingNoteLines, markingAsPanel, dwgRev, NC, baseOf, ncmp, nf, nlen, findKey, isStar, PART_CATS, PROCS, QR_CATS, ruleCat, ruleProc, procList, readPdfFiles, buildBom, runChecks, countUnits, coverage, unitIssues, parseUnitsPaste, normMockUnits, mockType, bomForSave, RELEASE_ORDER_RE, normalizeRO, roKey, inPlan, needOf, trimBom, lotRows, SHEETS, PART_DESTS, ruleDest, isPartSheet, TOTALS, cutMaterials, destLabel, CAT_DEST, loadPdfJs, readUnitsPdf, releasedOf, otherOf, makeCatOf, findLatest, newerRevOf, expandUnits, mockQty } from "./releaseCore.js";
 import { SubKids, trailTo } from "./releaseUi.jsx";
 import DwgFinder from "./DwgFinder.jsx";   // ★ 2026-11-30 หาแบบที่ขาดจากโฟลเดอร์โปรเจค (แชร์ไดร์ฟ)
@@ -759,9 +760,12 @@ function wantedPanels(order, pdfs, units) {
 const orderIsMock = (order) => /^(PMU|VMU|EMU)\b/i.test(String((order && (order.zone || order.location)) || "").trim());
 const wantedRows = (want, mock) => want.flatMap((x) => Array.from({ length: x.lack }, () => (mock ? { unit: x.code, addr: "", mock: true } : { unit: x.code, addr: "" })));
 
-function UnitsStep({ units, total, setUnits: setUnitsRaw, usedAddr, ui, cnt, pdfs, demoTools, go, order = null }) {
+export function UnitsStep({ units, total, setUnits: setUnitsRaw, usedAddr, ui, cnt, pdfs, demoTools, go, order = null }) {
   // ทุกการแก้ผ่านตัวนี้ → แถว Mockup (PMU/VMU/EMU) ได้ที่อยู่สมมติ MOCK-xxx-n ให้อัตโนมัติ
   const setUnits = useCallback((fn) => setUnitsRaw((u) => normMockUnits(typeof fn === "function" ? fn(u) : fn, usedAddr)), [setUnitsRaw, usedAddr]);
+  const [tblId] = useState(() => Math.random().toString(36).slice(2, 8));
+  const undoKey = `wiz-units:${tblId}`;
+  useEffect(() => () => cancelUndo(undoKey), [undoKey]);   // ออกจากขั้นแผง / ปิดตัวช่วย / บันทึก (ขั้นนี้ปิดไปแล้ว) = ปิดข้อความ "ย้อน"
   // ★ 2026-11-24 ผู้ใช้: "อัพแบบไปแล้วทำไมถึงยังไม่มี" — อัพแบบแผง (MTG01-5001) + ใบปะหน้าแล้ว แต่ตารางนี้ว่าง = 0 แผง → ทั้งใบยังไม่มีอะไร (ของในใบ = แผงในตารางนี้ × BOM ของแบบ)
   //   → แผงที่ใบปะหน้าระบุ (รายการที่ตรงกับแบบแผงที่อัพ หรือเป็น MARKING DRAWING) แต่ยังไม่มีในตาราง: บอกให้เห็น + ปุ่มใส่ให้ตามจำนวนในใบปะหน้า
   //     Zone ของใบปะหน้าเป็น Mockup (PMU / VMU / EMU) = ไม่ต้องมีที่อยู่ (ระบบตั้ง MOCK-… ให้) · ไม่ใช่ Mockup = ใส่แถวให้ แล้วกรอกที่อยู่เอง
@@ -822,7 +826,17 @@ function UnitsStep({ units, total, setUnits: setUnitsRaw, usedAddr, ui, cnt, pdf
   const setCell = (i, k, v) => setUnits((u) => u.map((r, j) => (j === i ? { ...r, [k]: v.toUpperCase() } : r)));
   const toggleMock = (i) => setUnits((u) => u.map((r, j) => (j === i ? (r.mock ? { ...r, mock: false, qty: undefined } : { ...r, mock: true, addr: "" }) : r)));
   const setQty = (i, v) => setUnits((u) => u.map((r, j) => (j === i ? { ...r, qty: v === "" ? undefined : Math.max(1, Math.min(999, Math.round(Number(v) || 1))) } : r)));
-  const del = (i) => setUnits((u) => u.filter((_, j) => j !== i));
+  // ★ 2026-12-15 #3 (ผู้ใช้อนุมัติ): × ลบแถวทันที (ยังไม่บันทึก · กดบ่อยตอนเก็บแถวหลังวางจาก Excel) + ข้อความ "ย้อน" 8 วิ
+  //   ย้อน = ใส่แถวเดิมกลับตำแหน่งเดิม (clamp ถ้าแถวอื่นถูกลบไปแล้ว) · ใส่ครั้งเดียว · ออกจากขั้นนี้ / ปิดตัวช่วย / บันทึก = ย้อนไม่ได้แล้ว
+  const del = (i) => {
+    const r = units[i]; if (!r) return;
+    const near = nearOf(units, i);   // แถวข้างเคียงเดิม (อ้างตามตัวแถว) — ใส่กลับต่อจากแถวก่อนหน้าเดิม / ก่อนแถวถัดไปเดิม
+    setUnits((u) => u.filter((_, j) => j !== i));
+    removeWithUndo({
+      text: `ลบแถว ${r.addr || r.unit || i + 1} แล้ว`, scope: undoKey,
+      undo: () => { setUnits((u) => (u.includes(r) ? u : insertNear(u, r, near))); return true; },
+    });
+  };
   const badIdx = Object.keys(ui.row).map(Number);
   const view = (onlyBad ? badIdx : units.map((_, i) => i)).slice(0, 400);
   const pdfPanel = new Set(pdfs.filter((d) => d.kind === "panel").map((d) => NC(d.code)));
