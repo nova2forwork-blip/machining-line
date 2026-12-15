@@ -19,6 +19,8 @@
 --     ข้อห้าม project_backups_kind_check รับ 'closed' · backup_extra_export / backup_extra_import เนื้อโค้ดใหม่ (ชื่อ / พารามิเตอร์ / สิทธิ์ เดิม)
 --   ไฟล์ 43 migration-session-cut-2026-12-15.sql — เปลี่ยนรหัส = ตัด session อื่น · token ที่ถูกแทนเปลี่ยนรหัส / takeover ไม่ได้ (correction-log 12)
 --     change_my_password / session_takeover เนื้อโค้ดใหม่ (ชื่อ / พารามิเตอร์ / สิทธิ์ เดิม) · session_takeover อยู่ใน go-live-1/2-check ด้วย → แถว fn ที่นี่ = ชุด 3 แทนแล้ว
+--   ไฟล์ 44 migration-edit-scan-guard-2026-12-15.sql — แก้สแกนใช้กฎเดียวกับสแกน: เพดานจำนวน · ค่าติดลบ · โปรเจกต์ปิด / รีลีสยกเลิก · ล็อก (correction-log 13)
+--     edit_scan เนื้อโค้ดใหม่ (ชื่อ / พารามิเตอร์ / สิทธิ์ เดิม · ไม่อยู่ใน go-live-1/2-check)
 with expect(kind, name, h) as (values
   ('fn', '_asm_lock_units(p_ids uuid[])', '141d3ef49dfd30440b1bb9a0d4bdddcb'),
   ('fn', '_pkg_holders(p_child uuid)', '0c68428d10840fe5a23153769d412e0f'),
@@ -54,6 +56,8 @@ with expect(kind, name, h) as (values
   ('fn', 'session_takeover(p_token uuid)', 'd1e4d74f2eb4579e4d5472ea50cf9acf'),
   ('anon', 'change_my_password(text,text,text)', null),
   ('anon', 'session_takeover(uuid)', null),
+  ('fn', 'edit_scan(p_token text, p_part_unit_id uuid, p_scanned_at timestamp with time zone, p_new_qty integer, p_weight numeric, p_process_seconds integer, p_status text, p_recorded_at timestamp with time zone, p_operation_ids uuid[], p_material_length_mm numeric, p_slow_reason text, p_slow_note text, p_machine_id uuid)', 'f46388b8310f2b1cc4689c95bc00f1c6'),
+  ('anon', 'edit_scan(text,uuid,timestamp with time zone,integer,numeric,integer,text,timestamp with time zone,uuid[],numeric,text,text,uuid)', null),
   ('data', 'ป้ายใบละชิ้นที่อยู่ในบั้งเกิน 1 ชิ้น', null),
   ('data', 'ล็อตที่แพ็กลงบั้งรวมเกินจำนวนของล็อต', null)
 ), res as (

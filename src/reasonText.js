@@ -73,3 +73,27 @@ export function reasonText(code, t, ctx) {
   if (ctx === "rejected") return REJECTED(t)[code] || base[code] || code || t("ไม่ทราบสาเหตุ", "unknown");
   return base[code] || code || t("ไม่ทราบสาเหตุ", "unknown");
 }
+
+// ★ 2026-12-15 ไฟล์ 44: เหตุผลที่ edit_scan คืน (แก้ / ลบสแกน ในตารางสแกนของเครื่อง หน้าออฟฟิศ) → ข้อความ
+//   หน้าออฟฟิศเรียกด้วย t ค่าตั้งต้น (= ไทย) แล้ว i18n-dom แปลเป็น EN (คำแปลอยู่ i18n-app.js) · เดิมขึ้นรหัสดิบ เช่น "ไม่สำเร็จ: bad_qty"
+//   pytest tests/test_58b_edit_scan_guard.py เช็กว่าทุกรหัสที่ edit_scan คืนมี TH / EN
+const EDIT = (t, d) => ({
+  bad_qty: t("จำนวนต้องเป็น 0 ขึ้นไป", "quantity must be 0 or more"),
+  bad_seconds: t("เวลาทำงานติดลบไม่ได้", "run time can't be negative"),
+  bad_weight: t("น้ำหนักติดลบไม่ได้", "weight can't be negative"),
+  bad_length: t("ความยาววัสดุติดลบไม่ได้", "material length can't be negative"),
+  bad_status: t("สถานะไม่ถูกต้อง", "invalid status"),
+  not_found: t("ไม่พบสแกนนี้ (อาจถูกแก้ / ลบไปแล้ว) — โหลดใหม่", "scan not found (may have been edited / deleted) — reload"),
+  unit_qty: t("ป้ายใบละชิ้น แก้จำนวนได้แค่ 0 หรือ 1", "one-piece label — quantity can only be 0 or 1"),
+  over_qty: t(`เกินจำนวนสั่งของ Release — ขั้นตอนนี้ทำแล้ว ${d.done ?? "-"}/${d.total ?? "-"} ชิ้น`,
+              `over the release quantity — this step already has ${d.done ?? "-"}/${d.total ?? "-"} pcs`),
+  project_closed: t("โปรเจคปิดแล้ว — เปิดโปรเจคกลับก่อนจึงแก้สแกนได้", "project closed — reopen it before editing scans"),
+  release_cancelled: t(`Part ถูกยกเลิกใน ${d.version || "Modify"} — แก้สแกนไม่ได้`, `part cancelled in ${d.version || "Modify"} — scans can't be edited`),
+  forbidden: t("ไม่มีสิทธิ์แก้สแกน", "not allowed to edit scans"),
+  unauthorized: t("เซสชันหมดอายุ — ล็อกอินใหม่", "session expired — log in again"),
+});
+
+export function editScanText(data, t = (th) => th) {
+  const d = data || {};
+  return EDIT(t, d)[d.reason] || BASE(t)[d.reason] || t(`ข้อผิดพลาด (${d.reason || "?"})`, `error (${d.reason || "?"})`);
+}

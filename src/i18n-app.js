@@ -2978,3 +2978,25 @@ registerI18n({
     ["ไม่สำเร็จ ({1})", "Failed ({1})"],
   ],
 });
+
+// ★ 2026-12-15 ไฟล์ 44: ข้อความเหตุผลของแก้ / ลบสแกน (src/reasonText.js editScanText) · toast "ไม่สำเร็จ: …"
+registerI18n({
+  dict: {
+    "จำนวนต้องเป็น 0 ขึ้นไป": "Quantity must be 0 or more",
+    "เวลาทำงานติดลบไม่ได้": "Run time can't be negative",
+    "น้ำหนักติดลบไม่ได้": "Weight can't be negative",
+    "ความยาววัสดุติดลบไม่ได้": "Material length can't be negative",
+    "สถานะไม่ถูกต้อง": "Invalid status",
+    "ไม่พบสแกนนี้ (อาจถูกแก้ / ลบไปแล้ว) — โหลดใหม่": "Scan not found (may have been edited / deleted) — reload",
+    "ป้ายใบละชิ้น แก้จำนวนได้แค่ 0 หรือ 1": "One-piece label — quantity can only be 0 or 1",
+    "โปรเจคปิดแล้ว — เปิดโปรเจคกลับก่อนจึงแก้สแกนได้": "Project closed — reopen it before editing scans",
+    "ไม่มีสิทธิ์แก้สแกน": "Not allowed to edit scans",
+    "เซสชันหมดอายุ — ล็อกอินใหม่": "Session expired — log in again",
+  },
+  tpls: [
+    ["ไม่สำเร็จ: {1}", "Failed: {1}"],
+    ["เกินจำนวนสั่งของ Release — ขั้นตอนนี้ทำแล้ว {1}/{2} ชิ้น", "Over the release quantity — this step already has {1}/{2} pcs"],
+    ["Part ถูกยกเลิกใน {1} — แก้สแกนไม่ได้", "Part cancelled in {1} — scans can't be edited"],
+    ["ข้อผิดพลาด ({1})", "Error ({1})"],
+  ],
+});

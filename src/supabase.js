@@ -4,6 +4,7 @@ import {
   setCachedProgress, getCachedProgress, setDaySnapshot, getDaySnapshot,
   setCachedAsmState, getCachedAsmState,
 } from "./offline.js";
+import { editScanText } from "./reasonText.js";
 
 // ── ใส่ค่าจาก Supabase Project Settings → API ────────────────────────────────
 // ★ 2026-10-15: "same-origin" = เรียก API ผ่านที่อยู่เดียวกับหน้าเว็บ (ใช้ตอนทดลองบนคอม: vite dev proxy ส่งต่อไป Supabase ในเครื่อง
@@ -1066,7 +1067,7 @@ export async function editScan(partUnitId, scannedAt, opts = {}) {
   let { data, error } = await supabase.rpc("edit_scan", machineId ? { ...args, p_machine_id: machineId } : args);
   if (error && machineId && isMissingFnErr(error)) ({ data, error } = await supabase.rpc("edit_scan", args));
   if (error) { console.warn("edit_scan error", error); flagAuth(error); throw error; }
-  if (data && data.ok === false) throw new Error(data.reason || "failed");
+  if (data && data.ok === false) throw new Error(editScanText(data));   // ★ ไฟล์ 44: ข้อความ TH (i18n แปล EN) แทนรหัสดิบ
   return data || { ok: true };
 }
 

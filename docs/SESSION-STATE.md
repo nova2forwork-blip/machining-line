@@ -6,7 +6,7 @@
 - branch ทำงาน: `local-test` (commit ล่าสุดของงานหลัก `e621b5c`) · `main` ไม่แตะจนผู้ใช้พิมพ์ "ขึ้นจริง"
 - ตัวปล่อยจริงที่แช่แข็งไว้: tag `go-live-sec-1` (`d5b53e0`) · ห้ามแก้
 - ชุด 1 ✓ · ชุด 2 ล็อกที่ tag `go-live-2` (`c37dc79`) · ห้ามแก้ไฟล์ migration ของชุด 1–2
-- **ชุด 3 (`go-live-3.sql`) = 7 ไฟล์ (37–43) · ยังไม่ขึ้นจริง** — รอข้อมูลหน้างานให้กรอก `GO-LIVE-LOCAL.md` ก่อน
+- **ชุด 3 (`go-live-3.sql`) = 8 ไฟล์ (37–44) · ยังไม่ขึ้นจริง** — รอข้อมูลหน้างานให้กรอก `GO-LIVE-LOCAL.md` ก่อน
 
 ## งานชุด 3 ที่ทำแล้ว (ลำดับที่ทำ)
 | ข้อ | เรื่อง | commit | SQL | เทสหลัก |
@@ -21,12 +21,13 @@
 | #11 | ไฟล์ถอยของ #4 `rollback-packing-qty.sql` (คืนตัวฐานจริง) | ดู `git log` | — | `test_pl_008` |
 | ไฟล์ 42 | สำรองรายวันไม่ล้มเมื่อมีโปรเจกต์ปิด (ข้อห้ามรับ `closed`) + `backup_extra_*` ใช้ `_mls_require_admin` (เจอจากเทส #7 · correction-log 11) | ดู `git log` | ไฟล์ 42 `migration-backup-closed-2026-12-15.sql` | `test_57a` |
 | ไฟล์ 43 | เปลี่ยนรหัส = ตัด session อื่น (ถูกแทน + หมดอายุ) · token ที่ถูกแทนเปลี่ยนรหัส / takeover ไม่ได้ (เจอจากเทส #7 ข้อ 2 · correction-log 12) | ดู `git log` | ไฟล์ 43 `migration-session-cut-2026-12-15.sql` | `test_58a` |
+| ไฟล์ 44 | แก้ / ลบสแกนใช้กฎเดียวกับสแกน: เพดานจำนวน · ค่าติดลบ · โปรเจกต์ปิด / รีลีสยกเลิก · ล็อก · ข้อความ TH / EN (เจอจากเทส #7 ข้อ 2 · correction-log 13) | ดู `git log` | ไฟล์ 44 `migration-edit-scan-guard-2026-12-15.sql` | `test_58b` |
 
-ไฟล์ถอยเฉพาะงาน: #5 `rollback-scan-dup.sql` · #2 `rollback-bom-history.sql` · #10 `rollback-scan-lock.sql` · #12 `rollback-pack-lock.sql` · ไฟล์ 42 `rollback-backup-closed.sql` · ไฟล์ 43 `rollback-session-cut.sql` · #4 (+#12) `rollback-packing-qty.sql` (วิธีถอย + ลำดับอยู่ `GO-LIVE-LOCAL.md` · ไฟล์ถอยที่แตะฟังก์ชันเดียวกันมี guard หยุดเองถ้ารันผิดลำดับ) · #3 / #1 เป็นโค้ดเว็บล้วน (ถอย = ใช้เว็บ `go-live-sec-1`)
+ไฟล์ถอยเฉพาะงาน: #5 `rollback-scan-dup.sql` · #2 `rollback-bom-history.sql` · #10 `rollback-scan-lock.sql` · #12 `rollback-pack-lock.sql` · ไฟล์ 42 `rollback-backup-closed.sql` · ไฟล์ 43 `rollback-session-cut.sql` · ไฟล์ 44 `rollback-edit-scan-guard.sql` · #4 (+#12) `rollback-packing-qty.sql` (วิธีถอย + ลำดับอยู่ `GO-LIVE-LOCAL.md` · ไฟล์ถอยที่แตะฟังก์ชันเดียวกันมี guard หยุดเองถ้ารันผิดลำดับ) · #3 / #1 เป็นโค้ดเว็บล้วน (ถอย = ใช้เว็บ `go-live-sec-1`)
 
 ## ผลตรวจล่าสุด (หลัง `e621b5c`)
 - `npm run verify` ผ่าน 5/5 — pytest 1,233 ผ่าน / 0 ตก · api-check rpc 185 / from 52 ตรงหมด · smoke 4 หน้า
-- ฐานในเครื่อง: ชุด 2 `173/176 + 3 ตัวที่ชุด 3 แทนแล้ว` · sec 8/8 · ชุด 3 `✓ ครบ 36/36`
+- ฐานในเครื่อง: ชุด 2 `173/176 + 3 ตัวที่ชุด 3 แทนแล้ว` · sec 8/8 · ชุด 3 `✓ ครบ 38/38`
 - `npm run rehearse -- --web2=go-live-sec-1` บนสำเนาข้อมูลจริง: 13/13 ผ่าน · ข้อมูลเดิมไม่เปลี่ยน · ตารางใหม่ว่าง 1 (`bom_history`)
   · เว็บ `go-live-sec-1` กับฐานหลังชุด 3 ใช้ได้ (ถอยเว็บได้โดยไม่ถอยฐาน)
 - ฐานในเครื่องสะอาด: ไม่มีข้อมูลเทส `PYT-` ค้าง (โปรเจกต์ 0 · พนักงาน 0)
