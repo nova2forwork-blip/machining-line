@@ -271,6 +271,8 @@ const DICT = {
  "กำลังเตะ...": "Signing out...",
  "QR/ล็อตถูกลบหรือแก้": "QR/lot deleted or edited",
  "ลองซิงค์หลายครั้งไม่สำเร็จ": "Sync failed after several tries",
+ "ชิ้นอยู่บั้งอื่นแล้ว": "Part already in another box",
+ "เกินจำนวนป้าย / ล็อต": "Over label / lot qty",
  "โหลดไม่สำเร็จ:": "Failed to load:",
  "ทำเครื่องหมายไม่สำเร็จ:": "Failed to mark:",
  "งานหน้าเครื่อง": "Machine work",

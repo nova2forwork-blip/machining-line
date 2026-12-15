@@ -1,0 +1,64 @@
+-- go-live-3-check.sql — ตรวจหลังรัน go-live-3.sql (ขึ้นจริงชุดที่ 3) · อ่านอย่างเดียว ไม่แก้ข้อมูล
+-- ผลที่ถูก: แถวแรก "✓ ครบ N/N" · ถ้ามีแถว ✗ = ยังไม่ได้รัน หรือรันไม่ครบ (ส่งผลทั้งหมดมาให้ดู)
+--   ตรวจเฉพาะของชุด 3 · ของชุด 1–2 ตรวจด้วย go-live-2-check.sql (ต้องยัง ✓ ครบ 176/176 หลังรันชุด 3)
+--   fn = ฟังก์ชัน (เทียบเนื้อโค้ดด้วย md5 หลังตัด CR) · gone_fn = ฟังก์ชันเก่าที่ต้องถูกลบแล้ว
+--   anon = anon เรียกได้ (หน้าเครื่องใช้) · no_anon = anon ต้องเรียกไม่ได้ (ตัวช่วยภายใน)
+--   data = ตรวจข้อมูล (ต้องได้ 0)
+-- ค่าที่คาดไว้มาจากฐานในเครื่องหลังรัน migration ของชุด 3 (2026-12-14)
+--   ไฟล์ 37 migration-packing-qty-2026-12-14.sql — แพ็กตามจำนวนบนป้าย (open-questions #4)
+with expect(kind, name, h) as (values
+  ('fn', '_asm_lock_units(p_ids uuid[])', '141d3ef49dfd30440b1bb9a0d4bdddcb'),
+  ('fn', '_pkg_holders(p_child uuid)', '0c68428d10840fe5a23153769d412e0f'),
+  ('fn', '_pkg_lot_packed(p_release uuid)', '8009746a1089177a282c5d2ac7ec4962'),
+  ('fn', 'list_pack_conflicts(p_token uuid)', '11c1dad204ed48d4abf2a628f6a96605'),
+  ('fn', 'record_assembly_batch(p_token text, p_parent_qr text, p_parent_qty integer, p_children jsonb, p_operation_id uuid, p_client_id uuid, p_recorded_at timestamp with time zone, p_partial boolean)', '555daf7aa580b16d426c0022a2ff024d'),
+  ('fn', 'remove_assembly_child(p_token text, p_parent_unit_id uuid, p_child_unit_id uuid)', 'fc8e8ad3a165ab094a9f471252ae4300'),
+  ('gone_fn', 'record_assembly_batch(p_token text, p_parent_qr text, p_parent_qty integer, p_children jsonb, p_operation_id uuid, p_client_id uuid, p_recorded_at timestamp with time zone)', null),
+  ('anon', 'record_assembly_batch(text,text,integer,jsonb,uuid,uuid,timestamp with time zone,boolean)', null),
+  ('anon', 'remove_assembly_child(text,uuid,uuid)', null),
+  ('anon', 'list_pack_conflicts(uuid)', null),
+  ('no_anon', '_asm_lock_units(uuid[])', null),
+  ('no_anon', '_pkg_holders(uuid)', null),
+  ('no_anon', '_pkg_lot_packed(uuid)', null),
+  ('data', 'ป้ายใบละชิ้นที่อยู่ในบั้งเกิน 1 ชิ้น', null),
+  ('data', 'ล็อตที่แพ็กลงบั้งรวมเกินจำนวนของล็อต', null)
+), res as (
+  select kind, name,
+    case kind
+      when 'fn' then (select case when bool_or(md5(replace(p.prosrc, chr(13), '')) = e.h) then 'ok' else 'เวอร์ชันเก่า' end
+                        from pg_proc p where p.pronamespace = 'public'::regnamespace
+                         and p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' = e.name)
+      when 'gone_fn' then case when exists (select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace
+                         and p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' = e.name) then 'ยังไม่ถูกลบ' else 'ok' end
+      when 'anon' then case when to_regprocedure('public.' || e.name) is null then null
+                         when has_function_privilege('anon', to_regprocedure('public.' || e.name), 'execute') then 'ok' else 'anon เรียกไม่ได้' end
+      when 'no_anon' then case when to_regprocedure('public.' || e.name) is null then null
+                         when has_function_privilege('anon', to_regprocedure('public.' || e.name), 'execute') then 'anon เรียกได้' else 'ok' end
+      when 'data' then (select case when n = 0 then 'ok' else 'เจอ ' || n || ' รายการ' end from (
+        select count(*) as n from (
+          select l.child_unit_id
+            from public.assembly_links l
+            join public.part_units c on c.id = l.child_unit_id
+            join public.releases r on r.id = c.release_id
+            join public.part_units p on p.id = l.parent_unit_id
+            join public.part_master pm on pm.id = p.part_master_id
+           where pm.kind = 'package' and r.label_scope = 'unit' and e.name like 'ป้าย%'
+           group by l.child_unit_id having sum(greatest(l.qty, 1)) > 1
+          union all
+          select c.release_id
+            from public.assembly_links l
+            join public.part_units c on c.id = l.child_unit_id
+            join public.releases r on r.id = c.release_id
+            join public.part_units p on p.id = l.parent_unit_id
+            join public.part_master pm on pm.id = p.part_master_id
+           where pm.kind = 'package' and coalesce(r.qty, 0) > 0 and e.name like 'ล็อต%'
+           group by c.release_id, r.qty having sum(greatest(l.qty, 1)) > r.qty) x) y)
+    end as st
+  from expect e
+)
+select ผล, ชนิด, ชื่อ from (
+  select 0 as o, case when count(*) filter (where st = 'ok') = count(*) then '✓ ครบ ' else '✗ ได้ ' end
+         || count(*) filter (where st = 'ok') || '/' || count(*) as ผล, '' as ชนิด, '' as ชื่อ from res
+  union all
+  select 1, '✗ ' || coalesce(st, 'ไม่มี'), kind, name from res where st is distinct from 'ok'
+) x order by o, ชนิด, ชื่อ;

@@ -1865,6 +1865,14 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: var(--wa
 
 /* ── 2026-12-04 หน้า Packing List: หน้าต่างเดิมฝังเป็นแท็บ (ModalInline) ── */
 .pl-tabs { margin: 4px 0 14px; }
+/* ★ 2026-12-14 (#4) ชิ้นที่ชนกับอีกเครื่องตอนแพ็ก */
+.pl-conflict { background: var(--bad-bg); border: 1px solid var(--bad-line); color: var(--bad-fg); border-radius: 10px; padding: 8px 12px; margin: 4px 0 10px; font-size: 13px; }
+.pl-conflict-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pl-conflict-head .muted { color: var(--bad-fg); font-size: 12.5px; font-weight: 400; }
+.pl-conflict-head > button { margin-left: auto; }
+.pl-conflict-list { margin-top: 8px; display: grid; gap: 6px; max-height: 260px; overflow: auto; }
+.pl-conflict-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; padding-top: 6px; border-top: 1px solid var(--bad-line); }
+.pl-conflict-row > button { margin-left: auto; }
 .modal.modal-inline { max-width: none; max-height: none; overflow: visible; box-shadow: none; --modal-h: calc(100vh - 150px); }
 .modal-inline [data-inline-hide] { display: none; }
 /* ★ 2026-12-07 ผู้ใช้ "ช่องมันแคบอะ" (แท็บ Packing) — ในหน้า Packing List ไม่จำกัดความสูงรายการ (เลื่อนทั้งหน้าแทน) · แถบบันทึกติดล่างจอ */

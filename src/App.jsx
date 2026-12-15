@@ -15,7 +15,7 @@ import {
   logoutSession, setEmployeeActive, deleteEmployee, deleteMachine, recalcPartStatus, sessionHeartbeat,
   listActiveSessions, forceLogoutSession, updateReleaseHeader, auditRecord, listAuditLog, changeMyPassword,
   saveReleaseLabelScopes,
-  listDeadLetter, resolveDeadLetter, setBom, getBom, setPkgManifest, listContainerPlan, saveContainerPlan, bunkBoard, bunkMoveUnits, getShipmentDates, setShipmentDates, getContainerSizes, setContainerSizes, getShipmentSites, setShipmentSites, packingList, packingSave, createOperation, setOperationType,
+  listDeadLetter, resolveDeadLetter, listPackConflicts, setBom, getBom, setPkgManifest, listContainerPlan, saveContainerPlan, bunkBoard, bunkMoveUnits, getShipmentDates, setShipmentDates, getContainerSizes, setContainerSizes, getShipmentSites, setShipmentSites, packingList, packingSave, createOperation, setOperationType,
   getAssemblyState, listAssemblyParents, getUnitsByIds, getAssemblyBatches, assemblyChildParents, assemblyParentsOf,
   exportAllData, clearScansRelease, clearScansUnit, clearScansReleaseGroup,
   ensureDailyBackup, listBackups, snapshotAllProjects, restoreBackup, importBackup,
@@ -12871,6 +12871,48 @@ function ShipmentLoadingTab({ projects, active = true, onGoPacking }) {
 //   ใช้หน้าต่างเดิมทั้ง 3 ตัว ฝังในหน้าผ่าน ModalInline · แท็บที่เปิดแล้วค้างไว้ (สลับแท็บไม่เสียของที่กำลังแก้)
 const PL_TABS = ["build", "packing", "ship"];
 const PL_TAB_KEY = "mls.packingTab";
+// ★ 2026-12-14 (#4 แพ็กตาม qty): แถบนับชิ้นที่ชนกับอีกเครื่องตอนซิงค์ (หน้าเครื่องเอาออกจากคิวแล้ว · ยังไม่ได้ลงบั้งที่สแกน)
+//   ออฟฟิศตรวจของจริงในบั้ง · Admin กด "จัดการแล้ว" ได้ที่แถบนี้ (หรือการ์ดงานค้างซิงค์เดิม)
+function PackConflictBar({ L }) {
+  const [rows, setRows] = useState([]);
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(0);
+  const [err, setErr] = useState("");
+  const admin = isAdmin(getSession());
+  const load = useCallback(async () => { try { setRows(await listPackConflicts()); setErr(""); } catch (e) { setErr(String(e?.message || e)); } }, []);
+  useEffect(() => { load(); const id = setInterval(load, 60000); return () => clearInterval(id); }, [load]);
+  async function resolve(id) {
+    setBusy(id);
+    try { await resolveDeadLetter(id); setRows((p) => p.filter((r) => r.id !== id)); }
+    catch (e) { setErr(String(e?.message || e)); }
+    finally { setBusy(0); }
+  }
+  if (!rows.length && !err) return null;
+  return (
+    <div className="pl-conflict" data-testid="pl-conflicts" role="status">
+      <div className="pl-conflict-head">
+        <Icon name="warn" size={15} />
+        <b>{L(`ชิ้นที่ชนกับอีกเครื่องตอนแพ็ก ${fmtNum(rows.length)} รายการ`, `${fmtNum(rows.length)} part(s) clashed between tablets while packing`)}</b>
+        <span className="muted">{L("ยังไม่ได้ลงบั้งที่สแกน — ตรวจของจริงในบั้ง", "not saved into the scanned box — check the real box")}</span>
+        <Btn variant="ghost" size="sm" onClick={() => setOpen((v) => !v)}>{open ? L("ซ่อน", "Hide") : L("ดูรายการ", "Show")}</Btn>
+      </div>
+      {err ? <div style={{ color: "var(--bad-fg)", fontSize: 12.5 }}>{err}</div> : null}
+      {open && (
+        <div className="pl-conflict-list">
+          {rows.map((r) => (
+            <div key={r.id} className="pl-conflict-row">
+              <span className="muted" style={{ whiteSpace: "nowrap" }}>{fmtDT(r.client_ts || r.reported_at)} · {r.machine_code || "-"}</span>
+              <Badge tone="danger">{DL_REASONS[r.reason] || r.reason}</Badge>
+              <span>{packConflictLine({ reason: r.reason, ...(r.detail || {}) }, L)}</span>
+              {admin ? <Btn variant="ghost" size="sm" disabled={busy === r.id} onClick={() => resolve(r.id)}>{busy === r.id ? "..." : L("✓ จัดการแล้ว", "✓ Handled")}</Btn> : null}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function PackingListPage({ user }) {
   const [lang] = useLang();
   const L = (th, en) => (lang === "en" ? en : th);
@@ -12901,6 +12943,7 @@ function PackingListPage({ user }) {
           <div className="page-sub">{L("Build sheet · Packing List · Shipment Loading — ของแผง / บั้ง / ตู้ ตามโปรเจค", "Build sheet · Packing List · Shipment Loading — panels / bunks / containers per project")}</div>
         </div>
       </div>
+      <PackConflictBar L={L} />
       <div className="mat-seg pl-tabs" role="tablist" data-testid="pl-tabs">
         {tabs.map((t) => (
           <button key={t.k} type="button" role="tab" aria-selected={tab === t.k} className={tab === t.k ? "on" : ""} title={t.hint} data-testid={"pl-tab-" + t.k} onClick={() => pick(t.k)}>
@@ -16401,8 +16444,21 @@ const DL_REASONS = {
   not_found: "QR/ล็อตถูกลบหรือแก้",
   project_closed: "โปรเจคถูกปิด",
   retry_exhausted: "ลองซิงค์หลายครั้งไม่สำเร็จ",
+  child_in_other_box: "ชิ้นอยู่บั้งอื่นแล้ว",   // ★ 2026-12-14 (#4) แพ็กชนกับอีกเครื่องตอนซิงค์
+  child_over_qty: "เกินจำนวนป้าย / ล็อต",
 };
+// ★ 2026-12-14 (#4): รายละเอียดชิ้นที่ชนตอนแพ็ก (detail.type = pack_conflict) — ใช้ทั้งการ์ด Admin และแถบหน้า Packing
+function packConflictLine(d, L = (th) => th) {
+  const h = (d.holders || [])[0];
+  const where = d.reason === "child_in_other_box" && h
+    ? L(`อยู่บั้ง ${h.box || "-"} แล้ว`, `already in box ${h.box || "-"}`) + (h.machine || h.at ? ` (${[h.machine, h.at ? fmtDT(h.at) : ""].filter(Boolean).join(" · ")})` : "")
+    : L(`ใส่ได้อีก ${d.remain ?? 0}`, `${d.remain ?? 0} left`) + (d.lot_qty ? L(` · ล็อต ${fmtNum(d.lot_qty)} แพ็กแล้ว ${fmtNum(d.lot_packed ?? 0)}`, ` · lot ${fmtNum(d.lot_qty)}, packed ${fmtNum(d.lot_packed ?? 0)}`) : "");
+  return L(`${d.part_no || d.qr || "-"} × ${fmtNum(d.qty ?? 1)} → บั้ง ${d.box || "-"} · ${where}`,
+           `${d.part_no || d.qr || "-"} × ${fmtNum(d.qty ?? 1)} → box ${d.box || "-"} · ${where}`);
+}
 function DeadLetterCard() {
+  const [lang] = useLang();
+  const L = (th, en) => (lang === "en" ? en : th);
   const [rows, setRows] = useState(null);   // null = loading
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(0);
@@ -16421,6 +16477,7 @@ function DeadLetterCard() {
   }
 
   function itemText(r) {
+    if (r.detail && r.detail.type === "pack_conflict") return packConflictLine({ reason: r.reason, ...r.detail }, L);
     if (r.kind === "qr" || r.qr) return `QR ${r.qr || "-"}`;
     const d = r.detail || {};
     return "งานหน้าเครื่อง" + (d.quantity != null ? ` · ${fmtNum(d.quantity)} ชิ้น` : "");

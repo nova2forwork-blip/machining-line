@@ -474,6 +474,7 @@ table.stn-rec tr.stn-new td { color: var(--st-red); font-weight: 600; background
 @keyframes stnpop { from { opacity: 0; transform: translateX(-50%) scale(.9); } to { opacity: 1; transform: translateX(-50%) scale(1); } }
 /* แถบเตือน "ซิงค์ไม่สำเร็จถาวร" (QR ถูกลบ/แก้ฝั่งออฟฟิศ) — แตะเพื่อลองใหม่ */
 .stn-rejected { position: fixed; top: 44px; right: 16px; max-width: 60vw; font-family: var(--font-body); font-size: 12px; font-weight: 600; color: var(--on-strong); background: var(--st-alert); border-radius: 12px; padding: 6px 12px; z-index: 31; cursor: pointer; box-shadow: 0 8px 18px -8px rgba(200,40,40,.6); }
+.stn-conflict { min-height: 44px; font-size: 15px; }   /* ★ 2026-12-14 ชนกับเครื่องอื่น (#4) · แตะง่ายด้วยถุงมือ */
 .stn-rejected:active { transform: scale(.98); }
 .stn-rejected { border: none; font-family: var(--font-body); }   /* reset ปุ่มให้เหมือนชิปเดิม */
 
@@ -855,6 +856,8 @@ table.asw-tab thead th { text-align: left; font-size: 10px; letter-spacing: .04e
 table.asw-tab td { padding: 7px 10px; border-bottom: 1px solid var(--border); color: var(--text); vertical-align: middle; }
 .asw-r { cursor: pointer; } .asw-r:last-child td { border-bottom: none; }
 .asw-r.done { background: color-mix(in srgb, var(--dp) 7%, transparent); } .asw-r.partial { background: color-mix(in srgb, var(--warn) 6%, transparent); }
+.asw-r.conflict, .asw-r.conflict.partial { background: color-mix(in srgb, var(--st-alert) 16%, transparent); box-shadow: inset 3px 0 0 var(--st-alert); }   /* ★ 2026-12-14 ชิ้นที่ชน (#4) */
+.asw-conf { font-size: 12px; font-weight: 600; color: var(--st-alert); white-space: normal; margin-top: 2px; }
 .asw-r.hl { background: color-mix(in srgb, var(--warn) 13%, transparent) !important; box-shadow: inset 3px 0 0 var(--hl); }
 .asw-tab .c-n { width: 34px; } .asw-tab .nb { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; background: var(--dp-bg); border: 1px solid var(--border); font-family: var(--font-body); font-size: 11px; font-weight: 700; color: var(--muted); }
 .asw-r.done .nb { background: var(--green); border-color: var(--green); color: var(--dp-ink); }

@@ -118,13 +118,23 @@ const STAGES = [
         const secSum = secRows.find((x) => Number(x.n) === 99)?.ok || "";
         fs.appendFileSync(path.join(OUT, "sql.log"), secRows.map((x) => `${x.ok} ${x.name}`).join("\n") + "\n");
         if (!secSum.startsWith("✓")) return { ok: false, summary: `go-live-sec-check.sql ${secSum} — ฐานในเครื่องยังไม่ได้รัน go-live-sec.sql`, details: secRows.filter((x) => x.ok === "✗").map((x) => x.name) };
+        // ★ 2026-12-14 ชุด 3: มีไฟล์ตรวจของชุด 3 แล้ว → ฐานในเครื่องต้องรัน migration ชุด 3 ครบด้วย
+        let b3Txt = "";
+        const b3File = path.join(ROOT, "go-live-3-check.sql");
+        if (fs.existsSync(b3File)) {
+          const b3 = await db.query(fs.readFileSync(b3File, "utf8"));
+          const b3Rows = (Array.isArray(b3) ? b3.at(-1) : b3).rows.map((x) => Object.values(x).filter(Boolean).join(" · "));
+          fs.appendFileSync(path.join(OUT, "sql.log"), b3Rows.join("\n") + "\n");
+          if (!(b3Rows[0] || "").startsWith("✓")) return { ok: false, summary: `go-live-3-check.sql ${b3Rows[0] || "?"} — ฐานในเครื่องยังไม่ได้รัน migration ชุด 3 ล่าสุด`, details: b3Rows.slice(1, 12) };
+          b3Txt = ` · go-live-3 ${b3Rows[0].replace(/^✓\s*/, "")}`;
+        }
         // ★ 2026-12-14 api-check: ทุก .rpc / .from ในโค้ดตอนนี้ ต้องมีฟังก์ชัน / พารามิเตอร์ / ตาราง / คอลัมน์ในฐานในเครื่อง
         const ac = run("api-check", process.execPath, [path.join(ROOT, "scripts", "api-check.mjs"), "--json"], { timeoutMin: 3 });
         let api = null; try { api = JSON.parse(ac.stdout.trim().split("\n").pop()); } catch { /* อ่านผลไม่ได้ */ }
         if (!api) return { ok: false, summary: "api-check รันไม่ได้", details: lastLines(ac.out, 4) };
         if (api.bad.length) return { ok: false, summary: `api-check: โค้ดเรียกฐานไม่ตรง ${api.bad.length} จุด (ชื่อฟังก์ชัน / พารามิเตอร์ / ตาราง / คอลัมน์)`, details: api.bad.slice(0, 10) };
         const apiTxt = ` · api-check rpc ${api.rpcCalls} จุด / from ${api.tableCalls} จุด ตรงทั้งหมด`;
-        if (head.startsWith("✓")) return { ok: true, summary: `${head.replace(/^✓\s*/, "")} (ฟังก์ชัน ตาราง คอลัมน์ สิทธิ์ ตรงกับ go-live-2-check.sql) · go-live-sec ${secSum.replace(/^✓\s*/, "")}` + apiTxt, details: [] };
+        if (head.startsWith("✓")) return { ok: true, summary: `${head.replace(/^✓\s*/, "")} (ฟังก์ชัน ตาราง คอลัมน์ สิทธิ์ ตรงกับ go-live-2-check.sql) · go-live-sec ${secSum.replace(/^✓\s*/, "")}` + apiTxt + b3Txt, details: [] };
         return { ok: false, summary: `ไม่ตรง ${rows.length - 1} รายการ (${head}) — ฐานในเครื่องยังไม่ได้รัน migration ล่าสุด หรือไฟล์ตรวจยังไม่ได้อัปเดต`, details: rows.slice(1, 11) };
       } catch (e) {
         return { ok: false, summary: "รันไฟล์ตรวจ SQL ไม่สำเร็จ", details: [e.message] };

@@ -112,3 +112,17 @@ def test_gl_006_batch1_files_frozen():
     assert [h[0] for h in heads] == _listed()[:BATCH1_COUNT], "25 ไฟล์แรกของรายการต้องตรงกับ go-live-1.sql"
     changed = [f for f, h in heads if not _md5_ok(f, h)]
     assert not changed, f"ไฟล์ของชุด 1 ถูกแก้หลังจุดตัด (ให้เขียน migration ใหม่แทน): {changed}"
+
+
+def test_gl_008_locked_bundles_byte_identical_to_tag():
+    """go-live-1.sql / go-live-2.sql ต้องเหมือน tag go-live-2 ทุกบรรทัด (ไม่สน CR) — รวมบรรทัดหัว "NN/รวม"
+       (2026-12-14 เพิ่มไฟล์ชุด 3 แล้วหัวของ go-live-2.sql เปลี่ยนจาก /36 เป็น /37 — test_gl_005 ดูแค่ชื่อไฟล์ จับไม่ได้)"""
+    import shutil
+    import subprocess
+    git = shutil.which("git")
+    if not git or subprocess.run([git, "rev-parse", "-q", "--verify", "refs/tags/go-live-2"], cwd=ROOT, capture_output=True).returncode:
+        pytest.skip("ไม่มี git / tag go-live-2")
+    for f in ("go-live-1.sql", "go-live-2.sql"):
+        old = subprocess.run([git, "show", f"go-live-2:{f}"], cwd=ROOT, capture_output=True).stdout.decode("utf-8").replace("\r", "")
+        now = (ROOT / f).read_text(encoding="utf-8").replace("\r", "")
+        assert old == now, f"{f} ไม่ตรงกับ tag go-live-2 — ชุดที่ล็อกแล้วห้ามเปลี่ยน (รัน node scripts/go-live-bundle.mjs แล้วดู git diff)"

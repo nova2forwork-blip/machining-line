@@ -9,7 +9,7 @@ import {
   findUnitByQr, lastQrLookupOffline, findManualPartOptions, getMachineDay, recordMachineWork, lookupCancelledQr,
   onScanQueue, flushScanQueue, logoutSession, prefetchUnitsForOffline, prefetchAssemblyForOffline,
   rejectedQueueCount, onRejectedQueue, retryRejected, sessionHeartbeat, getMachineOps, reportDeadLetter,
-  listRejected, clearRejected, getAssemblyState, recordAssembly, removeAssemblyChild,
+  listRejected, clearRejected, listSyncConflicts, clearSyncConflicts, onSyncConflicts, getAssemblyState, recordAssembly, removeAssemblyChild,
   recordAssemblyBatch, getAssemblyBatches, logAssemblyRemoval, assemblyBatchSupported, assemblyPackSupported, assemblyChildParents,
   uploadPackingPhoto, recordPackingPhotos, getPartMeta, listAssemblyParents, listGlazingParents,
   getOpenDowntime, listMachineReports,
@@ -238,6 +238,17 @@ function reasonText(code, t) {
 }
 const fmt = (n) => Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: 3 });
 const pad = (n) => String(n).padStart(2, "0");
+// ★ 2026-12-14 (#4 แพ็กตาม qty): ข้อความชิ้นที่ชน — ใช้ทั้งตอนบันทึกออนไลน์ (แถวแดง) และรายการที่ชนตอนซิงค์
+function packConflictText(c, t) {
+  const h = c.holder || (c.holders || [])[0] || null;
+  const at = (() => { if (!h || !h.at) return ""; const d = new Date(h.at); return isNaN(d.getTime()) ? "" : `${pad(d.getHours())}:${pad(d.getMinutes())}`; })();
+  const who = h ? [h.machine, at].filter(Boolean).join(" · ") : "";
+  if (c.reason === "child_in_other_box") {
+    return t(`อยู่บั้ง ${h?.box || "อื่น"} แล้ว${who ? ` (${who})` : ""} — เอาออกจากบั้งเดิมก่อน`,
+             `already in box ${h?.box || "another"}${who ? ` (${who})` : ""} — remove it there first`);
+  }
+  return t(`เกินจำนวนป้าย / ล็อต — ใส่ได้อีก ${c.remain ?? 0}`, `over the label / lot quantity — ${c.remain ?? 0} left`);
+}
 function hms(sec) {
   sec = Math.max(0, Math.floor(sec || 0));
   return `${pad(Math.floor(sec / 3600))}:${pad(Math.floor((sec % 3600) / 60))}:${pad(sec % 60)}`;
@@ -662,6 +673,7 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
   const [asmParent, setAsmParent] = useState(null);     // { unit, bom:[{child_pm_id, qty, part_no, part_name}] }
   const [asmParentQty, setAsmParentQty] = useState(1);  // "จำนวนที่จะทำ" ของเบอร์แม่ (ซับ) — เข้ายอดผลิต + ใช้เทียบ BOM×จำนวน (ปิดงานอัตโนมัติ)
   const [asmQtyLocked, setAsmQtyLocked] = useState(false);  // ซับ: ยืนยัน "จำนวนที่จะทำ" แล้วค่อยเริ่มสแกนลูก (กันปิดงานอัตโนมัติก่อนตั้งจำนวน)
+  const [asmConflicts, setAsmConflicts] = useState(() => new Map());   // ★ 2026-12-14 qr → ข้อความชิ้นที่ชน (แถวแดง)
   const [asmChildren, setAsmChildren] = useState([]);   // [{ unit_id, qr, child_pm_id, part_no, qty }]
   const [asmPending, setAsmPending] = useState(null);   // ลูกที่เพิ่งสแกน รอกด "ใส่เข้าเบอร์แม่" (แผงยืนยันต่อชิ้น — โหมดประกอบ)
   const [asmDone, setAsmDone] = useState(null);         // แจ้งเตือน "ประกอบ/แพ็กเสร็จ" เด้งกลางจอหลังยืนยันสำเร็จ { partNo, count, isPack, queued }
@@ -684,6 +696,8 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
   const [pending, setPending] = useState(() => myQueueCount());          // ★ รอบ 11: งานค้าง "ของบัญชีนี้"
   const [foreign, setForeign] = useState(() => queueForeignOwners());   // ★ รอบ 11 (A1): งานค้างของบัญชีอื่นบนแท็บเล็ตนี้
   const [rejected, setRejected] = useState(rejectedQueueCount());
+  const [syncConflicts, setSyncConflicts] = useState(() => listSyncConflicts().length);   // ★ 2026-12-14 ชิ้นที่ชนตอนซิงค์ (ส่งออฟฟิศแล้ว)
+  const [showConflicts, setShowConflicts] = useState(false);
   const [storageFull, setStorageFull] = useState(false);   // ที่เก็บเต็ม — โชว์แถบค้างจนกว่าจะบันทึกได้
   const [online, setOnline] = useState(typeof navigator === "undefined" || navigator.onLine !== false);
   const [showRejected, setShowRejected] = useState(false); // เปิดแผงจัดการคิวซิงค์ไม่สำเร็จ
@@ -809,7 +823,8 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
     if (rejectedQueueCount() > 0) reportDeadLetter();   // มีงานค้างเดิมค้างอยู่ → แจ้ง office ตอนเปิดเครื่อง
     const off = onScanQueue(() => { setPending(myQueueCount()); setForeign(queueForeignOwners()); });
     const offR = onRejectedQueue((n) => setRejected(n));
-    return () => { off(); offR(); };
+    const offC = onSyncConflicts((n) => setSyncConflicts(n));
+    return () => { off(); offR(); offC(); };
   }, []);
 
   // สถานะออนไลน์/ออฟไลน์ (reactive) — ใช้โชว์แถบสถานะเน็ตด้านบน
@@ -1717,7 +1732,7 @@ Over the released quantity — you can still save (spare) · if this was a wrong
     return () => clearTimeout(id);
   }, [asmDone]);
 
-  function asmReset() { setAsmParent(null); setAsmParentQty(1); setAsmQtyLocked(false); setAsmChildren([]); setAsmPending(null); asmClientRef.current = null; setPackPhotos([]); setPhotoOpen(false); setAsmUndo(null); }
+  function asmReset() { setAsmConflicts(new Map()); setAsmParent(null); setAsmParentQty(1); setAsmQtyLocked(false); setAsmChildren([]); setAsmPending(null); asmClientRef.current = null; setPackPhotos([]); setPhotoOpen(false); setAsmUndo(null); }
   // ★ รอบ 12 (D): แตะชิปพลาด = เอาออกทันที → มีปุ่ม "↶ เอาคืน" 6 วิ (เดิมไม่มี undo ต้องสแกนใหม่)
   const [asmUndo, setAsmUndo] = useState(null);   // { child, idx }
   const asmUndoTimer = useRef(0);
@@ -1843,6 +1858,9 @@ Add anyway?`),
       release_cancelled: t("Part นี้ถูกยกเลิกใน Modify — บันทึกไม่ได้", "part cancelled by a Modify"),
       nothing: t("ยังไม่มีอะไรให้บันทึก", "nothing to save"),
       too_many: t("สแกนลูกเกิน 500 รายการในรอบเดียว — แบ่งบันทึกเป็นหลายรอบ", "over 500 children in one save — split it"),
+      // ★ 2026-12-14 (#4 แพ็กตาม qty) — ไม่บันทึกทั้งรอบ · แถวที่ชนเป็นสีแดง
+      child_in_other_box: t("มีชิ้นอยู่บั้งอื่นแล้ว — ไม่ได้บันทึกรอบนี้", "a part is already in another box — nothing saved"),
+      child_over_qty: t("ใส่เกินจำนวนป้าย / ล็อต — ไม่ได้บันทึกรอบนี้", "over the label / lot quantity — nothing saved"),
     };
     return m[r] || t("บันทึกประกอบไม่สำเร็จ", "assembly failed");
   };
@@ -2303,13 +2321,17 @@ Add anyway?`),
         flash((res.queued ? t(`✓ บันทึกแล้ว ${pno} — ${what} · เก็บเข้าคิว รอซิงค์`, `✓ Saved ${pno} — ${what} · queued`)
                           : t(`✓ บันทึกแล้ว ${pno} — ${what}`, `✓ Saved ${pno} — ${what}`)) + photoNote, "ok");
         setAsmDone({ partNo: pno, count: pq > 0 ? pq : n, isPack: isPackP, isSub: dept === "assembly" && pq > 0, queued: !!res.queued });
+        setAsmConflicts(new Map());
         setAsmParent(null); setAsmChildren([]); asmClientRef.current = null; setAsmParentQty(1); setAsmQtyLocked(false);
         setPackPhotos([]); setPhotoOpen(false);
         reload();
       } else if (res && res.reason === "storage_full") {
         errorBeep(); flash(t("ที่เก็บข้อมูลเต็ม — บันทึกไม่สำเร็จ (เคลียร์คิวเก่าก่อน)", "storage full — clear the queue first"), "warn");
       } else {
-        errorBeep(); flash(asmReason(res?.reason) + (res?.reason ? ` [${res.reason}]` : "") + (res?.qr ? ` · ${res.qr}` : ""), "warn");
+        const cf = Array.isArray(res?.conflicts) ? res.conflicts : [];
+        if (cf.length) setAsmConflicts(new Map(cf.map((c) => [c.qr, packConflictText(c, t)])));   // แถวที่ชน = แดง · แตะ ✕ เอาออกแล้วบันทึกใหม่
+        errorBeep(); flash(asmReason(res?.reason) + (res?.reason ? ` [${res.reason}]` : "")
+          + (cf.length ? " · " + cf.map((c) => `${c.part_no || c.qr}: ${packConflictText(c, t)}`).join(" · ") : (res?.qr ? ` · ${res.qr}` : "")), "warn");
       }
     } catch (e) {
       errorBeep();
@@ -2586,7 +2608,7 @@ Add anyway?`),
       onDecoded={onDecoded} onManualEntry={onManualEntry} onPickUnit={onPickUnit}
       confirmCancel={confirmCancel} confirmPart={confirmPart}
       closeScan={closeScan} rescan={backToRun} dupCount={dupCount} matReady={matReady} quick={quick}
-      isAsm={isAsm} asmType={dept} asmParent={asmParent} asmChildren={asmChildren} asmComplete={asmComplete}
+      isAsm={isAsm} asmType={dept} asmParent={asmParent} asmChildren={asmChildren} asmConflicts={asmConflicts} asmComplete={asmComplete}
       asmParentQty={asmParentQty} setAsmParentQty={setAsmParentQty} asmAutoIn={asmAutoIn}
       asmQtyLocked={asmQtyLocked} setAsmQtyLocked={setAsmQtyLocked}
       asmDecoded={asmDecoded} asmManual={asmManual} asmScan={asmScan}
@@ -2624,6 +2646,15 @@ Add anyway?`),
           <div className="stn-rejected" onClick={() => setStorageFull(false)} style={{ background: "#b91c1c" }}>
             <Icon name="warn" size={15} className="stn-ico" />{t("ที่เก็บข้อมูลเต็ม — งานอาจไม่ถูกบันทึก! แจ้งผู้ดูแล (แตะเพื่อซ่อน)", "Storage full — notify admin (tap to hide)")}
           </div>
+        )}
+        {syncConflicts > 0 && (
+          <button type="button" className="stn-rejected stn-conflict" onClick={() => setShowConflicts(true)} style={rejected > 0 ? { top: 96 } : undefined}
+            title={t("ชิ้นที่ชนกับเครื่องอื่นตอนซิงค์ — ส่งออฟฟิศแล้ว", "Parts that clashed with another tablet — sent to the office")}>
+            <Icon name="warn" size={15} className="stn-ico" />{t("ชนกับเครื่องอื่น", "Clashed with another tablet")} {syncConflicts} · {t("แตะดู", "tap to view")}
+          </button>
+        )}
+        {showConflicts && (
+          <ConflictPanel t={t} onClose={() => setShowConflicts(false)} onAck={() => { clearSyncConflicts(); setShowConflicts(false); }} />
         )}
         {rejected > 0 && (
           <button type="button" className="stn-rejected" onClick={() => setShowRejected(true)}>
@@ -2724,7 +2755,16 @@ Add anyway?`),
                 "Storage full — work may not be saved! Close other apps / clear browser data, then retry · notify admin (tap to hide)")}
         </div>
       )}
-      {rejected > 0 && (
+      {syncConflicts > 0 && (
+          <button type="button" className="stn-rejected stn-conflict" onClick={() => setShowConflicts(true)} style={rejected > 0 ? { top: 96 } : undefined}
+            title={t("ชิ้นที่ชนกับเครื่องอื่นตอนซิงค์ — ส่งออฟฟิศแล้ว", "Parts that clashed with another tablet — sent to the office")}>
+            <Icon name="warn" size={15} className="stn-ico" />{t("ชนกับเครื่องอื่น", "Clashed with another tablet")} {syncConflicts} · {t("แตะดู", "tap to view")}
+          </button>
+        )}
+        {showConflicts && (
+          <ConflictPanel t={t} onClose={() => setShowConflicts(false)} onAck={() => { clearSyncConflicts(); setShowConflicts(false); }} />
+        )}
+        {rejected > 0 && (
         <button type="button" className="stn-rejected" onClick={() => setShowRejected(true)}
           title={t("แตะเพื่อจัดการคิวที่ซิงค์ไม่สำเร็จ", "Tap to manage failed-sync queue")}>
           <Icon name="warn" size={15} className="stn-ico" />{t("ซิงค์ไม่สำเร็จ", "Failed to sync")} {rejected} {t("ชิ้น", "pcs")} — {t("แตะเพื่อจัดการ", "tap to manage")}
@@ -3129,7 +3169,7 @@ function PendConfirm({ pending, onAdd, onCancel, busy, t }) {
 //    คอลัมน์: # · เบอร์ชิ้น/ยูนิต · รายละเอียด · ขนาด/ยาว(ประกอบ)|น้ำหนัก(แพ็ก) · จำนวน · ประกอบแล้ว/แพ็กแล้ว (X/Y)
 //    ✓ = ครบ · ◐ = บางส่วน · ○ = ยังไม่ทำ (นับสะสม: ที่ติดไปแล้ว + ที่สแกนรอบนี้) · สแกนลูก = ติ๊กเพิ่มอัตโนมัติ
 //    ใช้คอมโพเนนต์เดียวทั้งประกอบ (ธีมเขียว) และแพ็ก (isPack → ธีมน้ำเงินจาก .dept-packing + ปุ่มถ่ายรูป)
-function AsmWorksheet({ asmParent, asmChildren, asmType, asmComplete, asmReset, asmOpenCam, asmScan, asmConfirm, asmRemoveChild, asmRemoveInstalled, asmUndo = null, asmUndoRemove, busy, t, childWord, confirmVerb, isPack = false, parentQty = 1, setParentQty, autoIn = 0, qtyLocked = false, setQtyLocked, openPhoto, packPhotos = [], photoRemove }) {
+function AsmWorksheet({ asmParent, asmChildren, asmConflicts = new Map(), asmType, asmComplete, asmReset, asmOpenCam, asmScan, asmConfirm, asmRemoveChild, asmRemoveInstalled, asmUndo = null, asmUndoRemove, busy, t, childWord, confirmVerb, isPack = false, parentQty = 1, setParentQty, autoIn = 0, qtyLocked = false, setQtyLocked, openPhoto, packPhotos = [], photoRemove }) {
   const isGlz = asmType === "glazing";   // ★ รอบ 22: สเตชันติดกระจก — ใส่ "จำนวนที่ติดกระจก" ก่อน · สแกนกระจกได้ (ไม่บังคับ) · กดบันทึกเอง
   const isSub = asmType === "assembly";   // สเตชัน "ซับ" — มีช่อง "จำนวนที่จะทำ" + ปิดงานอัตโนมัติเมื่อครบ BOM (ซ่อน BOM)
   const isPnl = asmType === "panel";      // ★ รอบ 24: สเตชันแผงก็ใส่จำนวนเบอร์แม่ (ป้ายล็อต 1 ใบ = หลายแผง)
@@ -3235,6 +3275,7 @@ function AsmWorksheet({ asmParent, asmChildren, asmType, asmComplete, asmReset, 
   }));
   const thisRoundRows = asmChildren.map((c) => ({
     key: "n" + c.unit_id, unit_id: c.unit_id, part_no: c.part_no || "—", qr: c.qr || "—", now: true, len: c.len ?? null, wt: c.wt ?? null, qty: c.qty ?? 1,
+    conflict: asmConflicts.get(c.qr) || null,
   }));
   const freeRows = [...installedRows, ...thisRoundRows];
   const scannedCount = freeRows.length;
@@ -3293,9 +3334,9 @@ function AsmWorksheet({ asmParent, asmChildren, asmType, asmComplete, asmReset, 
           </tr></thead>
           <tbody>
             {freeRows.map((r, i) => (
-              <tr key={r.key} className={"asw-r" + (r.now ? " partial" : " done")}>
+              <tr key={r.key} className={"asw-r" + (r.now ? " partial" : " done") + (r.conflict ? " conflict" : "")}>
                 <td className="c-n"><span className="nb">{i + 1}</span></td>
-                <td className="c-pn">{r.part_no}</td>
+                <td className="c-pn">{r.part_no}{r.conflict ? <div className="asw-conf">{r.conflict}</div> : null}</td>
                 <td className="c-desc" style={{ fontFamily: "var(--font-mono, monospace)", fontSize: 12 }}>{r.qr}</td>
                 <td className="c-len">{r.len != null && !isNaN(Number(r.len)) ? <>{fmtNum(r.len, 0)}<span className="u"> mm</span></> : "—"}</td>
                 <td className="c-len">{r.wt != null && !isNaN(Number(r.wt)) ? <>{fmtNum(r.wt, 2)}<span className="u"> kg</span></> : "—"}</td>
@@ -3644,7 +3685,7 @@ function modNoteText(note, lang) {
     .replace(/เพิ่มจำนวน/g, "Qty increased").replace(/ลดจำนวน/g, "Qty reduced").replace(/ยกเลิก Part/g, "Part cancelled");
 }
 function WorkArea({ step, elapsed, unit, progress, qty, setQty, status, setStatus, statusLock = { finishedExists: false, inProcessExists: false }, busy, onDecoded, onManualEntry, onPickUnit, confirmCancel, confirmPart, closeScan, rescan, dupCount = 0, matReady = false, quick = false,
-  isAsm, asmType, asmParent, asmChildren = [], asmComplete, asmDecoded, asmManual, asmScan, asmConfirm, asmRemoveChild, asmRemoveInstalled, asmReset, asmOpenCam,
+  isAsm, asmType, asmParent, asmChildren = [], asmConflicts, asmComplete, asmDecoded, asmManual, asmScan, asmConfirm, asmRemoveChild, asmRemoveInstalled, asmReset, asmOpenCam,
   asmUndo = null, asmUndoRemove,
   asmParentQty = 1, setAsmParentQty, asmAutoIn = 0, asmQtyLocked = false, setAsmQtyLocked,
   asmPending = null, asmAddPending, asmCancelPending,
@@ -3671,7 +3712,7 @@ function WorkArea({ step, elapsed, unit, progress, qty, setQty, status, setStatu
           <AsmParentPicker dept={asmType} isPack={isPack} onScan={asmOpenCam} onPick={asmScan} t={t} />
         ) : (
           <AsmWorksheet
-            asmParent={asmParent} asmChildren={asmChildren} asmType={asmType}
+            asmParent={asmParent} asmChildren={asmChildren} asmConflicts={asmConflicts} asmType={asmType}
             asmComplete={asmComplete} asmReset={asmReset} asmOpenCam={asmOpenCam} asmScan={asmScan}
             asmConfirm={asmConfirm} asmRemoveChild={asmRemoveChild} asmRemoveInstalled={asmRemoveInstalled} busy={busy} t={t}
             asmUndo={asmUndo} asmUndoRemove={asmUndoRemove}
@@ -4253,6 +4294,38 @@ function CameraScan({ onDecoded, onManualEntry, onPickUnit, busy, onClose, locke
 }
 
 // ── แผงจัดการคิว "ซิงค์ไม่สำเร็จ" (rejected) — ดูรายการ + ลองใหม่ทั้งหมด / ล้างทิ้ง ──
+// ★ 2026-12-14 (#4): ชิ้นที่ชนกับเครื่องอื่นตอนซิงค์ — server ลงรายการให้ออฟฟิศแล้ว · ไม่มี "ลองใหม่" (ส่งซ้ำก็ชนเหมือนเดิม)
+function ConflictPanel({ t, onClose, onAck }) {
+  const items = listSyncConflicts();
+  const when = (ts) => { if (!ts) return ""; const d = new Date(ts); return isNaN(d.getTime()) ? "" : `${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+  return (
+    <div className="stn-rej-backdrop" onClick={onClose}>
+      <div className="stn-rej-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="stn-rej-head">
+          <b><Icon name="warn" size={15} className="stn-ico" />{t("ชนกับเครื่องอื่นตอนซิงค์", "Clashed with another tablet")} ({items.length})</b>
+          <button type="button" className="stn-rej-x" onClick={onClose} aria-label={t("ปิด", "Close")}>✕</button>
+        </div>
+        <div className="stn-rej-note">
+          {t("อีกเครื่องบันทึกไปก่อน — ตรวจของจริงในบั้ง (ส่งออฟฟิศแล้ว)", "Another tablet saved these first — check the real box (office notified)")}
+        </div>
+        <div className="stn-rej-list">
+          {items.length === 0 && <div className="stn-rej-empty">{t("ไม่มีรายการ", "No items")}</div>}
+          {items.map((c) => (
+            <div className="stn-rej-item" key={c.key}>
+              <div className="stn-rej-what stn-mono">{c.part_no || c.qr}{c.box ? ` → ${c.box}` : ""}</div>
+              <div className="stn-rej-reason">{packConflictText(c, t)}</div>
+              <div className="stn-rej-when stn-mono">{when(c.at)}</div>
+            </div>
+          ))}
+        </div>
+        <div className="stn-rej-actions">
+          <button type="button" className="stn-pill yes" onClick={onAck}>{t("รับทราบ", "OK")}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function RejectedPanel({ t, onClose, onRetry, onClear }) {
   const items = listRejected();
   const [confirmClear, setConfirmClear] = useState(false);

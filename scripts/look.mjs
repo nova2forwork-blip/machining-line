@@ -16,6 +16,7 @@
 //   --wait=3000            รอหลังโหลด / หลังคลิก (ms) · --full ถ่ายทั้งหน้า · --dark ธีมมืด (night) · --lang=en
 //   --role=admin           บทบาทบัญชีชั่วคราวของหน้าออฟฟิศ (ตั้งต้น admin — เห็นทุกเมนู)
 //   --compare=<ชุดเดิม>    เทียบผลกับชุดเดิม
+//   --ls="<key>|<ค่า>"     ใส่ localStorage ก่อนโหลด (หลายครั้งได้ · เช่น --ls='mls-sync-conflicts|[...]' ถ่ายหน้าเครื่องตอนมีรายการชน)
 //   --css="<css>"          ใส่ CSS ชั่วคราวก่อนถ่าย / วัด (ลองหน้าตาโดยไม่แก้ไฟล์ · ใช้พิสูจน์ว่าการวัดจับได้)
 //
 // วัด: ล้นจอ · ปุ่ม < 44px / < 32px (นับพื้นที่แตะ ::before/::after) · พื้นที่แตะทับกัน (จิ้ม 9 จุดในปุ่ม ดูว่าเบราว์เซอร์ส่งให้ปุ่มอื่น
@@ -275,6 +276,11 @@ async function shoot(browser, base, shot, size) {
   if (shot.tab) await ctx.addInitScript((t) => { try { sessionStorage.setItem("mls.nav", JSON.stringify({ tab: t })); } catch { /* ignore */ } }, shot.tab);
   // แอปจำธีมเองใน localStorage "mls-theme" (soft / night · src/theme.js) ไม่ได้ดูค่ามืดของเครื่อง → ตั้งให้ตรง ๆ
   await ctx.addInitScript((t) => { try { localStorage.setItem("mls-theme", t); } catch { /* ignore */ } }, flag("dark") ? "night" : "soft");
+  // ★ 2026-12-15 --ls="<key>|<ค่า>" ใส่ localStorage ก่อนโหลด (ใส่ได้หลายครั้ง) — ถ่ายสถานะที่มาจากเครื่อง เช่น รายการชนตอนซิงค์ (ข้อมูลทดสอบในเบราว์เซอร์เท่านั้น)
+  for (const kv of argv.filter((x) => x.startsWith("--ls=")).map((x) => x.slice(5))) {
+    const i = kv.indexOf("|");
+    if (i > 0) await ctx.addInitScript(([k, v]) => { try { localStorage.setItem(k, v); } catch { /* ignore */ } }, [kv.slice(0, i), kv.slice(i + 1)]);
+  }
   const p = await ctx.newPage();
   const errors = [], badReq = [];
   p.on("console", (m) => { if (m.type() === "error") errors.push(m.text().slice(0, 200)); });

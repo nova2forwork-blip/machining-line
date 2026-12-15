@@ -1588,6 +1588,31 @@ export function queueForeignOwners() {
 }
 export function myQueueCount() { const me = sessionUser(); return qRead().filter((it) => ownedByMe(it, me)).length; }
 
+// ── ชิ้นที่ชนกับเครื่องอื่นตอนซิงค์ (#4 แพ็กตาม qty · 2026-12-14) ──
+//   server ลงรายการให้ออฟฟิศเองแล้ว (sync_dead_letter) — ที่เครื่องเก็บไว้แค่ให้พนักงานเห็นว่ามีอะไรชน จนกว่าจะแตะรับทราบ
+//   ไม่อยู่ในคิว / ไม่อยู่ใน "ซิงค์ไม่สำเร็จ" → ไม่มีปุ่มลองใหม่ (ส่งซ้ำก็ชนเหมือนเดิม)
+const CONFLICT_KEY = "mls-sync-conflicts";
+const conflictListeners = new Set();
+function cfRead() { try { return JSON.parse(localStorage.getItem(CONFLICT_KEY)) || []; } catch { return []; } }
+function cfWrite(a) {
+  try { localStorage.setItem(CONFLICT_KEY, JSON.stringify(a.slice(-50))); } catch (e) { console.warn("conflict list write failed", e); }
+  conflictListeners.forEach((f) => { try { f(a.length); } catch (_) { /* ignore */ } });
+}
+function noteSyncConflicts(item, data) {
+  const a = cfRead();
+  for (const c of data.conflicts || []) {
+    const key = `${item.qid}:${c.qr}`;
+    if (a.some((x) => x.key === key)) continue;
+    const h = (c.holders || [])[0] || null;
+    a.push({ key, qr: c.qr, part_no: c.part_no || null, reason: c.reason, box: data.box || null, remain: c.remain ?? null,
+             holder: h ? { box: h.box, machine: h.machine, at: h.at } : null, at: Date.now() });
+  }
+  cfWrite(a);
+}
+export function listSyncConflicts() { return cfRead(); }
+export function clearSyncConflicts() { cfWrite([]); }
+export function onSyncConflicts(cb) { conflictListeners.add(cb); return () => conflictListeners.delete(cb); }
+
 // ── รายงานคิว rejected ขึ้น server (dead-letter) ให้ office เห็นราย "เครื่อง" (#14) ──
 // best-effort — server กันซ้ำด้วย qid · เรียกหลัง flush เมื่อมี reject ใหม่ + ตอนเปิดหน้าเครื่อง
 export async function reportDeadLetter(items) {
@@ -1629,6 +1654,12 @@ let _dlRetry = null;
 export async function listDeadLetter(includeResolved = false) {
   const { data, error } = await supabase.rpc("authz_list_dead_letter", { p_token: authToken(), p_include_resolved: includeResolved });
   if (error) { console.warn("authz_list_dead_letter error", error); flagAuth(error); throw error; }
+  return data || [];
+}
+// ★ 2026-12-14 (#4): ชิ้นที่ชนตอนซิงค์ (แพ็กใส่บั้ง) ที่ยังไม่จัดการ — ออฟฟิศ (ไม่ต้อง Admin) เห็นบนหน้า Packing
+export async function listPackConflicts() {
+  const { data, error } = await supabase.rpc("list_pack_conflicts", { p_token: authToken() });
+  if (error) { if (isMissingFnErr(error, "list_pack_conflicts")) return []; console.warn("list_pack_conflicts error", error); flagAuth(error); throw error; }
   return data || [];
 }
 export async function resolveDeadLetter(id) {
@@ -2180,10 +2211,14 @@ async function _flushScanQueue() {
         if (item.assembly && item.assembly.batch) {
           // ★ รอบ 24: รอบประกอบ (จำนวนเบอร์แม่ + ลูก) · server ยังไม่มีฟังก์ชัน = ส่งแบบเดิม
           const a = item.assembly;
-          ({ data, error } = await supabase.rpc("record_assembly_batch", {
+          const args = {
             p_token: tok, p_parent_qr: a.p_parent_qr, p_parent_qty: Math.max(0, Number(a.p_parent_qty) || 0), p_children: a.p_child_qrs || [],
             p_operation_id: a.p_operation_id ?? null, p_client_id: a.p_client_id ?? item.qid, p_recorded_at: a.p_recorded_at ?? null,
-          }));
+          };
+          // ★ 2026-12-14 (#4 แพ็กตาม qty): ซิงค์จากคิว = p_partial → ชิ้นที่ชนกับเครื่องอื่น server ลงรายการให้ออฟฟิศเอง
+          //   บันทึกชิ้นที่เหลือ · เซิร์ฟเวอร์ที่ยังไม่มีพารามิเตอร์นี้ (ก่อน go-live-3) = ส่งแบบเดิม
+          ({ data, error } = await supabase.rpc("record_assembly_batch", { ...args, p_partial: true }));
+          if (error && isMissingFnErr(error)) ({ data, error } = await supabase.rpc("record_assembly_batch", args));
           if (error && isMissingFnErr(error)) {
             ({ data, error } = await supabase.rpc("record_assembly", {
               p_token: tok, p_parent_qr: a.p_parent_qr, p_child_qrs: a.p_child_qrs || [], p_operation_id: a.p_operation_id ?? null,
@@ -2211,8 +2246,11 @@ async function _flushScanQueue() {
         else bumped.set(item.qid, at);
         continue;
       }
+      if (data && Array.isArray(data.conflicts) && data.reported) noteSyncConflicts(item, data);
       if (data && data.ok === false) {
         if (data.reason === "unauthorized") { authExpired = true; break; }
+        // ★ 2026-12-14 (#4): ชนกับเครื่องอื่นทั้งรอบ · server ลงรายการให้ออฟฟิศแล้ว → เอาออกจากคิวเลย (ไม่ค้าง ไม่วนส่งซ้ำ ไม่เข้า "ซิงค์ไม่สำเร็จ")
+        if (data.reported) { done.add(item.qid); continue; }
         toRejected(item, data.reason);             // ลบ/แก้ฝั่งออฟฟิศ → rejected (ทั้ง machine/office)
       } else {
         // ★ 2026-10-14: ใส่แถวที่ซิงค์แล้วเข้า snapshot ตารางก่อน แล้วค่อยเอาออกจากคิว → ตารางหน้าเครื่องไม่หายระหว่างรอ machine_day

@@ -43,15 +43,19 @@ export const GO_LIVE_FILES = [
   "migration-modno-sheet-2026-12-10.sql",
   "migration-plan-touch-2026-12-11.sql",
   "migration-backup-coverage-2026-12-14.sql",
+  // ── ชุด 3 (go-live-3.sql) ──
+  "migration-packing-qty-2026-12-14.sql",
 ];
 
 const root = new URL("..", import.meta.url);
-const parts = GO_LIVE_FILES.map((f, i) => {
+// ★ 2026-12-14 หัวแต่ละไฟล์ "NN/รวม": ชุดที่ล็อกแล้วใช้ "รวม" เดิม (36) — เพิ่มไฟล์ชุด 3 แล้ว go-live-2.sql ต้องไม่เปลี่ยนแม้แต่บรรทัดหัว
+const partsAt = (total) => GO_LIVE_FILES.map((f, i) => {
   const sql = readFileSync(new URL(f, root), "utf8").replace(/^﻿/, "");
   if (/^\s*(begin|commit|rollback)\s*;/im.test(sql)) throw new Error(`${f}: มี begin/commit ในไฟล์ — รวมใน transaction เดียวไม่ได้`);
   const h = createHash("md5").update(sql).digest("hex").slice(0, 8);
-  return `\n-- ═══ ${String(i + 1).padStart(2, "0")}/${GO_LIVE_FILES.length}  ${f}  (md5 ${h}) ═══\n${sql.trimEnd()}\n;\n`;
+  return `\n-- ═══ ${String(i + 1).padStart(2, "0")}/${total}  ${f}  (md5 ${h}) ═══\n${sql.trimEnd()}\n;\n`;
 });
+const parts = partsAt(GO_LIVE_FILES.length);
 
 const out =
   `-- go-live-all.sql — สร้างอัตโนมัติจาก scripts/go-live-bundle.mjs (ห้ามแก้ไฟล์นี้ตรงๆ)\n` +
@@ -71,14 +75,14 @@ const out2 =
   `-- go-live-2.sql — ขึ้นจริงชุดที่ 2 · สร้างอัตโนมัติจาก scripts/go-live-bundle.mjs (ห้ามแก้ไฟล์นี้ตรงๆ) · ล็อกแล้ว 2026-12-14 (tag go-live-2)\n` +
   `-- migration ${BATCH2_COUNT - BATCH1_COUNT} ไฟล์ (ที่ ${BATCH1_COUNT + 1}–${BATCH2_COUNT}) · รันหลัง go-live-1.sql เท่านั้น (go-live-1-check.sql ต้องได้ ✓ ครบ 126/126 ก่อน)\n` +
   `-- รันเสร็จแล้ว → รัน go-live-2-check.sql · ขั้นตอนดู GO-LIVE.md หัวข้อ "ชุดที่ 2"\n` +
-  `begin;\n` + parts.slice(BATCH1_COUNT, BATCH2_COUNT).join("") + `\ncommit;\n`;
+  `begin;\n` + partsAt(BATCH2_COUNT).slice(BATCH1_COUNT, BATCH2_COUNT).join("") + `\ncommit;\n`;
 writeFileSync(new URL("go-live-2.sql", root), out2);
 console.log(`go-live-2.sql: ${BATCH2_COUNT - BATCH1_COUNT} files (locked), ${out2.length} chars`);
 if (GO_LIVE_FILES.length > BATCH2_COUNT) {
   const out3 =
     `-- go-live-3.sql — ขึ้นจริงชุดที่ 3 · สร้างอัตโนมัติจาก scripts/go-live-bundle.mjs (ห้ามแก้ไฟล์นี้ตรงๆ) · ยังไม่ได้ซ้อม จนกว่าจะรัน npm run rehearse\n` +
     `-- migration ${GO_LIVE_FILES.length - BATCH2_COUNT} ไฟล์ (ที่ ${BATCH2_COUNT + 1}–${GO_LIVE_FILES.length}) · รันหลัง go-live-2.sql เท่านั้น (go-live-2-check.sql ต้องได้ ✓ ครบก่อน)\n` +
-    `-- ไฟล์ตรวจของชุด 3 ยังไม่มี — ให้ Claude สร้างตอนซ้อม\n` +
+    `-- รันเสร็จแล้ว → รัน go-live-3-check.sql ต้องได้ ✓ ครบ (และ go-live-2-check.sql ยังต้องได้ ✓ ครบ 176/176)\n` +
     `begin;\n` + parts.slice(BATCH2_COUNT).join("") + `\ncommit;\n`;
   writeFileSync(new URL("go-live-3.sql", root), out3);
   console.log(`go-live-3.sql: ${GO_LIVE_FILES.length - BATCH2_COUNT} files, ${out3.length} chars`);

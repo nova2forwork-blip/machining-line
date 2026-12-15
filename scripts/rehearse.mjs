@@ -14,6 +14,9 @@
 //   8 sec-rollback  go-live-sec-rollback.sql 2 รอบ: ไม่ error · แถวข้อมูลไม่เปลี่ยน · policy / ฟังก์ชันตั๋วหาย · policy อื่นของ Storage อยู่ครบ
 //                แล้วใส่ go-live-sec.sql กลับ ต้อง ✓ 8/8 (ขั้นถัดไปจึงรันบนฐานที่มีแพตช์)
 //   9 rollback   เว็บรุ่นชุด 1 กับฐานหลังชุด 2 + sec (= ถ้าต้องถอยกลับเฉพาะเว็บ) ต้องไม่มีปัญหาใหม่เทียบกับขั้น 4 + เขียนจริงแบบเว็บชุด 1 ผ่านครบ
+//  11 batch3     (มี go-live-3.sql) รัน 2 รอบ · รอบสองไม่เปลี่ยน · แถวข้อมูลไม่เปลี่ยน · go-live-3-check ✓ + go-live-2-check ยัง ✓
+//  12 web2-db3   ถอยกลับชุด 3 = เว็บขั้น 10 (--web2) กับฐานหลังชุด 3 · smoke + api-check
+//  13 web3-db3   (เมื่อมี --web2) เว็บรุ่นปัจจุบันกับฐานหลังชุด 3 · smoke + api-check
 //  10 web2-db2   เว็บรุ่นปัจจุบัน (ไฟล์ในเครื่อง · หรือ --web2=<commit/tag>) กับฐานหลังชุด 2 + sec ต้องไม่มีคำขอ API พัง
 //                + api-check: ทุก .rpc / .from ในโค้ดรุ่นนั้น ต้องมีฟังก์ชัน / พารามิเตอร์ / ตาราง / คอลัมน์ในฐานสำเนาจริง (scripts/api-check.mjs)
 //
@@ -408,7 +411,45 @@ const STAGES = [
     const apiTxt = api ? ` · api-check rpc ${api.rpcCalls} จุด / from ${api.tableCalls} จุด (${api.columnRefs} คอลัมน์) ไม่ตรง ${api.bad.length}` : "";
     return { ok: !p.length, summary: (p.length ? `พบปัญหา ${p.length} จุด` : `เปิด ${s.visited.length} หน้า · API ปกติ ${s.okCalls} ครั้ง (${s.endpoints} ชนิด) · ไม่มีปัญหา`) + apiTxt, details: p.slice(0, 10) };
   } },
+  // ★ 2026-12-14 ชุด 3 (มี go-live-3.sql = มี migration หลัง tag go-live-2) — ซ้อมบนฐานหลังชุด 2 + sec
+  ...(fs.existsSync(path.join(ROOT, "go-live-3.sql")) ? [
+    { id: "batch3", name: "รันชุด 3 (go-live-3.sql) 2 รอบ + ตรวจ (ชุด 2 ยังต้องครบ)", async run() {
+      const sPre = await snapshot();
+      const b = runBundle("go-live-3.sql");
+      if (!b.ok) return { ok: false, summary: "go-live-3.sql หยุดที่ error (รอบ 1)", details: b.errors };
+      const s2 = await snapshot();
+      const b2 = runBundle("go-live-3.sql");
+      if (!b2.ok) return { ok: false, summary: "go-live-3.sql รันซ้ำไม่ได้ (รอบ 2)", details: b2.errors };
+      const rerun = diffSnap(s2, await snapshot()).filter((x) => !/public\.(sessions|audit_log)\b/.test(x));
+      const c3 = runCheck("go-live-3-check.sql"), c2 = runCheck("go-live-2-check.sql");
+      await reloadRest();
+      const ch = diffSnap(sPre, s2).filter((x) => !/public\.(sessions|audit_log)\b/.test(x));
+      return { ok: c3.ok && c2.ok && !rerun.length && !ch.length,
+        summary: `รอบ 1 ${b.secs} วิ · รอบ 2 ${b2.secs} วิ${rerun.length ? ` · รอบ 2 เปลี่ยนจำนวนแถว ${rerun.length} ตาราง` : " · รอบ 2 ไม่เปลี่ยนอะไร"} · ชุด 3 ${c3.head} · ชุด 2 ${c2.head}${ch.length ? ` · แถวข้อมูลเปลี่ยน ${ch.length} ตาราง ✗` : " · แถวข้อมูลไม่เปลี่ยน"}`,
+        details: [...c3.rows.filter((l) => l.includes("✗")), ...c2.rows.filter((l) => l.includes("✗")), ...rerun.slice(0, 5), ...ch.slice(0, 5)] };
+    } },
+    { id: "web2-db3", name: `ถอยกลับชุด 3: เว็บรุ่น ${W2 || "ปัจจุบัน"} กับฐานหลังชุด 3`, async run() {
+      const r = await webCheck(web2, W2);
+      return { ok: !r.problems.length, summary: r.summary, details: r.problems.slice(0, 12) };
+    } },
+    ...(W2 ? [{ id: "web3-db3", name: "เว็บรุ่นปัจจุบัน (ชุด 3) กับฐานหลังชุด 3", async run() {
+      const r = await webCheck(buildWeb("head", ROOT), "");
+      return { ok: !r.problems.length, summary: r.summary, details: r.problems.slice(0, 12) };
+    } }] : []),
+  ] : []),
 ];
+
+// เปิดหน้าเว็บทุกเมนู + api-check ของโค้ดรุ่นนั้น (ใช้ร่วมกับขั้นชุด 3)
+async function webCheck(web, ref) {
+  const s = await smoke(web);
+  const p = smokeProblems(s);
+  const ac = sh(process.execPath, [path.join(ROOT, "scripts", "api-check.mjs"), `--db=${DB}`, "--json", ...(ref ? [`--ref=${ref}`] : [])]);
+  let api = null; try { api = JSON.parse(ac.out.trim().split("\n").pop()); } catch { /* อ่านผลไม่ได้ */ }
+  if (!api) p.push("api-check รันไม่ได้: " + (ac.err || ac.out).trim().split("\n")[0]);
+  else p.push(...api.bad.map((b) => "api-check: " + b));
+  const apiTxt = api ? ` · api-check rpc ${api.rpcCalls} จุด / from ${api.tableCalls} จุด ไม่ตรง ${api.bad.length}` : "";
+  return { problems: p, summary: (p.length ? `พบปัญหา ${p.length} จุด` : `เปิด ${s.visited.length} หน้า · API ปกติ ${s.okCalls} ครั้ง · ไม่มีปัญหา`) + apiTxt };
+}
 
 function cleanup() {
   sh("docker", ["rm", "-f", REST_NAME]);
