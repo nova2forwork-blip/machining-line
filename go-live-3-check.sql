@@ -21,6 +21,8 @@
 --     change_my_password / session_takeover เนื้อโค้ดใหม่ (ชื่อ / พารามิเตอร์ / สิทธิ์ เดิม) · session_takeover อยู่ใน go-live-1/2-check ด้วย → แถว fn ที่นี่ = ชุด 3 แทนแล้ว
 --   ไฟล์ 44 migration-edit-scan-guard-2026-12-15.sql — แก้สแกนใช้กฎเดียวกับสแกน: เพดานจำนวน · ค่าติดลบ · โปรเจกต์ปิด / รีลีสยกเลิก · ล็อก (correction-log 13)
 --     edit_scan เนื้อโค้ดใหม่ (ชื่อ / พารามิเตอร์ / สิทธิ์ เดิม · ไม่อยู่ใน go-live-1/2-check)
+--   ไฟล์ 45 migration-revert-produced-guard-2026-12-15.sql — ย้อน Modify ไม่ให้จำนวนต่ำกว่าที่ทำแล้ว · ล็อกรีลีสเรียงตาม id
+--     revert_release_modify เนื้อโค้ดใหม่ (ชื่อ / พารามิเตอร์ / สิทธิ์ เดิม · ไม่อยู่ใน go-live-1/2-check)
 with expect(kind, name, h) as (values
   ('fn', '_asm_lock_units(p_ids uuid[])', '141d3ef49dfd30440b1bb9a0d4bdddcb'),
   ('fn', '_pkg_holders(p_child uuid)', '0c68428d10840fe5a23153769d412e0f'),
@@ -58,6 +60,8 @@ with expect(kind, name, h) as (values
   ('anon', 'session_takeover(uuid)', null),
   ('fn', 'edit_scan(p_token text, p_part_unit_id uuid, p_scanned_at timestamp with time zone, p_new_qty integer, p_weight numeric, p_process_seconds integer, p_status text, p_recorded_at timestamp with time zone, p_operation_ids uuid[], p_material_length_mm numeric, p_slow_reason text, p_slow_note text, p_machine_id uuid)', 'f46388b8310f2b1cc4689c95bc00f1c6'),
   ('anon', 'edit_scan(text,uuid,timestamp with time zone,integer,numeric,integer,text,timestamp with time zone,uuid[],numeric,text,text,uuid)', null),
+  ('fn', 'revert_release_modify(p_token text, p_project_id uuid, p_release_order text, p_mode text, p_version text, p_reason text, p_dry_run boolean, p_doc_date date)', '3f4ac3be8cdd16a6f0860b7d55bef92b'),
+  ('anon', 'revert_release_modify(text,uuid,text,text,text,text,boolean,date)', null),
   ('data', 'ป้ายใบละชิ้นที่อยู่ในบั้งเกิน 1 ชิ้น', null),
   ('data', 'ล็อตที่แพ็กลงบั้งรวมเกินจำนวนของล็อต', null)
 ), res as (

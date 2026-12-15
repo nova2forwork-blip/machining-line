@@ -14,7 +14,9 @@
    → ✅ 2026-12-15 `test_57_backup_restore.py` (11 ข้อ · ทุกอย่างใน transaction แล้ว rollback · ลายนิ้วมือทั้งฐานก่อน = หลัง · โปรเจกต์ข้างเคียงต้องไม่เปลี่ยน) · mutation 13 แบบจับได้ครบ
      เทสเจอบั๊ก 2 ข้อ → แก้ในไฟล์ 42 ก่อน (correction-log 11 · `test_57a`) · ฐานในเครื่องไม่มี scan_logs เลย → เทสใส่เองใน transaction (รอบแรก mutation "ลบ scan_logs ทั้งตาราง" หลุด)
 2. ล็อกอิน / `session_takeover` / เปลี่ยนรหัส / ออกจากระบบ · สแกน QR `record_scan_by_qr_idem` ส่งซ้ำ + `edit_scan`
+   → ✅ 2026-12-15 `test_58` (ล็อกอิน / session) · `test_58b` (`edit_scan`) · `record_scan_by_qr_idem` ส่งซ้ำ → เติมใน `test_58` (ผู้ใช้สั่ง · ยังไม่ทำ)
 3. Modify ลงฐาน (`apply_release_modify` → `revert_release_modify` กลับเท่าเดิม · ลดต่ำกว่ายอดสแกนต้องถูกกัน)
+   → ยิงเช็กแล้วเจอบั๊ก: ย้อน M หลังสแกนเกินจำนวนเดิมได้ → แก้ในไฟล์ 45 ก่อน (correction-log 14 · `test_59a`) · `test_59` กำลังทำ
 4. ตัวเลข: `release_stats_bulk` = `release_op_progress` = `station_progress` = จอ TV (`tv_machine_status`) จากสแกนชุดเดียวกัน
 5. ~~`record_assembly_batch` / `remove_assembly_child`~~ (มีแล้วใน `test_50` จากข้อ 4) · อัปโหลดรูปแพ็ก / PDF ด้วยตั๋วจริง · เมทริกซ์ role × `authz_*`
 หมายเหตุ: `go-live-local-storage.sql` / `deploy/` ไม่อยู่ใน tag — ใช้จาก `local-test` ตามที่ GO-LIVE-LOCAL.md บอก (ไม่ใช่โค้ดเว็บ)
@@ -68,7 +70,13 @@
 
 ## ปิดแล้ว
 
-### งานหลักชุด 3 (ไฟล์ 37–44 อยู่ใน go-live-3.sql · ยังไม่ขึ้นจริง)
+### งานหลักชุด 3 (ไฟล์ 37–45 อยู่ใน go-live-3.sql · ยังไม่ขึ้นจริง)
+
+#### ไฟล์ 45 ย้อน Modify ต่ำกว่ายอดที่ทำแล้วไม่ได้ — ✅ ทำแล้ว 2026-12-15 (เจอจากเทส #7 ข้อ 3 · ผู้ใช้อนุมัติ: กฎเดียวกับขาทำ ทุกชนิดป้าย)
+- `migration-revert-produced-guard-2026-12-15.sql` · ถอย: `rollback-revert-produced-guard.sql` · เทส `test_59a_revert_produced.py` · correction-log 14
+- ขอบเขต "ยอดที่ทำแล้ว" (`_relmod_produced` เดิม ไม่แก้): ขั้นตอนที่ทำมากสุดของรีลีส (สแกนเครื่อง + งานประกอบที่ลง `machine_records`) หรือจำนวนป้ายที่ไม่ใช่ `released` (ประกอบ / ทำเสร็จแล้ว)
+  ไม่นับการแพ็กลงบั้ง (`packing_box` ไม่ผูกรีลีส) · ป้ายที่ย้าย / ยกเลิกต้องยังไม่ถูกสแกนหรือใช้ (ตรวจแยกเหมือนเดิม: `revert_used` / `revert_target_locked`)
+- ล็อก: เฉพาะ `revert_release_modify` ที่เรียงตาม id · `apply_release_modify` ยังล็อกต้นทาง → ปลายทาง (ดู #14) — ถ้า 2 ฝั่งชนกันข้ามใบ ฐานตัดตัวหนึ่ง ("deadlock detected") ไม่เสียข้อมูล
 
 #### ไฟล์ 44 แก้ / ลบสแกนใช้กฎเดียวกับการสแกน — ✅ ทำแล้ว 2026-12-15 (เจอจากเทส #7 ข้อ 2 · ผู้ใช้อนุมัติ D2 / D3)
 - `migration-edit-scan-guard-2026-12-15.sql` · ถอย: `rollback-edit-scan-guard.sql` · เทส `test_58b_edit_scan_guard.py` · correction-log 13

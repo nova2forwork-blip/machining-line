@@ -907,6 +907,7 @@ export const lotsOfMod = (mod) => [...new Set((mod.items || []).flatMap((it) => 
 const REVERT_TXT = {
   revert_not_installed: "ฐานข้อมูลยังไม่มีส่วน “ยกเลิก M” (migration-release-modify-revert.sql)",
   revert_used: "ชิ้นงานที่มาจาก M นี้ถูกสแกน / ใช้ไปแล้ว", revert_conflict: "มี M ที่ใหม่กว่าแก้เบอร์เดียวกัน",
+  revert_below_produced: "ย้อนแล้วจำนวนจะต่ำกว่าที่ทำไปแล้ว",
   revert_state_changed: "เบอร์ถูกแก้ต่อหลัง M นี้แล้ว", revert_inv_changed: "INV ถูกแก้ต่อจากที่อื่นแล้ว",
   revert_missing: "ไม่พบแถว Release นี้แล้ว", revert_qr_missing: "QR บางใบไม่อยู่ในระบบแล้ว", revert_qr_exists: "QR มีอยู่แล้ว",
   revert_target_locked: "Release ปลายทางมีงานผูกอยู่", already_reverted: "M นี้ถูกยกเลิกไปแล้ว",

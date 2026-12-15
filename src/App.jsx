@@ -5131,6 +5131,7 @@ function modErrText(res, lang = "th") {
     case "revert_conflict": return E(`${a}: M ที่บันทึกหลังจากนี้ (${b}) แก้ Part เดียวกัน — ต้องยกเลิก ${b} ก่อน หรือใช้ “ย้อนกลับ” ทั้งช่วง`, `${a}: a later M (${b}) changed the same part — cancel ${b} first, or roll back the whole range`);
     case "revert_used": return E(`${a}: ชิ้นงาน ${nc(b)} ชิ้นที่มาจาก M นี้ถูกสแกน/ใช้ไปแล้ว — ยกเลิกไม่ได้ เพื่อไม่ให้งานที่ทำไปแล้วหาย (ถ้าจำเป็นให้ Modify ใหม่ เช่น ลดจำนวน)`, `${a}: ${b} piece(s) from this M were already scanned/used — can't cancel, so finished work isn't lost (make a new Modify instead, e.g. reduce qty)`);
     case "revert_inv_changed": return E(`${a}: INV ถูกแก้ต่อจากที่อื่นแล้ว (ตอนนี้ ${b}) — ยกเลิกไม่ได้`, `${a}: INV was changed elsewhere afterwards (now ${b}) — can't cancel`);
+    case "revert_below_produced": return E(`${a}: ทำไปแล้ว ${nc(b)} ชิ้น — ย้อนแล้วจำนวนจะต่ำกว่าที่ทำไปแล้ว ยกเลิกไม่ได้`, `${a}: ${nc(b)} pcs already made — cancelling would drop the qty below that`);
     case "revert_state_changed": return E(`${a}: Part นี้ถูกแก้หลัง M นี้แล้ว — ยกเลิกไม่ได้`, `${a}: this part changed after this M — can't cancel`);
     case "revert_missing": return E(`${a}: ไม่พบ Part/Release นี้แล้ว (อาจถูกลบ) — ยกเลิกไม่ได้`, `${a}: this part/release no longer exists — can't cancel`);
     case "revert_qr_missing": return E(`${a}: QR ${b} ใบไม่อยู่ในระบบแล้ว — ยกเลิกไม่ได้`, `${a}: ${nc(b)} QR no longer exist — can't cancel`);
