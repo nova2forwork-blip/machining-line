@@ -64,7 +64,7 @@ for f in go-live-2-check.sql go-live-sec-check.sql go-live-anon-check.sql; do
   case "$HEAD" in
     "✓"*) pass "$f: $HEAD" ;;
     *)
-      # ฐานหลังชุด 3: go-live-2-check ขึ้น ✗ เฉพาะฟังก์ชันที่ชุด 3 แทนแล้ว (gone_fn) → ผ่าน เมื่อ go-live-3-check ✓ ด้วย
+      # ฐานหลังชุด 3: go-live-2-check ขึ้น ✗ เฉพาะฟังก์ชันที่ชุด 3 แทนแล้ว (แถว gone_fn | fn ใน go-live-3-check.sql · ดู b2-check.sh) → ผ่าน เมื่อ go-live-3-check ✓ ด้วย
       B2="" H3=""
       if [ "$f" = go-live-2-check.sql ] && B2="$(b2_after_b3 "$OUT" "$REPO/go-live-3-check.sql")"; then
         H3="$(PSQL -d "$CHECK_DB" < "$REPO/go-live-3-check.sql" 2>&1 | grep -m1 -oE '(✓|✗) [^|[:cntrl:]]*' || true)"
