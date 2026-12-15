@@ -207,6 +207,8 @@ def test_ms_005_many_pieces_per_scan_all_machines(db, actors, project, stations,
        · ออฟไลน์: คิวคนละ 2 รายการ × 5 ชิ้น ส่งพร้อมกันและส่งซ้ำ
        → ยอดรวมตรงทุกชิ้น · น้ำหนัก = จำนวน × 2 กก. · ยอดสะสม (PROCESS) สุดท้าย = ผลรวมทั้งหมด · ยอดวันนี้แต่ละเครื่องตรง"""
     qrs = _release(db, actors, project, "PYT-MS5", N_ST * 4)
+    # ★ 2026-12-15 (#5 · D3): ป้ายเดิมบันทึกซ้ำจน "เกินจำนวนสั่ง" = ไม่รับแล้ว — เทสนี้ใช้ป้ายซ้ำหลายชิ้น (ยอดรวม 105) จึงตั้งจำนวนสั่งให้พอ
+    db.execute("update releases set qty = 1000 where part_master_id = (select id from part_master where project_id=%s and part_no='PYT-MS5')", (project,))
     online = [_work(s, qrs[i], qty=i + 2) for i, s in enumerate(stations)]
     partial = [(_work(s, qrs[N_ST + i], status="inprocess", qty=3), _work(s, qrs[N_ST + i], qty=4)) for i, s in enumerate(stations)]
     base = datetime.now(timezone.utc) - timedelta(hours=2)

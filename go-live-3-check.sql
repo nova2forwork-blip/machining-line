@@ -6,17 +6,25 @@
 --   data = ตรวจข้อมูล (ต้องได้ 0)
 -- ค่าที่คาดไว้มาจากฐานในเครื่องหลังรัน migration ของชุด 3 (2026-12-14)
 --   ไฟล์ 37 migration-packing-qty-2026-12-14.sql — แพ็กตามจำนวนบนป้าย (open-questions #4)
+--   ไฟล์ 38 migration-scan-dup-2026-12-15.sql — กันสแกนจบงานซ้ำ 2 เครื่อง (open-questions #5)
+--     record_machine_work ตัวเดิม (9 พารามิเตอร์) ถูกแทนด้วยตัวใหม่ → go-live-2-check จะขึ้น ✗ เฉพาะแถวนี้ (ชุด 3 แทนแล้ว · ตรวจที่ gone_fn ข้างล่าง)
 with expect(kind, name, h) as (values
   ('fn', '_asm_lock_units(p_ids uuid[])', '141d3ef49dfd30440b1bb9a0d4bdddcb'),
   ('fn', '_pkg_holders(p_child uuid)', '0c68428d10840fe5a23153769d412e0f'),
   ('fn', '_pkg_lot_packed(p_release uuid)', '8009746a1089177a282c5d2ac7ec4962'),
-  ('fn', 'list_pack_conflicts(p_token uuid)', '11c1dad204ed48d4abf2a628f6a96605'),
+  ('fn', 'list_pack_conflicts(p_token uuid, p_type text)', '518a2ee9842ea7b8a9f7c71d5474ac2e'),
+  ('fn', 'record_machine_work(p_token text, p_qr text, p_quantity integer, p_material_length numeric, p_process_seconds integer, p_status text, p_client_id uuid, p_recorded_at timestamp with time zone, p_operation_id uuid, p_queued boolean)', '2a4f35291cf3381efb70c0aa4587217c'),
+  ('fn', 'station_progress(p_release_id uuid, p_operation_id uuid, p_machine_id uuid, p_part_unit_id uuid, p_since timestamp with time zone)', '9f3f872a5fe35e15d4affdc0eedd760d'),
   ('fn', 'record_assembly_batch(p_token text, p_parent_qr text, p_parent_qty integer, p_children jsonb, p_operation_id uuid, p_client_id uuid, p_recorded_at timestamp with time zone, p_partial boolean)', '555daf7aa580b16d426c0022a2ff024d'),
   ('fn', 'remove_assembly_child(p_token text, p_parent_unit_id uuid, p_child_unit_id uuid)', 'fc8e8ad3a165ab094a9f471252ae4300'),
   ('gone_fn', 'record_assembly_batch(p_token text, p_parent_qr text, p_parent_qty integer, p_children jsonb, p_operation_id uuid, p_client_id uuid, p_recorded_at timestamp with time zone)', null),
   ('anon', 'record_assembly_batch(text,text,integer,jsonb,uuid,uuid,timestamp with time zone,boolean)', null),
   ('anon', 'remove_assembly_child(text,uuid,uuid)', null),
-  ('anon', 'list_pack_conflicts(uuid)', null),
+  ('anon', 'list_pack_conflicts(uuid,text)', null),
+  ('anon', 'record_machine_work(text,text,integer,numeric,integer,text,uuid,timestamp with time zone,uuid,boolean)', null),
+  ('anon', 'station_progress(uuid,uuid,uuid,uuid,timestamp with time zone)', null),
+  ('gone_fn', 'list_pack_conflicts(p_token uuid)', null),
+  ('gone_fn', 'record_machine_work(p_token text, p_qr text, p_quantity integer, p_material_length numeric, p_process_seconds integer, p_status text, p_client_id uuid, p_recorded_at timestamp with time zone, p_operation_id uuid)', null),
   ('no_anon', '_asm_lock_units(uuid[])', null),
   ('no_anon', '_pkg_holders(uuid)', null),
   ('no_anon', '_pkg_lot_packed(uuid)', null),

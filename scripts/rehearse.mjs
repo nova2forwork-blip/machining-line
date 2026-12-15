@@ -39,6 +39,7 @@ import path from "node:path";
 import readline from "node:readline";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { batch3Replaced, b2AfterBatch3 } from "./b3-replaced.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const argv = process.argv.slice(2);
@@ -83,7 +84,7 @@ function runCheck(file) {
   const r = psql(DB, { file: cpIn(path.join(ROOT, file), path.basename(file)), fmt: ["-tA", "-F", " · "] });
   if (r.code !== 0) return { ok: false, head: "รันไฟล์ตรวจไม่ได้: " + firstErr(r.err), rows: [] };
   const rows = r.out.split("\n").map((s) => s.replace(/( · )+$/, "").trim()).filter(Boolean);
-  return { ok: (rows[0] || "").startsWith("✓"), head: rows[0] || "(ไม่มีผล)", rows: rows.slice(1, 11) };
+  return { ok: (rows[0] || "").startsWith("✓"), head: rows[0] || "(ไม่มีผล)", rows: rows.slice(1, 11), all: rows };
 }
 function runBundle(file) {
   const t0 = Date.now();
@@ -422,6 +423,8 @@ const STAGES = [
       if (!b2.ok) return { ok: false, summary: "go-live-3.sql รันซ้ำไม่ได้ (รอบ 2)", details: b2.errors };
       const rerun = diffSnap(s2, await snapshot()).filter((x) => !/public\.(sessions|audit_log)\b/.test(x));
       const c3 = runCheck("go-live-3-check.sql"), c2 = runCheck("go-live-2-check.sql"), ca = runCheck("go-live-anon-check.sql");   // สิทธิ์ anon ต้องยังครบหลังชุด 3
+      // ★ 2026-12-15 (#5): แถวของชุด 2 ที่ชุด 3 แทนแล้ว (gone_fn ใน go-live-3-check) ไม่นับว่าไม่ตรง
+      { const b = b2AfterBatch3(c2.all, batch3Replaced(ROOT)); c2.ok = b.ok; c2.head = b.ok ? "✓ " + b.summary : c2.head; c2.rows = b.ok ? [] : b.left; }
       await reloadRest();
       const ch = diffSnap(sPre, s2).filter((x) => !/public\.(sessions|audit_log)\b/.test(x));
       return { ok: c3.ok && c2.ok && ca.ok && !rerun.length && !ch.length,

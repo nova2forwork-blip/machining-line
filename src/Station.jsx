@@ -230,6 +230,9 @@ function reasonText(code, t) {
     no_machine: t("บัญชีนี้ไม่ได้ผูกกับเครื่อง", "this account has no machine"),
     bad_quantity: t("จำนวนไม่ถูกต้อง", "invalid quantity"), bad_status: t("สถานะไม่ถูกต้อง", "invalid status"),
     retry_exhausted: t("ลองหลายครั้งไม่สำเร็จ", "failed after several retries"),
+    already_recorded: t("ป้ายนี้บันทึกขั้นตอนนี้ไปแล้ว", "this label was already recorded for this step"),
+    unit_qty: t("ป้ายใบละชิ้น บันทึกได้ครั้งละ 1 ชิ้น", "one-piece label — 1 piece per record"),
+    over_lot: t("เกินจำนวนของล็อต", "over the lot quantity"),
     cotick_failed: t("บันทึกขั้นตอนร่วมไม่สำเร็จ", "co-ticked step failed"),
     storage_full: t("ที่เก็บข้อมูลเต็ม", "storage full"),
     exception: t("ข้อผิดพลาด", "error"), error: t("ข้อผิดพลาด", "error"),
@@ -248,6 +251,20 @@ function packConflictText(c, t) {
              `already in box ${h?.box || "another"}${who ? ` (${who})` : ""} — remove it there first`);
   }
   return t(`เกินจำนวนป้าย / ล็อต — ใส่ได้อีก ${c.remain ?? 0}`, `over the label / lot quantity — ${c.remain ?? 0} left`);
+}
+// ★ 2026-12-15 (#5 กันสแกนซ้ำ): ข้อความเมื่อ server ไม่รับงาน (ป้ายซ้ำ / ป้ายใบละชิ้นใส่เกิน 1 / เกินล็อต)
+//   ใช้ทั้งตอนบันทึกออนไลน์ และรายการที่ชนตอนซิงค์คิว (c = คำตอบ server หรือรายการใน mls-sync-conflicts)
+const SCAN_REASONS = new Set(["already_recorded", "unit_qty", "over_lot"]);
+function hhmm(at) { if (!at) return ""; const d = new Date(at); return isNaN(d.getTime()) ? "" : `${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+function scanConflictText(c, t, short = false) {   // short = ในแผงรายการชน (ไม่ต่อท้ายคำแนะนำ)
+  const h = c.holder || (c.holders || [])[0] || null;
+  const who = h ? [h.machine, hhmm(h.at)].filter(Boolean).join(" · ") : "";
+  if (c.reason === "unit_qty") return t(`ป้ายใบละชิ้น — บันทึกได้ครั้งละ 1 ชิ้น (ใส่ ${c.qty ?? "?"}) · แก้จำนวนเป็น 1`, `one-piece label — 1 piece per record (entered ${c.qty ?? "?"}) · set quantity to 1`);
+  if (c.reason === "over_lot") return t(`เกินจำนวนของล็อต — ทำแล้ว ${c.done ?? "?"} / ${c.total ?? "?"} · ใส่ได้อีก ${Math.max(0, (c.total ?? 0) - (c.done ?? 0))}`,
+                                       `over the lot quantity — ${c.done ?? "?"} / ${c.total ?? "?"} done · ${Math.max(0, (c.total ?? 0) - (c.done ?? 0))} left`);
+  if (short) return t(`ป้ายนี้บันทึกขั้นตอนนี้แล้ว${who ? ` (${who})` : ""}`, `already recorded for this step${who ? ` (${who})` : ""}`);
+  return t(`ป้ายนี้บันทึกขั้นตอนนี้ไปแล้ว${who ? ` (${who})` : ""} — ไม่บันทึกซ้ำ · สแกนชิ้นถัดไป`,
+           `this label was already recorded for this step${who ? ` (${who})` : ""} — not saved again · scan the next piece`);
 }
 function hms(sec) {
   sec = Math.max(0, Math.floor(sec || 0));
@@ -1242,7 +1259,7 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
     const done = info.done, dup = info.dup || 0, lock = info.lock;
     setDupCount(dup);
     setProgress({ done, total: u.release?.qty ?? null, offline, noOp: !opId });
-    scanInfoRef.current = { done, total: u.release?.qty ?? null, offline };
+    scanInfoRef.current = { done, total: u.release?.qty ?? null, offline, holder: info.holder || null, scope: info.scope || null };
     setStatusLock(lock);
     // เลือกสถานะเริ่มต้นให้เมื่อมีทางเดียว: เคย Finished → Finished · เคย In Process → In Process (Finished ปลดล็อกเมื่อครบ)
     if (lock.finishedExists) setStatus("finished");
@@ -1301,6 +1318,16 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
     setStep(STEP.REC);
     // ★ 2026-12-03 ทดสอบหน้าเครื่อง: สแกนเบอร์ที่ทำครบแล้ว — เดิมเตือน "เกินจำนวนสั่ง" ตอนจบงาน (ทำไปแล้ว) → เตือนตั้งแต่เริ่ม
     const si = scanInfoRef.current;
+    // ★ 2026-12-15 (#5): ป้ายใบละชิ้นที่บันทึกขั้นตอนนี้ไปแล้ว (เครื่องอื่น หรือเครื่องนี้ Finished แล้ว) → เตือนตั้งแต่สแกนรอบ 1
+    //   ยกเว้น In Process ของเครื่องนี้เอง = มาปิดงาน (บันทึก Finished ได้ ไม่นับเพิ่ม)
+    const hd = si && si.scope === "unit" ? si.holder : null;
+    if (hd && !(hd.machine_id === machine?.id && hd.status === "inprocess")) {
+      errorBeep();
+      const who = [hd.machine, hhmm(hd.at)].filter(Boolean).join(" · ");
+      flash(t(`⚠ ${u.part_master?.part_no || "ป้ายนี้"}: ป้ายนี้บันทึกขั้นตอนนี้ไปแล้ว (${who}) — ไม่ต้องทำซ้ำ · สแกนผิดป้ายกด ยกเลิกงาน`,
+              `⚠ ${u.part_master?.part_no || "This label"}: already recorded for this step (${who}) — no need to redo · wrong label? press CANCEL JOB`), "warn");
+      return true;
+    }
     if (si && si.done != null && Number(si.total) > 0 && si.done >= Number(si.total)) {
       errorBeep();
       flash(t(`⚠ ${u.part_master?.part_no || "เบอร์นี้"} ทำครบแล้ว ${nc(si.done)} of ${nc(si.total)}${si.offline ? " (ประมาณ · ออฟไลน์)" : ""} — ถ้าทำเพิ่มจะเกินจำนวนสั่ง · สแกนผิดป้ายกด ยกเลิกงาน`,
@@ -1447,6 +1474,12 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
       cancelText: t("ยกเลิก", "Cancel"),
     }))) return;
     if (!stillSame()) return;   // ★ 2026-10-10 ตรวจรอบ 3: งานเปลี่ยนระหว่างถาม → ไม่บันทึก
+    // ★ 2026-12-15 (#5): ป้ายใบละชิ้น = ครั้งละ 1 ชิ้น (server ก็ไม่รับ · เตือนก่อนส่ง ไม่ต้องรอคำตอบ)
+    if (scanInfoRef.current?.scope === "unit" && Number(qty) > 1) {
+      errorBeep();
+      flash(scanConflictText({ reason: "unit_qty", qty }, t), "warn");
+      return;
+    }
     // ★ 2026-11-17 (SIM4 F3): เกินจำนวนสั่ง
     //   ป้ายนี้เคยบันทึกขั้นตอนนี้แล้ว + ยอดจะเกินจำนวนสั่ง = สแกนป้ายเดิมซ้ำ → ไม่บันทึก (เดิมบันทึกได้ → 5/4 · QR เดียวบันทึก 2 ครั้ง)
     //   ป้ายใหม่ แต่เกินจำนวนสั่ง (ทำเผื่อ / สแปร์) → ถามชัด ๆ ก่อน (ค่าเริ่ม = ไม่บันทึก) · ยังไม่เกิน = บันทึกตามปกติ (In Process → Finished ป้ายเดิมได้)
@@ -1458,6 +1491,12 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
       const closingInProcess = status === "finished" && statusLock.inProcessExists && !statusLock.finishedExists;
       if (tot != null && proj > tot && !closingInProcess) {
         const pn = unit?.part_master?.part_no || "";
+        // ★ 2026-12-15 (#5): ป้ายรวมล็อต = คุมยอดทั้งล็อตตั้งแต่ครั้งแรก (server ไม่รับ) → ไม่ถามสแปร์ บอกยอดที่ใส่ได้
+        if (scanInfoRef.current?.scope === "lot") {
+          errorBeep();
+          flash(`${pn}: ${scanConflictText({ reason: "over_lot", done: doneNow, total: tot }, t)}`, "warn");
+          return;
+        }
         if (dupCount > 0) {
           errorBeep();
           await askConfirm({ title: t("ป้ายนี้บันทึกไปแล้ว", "Label already recorded"), tone: "danger",
@@ -1548,6 +1587,7 @@ Over the released quantity — you can still save (spare) · if this was a wrong
         errorBeep();        // บันทึกผิดพลาด = เตือนครั้งเดียว
         const msg = res?.reason === "project_closed"
           ? t("โปรเจคนี้ปิดแล้ว — บันทึกไม่ได้ · แจ้งแอดมินถ้าต้องแก้งาน", "Project closed — can't save · ask admin to reopen")
+          : SCAN_REASONS.has(res?.reason) ? scanConflictText(res, t)
           : (res?.reason === "qr_cancelled" || res?.reason === "release_cancelled")
             ? t(`⛔ ${fmtMText(res.message) || "ถูกยกเลิกใน Modify"} — ออฟฟิศเพิ่งแก้ Release นี้ · สแกนใหม่`, `⛔ Cancelled in ${fmtM(res.version) || "Modify"} — the office just changed this release · rescan`)
             : (res?.message || (res?.reason && res.reason !== "error" ? t(`บันทึกไม่สำเร็จ — ${reasonText(res.reason, t)}`, `Save failed — ${reasonText(res.reason, t)}`) : t("บันทึกไม่สำเร็จ", "Save failed")));
@@ -1557,7 +1597,8 @@ Over the released quantity — you can still save (spare) · if this was a wrong
       }
       let anyRow = false;
       if (res.daily) setDaily(res.daily);
-      if (res.row) { setRows((rs) => [...rs, res.row]); setNewRowId(res.row.id || `${Date.now()}`); anyRow = true; }
+      // ★ 2026-12-15 (#5): ปิดงานป้ายใบละชิ้น = server นับ 0 (นับไปแล้วตอน In Process) → ไม่เพิ่มแถว 0 ชิ้น (machine_day ก็ไม่แสดง)
+      if (res.row && Number(res.row.qty) > 0) { setRows((rs) => [...rs, res.row]); setNewRowId(res.row.id || `${Date.now()}`); anyRow = true; }
       // ขั้นตอนอื่นที่เลือก — มาร์กว่า "ทำแล้ว" ยอด 0 (ไม่บวกซ้ำ) · นับผลไว้แจ้งบนจอ (วินิจฉัยบนแท็บเล็ตได้)
       let coOk = 0, coFail = 0, coReason = "", coParked = 0;
       // ★ 2026-10-10 ตรวจรอบ 3: token หมดอายุ (เซสชันถูกล้าง) → ไม่ยิงขั้นตอนร่วมต่อ (จะเข้าคิวแบบไม่มีเจ้าของ) · เก็บเข้า "ซิงค์ไม่สำเร็จ" ในชื่อบัญชีนี้แทน
@@ -1614,7 +1655,12 @@ Over the released quantity — you can still save (spare) · if this was a wrong
                 `Saved ${nc(savedSteps)}/${nc(opIds.length)} steps · ${coFail} failed (${reasonText(coReason, t)})${coParked ? " — kept under “failed to sync”" : ""}`), "warn");
       } else {
         // โชว์จำนวนขั้นตอนเสมอ (ต่างจากข้อความเดิม) → ถ้ายังเห็น "บันทึกแล้ว ✓ พร้อมงานถัดไป" = แท็บเล็ตยังรันโค้ดเก่า (แคช)
-        flash(t(`บันทึกครบ ${savedSteps} ขั้นตอน ✓`, `Saved ${savedSteps} step(s) ✓`), "ok");
+        // ★ 2026-12-15 (#5): ปิดงาน In Process → Finished นับเฉพาะส่วนที่ยังไม่นับ — บอกให้รู้ว่าทำไมยอดไม่เพิ่มเท่าที่ใส่
+        const cnt = res.counted != null ? Number(res.counted) : null;
+        if (cnt != null && cnt < Number(qty)) {
+          flash(t(`บันทึกครบ ${savedSteps} ขั้นตอน ✓ · ปิดงาน In Process — นับเพิ่ม ${nc(cnt)} ชิ้น (ที่เหลือนับไปแล้ว)`,
+                  `Saved ${savedSteps} step(s) ✓ · closed In Process — counted ${cnt} more (the rest was already counted)`), "ok");
+        } else flash(t(`บันทึกครบ ${savedSteps} ขั้นตอน ✓`, `Saved ${savedSteps} step(s) ✓`), "ok");
       }
       resetAll(true);          // เก็บความยาววัสดุไว้ ไม่ต้องกรอกใหม่ทุกชิ้น
     } finally {
@@ -4297,23 +4343,29 @@ function CameraScan({ onDecoded, onManualEntry, onPickUnit, busy, onClose, locke
 // ★ 2026-12-14 (#4): ชิ้นที่ชนกับเครื่องอื่นตอนซิงค์ — server ลงรายการให้ออฟฟิศแล้ว · ไม่มี "ลองใหม่" (ส่งซ้ำก็ชนเหมือนเดิม)
 function ConflictPanel({ t, onClose, onAck }) {
   const items = listSyncConflicts();
+  // ★ 2026-12-15 (#5): รายการชนตอนสแกนจบงาน (ป้ายซ้ำ / เกินล็อต) ปนกับชนตอนแพ็กได้ — แยกข้อความตามชนิด
+  const isScan = (c) => c.kind === "scan" || SCAN_REASONS.has(c.reason);
+  const hasPack = items.some((c) => !isScan(c)), hasScan = items.some(isScan);
   const when = (ts) => { if (!ts) return ""; const d = new Date(ts); return isNaN(d.getTime()) ? "" : `${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
   return (
     <div className="stn-rej-backdrop" onClick={onClose}>
       <div className="stn-rej-modal" onClick={(e) => e.stopPropagation()}>
         <div className="stn-rej-head">
-          <b><Icon name="warn" size={15} className="stn-ico" />{t("ชนกับเครื่องอื่นตอนซิงค์", "Clashed with another tablet")} ({items.length})</b>
+          <b><Icon name="warn" size={15} className="stn-ico" />{hasPack || !hasScan ? t("ชนกับเครื่องอื่นตอนซิงค์", "Clashed with another tablet") : t("งานสแกนที่ไม่ถูกนับ", "Scans not counted")} ({items.length})</b>
           <button type="button" className="stn-rej-x" onClick={onClose} aria-label={t("ปิด", "Close")}>✕</button>
         </div>
-        <div className="stn-rej-note">
+        {(hasPack || !hasScan) && <div className="stn-rej-note">
           {t("อีกเครื่องบันทึกไปก่อน — ตรวจของจริงในบั้ง (ส่งออฟฟิศแล้ว)", "Another tablet saved these first — check the real box (office notified)")}
-        </div>
+        </div>}
+        {hasScan && <div className="stn-rej-note">
+          {t("สแกนจบที่ไม่ถูกนับ — ยอดไม่เบิ้ล · ส่งออฟฟิศแล้ว", "Finished scans not counted — no double count · office notified")}
+        </div>}
         <div className="stn-rej-list">
           {items.length === 0 && <div className="stn-rej-empty">{t("ไม่มีรายการ", "No items")}</div>}
           {items.map((c) => (
             <div className="stn-rej-item" key={c.key}>
               <div className="stn-rej-what stn-mono">{c.part_no || c.qr}{c.box ? ` → ${c.box}` : ""}</div>
-              <div className="stn-rej-reason">{packConflictText(c, t)}</div>
+              <div className="stn-rej-reason">{isScan(c) ? scanConflictText(c, t, true) : packConflictText(c, t)}</div>
               <div className="stn-rej-when stn-mono">{when(c.at)}</div>
             </div>
           ))}

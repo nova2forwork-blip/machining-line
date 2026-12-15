@@ -10519,13 +10519,15 @@ const PL_TABS = ["build", "packing", "ship"];
 const PL_TAB_KEY = "mls.packingTab";
 // ★ 2026-12-14 (#4 แพ็กตาม qty): แถบนับชิ้นที่ชนกับอีกเครื่องตอนซิงค์ (หน้าเครื่องเอาออกจากคิวแล้ว · ยังไม่ได้ลงบั้งที่สแกน)
 //   ออฟฟิศตรวจของจริงในบั้ง · Admin กด "จัดการแล้ว" ได้ที่แถบนี้ (หรือการ์ดงานค้างซิงค์เดิม)
-function PackConflictBar({ L }) {
+// ★ 2026-12-15 (#5): type = "scan_conflict" → งานสแกนจบที่ไม่ถูกนับตอนซิงค์ (ป้ายซ้ำ 2 เครื่อง / เกินล็อต) · แสดงในหน้ารายงานข้อมูลสแกน
+function PackConflictBar({ L, type = "pack_conflict" }) {
+  const scan = type === "scan_conflict";
   const [rows, setRows] = useState([]);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(0);
   const [err, setErr] = useState("");
   const admin = isAdmin(getSession());
-  const load = useCallback(async () => { try { setRows(await listPackConflicts()); setErr(""); } catch (e) { setErr(String(e?.message || e)); } }, []);
+  const load = useCallback(async () => { try { setRows(await listPackConflicts(type)); setErr(""); } catch (e) { setErr(String(e?.message || e)); } }, [type]);
   useEffect(() => { load(); const id = setInterval(load, 60000); return () => clearInterval(id); }, [load]);
   async function resolve(id) {
     setBusy(id);
@@ -10535,11 +10537,15 @@ function PackConflictBar({ L }) {
   }
   if (!rows.length && !err) return null;
   return (
-    <div className="pl-conflict" data-testid="pl-conflicts" role="status">
+    <div className="pl-conflict" data-testid={scan ? "scan-conflicts" : "pl-conflicts"} role="status">
       <div className="pl-conflict-head">
         <Icon name="warn" size={15} />
-        <b>{L(`ชิ้นที่ชนกับอีกเครื่องตอนแพ็ก ${fmtNum(rows.length)} รายการ`, `${fmtNum(rows.length)} part(s) clashed between tablets while packing`)}</b>
-        <span className="muted">{L("ยังไม่ได้ลงบั้งที่สแกน — ตรวจของจริงในบั้ง", "not saved into the scanned box — check the real box")}</span>
+        {scan
+          ? <b>{L(`งานสแกนจบที่ไม่ถูกนับตอนซิงค์ ${fmtNum(rows.length)} รายการ`, `${fmtNum(rows.length)} finished scan(s) not counted at sync`)}</b>
+          : <b>{L(`ชิ้นที่ชนกับอีกเครื่องตอนแพ็ก ${fmtNum(rows.length)} รายการ`, `${fmtNum(rows.length)} part(s) clashed between tablets while packing`)}</b>}
+        {scan
+          ? <span className="muted">{L("ป้ายซ้ำ / เกินจำนวน — ยอดไม่เบิ้ล · ตรวจว่าทำชิ้นซ้ำจริงไหม", "duplicate label / over quantity — not double-counted · check whether a piece was really remade")}</span>
+          : <span className="muted">{L("ยังไม่ได้ลงบั้งที่สแกน — ตรวจของจริงในบั้ง", "not saved into the scanned box — check the real box")}</span>}
         <Btn variant="ghost" size="sm" onClick={() => setOpen((v) => !v)}>{open ? L("ซ่อน", "Hide") : L("ดูรายการ", "Show")}</Btn>
       </div>
       {err ? <div style={{ color: "var(--bad-fg)", fontSize: 12.5 }}>{err}</div> : null}
@@ -10549,7 +10555,7 @@ function PackConflictBar({ L }) {
             <div key={r.id} className="pl-conflict-row">
               <span className="muted" style={{ whiteSpace: "nowrap" }}>{fmtDT(r.client_ts || r.reported_at)} · {r.machine_code || "-"}</span>
               <Badge tone="danger">{DL_REASONS[r.reason] || r.reason}</Badge>
-              <span>{packConflictLine({ reason: r.reason, ...(r.detail || {}) }, L)}</span>
+              <span>{(scan ? scanConflictLine : packConflictLine)({ reason: r.reason, ...(r.detail || {}) }, L)}</span>
               {admin ? <Btn variant="ghost" size="sm" disabled={busy === r.id} onClick={() => resolve(r.id)}>{busy === r.id ? "..." : L("✓ จัดการแล้ว", "✓ Handled")}</Btn> : null}
             </div>
           ))}
@@ -10947,6 +10953,8 @@ function ReportPage({ goTo }) {
           )}
         </div>
       </div>
+      {/* ★ 2026-12-15 (#5): งานสแกนจบที่ไม่ถูกนับตอนซิงค์ (ป้ายซ้ำ 2 เครื่อง / เกินล็อต) — ไม่มีรายการ = ไม่แสดง */}
+      <PackConflictBar type="scan_conflict" L={(th, en) => (lang === "en" ? en : th)} />
 
       {cutBendOpen && <WindowGuard name="หน้าต่างรายงานตัด / พับ" onClose={() => setCutBendOpen(false)}><CutBendModal projects={projects} allRels={allRels} ops={operations} initialProject={projectFilter} onClose={() => setCutBendOpen(false)} /></WindowGuard>}
       {exportOpen && (
@@ -14092,7 +14100,21 @@ const DL_REASONS = {
   retry_exhausted: "ลองซิงค์หลายครั้งไม่สำเร็จ",
   child_in_other_box: "ชิ้นอยู่บั้งอื่นแล้ว",   // ★ 2026-12-14 (#4) แพ็กชนกับอีกเครื่องตอนซิงค์
   child_over_qty: "เกินจำนวนป้าย / ล็อต",
+  already_recorded: "ป้ายนี้บันทึกขั้นตอนนี้แล้ว",   // ★ 2026-12-15 (#5) สแกนจบงานซ้ำ / เกินล็อต ตอนซิงค์
+  unit_qty: "ป้ายใบละชิ้นใส่เกิน 1",
+  over_lot: "เกินจำนวนของล็อต",
 };
+// ★ 2026-12-15 (#5): รายละเอียดงานสแกนจบที่ไม่ถูกนับ (detail.type = scan_conflict) — การ์ด Admin + แถบหน้ารายงานข้อมูลสแกน
+function scanConflictLine(d, L = (th) => th) {
+  const h = (d.holders || [])[0];
+  const step = d.op_name ? ` · ${d.op_name}` : "";
+  const what = `${d.part_no || d.qr || "-"}${step} × ${fmtNum(d.qty ?? 0)}`;
+  const why = d.reason === "already_recorded" && h
+    ? L(`บันทึกไปแล้วโดย ${h.machine || "-"}${h.at ? ` · ${fmtDT(h.at)}` : ""}`, `already recorded by ${h.machine || "-"}${h.at ? ` · ${fmtDT(h.at)}` : ""}`)
+    : d.reason === "unit_qty" ? L("ป้ายใบละชิ้น บันทึกได้ครั้งละ 1", "one-piece label — 1 per record")
+    : L(`ทำแล้ว ${fmtNum(d.done ?? 0)} / ${fmtNum(d.total ?? 0)}`, `done ${fmtNum(d.done ?? 0)} / ${fmtNum(d.total ?? 0)}`);
+  return `${what} · ${why}`;
+}
 // ★ 2026-12-14 (#4): รายละเอียดชิ้นที่ชนตอนแพ็ก (detail.type = pack_conflict) — ใช้ทั้งการ์ด Admin และแถบหน้า Packing
 function packConflictLine(d, L = (th) => th) {
   const h = (d.holders || [])[0];
@@ -14124,6 +14146,7 @@ function DeadLetterCard() {
 
   function itemText(r) {
     if (r.detail && r.detail.type === "pack_conflict") return packConflictLine({ reason: r.reason, ...r.detail }, L);
+    if (r.detail && r.detail.type === "scan_conflict") return scanConflictLine({ reason: r.reason, ...r.detail }, L);
     if (r.kind === "qr" || r.qr) return `QR ${r.qr || "-"}`;
     const d = r.detail || {};
     return "งานหน้าเครื่อง" + (d.quantity != null ? ` · ${fmtNum(d.quantity)} ชิ้น` : "");

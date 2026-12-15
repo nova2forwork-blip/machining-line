@@ -19,6 +19,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { batch3Replaced, b2AfterBatch3 } from "./b3-replaced.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = path.join(ROOT, ".sim", "verify");
@@ -111,7 +112,9 @@ const STAGES = [
         const res = await db.query(fs.readFileSync(file, "utf8"));
         const rows = (Array.isArray(res) ? res.at(-1) : res).rows.map((x) => Object.values(x).filter(Boolean).join(" · "));
         fs.writeFileSync(path.join(OUT, "sql.log"), rows.join("\n") + "\n");
-        const head = rows[0] || "";
+        // ★ 2026-12-15 (#5): แถวของชุด 2 ที่ชุด 3 แทนแล้ว (ประกาศ gone_fn ใน go-live-3-check) ไม่นับว่าไม่ตรง
+        const b2 = b2AfterBatch3(rows, batch3Replaced(ROOT));
+        const head = b2.ok ? "✓ " + b2.summary : (rows[0] || "");
         // ★ 2026-12-14 go-live-sec: ไฟล์แบบ PDF ต้องล็อกด้วยตั๋ว — ฐานในเครื่องต้องรัน go-live-sec.sql แล้วด้วย
         const sec = await db.query(fs.readFileSync(path.join(ROOT, "go-live-sec-check.sql"), "utf8"));
         const secRows = (Array.isArray(sec) ? sec.at(-1) : sec).rows;

@@ -795,6 +795,9 @@ async function stationProgressRpc({ releaseId, operationId, machineId = null, pa
     done: Number(data?.done) || 0,
     unitOpCount: Number(data?.unit_op_count) || 0,
     lock: { finishedExists: !!data?.finished_exists, inProcessExists: !!data?.inprocess_exists },
+    // ★ 2026-12-15 (#5): ใครบันทึกป้ายนี้ขั้นตอนนี้เป็นคนแรก (ไม่มี = null) + ชนิดป้าย (unit / lot / null = ป้ายเก่า) · ฐานก่อนชุด 3 = null ทั้งคู่
+    holder: data?.unit_holder || null,
+    scope: data?.label_scope || null,
   };
 }
 
@@ -810,7 +813,7 @@ export async function getStationScanInfo({ releaseId, operationId, machineId, pa
   const sp = await stationProgressRpc({ releaseId, operationId, machineId, partUnitId, sinceIso });
   if (sp.ok) {
     setCachedProgress(key, sp.done);
-    return { done: sp.done + queued, dup: sp.unitOpCount, lock: machineId ? sp.lock : none };
+    return { done: sp.done + queued, dup: sp.unitOpCount, lock: machineId ? sp.lock : none, holder: sp.holder, scope: sp.scope };
   }
   // ยังไม่ติดตั้ง/พลาด → วิธีเดิม แต่ยิงพร้อมกัน
   const [done, dup, lock] = await Promise.all([
@@ -1604,8 +1607,10 @@ function noteSyncConflicts(item, data) {
     const key = `${item.qid}:${c.qr}`;
     if (a.some((x) => x.key === key)) continue;
     const h = (c.holders || [])[0] || null;
+    // ★ 2026-12-15 (#5): ชนตอนสแกนจบงาน (kind scan) มี จำนวน / ยอดทำแล้ว / จำนวนสั่ง / สถานะของเครื่องที่ทำไปก่อน
     a.push({ key, qr: c.qr, part_no: c.part_no || null, reason: c.reason, box: data.box || null, remain: c.remain ?? null,
-             holder: h ? { box: h.box, machine: h.machine, at: h.at } : null, at: Date.now() });
+             kind: item.machineWork ? "scan" : "pack", qty: c.qty ?? null, done: c.done ?? null, total: c.total ?? null,
+             holder: h ? { box: h.box ?? null, machine: h.machine, at: h.at, qty: h.qty ?? null, status: h.status ?? null } : null, at: Date.now() });
   }
   cfWrite(a);
 }
@@ -1657,8 +1662,12 @@ export async function listDeadLetter(includeResolved = false) {
   return data || [];
 }
 // ★ 2026-12-14 (#4): ชิ้นที่ชนตอนซิงค์ (แพ็กใส่บั้ง) ที่ยังไม่จัดการ — ออฟฟิศ (ไม่ต้อง Admin) เห็นบนหน้า Packing
-export async function listPackConflicts() {
-  const { data, error } = await supabase.rpc("list_pack_conflicts", { p_token: authToken() });
+// ★ 2026-12-15 (#5): type = 'pack_conflict' (แพ็ก · ค่าเริ่ม) / 'scan_conflict' (สแกนจบงานซ้ำ) · ฐานเก่าไม่มี p_type = ได้เฉพาะแพ็ก
+export async function listPackConflicts(type) {
+  const args = { p_token: authToken() };
+  if (type && type !== "pack_conflict") args.p_type = type;
+  const { data, error } = await supabase.rpc("list_pack_conflicts", args);
+  if (error && args.p_type && isMissingFnErr(error, "list_pack_conflicts")) return [];
   if (error) { if (isMissingFnErr(error, "list_pack_conflicts")) return []; console.warn("list_pack_conflicts error", error); flagAuth(error); throw error; }
   return data || [];
 }
@@ -2228,7 +2237,11 @@ async function _flushScanQueue() {
         } else if (item.assembly) {
           ({ data, error } = await supabase.rpc("record_assembly", { ...item.assembly, p_token: tok }));
         } else if (item.machineWork) {
-          ({ data, error } = await supabase.rpc("record_machine_work", { ...item.machineWork, p_token: tok }));
+          // ★ 2026-12-15 (#5 กันสแกนซ้ำ): ซิงค์จากคิว = p_queued → ป้ายที่เครื่องอื่นจบไปแล้ว / เกินล็อต server ลงรายการให้ออฟฟิศเอง
+          //   (ตอบ reported = เอาออกจากคิว ไม่ค้าง) · ฐานที่ยังไม่มีพารามิเตอร์นี้ (ก่อน go-live-3 / ถอย rollback-scan-dup) = ส่งแบบเดิม
+          const mwArgs = { ...item.machineWork, p_token: tok };
+          ({ data, error } = await supabase.rpc("record_machine_work", { ...mwArgs, p_queued: true }));
+          if (error && isMissingFnErr(error)) ({ data, error } = await supabase.rpc("record_machine_work", mwArgs));
         } else {
           // ★ V7: ผ่านตัวห่อ idem (p_client_id = qid เดิมของ item) → commit-แล้ว-response-หาย ลองซ้ำไม่บันทึกซ้ำ
           ({ data, error } = await supabase.rpc("record_scan_by_qr_idem", { p_token: tok, p_qr: item.qr, p_client_id: item.qid }));
@@ -2254,7 +2267,7 @@ async function _flushScanQueue() {
         toRejected(item, data.reason);             // ลบ/แก้ฝั่งออฟฟิศ → rejected (ทั้ง machine/office)
       } else {
         // ★ 2026-10-14: ใส่แถวที่ซิงค์แล้วเข้า snapshot ตารางก่อน แล้วค่อยเอาออกจากคิว → ตารางหน้าเครื่องไม่หายระหว่างรอ machine_day
-        if (item.machineWork) { await mergeSyncedIntoSnapshot([syncedRowFor(item, data)]); syncedMw++; bumpCachedProgress(item.release_id, item.machineWork.p_operation_id, item.machineWork.p_quantity); }
+        if (item.machineWork) { await mergeSyncedIntoSnapshot([syncedRowFor(item, data)]); syncedMw++; bumpCachedProgress(item.release_id, item.machineWork.p_operation_id, countedQty(data, item.machineWork.p_quantity)); }
         done.add(item.qid); _syncedQids.add(item.qid);   // ok / deduped = สำเร็จ
       }
       if (done.size >= 10) { try { commit(); } catch (e) { console.warn("flush commit failed", e); } }
@@ -2982,7 +2995,9 @@ function syncedRowFor(item, data) {
     const q = Number(sr.qty ?? mw.p_quantity) || 0;
     if (!(q > 0)) return null;      // ขั้นตอนร่วม (co-tick จำนวน 0) ไม่ขึ้นเป็นแถว
     // ★ 2026-12-03 ทดสอบใส่ทีละหลายชิ้น: แถวจาก server ช่อง weight = น้ำหนัก "ต่อชิ้น" → ยอดน้ำหนักวันนี้ต้องใช้ จำนวน × ต่อชิ้น (เดิมบวกแค่ต่อชิ้น)
-    return { row: sr, at: mw.p_recorded_at, w: Number(item.weight) > 0 ? Number(item.weight) : q * (Number(sr.weight) || 0) };
+    // ★ 2026-12-15 (#5): server นับน้อยกว่าที่พิมพ์ (ปิดงาน In Process) → น้ำหนักที่คิดไว้ล่วงหน้าใช้ไม่ได้ ใช้ จำนวนที่นับ × ต่อชิ้น
+    const sameQty = data.counted == null || Number(data.counted) === Number(mw.p_quantity);
+    return { row: sr, at: mw.p_recorded_at, w: Number(item.weight) > 0 && sameQty ? Number(item.weight) : q * (Number(sr.weight) || 0) };
   }
   if (!(Number(mw.p_quantity) > 0)) return null;
   return {
@@ -3082,7 +3097,7 @@ export async function recordMachineWork(
     }
   }
   if (data && data.ok !== false) {
-    bumpCachedProgress(releaseId, payload.p_operation_id, payload.p_quantity);
+    bumpCachedProgress(releaseId, payload.p_operation_id, countedQty(data, payload.p_quantity));
     // ★ 2026-12-03 ทดสอบ DR-001: snapshot ตารางวันนี้ (ใช้ตอนออฟไลน์) อัปเดตแค่ตอน machine_day โหลดสำเร็จ → บันทึกออนไลน์แล้วเน็ตหลุดทันที
     //   ยอดวันนี้ตอนออฟไลน์ขาดงานที่เพิ่งบันทึก (ขึ้น 2 ชิ้น ทั้งที่ทำ 3) → ใส่แถวที่เพิ่งบันทึกเข้า snapshot ทันที (มีแล้ว = ข้าม)
     const { p_token: _t, ...mw } = payload;
@@ -3092,6 +3107,11 @@ export async function recordMachineWork(
 }
 // ★ 2026-12-03 ทดสอบหน้าเครื่อง: ยอด "ทำแล้ว" ที่เก็บในเครื่องอัปเดตตอนสแกนเท่านั้น (ก่อนบันทึก)
 //   → เซิร์ฟเวอร์ล่มหลังบันทึก ยอดในเครื่องยังเป็นค่าเก่า (ขึ้น 0 ทั้งที่ทำไป 1) · บันทึก / ซิงค์สำเร็จ = บวกเพิ่มในเครื่อง
+// ★ 2026-12-15 (#5): ปิดงาน In Process → Finished server นับเฉพาะส่วนที่ยังไม่นับ (data.counted) — ยอดในเครื่องต้องตาม server ไม่ใช่ตัวที่พิมพ์
+function countedQty(data, entered) {
+  const c = data && data.counted;
+  return c == null || !Number.isFinite(Number(c)) ? entered : Number(c);
+}
 async function bumpCachedProgress(releaseId, operationId, qty) {
   const n = Number(qty) || 0; if (!releaseId || !operationId || !(n > 0)) return;
   try { const k = releaseId + "|" + operationId; await setCachedProgress(k, (await getCachedProgress(k)) + n); } catch { /* ไม่สำคัญพอจะทำให้บันทึกพัง */ }
