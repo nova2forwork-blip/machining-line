@@ -11,7 +11,8 @@
 ไม่มีข้อที่เป็นบั๊กที่เจอจริง — เป็น "ยังไม่มี pytest ยิงตรง" · บางข้อมีการตรวจทางอื่นอยู่แล้ว (look ล็อกอินผ่านหน้าจอ · rehearse ขั้น 4/9/10 ใช้ `verify_login` / `record_scan_by_qr_idem` บนสำเนาข้อมูลจริง)
 ลำดับที่ควรเติมเทส (pytest -m db):
 1. สำรอง / กู้ในแอป (`ensure_daily_backup` · `restore_backup` replace / merge · `import_backup`) — เคยลองมือบนสำเนาจริงตอน e4218e8 แต่ไม่มีเทสอัตโนมัติ
-   → 2026-12-15 เทสเจอบั๊ก 2 ข้อ → แก้ก่อนในไฟล์ 42 (correction-log 11) · เทสข้อนี้ = `test_57` (commit ถัดไป)
+   → ✅ 2026-12-15 `test_57_backup_restore.py` (11 ข้อ · ทุกอย่างใน transaction แล้ว rollback · ลายนิ้วมือทั้งฐานก่อน = หลัง · โปรเจกต์ข้างเคียงต้องไม่เปลี่ยน) · mutation 13 แบบจับได้ครบ
+     เทสเจอบั๊ก 2 ข้อ → แก้ในไฟล์ 42 ก่อน (correction-log 11 · `test_57a`) · ฐานในเครื่องไม่มี scan_logs เลย → เทสใส่เองใน transaction (รอบแรก mutation "ลบ scan_logs ทั้งตาราง" หลุด)
 2. ล็อกอิน / `session_takeover` / เปลี่ยนรหัส / ออกจากระบบ · สแกน QR `record_scan_by_qr_idem` ส่งซ้ำ + `edit_scan`
 3. Modify ลงฐาน (`apply_release_modify` → `revert_release_modify` กลับเท่าเดิม · ลดต่ำกว่ายอดสแกนต้องถูกกัน)
 4. ตัวเลข: `release_stats_bulk` = `release_op_progress` = `station_progress` = จอ TV (`tv_machine_status`) จากสแกนชุดเดียวกัน
