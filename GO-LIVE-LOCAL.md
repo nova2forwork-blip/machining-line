@@ -107,9 +107,13 @@ VITE_SUPABASE_ANON_KEY=<ANON_KEY ใหม่ของ server>
    **ไฟล์ SQL / สคริปต์ทั้งหมดในหัวข้อนี้ เอาจาก branch `local-test` (0fc8f35 ขึ้นไป)** — tag `go-live-sec-1` ใช้ build เว็บ (`dist/`) อย่างเดียว · ใน tag ไม่มี `go-live-local-storage.sql` / `scripts/storage-copy.mjs` / `deploy/local/` และ `go-live-anon-check.sql` ของ tag มีแค่ 9 ข้อ (ขาดข้อ 10 packing-photos) · `go-live-1/2/sec*.sql` เหมือนกันทั้งสองที่
    1. `go-live-local-storage.sql` — policy ของ Storage ที่ Cloud มีแต่ dump ไม่รวม (ไม่มี = อัปรูปแพ็กจากหน้าเครื่องไม่ได้)
    2. `go-live-1.sql` → `go-live-1-check.sql` = `✓ ครบ 126/126`
-   3. `go-live-2.sql` → `go-live-2-check.sql` = `✓ ครบ 176/176`
+   3. `go-live-2.sql` → `go-live-2-check.sql` = `✓ ครบ 176/176` (ก่อนรันชุด 3 · หลังรันชุด 3 ดูหมายเหตุใต้ข้อ 5)
    4. `go-live-sec.sql` → `go-live-sec-check.sql` = `✓ ครบ 8/8`
    5. `go-live-anon-check.sql` = `✓ ครบ 10/10`
+
+   **หมายเหตุหลังรันชุด 3 (`go-live-3.sql`)**: `go-live-2-check.sql` (ล็อกที่ tag `go-live-2` แก้ไม่ได้) จะขึ้น `✗ ได้ 175/176` + แถว ✗ เดียวคือ `record_machine_work` ตัวเดิม 9 พารามิเตอร์ = **ปกติ**
+   (ชุด 3 ลบตัวเดิมแล้วสร้างตัวใหม่ · `go-live-3-check.sql` ต้อง `✓ ครบ` ซึ่งตรวจทั้งว่าตัวเดิมหายจริงและตัวใหม่ตรง) · ✗ แถวอื่น หรือ `go-live-3-check` ไม่ครบ = ผิด หยุดดูก่อน
+   `restore-check.sh` / `npm run verify` / `npm run rehearse` ตัดสินแบบนี้ให้อัตโนมัติ (ยอมเฉพาะแถวที่ประกาศ `gone_fn` ใน `go-live-3-check.sql`)
 6. **นำไฟล์ Storage เข้า server แล้วเทียบ**:
    ```
    DST_URL=https://app.<โดเมน> DST_SERVICE_KEY=<service key ของ server> node scripts/storage-copy.mjs import --dir=.sim/storage-export-<วันที่>
@@ -227,7 +231,7 @@ VITE_SUPABASE_ANON_KEY=<ANON_KEY ใหม่ของ server>
    - NAS เสียด้วย: ดึงชุดล่าสุดจากคลาวด์ `rclone copy mls-crypt:<ชุด> /mnt/restore/<ชุด>` (ต้องมี `rclone.conf` + รหัส crypt จากที่เก็บนอก server)
 5. **เปิด Supabase** `docker compose -f docker-compose.yml -f /opt/mls/deploy/local/docker-compose.pin.yml up -d` รอ db healthy · ไม่มีเน็ต: `deploy/local/images.sh load /mnt/nas/mls-images` ก่อน · `deploy/local/images.sh check` ต้อง ✓
 6. **กู้**: `deploy/local/restore.sh` (ชุดล่าสุดที่มี `DONE` · พิมพ์ `RESTORE`) → ต้อง `✓ กู้ข้อมูลครบ` และไม่มี `✗ รุ่น image ไม่ตรง` (มี = แก้ตามข้อความแล้วตรวจใหม่ ห้ามเปิดใช้)
-7. **ตรวจ**: `go-live-2-check.sql` 176/176 · `go-live-sec-check.sql` 8/8 · `go-live-anon-check.sql` 10/10 · `select count(*) from cron.job` เท่ากับเครื่องเดิม · `docker compose up -d caddy` · `acceptance.mjs` ผ่าน `https://app.<โดเมน>` ครบ
+7. **ตรวจ**: `go-live-2-check.sql` 176/176 (ถ้ารันชุด 3 แล้ว: `175/176` + ✗ เฉพาะ `record_machine_work` ตัวเดิม และ `go-live-3-check.sql` ต้อง ✓ ครบ — หมายเหตุหัวข้อ 3 ข้อ 5) · `go-live-sec-check.sql` 8/8 · `go-live-anon-check.sql` 10/10 · `select count(*) from cron.job` เท่ากับเครื่องเดิม · `docker compose up -d caddy` · `acceptance.mjs` ผ่าน `https://app.<โดเมน>` ครบ
 8. **แจ้งหน้างานใช้ต่อ** · iPad ที่มีคิวค้างจะส่งขึ้นเอง (UUID กันซ้ำ) · ข้อมูลที่กรอกในออฟฟิศหลัง backup ล่าสุด (สูงสุด ~1 วัน) **หาย ต้องกรอกซ้ำ** — ถ้ารับไม่ได้ เพิ่มรอบ backup เป็นทุก 4–6 ชม. (เปลี่ยนแค่ cron · สคริปต์รองรับ)
 9. หลังนิ่ง: ซ่อม / เปลี่ยนเครื่องหลัก → ทำให้เป็นเครื่องสำรองตัวใหม่ (ไม่ย้ายกลับกลางวัน)
 

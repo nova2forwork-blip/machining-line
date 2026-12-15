@@ -1,6 +1,6 @@
 -- go-live-3.sql — ขึ้นจริงชุดที่ 3 · สร้างอัตโนมัติจาก scripts/go-live-bundle.mjs (ห้ามแก้ไฟล์นี้ตรงๆ) · ยังไม่ได้ซ้อม จนกว่าจะรัน npm run rehearse
 -- migration 2 ไฟล์ (ที่ 37–38) · รันหลัง go-live-2.sql เท่านั้น (go-live-2-check.sql ต้องได้ ✓ ครบก่อน)
--- รันเสร็จแล้ว → รัน go-live-3-check.sql ต้องได้ ✓ ครบ (และ go-live-2-check.sql ยังต้องได้ ✓ ครบ 176/176)
+-- รันเสร็จแล้ว → รัน go-live-3-check.sql ต้องได้ ✓ ครบ · go-live-2-check.sql จะได้ ✗ 175/176 โดยแถว ✗ มีแค่ record_machine_work ตัวเดิม (ชุด 3 แทนแล้ว — ปกติ · แถวอื่น ✗ = หยุด)
 begin;
 
 -- ═══ 37/38  migration-packing-qty-2026-12-14.sql  (md5 5d60264a) ═══

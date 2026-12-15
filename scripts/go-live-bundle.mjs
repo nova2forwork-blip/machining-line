@@ -83,7 +83,7 @@ if (GO_LIVE_FILES.length > BATCH2_COUNT) {
   const out3 =
     `-- go-live-3.sql — ขึ้นจริงชุดที่ 3 · สร้างอัตโนมัติจาก scripts/go-live-bundle.mjs (ห้ามแก้ไฟล์นี้ตรงๆ) · ยังไม่ได้ซ้อม จนกว่าจะรัน npm run rehearse\n` +
     `-- migration ${GO_LIVE_FILES.length - BATCH2_COUNT} ไฟล์ (ที่ ${BATCH2_COUNT + 1}–${GO_LIVE_FILES.length}) · รันหลัง go-live-2.sql เท่านั้น (go-live-2-check.sql ต้องได้ ✓ ครบก่อน)\n` +
-    `-- รันเสร็จแล้ว → รัน go-live-3-check.sql ต้องได้ ✓ ครบ (และ go-live-2-check.sql ยังต้องได้ ✓ ครบ 176/176)\n` +
+    `-- รันเสร็จแล้ว → รัน go-live-3-check.sql ต้องได้ ✓ ครบ · go-live-2-check.sql จะได้ ✗ 175/176 โดยแถว ✗ มีแค่ record_machine_work ตัวเดิม (ชุด 3 แทนแล้ว — ปกติ · แถวอื่น ✗ = หยุด)\n` +
     `begin;\n` + parts.slice(BATCH2_COUNT).join("") + `\ncommit;\n`;
   writeFileSync(new URL("go-live-3.sql", root), out3);
   console.log(`go-live-3.sql: ${GO_LIVE_FILES.length - BATCH2_COUNT} files, ${out3.length} chars`);

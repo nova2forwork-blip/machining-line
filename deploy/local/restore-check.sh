@@ -2,6 +2,7 @@
 # ซ้อมกู้ backup 1 ชุด โดยไม่แตะระบบที่ใช้งานอยู่: กู้ db.dump ลงฐานชั่วคราวในเครื่องเดียวกัน แล้วตรวจ
 #   ไฟล์ไม่เสีย (SHA256SUMS) · จำนวนแถวทุกตารางเท่า counts.tsv · ไฟล์ Storage ต่อ bucket เท่ากับแถว
 #   ไฟล์ตรวจขึ้นระบบ (go-live-2-check / go-live-sec-check / go-live-anon-check) ผ่านบนฐานที่กู้
+#   (ฐานหลังชุด 3: go-live-2-check ยอม ✗ เฉพาะฟังก์ชันที่ชุด 3 แทน — b2-check.sh — และต้อง go-live-3-check ✓)
 #
 # ใช้:  deploy/local/restore-check.sh <โฟลเดอร์ชุด backup> [ไฟล์ค่าตั้ง]  (ไม่ใส่ชุด = ชุดล่าสุดที่มี DONE)
 # ทำเดือนละครั้ง (หรือหลังเปลี่ยนเครื่อง / อัปเดต image) · ฐานชั่วคราวชื่อ $CHECK_DB ลบเองเมื่อจบ (KEEP=1 = เก็บไว้ดู)
@@ -10,6 +11,7 @@ set -euo pipefail
 SET="${1:-}"; CONF="${2:-/etc/mls-backup.env}"
 [ -f "$CONF" ] && . "$CONF"
 . "$(dirname "$0")/notify.sh"
+. "$(dirname "$0")/b2-check.sh"
 STATUS_FILE="${STATUS_FILE:-/var/log/mls-backup.status}"
 FINISHED=0; FAILS=""
 # ล้มกลางทาง (คำสั่งไหนพัง) ก็ต้องแจ้ง — ไม่ให้ซ้อมกู้พังเงียบ
@@ -59,7 +61,19 @@ for f in go-live-2-check.sql go-live-sec-check.sql go-live-anon-check.sql; do
   [ -f "$REPO/$f" ] || { miss "ไม่มีไฟล์ $f ใน $REPO"; continue; }
   OUT="$(PSQL -d "$CHECK_DB" < "$REPO/$f" 2>&1 || true)"
   HEAD="$(printf '%s\n' "$OUT" | grep -m1 -oE '(✓|✗) [^|]*ครบ[^|]*|(✓|✗) [^|]*ไม่ครบ[^|]*' || true)"
-  case "$HEAD" in "✓"*) pass "$f: $HEAD" ;; *) miss "$f: ${HEAD:-อ่านผลไม่ได้}" ;; esac
+  case "$HEAD" in
+    "✓"*) pass "$f: $HEAD" ;;
+    *)
+      # ฐานหลังชุด 3: go-live-2-check ขึ้น ✗ เฉพาะฟังก์ชันที่ชุด 3 แทนแล้ว (gone_fn) → ผ่าน เมื่อ go-live-3-check ✓ ด้วย
+      B2="" H3=""
+      if [ "$f" = go-live-2-check.sql ] && B2="$(b2_after_b3 "$OUT" "$REPO/go-live-3-check.sql")"; then
+        H3="$(PSQL -d "$CHECK_DB" < "$REPO/go-live-3-check.sql" 2>&1 | grep -m1 -oE '(✓|✗) [^|[:cntrl:]]*' || true)"
+      fi
+      case "$H3" in
+        "✓"*) pass "$f: ✓ $B2 · go-live-3-check.sql: $H3" ;;
+        *)    miss "$f: ${HEAD:-อ่านผลไม่ได้}${H3:+ · go-live-3-check.sql: $H3}" ;;
+      esac ;;
+  esac
 done
 
 [ "${KEEP:-0}" = 1 ] || PSQL -d postgres -c "drop database if exists $CHECK_DB with (force);"

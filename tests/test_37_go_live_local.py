@@ -65,7 +65,7 @@ def test_rehearse_and_doc_use_local_storage_sql():
         assert must in doc, must
 
 
-BK = ["deploy/local/backup.sh", "deploy/local/restore-check.sh", "deploy/local/restore.sh", "deploy/local/notify.sh", "deploy/local/images.sh"]
+BK = ["deploy/local/backup.sh", "deploy/local/restore-check.sh", "deploy/local/restore.sh", "deploy/local/notify.sh", "deploy/local/images.sh", "deploy/local/b2-check.sh"]
 RESTORES = ["deploy/local/restore-check.sh", "deploy/local/restore.sh"]
 
 
@@ -77,7 +77,7 @@ def test_backup_scripts_strict_and_parse():
         raw = (ROOT / p).read_bytes()
         assert raw.startswith(b"#!/usr/bin/env bash\n"), f"{p}: ต้องขึ้นด้วย shebang bash แบบ LF"
         assert b"\r\n" not in raw, f"{p}: มี CRLF (รันบน Ubuntu ไม่ได้)"
-        if p != "deploy/local/notify.sh":   # ไฟล์ที่ถูก source — ใช้ค่าของสคริปต์ที่เรียก ไม่ตั้งเอง
+        if p not in ("deploy/local/notify.sh", "deploy/local/b2-check.sh"):   # ไฟล์ที่ถูก source — ใช้ค่าของสคริปต์ที่เรียก ไม่ตั้งเอง
             assert "set -euo pipefail" in raw.decode("utf-8"), p
         if bash:
             r = subprocess.run([bash, "-n", str(ROOT / p)], capture_output=True, text=True)
@@ -211,3 +211,32 @@ def test_doc_files_exist_and_source_stated():
     assert not missing, f"GO-LIVE-LOCAL.md อ้างไฟล์ที่ไม่มี: {missing}"
     step5 = doc[doc.index("5. **รัน SQL ตามลำดับ**"):]
     assert "`local-test`" in step5[:600] and "go-live-sec-1" in step5[:600], "ขั้นรัน SQL ต้องบอกแหล่งไฟล์ (local-test) แยกจาก tag เว็บ"
+
+
+def test_restore_check_accepts_rows_replaced_by_batch3():
+    """TC-LOCAL-010 (2026-12-15 #5) ซ้อมกู้ทุกวัน: ฐานหลังชุด 3 → go-live-2-check ขึ้น ✗ เฉพาะฟังก์ชันที่ชุด 3 แทน (gone_fn)
+       ต้องผ่านเมื่อ go-live-3-check ✓ · ✗ อื่น / จำนวนไม่ลงตัว / ไม่มี go-live-3-check = ไม่ผ่าน (ไม่งั้นแจ้ง "ซ้อมกู้ไม่ผ่าน" ทุกวัน หรือปล่อยของพังผ่าน)"""
+    import shutil, subprocess
+    rc = read("deploy/local/restore-check.sh")
+    assert '. "$(dirname "$0")/b2-check.sh"' in rc and 'b2_after_b3 "$OUT" "$REPO/go-live-3-check.sql"' in rc
+    assert rc.index("b2_after_b3") < rc.index('< "$REPO/go-live-3-check.sql"'), "ยอม ✗ ของชุด 2 ได้ต่อเมื่อรัน go-live-3-check แล้ว ✓"
+    bash = shutil.which("bash")
+    if not bash:
+        return
+    gone = re.findall(r"\('gone_fn',\s*'([^']+)'", read("go-live-3-check.sql"))
+    rmw = next(g for g in gone if g.startswith("record_machine_work("))
+    g3 = str(ROOT / "go-live-3-check.sql")
+
+    def run(out, g3=g3):
+        r = subprocess.run([bash, "-c", '. "$1"; b2_after_b3 "$2" "$3"', "_", (ROOT / "deploy/local/b2-check.sh").as_posix(), out, g3],
+                           capture_output=True, text=True, encoding="utf-8")
+        return r.returncode, r.stdout.strip()
+
+    ok = f"✗ ได้ 175/176\t\t\n✗ เวอร์ชันเก่า\tfn\t{rmw}"
+    assert run(ok) == (0, "ครบ 175/176 + 1 ตัวที่ชุด 3 แทนแล้ว")
+    assert run(ok.replace("\t", "|")) == (0, "ครบ 175/176 + 1 ตัวที่ชุด 3 แทนแล้ว")          # ผลแบบ psql -tA ค่าตั้งต้น
+    assert run(ok + "\n✗ ไม่มี\tfn\tsome_other_fn(x integer)")[0] == 1                     # ✗ อื่นปน
+    assert run(ok.replace("175/176", "174/176"))[0] == 1                                    # จำนวนไม่ลงตัว
+    assert run(ok.replace("175/176", "174/176") + "\n✗ ไม่มี\tfn\tsome_other_fn(x integer)")[0] == 1   # จำนวนลงตัว แต่มี ✗ อื่น
+    assert run("✓ ครบ 176/176\t\t")[0] == 1                                                # ✓ = ผู้เรียกจัดการเอง
+    assert run(ok, g3=str(ROOT / "ไม่มีไฟล์นี้.sql"))[0] == 1                                  # ไม่มี go-live-3-check

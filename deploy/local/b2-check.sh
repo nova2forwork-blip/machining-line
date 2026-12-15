@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# ผลของ go-live-2-check บนฐานหลังชุด 3 (ใช้ใน restore-check.sh · ตรรกะเดียวกับ scripts/b3-replaced.mjs ของ verify / rehearse)
+#   go-live-2-check.sql ล็อกที่ tag go-live-2 (ห้ามแก้) → ฟังก์ชันที่ชุด 3 ลบตัวเดิมแล้วสร้างใหม่ จะขึ้น ✗ ที่แถวของตัวเดิม
+#   ยอมได้เฉพาะแถวที่ประกาศใน go-live-3-check.sql เป็น ('gone_fn', '<ชื่อ>') และ ✓ + ✗ ที่ยอม = ทั้งหมด พอดี
+#   (ผู้เรียกต้องตรวจ go-live-3-check ให้ ✓ ด้วย — ยืนยันว่าตัวเดิมหายจริง และตัวใหม่ตรง md5)
+#
+# b2_after_b3 "<ผล go-live-2-check (psql -tA · คั่นด้วย tab หรือ |)>" <path go-live-3-check.sql>
+#   ผ่าน → exit 0 · พิมพ์ "ครบ <ok>/<all> + <n> ตัวที่ชุด 3 แทนแล้ว"   ไม่ผ่าน → exit 1 · ไม่พิมพ์อะไร
+b2_after_b3() {
+  local out="$1" g3="$2" head gone bad left n okn all
+  [ -f "$g3" ] || return 1
+  head="$(printf '%s\n' "$out" | head -1)"
+  case "$head" in "✗"*) ;; *) return 1 ;; esac
+  gone="$(grep -oE "\('gone_fn', *'[^']+'" "$g3" | sed -E "s/^\('gone_fn', *'//; s/'\$//")"
+  [ -n "$gone" ] || return 1
+  bad="$(printf '%s\n' "$out" | sed 1d | grep '^✗' | awk -F'[\t|]' '{ s = $NF; sub(/[ \t]+$/, "", s); print s }' || true)"
+  [ -n "$bad" ] || return 1
+  left="$(printf '%s\n' "$bad" | grep -vxF -f <(printf '%s\n' "$gone") || true)"
+  [ -z "$left" ] || return 1
+  n="$(printf '%s\n' "$bad" | grep -c .)"
+  okn="$(printf '%s\n' "$head" | grep -oE '[0-9]+/[0-9]+' | head -1 | cut -d/ -f1)"
+  all="$(printf '%s\n' "$head" | grep -oE '[0-9]+/[0-9]+' | head -1 | cut -d/ -f2)"
+  [ -n "$okn" ] && [ -n "$all" ] && [ $((okn + n)) -eq "$all" ] || return 1
+  echo "ครบ $okn/$all + $n ตัวที่ชุด 3 แทนแล้ว"
+}
