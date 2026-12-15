@@ -270,3 +270,52 @@ def test_sr_007_rollback_file_restores_file38(db):
         assert "anon=X" in rows[0][1] and not re.search(r"[{,]=X", rows[0][1]), rows
         c.rollback()
     assert one(db, "select md5(replace(prosrc,chr(13),'')) from pg_proc where proname='record_machine_work'") == now != MD5_FILE38
+
+
+DBC = "supabase_db_machining-line"
+RMW_FNS = ("select md5(replace(prosrc,chr(13),'')), pg_get_function_identity_arguments(oid) from pg_proc "
+           "where pronamespace='public'::regnamespace and proname='record_machine_work' order by 2")
+
+
+def _sql_body(name):
+    """ไฟล์ถอยแบบไม่มี begin / commit / notify (ไว้รันในทรานแซกชันของเทส)"""
+    sql = open(os.path.join(ROOT, name), encoding="utf-8").read().replace("\r\n", "\n")
+    assert sql.count("\nbegin;") == 1 and sql.count("\ncommit;") == 1, name
+    return sql.replace("\nbegin;", "\n").replace("\ncommit;", "\n").replace("notify pgrst, 'reload schema';", "")
+
+
+def _psql(script, stop):
+    import shutil
+    docker = shutil.which("docker")
+    assert docker, "ต้องมี docker (supabase start)"
+    return subprocess.run([docker, "exec", "-i", DBC, "psql", "-X", "-q", "-U", "postgres", "-v", f"ON_ERROR_STOP={1 if stop else 0}"],
+                          input=script, capture_output=True, text=True, encoding="utf-8", timeout=120)
+
+
+@N
+def test_sr_008_rollback_after_scan_dup_refuses(db):
+    """ถอย #5 (rollback-scan-dup) ไปแล้ว → rollback-scan-lock ต้องหยุดเอง ไม่สร้างตัว 10 พารามิเตอร์ซ้อน (ฟังก์ชันชื่อซ้ำ = เว็บเลือกไม่ได้)
+       1) ในทรานแซกชันของเทส: RAISE EXCEPTION พร้อมข้อความ
+       2) psql จริงแบบ **ไม่ตั้ง ON_ERROR_STOP**: คำสั่งหลัง guard ล้มหมด · commit ท้ายไฟล์ = ROLLBACK · ฐานไม่เปลี่ยน (รวมของ rollback-scan-dup ที่รันก่อนในทรานแซกชันเดียวกัน)"""
+    before = q(db, RMW_FNS)
+    assert len(before) == 1 and before[0][1].endswith("p_queued boolean"), before
+    with psycopg.connect(DSN) as c:
+        c.execute("set local lock_timeout = '10s'")
+        c.execute(_sql_body("rollback-scan-dup.sql"))
+        mid = c.execute(RMW_FNS).fetchall()
+        assert len(mid) == 1 and mid[0][1].endswith("p_operation_id uuid"), mid
+        with pytest.raises(psycopg.errors.RaiseException, match="rollback-scan-lock"):
+            c.execute(_sql_body("rollback-scan-lock.sql"))
+        c.rollback()
+    assert q(db, RMW_FNS) == before
+
+    full = open(os.path.join(ROOT, "rollback-scan-lock.sql"), encoding="utf-8").read().replace("\r\n", "\n")
+    script = "set lock_timeout = '10s';\nbegin;\n" + _sql_body("rollback-scan-dup.sql") + "\n" + full
+    try:
+        r = _psql(script, stop=False)
+        assert "rollback-scan-lock: ไม่พบ" in r.stderr and "current transaction is aborted" in r.stderr, r.stderr[-800:]
+        assert q(db, RMW_FNS) == before
+    finally:
+        if q(db, RMW_FNS) != before:   # guard ไม่ทำงาน → ซ่อมฐานกลับเป็นไฟล์ 38 + 40 ก่อนเทสอื่น
+            for f in ("migration-scan-dup-2026-12-15.sql", "migration-scan-lock-2026-12-15.sql"):
+                _psql(open(os.path.join(ROOT, f), encoding="utf-8").read(), stop=True)

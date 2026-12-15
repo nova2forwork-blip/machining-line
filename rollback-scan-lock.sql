@@ -5,8 +5,18 @@
 --   ทรานแซกชันเดียว: พังกลางทาง = ไม่เปลี่ยนอะไร · รันซ้ำได้
 --   ตรวจหลังรัน: md5 ของ record_machine_work = 2a4f35291cf3381efb70c0aa4587217c (ตัวของไฟล์ 38)
 --   ถ้าจะถอย #5 ด้วย: รัน rollback-scan-dup.sql ต่อ (คืนเป็นตัวของชุด 2)
+--   ลำดับ: ไฟล์นี้ก่อน แล้วค่อย rollback-scan-dup.sql · ถ้าถอย #5 ไปแล้ว ไฟล์นี้หยุดเอง (RAISE EXCEPTION ใน transaction)
+--     ไม่ตั้ง ON_ERROR_STOP ก็ไม่เปลี่ยนอะไร: คำสั่งหลัง error ล้มหมด · commit ท้ายไฟล์กลายเป็น ROLLBACK
 -- ═══════════════════════════════════════════════════════════════════════
 begin;
+
+-- กันรันผิดลำดับ: ถอย #5 แล้ว = เหลือตัว 9 พารามิเตอร์ · ถ้าสร้างตัว 10 พารามิเตอร์ซ้อน = ฟังก์ชันชื่อซ้ำ 2 ตัว → เว็บเลือกไม่ได้ สแกนไม่ผ่าน
+do $guard$
+begin
+  if to_regprocedure('public.record_machine_work(text,text,integer,numeric,integer,text,uuid,timestamp with time zone,uuid,boolean)') is null then
+    raise exception 'rollback-scan-lock: ไม่พบ record_machine_work ตัว 10 พารามิเตอร์ (ถอย #5 ด้วย rollback-scan-dup.sql ไปแล้ว) — ไม่ต้องรันไฟล์นี้ · ไม่ได้เปลี่ยนอะไร';
+  end if;
+end $guard$;
 
 create or replace function public.record_machine_work(p_token text, p_qr text, p_quantity integer, p_material_length numeric, p_process_seconds integer, p_status text, p_client_id uuid DEFAULT NULL::uuid, p_recorded_at timestamp with time zone DEFAULT NULL::timestamp with time zone, p_operation_id uuid DEFAULT NULL::uuid, p_queued boolean DEFAULT false)
  RETURNS jsonb
