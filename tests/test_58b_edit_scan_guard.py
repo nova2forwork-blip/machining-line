@@ -397,6 +397,33 @@ def test_es_015_rereads_row_after_waiting(db, actors):
         _drop(db, w)
 
 
+@pytest.mark.boundary
+def test_es_016_move_locks_target_op(db, actors):
+    """ย้ายสแกนจากขั้นตอน A ไป B (ยังไม่ commit) → ถือล็อกคิวของทั้ง A และ B (กุญแจเดียวกับ record_machine_work)
+       → สแกนหน้าเครื่องขั้นตอน B ต้องรอ ไม่แทรกจนยอดของ B เกินจำนวนสั่ง · commit แล้วล็อกปล่อย"""
+    w = _committed_work(db, 3, "lot")
+    ed = None
+    try:
+        w.rec(qty=2)
+        ed = psycopg.connect(DSN)
+        ed.execute("set lock_timeout = '10s'")
+        r = one(ed, ES, {"tok": str(actors.tok["office"]), "u": w.u[0], "n": 2, "w": None, "ml": None, "ops": [w.op[1]], "m": w.m[0]})
+        assert r["ok"] is True, r
+        with psycopg.connect(DSN) as probe:
+            for i in (0, 1):
+                got = one(probe, "select pg_try_advisory_xact_lock(hashtextextended(%s || ':' || %s, 0))", (str(w.rel), str(w.op[i])))
+                assert got is False, f"ขั้นตอน {'AB'[i]} ต้องถูกล็อกระหว่างย้าย"
+            probe.rollback()
+        ed.commit()
+        with psycopg.connect(DSN) as probe:
+            assert one(probe, "select pg_try_advisory_xact_lock(hashtextextended(%s || ':' || %s, 0))", (str(w.rel), str(w.op[1]))) is True
+            probe.rollback()
+        assert one(db, "select operation_id from machine_records where release_id = %s", (w.rel,)) == w.op[1]
+    finally:
+        _release(ed, None)
+        _drop(db, w)
+
+
 # ── ข้อความหน้าออฟฟิศ / ความเข้ากันได้ ───────────────────────────────────────
 
 def test_es_010_every_reason_has_office_text():
