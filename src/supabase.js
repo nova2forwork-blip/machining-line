@@ -2149,12 +2149,14 @@ export async function bunkMoveUnits(projectId, fromPmId, toPmId, moves) {
 let _upTk = null, _upTkMissing = false;
 async function packingUploadTicket() {
   if (_upTkMissing) return null;
-  if (_upTk && _upTk.exp - Date.now() > 90 * 1000) return _upTk.id;
-  const { data, error } = await supabase.rpc("packing_upload_ticket", { p_token: authToken() });
+  // ★ 2026-12-16 ไฟล์ 47: ตั๋วผูกกับ session → จำแยกตาม token (เปลี่ยนคน / ล็อกอินใหม่ = ขอตั๋วใหม่)
+  const tk = authToken();
+  if (_upTk && _upTk.tk === tk && _upTk.exp - Date.now() > 90 * 1000) return _upTk.id;
+  const { data, error } = await supabase.rpc("packing_upload_ticket", { p_token: tk });
   if (error) { if (isMissingFnErr(error)) _upTkMissing = true; else console.warn("packing_upload_ticket error", error); return null; }
   if (!data || !data.ok || !data.ticket) return null;
   const exp = new Date(data.expires_at).getTime();
-  _upTk = { id: data.ticket, exp: isFinite(exp) ? exp : Date.now() + 15 * 60 * 1000 };
+  _upTk = { id: data.ticket, tk, exp: isFinite(exp) ? exp : Date.now() + 15 * 60 * 1000 };
   return _upTk.id;
 }
 export async function uploadPackingPhoto(blob, keyHint = "pack") {

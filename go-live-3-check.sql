@@ -4,6 +4,7 @@
 --   fn = ฟังก์ชัน (เทียบเนื้อโค้ดด้วย md5 หลังตัด CR) · gone_fn = ฟังก์ชันเก่าที่ต้องถูกลบแล้ว
 --   anon = anon เรียกได้ (หน้าเครื่องใช้) · no_anon = anon ต้องเรียกไม่ได้ (ตัวช่วยภายใน)
 --   chk = ข้อห้ามของตาราง (ชื่อ ตาราง.ข้อห้าม · ต้องมีข้อความที่ระบุอยู่ในข้อห้าม)
+--   col = คอลัมน์ที่ต้องมี (ตาราง.คอลัมน์) · pol = policy restrictive บน storage.objects (ชื่อ · คำสั่ง:ฟังก์ชันที่ต้องเรียก)
 --   data = ตรวจข้อมูล (ต้องได้ 0) · closed_tbl = ตารางที่ต้องมี · เปิด RLS · ไม่มี policy · anon / authenticated ไม่มีสิทธิ์ตาราง
 -- ค่าที่คาดไว้มาจากฐานในเครื่องหลังรัน migration ของชุด 3 (2026-12-14)
 --   ไฟล์ 37 migration-packing-qty-2026-12-14.sql — แพ็กตามจำนวนบนป้าย (open-questions #4)
@@ -25,6 +26,9 @@
 --     revert_release_modify เนื้อโค้ดใหม่ (ชื่อ / พารามิเตอร์ / สิทธิ์ เดิม · ไม่อยู่ใน go-live-1/2-check)
 --   ไฟล์ 46 migration-old-qr-scan-guard-2026-12-16.sql — ทางสแกน QR เก่าใช้กฎเดียวกับสแกนหลัก (โปรเจกต์ปิด / รีลีสยกเลิก / บัญชีปิด) · idem ตรวจตั๋วก่อนคืนผลที่จำไว้
 --     record_scan_by_qr / record_scan_by_qr_idem เนื้อโค้ดใหม่ (ชื่อ / พารามิเตอร์ / สิทธิ์ เดิม · ไม่อยู่ใน go-live-1/2-check)
+--   ไฟล์ 47 migration-upload-ticket-session-2026-12-16.sql — ตั๋วอัปโหลดผูก session · ตั๋วรูปแพ็กตรวจบัญชีเปิด · PDF เขียน / ลบ เฉพาะ admin / office / supervisor
+--     packing_upload_ticket / release_pdf_ticket / _upload_ticket_ok / _release_pdf_ticket_ok เนื้อโค้ดใหม่ (ชื่อ / พารามิเตอร์ / สิทธิ์ เดิม)
+--     go-live-sec-check ยังครบ 8/8 (ข้อ 6 ตรวจแค่ว่ามี + security definer) · go-live-2-check ตรวจแค่ว่า policy release_pdfs_* มีอยู่
 with expect(kind, name, h) as (values
   ('fn', '_asm_lock_units(p_ids uuid[])', '141d3ef49dfd30440b1bb9a0d4bdddcb'),
   ('fn', '_pkg_holders(p_child uuid)', '0c68428d10840fe5a23153769d412e0f'),
@@ -68,6 +72,22 @@ with expect(kind, name, h) as (values
   ('fn', 'record_scan_by_qr_idem(p_token uuid, p_qr text, p_client_id uuid)', '22ba7af7ca325f5207df25ee2074e4df'),
   ('anon', 'record_scan_by_qr(uuid,text)', null),
   ('anon', 'record_scan_by_qr_idem(uuid,text,uuid)', null),
+  ('col', 'upload_tickets.session_token', null),
+  ('fn', 'packing_upload_ticket(p_token text)', 'b03a9f37611da18a14e08f3c03ca1c78'),
+  ('fn', 'release_pdf_ticket(p_token text)', 'b2e06ac4301a3b0c541461112d4a85f1'),
+  ('fn', '_upload_ticket_ok(p_bucket text, p_name text)', '0256e646ce77233335aa9b1873fe007c'),
+  ('fn', '_release_pdf_ticket_ok()', 'de7a50b128294bfe03eeba3548b67256'),
+  ('fn', '_release_pdf_ticket_role()', 'fac2f3e7afd333d885a1d3a5b4dc8827'),
+  ('fn', '_release_pdf_write_ok()', '7bf2165a63030f55963ccac3baf8a1ec'),
+  ('anon', 'packing_upload_ticket(text)', null),
+  ('anon', 'release_pdf_ticket(text)', null),
+  ('anon', '_upload_ticket_ok(text,text)', null),
+  ('anon', '_release_pdf_ticket_ok()', null),
+  ('anon', '_release_pdf_write_ok()', null),
+  ('no_anon', '_release_pdf_ticket_role()', null),
+  ('pol', 'mls release-pdfs office insert', 'INSERT:_release_pdf_write_ok()'),
+  ('pol', 'mls release-pdfs office update', 'UPDATE:_release_pdf_write_ok()'),
+  ('pol', 'mls release-pdfs office delete', 'DELETE:_release_pdf_write_ok()'),
   ('data', 'ป้ายใบละชิ้นที่อยู่ในบั้งเกิน 1 ชิ้น', null),
   ('data', 'ล็อตที่แพ็กลงบั้งรวมเกินจำนวนของล็อต', null)
 ), res as (
@@ -94,6 +114,16 @@ with expect(kind, name, h) as (values
                            when pg_get_constraintdef(c.oid) like '%' || e.h || '%' then 'ok' else 'ยังไม่รับ ' || e.h end
                          from (select null) z left join pg_constraint c
                            on c.conrelid = to_regclass('public.' || split_part(e.name, '.', 1)) and c.conname = split_part(e.name, '.', 2))
+      when 'col' then case when exists (select 1 from information_schema.columns c where c.table_schema = 'public'
+                         and c.table_name = split_part(e.name, '.', 1) and c.column_name = split_part(e.name, '.', 2)) then 'ok' end
+      when 'pol' then (select case when p.policyname is null then null
+                           when p.permissive <> 'RESTRICTIVE' then 'ไม่ใช่ restrictive'
+                           when p.cmd <> split_part(e.h, ':', 1) then 'คำสั่งเป็น ' || p.cmd
+                           when not (p.roles @> array['anon', 'authenticated']::name[]) then 'ไม่ครอบ anon / authenticated'
+                           when coalesce(p.qual, '') || coalesce(p.with_check, '') not like '%' || split_part(e.h, ':', 2) || '%' then 'ไม่เรียก ' || split_part(e.h, ':', 2)
+                           else 'ok' end
+                         from (select null) z left join pg_policies p
+                           on p.schemaname = 'storage' and p.tablename = 'objects' and p.policyname = e.name)
       when 'data' then (select case when n = 0 then 'ok' else 'เจอ ' || n || ' รายการ' end from (
         select count(*) as n from (
           select l.child_unit_id

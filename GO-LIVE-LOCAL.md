@@ -143,7 +143,7 @@ VITE_SUPABASE_ANON_KEY=<ANON_KEY ใหม่ของ server>
 ### ถ้าต้องย้อน (ก่อนหรือหลังเปิดใช้)
 - Cloud ยังไม่ถูกแตะ → แจ้งหน้างานกลับไปใช้เว็บเดิม · **ข้อมูลที่กรอกบนเครื่อง local หลังเปิดใช้จะไม่อยู่บน Cloud** (ต้องกรอกซ้ำ) → ตัดสินใจไป / ไม่ไป ให้จบที่ขั้น 9–11 ก่อนเปิดใช้
 - ถ้าปัญหาอยู่ที่ปุ่มหน้าเครื่องหลังแก้ CSS (ไม่น่าเกิด): build `dist/` จาก tag `go-live-sec` แทน `go-live-sec-1` — SQL เหมือนกัน ไม่ต้องรันอะไรเพิ่ม
-- ถ้าปัญหาอยู่ที่ไฟล์แบบ (S1–S4 ไม่ผ่าน): รัน `go-live-sec-rollback.sql` บน server แล้ว build `dist/` จาก tag `go-live-2` แทน (ซ้อมแล้วใน `rehearse` ขั้น 8) · ช่องโหว่ไฟล์แบบกลับมาในวง LAN — แก้แล้วขึ้นใหม่
+- ถ้าปัญหาอยู่ที่ไฟล์แบบ (S1–S4 ไม่ผ่าน): (ถ้าขึ้นชุด 3 แล้ว รัน `rollback-upload-ticket-session.sql` ก่อน — ไฟล์ 47) รัน `go-live-sec-rollback.sql` บน server แล้ว build `dist/` จาก tag `go-live-2` แทน (ซ้อมแล้วใน `rehearse` ขั้น 8) · ช่องโหว่ไฟล์แบบกลับมาในวง LAN — แก้แล้วขึ้นใหม่
 
 #### ถอยชุด 3 เฉพาะ "กันสแกนจบงานซ้ำ" (open-questions #5 · หลังขึ้นชุด 3 แล้ว)
 ใช้เมื่อ: หน้างานบันทึกงานปกติไม่ได้เพราะกฎใหม่ (เช่น ป้ายใบละชิ้นที่ต้องบันทึกซ้ำจริง) และรอแก้ไม่ได้ · ไม่ต้องถอยทั้งชุด 3 · ไม่ลบข้อมูล
@@ -229,6 +229,17 @@ VITE_SUPABASE_ANON_KEY=<ANON_KEY ใหม่ของ server>
    `go-live-3-check.sql` จะขึ้น ✗ เฉพาะแถว `fn` ของ `edit_scan` = ถูกต้อง
 4. เว็บ: ใช้ `dist/` เดิมต่อได้ (หน้าออฟฟิศแค่ไม่เจอเหตุผลใหม่อีก)
 ซ้อมแล้ว: pytest `test_es_012` (ในทรานแซกชัน · รัน 2 รอบ · ใส่ไฟล์ 44 กลับ) · `test_es_013` (เนื้อโค้ด = สำเนาฐานจริง) · ยังไม่ได้ซ้อมบนเครื่อง server จริง
+
+#### ถอยชุด 3 เฉพาะ "ตั๋วอัปโหลดผูก session · PDF เขียนเฉพาะออฟฟิศ" (ไฟล์ 47 · correction-log 16 · หลังขึ้นชุด 3 แล้ว)
+ใช้เมื่อ: อัปรูปแพ็ก / เปิด / อัป PDF แบบ ไม่ได้หลังขึ้นชุด 3 และรอแก้ไม่ได้ · ไม่ต้องถอยทั้งชุด 3 · ไม่ลบข้อมูล
+1. สำรองฐานก่อน (`deploy/local/backup.sh` หัวข้อ 5)
+2. รัน `rollback-upload-ticket-session.sql` บน server ด้วย `psql -v ON_ERROR_STOP=1 -f rollback-upload-ticket-session.sql` (ทรานแซกชันเดียว · รันซ้ำได้)
+   ผล: ตัวออก / ตัวตรวจตั๋ว 4 ตัวกลับเป็นตัวก่อนชุด 3 · ลบ policy "mls release-pdfs office insert / update / delete" · ฟังก์ชัน `_release_pdf_write_ok` / `_release_pdf_ticket_role` · คอลัมน์ `upload_tickets.session_token`
+3. ตรวจ: md5 (ตัด CR) `packing_upload_ticket` = `d867d19891ddb1e714b0bed126ba9bbe` · `release_pdf_ticket` = `d0ea8ebb8230097283e8986af4853cc8` · `_upload_ticket_ok` = `584163655fa25b294513b53c50c19dba` · `_release_pdf_ticket_ok` = `3fb58e5eadfe5814645aa54fd8be1eed` · `go-live-sec-check.sql` ต้อง 8/8
+   `go-live-3-check.sql` จะขึ้น ✗ เฉพาะแถวของไฟล์ 47 = ถูกต้อง
+4. เว็บ: ใช้ `dist/` เดิมต่อได้
+ถ้าต้องถอย go-live-sec ด้วย (`go-live-sec-rollback.sql`): รันไฟล์นี้ก่อนเสมอ — กลับลำดับ = policy เขียน PDF ของไฟล์ 47 ค้าง แต่ตัวออกตั๋วถูกลบ → อัป / ลบ PDF ไม่ได้ (แก้: รันไฟล์นี้ตามทีหลังได้ · ทรานแซกชันเดียว)
+ซ้อมแล้ว: pytest `test_tk_009` (ในทรานแซกชัน · รัน 2 รอบ · ต่อด้วย `go-live-sec-rollback.sql` ทั้ง 2 ลำดับ) · `test_tk_010` (เนื้อโค้ด = สำเนาฐานจริง / `go-live-sec.sql`) · ยังไม่ได้ซ้อมบนเครื่อง server จริง
 
 #### ถอยชุด 3 เฉพาะ "ทางสแกน QR เก่าใช้กฎเดียวกับสแกนหลัก" (ไฟล์ 46 · correction-log 15 · หลังขึ้นชุด 3 แล้ว)
 ใช้เมื่อ: งานเก่าที่ค้างในคิวแท็บเล็ตซิงค์ไม่ขึ้นหลังขึ้นชุด 3 และรอแก้ไม่ได้ · ไม่ต้องถอยทั้งชุด 3 · ไม่ลบข้อมูล
@@ -365,5 +376,6 @@ VITE_SUPABASE_ANON_KEY=<ANON_KEY ใหม่ของ server>
 | `rollback-edit-scan-guard.sql` | ถอยชุด 3 เฉพาะ `edit_scan` (ไฟล์ 44) · คืนตัวก่อนชุด 3 | pytest `test_es_012` / `test_es_013` |
 | `rollback-revert-produced-guard.sql` | ถอยชุด 3 เฉพาะ `revert_release_modify` (ไฟล์ 45) · คืนตัวก่อนชุด 3 | pytest `test_rp_010` / `test_rp_011` |
 | `rollback-old-qr-scan-guard.sql` | ถอยชุด 3 เฉพาะ `record_scan_by_qr` / `record_scan_by_qr_idem` (ไฟล์ 46) · คืนตัวก่อนชุด 3 | pytest `test_oq_008` / `test_oq_009` |
+| `rollback-upload-ticket-session.sql` | ถอยชุด 3 เฉพาะตั๋วอัปโหลด (ไฟล์ 47) · คืน 4 ฟังก์ชันตัวก่อนชุด 3 · ลบ policy / ฟังก์ชัน / คอลัมน์ใหม่ | pytest `test_tk_009` / `test_tk_010` |
 | `rollback-bom-history.sql` | ถอยชุด 3 เฉพาะประวัติแก้ BOM (#2) กลับเป็น `authz_set_bom` ตัวเดิม (เก็บตารางประวัติ) | pytest `test_bh_016` ในทรานแซกชัน (ฐานในเครื่อง) · ยังไม่ได้ซ้อมบน server |
 | `npm run rehearse -- --web2=go-live-sec-1` | ซ้อมกู้ dump + ชุด 1 → 2 → sec + ถอยแพตช์ บนสำเนาข้อมูลจริง แล้วเปิดเว็บตัวปล่อยจริง | ผ่าน 10/10 (`go-live-sec` และ `go-live-sec-1` · 14 ธ.ค.) |

@@ -1,9 +1,9 @@
 -- go-live-3.sql — ขึ้นจริงชุดที่ 3 · สร้างอัตโนมัติจาก scripts/go-live-bundle.mjs (ห้ามแก้ไฟล์นี้ตรงๆ) · ยังไม่ได้ซ้อม จนกว่าจะรัน npm run rehearse
--- migration 10 ไฟล์ (ที่ 37–46) · รันหลัง go-live-2.sql เท่านั้น (go-live-2-check.sql ต้องได้ ✓ ครบก่อน)
+-- migration 11 ไฟล์ (ที่ 37–47) · รันหลัง go-live-2.sql เท่านั้น (go-live-2-check.sql ต้องได้ ✓ ครบก่อน)
 -- รันเสร็จแล้ว → รัน go-live-3-check.sql ต้องได้ ✓ ครบ · go-live-2-check.sql จะได้ ✗ 173/176 โดยแถว ✗ มีแค่ record_machine_work ตัวเดิม + backup_extra_import + session_takeover (ชุด 3 แทนแล้ว — ปกติ · แถวอื่น ✗ = หยุด)
 begin;
 
--- ═══ 37/46  migration-packing-qty-2026-12-14.sql  (md5 5d60264a) ═══
+-- ═══ 37/47  migration-packing-qty-2026-12-14.sql  (md5 5d60264a) ═══
 -- ════════════════════════════════════════════════════════════════════════════
 -- 2026-12-14  แพ็กตามจำนวนบนป้าย (open-questions #4 · ชุด go-live-3 · ไฟล์ที่ 37)
 --   เดิม: record_assembly_batch ไม่กันชิ้นที่อยู่ในบั้งหนึ่งแล้ว ไม่ให้ใส่บั้งอื่นอีก
@@ -415,7 +415,7 @@ grant execute on function public.record_assembly_batch(text, text, integer, json
 grant execute on function public.remove_assembly_child(text, uuid, uuid) to anon, authenticated, service_role;
 ;
 
--- ═══ 38/46  migration-scan-dup-2026-12-15.sql  (md5 0d169353) ═══
+-- ═══ 38/47  migration-scan-dup-2026-12-15.sql  (md5 0d169353) ═══
 -- ═══════════════════════════════════════════════════════════
 -- 2026-12-15  กันสแกนจบงานซ้ำ 2 เครื่อง (open-questions #5 · ชุด go-live-3 · ไฟล์ที่ 38)
 --   เดิม: record_machine_work กันซ้ำแค่ client_id เดียวกัน · คนละเครื่องสแกนป้ายเดียวกัน ขั้นตอนเดียวกัน = นับ 2 ครั้ง
@@ -784,7 +784,7 @@ grant execute on function public.list_pack_conflicts(uuid, text) to anon, authen
 notify pgrst, 'reload schema';
 ;
 
--- ═══ 39/46  migration-bom-history-2026-12-15.sql  (md5 afe64eb3) ═══
+-- ═══ 39/47  migration-bom-history-2026-12-15.sql  (md5 afe64eb3) ═══
 -- ═══════════════════════════════════════════════════════════
 -- 2026-12-15  ประวัติแก้ BOM แบบ "ก่อน → หลัง" (open-questions #2 · ชุด go-live-3 · ไฟล์ที่ 39)
 --   เดิม: กด "บันทึก BOM" มีแค่ audit ฝั่งเว็บ (set_bom: เหลือลูกกี่ตัว รวมกี่ชิ้น) — ไม่รู้ว่าลูกตัวไหนเพิ่ม / เอาออก / แก้จำนวนจากเท่าไร
@@ -935,7 +935,7 @@ grant execute on function public.authz_bom_history(text, uuid, integer, bigint) 
 notify pgrst, 'reload schema';
 ;
 
--- ═══ 40/46  migration-scan-lock-2026-12-15.sql  (md5 bc9edeec) ═══
+-- ═══ 40/47  migration-scan-lock-2026-12-15.sql  (md5 bc9edeec) ═══
 -- ═══════════════════════════════════════════════════════════════════════
 -- 2026-12-15  สแกนผ่านในเสี้ยววินาทีที่ออฟฟิศยกเลิกรีลีส / ปิดโปรเจกต์ (open-questions #10 · ชุด go-live-3 · ไฟล์ที่ 40)
 --   เดิม (ไฟล์ 38): record_machine_work ตรวจ "ปิดโปรเจกต์" / "ยกเลิกรีลีสใน Modify" ก่อนได้ล็อก และ advisory lock (รีลีส + ขั้นตอน)
@@ -1264,7 +1264,7 @@ grant execute on function public.record_machine_work(text, text, integer, numeri
 notify pgrst, 'reload schema';
 ;
 
--- ═══ 41/46  migration-pack-lock-2026-12-15.sql  (md5 80fca3a5) ═══
+-- ═══ 41/47  migration-pack-lock-2026-12-15.sql  (md5 80fca3a5) ═══
 -- ════════════════════════════════════════════════════════════════════════════
 -- 2026-12-15  แพ็กรอออฟฟิศปิดโปรเจกต์ / ยกเลิกรีลีส (open-questions #12 · ชุด go-live-3 · ไฟล์ที่ 41)
 --   เดิม: record_assembly_batch ตรวจ "โปรเจกต์ปิด" / "รีลีสถูกยกเลิกใน Modify" ของบั้งแม่ก่อนได้ล็อก และไม่ล็อกแถว
@@ -1593,7 +1593,7 @@ $function$;
 grant execute on function public.record_assembly_batch(text, text, integer, jsonb, uuid, uuid, timestamp with time zone, boolean) to anon, authenticated, service_role;
 ;
 
--- ═══ 42/46  migration-backup-closed-2026-12-15.sql  (md5 70a7c9b5) ═══
+-- ═══ 42/47  migration-backup-closed-2026-12-15.sql  (md5 70a7c9b5) ═══
 -- ═══════════════════════════════════════════════════════════════════════
 -- 2026-12-15  สำรองรายวันไม่ล้มเมื่อมีโปรเจกต์ปิด + Export / นำเข้าก้อนเสริมใช้ตัวตรวจ admin ตัวเต็ม
 --             (เจอจากเทส #7 ข้อ 1 · ชุด go-live-3 · ไฟล์ที่ 42 · correction-log 11)
@@ -1666,7 +1666,7 @@ grant execute on function public.backup_extra_import(text, jsonb) to anon, authe
 notify pgrst, 'reload schema';
 ;
 
--- ═══ 43/46  migration-session-cut-2026-12-15.sql  (md5 658206b7) ═══
+-- ═══ 43/47  migration-session-cut-2026-12-15.sql  (md5 658206b7) ═══
 -- ═══════════════════════════════════════════════════════════════════════
 -- 2026-12-15  เปลี่ยนรหัสผ่าน = ตัด session อื่นของบัญชีนี้ · token ที่ถูกตัด / ถูกแทน แล้ว เปลี่ยนรหัสหรือ takeover ไม่ได้
 --             (เจอจากเทส #7 ข้อ 2 · ชุด go-live-3 · ไฟล์ที่ 43 · correction-log 12)
@@ -1763,7 +1763,7 @@ end $$;
 notify pgrst, 'reload schema';
 ;
 
--- ═══ 44/46  migration-edit-scan-guard-2026-12-15.sql  (md5 fef456f3) ═══
+-- ═══ 44/47  migration-edit-scan-guard-2026-12-15.sql  (md5 fef456f3) ═══
 -- ═══════════════════════════════════════════════════════════════════════
 -- 2026-12-15  แก้สแกน (edit_scan) ใช้กฎเดียวกับการสแกน: เพดานจำนวน · น้ำหนัก / ความยาวติดลบ · โปรเจกต์ปิด / รีลีสยกเลิก · ล็อกแบบเดียวกัน
 --             (เจอจากเทส #7 ข้อ 2 · ชุด go-live-3 · ไฟล์ที่ 44 · correction-log 13 · ผู้ใช้อนุมัติ D2 / D3)
@@ -1964,7 +1964,7 @@ $function$;
 notify pgrst, 'reload schema';
 ;
 
--- ═══ 45/46  migration-revert-produced-guard-2026-12-15.sql  (md5 69d7d449) ═══
+-- ═══ 45/47  migration-revert-produced-guard-2026-12-15.sql  (md5 69d7d449) ═══
 -- ═══════════════════════════════════════════════════════════════════════
 -- 2026-12-15  ย้อน Modify (revert_release_modify) ต้องไม่ทำให้จำนวนสั่งต่ำกว่าที่ทำไปแล้ว
 --             (เจอจากเทส #7 ข้อ 3 · ชุด go-live-3 · ไฟล์ที่ 45 · correction-log 14 · ผู้ใช้อนุมัติ: กฎเดียวกับขาทำ ทุกชนิดป้าย)
@@ -2246,7 +2246,7 @@ end; $function$;
 notify pgrst, 'reload schema';
 ;
 
--- ═══ 46/46  migration-old-qr-scan-guard-2026-12-16.sql  (md5 554e71d6) ═══
+-- ═══ 46/47  migration-old-qr-scan-guard-2026-12-16.sql  (md5 554e71d6) ═══
 -- ═══════════════════════════════════════════════════════════════════════
 -- 2026-12-16  ทางสแกน QR เก่า (record_scan_by_qr / record_scan_by_qr_idem) ใช้กฎเดียวกับการสแกนหลัก
 --             (เจอจากการยิงเช็ก #7 ข้อ 2 ก่อนเขียนเทส idem · ชุด go-live-3 · ไฟล์ที่ 46 · correction-log 15 · ผู้ใช้อนุมัติ 2026-12-16)
@@ -2343,6 +2343,158 @@ $function$
 ;
 
 notify pgrst, 'reload schema';
+;
+
+-- ═══ 47/47  migration-upload-ticket-session-2026-12-16.sql  (md5 2dd43bba) ═══
+-- ═══════════════════════════════════════════════════════════════════════
+-- 2026-12-16  ตั๋วอัปโหลด (รูปแพ็ก / PDF แบบ) ผูกกับ session · ตั๋วรูปแพ็กตรวจบัญชีเปิด · PDF เขียน / ลบ เฉพาะออฟฟิศ
+--             (เจอจากการยิงเช็ก #7 ข้อ 5 ก่อนเขียน test_61 · ชุด go-live-3 · ไฟล์ที่ 47 · correction-log 16 · ผู้ใช้อนุมัติ 2026-12-16)
+--   เดิม: S1 ตั๋วรูปแพ็ก (_upload_ticket_ok) ไม่ดูว่าบัญชียังเปิด → ตั๋วที่ได้ก่อนปิดบัญชี อัปรูปได้จนตั๋วหมดอายุ (20 นาที)
+--         S2 ตั๋วทั้ง 2 แบบไม่ผูก session → ออกจากระบบ / ถูกบังคับออก / เปลี่ยนรหัส (ตัด session อื่น) แล้ว ตั๋วเดิมยังใช้ได้จนหมดอายุ
+--            และ session ที่ถูกแทนยังขอตั๋วใหม่ได้ (ตัวออกตั๋วใช้ _mls_session_employee ซึ่งไม่ดู superseded_at)
+--         S3 ทุก role ขอตั๋ว PDF ได้ → operator ดู / อัปโหลด / ลบ PDF แบบได้ (หน้าเครื่องไม่ใช้ PDF เลย · operator เข้าหน้าออฟฟิศไม่ได้ เด้งไป /station)
+--   แก้: upload_tickets + คอลัมน์ session_token (ตั๋วนี้ออกให้ session ไหน)
+--        ตัวออกตั๋ว packing_upload_ticket / release_pdf_ticket: session ต้องยังอยู่ · ไม่หมดอายุ · ไม่ถูกแทน · บัญชีเปิด → บันทึก session_token
+--        ตัวตรวจตั๋ว _upload_ticket_ok / _release_pdf_ticket_ok: บัญชีเปิด + session ของตั๋วยังใช้ได้ (ยังอยู่ · ไม่หมดอายุ · ไม่ถูกแทน)
+--          → ออกจากระบบ (ลบ session) / ถูกบังคับออก / ถูกแทน (superseded) / เปลี่ยนรหัส (ตัด session อื่น) = ตั๋วของ session นั้นใช้ไม่ได้ทันที
+--          → ผูกกับ session ไม่ใช่กับคน: บัญชีออฟฟิศที่เปิดหลายเครื่อง (multi_session) ออกจากระบบเครื่องหนึ่ง ตั๋วของเครื่องอื่นยังใช้ได้
+--          → ไม่ต้องแก้ logout / authz_force_logout / change_my_password (ไม่ต้องลบตั๋วเอง)
+--        PDF เขียน: policy restrictive ใหม่ 3 ตัว (INSERT / UPDATE / DELETE) ต้องเป็นตั๋วของ admin / office / supervisor (role ปัจจุบันของพนักงาน)
+--          อ่าน (SELECT / list / signed URL / download) = ทุกคนที่ล็อกอินเหมือนเดิม
+--   ตั๋วเก่าที่ออกก่อนรันไฟล์นี้ (session_token ว่าง · อายุ ≤ 20 นาที): ใช้ต่อได้จนหมดอายุ แต่ต้องบัญชีเปิด (เว็บที่เปิดค้างไม่สะดุดตอนขึ้นจริง)
+--   ไม่เปลี่ยน: ชื่อ / พารามิเตอร์ / สิทธิ์ / search_path / ผลตอบ ของ 4 ฟังก์ชันเดิม · policy "mls release-pdfs need ticket" และ policy อื่นเดิมทั้งหมด
+--               bucket · go-live-sec-check 8/8 · go-live-2-check (policy release_pdfs_* ยังอยู่)
+--   ถอย: rollback-upload-ticket-session.sql (คืน 4 ฟังก์ชันตัวฐานจริง · ลบ policy / ฟังก์ชันใหม่ / คอลัมน์)
+--   รันซ้ำได้ · ไม่ลบ / ไม่แก้ข้อมูล (เพิ่มคอลัมน์ว่าง)
+-- ═══════════════════════════════════════════════════════════════════════
+
+alter table public.upload_tickets add column if not exists session_token uuid;
+
+-- ── ตัวออกตั๋ว ────────────────────────────────────────────────────────────────
+CREATE OR REPLACE FUNCTION public.packing_upload_ticket(p_token text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_emp uuid; v_tok uuid; v_id uuid; v_exp timestamptz := now() + interval '20 minutes';
+begin
+  -- ★ ไฟล์ 47: session ต้องยังใช้ได้ (ไม่หมดอายุ · ไม่ถูกแทน) + บัญชีเปิด · ตั๋วผูก session
+  select s.employee_id, s.token into v_emp, v_tok
+    from public.sessions s join public.employees e on e.id = s.employee_id
+   where s.token::text = p_token and s.expires_at > now() and s.superseded_at is null and e.active
+   limit 1;
+  if v_emp is null then return jsonb_build_object('ok', false, 'reason', 'unauthorized'); end if;
+  delete from public.upload_tickets where expires_at < now() - interval '1 day';
+  insert into public.upload_tickets(employee_id, bucket, expires_at, session_token)
+  values (v_emp, 'packing-photos', v_exp, v_tok) returning id into v_id;
+  return jsonb_build_object('ok', true, 'ticket', v_id, 'expires_at', v_exp);
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.release_pdf_ticket(p_token text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_emp uuid; v_tok uuid; v_id uuid; v_exp timestamptz := now() + interval '20 minutes';
+begin
+  -- ★ ไฟล์ 47: session ต้องยังใช้ได้ (ไม่หมดอายุ · ไม่ถูกแทน) + บัญชีเปิด · ตั๋วผูก session
+  --   ทุก role ขอได้ (อ่าน PDF) · เขียน / ลบ ตรวจ role ที่ policy (_release_pdf_write_ok)
+  select s.employee_id, s.token into v_emp, v_tok
+    from public.sessions s join public.employees e on e.id = s.employee_id
+   where s.token::text = p_token and s.expires_at > now() and s.superseded_at is null and e.active
+   limit 1;
+  if v_emp is null then return jsonb_build_object('ok', false, 'reason', 'unauthorized'); end if;
+  delete from public.upload_tickets where expires_at < now() - interval '1 day';
+  insert into public.upload_tickets(employee_id, bucket, expires_at, session_token)
+  values (v_emp, 'release-pdfs', v_exp, v_tok) returning id into v_id;
+  return jsonb_build_object('ok', true, 'ticket', v_id, 'expires_at', v_exp);
+end $function$;
+
+-- ── ตัวตรวจตั๋ว ───────────────────────────────────────────────────────────────
+--   ตั๋วใช้ได้ = ของ bucket นี้ · ไม่หมดอายุ · บัญชีเจ้าของตั๋วเปิด · session ของตั๋วยังอยู่ ไม่หมดอายุ ไม่ถูกแทน
+--   (ตั๋วเก่าก่อนไฟล์นี้ session_token ว่าง → ข้ามข้อ session · หมดอายุเองใน 20 นาที)
+CREATE OR REPLACE FUNCTION public._upload_ticket_ok(p_bucket text, p_name text)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select exists (
+    select 1 from public.upload_tickets t
+      join public.employees e on e.id = t.employee_id
+     where t.bucket = p_bucket
+       and t.expires_at > now()
+       and t.id::text = split_part(coalesce(p_name, ''), '/', 1)
+       and e.active
+       and (t.session_token is null or exists (
+             select 1 from public.sessions s
+              where s.token = t.session_token and s.expires_at > now() and s.superseded_at is null))
+  );
+$function$;
+
+-- role ปัจจุบันของเจ้าของตั๋ว PDF ใน header คำขอนี้ (ตั๋วใช้ไม่ได้ = null) · ใช้ภายในเท่านั้น
+CREATE OR REPLACE FUNCTION public._release_pdf_ticket_role()
+ RETURNS text
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare h json; v text; r text;
+begin
+  begin h := nullif(current_setting('request.headers', true), '')::json; exception when others then return null; end;
+  if h is null then return null; end if;
+  v := coalesce(substring(h->>'x-client-info' from 'mls-ticket=([0-9a-fA-F-]{36})'), h->>'x-mls-ticket');
+  if v is null or v !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then return null; end if;
+  select e.role into r
+    from public.upload_tickets t join public.employees e on e.id = t.employee_id
+   where t.id = v::uuid and t.bucket = 'release-pdfs' and t.expires_at > now() and e.active
+     and (t.session_token is null or exists (
+           select 1 from public.sessions s
+            where s.token = t.session_token and s.expires_at > now() and s.superseded_at is null));
+  return r;
+end $function$;
+revoke all on function public._release_pdf_ticket_role() from public, anon, authenticated;
+
+CREATE OR REPLACE FUNCTION public._release_pdf_ticket_ok()
+ RETURNS boolean
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  return public._release_pdf_ticket_role() is not null;   -- ★ ไฟล์ 47: + session ของตั๋วยังใช้ได้
+end $function$;
+
+-- เขียน / ลบ PDF: ตั๋วใช้ได้ + เจ้าของตั๋วเป็น admin / office / supervisor
+CREATE OR REPLACE FUNCTION public._release_pdf_write_ok()
+ RETURNS boolean
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  return coalesce(public._release_pdf_ticket_role() in ('admin', 'office', 'supervisor'), false);
+end $function$;
+revoke all on function public._release_pdf_write_ok() from public;
+grant execute on function public._release_pdf_write_ok() to anon, authenticated, service_role;
+
+-- ── policy เขียน PDF (restrictive · ซ้อนกับ "mls release-pdfs need ticket") ───────────────
+drop policy if exists "mls release-pdfs office insert" on storage.objects;
+create policy "mls release-pdfs office insert" on storage.objects
+  as restrictive for insert to anon, authenticated
+  with check (bucket_id <> 'release-pdfs' or public._release_pdf_write_ok());
+drop policy if exists "mls release-pdfs office update" on storage.objects;
+create policy "mls release-pdfs office update" on storage.objects
+  as restrictive for update to anon, authenticated
+  using (bucket_id <> 'release-pdfs' or public._release_pdf_write_ok())
+  with check (bucket_id <> 'release-pdfs' or public._release_pdf_write_ok());
+drop policy if exists "mls release-pdfs office delete" on storage.objects;
+create policy "mls release-pdfs office delete" on storage.objects
+  as restrictive for delete to anon, authenticated
+  using (bucket_id <> 'release-pdfs' or public._release_pdf_write_ok());
 ;
 
 commit;
