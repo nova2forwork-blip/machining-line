@@ -443,7 +443,7 @@ def _git(ref, path):
 
 def test_s2_011_web_code(db):
     """หน้าเครื่อง: ฟัง mls-session-invalid → ถาม heartbeat (ไม่เด้งตรง) · โหลดตารางได้ unauthorized → ถาม heartbeat · บัญชีปิด = ข้อความของตัวเอง
-       · ออฟฟิศ: บัญชีปิด = ข้อความของตัวเอง + คำแปล EN · คิวซิงค์ด้วย token ของคนที่ล็อกอินอยู่ ทั้งเว็บปัจจุบันและ go-live-sec-1 (D4 runbook ใช้ได้)"""
+       · ออฟฟิศ: บัญชีปิด = ข้อความของตัวเอง + คำแปล EN · คิวซิงค์ด้วย token ของคนที่ล็อกอินอยู่ เฉพาะงานของคนนั้น ทั้งเว็บปัจจุบันและ go-live-sec-1 (D4 runbook ใช้ได้)"""
     stn, app, sb, i18n = (_read(p) for p in ("src/Station.jsx", "src/App.jsx", "src/supabase.js", "src/i18n-app.js"))
     hb = stn[stn.index("async function beat()"):stn.index("flushScanQueue เจอ token หมดอายุ")]
     assert 'window.addEventListener("mls-session-invalid", check)' in hb and "await beat()" in hb
@@ -461,6 +461,9 @@ def test_s2_011_web_code(db):
         for fn in ("async function _flushScanQueue()", "async function _flushStationEvents()"):
             body = src[src.index(fn):src.index("\n}\n", src.index(fn))]
             assert "authToken()" in body and "p_token: it" not in body and ".token ||" not in body, (ref, fn)
+            assert "ownedByMe(it, me)" in body, (ref, fn)          # ส่งเฉพาะงานของคนที่ล็อกอิน (คนอื่นล็อกอินไม่ส่งงานค้างของบัญชีที่ปิด)
+        own = src[src.index("function ownedByMe(it, me)"):src.index("\n}\n", src.index("function ownedByMe(it, me)"))]
+        assert "it.owner.emp === me.id" in own, ref
 
 
 # ── 8) ไฟล์ SQL: รันซ้ำ / ถอย / ยาม / ไฟล์ตรวจชุดก่อน ──────────────────────────────────
