@@ -696,6 +696,10 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
   const [online, setOnline] = useState(typeof navigator === "undefined" || navigator.onLine !== false);
   const [showRejected, setShowRejected] = useState(false); // เปิดแผงจัดการคิวซิงค์ไม่สำเร็จ
 
+  const checkSessionRef = useRef(null);
+  // heartbeat กับคิวที่ซิงค์ไม่ผ่าน ออกพร้อมกันได้ → ออกครั้งเดียว (ไม่งั้นข้อความบัญชีปิดถูกทับด้วยหมดอายุ · เทส: test_62)
+  const leftRef = useRef(false);
+  const leave = (fn, why) => { if (leftRef.current) return; leftRef.current = true; fn && fn(why); };
   // ── load today's records for this machine ──────────────────────────────
   const reload = useCallback(async () => {
     getStationDayOps().then((d) => setDayOps(d)).catch(() => {});   // ★ รอบ 13: ยอดแยกขั้นตอน (ไม่บล็อก)
@@ -703,10 +707,8 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
     // ถูกเตะออก (บัญชีถูกใช้ล็อกอินที่เครื่องอื่น) — เฉพาะตอนออนไลน์ที่เซิร์ฟเวอร์ตอบ unauthorized
     if (res && res.ok === false && res.reason === "unauthorized"
         && !(typeof navigator !== "undefined" && navigator.onLine === false)) {
-      // ★ H2: ดันงานค้างขึ้นก่อนเตะออก — กันงานออฟไลน์ค้างซิงค์ไม่ได้อีก
-      await flushScanQueue();
-      if (myQueueCount() === 0) { onKicked && onKicked(); }
-      else { flash("บัญชีถูกใช้ที่เครื่องอื่น — กำลังซิงค์งานค้างก่อนออก", "warn"); }
+      // ถูกแทน → ซิงค์คิวให้หมดก่อนออก · บัญชีปิด / หมดอายุ → ไปหน้าล็อกอิน (คิวค้างอยู่ในเครื่อง) · เทส: test_62
+      checkSessionRef.current && checkSessionRef.current();
       return;
     }
     if (res && res.ok !== false) {
@@ -786,24 +788,33 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
       if (stopped || (typeof navigator !== "undefined" && navigator.onLine === false)) return;
       const r = await sessionHeartbeat();
       if (stopped) return;
-      if (r && (r.expired || r.exists === false)) {              // token หมดอายุ/หาย → ล็อกอินใหม่ (ซิงค์ต่อหลัง login)
-        onExpired && onExpired();
+      if (r && (r.disabled || r.expired || r.exists === false)) {   // token หมดอายุ/หาย/บัญชีปิด → ล็อกอินใหม่ (ซิงค์ต่อหลัง login)
+        leave(onExpired, r.disabled ? "disabled" : undefined);
         return;
       }
       if (r && r.superseded) {
         await flushScanQueue();                                  // ดันงานค้างขึ้นก่อน
-        if (myQueueCount() === 0) { onKicked && onKicked(); }  // ไม่มีค้างแล้ว → ออกได้ปลอดภัย
+        if (myQueueCount() === 0) { leave(onKicked); }  // ไม่มีค้างแล้ว → ออกได้ปลอดภัย
         else { flash("บัญชีถูกใช้ที่เครื่องอื่น — กำลังซิงค์งานค้างก่อนออก", "warn"); }
       }
     }
+    // เรียกสดถูกปฏิเสธ (unauthorized) → ถาม heartbeat ก่อน ไม่ดีดออกทันที — session ที่ถูกแทนยังซิงค์คิวได้
+    let busy = false;
+    const check = async () => { if (busy) return; busy = true; try { await beat(); } finally { busy = false; } };
+    checkSessionRef.current = check;
+    window.addEventListener("mls-session-invalid", check);
     beat();
     const t = setInterval(beat, 60000);
-    return () => { stopped = true; clearInterval(t); };
+    return () => { stopped = true; clearInterval(t); checkSessionRef.current = null; window.removeEventListener("mls-session-invalid", check); };
   }, []);
 
   // flushScanQueue เจอ token หมดอายุระหว่างซิงค์ → ยิง event นี้ → เด้งล็อกอินใหม่ (งานคงในคิว รอดข้ามล็อกอิน)
   useEffect(() => {
-    const onExp = () => { onExpired && onExpired(); };
+    const onExp = async () => {
+      if (leftRef.current) return;
+      const r = await sessionHeartbeat();
+      leave(onExpired, r?.disabled ? "disabled" : undefined);
+    };
     window.addEventListener("mls-session-expired", onExp);
     return () => window.removeEventListener("mls-session-expired", onExp);
   }, []);
@@ -4490,10 +4501,12 @@ export default function StationApp({ dept = "machine" } = {}) {
   }
   // token หมดอายุ (นาน ๆ ครั้ง — บัญชีเครื่องอายุ 30 วัน) — เด้งกลับหน้าล็อกอิน
   //   งานค้างอยู่ในคิว (localStorage) รอดข้ามล็อกอิน → ล็อกอินใหม่แล้วซิงค์ต่อเอง ไม่หาย
-  function onExpired() {
+  function onExpired(why) {
     clearSession();
     setUser(null);
-    const m = "เซสชันหมดอายุ — กรุณาเข้าสู่ระบบใหม่ (งานที่ค้างจะซิงค์อัตโนมัติหลังล็อกอินด้วยบัญชีเดิม)";
+    const m = why === "disabled"
+      ? "บัญชีนี้ถูกปิดใช้งาน — ติดต่อหัวหน้า (งานที่ค้างยังอยู่ในเครื่องนี้ — ส่งได้เมื่อเปิดบัญชีคืนแล้วล็อกอินด้วยบัญชีเดิม)"
+      : "เซสชันหมดอายุ — กรุณาเข้าสู่ระบบใหม่ (งานที่ค้างจะซิงค์อัตโนมัติหลังล็อกอินด้วยบัญชีเดิม)";
     setNotice(m); passNotice(m);
   }
   useEffect(() => { document.body.classList.add("stn-body"); return () => document.body.classList.remove("stn-body"); }, []);

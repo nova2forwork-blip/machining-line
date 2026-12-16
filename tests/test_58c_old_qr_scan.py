@@ -14,7 +14,7 @@ import uuid
 import psycopg
 import pytest
 
-from conftest import DSN, PREFIX, one, q
+from conftest import DSN, PREFIX, after_sec2, one, q
 from test_59a_revert_produced import ROOT, P, _drop, _txn
 
 pytestmark = pytest.mark.db
@@ -118,7 +118,7 @@ def test_oq_002_cancelled_release(actors):
 @pytest.mark.negative
 def test_oq_003_disabled_account(actors):
     """บัญชีถูกปิด (set_employee_active จริง) → unauthorized ทั้ง 2 ทาง · client_id ที่เคยสำเร็จก็ไม่คืนผล
-       → เปิดบัญชีคืน = ได้ผลเดิมจาก client_id เดิม (ไม่บันทึกซ้ำ)"""
+       → เปิดบัญชีคืน: token เดิมไม่ฟื้น (sec2 ตัด session ตอนปิด) · ล็อกอินใหม่ = ได้ผลเดิมจาก client_id เดิม (ไม่บันทึกซ้ำ)"""
     with _txn() as c:
         s = S(c)
         cid = str(uuid.uuid4())
@@ -130,7 +130,8 @@ def test_oq_003_disabled_account(actors):
         assert r1 == r2 == {"ok": False, "reason": "unauthorized"}
         assert one(c, IDEM, (s.tok, s.qr(s.a), cid)) == {"ok": False, "reason": "unauthorized"}
         c.execute("update employees set active = true where id = %s", (s.emp,))
-        assert one(c, IDEM, (s.tok, s.qr(s.a), cid)) == first and s.logs() == 1
+        assert one(c, IDEM, (s.tok, s.qr(s.a), cid)) == {"ok": False, "reason": "unauthorized"}
+        assert one(c, IDEM, (s.session(), s.qr(s.a), cid)) == first and s.logs() == 1
         c.rollback()
 
 
@@ -256,7 +257,7 @@ def test_oq_007_signature_grants_md5(db):
                            has_function_privilege('anon', oid, 'execute'), has_function_privilege('authenticated', oid, 'execute')
                       from pg_proc where pronamespace = 'public'::regnamespace and proname = any(%s) order by 1""", (list(FNS),))
     assert rows == [(f, SIGS[f], True, ["search_path=public"], True, True) for f in FNS], rows
-    assert _md5s(db) == _new_md5s()
+    assert _md5s(db) == after_sec2(_new_md5s())
     for ref in (None, "go-live-sec-1"):
         src = _read("src/supabase.js") if ref is None else subprocess.run(
             ["git", "show", f"{ref}:src/supabase.js"], cwd=ROOT, capture_output=True, text=True, encoding="utf-8").stdout
@@ -284,7 +285,7 @@ def test_oq_008_rollback_rerun_restores_old(db, actors):
         c.rollback()
     assert a == new and b == OLD, (a, b)
     assert old_r.get("ok") is True                       # ตัวเดิม: โปรเจกต์ปิดยังสแกนผ่าน (สิ่งที่ไฟล์ 46 แก้)
-    assert _md5s(db) == new
+    assert _md5s(db) == after_sec2(new)
 
 
 def test_oq_009_rollback_body_matches_production():

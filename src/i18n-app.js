@@ -350,6 +350,7 @@ const DICT = {
  "— ออฟไลน์อยู่ ต่อเน็ตแล้วลองใหม่": "— offline, reconnect and try again",
  "— อัปเดตเพื่อใช้เวอร์ชันล่าสุด": "— update to use the latest version",
  "บัญชีถูกใช้ที่อื่น หรือเซสชันหมดอายุ — กรุณาเข้าสู่ระบบใหม่": "Account used elsewhere or session expired — please sign in again",
+ "บัญชีนี้ถูกปิดใช้งาน — ติดต่อหัวหน้า": "This account has been disabled — contact your supervisor",
  "กำลังเปิดหน้างาน…": "Opening work screen…",
  "— ตัวเลขด้านล่างยังไม่ใช่ข้อมูลจริง (ไม่ใช่ว่าไม่มีงาน) · ลองใหม่อีกครั้ง หรือเลือกช่วงเวลาที่สั้นลง": "— the numbers below are not real data yet (it doesn't mean there's no work) · try again or pick a shorter period",
  "กำลังโหลดข้อมูล…": "Loading data…",

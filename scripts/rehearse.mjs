@@ -17,6 +17,12 @@
 //  11 batch3     (มี go-live-3.sql) รัน 2 รอบ · รอบสองไม่เปลี่ยน · แถวข้อมูลไม่เปลี่ยน · go-live-3-check ✓ + go-live-2-check / anon-check ยัง ✓
 //  12 web2-db3   ถอยกลับชุด 3 = เว็บขั้น 10 (--web2) กับฐานหลังชุด 3 · smoke + api-check
 //  13 web3-db3   (เมื่อมี --web2) เว็บรุ่นปัจจุบันกับฐานหลังชุด 3 · smoke + api-check
+//  14 sec2      (มี go-live-sec2.sql · ขึ้นหลังชุด 3) รัน 2 รอบ · แถวข้อมูลไม่เปลี่ยน (ยกเว้น sessions / ตั๋วของบัญชีปิด) · นับ session ที่ถูกตัด
+//                go-live-sec2-check ✓ · go-live-3-check ✗ เฉพาะตัวที่ sec2 แทน · go-live-2-check / sec / anon เหมือนก่อน sec2
+//  15 sec2-rollback  ถอย 2 รอบ → go-live-3-check ✓ ครบเป๊ะ · ชุด 2 / sec กลับเป็นแบบหลังชุด 3 · ตัวช่วย / trigger หาย → ใส่ sec2 กลับ
+//  16 sec2-session   ผ่าน PostgREST: session ที่ถูกแทน → คิวรับ · หน้าเครื่องสด / ออฟฟิศไม่รับ · ปิดบัญชี → heartbeat disabled · คิวไม่รับ · เปิดคืนต้องล็อกอินใหม่
+//  17 web2-db4  เว็บ --web2 (แช่แข็ง) กับฐานหลัง sec2 · smoke + api-check + เขียนจริงแบบเว็บชุด 1
+//  18 web3-db4  (เมื่อมี --web2) เว็บรุ่นปัจจุบันกับฐานหลัง sec2 · smoke + api-check
 //  10 web2-db2   เว็บรุ่นปัจจุบัน (ไฟล์ในเครื่อง · หรือ --web2=<commit/tag>) กับฐานหลังชุด 2 + sec ต้องไม่มีคำขอ API พัง
 //                + api-check: ทุก .rpc / .from ในโค้ดรุ่นนั้น ต้องมีฟังก์ชัน / พารามิเตอร์ / ตาราง / คอลัมน์ในฐานสำเนาจริง (scripts/api-check.mjs)
 //
@@ -39,7 +45,7 @@ import path from "node:path";
 import readline from "node:readline";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import { batch3Replaced, b2AfterBatch3 } from "./b3-replaced.mjs";
+import { batch3Replaced, b2AfterBatch3, sec2Replaced, checkAfterReplaced } from "./b3-replaced.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const argv = process.argv.slice(2);
@@ -438,11 +444,116 @@ const STAGES = [
       return { ok: !r.problems.length, summary: r.summary, details: r.problems.slice(0, 12) };
     } },
     ...(W2 ? [{ id: "web3-db3", name: "เว็บรุ่นปัจจุบัน (ชุด 3) กับฐานหลังชุด 3", async run() {
-      const r = await webCheck(buildWeb("head", ROOT), "");
+      const r = await webCheck(headWeb(), "");
+      return { ok: !r.problems.length, summary: r.summary, details: r.problems.slice(0, 12) };
+    } }] : []),
+  ] : []),
+  // sec2 (#15): session ที่ถูกแทน / บัญชีปิด — ขึ้นหลังชุด 3 (1 → 2 → sec → 3 → sec2)
+  ...(fs.existsSync(path.join(ROOT, "go-live-sec2.sql")) && fs.existsSync(path.join(ROOT, "go-live-3.sql")) ? [
+    { id: "sec2", name: "รันแพตช์ sec2 (go-live-sec2.sql) 2 รอบ + ตรวจทุกชุด", async run() {
+      const cnt = q1(DB, `select
+        (select count(*) from sessions s join employees e on e.id = s.employee_id
+          where e.active is not true and (s.superseded_at is null or coalesce(s.expires_at, now() + interval '1 hour') > now())),
+        (select count(*) from sessions s join employees e on e.id = s.employee_id
+          where e.active and s.superseded_at is not null and coalesce(s.expires_at, now() + interval '1 hour') > now()),
+        (select count(*) from upload_tickets t join employees e on e.id = t.employee_id where e.active is not true)`).split("|").map(Number);
+      const sPre = await snapshot();
+      const b = runBundle("go-live-sec2.sql");
+      if (!b.ok) return { ok: false, summary: "go-live-sec2.sql หยุดที่ error (รอบ 1)", details: b.errors };
+      const s1 = await snapshot();
+      const b2 = runBundle("go-live-sec2.sql");
+      if (!b2.ok) return { ok: false, summary: "go-live-sec2.sql รันซ้ำไม่ได้ (รอบ 2)", details: b2.errors };
+      const rerun = diffSnap(s1, await snapshot()).filter((x) => !/public\.(sessions|audit_log)\b/.test(x));
+      const ch = diffSnap(sPre, s1).filter((x) => !/public\.(sessions|audit_log|upload_tickets)\b/.test(x));
+      const c = sec2Checks();
+      await reloadRest();
+      return { ok: c.ok && !rerun.length && !ch.length,
+        summary: `รอบ 1 ${b.secs} วิ · รอบ 2 ${b2.secs} วิ${rerun.length ? ` · รอบ 2 เปลี่ยนจำนวนแถว ${rerun.length} ตาราง` : " · รอบ 2 ไม่เปลี่ยนอะไร"}`
+          + ` · ตัด session ของบัญชีที่ปิดอยู่แล้ว ${cnt[0]} · session ที่ถูกแทนซึ่งเสียสิทธิ์ออฟฟิศ / หน้าเครื่องสด ${cnt[1]} · ลบตั๋วของบัญชีปิด ${cnt[2]} · ${c.summary}`,
+        details: [...c.bad, ...rerun.slice(0, 5), ...ch.slice(0, 5)] };
+    } },
+    { id: "sec2-rollback", name: "ซ้อมถอย sec2 (go-live-sec2-rollback.sql) 2 รอบ แล้วใส่กลับ", async run() {
+      const sPre = await snapshot();
+      for (const round of [1, 2]) { const b = runBundle("go-live-sec2-rollback.sql"); if (!b.ok) return { ok: false, summary: `go-live-sec2-rollback.sql error (รอบ ${round})`, details: b.errors }; }
+      const ch = diffSnap(sPre, await snapshot()).filter((x) => !/public\.(sessions|audit_log)\b/.test(x));
+      const c3 = runCheck("go-live-3-check.sql"), c2 = runCheck("go-live-2-check.sql"), s2 = runCheck("go-live-sec2-check.sql");
+      const b2 = b2AfterBatch3(c2.all, batch3Replaced(ROOT));   // หลังถอย: ชุด 2 กลับเป็นแบบหลังชุด 3 (ไม่ยอมชื่อของ sec2)
+      const sec = secSum();
+      const left = Number(q1(DB, "select (select count(*) from pg_proc where pronamespace = 'public'::regnamespace and proname in ('_mls_queue_employee', '_mls_employee_disabled_cut'))"
+        + " + (select count(*) from pg_trigger where tgname = 'employees_disabled_cut')"));
+      const back = runBundle("go-live-sec2.sql");
+      const s2b = runCheck("go-live-sec2-check.sql"); await reloadRest();
+      const ok = c3.ok && b2.ok && sec.startsWith("✓") && !s2.ok && !left && !ch.length && back.ok && s2b.ok;
+      return { ok, summary: `ถอยแล้ว: go-live-3 ${c3.head.replace(/^✓\s*/, "")} · go-live-2 ${b2.summary} · sec ${sec} · sec2-check ${s2.head} · ตัวช่วย / trigger ที่เหลือ ${left}`
+          + `${ch.length ? ` · แถวข้อมูลเปลี่ยน ${ch.length} ตาราง` : " · แถวข้อมูลไม่เปลี่ยน"} · ใส่กลับ: ${back.ok ? "ไม่ error" : "error"} · sec2-check ${s2b.head}`,
+        details: [...c3.rows.filter((l) => l.includes("✗")), ...(b2.left || []), ...ch.slice(0, 5), ...back.errors] };
+    } },
+    { id: "sec2-session", name: "session ที่ถูกแทน / บัญชีปิด หลัง sec2 (ผ่าน PostgREST แบบหน้าเว็บ)", async run() {
+      const out = []; const chk = (name, cond, extra = "") => out.push({ name, ok: !!cond, extra: cond ? "" : extra });
+      const login = async (a) => { const r = await rpcRest("verify_login", { p_code: a.code, p_password: a.pw }); return (Array.isArray(r.data) ? r.data[0]?.token : r.data?.token) || null; };
+      const unauth = (r) => /unauthorized/.test(r.err || "") || r.data?.reason === "unauthorized";
+      const opId = q1(DB, `select id from employees where code = '${accounts.op.code}'`);
+      const adm = await login(accounts.admin), op1 = await login(accounts.op);
+      chk("ล็อกอิน operator + admin", adm && op1);
+      if (!adm || !op1) return { ok: false, summary: "ล็อกอินบัญชีทดสอบไม่ได้", details: [] };
+      q1(DB, `update sessions set superseded_at = now() where token = '${op1}'`);   // = มีเครื่องอื่นล็อกอินแทน
+      const hb1 = await rpcRest("session_heartbeat", { p_token: op1 });
+      chk("ถูกแทน: heartbeat superseded · ไม่ disabled", hb1.data?.superseded === true && hb1.data?.disabled === false, JSON.stringify(hb1.data));
+      const qrs = q1(DB, "select qr_code from part_units where qr_code is not null order by qr_code limit 20 offset 120").split("\n").filter(Boolean);
+      const mw = (tok, qr) => rpcRest("record_machine_work", { p_token: tok, p_qr: qr, p_quantity: 1, p_material_length: null, p_process_seconds: 5, p_status: "inprocess", p_client_id: crypto.randomUUID(), p_recorded_at: new Date().toISOString(), p_operation_id: null });
+      const q1r = await mw(op1, qrs[0] || "NO-QR");
+      chk("ถูกแทน: คิว record_machine_work ยังรับ (ไม่ตอบ unauthorized)", !q1r.err && !unauth(q1r), q1r.err || q1r.data?.reason);
+      const ping = await rpcRest("station_ping", { p_token: op1, p_info: {} });
+      chk("ถูกแทน: หน้าเครื่องสด station_ping ไม่รับ", unauth(ping), ping.err || JSON.stringify(ping.data));
+      const off = await rpcRest("authz_list_multi_session", { p_token: op1 });
+      chk("ถูกแทน: ออฟฟิศ (_require) ไม่รับ", unauth(off), off.err || "ผ่าน");
+      const op2 = await login(accounts.op);
+      const off2 = await rpcRest("authz_list_multi_session", { p_token: op2 });
+      chk("ล็อกอินใหม่: ออฟฟิศ (_require) รับ", op2 && !off2.err, off2.err);
+      const dis = await rpcRest("set_employee_active", { p_token: adm, p_id: opId, p_active: false });
+      chk("admin ปิดบัญชี (set_employee_active)", !dis.err, dis.err);
+      const hb2 = await rpcRest("session_heartbeat", { p_token: op2 });
+      chk("บัญชีปิด: heartbeat disabled + expired", hb2.data?.disabled === true && hb2.data?.expired === true, JSON.stringify(hb2.data));
+      const q2r = await mw(op2, qrs[1] || "NO-QR");
+      chk("บัญชีปิด: คิวไม่รับ", unauth(q2r), q2r.err || JSON.stringify(q2r.data));
+      const live = Number(q1(DB, `select count(*) from sessions where employee_id = '${opId}' and (superseded_at is null or expires_at > now())`));
+      chk("บัญชีปิด: session ทุกตัวถูกตัด", live === 0, `เหลือ ${live}`);
+      chk("บัญชีปิด: ล็อกอินไม่ได้", !(await login(accounts.op)));
+      const en = await rpcRest("set_employee_active", { p_token: adm, p_id: opId, p_active: true });
+      const hb3 = await rpcRest("session_heartbeat", { p_token: op2 });
+      const op3 = await login(accounts.op);
+      chk("เปิดคืน: token เดิมไม่ฟื้น · ล็อกอินใหม่ได้", !en.err && hb3.data?.expired === true && op3, en.err || JSON.stringify(hb3.data));
+      const bad = out.filter((x) => !x.ok);
+      return { ok: !bad.length, summary: `ผ่าน ${out.length - bad.length}/${out.length} ข้อ`, details: bad.map((x) => `✗ ${x.name}: ${x.extra}`) };
+    } },
+    { id: "web2-db4", name: `เว็บรุ่น ${W2 || "ปัจจุบัน"} กับฐานหลัง sec2 (+ เขียนจริงแบบเว็บชุด 1)`, async run() {
+      const r = await webCheck(web2, W2);
+      const w = await writeSuite(80); const bad = w.filter((x) => !x.ok);
+      return { ok: !r.problems.length && !bad.length, summary: `${r.summary} · เขียนจริง ${w.length - bad.length}/${w.length} ข้อ`,
+        details: [...bad.map((x) => `✗ ${x.name}: ${x.extra}`), ...r.problems.slice(0, 12)] };
+    } },
+    ...(W2 ? [{ id: "web3-db4", name: "เว็บรุ่นปัจจุบันกับฐานหลัง sec2", async run() {
+      const r = await webCheck(headWeb(), "");
       return { ok: !r.problems.length, summary: r.summary, details: r.problems.slice(0, 12) };
     } }] : []),
   ] : []),
 ];
+
+// sec2: ผลไฟล์ตรวจทุกชุดบนฐานหลัง sec2 (ชุด 2 / 3 ยอม ✗ เฉพาะตัวที่ชุดหลังประกาศว่าแทนแล้ว)
+function secSum() {
+  return (q1(DB, fs.readFileSync(path.join(ROOT, "go-live-sec-check.sql"), "utf8")).split("\n").find((l) => l.startsWith("99|")) || "").split("|")[1] || "(ไม่มีผล)";
+}
+function sec2Checks() {
+  const c2 = runCheck("go-live-2-check.sql"), c3 = runCheck("go-live-3-check.sql"), s2 = runCheck("go-live-sec2-check.sql"), ca = runCheck("go-live-anon-check.sql");
+  const b2 = b2AfterBatch3(c2.all, [...batch3Replaced(ROOT), ...sec2Replaced(ROOT)]);
+  const b3 = checkAfterReplaced(c3.all, sec2Replaced(ROOT), " sec2 ");
+  const sec = secSum();
+  return { ok: b2.ok && b3.ok && s2.ok && ca.ok && sec.startsWith("✓"),
+    summary: `sec2-check ${s2.head} · go-live-3 ${b3.summary} · go-live-2 ${b2.summary} · sec ${sec} · anon ${ca.head}`,
+    bad: [...s2.rows.filter((l) => l.includes("✗")), ...(b3.left || []), ...(b2.left || []), ...ca.rows.filter((l) => l.includes("✗"))] };
+}
+let webHead = null;
+function headWeb() { return webHead || (webHead = buildWeb("head", ROOT)); }
 
 // เปิดหน้าเว็บทุกเมนู + api-check ของโค้ดรุ่นนั้น (ใช้ร่วมกับขั้นชุด 3)
 async function webCheck(web, ref) {

@@ -6,6 +6,7 @@
 - ไม่มีรหัสผ่านในไฟล์: รหัสผ่านของบัญชีจำลองสุ่มใหม่ทุกครั้ง และไม่ได้ใช้ล็อกอิน (สร้าง session ตรง ๆ)
 """
 import json
+import re
 import os
 import secrets
 import shutil
@@ -106,6 +107,34 @@ def q(conn, sql, params=None):
 def one(conn, sql, params=None):
     rows = q(conn, sql, params)
     return rows[0][0] if rows else None
+
+
+def sec2_md5():
+    """{proname: md5} ของฟังก์ชันที่แพตช์ go-live-sec2.sql แทน (แถว fn ใน go-live-sec2-check.sql) · ไม่มีไฟล์ = {}
+       ฐานในเครื่องขึ้น sec2 หลังชุด 3 แล้ว (verify ด่าน SQL บังคับ) → md5 ของชุด 3 ที่ sec2 แทน ต้องเทียบกับค่านี้แทน"""
+    f = ROOT / "go-live-sec2-check.sql"
+    if not f.exists():
+        return {}
+    return {m.group(1): m.group(2) for m in re.finditer(r"\('fn', '([a-z_0-9]+)\([^']*\)', '([0-9a-f]{32})'\)", f.read_text(encoding="utf-8"))}
+
+
+def after_sec2(expected):
+    """md5 ที่ไฟล์ตรวจชุดก่อนล็อกไว้ {proname: md5} → ค่าที่ฐานในเครื่องควรเป็นหลังขึ้น sec2"""
+    s2 = sec2_md5()
+    return {k: s2.get(k, v) for k, v in expected.items()}
+
+
+def g3_check_ok(conn):
+    """go-live-3-check ✓ · หรือ ✗ เฉพาะแถว "เวอร์ชันเก่า" ของตัวที่ sec2 แทน และ go-live-sec2-check ✓ (แบบ verify / b3-replaced.mjs)"""
+    rows = conn.execute((ROOT / "go-live-3-check.sql").read_text(encoding="utf-8")).fetchall()
+    if rows[0][0].startswith("✓"):
+        return True
+    s2 = ROOT / "go-live-sec2-check.sql"
+    if not s2.exists() or not conn.execute(s2.read_text(encoding="utf-8")).fetchall()[0][0].startswith("✓"):
+        return False
+    names = set(sec2_md5())
+    bad = [r for r in rows[1:] if str(r[0]).startswith("✗")]
+    return bool(bad) and all(r[1] == "fn" and str(r[2]).split("(")[0] in names for r in bad)
 
 
 def has_fn(conn, name):

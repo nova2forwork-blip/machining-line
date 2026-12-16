@@ -5,7 +5,8 @@
    · หมดเวลาแล้วเข้าได้ + ล้างตัวนับ · เกิน 15 นาทีเริ่มนับใหม่
 3) บัญชีหน้าเครื่อง 1 เครื่อง 1 session (ล็อกอินใหม่ = ตัวเก่าถูกแทน) · ออฟฟิศ / multi_session ไม่ตัด · session_probe_auth บอก "ใช้อยู่ที่อื่น"
 4) ตารางจุดตัด: สถานะ session 8 แบบ × ตัวตรวจทุกตัว (heartbeat · _mls_require_admin · _mls_session_employee · _require
-   · change_my_password · session_takeover · รายชื่อ session) + กฎเด้งของหน้าเว็บ — ช่องที่ยังรับอยู่ = ข้อ #15 ที่พักไว้ (open-questions)
+   · _mls_queue_employee (คิวออฟไลน์) · change_my_password · session_takeover · รายชื่อ session) + กฎเด้งของหน้าเว็บ
+   (หลังแพตช์ go-live-sec2.sql #15: ตัวที่ถูกแทน = รับเฉพาะคิว · บัญชีปิด = ไม่รับเลย · ละเอียดใน test_62)
 5) authz_force_logout / authz_list_sessions: admin เท่านั้น · ตัวเองไม่ได้ · ไม่คืน token จริง
 6) logout / ล็อกอินล้าง session หมดอายุ → heartbeat exists=false → หน้าเว็บ + หน้าเครื่องเด้งล็อกอิน
 7) ผ่านเว็บจริง (anon key): ล็อกรหัสผิด · ล็อกอิน → heartbeat → logout · anon อ่าน / เขียน / ลบ ตาราง sessions / login_attempts ตรงๆ ไม่ได้
@@ -244,18 +245,19 @@ def test_ls_004_single_session_and_probe():
 
 # ── 4) ตารางจุดตัด ─────────────────────────────────────────────────────────────
 
-# ช่องที่ติด "#15" = ยังรับ token อยู่ตามที่บันทึกใน open-questions ข้อ 15 (แพตช์ความปลอดภัยแยก · ยังไม่ตัดสิน)
+# หลัง sec2 (#15): ตัวที่ถูกแทน (ไม่ใช่เปลี่ยนรหัส) = รับเฉพาะคิวออฟไลน์ (D4: ส่งงานที่ค้างในเครื่องได้) · บัญชีปิด = ถูกตัดทุกช่อง
 # คอลัมน์: hb=(exists, superseded, expired) · kick=หน้าเว็บเด้ง · admin=_mls_require_admin · emp=_mls_session_employee
-#          req=_require(token,'admin') · pw=change_my_password · take=session_takeover · listed=อยู่ในรายชื่อ session ของแอดมิน
+#          req=_require(token,'admin') · queue=_mls_queue_employee (12 ฟังก์ชันคิว) · pw=change_my_password
+#          take=session_takeover · listed=อยู่ในรายชื่อ session ของแอดมิน
 EXPECTED = {
-    "ปกติ":                 dict(hb=(True, False, False), kick=False, admin=True,  emp=True,  req=True,  pw=True,  take=True,  listed=True),
-    "ล็อกอินที่เครื่องอื่น": dict(hb=(True, True, False),  kick=True,  admin=False, emp=True,  req=True,  pw=False, take=False, listed=False),  # emp / req: #15
-    "แอดมินบังคับออก":       dict(hb=(True, True, False),  kick=True,  admin=False, emp=True,  req=True,  pw=False, take=False, listed=False),  # emp / req: #15
-    "ใช้เครื่องนี้แทน":       dict(hb=(True, True, False),  kick=True,  admin=False, emp=True,  req=True,  pw=False, take=False, listed=False),  # emp / req: #15
-    "เปลี่ยนรหัสที่อื่น":     dict(hb=(True, True, True),   kick=True,  admin=False, emp=False, req=False, pw=False, take=False, listed=False),  # ไฟล์ 43
-    "หมดอายุ":              dict(hb=(True, False, True),  kick=True,  admin=False, emp=False, req=False, pw=False, take=False, listed=False),
-    "ออกจากระบบแล้ว":        dict(hb=(False, False, False), kick=True, admin=False, emp=False, req=False, pw=False, take=False, listed=False),
-    "บัญชีถูกปิด":           dict(hb=(True, False, False), kick=False, admin=False, emp=False, req=True,  pw=False, take=True,  listed=True),   # kick / req / take / listed: #15
+    "ปกติ":                 dict(hb=(True, False, False), kick=False, admin=True,  emp=True,  req=True,  queue=True,  pw=True,  take=True,  listed=True),
+    "ล็อกอินที่เครื่องอื่น": dict(hb=(True, True, False),  kick=True,  admin=False, emp=False, req=False, queue=True,  pw=False, take=False, listed=False),
+    "แอดมินบังคับออก":       dict(hb=(True, True, False),  kick=True,  admin=False, emp=False, req=False, queue=True,  pw=False, take=False, listed=False),
+    "ใช้เครื่องนี้แทน":       dict(hb=(True, True, False),  kick=True,  admin=False, emp=False, req=False, queue=True,  pw=False, take=False, listed=False),
+    "เปลี่ยนรหัสที่อื่น":     dict(hb=(True, True, True),   kick=True,  admin=False, emp=False, req=False, queue=False, pw=False, take=False, listed=False),  # ไฟล์ 43
+    "หมดอายุ":              dict(hb=(True, False, True),  kick=True,  admin=False, emp=False, req=False, queue=False, pw=False, take=False, listed=False),
+    "ออกจากระบบแล้ว":        dict(hb=(False, False, False), kick=True, admin=False, emp=False, req=False, queue=False, pw=False, take=False, listed=False),
+    "บัญชีถูกปิด":           dict(hb=(True, True, True),   kick=True,  admin=False, emp=False, req=False, queue=False, pw=False, take=False, listed=False),  # sec2: trigger ตัด session
 }
 
 
@@ -270,6 +272,7 @@ def _cells(c, tok, pw, boss):
         admin=ok(_try(c, "select public._mls_require_admin(%s)", (tok,))),
         emp=_try(c, "select (public._mls_session_employee(%s)).id is not null", (tok,)) == ("ok", True),   # คืน 1 แถวเสมอ (ไม่พบ = แถว null)
         req=ok(_try(c, "select public._require(%s::uuid, 'admin')", (tok,))),
+        queue=_try(c, "select (public._mls_queue_employee(%s)).id is not null", (tok,)) == ("ok", True),
         pw=ok(pw_r) and pw_r[1].get("ok") is True,
         take=ok(take) and take[1].get("ok") is True,
         listed=hashlib.md5(tok.encode()).hexdigest() in sids,
@@ -278,7 +281,7 @@ def _cells(c, tok, pw, boss):
 
 @pytest.mark.negative
 def test_ls_005_cut_points_matrix():
-    """session 8 สถานะ × ตัวตรวจทุกตัว ต้องตรงตาราง EXPECTED · ช่อง #15 = ช่องโหว่ที่รู้แล้ว (ถ้าแก้ #15 ต้องแก้ตารางนี้ด้วย)"""
+    """session 8 สถานะ × ตัวตรวจทุกตัว ต้องตรงตาราง EXPECTED (หลัง sec2: ตัวที่ถูกแทนรับเฉพาะคิว · บัญชีปิดไม่รับเลย)"""
     with _txn() as c:
         boss = _sess(c, _emp(c)[0])
         got, toks = {}, {}
@@ -432,7 +435,7 @@ def test_ls_008_through_web(db, api):
         rows = api("verify_login", {"p_code": code, "p_password": pw})
         assert len(rows) == 1 and rows[0]["code"] == code
         tok = rows[0]["token"]
-        assert api("session_heartbeat", {"p_token": tok}) == {"ok": True, "exists": True, "superseded": False, "expired": False}
+        assert api("session_heartbeat", {"p_token": tok}) == {"ok": True, "exists": True, "superseded": False, "expired": False, "disabled": False}
         api("logout", {"p_token": tok})
         assert api("session_heartbeat", {"p_token": tok})["exists"] is False
 
@@ -485,16 +488,16 @@ def test_ls_009_multi_session_rights():
 
 # ── เอกสาร / ความสะอาด ────────────────────────────────────────────────────────
 
-def test_ls_010_open_question_15_still_documents_the_gaps():
-    """ช่อง #15 ในตาราง ls_005 ยังรับ token อยู่ → open-questions ข้อ 15 ต้องยังเปิดอยู่ (อยู่ก่อนหัวข้อ "ปิดแล้ว") และพูดถึงตัวตรวจที่รั่ว"""
-    gaps = any(v["emp"] or v["req"] for k, v in EXPECTED.items() if k not in ("ปกติ",))
+def test_ls_010_open_question_15_closed_by_sec2():
+    """ตาราง ls_005 ไม่มีช่องที่ตัวถูกแทน / บัญชีปิด ผ่านตัวตรวจออฟฟิศแล้ว → open-questions ข้อ 15 อยู่ใต้ "ปิดแล้ว" และอ้างแพตช์ sec2"""
+    gaps = any(v["emp"] or v["req"] for k, v in EXPECTED.items() if k != "ปกติ")
+    assert not gaps
     oq = _src("open-questions.md")
     i, done = oq.find("### 15."), oq.find("\n## ปิดแล้ว")
-    if gaps:
-        assert 0 <= i < done, "open-questions ข้อ 15 ต้องยังเปิดอยู่ ถ้าตาราง ls_005 ยังมีช่อง #15"
-        sec = oq[i:oq.find("\n### ", i + 5)]
-        for word in ("_mls_session_employee", "_require", "superseded_at", "บัญชีที่ถูกปิด"):
-            assert word in sec, word
+    assert 0 <= done < i, "open-questions ข้อ 15 ต้องย้ายไปใต้ \"ปิดแล้ว\" หลังแก้ด้วย go-live-sec2.sql"
+    sec = oq[i:oq.find("\n### ", i + 5)]
+    for word in ("go-live-sec2.sql", "_mls_queue_employee", "_require", "test_62"):
+        assert word in sec, word
 
 
 # ── 5) สแกน QR ส่งซ้ำ (record_scan_by_qr_idem · คิวออฟไลน์ส่ง client_id = qid เดิม) ──────────────

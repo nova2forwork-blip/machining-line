@@ -20,7 +20,7 @@ from urllib.error import HTTPError
 import psycopg
 import pytest
 
-from conftest import DSN, PREFIX, one, q
+from conftest import DSN, PREFIX, after_sec2, one, q
 from test_30_multi_station import api  # noqa: F401
 
 pytestmark = pytest.mark.db
@@ -269,13 +269,13 @@ def test_sc_007_signature_grants_web_compat(db):
     assert [(r[0], r[1]) for r in rows] == [("change_my_password", "p_token text, p_old text, p_new text"), ("session_takeover", "p_token uuid")]
     assert all(r[2] and r[4] and r[5] for r in rows), rows
     assert rows[0][3] == ["search_path=public, extensions"] and rows[1][3] == ["search_path=public"], rows
-    assert _md5(db) == NEW
+    assert _md5(db) == after_sec2(NEW)
     for ref in (None, "go-live-sec-1"):
         rd = (lambda p: _read(p)) if ref is None else (lambda p, ref=ref: _git(ref, p).replace("\r\n", "\n"))
         sb, au, st, app = rd("src/supabase.js"), rd("src/auth.js"), rd("src/Station.jsx"), rd("src/App.jsx")
         assert 'rpc("change_my_password", { p_token: authToken(), p_old: oldPw, p_new: newPw })' in sb, ref
         assert 'rpc("session_takeover", { p_token: token })' in au, ref
-        i_exp, i_sup = st.find("if (r && (r.expired || r.exists === false))"), st.find("if (r && r.superseded)")
+        i_exp, i_sup = st.find("r.expired || r.exists === false))"), st.find("if (r && r.superseded)")
         assert 0 < i_exp < i_sup, (ref, i_exp, i_sup)
         assert "signed_out" not in sb + app, ref
 
@@ -304,7 +304,7 @@ def test_sc_008_rollback_rerun_restores_old(db):
         c.rollback()
     assert a == NEW and b == OLD and d == NEW, (a, b, d)
     assert old_take["ok"] is True                       # ตัวเดิม: token ที่ถูกแทน takeover ได้ (= F3)
-    assert _md5(db) == before == NEW
+    assert _md5(db) == before == after_sec2(NEW)
 
 
 def test_sc_009_rollback_bodies_match_pre_batch3():

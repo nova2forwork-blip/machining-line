@@ -143,7 +143,7 @@ VITE_SUPABASE_ANON_KEY=<ANON_KEY ใหม่ของ server>
 ### ถ้าต้องย้อน (ก่อนหรือหลังเปิดใช้)
 - Cloud ยังไม่ถูกแตะ → แจ้งหน้างานกลับไปใช้เว็บเดิม · **ข้อมูลที่กรอกบนเครื่อง local หลังเปิดใช้จะไม่อยู่บน Cloud** (ต้องกรอกซ้ำ) → ตัดสินใจไป / ไม่ไป ให้จบที่ขั้น 9–11 ก่อนเปิดใช้
 - ถ้าปัญหาอยู่ที่ปุ่มหน้าเครื่องหลังแก้ CSS (ไม่น่าเกิด): build `dist/` จาก tag `go-live-sec` แทน `go-live-sec-1` — SQL เหมือนกัน ไม่ต้องรันอะไรเพิ่ม
-- ถ้าปัญหาอยู่ที่ไฟล์แบบ (S1–S4 ไม่ผ่าน): (ถ้าขึ้นชุด 3 แล้ว รัน `rollback-upload-ticket-session.sql` ก่อน — ไฟล์ 47) รัน `go-live-sec-rollback.sql` บน server แล้ว build `dist/` จาก tag `go-live-2` แทน (ซ้อมแล้วใน `rehearse` ขั้น 8) · ช่องโหว่ไฟล์แบบกลับมาในวง LAN — แก้แล้วขึ้นใหม่
+- ถ้าปัญหาอยู่ที่ไฟล์แบบ (S1–S4 ไม่ผ่าน): (ถ้าขึ้น sec2 แล้ว รัน `go-live-sec2-rollback.sql` ก่อนสุด · ถ้าขึ้นชุด 3 แล้ว รัน `rollback-upload-ticket-session.sql` ก่อน — ไฟล์ 47) รัน `go-live-sec-rollback.sql` บน server แล้ว build `dist/` จาก tag `go-live-2` แทน (ซ้อมแล้วใน `rehearse` ขั้น 8) · ช่องโหว่ไฟล์แบบกลับมาในวง LAN — แก้แล้วขึ้นใหม่
 
 #### ถอยชุด 3 เฉพาะ "กันสแกนจบงานซ้ำ" (open-questions #5 · หลังขึ้นชุด 3 แล้ว)
 ใช้เมื่อ: หน้างานบันทึกงานปกติไม่ได้เพราะกฎใหม่ (เช่น ป้ายใบละชิ้นที่ต้องบันทึกซ้ำจริง) และรอแก้ไม่ได้ · ไม่ต้องถอยทั้งชุด 3 · ไม่ลบข้อมูล
@@ -341,7 +341,7 @@ VITE_SUPABASE_ANON_KEY=<ANON_KEY ใหม่ของ server>
    - NAS เสียด้วย: ดึงชุดล่าสุดจากคลาวด์ `rclone copy mls-crypt:<ชุด> /mnt/restore/<ชุด>` (ต้องมี `rclone.conf` + รหัส crypt จากที่เก็บนอก server)
 5. **เปิด Supabase** `docker compose -f docker-compose.yml -f /opt/mls/deploy/local/docker-compose.pin.yml up -d` รอ db healthy · ไม่มีเน็ต: `deploy/local/images.sh load /mnt/nas/mls-images` ก่อน · `deploy/local/images.sh check` ต้อง ✓
 6. **กู้**: `deploy/local/restore.sh` (ชุดล่าสุดที่มี `DONE` · พิมพ์ `RESTORE`) → ต้อง `✓ กู้ข้อมูลครบ` และไม่มี `✗ รุ่น image ไม่ตรง` (มี = แก้ตามข้อความแล้วตรวจใหม่ ห้ามเปิดใช้)
-7. **ตรวจ**: `go-live-2-check.sql` 176/176 (ถ้ารันชุด 3 แล้ว: `173/176` + ✗ เฉพาะ `record_machine_work` ตัวเดิม · `backup_extra_import` · `session_takeover` และ `go-live-3-check.sql` ต้อง ✓ ครบ — หมายเหตุหัวข้อ 3 ข้อ 5) · `go-live-sec-check.sql` 8/8 · `go-live-anon-check.sql` 10/10 · `select count(*) from cron.job` เท่ากับเครื่องเดิม · `docker compose up -d caddy` · `acceptance.mjs` ผ่าน `https://app.<โดเมน>` ครบ
+7. **ตรวจ**: `go-live-2-check.sql` 176/176 (ถ้ารันชุด 3 แล้ว: `173/176` + ✗ เฉพาะ `record_machine_work` ตัวเดิม · `backup_extra_import` · `session_takeover` และ `go-live-3-check.sql` ต้อง ✓ ครบ — หมายเหตุหัวข้อ 3 ข้อ 5 · ถ้ารัน sec2 แล้ว: `go-live-sec2-check.sql` ✓ ครบ และ `go-live-3-check.sql` ✗ เฉพาะ 5 ตัวที่ sec2 แทน — ดู GO-LIVE.md หัวข้อแพตช์ความปลอดภัย 2) · `go-live-sec-check.sql` 8/8 · `go-live-anon-check.sql` 10/10 · `select count(*) from cron.job` เท่ากับเครื่องเดิม · `docker compose up -d caddy` · `acceptance.mjs` ผ่าน `https://app.<โดเมน>` ครบ
 8. **แจ้งหน้างานใช้ต่อ** · iPad ที่มีคิวค้างจะส่งขึ้นเอง (UUID กันซ้ำ) · ข้อมูลที่กรอกในออฟฟิศหลัง backup ล่าสุด (สูงสุด ~1 วัน) **หาย ต้องกรอกซ้ำ** — ถ้ารับไม่ได้ เพิ่มรอบ backup เป็นทุก 4–6 ชม. (เปลี่ยนแค่ cron · สคริปต์รองรับ)
 9. หลังนิ่ง: ซ่อม / เปลี่ยนเครื่องหลัก → ทำให้เป็นเครื่องสำรองตัวใหม่ (ไม่ย้ายกลับกลางวัน)
 

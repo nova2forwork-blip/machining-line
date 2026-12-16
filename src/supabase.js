@@ -3057,6 +3057,7 @@ async function mergeSyncedIntoSnapshot(entries) {
 
 // heartbeat: บอกเซิร์ฟเวอร์ว่าเครื่องนี้ยังใช้บัญชีอยู่ (กันเครื่องอื่นเข้าแทน) +
 // เช็คว่าถูก superseded (โดนเข้าแทน) หรือยัง · fail-safe: error = ถือว่ายังปกติ
+// disabled = บัญชีถูกปิด (มากับ expired) → หน้าเว็บบอกเหตุให้ตรง · เทส: test_62
 export async function sessionHeartbeat() {
   const t = authToken(); if (!t) return { ok: false };
   try {

@@ -18,7 +18,7 @@ from urllib.error import HTTPError
 import psycopg
 import pytest
 
-from conftest import DSN, PREFIX, one, q
+from conftest import DSN, PREFIX, g3_check_ok, one, q
 from test_30_multi_station import _OPEN, _anon, api  # noqa: F401
 from test_59a_revert_produced import ROOT, _txn
 
@@ -153,7 +153,8 @@ def _jpg(s, ticket, n):
 
 @pytest.mark.negative
 def test_tk_001_disabled_account_packing_ticket(st):
-    """S1: ตั๋วรูปแพ็กที่ได้มาก่อนปิดบัญชี อัปไม่ได้ทันที · เปิดบัญชีคืน → ตั๋วเดิมกลับมาใช้ได้ (ด่านคือบัญชีเปิด) · ปิดอยู่ขอตั๋วใหม่ไม่ได้"""
+    """S1: ตั๋วรูปแพ็กที่ได้มาก่อนปิดบัญชี อัปไม่ได้ทันที · ปิดอยู่ขอตั๋วใหม่ไม่ได้
+       · หลัง sec2 (#15): trigger ปิดบัญชีลบตั๋ว + ตัด session → เปิดบัญชีคืนแล้วตั๋ว / token เดิมไม่ฟื้น ต้องล็อกอินใหม่"""
     e = _emp(st, "operator", "DIS")
     t = _sess(st, e, "operator")
     P = _tk(st, "packing_upload_ticket", t)["ticket"]
@@ -162,8 +163,12 @@ def test_tk_001_disabled_account_packing_ticket(st):
     assert st.up("packing-photos", _jpg(st, P, "b")) == 400
     assert _tk(st, "packing_upload_ticket", t) == {"ok": False, "reason": "unauthorized"}
     assert _tk(st, "release_pdf_ticket", t) == {"ok": False, "reason": "unauthorized"}
+    assert one(st.c, "select count(*) from upload_tickets where employee_id = %s", (e,)) == 0
     st.c.execute("update employees set active = true where id = %s", (e,))
-    assert st.up("packing-photos", _jpg(st, P, "c")) == 200
+    assert st.up("packing-photos", _jpg(st, P, "c")) == 400
+    assert _tk(st, "packing_upload_ticket", t) == {"ok": False, "reason": "unauthorized"}
+    P2 = _tk(st, "packing_upload_ticket", _sess(st, e, "operator"))["ticket"]
+    assert st.up("packing-photos", _jpg(st, P2, "d")) == 200
 
 
 @pytest.mark.negative
@@ -339,8 +344,8 @@ def test_tk_010_rollback_body_matches_production():
 
 
 def test_tk_011_checks_and_grants(db):
-    """go-live-3-check ครบ (รวมแถวไฟล์ 47) · go-live-sec-check ยัง 8/8 · ตัวช่วยภายใน anon เรียกไม่ได้ · ตัวที่ policy เรียก anon เรียกได้"""
-    assert db.execute(_read("go-live-3-check.sql")).fetchall()[0][0].startswith("✓ ครบ")
+    """go-live-3-check ครบ (รวมแถวไฟล์ 47 · หลัง sec2 ยอมเฉพาะตัวที่ sec2 แทน) · go-live-sec-check ยัง 8/8 · ตัวช่วยภายใน anon เรียกไม่ได้ · ตัวที่ policy เรียก anon เรียกได้"""
+    assert g3_check_ok(db)
     sec = db.execute(_read("go-live-sec-check.sql")).fetchall()
     assert [r[1] for r in sec] == ["✓"] * 8 + ["✓ ครบ 8/8"], sec
     chk = _read("go-live-3-check.sql")

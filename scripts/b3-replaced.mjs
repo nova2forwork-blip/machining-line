@@ -12,6 +12,28 @@ export function batch3Replaced(root) {
   return [...fs.readFileSync(f, "utf8").matchAll(/\('(?:gone_fn|fn)',\s*'([^']+)'/g)].map((m) => m[1]);
 }
 
+// sec2 (#15): ฟังก์ชันที่แพตช์ go-live-sec2.sql แทน (แถว fn ใน go-live-sec2-check.sql)
+//   ลำดับขึ้น: ชุด 1 → 2 → sec → 3 → sec2 → go-live-3-check จะขึ้น ✗ "เวอร์ชันเก่า" เฉพาะชื่อเหล่านี้ (ยอมได้ เมื่อ go-live-sec2-check ✓)
+//   go-live-2-check: ชื่อของ sec2 ที่ชนกับชุด 2 ต้องอยู่ในรายการของชุด 3 อยู่แล้ว (test_62 pin) → ผลของชุด 2 ไม่เปลี่ยน
+export function sec2Replaced(root) {
+  const f = path.join(root, "go-live-sec2-check.sql");
+  if (!fs.existsSync(f)) return [];
+  return [...fs.readFileSync(f, "utf8").matchAll(/\('(?:gone_fn|fn)',\s*'([^']+)'/g)].map((m) => m[1]);
+}
+
+// rows = แถวผลของไฟล์ตรวจ (แถวแรก = สรุป "✓ ครบ N/N" / "✗ ได้ x/N") → ตัดแถว ✗ ที่ชุดหลังแทนแล้วออก
+export function checkAfterReplaced(rows, replaced, label) {
+  const head = rows[0] || "";
+  const bad = rows.slice(1).filter((r) => r.startsWith("✗"));
+  const left = bad.filter((r) => !replaced.some((n) => r.trimEnd().endsWith(n)));
+  const m = /(\d+)\/(\d+)/.exec(head);
+  const okN = m ? Number(m[1]) : 0, all = m ? Number(m[2]) : 0;
+  const repN = bad.length - left.length;
+  if (head.startsWith("✓")) return { ok: true, summary: head.replace(/^✓\s*/, ""), left: [] };
+  if (!left.length && m && okN + repN === all) return { ok: true, summary: `ครบ ${okN}/${all} + ${repN} ตัวที่${label}แทนแล้ว`, left: [] };
+  return { ok: false, summary: head, left };
+}
+
 // rows = แถวผลของ go-live-2-check (แถวแรก = สรุป "✓ ครบ N/N" / "✗ ได้ x/N") → ตัดแถว ✗ ที่ชุด 3 แทนแล้วออก
 export function b2AfterBatch3(rows, replaced) {
   const head = rows[0] || "";

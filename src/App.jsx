@@ -16609,11 +16609,13 @@ export default function App() {
       try { mlsToast(msg || "เซสชันหมดอายุ — กรุณาเข้าสู่ระบบใหม่", "warn"); } catch (_) { /* ignore */ }
       clearSession(); setUser(null);
     }
-    const onInvalid = () => forceOut();
+    const DISABLED = "บัญชีนี้ถูกปิดใช้งาน — ติดต่อหัวหน้า";
+    const onInvalid = () => { sessionHeartbeat().then((r) => forceOut(r?.disabled ? DISABLED : undefined), () => forceOut()); };
     window.addEventListener("mls-session-invalid", onInvalid);
     async function check() {
       try {
-        const r = await sessionHeartbeat();   // { ok, exists, superseded }
+        const r = await sessionHeartbeat();   // { ok, exists, superseded, expired, disabled }
+        if (r?.disabled) { forceOut(DISABLED); return; }
         if (r && (r.exists === false || r.superseded === true || r.expired === true)) {
           forceOut("บัญชีถูกใช้ที่อื่น หรือเซสชันหมดอายุ — กรุณาเข้าสู่ระบบใหม่");
         }

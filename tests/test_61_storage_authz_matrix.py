@@ -11,8 +11,8 @@
   แยกผล: U = unauthorized · F = forbidden · D = permission denied (42501) · T = ตารางนี้ไม่อนุญาต (ตกก่อนดู token)
          G = ผ่านด่านสิทธิ์ (สำเร็จ หรือตกที่ตรวจข้อมูล ตามรายการ VALIDATION ที่รู้จัก) · อย่างอื่น = ตก ให้คนดู
   role ที่มีสิทธิ์ต้องได้ G · role ต่ำกว่าต้องได้ F · ไม่มี / token ปลอม / หมดอายุ ต้องได้ U
-  ช่อง superseded / disabled ล็อกตามที่เป็นอยู่ (#15 ใน open-questions: `_require` ไม่ดู superseded_at / active)
-  → ตอนปิด #15 ให้แก้ SPEC ช่องนั้น (ตั้งใจให้เทสตก เพื่อบังคับทบทวน)
+  ช่อง superseded / disabled ล็อกผลหลังแพตช์ go-live-sec2.sql (#15): ทุกตัวที่ใช้ _require / _mls_session_employee = U
+  (บัญชีปิดในเทสนี้สร้างด้วย insert → trigger ไม่ทำงาน = ทดสอบตัวตรวจตรงๆ · ตัวที่ใช้ _mls_require_admin ตอบ F อย่างเดิม)
 """
 import json
 import uuid
@@ -134,29 +134,29 @@ def test_sm_packing_matrix(st, api, kind):
 ROLES = ("operator", "supervisor", "office", "admin")
 COLS = ("none", "bogus", "expired", "superseded", "disabled") + ROLES
 RANK = {"operator": 1, "supervisor": 2, "office": 2, "admin": 3}
-# ฟังก์ชัน → (role ต่ำสุด, ผลของ session ที่ถูกแทน, ผลของบัญชีที่ปิด) · 2 ช่องหลัง = สภาพปัจจุบัน (#15)
+# ฟังก์ชัน → (role ต่ำสุด, ผลของ session ที่ถูกแทน, ผลของบัญชีที่ปิด)
 SPEC = {
-    "authz_audit_record": ("supervisor", "G", "U"),
+    "authz_audit_record": ("supervisor", "U", "U"),
     "authz_bom_history": ("supervisor", "U", "U"),
     "authz_clear_scans_release": ("admin", "U", "F"),
     "authz_clear_scans_release_group": ("admin", "U", "F"),
     "authz_clear_scans_unit": ("admin", "U", "F"),
     "authz_delete_employee": ("admin", "U", "F"),
     "authz_delete_machine": ("admin", "U", "F"),
-    "authz_delete_project": ("admin", "G", "G"),
-    "authz_delete_release": ("admin", "G", "G"),
+    "authz_delete_project": ("admin", "U", "U"),
+    "authz_delete_release": ("admin", "U", "U"),
     "authz_force_logout": ("admin", "U", "F"),
     "authz_list_audit": ("admin", "U", "F"),
     "authz_list_dead_letter": ("admin", "U", "F"),
-    "authz_list_multi_session": ("operator", "G", "G"),
+    "authz_list_multi_session": ("operator", "U", "U"),
     "authz_list_sessions": ("admin", "U", "F"),
     "authz_resolve_dead_letter": ("admin", "U", "F"),
     "authz_set_bom": ("supervisor", "U", "U"),
-    "authz_set_employee_multi_session": ("admin", "G", "G"),
-    "authz_set_machine_ops": ("admin", "G", "G"),
-    "authz_set_machine_scan_mode": ("admin", "G", "G"),
-    "authz_set_manifest": ("supervisor", "G", "G"),
-    "authz_update_release_header": ("supervisor", "G", "U"),
+    "authz_set_employee_multi_session": ("admin", "U", "U"),
+    "authz_set_machine_ops": ("admin", "U", "U"),
+    "authz_set_machine_scan_mode": ("admin", "U", "U"),
+    "authz_set_manifest": ("supervisor", "U", "U"),
+    "authz_update_release_header": ("supervisor", "U", "U"),
 }
 # ฟังก์ชันตารางทั่วไป → การกระทำที่ส่งให้ _perm · role ต่ำสุดต่อตารางอยู่ใน TABLE_MIN (ไม่อยู่ = ตารางไม่อนุญาต T)
 GENERIC = {"authz_insert": "insert", "authz_insert_many": "insert", "authz_update": "update",
@@ -252,7 +252,7 @@ def _expect(fn, tbl):
         mn = TABLE_MIN.get((tbl, GENERIC[fn]))
         if mn is None:
             return ["T"] * len(COLS)
-        sup = dis = "G"                                       # #15: ตารางทั่วไปใช้ _require → ถูกแทน / บัญชีปิด ผ่าน
+        sup = dis = "U"
     else:
         mn, sup, dis = SPEC[fn]
     return ["U", "U", "U", sup, dis] + ["G" if RANK[r] >= RANK[mn] else "F" for r in ROLES]

@@ -57,7 +57,9 @@ ROWS="$(printf '%s\n' "$GOT" | awk -F'\t' '$1=="bucket_rows"{print $2"\t"$3}' | 
 [ "$FILES" = "$ROWS" ] && pass "ไฟล์ Storage ตรงกับแถวทุก bucket ($(printf '%s\n' "$FILES" | awk -F'\t' '{s+=$2} END{print s+0}') ไฟล์)" || miss "ไฟล์ Storage ไม่ตรงกับแถว"
 
 # ไฟล์ตรวจของการขึ้นระบบ บนฐานที่กู้
-for f in go-live-2-check.sql go-live-sec-check.sql go-live-anon-check.sql; do
+# sec2 (#15): มี go-live-sec2-check.sql = ระบบขึ้น sec2 แล้ว → ต้อง ✓ ด้วย · go-live-3-check ยอม ✗ เฉพาะตัวที่ sec2 แทน
+S2="$REPO/go-live-sec2-check.sql"
+for f in go-live-2-check.sql go-live-sec-check.sql go-live-anon-check.sql $([ -f "$S2" ] && echo go-live-sec2-check.sql); do
   [ -f "$REPO/$f" ] || { miss "ไม่มีไฟล์ $f ใน $REPO"; continue; }
   OUT="$(PSQL -d "$CHECK_DB" < "$REPO/$f" 2>&1 || true)"
   HEAD="$(printf '%s\n' "$OUT" | grep -m1 -oE '(✓|✗) [^|]*ครบ[^|]*|(✓|✗) [^|]*ไม่ครบ[^|]*' || true)"
@@ -66,8 +68,10 @@ for f in go-live-2-check.sql go-live-sec-check.sql go-live-anon-check.sql; do
     *)
       # ฐานหลังชุด 3: go-live-2-check ขึ้น ✗ เฉพาะฟังก์ชันที่ชุด 3 แทนแล้ว (แถว gone_fn | fn ใน go-live-3-check.sql · ดู b2-check.sh) → ผ่าน เมื่อ go-live-3-check ✓ ด้วย
       B2="" H3=""
-      if [ "$f" = go-live-2-check.sql ] && B2="$(b2_after_b3 "$OUT" "$REPO/go-live-3-check.sql")"; then
-        H3="$(PSQL -d "$CHECK_DB" < "$REPO/go-live-3-check.sql" 2>&1 | grep -m1 -oE '(✓|✗) [^|[:cntrl:]]*' || true)"
+      if [ "$f" = go-live-2-check.sql ] && B2="$(b2_after_b3 "$OUT" "$REPO/go-live-3-check.sql" "$S2")"; then
+        O3="$(PSQL -d "$CHECK_DB" < "$REPO/go-live-3-check.sql" 2>&1 || true)"
+        H3="$(printf '%s\n' "$O3" | grep -m1 -oE '(✓|✗) [^|[:cntrl:]]*' || true)"
+        case "$H3" in "✗"*) R3="" && R3="$(b3_after_sec2 "$O3" "$S2")" && H3="✓ $R3" ;; esac
       fi
       case "$H3" in
         "✓"*) pass "$f: ✓ $B2 · go-live-3-check.sql: $H3" ;;
