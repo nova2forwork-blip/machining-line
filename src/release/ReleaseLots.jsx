@@ -32,7 +32,7 @@ const sheetOf = (k) => SHEETS.find((s) => s.k === k) || { k, label: k, th: "" };
 function usePlanState(plan, releases) {
   const matVer = useMatLens(plan.projectId);   // ความยาวเส้นจากหน้า บันทึก Material (โหลดเสร็จ → คิดยอด / Total Mat. ใหม่)
   const rel = useMemo(() => releasedOf(releases, plan), [releases, plan]);
-  const need = useMemo(() => fillInvFromReleased(needOf(plan), rel, plan), [plan, rel, matVer]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const need = useMemo(() => fillInvFromReleased(needOf(plan), rel, plan), [plan, rel, matVer]);
   const doneOf = (code) => (rel.byCode.get(NC(code)) || { qty: 0 }).qty;
   // รอปล่อย = ต้องใช้ − ปล่อยใน Release นี้ − ที่ปล่อยไว้แล้วใน Release อื่น (ใช้เป็นเบอร์ลูก ไม่ปล่อยซ้ำ)
   const leftOf = (code, needQty) => Math.max(0, Math.round((needQty - doneOf(code) - (otherOf(rel, code)?.qty || 0)) * 1000) / 1000);
@@ -94,9 +94,9 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
     setInlineInit({ chg, matChg, preferLot: modifyReq.lot || null, fromLot: modifyReq.lot || null, inc, reason: modifyReq.reason || "" });
     setModify(true);
     if (onModifyReqUsed) onModifyReqUsed();
-  }, [modifyReq]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [modifyReq]);
   const [inboxOnly, setInboxOnly] = useState(null);   // ★ 2026-12-03 ใบ Modify หลายใบ: { only: [เบอร์ของใบนี้], split: "P-002: 3 เบอร์ · …" }
-  useEffect(() => { if (inbox && inbox.files && inbox.files.length) { setInboxFiles(inbox.files); setInboxOnly(inbox.only && inbox.only.length ? { only: inbox.only, split: inbox.split || "", others: inbox.others || [], none: inbox.none || [] } : null); setModify(inbox.mode === "add" ? "add" : true); if (onInboxUsed) onInboxUsed(); } }, [inbox]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (inbox && inbox.files && inbox.files.length) { setInboxFiles(inbox.files); setInboxOnly(inbox.only && inbox.only.length ? { only: inbox.only, split: inbox.split || "", others: inbox.others || [], none: inbox.none || [] } : null); setModify(inbox.mode === "add" ? "add" : true); if (onInboxUsed) onInboxUsed(); } }, [inbox]);
   // ★ 2026-11-10 ใบปะหน้า (plan.order) — เทียบกับของในใบ: แบบยังมาไม่ครบ → เตือน + ปุ่มเพิ่มรายการ
   // ★ 2026-12-10 ทดสอบจริง: หลัง M-007 (MSAAT550-5002 2 → 1) แถบเตือน "ตามใบปะหน้า … จำนวนไม่ตรง 2/1" ขึ้นตลอด — ใบปะหน้าคือยอดก่อน Modify
   //   เบอร์ที่ Modify แก้แล้ว (รวมผลจากแก้ BOM ลูก) = ตั้งใจเปลี่ยน ไม่ใช่ลงผิด → ไม่นับว่าไม่ตรง
@@ -122,7 +122,7 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
   useEffect(() => { let off = false; if (!api.libPdfsWithFallback || !plan.projectId) return undefined;
     api.libPdfsWithFallback(plan.projectId).then((xs) => { if (!off) setLibOk(new Set((xs || []).filter(lenFromNewReader).map((x) => NC(x.code)))); }).catch(() => {});
     if (api.listPlans) api.listPlans(plan.projectId).then((r) => { if (!off) setLenOk((r && r.lib && r.lib.lenOk) || {}); }).catch(() => {});
-    return () => { off = true; }; }, [plan.projectId]);   // eslint-disable-line react-hooks/exhaustive-deps
+    return () => { off = true; }; }, [plan.projectId]);
   const suspects = useMemo(() => [...need.parts.filter((x) => x.qr !== false), ...need.subs].filter((x) => !x.cancelled && suspectLen(x.l) && !libOk.has(NC(x.code)) && !lenConfirmed(lenOk, x.code, x.l)).map((x) => ({ code: x.code, l: x.l })), [need, libOk, lenOk]);
   async function okLen(x) {
     setLenBusy(x.code);
@@ -133,7 +133,7 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
   // ★ 2026-11-18 sim-test S1: น้ำหนัก/ชิ้น = 0 เพราะตอนปล่อยล็อตวัตถุดิบยังไม่มี Weight/M — กรอก W/M ที่ "บันทึก Material" ทีหลังแล้วไม่มีทางเติมย้อนหลัง
   //   → แถวพาร์ทที่ปล่อยแล้ว น้ำหนักยังเป็น 0 แต่ตอนนี้คิดน้ำหนักได้ (มี W/M + ความยาว) ให้เข้ารายการ "อัปเดต" ด้วย
   const [wOf, setWOf] = useState(null); const [wTick, setWTick] = useState(0);
-  useEffect(() => { let off = false; if (!api.weightIndex || !plan.projectId) return undefined; api.weightIndex(plan.projectId).then((f) => { if (!off) setWOf(() => f); }).catch(() => {}); return () => { off = true; }; }, [plan.projectId, wTick, rel.lots.length]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { let off = false; if (!api.weightIndex || !plan.projectId) return undefined; api.weightIndex(plan.projectId).then((f) => { if (!off) setWOf(() => f); }).catch(() => {}); return () => { off = true; }; }, [plan.projectId, wTick, rel.lots.length]);
   const stale = useMemo(() => {
     const base = staleReleasedRows(need, rel.lots); if (!wOf) return base;
     const have = new Set(base.map((x) => String(x.id))); const pBy = new Map(need.parts.map((x) => [NC(x.code), x])); const out = [...base];
@@ -239,12 +239,12 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
       let v = null; try { v = localStorage.getItem(openKey); } catch { /* ignore */ }
       setOpenRaw(v === null ? newestNo : v === "" ? null : rel.lots.some((l) => l.no === v) ? v : newestNo);
     } else setOpen(newestNo);   // ปล่อยล็อตใหม่ → เปิดล็อตใหม่
-  }, [rel.lots.length]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [rel.lots.length]);
   // BOM ที่ยังไม่มีในแผนนี้ → ดึงจาก Release อื่นของโปรเจคเดียวกันให้เอง (เฉพาะที่ว่าง)
   const gaps = useMemo(() => bomGaps(plan), [plan]);
   // ★ 2026-11-30 ผู้ใช้: "ใส่เลย" — ตัวช่วยหาแบบที่ขาด (เหมือนหน้าปล่อยงานใหม่) ในหน้า Release เดิม: ซับที่ยังไม่มี BOM + พาร์ทที่ยังไม่มีไฟล์แบบในคลัง
   const [libPdfCodes, setLibPdfCodes] = useState(null); const [libPdfTick, setLibPdfTick] = useState(0);
-  useEffect(() => { let off = false; if (api?.libPdfsWithFallback && plan.projectId) api.libPdfsWithFallback(plan.projectId).then((ds) => { if (!off) setLibPdfCodes(new Set((ds || []).map((d) => dwgKey(d.code)))); }).catch(() => {}); return () => { off = true; }; }, [plan.projectId, libPdfTick]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { let off = false; if (api?.libPdfsWithFallback && plan.projectId) api.libPdfsWithFallback(plan.projectId).then((ds) => { if (!off) setLibPdfCodes(new Set((ds || []).map((d) => dwgKey(d.code)))); }).catch(() => {}); return () => { off = true; }; }, [plan.projectId, libPdfTick]);
   const dwgMissing = useMemo(() => {
     const subs = gaps.subs.map((c) => ({ kind: "ซับ", code: c, from: "ยังไม่มี BOM" }));
     const parts = libPdfCodes ? need.parts.filter((p) => !p.cancelled && !libPdfCodes.has(dwgKey(p.code))).map((p) => ({ kind: "พาร์ท", code: p.code, from: "ยังไม่มีไฟล์แบบ" })) : [];
@@ -280,7 +280,7 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
     if (r.filled.length && onPlanChange) { onPlanChange(r.plan); setPulled((x) => [...x, ...r.filled]); }
     return r.filled.length;
   };
-  useEffect(() => { if ((gaps.panels.length || gaps.subs.length) && plans.length > 1) pullNow(true); }, [plan.id, plans.length]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if ((gaps.panels.length || gaps.subs.length) && plans.length > 1) pullNow(true); }, [plan.id, plans.length]);
   const markCodes = useMemo(() => markingCodesOf(plan), [plan]);
   const allLiveUnits = plan.units.filter((u) => !need.cancelledAddr[addrKey(u.addr)]);
   const liveUnits = allLiveUnits.filter((u) => !markCodes.has(NC(u.unit)));   // แผง MARKING ไม่ต้องปล่อย — ไม่นับ
@@ -310,7 +310,7 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
       .then(({ limits }) => { if (!alive) return; const m = new Map(); for (const [rid, v] of limits || []) m.set(String(rid), Number(v?.produced) || 0); setProd(m); })
       .catch(() => { if (alive) setProd(null); });
     return () => { alive = false; };
-  }, [lotKey, plan.projectId]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [lotKey, plan.projectId]);
   const doneRow = (r) => (prod && r.id != null ? Math.min(Number(r.qty) || 0, prod.get(String(r.id)) || 0) : null);
   // ผลิตแล้วต่อเบอร์ (รวมทุกล็อต · ไม่นับแถวที่ Modify ยกเลิก) + ยอดรวมทั้งใบ
   const madeBy = useMemo(() => { if (!prod) return null; const m = new Map(); let d = 0, t = 0;
@@ -636,7 +636,6 @@ function LotBuilder({ plan, need, rel, doneOf, leftOf, api, user, onPlanChange, 
     if (!api?.oldModLots) return undefined;
     api.oldModLots(plan, rel.lots).then((s) => { if (!alive || !s?.size) return; setSkipLots((cur) => new Set([...cur, ...s])); setLotNo((cur) => (s.has(normalizeRO(cur)) ? firstLotNo(plan.ro, rel.lots, s) : cur)); }).catch(() => {});
     return () => { alive = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [plan.id, rel.lots.length]);
   // ★ 2026-12-10 SIM3: เลขล็อตที่ยังอยู่ในถังขยะ → ไม่เสนอเป็นเลขถัดไป + เตือนถ้าพิมพ์เอง (ปล่อยทับแล้วกู้คืนล็อตเก่าไม่ได้)
   const [trashLots, setTrashLots] = useState(() => new Map());
@@ -654,7 +653,6 @@ function LotBuilder({ plan, need, rel, doneOf, leftOf, api, user, onPlanChange, 
       setLotNo((cur) => (m.has(normalizeRO(cur)) && !rel.lots.some((L) => roKey(L.no) === roKey(cur)) ? firstLotNo(plan.ro, rel.lots, new Set([...skipLots, ...m.keys()])) : cur));
     }).catch(() => {});
     return () => { alive = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [plan.id, plan.projectId, rel.lots.length]);
   const [date, setDate] = useState(todayYmd());
   const [note, setNote] = useState("");
@@ -735,7 +733,7 @@ function LotBuilder({ plan, need, rel, doneOf, leftOf, api, user, onPlanChange, 
     if (lotManual.current) return;
     if (modPick && roKey(lotNo) !== roKey(modPick.no)) { lotAuto.current = true; setLotNo(modPick.no); }
     else if (!modPick && lotAuto.current) { lotAuto.current = false; setLotNo(nextLotNo(plan.ro, rel.lots, skipLots)); }
-  }, [modPick]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [modPick]);
   const ql = q.trim().toUpperCase();
   const match = (...xs) => !ql || xs.some((x) => String(x || "").toUpperCase().includes(ql));
   const rows = tab === "__hw" ? hwList.filter((h) => match(h.code, h.d))
@@ -798,14 +796,14 @@ function LotBuilder({ plan, need, rel, doneOf, leftOf, api, user, onPlanChange, 
     for (const c of preset.hw || []) { const h = hwList.find((x) => x.code === c); if (h) setHw(h, hwQ(h, hwLeft(h))); }   // ★ 2026-12-02 อุปกรณ์ที่ติ๊กในตาราง Total → เบิกในล็อตนี้ (ยอดที่เหลือ)
     const first = preset.addrs.length ? "panel" : preset.subs.length ? (need.subs.find((x) => x.code === preset.subs[0])?.procs[0] || "ยิง") : preset.parts.length ? (need.parts.find((x) => x.code === preset.parts[0])?.dest || "CUTTING") : (preset.hw || []).length ? "__hw" : "CUTTING";
     setTab(first);
-  }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
 
   // ── สรุป + เตือน ──
   const lr = useMemo(() => lotRows(plan, need, sel, note), [plan, need, sel, note]);
   // ★ 2026-11-30 ผู้ใช้: "ข้อ 1" ตรวจความพร้อมก่อนปล่อย (lotReadiness) · เบอร์ที่มีไฟล์แบบในคลัง (โหลดไม่ได้ = ไม่ตรวจเรื่องไฟล์)
   const [pdfCodes, setPdfCodes] = useState(null);
   const [dwgs, setDwgs] = useState(null);   // ★ 2026-12-04 รวมไฟล์ Rev เก่า (hist) — ตรวจ "คลังมี Rev ใหม่กว่าที่ใบนี้ใช้"
-  useEffect(() => { let off = false; if (api?.libPdfsWithFallback && plan.projectId) api.libPdfsWithFallback(plan.projectId, { hist: true }).then((ds) => { if (off) return; setPdfCodes(new Set((ds || []).filter((d) => !d.hist).map((d) => dwgKey(d.code)))); setDwgs(ds || []); }).catch(() => {}); return () => { off = true; }; }, [plan.projectId]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { let off = false; if (api?.libPdfsWithFallback && plan.projectId) api.libPdfsWithFallback(plan.projectId, { hist: true }).then((ds) => { if (off) return; setPdfCodes(new Set((ds || []).filter((d) => !d.hist).map((d) => dwgKey(d.code)))); setDwgs(ds || []); }).catch(() => {}); return () => { off = true; }; }, [plan.projectId]);
   const ready = useMemo(() => lotReadiness(plan, need, sel, { pdfCodes, projectId: plan.projectId, dwgs }), [plan, need, sel, pdfCodes, dwgs]);
   const [readyAck, setReadyAck] = useState(false);   // ติ๊ก "ตรวจแล้ว ปล่อยทั้งที่ยังไม่ครบ" → เรื่องที่หยุดไว้กลายเป็นคำเตือน (ถามยืนยันตอนปล่อย)
   const stops = ready.filter((r) => r.lvl === "stop");
@@ -1093,7 +1091,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
     }
     for (const a of badds) if (String(a.code || "").trim() && Number(a.qty) > 0) out.push({ scope: a.scope, owner: a.owner, type: "add", kind: a.kind, code: a.code, qty: Number(a.qty), d: a.d, ...(a.u ? { u: a.u } : {}), ...(a.ownerD != null ? { ownerD: a.ownerD } : {}), ...(a.ownerL != null ? { ownerL: a.ownerL } : {}), before: 0 });
     return out;
-  }, [bchg, badds, plan]);                       // eslint-disable-line react-hooks/exhaustive-deps
+  }, [bchg, badds, plan]);
   const bomFx = useMemo(() => (edits.length ? bomEditEffects(plan, edits) : { changes: [], adds: [] }), [plan, edits]);
   // ★ 2026-12-08 ผู้ใช้ (A10042 P-005 M-006): เพิ่มซับใหม่เข้าแผงแต่ซับยังไม่มีลูก → ยอดพาร์ทลูกของซับนั้นไม่ถูกนับ (ไม่มีใครเห็น) → เตือนก่อนบันทึก
   const noBomSubs = bomFx.after ? edits.filter((e) => e.type === "add" && e.kind === "sub").map((e) => e.code)
@@ -1101,7 +1099,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
   const manualCodes = new Set(changes.map((c) => NC(c.code)));
   const derivedChanges = bomFx.changes.filter((c) => !manualCodes.has(NC(c.code)));
   const derivedSet = new Set([...derivedChanges.map((c) => NC(c.code)), ...bomFx.adds.map((a) => NC(a.code))]);
-  const ops = useMemo(() => modifyOps(need, rel, [...changes, ...derivedChanges], lim.limits, (init && init.preferLot) || null), [need, rel, changes, derivedChanges.length, bomFx, lim.limits]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const ops = useMemo(() => modifyOps(need, rel, [...changes, ...derivedChanges], lim.limits, (init && init.preferLot) || null), [need, rel, changes, derivedChanges.length, bomFx, lim.limits]);
   const itemOf = (code) => ops.items.find((x) => NC(x.code) === NC(code));
   const errOf = (code) => ops.errors.find((e) => e.startsWith(code + ":"));
   const noop = (c) => { const r = (c.kind === "sub" ? need.subs : need.parts).find((x) => NC(x.code) === NC(c.code)); return c.type === "qty" && r && Number(c.qty) === r.qty; };
@@ -1563,7 +1561,7 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
     setPdfMsg({ ok: notes });
   }
   const initRef = useRef(false);
-  useEffect(() => { if (initialFiles && initialFiles.length && !initRef.current) { initRef.current = true; onModPdfs(initialFiles); } }, [initialFiles]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (initialFiles && initialFiles.length && !initRef.current) { initRef.current = true; onModPdfs(initialFiles); } }, [initialFiles]);
   const nDrawn = Object.keys(dropped).length;
   const nMiss = sheet ? sheetCmp.filter((x) => !x.drop).length : 0;
   const zone = (ref, drag, setDrag, onFiles) => ({ role: "button", tabIndex: 0, onClick: () => ref.current?.click(), onKeyDown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); ref.current?.click(); } },
@@ -2232,7 +2230,7 @@ function ProgressPop({ plan, need, rel, prod, rowSheets, onClose, onOpenLot, ini
     }
     const list = [...items.values()];
     return { partRows, list, sheets: SHEETS.filter((x) => sheets.has(x.k)).map((x) => ({ ...sheets.get(x.k), label: x.label })), lots, made: list.reduce((a, x) => a + x.made, 0), qty: list.reduce((a, x) => a + x.qty, 0) };
-  }, [rel, prod, only]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [rel, prod, only]);
   const descOf = (it) => (it.kind === "panel" ? "แผง" : (it.kind === "subassembly" ? need.subs : need.parts).find((x) => NC(x.code) === NC(it.code))?.d || "");
   const pc = (a, b) => (b > 0 ? Math.round((a / b) * 100) : 0);
   const left = data.list.filter((x) => x.made < x.qty), done = data.list.filter((x) => x.made >= x.qty);
@@ -2354,7 +2352,7 @@ export function LotMats({ plan, need, lot, sheetsOf, q = "", onPlanChange = null
   const iss = (plan.lotIssue || {})[lot.no] || {};
   const setIss = (key, patch) => onPlanChange && onPlanChange({ ...plan, lotIssue: { ...(plan.lotIssue || {}), [lot.no]: { ...iss, [key]: { ...(iss[key] || {}), ...patch } } } });
   const issued = (x) => { const v = iss[x.inv || "—"]?.n; return v === "" || v == null ? null : Number(v); };
-  const m0 = useMemo(() => lotMaterials(plan, need, lot.rows, sheetsOf, lot.no), [plan, need, lot]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const m0 = useMemo(() => lotMaterials(plan, need, lot.rows, sheetsOf, lot.no), [plan, need, lot]);
   // ค้นหา: รหัส / INV / รายละเอียด / เบอร์พาร์ทที่ใช้วัตถุดิบนั้น
   const has = (...xs) => !q || xs.some((x) => String(x || "").toUpperCase().includes(q));
   const m = q ? { mat: m0.mat.filter((x) => has(x.inv, x.d, ...x.parts.map((p) => p.code))), glass: m0.glass.filter((x) => has(x.code, x.d)), hw: m0.hw.filter((x) => has(x.code, x.d)), other: m0.other.filter((x) => has(x.code, x.d)) } : m0;

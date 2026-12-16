@@ -1012,7 +1012,6 @@ function Modal({ title, sub, onClose, children, closeOnBackdrop = true, locked =
   useEffect(() => {
     if (inline) return undefined;
     return pushUndoGate();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // ตามตำแหน่ง / ขนาดจริงของหน้าต่าง (เนื้อหาเปลี่ยน · จอเปลี่ยนขนาด) เพื่อวางที่จับมุม
@@ -1321,8 +1320,8 @@ function useNavKeep(field, value, setValue, list, toId = (x) => x?.id, build = (
     if (!list || !list.length) return;
     restored.current = true;
     const hit = list.find((x) => x && x.id === id); if (hit) setValue(build(hit)); else navSet({ [field]: null });
-  }, [list]);   // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (restored.current) navSet({ [field]: value ? toId(value) || null : null }); }, [value]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [list]);
+  useEffect(() => { if (restored.current) navSet({ [field]: value ? toId(value) || null : null }); }, [value]);
 }
 function Shell({ user, onLogout }) {
   const [shellLang] = useLang();
@@ -1336,7 +1335,6 @@ function Shell({ user, onLogout }) {
                                      : `ตั้งค่า → พนักงาน: กด “แก้ไข” ที่ ${BOOT_GO.forCode} แล้วเลือกเครื่อง/สถานีประจำ`;
       setTimeout(() => mlsToast(msg, "info"), 400);   // รอ Toaster พร้อม (mount ทีหลัง Shell)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const [drawerOpen, setDrawerOpen] = useState(false);
   // ★ 2026-12-01 ผู้ใช้: "เมนูให้ย่อได้ อยากดูตารางเต็ม ๆ" → ย่อเมนูซ้ายเหลือแถบไอคอน (ชี้ที่ไอคอน = ชื่อเมนู) · จำไว้ในเครื่อง
@@ -1789,12 +1787,12 @@ function PostPaintModal({ args, onClose }) {
       setMats(map); setLegend(items);
     })();
     return () => { off = true; };
-  }, [projectId]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [projectId]);
   useEffect(() => {
     if (!mats || !legend || !fin) return;
     const g = buildPostPaint({ rows: lot.rows, parts: need.parts, mats, legend, fin }).groups;
     setGroups(g); setOpenG(new Set(g.filter((x) => x.on).map((x) => x.key)));
-  }, [mats, legend, fin]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [mats, legend, fin]);
   // เปิดไฟล์แบบพาร์ทที่เก็บในคลัง อ่าน "FINISH:" ของเบอร์ที่ยังไม่รู้ (จำไว้ในคลัง ครั้งหน้าไม่ต้องอ่านซ้ำ) · ติ๊กที่แก้ไว้จะคำนวณใหม่
   async function readFinishes() {
     setFinBusy(L("กำลังอ่านแบบ…", "Reading drawings…"));
@@ -2126,7 +2124,6 @@ function MaterialGridModal({ mode = "add", projectId, scopeLabel, index, existin
     }
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lang]);
   const filled = rows.filter((r) => !matBlank(r));
   const newRows = filled.filter((r) => !r.id);
@@ -2750,7 +2747,7 @@ function BunkImportModal({ user, projects, onClose, onSaved, onNeedProject, init
       } catch (e) { if (alive) setUnitChk({ s: "err", msg: String(e?.message || e) }); }
     })();
     return () => { alive = false; };
-  }, [projectId, unitNos]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [projectId, unitNos]);
   const unitsBlocked = !!(unitChk && (unitChk.s !== "ok" || unitChk.missing.length));
   function applyBunks(parsed, src) {
     const list = (parsed?.bunks || []).filter((b) => b && b.units && b.units.length);
@@ -2791,7 +2788,7 @@ function BunkImportModal({ user, projects, onClose, onSaved, onNeedProject, init
   }
   async function onPickFile(e) { const files = e.target.files; await readFiles(files); e.target.value = ""; }
   const initRef = useRef(false);
-  useEffect(() => { if (initialFiles && initialFiles.length && !initRef.current) { initRef.current = true; readFiles(initialFiles); } }, [initialFiles]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (initialFiles && initialFiles.length && !initRef.current) { initRef.current = true; readFiles(initialFiles); } }, [initialFiles]);
   async function handlePastedText(text) {
     if (!text || (!text.includes("\t") && !text.includes("\n"))) {
       setErr("ยังไม่ใช่ตาราง — ก็อปจาก Excel ทั้งฟอร์มบั้ง (รวมหัว BUNK NO. + ตาราง Unit No) ก่อน"); return;
@@ -3230,13 +3227,13 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
       skipHist.current = true; setBoxes(list); setState("ready");
       if (!opt.quiet) setOpen(new Set(list.length <= 6 ? list.map((b) => b._k) : []));
     } catch (e) { setState("error"); setErr(isForbiddenMsg(e?.message) ? NO_OFFICE_RIGHT_TH : "โหลดตารางแพ็กกิ้งไม่สำเร็จ: " + (e?.message || e)); }
-  }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
   useEffect(() => { load(projectId); }, [projectId, load]);
 
   // สิ่งที่เปลี่ยน = กล่อง / รายการ (diffPacking) + วันที่ชิป (เจอจากการทดสอบ: แก้วันที่อย่างเดียวแล้วบันทึกเป็น Modify ไม่ได้ / ไม่มีในประวัติ)
   const dmy = (d) => (d ? d.split("-").reverse().join("/") : "(ไม่ระบุ)");
-  const dateChanges = useMemo(() => Object.keys(newDates).filter((sn) => (newDates[sn] || "") !== (dates[sn] || "")).sort().map((sn) => ({ type: "ship_date", box: sn, text: `วันที่ชิป ${sn}: ${dmy(dates[sn])} → ${dmy(newDates[sn])}` })), [newDates, dates]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const changes = useMemo(() => [...(lib ? lib.pf.diffPacking(base, plain(boxes)) : []), ...dateChanges], [lib, base, boxes, dateChanges]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const dateChanges = useMemo(() => Object.keys(newDates).filter((sn) => (newDates[sn] || "") !== (dates[sn] || "")).sort().map((sn) => ({ type: "ship_date", box: sn, text: `วันที่ชิป ${sn}: ${dmy(dates[sn])} → ${dmy(newDates[sn])}` })), [newDates, dates]);
+  const changes = useMemo(() => [...(lib ? lib.pf.diffPacking(base, plain(boxes)) : []), ...dateChanges], [lib, base, boxes, dateChanges]);
   const sizeChanged = Object.keys(newSizes).some((c) => (newSizes[c] || "") !== (sizes[c] || ""));
   const dirty = boxes.some((b) => b._dirty) || deleted.length > 0 || dateChanges.length > 0 || sizeChanged;
   // ★ 2026-12-07 ผู้ใช้ "ลง pdf ทำมัยยังไม่มีชีป" — นำเข้าแล้วยังไม่บันทึก แท็บ Shipment Loading (อ่านจากที่บันทึกแล้ว) เลยว่าง → บอกแท็บนั้นว่ามีของค้างบันทึก
@@ -3340,7 +3337,7 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
   // ★ 2026-12-07 ผู้ใช้ "ออกแบบให้คนทำงานเข้าใจง่าย: ลง Excel Build Sheet → ได้ตาราง Build Sheet กับ Packing list · ลง PDF CNTR → ได้ชิป / วันที่ อัปเดต Packing list"
   //   ปุ่มเดียว "นำเข้าไฟล์": Excel Build Sheet (หัว Address # / Bunk #) = บันทึกเป็น Build Sheet ของโปรเจค แล้วใส่บั้ง / แผงในตารางให้ทันที · ไฟล์อื่น (CNTR PDF / Shipment Loading / ใบแพ็ก) = ชิป / ตู้ / วันที่
   const [queue, setQueue] = useState(null);
-  useEffect(() => { if (queue && !busy && lib) { const q = queue; setQueue(null); readFiles(q); } }, [queue, busy, lib]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (queue && !busy && lib) { const q = queue; setQueue(null); readFiles(q); } }, [queue, busy, lib]);
   async function importAny(files) {
     files = [...(files || [])]; if (!files.length || !lib) return;
     const proj = projects.find((x) => x.id === projectId);
@@ -3772,7 +3769,7 @@ ${ls}${r.moves.length > 10 ? `
     if (!dirty || busy || saveFail || noNo || !projectId || state !== "ready") return undefined;
     const t = setTimeout(async () => { await saveRef.current(true); }, 1000);
     return () => clearTimeout(t);
-  }, [dirty, dirtyN, busy, saveFail, noNo, projectId, state, boxes, newDates, newSizes]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [dirty, dirtyN, busy, saveFail, noNo, projectId, state, boxes, newDates, newSizes]);
   // ★ 2026-12-07 ช่องขนาดตู้ (1X40') — ตู้ = ตามเลขตู้ · ชิปที่ไม่มีเลขตู้เลย (#BB01 Anchor / #BB02 Starter Sill) = ตามเลขชิป (ไฟล์ทำมือใส่ 1X20' / 1X40')
   //   เก็บที่เดียวกัน (container_size) key = "CNTR-004" หรือ "#BB01"
   const looseShip = (sn) => !!sn && !boxes.some((x) => !x._del && (x.ship || "") === sn && x.cntr);
@@ -4263,7 +4260,6 @@ function AssemblyVerifyPage({ initialQr, onConsumeInitial, initialFilter = null 
   // เปิดมาจากรายงานประกอบ/แพ็ก (กดเบอร์แม่) → โหลดเบอร์นั้นให้อัตโนมัติ
   useEffect(() => {
     if (initialQr) { load(initialQr); onConsumeInitial && onConsumeInitial(); }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialQr]);
 
   const doing = (s) => /progress/i.test(s || "");
@@ -4277,14 +4273,14 @@ function AssemblyVerifyPage({ initialQr, onConsumeInitial, initialFilter = null 
   const listSort = useTableSort();
   const rowSort = useTableSort();
   const inDept = (p) => kindTab === "all" || deptOf(p.kind) === kindTab;
-  const deptCounts = useMemo(() => { const m = { all: filtered.length, sub: 0, panel: 0, packing: 0 }; for (const p of filtered) m[deptOf(p.kind)]++; return m; }, [filtered]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const deptCounts = useMemo(() => { const m = { all: filtered.length, sub: 0, panel: 0, packing: 0 }; for (const p of filtered) m[deptOf(p.kind)]++; return m; }, [filtered]);
   const nKindAll = filtered.filter(inDept).length;
   const nDoing = filtered.filter((p) => inDept(p) && doing(p.status)).length;
   const nDone = filtered.filter((p) => inDept(p) && isDone(p.status)).length;
   const list = useMemo(() => filtered
     .filter((p) => inDept(p) && (stTab === "all" || stOf(p.status) === stTab))
     .sort((a, b) => (doing(b.status) - doing(a.status)) || String(a.project_code || "").localeCompare(String(b.project_code || ""), undefined, { numeric: true }) || String(a.part_no || "").localeCompare(String(b.part_no || ""), undefined, { numeric: true })),
-  [filtered, kindTab, stTab]);   // eslint-disable-line react-hooks/exhaustive-deps
+  [filtered, kindTab, stTab]);
   // ช่องค้นหา: พิมพ์ = กรองตาราง · Enter = เปิด (QR / เบอร์ในรายการ · ไม่ตรง = ถือเป็น QR เช่นเบอร์ที่เสร็จแล้ว)
   const openTyped = () => {
     const t = q.trim(); if (!t) return;
@@ -6872,7 +6868,7 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
     const m = new Map(); for (const r of releases) for (const k of rowSheets(r)) { const e = m.get(k) || m.set(k, { k, n: 0, pcs: 0 }).get(k); e.n++; e.pcs += Number(r.qty) || 0; }
     const order = [...REL_SHEETS.map((s) => s.k), "GLASS", "-"]; const lab = (k) => (REL_SHEETS.find((s) => s.k === k) || {}).label || (k === "GLASS" ? "GLASS" : k === "-" ? (lang === "en" ? "No sheet" : "ไม่ระบุใบ") : k);
     return [...m.values()].sort((a, b) => (order.indexOf(a.k) < 0 ? 99 : order.indexOf(a.k)) - (order.indexOf(b.k) < 0 ? 99 : order.indexOf(b.k))).map((e) => ({ ...e, label: lab(e.k) }));
-  }, [releases, lang]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [releases, lang]);
   const sheetOn = sheetF && sheetStats.some((s) => s.k === sheetF) ? sheetF : "";
   const viewRows = releases.filter((r) => (!pmActiveFilter || pmFilter.has(pmInfo.get(r.id)?.st)) && (!sheetOn || rowSheets(r).includes(sheetOn)));
   // ลำดับ (ITEM) คงเลขเดิมแม้กรอง — นับจากทั้งตารางตามการเรียงที่เลือก
@@ -7680,7 +7676,7 @@ function usePlanRefresh(load, loadPlans, setPlanView) {
 export function ReleasePlanPage({ view, setView, releases, plans = [], user, setPlans, onReload, goTo, onOpenGroup = null, onInboxDone = null }) {
   // ★ 2026-11-17 เปิด Modify จากกล่องรับเอกสาร แล้วบันทึก M สำเร็จ → เอางานนั้นออกจากกล่อง (เดิมค้าง กดซ้ำเสี่ยงบันทึก M ซ้ำ)
   const inboxFilesRef = useRef(null);
-  useEffect(() => { if (view?.inbox?.mode === "modify" && view.inbox.files?.length) inboxFilesRef.current = { plan: view.plan?.id, files: view.inbox.files }; }, [view?.inbox]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (view?.inbox?.mode === "modify" && view.inbox.files?.length) inboxFilesRef.current = { plan: view.plan?.id, files: view.inbox.files }; }, [view?.inbox]);
   const timer = useRef(null);
   // ★ 2026-11-12 (ตรวจหน้า ปล่อยงาน/โปรเจค ข้อ 1, 3): แก้ใบแล้วรอ 0.8 วิ ค่อยบันทึก — ออกจากหน้า (กลับ / เปิดล็อต / พิมพ์ QR) หรือโหลดรายการใหม่ก่อนครบเวลา
   //   เดิม = ทิ้งที่แก้ (clearTimeout) / โหลดใบเก่าจากฐานข้อมูลมาทับ → ตอนนี้บันทึกที่ค้างทันที (flush) ก่อนออก / ก่อนโหลดใหม่
@@ -7772,7 +7768,7 @@ export function ReleasePlanPage({ view, setView, releases, plans = [], user, set
   const hist = useUndoHistory(applyPlan, planChangeLabel);
   const planId = view?.plan?.id;
   // ★ 2026-11-12 เปิดหน้าล็อตแล้วกลับ = หน้านี้ถูกปิด/เปิดใหม่ → เก็บประวัติ Ctrl+Z ไว้ แล้วใช้ต่อถ้าใบไม่เปลี่ยนระหว่างอยู่หน้าล็อต (เดิมหายหมด)
-  useEffect(() => { hist.resume(planId, planRef.current); return () => hist.keep(planId, planRef.current); }, [planId]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { hist.resume(planId, planRef.current); return () => hist.keep(planId, planRef.current); }, [planId]);
   const onPlanChange = (p) => { hist.record(view.plan, p); return applyPlan(p); };   // ★ #3 คืนผลการบันทึก (Promise { ok, error })
   // ขั้น "บันทึกเป็น M" ในประวัติ Ctrl+Z: ย้อน = ยกเลิก M (ฐานข้อมูล + ใบหลัก) · ทำซ้ำได้เฉพาะ M ที่ไม่ได้แก้ในล็อต
   const showPlan = (p) => { clearTimeout(timer.current); pending.current = null; planRef.current = p; setView((v) => (v && v.plan && v.plan.id === p.id ? { ...v, plan: p } : v)); setPlans((ps) => ps.map((x) => (x.id === p.id ? p : x))); };
@@ -8015,7 +8011,6 @@ function ReleasePage({ user, goTo }) {
       const hits = g.releases.filter(matchRel).length;
       return hits < g.releases.length ? { ...g, matchCount: hits } : g;
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recent, deptFilter, projectFilter, fromDate, toDate, orderSearch]);
   function clearFilters() { setFromDate(""); setToDate(""); setProjectFilter(""); setOrderSearch(""); }
   const planLeftAll = usePlanLeft(plans, recent);
@@ -8025,7 +8020,6 @@ function ReleasePage({ user, goTo }) {
     const src = hasFilter ? recent.filter(matchRel) : recent; const c = { all: groupReleasesNoBunk(src).length };
     DEPT_TABS.forEach((d) => { c[d.value] = groupReleases(src.filter((r) => deptOfKind(r.part_master?.kind) === d.value)).length; });
     return c;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recent, projectFilter, fromDate, toDate, orderSearch]);
   const relTree = useMemo(() => buildReleaseTree(groups, plans.filter((p) => !projectFilter || p.projectCode === projectFilter), {
     includeEmpty: deptFilter === "all" && !hasFilter, sort, open: openPlans,
@@ -8494,7 +8488,6 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
       initDeptRef.current = ids[0];
       onConsumeInitial && onConsumeInitial();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialReleaseId]);
   useEffect(() => {
     const rid = initDeptRef.current;
@@ -8504,7 +8497,6 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
     initDeptRef.current = null;
     const d = glassOfNote(r.note) ? "glass" : deptOfKind(partById.get(r.part_master_id)?.kind);
     if (d && d !== deptFilter) setDeptFilter(d);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [releases, parts]);
 
   // ★ 2026-12-04 ผู้ใช้: "กดไปหน้า QR แล้วไปหน้าอื่นๆ ค้าง" — partOf / หาโปรเจค ใช้ .find ในรายการ 14,000 เบอร์ ต่อแถว Release 9,500 แถว
@@ -8573,7 +8565,6 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
       if (alive) { setUnits(out); setLoading(false); setLoadFailed(failed); }
     })();
     return () => { alive = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [committedKey, searchNonce]);
 
   // ★ เรียงทีละล็อต: ล็อต (Release) เรียงตามเบอร์ Part (หรือ Release Order → เบอร์) · ในล็อตเรียงตามเลขชิ้น 1 OF N
@@ -8631,14 +8622,12 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
     for (const rid of new Set(units.map((u) => u.release_id))) { const sv = savedScopeOf(rid); if (!sv || panelRid.has(rid)) continue; n++; if (sv !== labelScope) ov[rid] = sv; }
     setScopeRestored(n);
     if (Object.keys(ov).length) { setScopeOverride(ov); setScopeEpoch((x) => x + 1); }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [units]);
 
   // เลือกทุกใบที่แสดงโดยอัตโนมัติ (ตอนค้นหา/เปลี่ยนชนิดป้ายหลัก)
   useEffect(() => {
     setSelected(new Set(displayed.map((u) => u.id)));
     // ★ 2026-10-10: ผูกกับ "ชุดข้อมูล units" (ไม่ใช่แค่จำนวน) — ค้นหาใหม่ที่จำนวนเท่าเดิม เดิมติ๊กค้างของชุดเก่า → พิมพ์ไม่ครบเงียบๆ
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [units, labelScope, scopeEpoch]);
   // จำนวนที่จะพิมพ์จริง = ใบที่ติ๊ก "และ" อยู่ในรายการที่แสดง
   const selCount = useMemo(() => displayed.reduce((a, u) => a + (selected.has(u.id) ? 1 : 0), 0), [displayed, selected]);
@@ -8721,7 +8710,6 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
       setPrintHidden([]);                // เคลียร์ QR ซ่อนออกจาก DOM หลังพิมพ์
     }));
     return () => cancelAnimationFrame(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [printHidden, preparingPrint]);
 
   function runPrint(picked) {
@@ -9876,7 +9864,6 @@ function EmployeeReportView({ from, to, filters, rangeLabel }) {
     let alive = true; setRes(null);
     reportSummary({ from, to, bucket: "none", group: "employee", filters }).then((r) => { if (alive) setRes(r); });
     return () => { alive = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [from, to, fkey]);
   // ★ 2026-11-11 ผู้ใช้: "เพิ่ม ชื่อ ด้วย" (= รหัสบัญชี / รหัสเครื่อง) → คอลัมน์รหัสบัญชีที่ล็อกอิน (เช่น CT-057) หน้าชื่อ — สรุปจากฐานข้อมูลให้มาแค่ชื่อ จึงโหลดรายชื่อบัญชีมาจับคู่ด้วย id
   const [empCode, setEmpCode] = useState(() => new Map());
@@ -10010,7 +9997,6 @@ function TrendView({ filters }) {
     reportSummary({ from: b.from, to: b.to, bucket: qb, group: "none", filters }).then((r) => { if (alive) setRes(r); });
     reportSummary({ from: b.from, to: b.to, bucket: qb, group: "operation", filters }).then((r) => { if (alive) setStepRes(r); });
     return () => { alive = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hz, fkey]);
   const stepNames = useMemo(() => { const set = new Set((stepRes && stepRes.ok ? stepRes.rows : []).map((r) => r.label || "").filter(Boolean)); const first = ["ตัด", "พับ"]; return [...set].sort((a, b) => ((first.indexOf(a) + 1 || 99) - (first.indexOf(b) + 1 || 99)) || a.localeCompare(b, "th")); }, [stepRes]);
   const stepOn = step && stepNames.includes(step);
@@ -10118,7 +10104,7 @@ function BuildSheetModal({ projects, allRels, ops = [], initialProject = "", onC
   const fileRef = useRef(null); const [showStatus, setShowStatus] = useState(false);
   const runRef = useRef(0);
   const proj = opts.find((p) => p.id === pid) || null;
-  useEffect(() => { setFloorSel("*"); if (proj) build(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [pid]);
+  useEffect(() => { setFloorSel("*"); if (proj) build(); }, [pid]);
   // ★ 2026-12-07 นำเข้า Build Sheet ที่แท็บ Packing List → ตารางนี้โหลดใหม่ตาม
   const bRef = useRef(null); bRef.current = build;
   useEffect(() => { const on = (e) => { if (e.detail?.pid === pid && e.detail.from !== "bs-tab") bRef.current(); }; window.addEventListener("bs-saved", on); return () => window.removeEventListener("bs-saved", on); }, [pid]);
@@ -10695,7 +10681,6 @@ function ReportPage({ goTo }) {
     rangeMode === "month" ? monthRangeFor(monthValue) :
     rangeMode === "custom" ? customRangeFor(customFrom, customTo) :
     rangeFor(preset)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   ), [rangeMode, preset, monthValue, customFrom, customTo, reloadTick]);
   // ★ รอบ 11 (B3/B4): โหลดพลาด = แจ้ง (ไม่โชว์ 0 หลอก) · เปลี่ยนช่วงเร็วๆ ผลเก่าที่มาช้าไม่ทับผลใหม่
   const [logsState, setLogsState] = useState({ loading: true, error: null });
@@ -10729,7 +10714,6 @@ function ReportPage({ goTo }) {
       if (deptFilter && deptOfLog(l) !== deptFilter) return false;
       return true;
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [logs, projectFilter, partFilter, releaseFilter, deptFilter, relProj, operations]);
 
   // Part ที่โชว์ในตัวกรอง — เลือกโปรเจคแล้วโชว์เฉพาะ Part ของโปรเจคนั้น
@@ -10740,21 +10724,18 @@ function ReportPage({ goTo }) {
     const m = new Map();
     for (const p of visibleParts) { const e = m.get(p.part_no) || { p, n: 0 }; e.n += 1; m.set(p.part_no, e); }
     return [...m.values()].map(({ p, n }) => ({ value: p.part_no, label: `${p.part_no} — ${p.part_name}${n > 1 ? ` (รวม ${n} โปรเจค)` : ""}` }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectFilter, parts]);
   // รายการ Release Order สำหรับดรอปดาวน์ — เฉพาะที่มีงานสแกนในช่วงเวลานี้ · กรองตามโปรเจคที่เลือก
   const releaseOrders = useMemo(() => Array.from(new Set(
     logs.filter((l) => !projectFilter || logProjectId(l) === projectFilter)
         .map((l) => l.release_order).filter(Boolean)
   )).sort((a, b) => String(a).localeCompare(String(b), undefined, { numeric: true })),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   [logs, projectFilter, relProj]);
   // ★ 2026-10-10 ตรวจรอบ 3: เลข Release เดียวกันอยู่กี่โปรเจค (ในช่วงนี้) — ไว้บอกในตัวเลือกว่ารวมหลายโปรเจค
   const roProjCount = useMemo(() => {
     const m = new Map();
     for (const l of logs) { if (!l.release_order) continue; const pid = logProjectId(l); if (!pid) continue; const st = m.get(l.release_order) || new Set(); st.add(pid); m.set(l.release_order, st); }
     return new Map([...m].map(([k, st]) => [k, st.size]));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [logs, relProj]);
   // ตัวเลือกโปรเจค — ที่ยังทำอยู่ขึ้นก่อน · ปิดแล้วไว้ท้าย (มิเรอร์การ์ดล้างข้อมูลสแกน)
   const projectOptions = [...projects]
@@ -10904,7 +10885,6 @@ function ReportPage({ goTo }) {
   }
   // ★ รอบ 11 (B7): สร้างข้อมูลชีตเฉพาะตอนเปิดหน้าต่างดาวน์โหลด (เดิมสร้างทั้ง 5 ชีตทุก render)
   const allSheets = useMemo(() => (exportOpen ? buildAllSheets() : []),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [exportOpen, calc]);
   const pickedCount = allSheets.filter((s) => pick[s.key]).length;
 
@@ -11304,7 +11284,6 @@ function MachineScanDetail({ machine, onBack, initialRange, backLabel }) {
   // ช่วงวันที่ที่แสดงบนแถบเลือกช่วงเวลา (รอบ 20) — สูตรเดียวกับที่ใช้โหลดข้อมูลด้านล่าง
   const shownRange = useMemo(() => (
     rangeMode === "month" ? monthRangeFor(monthValue) : rangeMode === "custom" ? customRangeFor(customFrom, customTo) : rangeFor(preset)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   ), [rangeMode, preset, monthValue, customFrom, customTo, reloadTick]);
 
   useEffect(() => {
@@ -11422,7 +11401,6 @@ function MachineScanDetail({ machine, onBack, initialRange, backLabel }) {
       }
     }
     return out;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mine, slowRows]);
 
   const acc = {
@@ -12372,7 +12350,6 @@ function DailyReportPage() {
         .catch(() => { if (alive) setStopsAll(null); });
     }
     return () => { alive = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [period.from, period.to, clipTo, mode, reloadTick]);
   useEffect(() => {
     const ids = [...new Set((logs || []).map((l) => l.release_id).filter(Boolean))];
@@ -12450,9 +12427,8 @@ function DailyReportPage() {
       }
     }
     return out;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [logs, slowRows, opType]);
-  const histGrouped = useMemo(() => groupLogs(hist), [hist, opType]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const histGrouped = useMemo(() => groupLogs(hist), [hist, opType]);
 
   const rowsAll = grouped.map((g) => {
     const r = relInfo[g.release_id] || null;
@@ -13286,9 +13262,9 @@ function ProjectReleasesView({ project, user, goTo, onBack }) {
     const all = curDept === "all" ? groupReleasesNoBunk(rels) : groupReleases(rels.filter((r) => deptOfKind(r.part_master?.kind) === curDept));
     if (!relTokens.length) return all;
     return all.filter((g) => g.releases.some(relHit)).map((g) => { const hits = g.releases.filter(relHit).length; return hits < g.releases.length ? { ...g, matchCount: hits } : g; });
-  }, [rels, curDept, relTokens]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [rels, curDept, relTokens]);
   // ค้นอยู่: ใบหลักที่โชว์ = ใบที่มีล็อตตรงคำค้น หรือเลขใบตรงคำค้นเอง (ใบที่ยังไม่ปล่อยล็อต)
-  const plansShown = useMemo(() => { if (!relTokens.length) return plans; const nums = new Set((groups || []).map((g) => roNumOf(g.releaseOrder))); return plans.filter((p) => nums.has(roNumOf(p.ro)) || relTokens.every((tk) => relNorm(p.ro).includes(tk))); }, [plans, groups, relTokens]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const plansShown = useMemo(() => { if (!relTokens.length) return plans; const nums = new Set((groups || []).map((g) => roNumOf(g.releaseOrder))); return plans.filter((p) => nums.has(roNumOf(p.ro)) || relTokens.every((tk) => relNorm(p.ro).includes(tk))); }, [plans, groups, relTokens]);
   const curTab = curDept === "all" ? { ...DEPT_ALL, label: "" } : (DEPT_TABS.find((d) => d.value === curDept) || DEPT_TABS[0]);
   // ★ 2026-11-04 ผู้ใช้: "เอาเป็นตารางเดียวกัน ที่เป็นดรอปลงมา เพราะอยู่ใน P หลัก" — ใบหลัก (P-241) 1 แถว กาง ▸ ดูล็อต (P-241.1 / .2) ใต้แถว
   //   ล็อตที่ไม่มีใบหลัก (ปล่อยแบบเดิม) = แถวปกติ · เรียงที่ชั้นบนสุด แล้วล็อตเรียงตามเลขใต้ใบหลัก
@@ -13907,7 +13883,6 @@ function StationHealthCard({ compact = false }) {
     if (r && r.ok) { setData(r.machines || []); setErr(""); setNow(Date.now()); }
     else if (r && r.missing) { setData([]); setErr(L("ยังไม่ได้รัน migration-round13.sql — ยังไม่มีข้อมูลสถานะหน้าเครื่อง", "migration-round13.sql not run yet — no station status")); }
     else { setData((d) => d || []); setErr(L("โหลดไม่สำเร็จ", "Load failed") + (r?.reason ? `: ${r.reason}` : "")); }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lang]);
   useEffect(() => { load(); const t1 = setInterval(load, 30000); const t2 = setInterval(() => setNow(Date.now()), 15000); return () => { clearInterval(t1); clearInterval(t2); }; }, [load]);
 
@@ -15147,7 +15122,7 @@ function StationsPage() {
     setOperations(await listRows("operations", { order: "seq" }));
     try { setCaps(await listRows("machine_operations", { strict: true })); setErr(""); }
     catch (e) { setCaps(null); setErr(L("โหลดขั้นตอนของสถานีไม่สำเร็จ — กดรีเฟรชหน้า: ", "Couldn't load station steps — refresh the page: ") + (e?.message || e)); }
-  }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
   useEffect(() => { load(); }, [load]);
 
   const accOf = (m) => emps.find((e) => String(e.code || "").trim().toUpperCase() === String(m.code || "").trim().toUpperCase()) || null;
@@ -16141,7 +16116,7 @@ function BomHistoryPanel({ parentId }) {
     } catch (e) { setErr(String(e?.message || e).slice(0, 120)); if (!before) setRows([]); }
     finally { setBusy(false); }
   }
-  useEffect(() => { load(null); }, [parentId]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { load(null); }, [parentId]);
   const groups = useMemo(() => {
     const m = new Map();
     for (const r of rows || []) { if (!m.has(r.save_id)) m.set(r.save_id, { ...r, lines: [] }); m.get(r.save_id).lines.push(r); }

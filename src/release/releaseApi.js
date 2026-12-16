@@ -1033,7 +1033,7 @@ export async function unreleaseRows(rows, onProgress = () => {}) {
 // ★ 2026-12-04 ยืนยันความยาว (คนเทียบกับแบบแล้ว) → แถว LIB.lenOk · items = { เบอร์: ความยาว } · null = ยกเลิกการยืนยัน
 export async function confirmLens(projectId, items) {
   const r = await listPlans(projectId); const lib = r && r.lib; if (!lib) throw new Error("โปรเจคนี้ยังไม่มีคลังซับ / พาร์ท");
-  const { _at, id, projectId: _pid, ro: _ro, status: _st, ...body } = lib;   // eslint-disable-line no-unused-vars
+  const { _at, id, projectId: _pid, ro: _ro, status: _st, ...body } = lib;
   const lenOk = { ...(lib.lenOk || {}) };
   for (const [c, l] of Object.entries(items || {})) { for (const k of Object.keys(lenOk)) if (NC(k) === NC(c)) delete lenOk[k]; if (l != null) lenOk[c] = Number(l); }
   await planRpc(projectId, "LIB", { ...body, lenOk }, lib.id, lib._at);
@@ -1044,7 +1044,7 @@ export async function confirmLens(projectId, items) {
 //   ไฟล์ชื่อเดิมนำเข้าซ้ำ = แทนรายการเดิม (ไม่ขึ้นซ้ำ) · removeFile = เอาไฟล์นั้นออก (แถวที่มาจากไฟล์นั้น) · clear = ล้างทั้งหมด
 export async function saveBuildSheet(projectId, parsed, { file = "", by = "", projectCode = "", clear = false, removeFile = "" } = {}) {
   const r = await listPlans(projectId); const lib = r && r.lib;
-  const { _at, id, projectId: _pid, ro: _ro, status: _st, ...body } = lib || { v: 1, kind: "lib", projectCode };   // eslint-disable-line no-unused-vars
+  const { _at, id, projectId: _pid, ro: _ro, status: _st, ...body } = lib || { v: 1, kind: "lib", projectCode };
   const old = (!clear && body.bsheet) || { rows: {}, files: [] };
   let rows = { ...(old.rows || {}) }; let files = [...(old.files || [])];
   // แถวของไฟล์ = แถวที่ติดชื่อไฟล์นั้น · แถวเก่าที่ยังไม่ติดชื่อไฟล์ (นำเข้าก่อนมีการติดชื่อ) นับเป็นของไฟล์นั้นเมื่อเคยมีไฟล์เดียว
@@ -1070,7 +1070,7 @@ export async function setLibFinishes(projectId, fins) {
   const fin = { ...(lib.fin || {}) }; const key = new Map(Object.keys(fin).map((k) => [NC(k), k]));
   let n = 0; for (const [c, f] of Object.entries(fins || {})) { const v = String(f || "").trim().toUpperCase(); if (!v) continue; const k = key.get(NC(c)) || c; if (fin[k] !== v) { fin[k] = v; n++; } }
   if (!n) return 0;
-  const { _at, id, projectId: _pid, ro: _ro, status: _st, ...body } = lib;   // eslint-disable-line no-unused-vars
+  const { _at, id, projectId: _pid, ro: _ro, status: _st, ...body } = lib;
   await planRpc(projectId, "LIB", { ...body, fin }, lib.id, lib._at);
   return n;
 }
@@ -1093,7 +1093,7 @@ export async function libFinishes(projectId, codes, { read = false, onTick = () 
     } catch (_) { noPdf.push(c); }
   }
   if (Object.keys(got).length) {
-    const { _at, id, projectId: _pid, ro: _ro, status: _st, ...body } = lib;   // eslint-disable-line no-unused-vars
+    const { _at, id, projectId: _pid, ro: _ro, status: _st, ...body } = lib;
     try { await planRpc(projectId, "LIB", { ...body, fin: { ...(lib.fin || {}), ...got } }, lib.id, lib._at); } catch (_) { /* มีคนแก้คลังพร้อมกัน — ใช้ค่าที่อ่านได้รอบนี้ไปก่อน */ }
   }
   return { fin: { ...fin, ...got }, missing: noPdf, noPdf, read: Object.keys(got).length };

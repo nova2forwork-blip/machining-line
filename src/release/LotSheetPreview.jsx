@@ -22,7 +22,7 @@ export default function LotSheetPreview({ args: args0, onClose, onSaved = null, 
     const p0 = args0.plan; if (!p0 || !p0.id) return undefined; let alive = true;
     listPlans(p0.projectId || null).then((r) => { const p = ((r && r.plans) || []).find((x) => x.id === p0.id); if (alive && p) setLive(p); }).catch(() => {});
     return () => { alive = false; };
-  }, [args0.plan && args0.plan.id]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [args0.plan && args0.plan.id]);
   const basePlan = live ? { ...args0.plan, sheetEdit: live.sheetEdit || {}, lotIssue: live.lotIssue || args0.plan.lotIssue, matOv: live.matOv || args0.plan.matOv, _at: live._at } : args0.plan;
   const draft = useRef({}); const dateDraft = useRef({}); const [nChg, setNChg] = useState(0); const [saving, setSaving] = useState(""); const [okMsg, setOkMsg] = useState("");
   // ★ 2026-12-02 MATERIAL ที่แก้ในใบ = เปลี่ยนวัสดุของเบอร์ (plan.matOv — แบบเดียวกับช่อง MATERIAL หน้า Total) · ว่าง = กลับไปใช้วัสดุตามแบบ
@@ -48,8 +48,8 @@ export default function LotSheetPreview({ args: args0, onClose, onSaved = null, 
   // M ที่ไม่มีใบงาน (ไม่ได้แก้ใบนี้) → กลับไปใบปล่อยครั้งแรก (ไม่ให้หัวบอก M แต่โชว์ใบครั้งแรก)
   useEffect(() => { if (view !== "first" && view !== "all" && !mv) setView("first"); }, [view, mv]);
   // ★ 2026-12-11 ผู้ใช้: "ให้ปริ้น M ทุก P ที่แก้ด้วย ในแต่ละ M" → ดู M ไหนอยู่ = ปุ่มพิมพ์ M นั้นของทุกใบหลัก (P) ที่ M นี้แก้ ในครั้งเดียว
-  const allRos = useMemo(() => { if (!mv || !modAllRos) return []; try { return modAllRos(mv.ver) || []; } catch { return []; } }, [mv && mv.ver, modAllRos]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const args = useMemo(() => ({ ...args0, plan: basePlan, ...(view === "all" && args0.lot ? { lot: { ...args0.lot, all: true } } : {}), ...(mv ? { ...mv.x, plan: mv.x.plan || basePlan } : {}), ...(live && JSON.stringify(live.matOv || {}) !== JSON.stringify(args0.plan.matOv || {}) ? { need: needOf(basePlan) } : {}), lang: getLang() }), [args0, live, view, mv]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const allRos = useMemo(() => { if (!mv || !modAllRos) return []; try { return modAllRos(mv.ver) || []; } catch { return []; } }, [mv && mv.ver, modAllRos]);
+  const args = useMemo(() => ({ ...args0, plan: basePlan, ...(view === "all" && args0.lot ? { lot: { ...args0.lot, all: true } } : {}), ...(mv ? { ...mv.x, plan: mv.x.plan || basePlan } : {}), ...(live && JSON.stringify(live.matOv || {}) !== JSON.stringify(args0.plan.matOv || {}) ? { need: needOf(basePlan) } : {}), lang: getLang() }), [args0, live, view, mv]);
   const frame = useRef(null);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
   // ★ เลือกใบที่จะพิมพ์/โหลด (2026-10-26) — จำที่เลือกล่าสุดไว้ในเครื่อง (เช่น ฝ่ายตัดพิมพ์แค่ MACHINING)
@@ -63,7 +63,7 @@ export default function LotSheetPreview({ args: args0, onClose, onSaved = null, 
   });
   // เปลี่ยนใบ (ครั้งแรก / M / รวม) → ชุดใบงานเปลี่ยน = เลือกทุกใบของชุดใหม่
   const viewSeen = useRef(view);
-  useEffect(() => { if (viewSeen.current !== view) { viewSeen.current = view; setSel(keys); } }, [view, keys.join("|")]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (viewSeen.current !== view) { viewSeen.current = view; setSel(keys); } }, [view, keys.join("|")]);
   const choose = (next) => { setSel(next); try { localStorage.setItem(SEL_KEY, JSON.stringify(next.length === keys.length ? null : next)); } catch { /* ignore */ } };
   // ตอนเลือก "ทั้งหมด" อยู่ → กดใบไหน = เอาเฉพาะใบนั้น · หลังจากนั้นกด = เพิ่ม/เอาออกทีละใบ (เหลืออย่างน้อย 1)
   const toggle = (k) => {
@@ -75,7 +75,7 @@ export default function LotSheetPreview({ args: args0, onClose, onSaved = null, 
   //   ★ 2026-11-11 3 ทาง: ไม่ใส่ (false) · แบบเต็ม "full" (มีรายการ) · แบบสั้น "see" (SEE ATTACHED FILE อย่างเดียว) — จำในเครื่อง
   const [covers, setCoversRaw] = useState(() => { try { const v = localStorage.getItem("mls-lot-cover"); return v === "0" ? false : v === "see" ? "see" : "full"; } catch { return "full"; } });
   const setCovers = (v) => { setCoversRaw(v); try { localStorage.setItem("mls-lot-cover", v === false ? "0" : v); } catch { /* ignore */ } };
-  const model = useMemo(() => buildLotModel({ ...args, only }), [args, only && only.join("|")]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const model = useMemo(() => buildLotModel({ ...args, only }), [args, only && only.join("|")]);
   const html = useMemo(() => {
     let logoUrl = ""; try { logoUrl = new URL(`${(import.meta.env && import.meta.env.BASE_URL) || "/"}brand/artclad-company.png`, window.location.origin).href; } catch { /* ไม่มีโลโก้ก็ได้ */ }
     return lotSheetsHtml(model, { logoUrl, covers, editable: true, editQtyMat: !!onModify });
@@ -229,7 +229,7 @@ export function ModSheetsAll({ ver, items, userName = "", onClose, onSaved = nul
     const first = docs[0]; const i0 = first.indexOf("<body>"), j0 = first.lastIndexOf("</body>");
     const rest = docs.slice(1).map((h, k) => wrap(on[k + 1], body(h).replace(/<script[\s\S]*?<\/script>/g, ""))).join("\n");
     return i0 >= 0 && j0 > i0 ? first.slice(0, i0 + 6) + wrap(on[0], first.slice(i0 + 6, j0)) + rest + first.slice(j0) : first + rest;
-  }, [on.map((x) => x.plan.id).join("|"), savedP]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [on.map((x) => x.plan.id).join("|"), savedP]);
   useEffect(() => { draft.current = {}; dateDraft.current = {}; setNChg(0); }, [html]);
   const count = () => Object.values(draft.current).reduce((a, d) => a + Object.values(d).reduce((b, sh) => b + Object.values(sh).reduce((c, x) => c + Object.keys(x).length, 0), 0), 0) + Object.keys(dateDraft.current).length;
   function onFrameLoad() {

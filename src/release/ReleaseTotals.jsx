@@ -105,7 +105,7 @@ export function DwgPutButton({ plan, onPlanChange = null }) {
         if (ok) rep.push(...sameDocs); else same.push(...sameDocs.map((d) => `${d.code} Rev ${d._rev || "—"}`));
       }
       const store = [...add, ...rep];
-      if (store.length) await storeLibPdfs({ projectId: plan.projectId, projectCode: plan.projectCode, pdfs: store.map(({ _w, _rev, _old, ...x }) => x), ro: plan.ro }, (m) => setBusy(String(m || "")));   // eslint-disable-line no-unused-vars
+      if (store.length) await storeLibPdfs({ projectId: plan.projectId, projectCode: plan.projectCode, pdfs: store.map(({ _w, _rev, _old, ...x }) => x), ro: plan.ro }, (m) => setBusy(String(m || "")));
       // ★ 2026-12-10 ทดสอบจริง M-008: เบอร์ใหม่จาก BOM ซับ (MAL119-5001 A) ยังไม่มีความยาว / วัสดุ / สี → วางแบบแล้วได้แค่วัสดุ (เป็น "เปลี่ยนวัสดุ")
       //   ความยาวยังว่าง ปล่อยไม่ได้ → ช่องที่ยังว่างในใบ เติมจากแบบเลย (ความยาว · วัสดุ · สี · ชื่อ) — ไม่ใช่การแก้ ไม่เป็น M · ช่องที่มีค่าแล้วไม่แตะ
       let partsFill = null; const fills = [];
@@ -206,13 +206,13 @@ export function TotalsSection({ plan, need, rel, doneOf, leftOf, onPlanChange, o
       } catch { /* ไม่มีคลัง / ต่อไม่ได้ = ใช้ค่าที่จำไว้ในใบ */ }
     })();
     return () => { off = true; };
-  }, [plan.projectId, nMods, dwgVer]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [plan.projectId, nMods, dwgVer]);
   // ★ 2026-12-04 ผู้ใช้: "ลงแบบ แล้ว rev ไม่เปลี่ยนเป็นแบบใหม่" — Rev ตามใบ Modify (ทุกใบในโปรเจค) ใหม่กว่าแบบในคลัง
   //   (แบบเป็นสแกน อ่านไม่ได้ / เบอร์ของใบอื่นที่ยังไม่ได้ Modify ตาม) → โชว์ Rev ตามใบ Modify + ⚠ บอกเหตุ
   const [sheetRevs, setSheetRevs] = useState(() => new Map());
   useEffect(() => { let off = false; if (!plan.projectId) return undefined;
     listPlans(plan.projectId).then((r) => { if (off) return; const ps = ((r && r.plans) || []).filter((p) => p.id !== plan.id); setSheetRevs(modSheetRevs([...ps, plan])); }).catch(() => {});
-    return () => { off = true; }; }, [plan.projectId, plan.id, nMods]);   // eslint-disable-line react-hooks/exhaustive-deps
+    return () => { off = true; }; }, [plan.projectId, plan.id, nMods]);
   const dwgRevOf = (r) => { const e = dwgLib.get(NC(r.code)); return e && e.rev != null ? cleanRev(e.rev) : planRev(r, plan); };
   const sheetNew = (r) => { const s = sheetRevOf(sheetRevs, r.code); return s && revNewer(s.rev, dwgRevOf(r)) ? s : null; };
   const revOf = (r) => { const s = sheetNew(r); return s ? s.rev : dwgRevOf(r); };
@@ -289,7 +289,7 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
   const mats = useMemo(() => cutMaterials(need.parts), [need]);
   // ★ 2026-11-30 วัตถุดิบงานพับ (แผ่น): พาร์ทที่มี DEVELOP SIZE → จัดแผ่นคลี่ลงแผ่นตาม INV · ขนาดแผ่นจากหน้า บันทึก Material (โหลดเสร็จ → คิดใหม่) หรือรหัส INV
   const matVer = useMatLens(plan.projectId);
-  const sheetMats = useMemo(() => sheetMaterials(need.parts, plan.projectId), [need, plan.projectId, matVer]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const sheetMats = useMemo(() => sheetMaterials(need.parts, plan.projectId), [need, plan.projectId, matVer]);
   const [openSheet, setOpenSheet] = useState(null);
   const glass = need.glass || [], hw = need.hw || [], other = need.other || [];
   // ★ 2026-11-09 อุปกรณ์ (ไม่มี QR) ที่เบิกไปแล้ว: ติดแผง/ซับที่ปล่อย + ที่เลือกเบิกเองในล็อต (plan.lotHw)
@@ -306,7 +306,7 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
   const panelDone = liveUnits.filter((u) => rel.addrLot.has(addrKey(u.addr))).length;
   // ★ 2026-11-11 ผู้ใช้: "ตารางแยกตามชั้นด้วยได้ไหม" (แท็บ L13 / L14 / LOB แบบ Excel) — ชั้นเก็บที่ plan.units[].floor
   //   แท็บชั้น: โชว์เฉพาะเบอร์ที่ใช้ในแผงของชั้นนั้น · จำนวน = BOM × จำนวนแผงของชั้น (ยอดปล่อย/เหลือ ยังเป็นของทั้งใบ)
-  const floors = useMemo(() => floorsOf(liveUnits), [units, need]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const floors = useMemo(() => floorsOf(liveUnits), [units, need]);
   const hasFloors = floors.some((x) => x.f);
   const [floorSel, setFloorSel] = useState(null);   // null = รวมทุกชั้น · "" = ยังไม่ระบุชั้น
   const floor = floorSel != null && floors.some((x) => x.f === floorSel) ? floorSel : null;
@@ -317,7 +317,7 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
     const m = new Map();
     for (const [unit, n] of cnt) for (const r of rowsOfType(plan, unit)) { if (r.cx || !(r.per > 0)) continue; const k = NC(r.code); m.set(k, (m.get(k) || 0) + r.per * n); }
     return m;
-  }, [floor, units, need, plan.bom]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [floor, units, need, plan.bom]);
   const inFloor = (code) => !fq || fq.has(NC(code));
   const qOf = (r) => (fq ? Math.round((fq.get(NC(r.code)) || 0) * 100) / 100 : r.qty);
   const fqCell = (r) => <><b>{nlen(qOf(r))}</b> <small className="rw-muted" title={`ชั้น ${floor || "ไม่ระบุ"} ใช้ ${nlen(qOf(r))} · ทั้งใบ ${nlen(r.qty)}`}>/ {nlen(r.qty)}</small></>;
@@ -371,7 +371,7 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
       }
     }
     return m;
-  }, [units, need, plan.bom]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [units, need, plan.bom]);
   const usedCell = (code) => {
     const e = usedIn.get(NC(code)); if (!e || !e.size) return <span className="rw-muted">—</span>;
     const list = [...e.entries()].sort((a, b) => ncmp(a[0], b[0]));

@@ -44,7 +44,6 @@ function pump() {
   }
 }
 // ชุดของตัวอ่าน (ใช้เป็นกุญแจที่จำผลอ่าน) — build จริง: รหัส build (vite.config.js define __BUILD_ID__ · build ใหม่ = จำใหม่หมด กันผลจากตัวอ่านเก่า) · dev: null (ไม่จำ)
-// eslint-disable-next-line no-undef
 export const READER_VER = import.meta.env && import.meta.env.DEV ? null : (typeof __BUILD_ID__ !== "undefined" ? __BUILD_ID__ : null);
 export function poolSize() { return broken || typeof Worker === "undefined" ? 0 : MAX; }
 export function readInPool(buf, name) {

@@ -44,7 +44,7 @@ function XTableOne({ id, cols, rows, rowKey, trProps = null, kids = null, kidTrP
     const list = rows.map((r, i) => ({ r, i }));
     const out = !sc ? list : [...list].sort((a, b) => cmp(sc.sort(a.r), sc.sort(b.r)) * sort.d || a.i - b.i);
     return out.slice(0, limit);
-  }, [rows, sc, sort.d, limit]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [rows, sc, sort.d, limit]);
   const clickSort = (c) => { if (!sortOn || !c.sort) return; setSort((s) => (s.k !== c.k ? { k: c.k, d: 1 } : s.d === 1 ? { k: c.k, d: -1 } : { k: "", d: 1 })); };
   const drop = (toK) => {
     if (!drag || drag === toK) return;

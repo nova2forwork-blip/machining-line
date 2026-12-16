@@ -227,7 +227,7 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
       api.saveDraft({ projectId: pidNow, userId: user.id, draft, id: moved ? null : draftSrv.id }).then((id) => { if (id) setDraftSrv({ id, at: draft.at, pid: pidNow }); }).catch(() => {});
     }, 3000);
     return () => { clearTimeout(t); clearTimeout(t2); };
-  }, [step, hdr, unitsRaw, pdfsRaw, ack, ackMeta, useLib, catOv, procOv, destOv, afterSave, mode, picks, order, orderHw, draftOffer, saving.done, userName]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [step, hdr, unitsRaw, pdfsRaw, ack, ackMeta, useLib, catOv, procOv, destOv, afterSave, mode, picks, order, orderHw, draftOffer, saving.done, userName]);
   function resumeDraft() {
     const d = draftOffer; if (!d) return;
     setHdr({ ...hdr, ...d.hdr }); setUnits(d.units || []); setPdfs(d.pdfs || []); setAck(d.ack || {}); setAckMeta(d.ackMeta || {});
@@ -259,7 +259,7 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
     clearTimeout(h.t);
     h.t = setTimeout(() => { flushHist(); syncHv(); }, 350);
     return () => clearTimeout(h.t);
-  }, [hdr, unitsRaw, pdfsRaw, ack, ackMeta, catOv, procOv, destOv, afterSave, mode, picks]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [hdr, unitsRaw, pdfsRaw, ack, ackMeta, catOv, procOv, destOv, afterSave, mode, picks]);
   function applySnap(t) {
     setHdr(t.hdr); setUnits(t.units); setPdfs(t.pdfs); setAck(t.ack); setAckMeta(t.ackMeta);
     setCatOv(t.catOv); setProcOv(t.procOv); setDestOv(t.destOv); setAfterSave(t.afterSave); setMode(t.mode || "panel"); setPicks(t.picks || []);
@@ -383,7 +383,7 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
       } catch (e) { setLibSave({ err: "เก็บเข้าคลังไม่สำเร็จ: " + (e?.message || e) }); }
       finally { libBusy.current = false; setLibQueue((q) => q.filter((d) => !queue.includes(d))); }
     })();
-  }, [libQueue, project, libPid]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [libQueue, project, libPid]);
   const [pendingPdfs, setPendingPdfs] = useState([]);   // แบบซับ/พาร์ทจาก inbox ที่รอวางในขั้น "เลือกซับ / พาร์ท"
   // ★ 2026-11-12 ใช้ร่วมกัน: ไฟล์จากกล่องรับเอกสาร + ไฟล์ที่วางในช่องใบปะหน้า (ผู้ใช้วางแบบพาร์ทลงช่องนี้ → เดิมขึ้น "อ่านไม่ได้รายการ")
   //   ใบปะหน้า (Excel / PDF ที่ไม่ใช่แบบ) → อ่านเติมหัวใบ · แบบแผง / Site Item → ขั้นอัพ PDF · แบบซับ / พาร์ท → ขั้น "เลือกซับ / พาร์ท" (เก็บเข้าคลัง + เลือกให้)
@@ -445,7 +445,7 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
   useEffect(() => {
     if (!initialFiles || !initialFiles.length || initRef.current) return; initRef.current = true;
     routeFiles(initialFiles);
-  }, [initialFiles]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [initialFiles]);
 
   // ── สถานะแต่ละขั้น (โชว์ในแถบขั้น) ──
   // ★ 2026-12-10 ผู้ใช้ทดสอบจริง (โปรเจกต์จริง P-005): "ปล่อยทั้งหมดเป็น P-005" ปล่อยเบอร์ลูกที่ทำแล้วใน P-002 / P-004 ซ้ำ + ปล่อยแผง MARKING
@@ -1053,7 +1053,7 @@ function PdfDetail({ R, lib, miss, focus, ack, ackMeta, decide, onRemove }) {
     setOpen((o) => ({ ...o, ...out }));
     const t = setTimeout(() => document.querySelector("tr.rw-miss-row.focus")?.scrollIntoView({ block: "center", behavior: "smooth" }), 200);
     return () => clearTimeout(t);
-  }, [focus, R.d.file]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [focus, R.d.file]);
   const d = R.d; const [kc, kl] = kindLabel[d.kind] || kindLabel.unknown;
   const shown = R.issues.filter((i) => i.lvl !== "info");
   const infos = R.issues.filter((i) => i.lvl === "info");
@@ -1211,9 +1211,9 @@ function PicksStep({ project, picks, setPicks, bom, lib, libState, catOf, onRelo
   };
   // แบบซับ/พาร์ทที่มาจากกล่องรับเอกสาร → วางให้เองเมื่อคลังโหลดแล้ว
   const pendRef = useRef(false);
-  useEffect(() => { if (!pendingPdfs.length || libState.s !== "ok" || pendRef.current) return; pendRef.current = true; addFiles(pendingPdfs).finally(onPendingDone); }, [pendingPdfs, libState.s]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!pendingPdfs.length || libState.s !== "ok" || pendRef.current) return; pendRef.current = true; addFiles(pendingPdfs).finally(onPendingDone); }, [pendingPdfs, libState.s]);
   const autoRef = useRef("");
-  useEffect(() => { if (!order || libState.s !== "ok" || picks.length) return; const k = order.file + "|" + libState.key; if (autoRef.current === k) return; autoRef.current = k; applyOrder(); }, [order, libState.s, libState.key]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!order || libState.s !== "ok" || picks.length) return; const k = order.file + "|" + libState.key; if (autoRef.current === k) return; autoRef.current = k; applyOrder(); }, [order, libState.s, libState.key]);
   async function addFiles(list) {
     const files = [...list].filter((f) => /\.(pdf|csv)$/i.test(f.name)); if (!files.length || !project) return;
     setReading({ n: 0, of: files.length });

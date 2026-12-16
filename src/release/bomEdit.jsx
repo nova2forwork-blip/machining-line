@@ -34,7 +34,7 @@ export function useBomEdit({ plan, rel = null, onSaveDirect = null, onModify = n
   const undoKey = `bom:${plan?.id || ""}:${tblId}`;
   useEffect(() => () => cancelUndo(undoKey), [undoKey]);
   const clear = () => { cancelUndo(undoKey); setS(EMPTY); setCur(null); setTimeout(resetHist, 0); };
-  useEffect(() => { clear(); }, [(plan.mods || []).length, plan.ro]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { clear(); }, [(plan.mods || []).length, plan.ro]);
 
   const okey = (r) => (r.own ? `${r.own.scope}|${r.own.owner}|${r.own.oi}` : "");
   const akey = (r, f) => (f === "pd" ? `panel|${NC(r.unit)}` : `${r.kind === "sub" ? "sub" : "part"}|${NC(r.code)}`);
@@ -108,7 +108,7 @@ export function useBomEdit({ plan, rel = null, onSaveDirect = null, onModify = n
   const hasTop = drafts.some((d) => d.top);
   const haveCodes = useMemo(() => { if (!hasTop) return null; const n = needOf(plan); const m = new Map();
     for (const k of ["parts", "subs", "hw", "glass", "other"]) for (const x of n[k] || []) m.set(NC(x.code).replace(/\s+/g, ""), !!x.cancelled);
-    return m; }, [hasTop, plan]);   // eslint-disable-line react-hooks/exhaustive-deps
+    return m; }, [hasTop, plan]);
   const topDup = (d) => { const c = NC(String(d.code || "").trim()).replace(/\s+/g, ""); if (!c) return "";
     if (haveCodes && haveCodes.has(c)) return haveCodes.get(c) ? "เบอร์นี้ถูกยกเลิกในใบแล้ว — เอาการยกเลิกออกที่ ✎ Modify" : "มีในใบแล้ว — แก้จำนวนทั้งใบของแถวนั้นแทน";
     return drafts.some((x) => x.top && x.id !== d.id && NC(String(x.code || "").trim()).replace(/\s+/g, "") === c && x.id < d.id) ? "ซ้ำกับแถวใหม่อีกแถว" : ""; };
@@ -186,7 +186,7 @@ export function useBomEdit({ plan, rel = null, onSaveDirect = null, onModify = n
     else if (!draftBad(d)) out.push({ nw: true, id: d.id, scope: d.scope, owner: d.owner, kind: d.kind, code: String(d.code).trim().toUpperCase(), q: Math.round(Number(thaiNum(String(d.q)).replace(/,/g, "")) * 1000) / 1000, d: d.d || "", f: "nw" });
     for (const [k, v] of Object.entries(S.u)) { const u = (plan.units || []).find((x) => addrKey(x.addr) === k); if (!u) continue; out.push({ unit: true, key: k, f: v.ua !== undefined ? "ua" : "uu", from: `${u.addr} · ${u.unit}`, to: `${v.ua ?? u.addr} · ${v.uu ?? u.unit}`, addr: v.ua, unitTo: v.uu, code: u.addr }); }
     return out;
-  }, [S, plan.bom, plan.units]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [S, plan.bom, plan.units]);
   const KN = { part: "พาร์ท", sub: "ซับ", hw: "อุปกรณ์" };
   const lineOf = (e) => (e.nt ? `เพิ่ม${KN[e.kind] || ""} ${e.code} ทั้งใบ ×${nlen(e.q)}` : e.nw ? `เพิ่ม ${e.code} ×${nlen(e.q)} ใน${e.scope === "panel" ? "แผง" : "ซับ"} ${e.owner}` : e.attr ? `${e.code} ${FL[e.f]} ${fmtF(e.f, e.from)} → ${fmtF(e.f, e.to)}`
     : e.tq ? `${e.code} ทั้งใบ ${nlen(e.from)} → ${nlen(e.to)}`

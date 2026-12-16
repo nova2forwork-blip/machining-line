@@ -26,7 +26,7 @@ export default function FileBrowser({ api, roots }) {
       })
       .catch((e) => { if (alive) setSt({ s: "err", items: [], err: String(e?.message || e) }); });
     return () => { alive = false; };
-  }, [loc, api]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [loc, api]);
 
   async function openFile(name) {
     const p = (prefixOf(loc) ? prefixOf(loc) + "/" : "") + name;

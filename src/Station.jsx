@@ -590,7 +590,6 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
       loadReports();
     }
     return () => { ok = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [machine?.id]);
   // ★ 2026-10-10 ตรวจรอบ 3: ข้ามวัน (เวลาไทย) ระหว่างเปิดหน้าค้าง → ดึง "รายงานวันนี้" ใหม่ (เดิมโหลดตอนเปิดครั้งเดียว ค้างของเมื่อวาน)
   useEffect(() => {
@@ -599,7 +598,6 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
     let last = dayKey();
     const id = setInterval(() => { const k = dayKey(); if (k !== last) { last = k; loadReports(); } }, 60000);
     return () => clearInterval(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [machine?.id]);
   // ★ 2026-10-10 ตรวจรอบ 3: แท็บอื่นล็อกอิน/ออกด้วยบัญชีอื่น → token ในเครื่องเปลี่ยน แต่จอยังเป็นคนเดิม → รีโหลดให้ตรงกัน (เฉพาะเมื่อ id ต่างจากจอนี้ กันวนรีโหลด)
   useEffect(() => {
@@ -725,7 +723,6 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
     } else {
       setLoadErr(res?.message || "โหลดข้อมูลไม่สำเร็จ");
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [onKicked]);
   useEffect(() => { reload(); }, [reload]);
   // ★ 2026-10-14: คิวออฟไลน์ซิงค์ขึ้นแล้ว → โหลดตารางจาก server ทันที (เดิมรอรอบ 45 วิ)
@@ -761,7 +758,6 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
         return null;
       });
     }).catch(() => { setAllOps([]); setMachineOps([]); setOpsLoaded(true); });   // โหลดขั้นตอนพลาด → ไม่ค้าง "กำลังตรวจ" (ถือว่ายังไม่มีแผนก)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dept]);
   // ★ รอบ 11 (A3): ขั้นตอนที่เลือก "เรียงตามลำดับกระบวนการ (seq)" · ตัวแรก = ขั้นตอนหลัก (รับจำนวน/เวลา/น้ำหนัก)
   //   เดิม: ขั้นตอนหลัก = ตัวแรกใน Set (ลำดับการกด) แต่เลขวิ่ง/ล็อกสถานะใช้ "ขั้นตอนประจำบัญชี" → ไม่ตรงกัน
@@ -773,7 +769,6 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
     if (dept !== "machine") return;
     if (machineOps.length === 0) return;   // ไม่มี caps → ปล่อย op ตาม fallback (ขั้นตอนประจำของพนักงาน)
     setOp((cur) => (primaryOp ? (cur && cur.id === primaryOp.id ? cur : primaryOp) : null));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [primaryOp, machineOps, dept]);
   // เช็คเป็นระยะ (ตอนออนไลน์) เผื่อถูกเตะออก + รีเฟรชยอดวัน
   useEffect(() => {
@@ -804,7 +799,6 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
     beat();
     const t = setInterval(beat, 60000);
     return () => { stopped = true; clearInterval(t); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // flushScanQueue เจอ token หมดอายุระหว่างซิงค์ → ยิง event นี้ → เด้งล็อกอินใหม่ (งานคงในคิว รอดข้ามล็อกอิน)
@@ -812,7 +806,6 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
     const onExp = () => { onExpired && onExpired(); };
     window.addEventListener("mls-session-expired", onExp);
     return () => window.removeEventListener("mls-session-expired", onExp);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -839,7 +832,6 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
     const onFull = () => { setStorageFull(true); errorBeep(); };
     window.addEventListener("mls-storage-full", onFull);
     return () => window.removeEventListener("mls-storage-full", onFull);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // ขอสิทธิ์กล้องครั้งเดียวตอนแตะจอครั้งแรก (สำหรับคนที่ล็อกอินค้างไว้ ไม่ได้ผ่านหน้าล็อกอิน)
@@ -922,7 +914,7 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
   useEffect(() => {
     if (startTsRef.current != null && !timerRef.current) startTimer();
     return () => { clearInterval(timerRef.current); timerRef.current = null; };
-  }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
   // ปิดกล้องถาวรตอนออกจากหน้าเครื่อง (ออกจากระบบ/ถูกเตะ) — ระหว่างใช้งานกล้องเปิดค้างไว้ตัวเดียว
   useEffect(() => () => releaseSharedCamera(), []);
 
@@ -1013,7 +1005,6 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
       }
     } catch { /* ignore */ }
     draftLoadedRef.current = true;   // เปิดให้ effect เขียน draft ทำงานได้หลังจากนี้
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // ★ แจ้งออฟฟิศว่า "กำลังทำงาน" (สแกนรอบแรกแล้ว ยังไม่กด OK) → หน้า Release ขึ้น In Process ที่เครื่องนี้
@@ -1028,7 +1019,6 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
     if (ajUnitRef.current.ts !== ts) ajUnitRef.current = { ts, id: unit.id || null };
     const opIds = selOps.length ? selOps.map((o) => o.id) : (op?.id ? [op.id] : (user.operation?.id ? [user.operation.id] : []));
     reportActiveJob({ releaseId: unit.release_id, partUnitId: ajUnitRef.current.id, operationIds: opIds, startedAt: ts });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, unit, selOps, op]);
 
   // ★ รอบ 11 (B19): ล็อกสถานะ (เคย Finished → ห้าม In Process) อยู่ในเครื่องอย่างเดียว — หายเมื่อรีโหลด/ออฟไลน์
@@ -1730,7 +1720,6 @@ Over the released quantity — you can still save (spare) · if this was a wrong
       }
     } catch { /* localStorage ปิด/เสีย — ข้าม (ไม่ทำแอปพัง) */ }
     asmWipLoadedRef.current = true;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [opsLoaded]);
   // เขียน WIP แบบสดทุกครั้งที่เบอร์แม่/ลูกเปลี่ยน (หลังผ่านขั้นกู้แล้วเท่านั้น กันเขียนทับตอนโหลด)
   useEffect(() => {
@@ -1739,7 +1728,6 @@ Over the released quantity — you can still save (spare) · if this was a wrong
       if (asmParent) localStorage.setItem(asmWipKey, JSON.stringify({ v: 1, parent: asmParent, children: asmChildren, parentQty: asmParentQty, qtyLocked: asmQtyLocked, opId: op?.id ?? null, savedAt: Date.now() }));   // ★ 2026-10-10 ตรวจรอบ 3: เก็บ opId
       else localStorage.removeItem(asmWipKey);   // ไม่มีเบอร์แม่ (Back / ยืนยันแล้ว) → ล้าง WIP
     } catch { /* เต็ม/ปิด — ข้าม */ }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [asmParent, asmChildren, asmParentQty, asmQtyLocked, op?.id]);
   // ★ 2026-10-10 ตรวจรอบ 3: เปิดหน้าค้างไว้ = ยังทำงานอยู่ → ต่ออายุ savedAt ทุก 60 วิ (เดิมงานยาว >6 ชม. รีโหลดแล้วถูกทิ้งเงียบ)
   useEffect(() => {
@@ -2489,7 +2477,6 @@ Add anyway?`),
       setAsmAutoIn((n) => { if (n <= 1) { clearInterval(iv); asmConfirmRef.current(); return 0; } return n - 1; });
     }, 1000);
     return () => clearInterval(iv);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dept, asmQtyLocked, asmBomMet, busy, asmChildren]);
 
   // ★ รอบ 11 (B26): แถวตารางหน้าเครื่องสร้างครั้งเดียวต่อข้อมูลที่เปลี่ยน — นาฬิกาเดินทุกวินาทีไม่ต้องวาดทั้งตารางใหม่
@@ -2530,7 +2517,6 @@ Add anyway?`),
                   </tr>
                 );
               }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [rows, newRowId, lang]);
 
   // ── ★ รอบ 13: ยอดวันนี้แยกขั้นตอน (server + งานรอซิงค์ในเครื่อง) ─────────────────
@@ -4182,7 +4168,6 @@ function CameraScan({ onDecoded, onManualEntry, onPickUnit, busy, onClose, locke
       //   (สตรีมจะถูกปิดจริงตอนออกจากระบบ ที่ cleanup ระดับ root)
       if (camPermissionPersists()) releaseSharedCamera();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [camOn]);
 
   function submitManual(e) {
@@ -4529,7 +4514,6 @@ export default function StationApp({ dept = "machine" } = {}) {
   useEffect(() => {
     if (!onStationPath) return;
     if (!user && stnOnline) { try { window.location.replace("/"); } catch { /* ignore */ } }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
 
   let content;

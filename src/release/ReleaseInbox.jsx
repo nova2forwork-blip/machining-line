@@ -195,7 +195,7 @@ export default function ReleaseInbox({ plans = [], projects = [], api = null, us
       if (none.length) list.push({ k: "loose:none", drawings: none, loose: true, none: true, project: detect(none) });
     }
     return list;
-  }, [docs, plans, projects, roPick, filterCode, relMap]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [docs, plans, projects, roPick, filterCode, relMap]);
   // ใบ Modify หลายใบ: ถามฐานข้อมูลว่าแต่ละเบอร์ปล่อย QR ไว้ใบไหน (ไม่ได้ = แยกตาม BOM ของใบ)
   useEffect(() => {
     for (const j of jobs) {
@@ -207,7 +207,7 @@ export default function ReleaseInbox({ plans = [], projects = [], api = null, us
         .then((ms) => { const m = new Map(); for (const x of ms) for (const [c, set] of x) m.set(c, new Set([...(m.get(c) || []), ...set])); setRelMap((r) => ({ ...r, [j.k]: m })); })
         .catch((e) => setRelMap((r) => ({ ...r, [j.k]: { err: String(e?.message || e) } })));
     }
-  }, [jobs]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [jobs]);
   const markDoc = (s, patch) => setDocs((old) => old.map((x) => (keyOf(x) === keyOf(s) ? { ...x, ...patch } : x)));
   const bad = docs.filter((x) => x.type === "bad");
   const bunkDocs = docs.filter((x) => x.type === "bunk");

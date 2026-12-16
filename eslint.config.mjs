@@ -17,7 +17,7 @@ export default [
     },
     plugins: { "react-hooks": reactHooks, react, local },
     settings: { react: { version: "18.3" } },
-    linterOptions: { reportUnusedDisableDirectives: "off" },   // มี // eslint-disable-line react-hooks/exhaustive-deps เดิมอยู่มาก (กฎนั้นไม่ได้เปิด)
+    linterOptions: { reportUnusedDisableDirectives: "error" },   // eslint-disable ที่ไม่ได้ปิดอะไรจริง = ตก (กันป้ายตกค้างหลังปิดกฎ)
     rules: {
       "no-undef": "error",                       // เรียกชื่อที่ไม่มีอยู่ (build ไม่ฟ้อง แต่พังตอนกด)
       "react/jsx-no-undef": "error",              // <Component> ที่ไม่มีอยู่
@@ -27,5 +27,10 @@ export default [
       "local/no-tdz": "error",
       "no-unused-vars": ["warn", { args: "none", caughtErrors: "none", ignoreRestSiblings: true, varsIgnorePattern: "^_" }],
     },
+  },
+  {
+    // งานค้างจดใน open-questions.md ไม่ทิ้งไว้ในโค้ดหน้าเว็บ
+    files: ["src/**/*.{js,jsx,mjs}"],
+    rules: { "no-warning-comments": ["error", { terms: ["todo", "fixme", "xxx", "hack"], location: "start" }] },
   },
 ];
