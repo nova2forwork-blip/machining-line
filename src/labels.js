@@ -6,6 +6,8 @@
 //        | PROJECT NAME        REL NO. P-001 (L01-L04)
 //        | PART NUMBER (ใหญ่)              1 OF 100
 
+import { qrSvgString } from "./qrSvgString.js";
+
 export const LABEL_PRESETS = [
   { value: "76x12", label: "7.6 × 1.2 ซม. (Part Label)", w: 76, h: 12 },
   { value: "60x10", label: "6 × 1 ซม.", w: 60, h: 10 },
@@ -31,6 +33,34 @@ export function bunkLabelInfo(part = {}, proj = {}) {
   const level = String(meta.level || "").trim() || uniq(fromAddr.map((x) => "L" + x[1].padStart(2, "0"))).join(" / ");
   const elev = String(meta.elevation || "").trim() || uniq(fromAddr.map((x) => ELEV_FULL[x[2].toUpperCase()])).join(" / ");
   return { no: String(meta.bunk_no || part.part_no || "").trim(), items, level, elev, count: items.length, projCode: proj.code || "", projName: proj.name || "" };
+}
+
+// ป้ายเกินที่การ์ดบนจอมี: แบ่งให้ worker หลายตัวเข้ารหัส QR พร้อมกัน · worker ล้ม / ใช้ไม่ได้ = ทำต่อในเธรดหลักทีละก้อน (เว้นจังหวะให้จอยังขยับ)
+export async function qrSvgMap(units, { chunk = 400, maxWorkers = 8 } = {}) {
+  const items = units.map((u) => [`pq-${u.id}`, u.qr_code]);
+  const out = new Array(items.length);
+  const starts = [];
+  for (let i = 0; i < items.length; i += chunk) starts.push(i);
+  let next = 0;
+  const cores = (typeof navigator !== "undefined" && navigator.hardwareConcurrency) || 4;
+  const nW = typeof Worker === "undefined" ? 0 : Math.max(1, Math.min(maxWorkers, cores - 1, starts.length));
+  const runWorker = () => new Promise((resolve) => {
+    let w;
+    try { w = new Worker(new URL("./qrSvg.worker.js", import.meta.url), { type: "module" }); } catch { resolve(); return; }
+    const done = () => { w.terminate(); resolve(); };
+    const send = () => { if (next >= starts.length) { done(); return; } const s = starts[next++]; w.postMessage({ job: s, items: items.slice(s, s + chunk) }); };
+    w.onmessage = (e) => { const { job, svgs } = e.data; for (let i = 0; i < svgs.length; i++) out[job + i] = svgs[i]; send(); };
+    w.onerror = (e) => { if (e && e.preventDefault) e.preventDefault(); done(); };
+    w.onmessageerror = done;
+    send();
+  });
+  await Promise.all(Array.from({ length: nW }, runWorker));
+  for (let s = 0; s < items.length; s += chunk) {
+    let miss = false;
+    for (let i = s; i < Math.min(s + chunk, items.length); i++) if (out[i] === undefined) { out[i] = qrSvgString(items[i][0], items[i][1]); miss = true; }
+    if (miss) await new Promise((r) => setTimeout(r, 0));
+  }
+  return new Map(units.map((u, i) => [u.id, out[i]]));
 }
 
 // Collect the outerHTML of hidden, pre-rendered <QRCodeSVG id="pq-{id}">
@@ -336,7 +366,7 @@ export function buildLabelsHtml(units, opts = {}, getSvg = (u) => collectQrSvg(u
 
 export function printLabels(units, opts = {}) {
   if (!units || units.length === 0) return;
-  const html = buildLabelsHtml(units, opts);
+  const html = buildLabelsHtml(units, opts, opts.getSvg);
   const w = opts.win && !opts.win.closed ? opts.win : window.open("", "_blank", "width=1000,height=700");
   if (!w) { alert("เบราว์เซอร์บล็อกหน้าต่างพิมพ์ — กรุณาอนุญาต popup แล้วลองใหม่"); return; }
   // ★ 2026-12-10 หน้าต่างที่เปิดไว้ก่อน (มีข้อความ "กำลังเตรียมป้าย…") ต้องล้างก่อน — เดิมเขียนต่อท้าย = หน้าแรกเป็นข้อความนั้น + โครงหน้าเพี้ยน (พรีวิวช้า)

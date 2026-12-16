@@ -37,7 +37,7 @@ def test_panel_row_has_no_lot_button():
 def test_print_window_opened_on_click():
     """TC-LBLHW-003 ป้ายเยอะ: เปิดหน้าต่างพิมพ์ตอนกด แล้วส่งต่อให้ printLabels (ไม่โดนบล็อก popup)"""
     assert "printWinRef.current = w;" in APP
-    assert "showCode, win });" in APP
+    assert "showCode, win, getSvg });" in APP
     assert "opts.win && !opts.win.closed ? opts.win : window.open(" in LABELS
 
 

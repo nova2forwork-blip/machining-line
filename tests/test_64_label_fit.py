@@ -60,5 +60,30 @@ def test_lblfit_003_faster_than_one_by_one(results):
 
 @R
 def test_lblfit_004_all_listed_no_page_errors(results):
-    assert sorted(o["name"] for o in results["out"]) == sorted(CASES + ["faster_than_one_by_one"])
+    assert sorted(o["name"] for o in results["out"]) == sorted(CASES + ["faster_than_one_by_one", "qr_string_same_as_dom", "qr_map_workers_and_fallback"])
     assert not results["console"], results["console"]
+
+
+@R
+def test_lblfit_005_qr_string_same_as_dom(results):
+    """TC-LBLFIT-005 SVG ของ QR ที่สร้างเป็นข้อความ (qrSvgString) = outerHTML ของ <QRCodeSVG> บนจอทุกตัวอักษร (200 ค่า หลายแบบ)"""
+    got = {o["name"]: o for o in results["out"]}
+    assert got.get("qr_string_same_as_dom", {}).get("ok"), got.get("qr_string_same_as_dom")
+
+
+@R
+def test_lblfit_006_qr_map_workers_and_fallback(results):
+    """TC-LBLFIT-006 qrSvgMap ครบทุกใบ ตรงลำดับ ทั้งหลาย worker / worker เดียว / เบราว์เซอร์ไม่มี Worker (ทำในเธรดหลัก)"""
+    got = {o["name"]: o for o in results["out"]}
+    assert got.get("qr_map_workers_and_fallback", {}).get("ok"), got.get("qr_map_workers_and_fallback")
+
+
+@R
+def test_lblfit_007_print_uses_worker_svgs_not_hidden_dom():
+    """TC-LBLFIT-007 ป้ายเกินพรีวิว: สร้าง SVG ด้วย qrSvgMap แล้วส่ง getSvg ต่อถึง buildLabelsHtml (ไม่กลับไปเรนเดอร์ QR ซ่อนใน DOM)"""
+    app = (ROOT / "src" / "App.jsx").read_text(encoding="utf-8")
+    assert "qrSvgMap(picked)" in app and ".then((svgs) => runPrint(picked, (u) => svgs.get(u.id) || \"\"))" in app
+    assert "showCode, win, getSvg });" in app
+    assert "printHidden" not in app
+    assert "buildLabelsHtml(units, opts, opts.getSvg)" in LABELS
+    assert 'new Worker(new URL("./qrSvg.worker.js", import.meta.url), { type: "module" })' in LABELS

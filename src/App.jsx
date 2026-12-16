@@ -25,7 +25,7 @@ import {
 import { pagePeek, pagePut, pageMerge } from "./pageCache.js";
 import { ROLE_LABELS, getSession, setSession, clearSession, appLogin, isAdmin, canManage } from "./auth.js";
 import { enterFullscreen } from "./fullscreen.js";
-import { printLabels, LABEL_PRESETS, bunkLabelInfo } from "./labels.js";
+import { printLabels, LABEL_PRESETS, bunkLabelInfo, qrSvgMap } from "./labels.js";
 import { tsvToRows } from "./tsv.js";
 import { useUpdateReady, applyUpdate } from "./updatePrompt.js";
 import { useLang, getLang } from "./i18n-dom.js";
@@ -8650,11 +8650,8 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
     });
   }
 
-  // ป้าย QR ที่ต้องเรนเดอร์ "ซ่อน" เพิ่มตอนพิมพ์ (เฉพาะใบที่เลือกแต่ไม่อยู่ในพรีวิว 600 ใบแรก)
-  //   ★ ไม่เรนเดอร์ล่วงหน้าทั้งหมดตอนค้นหา → เลิกจอค้างเวลาล็อตใหญ่ (หมื่นใบ)
-  const [printHidden, setPrintHidden] = useState([]);
+  // QR ของใบที่ไม่อยู่ในพรีวิว สร้างตอนกดพิมพ์เท่านั้น (ไม่ทำล่วงหน้าตอนค้นหา → ล็อตหมื่นใบจอไม่ค้าง)
   const [preparingPrint, setPreparingPrint] = useState(false);
-  const pendingPrintRef = useRef(null);
   const printWinRef = useRef(null);   // หน้าต่างพิมพ์ที่เปิดไว้ตั้งแต่ตอนกด (ป้ายเยอะ)
 
   function toggle(id) {
@@ -8684,35 +8681,22 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
     const picked = displayed.filter((u) => selected.has(u.id) && (!only || scopeOf(u.release_id) === only));
     if (!picked.length) { mlsToast("กรุณาเลือกอย่างน้อย 1 ใบ", "warn"); return; }
     if (customSizeErr) { mlsToast(customSizeErr, "warn"); return; }
-    // ใบที่เลือกแต่ไม่อยู่ในพรีวิว 600 ใบแรก ต้องเรนเดอร์ QR ซ่อนก่อน (printLabels อ่านจาก DOM)
+    // ใบที่เลือกแต่ไม่อยู่ในพรีวิว 600 ใบแรก ไม่มี QR ใน DOM → สร้าง SVG ทั้งชุดด้วย worker (printLabels ปกติอ่านจาก DOM)
     const first600 = new Set(displayed.slice(0, 600).map((u) => u.id));
-    const needHidden = picked.filter((u) => !first600.has(u.id));
-    if (needHidden.length) {
-      pendingPrintRef.current = picked;
+    if (picked.some((u) => !first600.has(u.id))) {
       // ★ 2026-12-10 เปิดหน้าต่างพิมพ์ตอนกดเลย (เปิดทีหลังตอนเตรียม QR เสร็จ = เบราว์เซอร์บล็อก popup · ป้าย > 600 ใบ)
       try { const w = window.open("", "_blank", "width=1000,height=700"); if (w) { w.document.write("<!DOCTYPE html><title>Part labels</title><p style='font:16px sans-serif;padding:24px'>กำลังเตรียมป้าย…</p>"); w.document.close(); } printWinRef.current = w; } catch { printWinRef.current = null; }
       setPreparingPrint(true);
-      setPrintHidden(needHidden);        // เรนเดอร์เสร็จแล้ว effect จะสั่งพิมพ์ต่อ
+      qrSvgMap(picked)
+        .then((svgs) => runPrint(picked, (u) => svgs.get(u.id) || ""))
+        .catch(() => { try { printWinRef.current?.close(); } catch { /* ignore */ } printWinRef.current = null; mlsToast("เตรียมป้ายไม่สำเร็จ — กรุณากดพิมพ์อีกครั้ง", "error"); })
+        .finally(() => setPreparingPrint(false));
       return;
     }
     runPrint(picked);
   }
 
-  // เมื่อ QR ซ่อนถูกเรนเดอร์ครบใน DOM แล้ว → สั่งพิมพ์ (แล้วเก็บกวาด)
-  useEffect(() => {
-    if (!preparingPrint || !pendingPrintRef.current) return;
-    const picked = pendingPrintRef.current;
-    pendingPrintRef.current = null;
-    // รอ 1 เฟรมให้ DOM วาด QR ที่เพิ่งเพิ่มเสร็จก่อนพิมพ์
-    const id = requestAnimationFrame(() => requestAnimationFrame(() => {
-      runPrint(picked);
-      setPreparingPrint(false);
-      setPrintHidden([]);                // เคลียร์ QR ซ่อนออกจาก DOM หลังพิมพ์
-    }));
-    return () => cancelAnimationFrame(id);
-  }, [printHidden, preparingPrint]);
-
-  function runPrint(picked) {
+  function runPrint(picked, getSvg) {
     const { w, h } = currentSize();
     // เติมข้อมูลลงแต่ละป้าย: อ้างอิง Release ของแต่ละใบเอง (รองรับหลายพาร์ท)
     const chosen = picked.map((u) => {
@@ -8747,7 +8731,7 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
       };
     });
     const win = printWinRef.current; printWinRef.current = null;
-    printLabels(chosen, { widthMm: w, heightMm: h, mode: printMode, title: "Part labels", showCode, win });
+    printLabels(chosen, { widthMm: w, heightMm: h, mode: printMode, title: "Part labels", showCode, win, getSvg });
     // ★ 2026-11-11 จำชนิดป้ายของเบอร์ที่เพิ่งพิมพ์ (ในเครื่องนี้ทันที + ฐานข้อมูลถ้าติดตั้งแล้ว — ไม่สำเร็จ = เงียบ ไม่กระทบการพิมพ์)
     try {
       const sc = {}; for (const u of picked) sc[u.release_id] = scopeOf(u.release_id);
@@ -8993,12 +8977,6 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
                 );
               })}
             </div>
-            {/* QR ซ่อนสำหรับพิมพ์ — เรนเดอร์เฉพาะตอนกดพิมพ์ (ไม่ทำล่วงหน้าตอนค้นหา กันจอค้าง) */}
-            {printHidden.length > 0 && (
-              <div style={{ display: "none" }}>
-                {printHidden.map((u) => <QRCodeSVG key={u.id} id={`pq-${u.id}`} value={u.qr_code} size={82} fgColor="#000000" bgColor="#ffffff" />)}
-              </div>
-            )}
             {displayed.length > 600 && (
               <div style={{ fontSize: 12, color: "var(--muted)", margin: "10px 2px 2px", textAlign: "center" }}>* แสดงตัวอย่าง 600 ใบแรก — เวลาพิมพ์จะพิมพ์ครบทุกใบที่เลือก ({fmtNum(selCount)})</div>
             )}

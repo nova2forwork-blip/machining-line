@@ -1,6 +1,11 @@
 // ย่อตัวอักษรในหน้าพิมพ์ป้าย (fitParts / fitProject ใน src/labels.js): ทำเป็นรอบ ต้องได้ขนาดเท่าการย่อทีละใบแบบเดิมทุกช่อง และต้องเร็วกว่ามาก
 //   ตัวเทียบ (OLD) = โค้ดย่อทีละใบก่อนแก้ — ป้ายจำลองหลายแบบ ไม่แตะฐาน
-import { buildLabelsHtml } from "/src/labels.js";
+import { createElement as h, Fragment } from "react";
+import { createRoot } from "react-dom/client";
+import { flushSync } from "react-dom";
+import { QRCodeSVG } from "qrcode.react";
+import { buildLabelsHtml, qrSvgMap } from "/src/labels.js";
+import { qrSvgString } from "/src/qrSvgString.js";
 
 const OLD = `
   function oldFitParts(){
@@ -88,6 +93,32 @@ export async function run() {
       return { cells: a.sizes.length, shrunk };
     });
   }
+  // QR บนจอ (React DOM) กับ SVG ข้อความ: ค่าสั้น / ยาว (QR หลายเวอร์ชัน) / ตัวเลขล้วน / ไทย / อักขระพิเศษ
+  const VALUES = ["A", "0123456789", "AL01-002A-0001-000001", "QR-" + "x".repeat(120), "x".repeat(600), "ป้ายไทย-แผง-001", 'a&b<c>"d\'e', "https://example.test/u/550e8400-e29b-41d4-a716-446655440000?x=1&y=2"];
+  const qrUnits = (n) => Array.from({ length: n }, (_, i) => ({ id: "550e8400-e29b-41d4-a716-" + String(i).padStart(12, "0"), qr_code: VALUES[i % VALUES.length] + (i < VALUES.length ? "" : "-" + i) }));
+  await t("qr_string_same_as_dom", () => {
+    const us = qrUnits(200);
+    const box = document.createElement("div"); box.style.display = "none"; document.body.appendChild(box);
+    const root = createRoot(box);
+    flushSync(() => root.render(h(Fragment, null, us.map((u) => h(QRCodeSVG, { key: u.id, id: `pq-${u.id}`, value: u.qr_code, size: 82, fgColor: "#000000", bgColor: "#ffffff" })))));
+    const bad = us.filter((u) => document.getElementById(`pq-${u.id}`).outerHTML !== qrSvgString(`pq-${u.id}`, u.qr_code));
+    flushSync(() => root.unmount()); box.remove();
+    if (bad.length) throw new Error(`SVG ไม่ตรงกับบนจอ ${bad.length} ใบ เช่น ${JSON.stringify(bad[0].qr_code)}`);
+    return { checked: us.length };
+  });
+  await t("qr_map_workers_and_fallback", async () => {
+    const us = qrUnits(1500);
+    const want = us.map((u) => qrSvgString(`pq-${u.id}`, u.qr_code));
+    const W = window.Worker;
+    const runs = { workers: await qrSvgMap(us), oneWorker: await qrSvgMap(us, { maxWorkers: 1, chunk: 333 }) };
+    try { window.Worker = undefined; runs.noWorker = await qrSvgMap(us); } finally { window.Worker = W; }
+    for (const [k, m] of Object.entries(runs)) {
+      if (m.size !== us.length) throw new Error(`${k}: ได้ ${m.size} ใบ`);
+      const bad = us.filter((u, i) => m.get(u.id) !== want[i]).length;
+      if (bad) throw new Error(`${k}: SVG ไม่ตรง ${bad} ใบ`);
+    }
+    return { units: us.length, runs: Object.keys(runs) };
+  });
   await t("faster_than_one_by_one", async () => {
     const html = buildLabelsHtml(units(1200, ""), { title: "t", widthMm: 76, heightMm: 12, mode: "roll" }, () => SVG);
     const a = await render(withOld(html)), b = await render(html);

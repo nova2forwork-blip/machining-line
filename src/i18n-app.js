@@ -148,6 +148,7 @@ const DICT = {
  "ที่ค้นเจอ": "Found",
  "ย้ายที่เลือก": "Move selected",
  "กำลังเตรียมป้าย...": "Preparing labels...",
+ "เตรียมป้ายไม่สำเร็จ — กรุณากดพิมพ์อีกครั้ง": "Could not prepare labels — please press Print again",
  "พิมพ์ทั้งหมด": "Print all",
  "พิมพ์": "Print",
  "โหลด QR ไม่สำเร็จ (เน็ตสะดุด) — กด “ค้นหา QR” อีกครั้ง": "Failed to load QR (network glitch) — press “Search QR” again",
