@@ -10770,6 +10770,7 @@ function ReportPage({ goTo }) {
   }, [filteredLogs, opOrder, allRels]);
   const { processed, distinctUnits, matrix, partMatrix, chartData, dailyMatrix, noWeight, needBackfill, totalSeconds } = calc;
   // คีย์จับคู่ log → แถวในตาราง Part (ต้องตรงกับ partOpMatrix เป๊ะ) สำหรับ drill-down
+  // เทส: test_63_src_sync (ข้อ 3)
   const partKeyOf = (l) => `${(l.release_id || l.part_unit?.release_id) || (l.release_order || "—")}|${logPart(l)?.part_no || "ไม่ระบุ"}`;
   // น้ำหนักเฉลี่ยต่อวันทำงาน = ปริมาณงานที่ประมวลผล (นับต่อขั้นตอน · co-tick เครื่องเดียวนับครั้งเดียวอยู่แล้ว) ÷ จำนวนวันที่มีงานจริง
   const activeDays = dailyMatrix.days.length;   // วันที่มีงานจริง (bucket เวลาไทย เหมือน 'เฉลี่ย/วัน' ในตารางด้านล่าง)
@@ -14996,6 +14997,7 @@ async function syncMachineOps(machineId, selectedIds, _caps) {
 // ─── op_type → "หน้าปลายทาง" (terminal/แผนก) ที่ขั้นตอนนี้ขับ ───────────────────
 // ★ ต้องตรงกับ Station.jsx: opDept() + DEPT_META (แผนก/URL) — ใช้ให้หน้า Setup อธิบายตัวเองว่า
 //   "ขั้นตอนนี้/สถานีนี้จะเข้าหน้าไหน" เพื่อกันตั้งค่าผิด (เช่น 2 สเตชันแพ็กใช้ 'แพ็ก' ตัวเดียวกัน = ไม่แยก)
+// เทส: test_63_src_sync (ข้อ 2)
 const OP_TYPE_DEST = {
   machining:  { th: "หน้าเครื่อง (ตัด/เจาะ/บาก…)", path: "/station" },
   assembly:   { th: "หน้าประกอบ · ซับ",            path: "/assembly" },
@@ -16528,6 +16530,7 @@ function UpdateBanner() {
 function mlsHardReload(auto = false) {
   const reload = () => { try { location.reload(); } catch { /* ignore */ } };
   // ★ ออฟไลน์: ห้ามล้างแคช/ถอน SW (จะเปิดแอปไม่ได้จนกว่าจะออนไลน์) — โหลดใหม่จาก shell ที่แคชไว้เฉยๆ
+  // เทส: test_63_src_sync (ข้อ 4)
   if (typeof navigator !== "undefined" && navigator.onLine === false) { reload(); return; }
   // ★ 2026-10-10 ตรวจรอบ 2: กู้อัตโนมัติ + มีชุดแอปครบในแคช (sw รุ่นใหม่) → แค่โหลดใหม่ (ไม่ล้าง · กันแอปออฟไลน์หายตอนเน็ตกระตุก)
   if (auto && window.caches && caches.match) {

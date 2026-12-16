@@ -908,6 +908,7 @@ export async function getProjectImpact(projectId) {
   ]);
   // ★ รอบ 11 (A8): อ่านพลาด (เน็ต/5xx/timeout) ห้ามถือว่า "0" — เดิมทำให้ด่านยืนยันลบ (พิมพ์รหัส) หายไป
   //   แล้วลบประวัติสแกนทิ้งได้ด้วยคลิกเดียว → โยน error ให้หน้าจอหยุดการลบ
+  // เทส: test_63_src_sync (ข้อ 6)
   const bad = [pc, rc, uc, sc].find((x) => x.error || x.count == null);
   if (bad) {
     console.warn("getProjectImpact error", bad.error);
@@ -925,6 +926,7 @@ export async function getProjectImpact(projectId) {
 }
 
 // จำนวนบันทึกงานหน้าเครื่องของ Release หนึ่ง (ใช้ยืนยันก่อนลบ) — อ่านไม่ได้ = โยน error (ห้ามถือว่า 0)
+// เทส: test_63_src_sync (ข้อ 6)
 export async function countReleaseStationRecords(releaseId) {
   const { count, error } = await supabase.from("machine_records")
     .select("id", { count: "exact", head: true }).eq("release_id", releaseId).gt("quantity", 0);

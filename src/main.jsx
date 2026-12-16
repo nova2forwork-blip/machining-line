@@ -54,6 +54,7 @@ if (typeof window !== "undefined") {
     if (healed) return;
     // ★ ออฟไลน์: อย่าล้างแคช/ถอน service worker + reload — จะทำให้แอปออฟไลน์พังถาวร (ไม่มีอะไรให้เสิร์ฟ)
     //   การ heal ช่วยได้เฉพาะตอนออนไลน์ (ดึงเวอร์ชันใหม่ได้) · ออฟไลน์ปล่อยให้ error ไปโผล่ที่ ErrorBoundary
+    // เทส: test_63_src_sync (ข้อ 4)
     try { if (typeof navigator !== "undefined" && navigator.onLine === false) return; } catch { /* ignore */ }
     try { sessionStorage.setItem("mls-healed", "1"); } catch { /* ignore */ }
     const reload = () => { try { location.reload(); } catch { /* ignore */ } };
@@ -133,6 +134,7 @@ function onChunkError(e) {
   const go = () => {
     // ★ รอบ 12 (D): ออฟไลน์ = ห้ามล้างแคช/ถอน service worker (ล้างแล้วไม่มีอะไรให้เสิร์ฟ → หน้าเครื่องเปิดไม่ขึ้นถาวร)
     //   รอเน็ตกลับแล้วค่อยโหลดใหม่
+    // เทส: test_63_src_sync (ข้อ 4)
     try {
       if (typeof navigator !== "undefined" && navigator.onLine === false) {
         window.addEventListener("online", () => reloadNow(), { once: true });

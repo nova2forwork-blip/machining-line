@@ -32,6 +32,7 @@ const ITEM_FIELDS = ["item", "desc", "pos", "addr", "len", "w", "h", "unit", "qt
 export const blankItem = () => ({ item: "", desc: "", pos: "", addr: "", len: null, w: null, h: null, unit: "", qty: 1, wt: null });
 
 // หัวคอลัมน์ → ช่องข้อมูล (เรียงตามความเจาะจง: "Unit No." ต้องมาก่อน "Unit")
+// เทส: test_63_src_sync (ข้อ 5)
 function fieldOf(h) {
   const t = up(h).replace(/\s+/g, " ").replace(/[.:]+$/, "");
   if (!t) return null;

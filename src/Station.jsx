@@ -22,6 +22,7 @@ import { enterFullscreen, toggleFullscreen, armFullscreenOnFirstTap, isStandalon
 import { useUpdateReady, applyUpdate } from "./updatePrompt.js";
 import { askConfirm, askChoice, ConfirmHost, NumInput, nc } from "./confirm.jsx";
 // ★ 2026-11-19 ตัวอ่านหมายเหตุของแถวปล่อย (สำเนาย่อจาก release/releaseCore.js — ไม่ import ทั้งไฟล์ ให้หน้าเครื่องเบาเหมือนเดิม · ต้องตรงกับ GLASS_TAG / ADDR_TAG ที่นั่น)
+// เทส: test_63_src_sync (ข้อ 1)
 const relNC = (v) => String(v || "").trim().toUpperCase().replace(/\s+/g, " ");
 const glassOfNote = (note) => { const TAG = "กระจกของแผง:"; const x = String(note || ""); const i = x.indexOf(TAG); if (i < 0) return null; const t0 = x.slice(i + TAG.length).split("·")[0].trim(); const j = t0.lastIndexOf("@"); return j < 0 ? { unit: t0, addr: "" } : { unit: t0.slice(0, j).trim(), addr: t0.slice(j + 1).trim() }; };
 // QR แผงใบที่ n ของแถวปล่อย = ที่อยู่ลำดับที่ n (ตรงกับ unitAddrOf ใน releaseCore.js)
@@ -4419,6 +4420,7 @@ function stnHardReload(auto = false) {
   }
   // ★ ออฟไลน์: ห้ามล้างแคช/ถอน service worker (จะทำให้เปิดแอปไม่ได้เลยจนกว่าจะออนไลน์)
   //   — โหลดใหม่จาก app shell ที่แคชไว้เฉยๆ · การล้างแคชช่วยได้เฉพาะตอนออนไลน์ (ดึงเวอร์ชันใหม่ได้)
+  // เทส: test_63_src_sync (ข้อ 4)
   if (typeof navigator !== "undefined" && navigator.onLine === false) { reload(); return; }
   try {
     const cc = (window.caches && caches.keys) ? caches.keys().then((ks) => Promise.all(ks.map((k) => caches.delete(k)))).catch(() => {}) : Promise.resolve();
