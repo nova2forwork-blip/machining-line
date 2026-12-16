@@ -275,23 +275,51 @@ export function buildLabelsHtml(units, opts = {}, getSvg = (u) => collectQrSvg(u
   function closeSelf(){ if (closed) return; closed = true; try { window.close(); } catch (e) {} }
   window.onafterprint = closeSelf;               // ยิงเมื่อปิดกล่องพิมพ์ (เซฟหรือยกเลิก)
   // ★ 2026-10-12: Part No. ยาวจนล้นช่อง → ย่อทีละ 3% จนพอดี (ไม่ต่ำกว่า 45% ของขนาดเริ่ม)
-  function fitParts(){
-    var els = document.querySelectorAll('.c.part, .pinfo .p1, .pinfo .pv, .pinfo .pcode, .bkno, .bkc, .bkft');
-    for (var i = 0; i < els.length; i++) {
-      var el = els[i], base = parseFloat(getComputedStyle(el).fontSize), f = base, n = 0;
-      var lim = el.closest && (el.closest('.pinfo') || el.closest('.bkinfo')) ? 0.3 : 0.45;   // ป้ายแบบบล็อก: ตัวอักษรเริ่มใหญ่กว่า จึงยอมให้ย่อได้มากกว่า · ชื่อแผง / กระจก ต้องครบเสมอ   // ป้ายแบบบล็อก: ตัวอักษรเริ่มใหญ่กว่า จึงยอมให้ย่อได้มากกว่า
-      while (el.scrollWidth > el.clientWidth + 0.5 && f > base * lim && n < 60) { f *= 0.97; el.style.fontSize = f + 'px'; n++; }
+  // อ่านขนาดทุกป้ายก่อน แล้วค่อยย่อพร้อมกันเป็นรอบ: ย่อแล้ววัดทีละใบ = เบราว์เซอร์จัดหน้าใหม่ทั้งเอกสารทุกครั้ง (18,769 ป้าย ≈ 2 นาที)
+  //   ขนาดสุดท้ายต้องเท่าการย่อทีละใบทุกใบ (แต่ละป้ายไม่กระทบความกว้าง / สูงของป้ายอื่น) · เทส: test_lblfit_002_same_sizes_as_one_by_one
+  var STEP = 0.97;
+  function stepRounds(act, over){
+    for (;;) {
+      var go = [], i, s;
+      for (i = 0; i < act.length; i++) { s = act[i]; if (over(s) && s.f > s.base * s.lim && s.n < 60) go.push(s); }
+      if (!go.length) return;
+      for (i = 0; i < go.length; i++) { s = go[i]; s.f *= STEP; s.el.style.fontSize = s.f + 'px'; s.n++; }
+      act = go;
     }
+  }
+  function fitParts(){
+    var els = document.querySelectorAll('.c.part, .pinfo .p1, .pinfo .pv, .pinfo .pcode, .bkno, .bkc, .bkft'), st = [], jump = [], i, s, k;
+    for (i = 0; i < els.length; i++) {
+      var el = els[i], base = parseFloat(getComputedStyle(el).fontSize);
+      var lim = el.closest && (el.closest('.pinfo') || el.closest('.bkinfo')) ? 0.3 : 0.45;   // ป้ายแบบบล็อก: ตัวอักษรเริ่มใหญ่กว่า จึงยอมให้ย่อได้มากกว่า · ชื่อแผง / กระจก ต้องครบเสมอ   // ป้ายแบบบล็อก: ตัวอักษรเริ่มใหญ่กว่า จึงยอมให้ย่อได้มากกว่า
+      st.push({ el: el, base: base, f: base, n: 0, lim: lim });
+    }
+    for (i = 0; i < st.length; i++) { s = st[i]; s.sw = s.el.scrollWidth; s.cw = s.el.clientWidth; }
+    // กระโดดไปใกล้ขนาดที่พอดี (กว้างแปรตามขนาดตัวอักษร · เผื่อ 2 ขั้น) แล้วตรวจว่าขั้นก่อนหน้ายังล้นจริง — ไม่ล้น = เริ่มย่อใบนั้นใหม่จากขนาดเดิม
+    for (i = 0; i < st.length; i++) {
+      s = st[i]; if (!(s.sw > s.cw + 0.5)) continue;
+      k = Math.ceil(Math.log((s.cw + 0.5) / s.sw) / Math.log(STEP)) - 2;
+      while (s.n < k && s.f > s.base * s.lim && s.n < 60) { s.prev = s.f; s.f *= STEP; s.n++; }
+      if (s.n) { jump.push(s); s.el.style.fontSize = s.prev + 'px'; }
+    }
+    for (i = 0; i < jump.length; i++) { s = jump[i]; s.ok = s.el.scrollWidth > s.el.clientWidth + 0.5; }
+    for (i = 0; i < jump.length; i++) {
+      s = jump[i];
+      if (s.ok) s.el.style.fontSize = s.f + 'px';
+      else { s.f = s.base; s.n = 0; s.el.style.fontSize = ''; }
+    }
+    stepRounds(st, function (s) { return s.el.scrollWidth > s.el.clientWidth + 0.5; });
   }
   // แถวโปรเจค (รหัสในแถบดำ + ชื่อ): ชื่อยาว = ขึ้นบรรทัดใหม่ได้ · ถ้ารวมแล้วสูงเกินป้าย → ย่อแถวโปรเจคทีละ 3% จนพอดี (ไม่ตัดชื่อด้วย …)
   function fitProject(){
-    var boxes = document.querySelectorAll('.pinfo');
+    var boxes = document.querySelectorAll('.pinfo'), st = [];
     for (var i = 0; i < boxes.length; i++) {
       var box = boxes[i], row = box.querySelector('.pj'); if (!row) continue;
-      var kids = box.children, n = 0, base = parseFloat(getComputedStyle(row).fontSize), f = base;
-      var tall = function () { var a = kids[0], b = kids[kids.length - 1]; return b.offsetTop + b.offsetHeight - a.offsetTop; };   // offset* = หน่วยเดียวกับ clientHeight (ไม่เพี้ยนเมื่อหน้าถูกย่อ / ขยาย)
-      while (tall() > box.clientHeight + 0.5 && f > base * 0.4 && n < 60) { f *= 0.97; row.style.fontSize = f + 'px'; n++; }
+      var base = parseFloat(getComputedStyle(row).fontSize);
+      st.push({ box: box, el: row, kids: box.children, base: base, f: base, n: 0, lim: 0.4 });
     }
+    var tall = function (s) { var a = s.kids[0], b = s.kids[s.kids.length - 1]; return b.offsetTop + b.offsetHeight - a.offsetTop; };   // offset* = หน่วยเดียวกับ clientHeight (ไม่เพี้ยนเมื่อหน้าถูกย่อ / ขยาย)
+    stepRounds(st, function (s) { return tall(s) > s.box.clientHeight + 0.5; });
   }
   window.onload = function () {
     fitParts(); fitProject();
