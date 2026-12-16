@@ -23,6 +23,8 @@
 --     edit_scan เนื้อโค้ดใหม่ (ชื่อ / พารามิเตอร์ / สิทธิ์ เดิม · ไม่อยู่ใน go-live-1/2-check)
 --   ไฟล์ 45 migration-revert-produced-guard-2026-12-15.sql — ย้อน Modify ไม่ให้จำนวนต่ำกว่าที่ทำแล้ว · ล็อกรีลีสเรียงตาม id
 --     revert_release_modify เนื้อโค้ดใหม่ (ชื่อ / พารามิเตอร์ / สิทธิ์ เดิม · ไม่อยู่ใน go-live-1/2-check)
+--   ไฟล์ 46 migration-old-qr-scan-guard-2026-12-16.sql — ทางสแกน QR เก่าใช้กฎเดียวกับสแกนหลัก (โปรเจกต์ปิด / รีลีสยกเลิก / บัญชีปิด) · idem ตรวจตั๋วก่อนคืนผลที่จำไว้
+--     record_scan_by_qr / record_scan_by_qr_idem เนื้อโค้ดใหม่ (ชื่อ / พารามิเตอร์ / สิทธิ์ เดิม · ไม่อยู่ใน go-live-1/2-check)
 with expect(kind, name, h) as (values
   ('fn', '_asm_lock_units(p_ids uuid[])', '141d3ef49dfd30440b1bb9a0d4bdddcb'),
   ('fn', '_pkg_holders(p_child uuid)', '0c68428d10840fe5a23153769d412e0f'),
@@ -62,6 +64,10 @@ with expect(kind, name, h) as (values
   ('anon', 'edit_scan(text,uuid,timestamp with time zone,integer,numeric,integer,text,timestamp with time zone,uuid[],numeric,text,text,uuid)', null),
   ('fn', 'revert_release_modify(p_token text, p_project_id uuid, p_release_order text, p_mode text, p_version text, p_reason text, p_dry_run boolean, p_doc_date date)', '3f4ac3be8cdd16a6f0860b7d55bef92b'),
   ('anon', 'revert_release_modify(text,uuid,text,text,text,text,boolean,date)', null),
+  ('fn', 'record_scan_by_qr(p_token uuid, p_qr text)', '35ce7e0de3e1cdd498d1534373c1065a'),
+  ('fn', 'record_scan_by_qr_idem(p_token uuid, p_qr text, p_client_id uuid)', '22ba7af7ca325f5207df25ee2074e4df'),
+  ('anon', 'record_scan_by_qr(uuid,text)', null),
+  ('anon', 'record_scan_by_qr_idem(uuid,text,uuid)', null),
   ('data', 'ป้ายใบละชิ้นที่อยู่ในบั้งเกิน 1 ชิ้น', null),
   ('data', 'ล็อตที่แพ็กลงบั้งรวมเกินจำนวนของล็อต', null)
 ), res as (

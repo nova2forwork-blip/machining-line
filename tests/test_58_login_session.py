@@ -497,10 +497,129 @@ def test_ls_010_open_question_15_still_documents_the_gaps():
             assert word in sec, word
 
 
+# ── 5) สแกน QR ส่งซ้ำ (record_scan_by_qr_idem · คิวออฟไลน์ส่ง client_id = qid เดิม) ──────────────
+
+IDEM = "select public.record_scan_by_qr_idem(%s::uuid, %s, %s::uuid)"
+
+
+def _station(c, code=None):
+    from test_58c_old_qr_scan import S
+    return S(c, code or _code())
+
+
+def _drop_station(db, code):
+    """ลบโปรเจกต์ PYT-LS ที่ commit จริง (สแกน / ผลที่จำ / พนักงาน / เครื่อง) ด้วยทางลบโปรเจกต์ของแอป"""
+    from test_59a_revert_produced import _drop
+    boss = _sess(db, _emp(db)[0])
+    db.execute("delete from scan_logs where part_unit_id in (select u.id from part_units u join part_master pm on pm.id = u.part_master_id "
+               "join projects pj on pj.id = pm.project_id where pj.code = %s)", (code,))
+    db.execute("delete from scan_idem where result->>'part_no' like %s", (code + "%",))
+    db.execute("delete from employees where code like %s and role = 'operator'", (code + "%",))
+    _drop(db, code, boss)
+    db.execute("delete from sessions where token = %s", (boss,))
+    db.execute("delete from employees where code like %s", (LIKE,))
+
+
+@pytest.mark.positive
+def test_ls_012_scan_resend_same_client_id():
+    """client_id เดิมส่งซ้ำ = ผลเดิม บันทึกครั้งเดียว (คำตอบหายระหว่างทางแล้วคิวส่งใหม่) · client_id ใหม่ป้ายเดิม = duplicate ไม่จำ
+       · ไม่สำเร็จ (not_found) ไม่จำ → ออฟฟิศกู้ป้ายคืนแล้วส่ง client_id เดิมซ้ำ = บันทึกได้ · ไม่มี client_id = เรียกตรง ไม่จำ
+       · client_id ที่ใช้แล้วกับป้ายอื่น = ผลเดิมของ client_id นั้น (1 client_id = 1 งานในคิว · ป้ายอื่นไม่ถูกบันทึก)"""
+    with _txn() as c:
+        s = _station(c)
+        cid = str(uuid.uuid4())
+        first = one(c, IDEM, (s.tok, s.qr(s.a), cid))
+        assert first.get("ok") and s.logs() == 1 and s.cached(cid) == 1
+        for _ in range(2):
+            assert one(c, IDEM, (s.tok, s.qr(s.a), cid)) == first
+        assert s.logs() == 1 and s.cached(cid) == 1
+        cid2 = str(uuid.uuid4())
+        assert one(c, IDEM, (s.tok, s.qr(s.a), cid2))["reason"] == "duplicate" and s.cached(cid2) == 0
+        assert one(c, IDEM, (s.tok, s.qr(s.a, 1), cid)) == first and s.logs() == 1
+        gone = f"{s.p.code}-LATE"
+        cid3 = str(uuid.uuid4())
+        assert one(c, IDEM, (s.tok, gone, cid3)) == {"ok": False, "reason": "not_found"} and s.cached(cid3) == 0
+        c.execute("insert into part_units(release_id, part_master_id, unit_no, qr_code, status) values(%s, %s, 9, %s, 'released')",
+                  (s.a, s.p.pm[s.a], gone))
+        assert one(c, IDEM, (s.tok, gone, cid3)).get("ok") and s.logs() == 2 and s.cached(cid3) == 1
+        before = one(c, "select count(*) from scan_idem")
+        assert one(c, IDEM, (s.tok, s.qr(s.a, 2), None)).get("ok") and s.logs() == 3
+        assert one(c, IDEM, (s.tok, s.qr(s.a, 2), None))["reason"] == "duplicate"
+        assert one(c, "select count(*) from scan_idem") == before
+        c.rollback()
+
+
+@pytest.mark.regression
+def test_ls_013_scan_same_client_id_concurrent(db):
+    """client_id เดียวกันส่งพร้อมกัน 2 ทาง (ตัวแรกยังไม่ commit): ตัวที่ 2 รอ แล้วได้ duplicate (ไม่บันทึกซ้ำ · ไม่จำผลเสีย)
+       → ส่งซ้ำทีหลังได้ผลเดิมของตัวแรก · พฤติกรรมนี้จดไว้ใน open-questions (ไฟล์ 46 "ยังเหลือ") — ถ้าแก้ให้ตอบผลเดิม ต้องแก้เทสนี้"""
+    import threading
+    import time
+    code = _code()
+    setup = psycopg.connect(DSN, autocommit=True)
+    c1 = c2 = None
+    try:
+        s = _station(setup, code)
+        cid, qr = str(uuid.uuid4()), s.qr(s.a)
+        c1, c2 = psycopg.connect(DSN), psycopg.connect(DSN)
+        first = one(c1, IDEM, (s.tok, qr, cid))
+        out = {}
+
+        def second():
+            out["r"] = one(c2, IDEM, (s.tok, qr, cid))
+            c2.commit()
+        th = threading.Thread(target=second)
+        th.start()
+        time.sleep(0.6)
+        waited = th.is_alive()
+        c1.commit()
+        th.join(15)
+        assert first.get("ok") and waited and not th.is_alive()
+        assert out["r"]["reason"] == "duplicate", out
+        assert s.logs() == 1 and s.cached(cid) == 1
+        assert one(setup, IDEM, (s.tok, qr, cid)) == first
+        oq = _src("open-questions.md")
+        assert "client_id เดียวกันส่งพร้อมกัน 2 ทาง" in oq                       # จดไว้ใต้ "ไฟล์ 46" ใน open-questions
+    finally:
+        for x in (c1, c2):
+            if x is not None:
+                x.rollback()
+                x.close()
+        _drop_station(setup, code)
+        setup.close()
+
+
+@pytest.mark.positive
+def test_ls_014_scan_resend_through_web(db, api):
+    """ผ่าน anon key แบบที่คิวออฟไลน์ของเว็บเรียก: idem ส่งซ้ำ 2 ครั้ง = ผลเดิม บันทึกครั้งเดียว · ตัวเดิม (ทางสำรอง) ใช้ได้
+       · ตั๋วมั่วกับ client_id ที่เคยสำเร็จ = unauthorized (ไม่คืนผลที่จำไว้ · ไฟล์ 46) · anon อ่าน scan_idem ตรงไม่ได้"""
+    code = _code()
+    setup = psycopg.connect(DSN, autocommit=True)
+    try:
+        s = _station(setup, code)
+        cid = str(uuid.uuid4())
+        body = {"p_token": s.tok, "p_qr": s.qr(s.a), "p_client_id": cid}
+        r1 = _rest(api, "POST", "rpc/record_scan_by_qr_idem", body)
+        r2 = _rest(api, "POST", "rpc/record_scan_by_qr_idem", body)
+        assert r1.get("ok") and r1 == r2 and s.logs() == 1 and s.cached(cid) == 1, (r1, r2)
+        assert _rest(api, "POST", "rpc/record_scan_by_qr_idem", {**body, "p_token": str(uuid.uuid4())}) == {"ok": False, "reason": "unauthorized"}
+        assert _rest(api, "POST", "rpc/record_scan_by_qr", {"p_token": s.tok, "p_qr": s.qr(s.a, 1)}).get("ok") and s.logs() == 2
+        try:
+            rows = _rest(api, "GET", "scan_idem?select=client_id&limit=1")
+        except HTTPError as e:
+            rows = e.code
+        assert rows in ([], 401, 403, 404), rows
+    finally:
+        _drop_station(setup, code)
+        setup.close()
+
+
 def test_ls_011_no_leftovers(db):
     """ท้ายไฟล์: ไม่มีบัญชี / เครื่อง / ตัวนับรหัสผิด / ล็อก ของ PYT-LS ค้าง · ไม่มี session ที่ไม่มีเจ้าของ"""
     assert one(db, "select count(*) from employees where code like %s", (LIKE,)) == 0
     assert one(db, "select count(*) from machines where code like %s", (LIKE,)) == 0
+    assert one(db, "select count(*) from scan_idem where result->>'part_no' like %s", (LIKE,)) == 0
+    assert one(db, "select count(*) from projects where code like %s", (LIKE,)) == 0
     assert one(db, "select count(*) from login_attempts where code like lower(%s)", (LIKE,)) == 0
     assert one(db, "select count(*) from login_attempts where code like 'pyt-%%' and locked_until > now()") == 0
     assert one(db, "select count(*) from sessions s left join employees e on e.id = s.employee_id where e.id is null") == 0

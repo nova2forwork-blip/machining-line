@@ -230,6 +230,15 @@ VITE_SUPABASE_ANON_KEY=<ANON_KEY ใหม่ของ server>
 4. เว็บ: ใช้ `dist/` เดิมต่อได้ (หน้าออฟฟิศแค่ไม่เจอเหตุผลใหม่อีก)
 ซ้อมแล้ว: pytest `test_es_012` (ในทรานแซกชัน · รัน 2 รอบ · ใส่ไฟล์ 44 กลับ) · `test_es_013` (เนื้อโค้ด = สำเนาฐานจริง) · ยังไม่ได้ซ้อมบนเครื่อง server จริง
 
+#### ถอยชุด 3 เฉพาะ "ทางสแกน QR เก่าใช้กฎเดียวกับสแกนหลัก" (ไฟล์ 46 · correction-log 15 · หลังขึ้นชุด 3 แล้ว)
+ใช้เมื่อ: งานเก่าที่ค้างในคิวแท็บเล็ตซิงค์ไม่ขึ้นหลังขึ้นชุด 3 และรอแก้ไม่ได้ · ไม่ต้องถอยทั้งชุด 3 · ไม่ลบข้อมูล
+1. สำรองฐานก่อน (`deploy/local/backup.sh` หัวข้อ 5)
+2. รัน `rollback-old-qr-scan-guard.sql` บน server ด้วย `psql -v ON_ERROR_STOP=1 -f rollback-old-qr-scan-guard.sql` (ทรานแซกชันเดียว · รันซ้ำได้)
+   ผล: `record_scan_by_qr` / `record_scan_by_qr_idem` กลับเป็นตัวก่อนชุด 3 (รับโปรเจกต์ปิด / รีลีสยกเลิก / บัญชีปิดอีก) · ชื่อ / พารามิเตอร์ / สิทธิ์ เดิม
+3. ตรวจ: md5 (ตัด CR) `record_scan_by_qr` = `0b7de40955173939ebe09186ddbe3c21` · `record_scan_by_qr_idem` = `65abfe768efd4b07d7e8a14d69bb3f55` · `go-live-anon-check.sql` ต้องผ่าน
+   `go-live-3-check.sql` จะขึ้น ✗ เฉพาะแถว `fn` ของ 2 ตัวนี้ = ถูกต้อง
+4. เว็บ: ใช้ `dist/` เดิมต่อได้
+
 #### ถอยชุด 3 เฉพาะ "ย้อน Modify ต่ำกว่ายอดที่ทำแล้วไม่ได้" (ไฟล์ 45 · correction-log 14 · หลังขึ้นชุด 3 แล้ว)
 ใช้เมื่อ: ออฟฟิศย้อน / ยกเลิก M ไม่ได้หลังขึ้นชุด 3 และรอแก้ไม่ได้ · ไม่ต้องถอยทั้งชุด 3 · ไม่ลบข้อมูล
 1. สำรองฐานก่อน (`deploy/local/backup.sh` หัวข้อ 5)
@@ -355,5 +364,6 @@ VITE_SUPABASE_ANON_KEY=<ANON_KEY ใหม่ของ server>
 | `rollback-session-cut.sql` | ถอยชุด 3 เฉพาะ `change_my_password` / `session_takeover` (ไฟล์ 43) · คืนตัวก่อนชุด 3 | pytest `test_sc_007` / `test_sc_008` |
 | `rollback-edit-scan-guard.sql` | ถอยชุด 3 เฉพาะ `edit_scan` (ไฟล์ 44) · คืนตัวก่อนชุด 3 | pytest `test_es_012` / `test_es_013` |
 | `rollback-revert-produced-guard.sql` | ถอยชุด 3 เฉพาะ `revert_release_modify` (ไฟล์ 45) · คืนตัวก่อนชุด 3 | pytest `test_rp_010` / `test_rp_011` |
+| `rollback-old-qr-scan-guard.sql` | ถอยชุด 3 เฉพาะ `record_scan_by_qr` / `record_scan_by_qr_idem` (ไฟล์ 46) · คืนตัวก่อนชุด 3 | pytest `test_oq_008` / `test_oq_009` |
 | `rollback-bom-history.sql` | ถอยชุด 3 เฉพาะประวัติแก้ BOM (#2) กลับเป็น `authz_set_bom` ตัวเดิม (เก็บตารางประวัติ) | pytest `test_bh_016` ในทรานแซกชัน (ฐานในเครื่อง) · ยังไม่ได้ซ้อมบน server |
 | `npm run rehearse -- --web2=go-live-sec-1` | ซ้อมกู้ dump + ชุด 1 → 2 → sec + ถอยแพตช์ บนสำเนาข้อมูลจริง แล้วเปิดเว็บตัวปล่อยจริง | ผ่าน 10/10 (`go-live-sec` และ `go-live-sec-1` · 14 ธ.ค.) |

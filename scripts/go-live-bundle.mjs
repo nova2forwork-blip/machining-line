@@ -53,6 +53,7 @@ export const GO_LIVE_FILES = [
   "migration-session-cut-2026-12-15.sql",
   "migration-edit-scan-guard-2026-12-15.sql",
   "migration-revert-produced-guard-2026-12-15.sql",
+  "migration-old-qr-scan-guard-2026-12-16.sql",
 ];
 
 const root = new URL("..", import.meta.url);
