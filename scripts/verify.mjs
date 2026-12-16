@@ -1,7 +1,7 @@
 // npm run verify — ตรวจงานทั้งหมดตามลำดับ ด่านไหนตก = หยุดตรงนั้น แล้วบอกว่าตกเพราะอะไร
 //
 // ด่าน (ตามลำดับ):
-//   1 lint    ตรวจความเรียบร้อยของโค้ด (eslint · warning ก็นับว่าตก)
+//   1 lint    ตรวจความเรียบร้อยของโค้ด (eslint · warning ก็นับว่าตก) + คอมเมนต์ใหม่ใน src/ (scripts/comment-check.mjs)
 //   2 build   ประกอบแอป (vite build ลง .sim/verify/dist — ไม่ทับ dist/ ที่หน้าเครื่องใช้อยู่)
 //   3 pytest  ชุดทดสอบอัตโนมัติ (มีเทสถูกข้าม = ตก เพราะแปลว่ามีส่วนที่ยังไม่ได้ทดสอบ)
 //   4 sql     ฐานข้อมูลในเครื่องตรงกับไฟล์ขึ้นจริง (รัน go-live-2-check.sql ต้องได้ ✓ ครบ — อ่านอย่างเดียว)
@@ -63,8 +63,14 @@ const STAGES = [
       try { files = JSON.parse(r.stdout); } catch { return { ok: r.code === 0, summary: r.code === 0 ? "ผ่าน" : "eslint ทำงานไม่จบ", details: lastLines(r.out, 8) }; }
       const errs = files.reduce((a, f) => a + f.errorCount, 0), warns = files.reduce((a, f) => a + f.warningCount, 0);
       const details = files.flatMap((f) => f.messages.map((m) => `${rel(f.filePath)}:${m.line} ${m.ruleId || ""} — ${m.message}`)).slice(0, 10);
-      if (!errs && !warns && r.code === 0) return { ok: true, summary: `ไม่พบจุดผิด (ตรวจ ${files.length} ไฟล์)`, details: [] };
-      return { ok: false, summary: `พบโค้ดที่ผิดกติกา ${errs + warns} จุด (error ${errs} · warning ${warns})`, details };
+      if (errs || warns || r.code !== 0) return { ok: false, summary: `พบโค้ดที่ผิดกติกา ${errs + warns} จุด (error ${errs} · warning ${warns})`, details };
+      // คอมเมนต์ใหม่ใน src/ (ห้ามแย่ลง) — กติกาอยู่หัวไฟล์ scripts/comment-check.mjs
+      const c = run("lint-comments", process.execPath, [path.join(ROOT, "scripts/comment-check.mjs"), "--json"]);
+      let cc;
+      try { cc = JSON.parse(c.stdout); } catch { return { ok: false, summary: "ตรวจคอมเมนต์ทำงานไม่จบ", details: lastLines(c.out, 8) }; }
+      if (cc.fatal) return { ok: false, summary: `ตรวจคอมเมนต์ไม่ได้: ${cc.fatal}`, details: [] };
+      if (!cc.ok) return { ok: false, summary: `คอมเมนต์ใหม่ผิดกติกา ${cc.issues.length} จุด (${cc.baseWhy})`, details: cc.issues.slice(0, 10).map((i) => `${i.file}:${i.line} [${i.rule}] ${i.message}`) };
+      return { ok: true, summary: `ไม่พบจุดผิด (ตรวจ ${files.length} ไฟล์ · คอมเมนต์ใหม่ผ่าน)`, details: [] };
     },
   },
   {
