@@ -66,8 +66,8 @@ def test_panel_without_address_uses_block_label():
 
 @R
 def test_label_size_follows_tab():
-    """TC-LBLHW-007 หน้าพิมพ์ QR: แท็บ Glass = 9 × 3 · Packing = 9 × 4 · Assembly = 9 × 3 (ขนาดที่ผู้ใช้เลือกเองไม่ถูกทับ)"""
-    assert 'const DEPT_PRESET = { panel: "90x30", glass: "90x30", packing: "90x40" };' in APP
+    """TC-LBLHW-007 หน้าพิมพ์ QR: แท็บ Glass = 9 × 3 · Packing = 9 × 4 · Assembly / Sub-Assembly = 9 × 3 (ขนาดที่ผู้ใช้เลือกเองไม่ถูกทับ)"""
+    assert 'const DEPT_PRESET = { sub: "90x30", panel: "90x30", glass: "90x30", packing: "90x40" };' in APP
     assert 'setLabelPreset((cur) => (AUTO_PRESET.has(cur) ? (DEPT_PRESET[v] || "76x12") : cur));' in APP
 
 

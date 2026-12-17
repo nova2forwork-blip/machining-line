@@ -15,7 +15,7 @@ R = pytest.mark.regression
 ROOT = Path(__file__).resolve().parent.parent
 LABELS = (ROOT / "src" / "labels.js").read_text(encoding="utf-8")
 CASES = ["roll_76x12", "sheet_76x12_code", "sheet_60x10", "roll_90x15_code", "roll_90x30_panel_glass",
-         "sheet_90x30_panel_code", "roll_90x40_bunk", "sheet_20x20_custom"]
+         "sheet_90x30_panel_code", "roll_90x30_sub", "sheet_90x30_sub_code", "roll_90x40_bunk", "sheet_20x20_custom"]
 
 
 @R

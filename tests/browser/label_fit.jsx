@@ -41,6 +41,7 @@ function units(n, kind) {
     const L = { projCode: "DEMO-" + (100 + (i % 7) * 111), projName, projectNumber: "DEMO-001" + (i % 2 ? " · MDF 12" : ""), projectName: projName,
       partNo, mdfNo: i % 4 ? "-" : "MDF-0099", relNo: "P-" + String(100 + (i % 90)) + (i % 5 ? "" : " (L13-L15)"), qtyText: `${(i % 400) + 1} OF ${400 + (i % 9) * 1000}` };
     if (kind === "panel") Object.assign(L, i % 2 ? { addr: ADDR[i % 3] || "-", panel: true } : { panelNo: "GL-" + i + (i % 3 ? "" : "-TEMPERED-LAMINATED"), panelAddr: "x" });
+    if (kind === "sub") Object.assign(L, { sub: true, mdf: i % 4 ? "" : "MDF-0099" });
     if (kind === "bunk") L.bunk = { no: "BUNK-" + (i % 3 ? i : "000" + i + "-EXTRA-LONG-NUMBER"), level: "L09 / L10", elev: "NORTH", count: (i % 9) + 1, projCode: L.projCode,
       items: Array.from({ length: (i % 9) + 1 }, (_, k) => ({ pos: "ABCDEFGHI"[k], addr: k % 2 ? "09-N-" + (200 + k) + "-SEGMENT-LONGER" : "09-N-" + k, unit: "" })) };
     out.push({ id: "u" + i, qr_code: "QR-" + kind + "-" + i, _label: L });
@@ -55,6 +56,8 @@ const CASES = [
   { name: "roll_90x15_code", n: 120, kind: "", opts: { widthMm: 90, heightMm: 15, mode: "roll", showCode: true } },
   { name: "roll_90x30_panel_glass", n: 120, kind: "panel", opts: { widthMm: 90, heightMm: 30, mode: "roll" } },
   { name: "sheet_90x30_panel_code", n: 120, kind: "panel", opts: { widthMm: 90, heightMm: 30, mode: "sheet", showCode: true } },
+  { name: "roll_90x30_sub", n: 120, kind: "sub", opts: { widthMm: 90, heightMm: 30, mode: "roll" } },
+  { name: "sheet_90x30_sub_code", n: 120, kind: "sub", opts: { widthMm: 90, heightMm: 30, mode: "sheet", showCode: true } },
   { name: "roll_90x40_bunk", n: 90, kind: "bunk", opts: { widthMm: 90, heightMm: 40, mode: "roll" } },
   { name: "sheet_20x20_custom", n: 60, kind: "", qrOnly: true, opts: { widthMm: 20, heightMm: 20, mode: "sheet" } },
 ];
