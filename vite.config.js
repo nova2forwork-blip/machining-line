@@ -1,6 +1,8 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import zlib from "node:zlib";
+import { fileURLToPath } from "node:url";
+import { pickCacheDir } from "./scripts/viteCacheDir.mjs";
 
 // แยก vendor เป็นก้อนๆ เพื่อให้ browser cache แยกและโหลดขนาน:
 //  - xlsx ถูก dynamic-import อยู่แล้ว (โหลดเฉพาะตอนนำเข้า Excel)
@@ -42,7 +44,12 @@ const gzipApiPlugin = { name: "gzip-api", configureServer: (s) => { s.middleware
 // ★ 2026-10-26 npm run dev:https (= vite --host --mode https) → เปิดแบบ https ใบรับรองทำเอง
 //   ให้ iPad/แท็บเล็ตในวง LAN ใช้ได้ (Chrome บน iPad บังคับ https · กล้องสแกน QR ใช้ได้เฉพาะ https)
 //   ครั้งแรกเบราว์เซอร์จะเตือน "ไม่ปลอดภัย" → กด แสดงรายละเอียด/ขั้นสูง → เข้าชมเว็บไซต์ · ไม่มีผลกับ build/Vercel
-export default defineConfig(async ({ mode }) => ({
+// dev server หลายตัวพร้อมกัน = แคช dependency คนละที่ (กันแคชชนกันจน 504 Outdated Optimize Dep) · build / preview ไม่ใช้
+//   jsqr ถูก import ตอนเปิดกล้องเท่านั้น → เตรียมไว้ตั้งแต่เปิดเซิร์ฟเวอร์ ไม่ต้องสร้างแคชใหม่กลางทาง · เทส: test_70_cam_qr_reader
+const ROOT = fileURLToPath(new URL(".", import.meta.url));
+export default defineConfig(async ({ mode, command, isPreview }) => ({
+  ...(command === "serve" && !isPreview ? { cacheDir: pickCacheDir(ROOT, mode) } : {}),
+  optimizeDeps: { include: ["jsqr"] },
   plugins: [react(), gzipApiPlugin, ...(mode === "https" ? [(await import("@vitejs/plugin-basic-ssl")).default()] : [])],
   server: { proxy: devProxy },
   // ★ 2026-12-04 รหัส build — ผลอ่าน PDF ที่จำไว้ในเครื่อง (src/release/readCache.js) ผูกกับ build · build ใหม่ = อ่านใหม่ (กันผลจากตัวอ่านเก่า)

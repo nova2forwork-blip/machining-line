@@ -4009,7 +4009,7 @@ function WorkArea({ step, elapsed, unit, progress, qty, setQty, status, setStatu
 }
 
 // ── Camera QR scanner (rear camera + jsQR) with manual fallback ────────────
-function CameraScan({ onDecoded, onManualEntry, onPickUnit, busy, onClose, locked = false }) {
+export function CameraScan({ onDecoded, onManualEntry, onPickUnit, busy, onClose, locked = false }) {
   // ★ รอบ 11 (A2): เรียก onDecoded "ตัวล่าสุด" เสมอ — เดิมกล้องจับฟังก์ชันตอนเปิดกล้องไว้ (effect [camOn])
   //   → สถานีแพ็กที่เปิดกล้องค้าง เห็นรายการลูก "ตอนเปิดกล้อง" ตลอด → ถือกล้องค้างที่ป้ายเดิม = เพิ่มซ้ำทุก 1 วิ
   const onDecodedRef = useRef(onDecoded);
@@ -4026,6 +4026,7 @@ function CameraScan({ onDecoded, onManualEntry, onPickUnit, busy, onClose, locke
   const [manual, setManual] = useState("");
   const [err, setErr] = useState("");
   const [errKind, setErrKind] = useState("");   // เหตุที่เปิดกล้องไม่ได้ → โชว์วิธีแก้
+  const [qrFail, setQrFail] = useState(false);
   const [pickList, setPickList] = useState(null);   // [options] ให้เลือก "โปรเจค" เมื่อเบอร์พาร์ทอยู่หลายโปรเจค
   const [pickFilter, setPickFilter] = useState("");   // ค้นหาโปรเจคในตัวเลือก (กรณีมีหลายสิบโปรเจค)
   const [camOn, setCamOn] = useState(true);    // ★ กด SCAN → กล้องเปิดทันที · ขอสิทธิ์ไปแล้วครั้งเดียว จึงไม่ถามซ้ำ (กด "พักกล้อง" ปิดชั่วคราวได้)
@@ -4174,7 +4175,10 @@ function CameraScan({ onDecoded, onManualEntry, onPickUnit, busy, onClose, locke
     }
     let jsQRmod = null;
     async function loop() {
-      const mod = await import("jsqr");
+      // โหลดตัวอ่านไม่ขึ้น (เน็ตกระตุก · dev server แคชเก่า 504) = กล้องเปิดได้แต่ไม่มีวันสแกนติด → ต้องบอกคนหน้าเครื่อง
+      //   เบราว์เซอร์จำว่า import ล้มแล้ว ลองซ้ำในหน้าเดิมไม่หาย → ให้โหลดหน้าใหม่ · เทส: test_70_cam_qr_reader
+      let mod;
+      try { mod = await import("jsqr"); } catch { if (!cancelled) setQrFail(true); return; }
       jsQRmod = mod.default || mod;
       const v = videoRef.current, cv = canvasRef.current;
       if (!v || !cv) return;
@@ -4283,6 +4287,13 @@ function CameraScan({ onDecoded, onManualEntry, onPickUnit, busy, onClose, locke
           </button>
         )}
       </div>
+      {qrFail && (
+        <div className="stn-qr-fail" role="alert">
+          <span>{t("โหลดตัวอ่าน QR ไม่สำเร็จ — กล้องเปิดได้แต่จะสแกนไม่ติด · กดโหลดหน้าใหม่ หรือพิมพ์รหัสด้านล่างแทน",
+            "QR reader failed to load — the camera can't scan. Reload the page, or type the code below.")}</span>
+          <button type="button" className="stn-pill stn-qr-reload" onClick={() => window.location.reload()}>{t("โหลดหน้าใหม่", "Reload page")}</button>
+        </div>
+      )}
       {err && <div className="stn-err" style={{ marginTop: 10 }}>{err}</div>}
       {err && errKind && errKind !== "other" && <CameraFixHelp kind={errKind} t={t} />}
       <form className="stn-cam-manual" onSubmit={submitManual}>

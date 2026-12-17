@@ -24,6 +24,8 @@ try {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true });
   if (args.session) await ctx.addInitScript((v) => { try { localStorage.setItem("mls-session", v); } catch { /* ignore */ } }, JSON.stringify(args.session));
   const page = await ctx.newPage();
+  // args.block = รูปแบบ URL ที่ให้โหลดไม่ได้ (จำลองไฟล์หาย / เซิร์ฟเวอร์ตอบ error) เช่น ["**/jsqr.js*"]
+  for (const pat of args.block || []) await page.route(pat, (rt) => rt.abort());
   page.on("pageerror", (e) => { if (!/WebSocket/i.test(String(e))) errs.push(String(e).slice(0, 300)); });
   // ตัด error ของ HMR (websocket ของ Vite) — ไม่ใช่ของแอป
   page.on("console", (m) => { if (m.type() === "error" && !/WebSocket|\[vite\]/i.test(m.text())) errs.push(m.text().slice(0, 300)); });
