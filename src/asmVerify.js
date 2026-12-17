@@ -64,11 +64,14 @@ export function bomStatus(bom, installed, made) {
 }
 
 // ปัญหาของชั้นใน (แผง / ซับ / บั้งข้างใน) ที่ตารางบนไม่เห็น · ชั้นแรกที่ยังไม่ประกอบ ตารางบนนับแล้ว → นับเฉพาะชั้นที่ลึกกว่า
+// แผงชั้นแรกที่ยังไม่ประกอบและไม่มีของข้างใน = ตารางบนขึ้น "ยังไม่ประกอบ" อยู่แล้ว · นับซ้ำจะได้ตารางล่างที่ไม่มีอะไรเพิ่ม · เทส: test_avs_008
+const sameAsTopRow = (x, depth) => depth === 1 && x.unbuilt && !(x.children || []).length;
+
 export function nestIssues(tree) {
   let bad = 0, warn = 0;
   const walk = (ns, depth) => (ns || []).forEach((x) => {
     if (x.loop || x.status === "issue") bad += 1;
-    else if (x.status === "partial" || (depth > 1 && x.unbuilt)) warn += 1;
+    else if ((x.status === "partial" && !sameAsTopRow(x, depth)) || (depth > 1 && x.unbuilt)) warn += 1;
     walk(x.children, depth + 1);
   });
   walk(tree, 1);

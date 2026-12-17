@@ -139,6 +139,8 @@ def node(qr, kind="panel", children=None, **kw):
     ([node("P1", children=[], loop=True)], True),                                        # ซ้อนวน — ต้องเห็นคำเตือน
     ([node("P1", children=[], made=30)], True),                                          # ทั้งล็อต — ข้อมูลที่ตารางบนไม่มี
     ([node("B2", kind="package", children=[], made=3)], False),                          # ตัวบั้งไม่นับล็อต
+    ([node("P1", children=[], status="partial", unbuilt=True)], False),                  # แผงยังไม่ประกอบ ไม่มีของข้างใน = ตารางบนบอกแล้ว
+    ([node("P1", children=[], status="partial")], True),                                 # ประกอบแล้วแต่ข้างในยังไม่ครบ = ตารางบนไม่มี
     ([], False),
 ])
 def test_avs_008_nest_card_only_when_deeper_than_one_level(js, tree, want):
