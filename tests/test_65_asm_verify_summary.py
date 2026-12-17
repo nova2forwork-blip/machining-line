@@ -6,7 +6,9 @@ r"""TC-AVS — หน้าตรวจงานประกอบ / แพ็�
 3) ชิปรายชื่อที่ยังไม่ประกอบ: แสดงก่อน 10 ชิป ที่เหลือกด "ดูทั้งหมด (+N)"
 4) App.jsx ใช้ค่าจาก asmVerify.js จริง (แถบใหญ่ + แถวในตาราง + ป้าย)
 5) ตาราง "ของทุกชั้น" แสดงเฉพาะเมื่อมีของลึกกว่า 1 ชั้น (หรือ ซ้อนวน / ทั้งล็อต) · ปุ่ม "เปิด ›" อยู่ในคอลัมน์ QR ของตารางบน
-   · แถบ "อยู่ใน …" อยู่ใต้หัวหน้า ไม่ผูกกับตารางล่าง
+   · แถบ "อยู่ใน …" อยู่ในหัวหน้า ไม่ผูกกับตารางล่าง · ปุ่มกลับอยู่บนซ้ายเหมือนหน้าอื่น
+6) ชั้นใน (แผง / ซับ / บั้งข้างใน) มีปัญหา → ผลสรุปด้านบนต้องไม่เขียว ตามลำดับ แดง > เหลือง > เขียว · ช่อง KPI ยังนับเฉพาะตารางบน
+7) ไม่มีแผน (BOM) เลย = เทียบไม่ได้ → ไม่ขึ้น "นอกแผน" (ไม่ได้ใส่ผิด) และไม่ดึงเบอร์แม่ให้เหลือง/แดง
 """
 import re
 from pathlib import Path
@@ -72,7 +74,7 @@ def test_avs_003_all_done_is_green(js):
     ({"rows": [row("A", "over")], "hasOver": True}, "bad", "เกินจำนวน"),
     ({"rows": [row("A", "partial", planned=3)]}, "warn", "ยังไม่ครบตามแผน"),
     ({"rows": [row("A", "missing")]}, "warn", "ยังไม่ครบตามแผน"),
-    ({"rows": []}, "warn", "ยังไม่ครบตามแผน"),
+    ({"rows": []}, "warn", "ยังไม่มีแผน (BOM)"),                                  # ไม่มี BOM = เทียบไม่ได้ (ไม่ใช่ "ใส่ผิด")
 ])
 def test_avs_004_problem_cases_never_green(js, patch, tone, word):
     """TC-AVS-004 นอกแผน / เกิน = แดง · ขาด / ยังไม่สแกน / ไม่มี BOM = เหลือง — ไม่มีกรณีไหนเขียว"""
@@ -159,10 +161,94 @@ def test_avs_010_app_layout_nest_path_and_open_buttons():
     page = APP[APP.index("function AssemblyVerifyPage("):APP.index("function AssemblyStationHistory(")]
     tree_fn = APP[APP.index("function PackNestTree("):APP.index("function NestPath(")]
     assert "<NestPath " in page and "pathUp" not in tree_fn
-    assert re.search(r"\{treeNeedsCard\(R\.nestTree\) && \(\s*<Card", page)
+    assert re.search(r"\{treeNeedsCard\(R\.nestTree\) && \(\s*<div ref=\{treeCardRef\}[^>]*>\s*<Card", page)
     qr_col = page[page.index('key: "qrs"'):]
     qr_col = qr_col[:qr_col.index("]}")]
     assert "OPEN[u.qr] ? <Btn" in qr_col and "load(u.qr, null)" in qr_col
     table = page[page.index('id="asm-verify-rows"'):]
     cols = re.findall(r'\{ key: "(\w+)", header:', table[:table.index("]} />")])
     assert cols == ["part", "name", "planned", "scanned", "status", "qrs"]
+
+
+def full_tree(**panel_kw):
+    """บั้ง › แผง 2 ใบ › ชิ้น · ค่าเริ่มต้น = ครบทุกชั้น"""
+    kids = [node("A1", kind="part")]
+    return [node("P1", children=kids, status="complete"), node("P2", children=kids, **{"status": "complete", **panel_kw})]
+
+
+TOP_OK = {"rows": [row("P1", "complete"), row("P2", "complete")], "extra": [], "complete": True,
+          "hasOver": False, "unbuilt": [], "ok": True, "plannedTotal": 2, "scannedTotal": 2}
+
+
+@N
+@pytest.mark.parametrize("tree, tone, title, bad, warn", [
+    (full_tree(status="issue"), "bad", "⚠ ชั้นในมีของเกิน/ไม่อยู่ในแผน", 1, 0),                       # ชั้นบนครบ แต่แผงข้างในมีของเกิน/นอกแผน
+    (full_tree(status="partial"), "warn", "◐ ชั้นในยังไม่ครบ", 0, 1),                                  # ชั้นบนครบ แต่แผงข้างในยังไม่ครบ
+    ([node("P1", children=[node("S1", kind="subassembly", children=[], status="partial")], status="complete")],
+     "warn", "◐ ชั้นในยังไม่ครบ", 0, 1),                                                               # ซับลึก 2 ชั้น มีแผน แต่ยังสแกน 0
+    ([node("B2", kind="package", children=[node("P9", children=[], status="noplan", unbuilt=True)], status="complete")],
+     "warn", "◐ ชั้นในยังไม่ครบ", 0, 1),                                                               # แผงในบั้งข้างในยังไม่ประกอบ
+    (full_tree(loop=True), "bad", "⚠ ชั้นในมีของเกิน/ไม่อยู่ในแผน", 1, 0),                             # ซ้อนวน
+])
+def test_avs_011_inner_layer_problem_is_never_green(js, tree, tone, title, bad, warn):
+    """TC-AVS-011 ชั้นบนครบ แต่ชั้นในมีปัญหา → ผลสรุปแดง/เหลือง ตามความรุนแรง · ห้ามขึ้น "✓ ครบตามแผน" · ช่อง KPI ยังนับเฉพาะตารางบน"""
+    S = js("verifySummary", {**TOP_OK, "nestTree": tree}, m="av")
+    assert (S["tone"], S["title"]) == (tone, title)
+    assert "✓" not in S["title"] and "ครบตามแผน" not in S["title"]
+    assert (S["nest"]["bad"], S["nest"]["warn"]) == (bad, warn)
+    assert S["counts"]["complete"] == 2 and S["counts"]["issue"] == 0, "ช่อง KPI นับเฉพาะแถวตารางบน"
+    assert js("treeNeedsCard", tree, m="av") is True, "ปุ่ม \"ดูของทุกชั้น\" ต้องมีตารางให้เลื่อนไป"
+
+
+@P
+def test_avs_012_all_layers_complete_is_green(js):
+    """TC-AVS-012 ครบและถูกทุกชั้นจริง (แผงที่ไม่มีแผนย่อยเลยไม่นับเป็นปัญหา) → เขียว "✓ ทำถูกและครบตามแผน\""""
+    tree = full_tree() + [node("P3", children=[], status="noplan")]
+    S = js("verifySummary", {**TOP_OK, "nestTree": tree}, m="av")
+    assert (S["tone"], S["title"], S["nest"]["tone"]) == ("ok", "✓ ทำถูกและครบตามแผน", "ok")
+
+
+@N
+def test_avs_013_red_beats_yellow_and_top_title_wins(js):
+    """TC-AVS-013 ชั้นบนขาด (เหลือง) + ชั้นในเกิน (แดง) → แดง · หัวข้อยังบอกปัญหาของชั้นบนก่อน · ซ้ำบั้ง = แดง"""
+    top = {**TOP_OK, "rows": [row("P1", "complete"), row("P2", "partial", planned=2)], "complete": False, "ok": False}
+    S = js("verifySummary", {**top, "nestTree": full_tree(status="issue")}, m="av")
+    assert (S["tone"], S["title"]) == ("bad", "◐ ยังไม่ครบตามแผน")
+    S2 = js("verifySummary", {**TOP_OK, "shared": [{"qr": "x"}]}, m="av")
+    assert (S2["tone"], S2["title"]) == ("bad", "⚠ มีชิ้นที่อยู่ในบั้งอื่นด้วย")
+
+
+@P
+@pytest.mark.parametrize("bom, inst, want", [
+    ([], [], "noplan"),                                                                         # ไม่มีแผนย่อยเลย — ไม่ใช่ "ยังไม่ครบ · 0 รายการ"
+    ([], [{"child_pm_id": "a"}], "noplan"),                                                     # ไม่มีแผน แต่ใส่ของ — เทียบไม่ได้ ไม่ใช่ "นอกแผน"
+    ([{"child_pm_id": "a", "qty": 2}], [], "partial"),                                          # มีแผนจริง สแกน 0 = เหลือง
+    ([{"child_pm_id": "a", "qty": 1}], [{"child_pm_id": "a"}], "complete"),
+    ([{"child_pm_id": "a", "qty": 1}], [{"child_pm_id": "b"}], "issue"),
+    ([{"child_pm_id": "a", "qty": 1}], [{"child_pm_id": "a", "qty": 2}], "issue"),
+])
+def test_avs_014_node_status_separates_no_plan_from_zero_scanned(js, bom, inst, want):
+    """TC-AVS-014 แผง/ซับในต้นไม้: มีแผนแต่สแกน 0 = partial (เหลือง) · ไม่มีแผนเลย = noplan (ไม่ดึงเบอร์แม่)"""
+    assert js("bomStatus", bom, inst, 1, m="av") == want
+
+
+@N
+def test_avs_015_no_plan_is_not_called_wrong_part(js):
+    """TC-AVS-015 เบอร์ที่ยังไม่มีแผน (BOM) + ใส่ของ 4 ชิ้น → ไม่ขึ้น "นอกแผน / ใส่ผิด" · เหลือง "ยังไม่มีแผนให้เทียบ\""""
+    R = {"rows": [], "extra": [{"qr": f"Q{i}"} for i in range(4)], "complete": False, "hasOver": False,
+         "unbuilt": [], "ok": False, "plannedTotal": 0, "scannedTotal": 4}
+    S = js("verifySummary", R, m="av")
+    assert (S["tone"], S["title"], S["noPlan"], S["counts"]["extra"]) == ("warn", "◐ เบอร์นี้ยังไม่มีแผน (BOM) ให้เทียบ", True, 0)
+    page = APP[APP.index("function AssemblyVerifyPage("):APP.index("function AssemblyStationHistory(")]
+    assert 'className={S.noPlan ? "" : "vd-alert"}' in page, "การ์ดของที่ใส่ไปแล้ว (ไม่มีแผน) ต้องไม่ใช่การ์ดเตือนสีแดง"
+
+
+@N
+def test_avs_016_header_back_button_top_left_like_other_pages():
+    """TC-AVS-016 หัวหน้า: ปุ่มกลับอยู่บนซ้าย (rw-back + ลูกศร) เหมือนหน้าอื่น · แถบ "อยู่ใน" อยู่ในหัวหน้า เป็นปุ่มชัด"""
+    page = APP[APP.index("function AssemblyVerifyPage("):APP.index("function AssemblyStationHistory(")]
+    head = page[page.index('<div className="vd">'):page.index('<Card title="ผลเทียบกับแผน">')]
+    assert head.index('className="rw-back"') < head.index('className="vd-title"')
+    assert '<Icon name="arrowLeft"' in head and head.index("<NestPath ") < head.index("</div>\n        </div>")
+    nest = APP[APP.index("function NestPath("):APP.index("function AssemblyVerifyPage(")]
+    assert 'className="vd-crumb"' in nest

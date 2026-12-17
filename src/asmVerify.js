@@ -19,23 +19,60 @@ export function rowMatches(r, f) {
 
 export const ROW_FILTERS = ["all", "issue", "complete", "partial", "missing", "over", "unbuilt"];
 
+const TONE_RANK = { ok: 0, warn: 1, bad: 2 };
+const worse = (a, b) => (TONE_RANK[b] > TONE_RANK[a] ? b : a);
+
 export function verifySummary(R) {
   const rows = R.rows || [];
+  // เบอร์ที่ยังไม่มีแผน (BOM) เลย = เทียบไม่ได้ · ของที่ใส่ไม่นับเป็น "นอกแผน" (ไม่ได้ใส่ผิด)
+  const noPlan = rows.length === 0;
   const n = (f) => rows.filter((r) => rowMatches(r, f)).length;
   const counts = {
     all: rows.length, issue: n("issue"), complete: n("complete"), partial: n("partial"),
-    missing: n("missing"), over: n("over"), unbuilt: n("unbuilt"), extra: (R.extra || []).length,
+    missing: n("missing"), over: n("over"), unbuilt: n("unbuilt"), extra: noPlan ? 0 : (R.extra || []).length,
   };
+  const shared = (R.shared || []).length;
+  const nest = nestIssues(R.nestTree);
   const unbuiltNames = R.unbuilt || [];
-  const ok = !!R.ok && !unbuiltNames.length && !counts.unbuilt && !counts.extra && !counts.over;
-  const tone = ok ? "ok" : (counts.extra || R.hasOver || counts.over) ? "bad" : "warn";
+  const topOk = !!R.ok && !unbuiltNames.length && !counts.unbuilt && !counts.extra && !counts.over && !noPlan;
+  const topTone = topOk ? "ok" : (counts.extra || R.hasOver || counts.over) ? "bad" : "warn";
+  const tone = worse(worse(topTone, shared ? "bad" : "ok"), nest.tone);
+  const ok = tone === "ok";
   const title = ok ? "✓ ทำถูกและครบตามแผน"
     : unbuiltNames.length || counts.unbuilt ? "⚠ ใส่ของที่ยังไม่ประกอบ"
       : counts.extra ? "⚠ มีชิ้นที่ไม่อยู่ในแผน (อาจใส่ผิด/เกิน)"
         : (R.hasOver || counts.over) ? "⚠ มีชิ้นเกินจำนวนที่แผนกำหนด"
-          : "◐ ยังไม่ครบตามแผน";
+          : shared ? "⚠ มีชิ้นที่อยู่ในบั้งอื่นด้วย"
+            : noPlan ? "◐ เบอร์นี้ยังไม่มีแผน (BOM) ให้เทียบ"
+              : topOk && nest.bad ? "⚠ ชั้นในมีของเกิน/ไม่อยู่ในแผน"
+                : topOk ? "◐ ชั้นในยังไม่ครบ"
+                  : "◐ ยังไม่ครบตามแผน";
   const note = !ok && (unbuiltNames.length || counts.unbuilt) ? "ยังไม่มีบันทึกเสร็จที่สเตชัน" : "";
-  return { tone, title, note, counts, unbuiltNames };
+  return { tone, title, note, counts, unbuiltNames, noPlan, nest };
+}
+
+// สถานะเทียบแผนของเบอร์ในต้นไม้ · ไม่มีแผนเลย = "noplan" (ไม่ดึงเบอร์แม่ให้เหลือง/แดง)
+export function bomStatus(bom, installed, made) {
+  const m = Math.max(1, Math.floor(Number(made) || 1));
+  const need = {}; (bom || []).forEach((b) => { need[b.child_pm_id] = (need[b.child_pm_id] || 0) + (Number(b.qty) || 0) * m; });
+  if (!Object.keys(need).length) return "noplan";
+  const got = {}; (installed || []).forEach((x) => { got[x.child_pm_id] = (got[x.child_pm_id] || 0) + Math.max(1, Math.floor(Number(x.qty) || 1)); });
+  const extra = Object.keys(got).some((k) => !(k in need));
+  const over = Object.keys(need).some((k) => (got[k] || 0) > need[k]);
+  const full = Object.keys(need).every((k) => (got[k] || 0) >= need[k]);
+  return extra || over ? "issue" : full ? "complete" : "partial";
+}
+
+// ปัญหาของชั้นใน (แผง / ซับ / บั้งข้างใน) ที่ตารางบนไม่เห็น · ชั้นแรกที่ยังไม่ประกอบ ตารางบนนับแล้ว → นับเฉพาะชั้นที่ลึกกว่า
+export function nestIssues(tree) {
+  let bad = 0, warn = 0;
+  const walk = (ns, depth) => (ns || []).forEach((x) => {
+    if (x.loop || x.status === "issue") bad += 1;
+    else if (x.status === "partial" || (depth > 1 && x.unbuilt)) warn += 1;
+    walk(x.children, depth + 1);
+  });
+  walk(tree, 1);
+  return { bad, warn, tone: bad ? "bad" : warn ? "warn" : "ok" };
 }
 
 // ชิปรายชื่อที่ยังไม่ประกอบ: บั้งใหญ่มีหลายสิบเบอร์ → แสดงก่อน limit ชิป ที่เหลือกด "ดูทั้งหมด"
@@ -47,9 +84,10 @@ export function chipSlice(names, showAll, limit = 10) {
 
 const TREE_OPENABLE = new Set(["subassembly", "panel", "package"]);
 
-// ตารางล่าง (ของทุกชั้น) มีชั้นเดียวก็ซ้ำกับตารางบน → แสดงเมื่อมีของลึกกว่า 1 ชั้น หรือมีสิ่งที่ตารางบนไม่มี (ซ้อนวน · ทั้งล็อต)
+// ตารางล่าง (ของทุกชั้น) มีชั้นเดียวก็ซ้ำกับตารางบน → แสดงเมื่อมีของลึกกว่า 1 ชั้น หรือมีสิ่งที่ตารางบนไม่มี (ซ้อนวน · ทั้งล็อต · ชั้นในมีปัญหา)
 export function treeNeedsCard(tree) {
-  return (tree || []).some((n) => (n.children || []).length > 0 || n.loop || (n.kind !== "package" && Number(n.made) > 1));
+  return (tree || []).some((n) => (n.children || []).length > 0 || n.loop || (n.kind !== "package" && Number(n.made) > 1))
+    || nestIssues(tree).tone !== "ok";
 }
 
 // QR ในตารางบนที่กด "เปิด ›" ต่อได้ = บั้ง / แผง / ซับ ชั้นแรกของต้นไม้

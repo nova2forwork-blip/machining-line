@@ -26,7 +26,7 @@ import { pagePeek, pagePut, pageMerge } from "./pageCache.js";
 import { ROLE_LABELS, getSession, setSession, clearSession, appLogin, isAdmin, canManage } from "./auth.js";
 import { enterFullscreen } from "./fullscreen.js";
 import { printLabels, LABEL_PRESETS, bunkLabelInfo, qrSvgMap } from "./labels.js";
-import { verifySummary, rowTone, rowMatches, chipSlice, treeNeedsCard, openMap } from "./asmVerify.js";
+import { verifySummary, rowTone, rowMatches, chipSlice, treeNeedsCard, openMap, bomStatus } from "./asmVerify.js";
 import { tsvToRows } from "./tsv.js";
 import { useUpdateReady, applyUpdate } from "./updatePrompt.js";
 import { useLang, getLang } from "./i18n-dom.js";
@@ -3996,15 +3996,6 @@ ${ls}${r.moves.length > 10 ? `
 //   จำกัด 6 ชั้น · กันวน (ตามสายบรรพบุรุษ) · โหลดแต่ละเบอร์ครั้งเดียว (แคชต่อการเปิดหน้า)
 const PACK_TREE_MAX_DEPTH = 6;
 const TREE_EXPANDABLE = new Set(["subassembly", "panel", "package"]);
-function asmBomStatus(bom, installed, made) {
-  const m = Math.max(1, Math.floor(Number(made) || 1));
-  const need = {}; (bom || []).forEach((b) => { need[b.child_pm_id] = (need[b.child_pm_id] || 0) + (Number(b.qty) || 0) * m; });
-  const got = {}; (installed || []).forEach((x) => { got[x.child_pm_id] = (got[x.child_pm_id] || 0) + Math.max(1, Math.floor(Number(x.qty) || 1)); });
-  const extra = Object.keys(got).some((k) => !(k in need));
-  const over = Object.keys(need).some((k) => (got[k] || 0) > need[k]);
-  const full = Object.keys(need).length > 0 && Object.keys(need).every((k) => (got[k] || 0) >= need[k]);
-  return extra || over ? "issue" : full ? "complete" : "partial";
-}
 function loadAsmNode(qr, cache) {
   if (cache.has(qr)) return cache.get(qr);
   const pr = (async () => {
@@ -4021,21 +4012,22 @@ function loadAsmNode(qr, cache) {
   cache.set(qr, pr);
   return pr;
 }
-async function asmTreeNodes(installed, unitMap, depth, ancestors, cache) {
+async function asmTreeNodes(installed, unitMap, depth, ancestors, cache, parentIsPkg) {
   const nodes = await Promise.all((installed || []).map(async (x) => {
     const u = unitMap[x.child_unit_id] || {};
     const node = { key: x.child_unit_id, qr: u.qr_code || "—", part_no: u.part_no || "?", part_name: u.part_name || "", kind: u.kind || "part",
       name: (u.kind === "package" && u.bunk_no) || u.part_no || "?", qty: Math.max(1, Math.floor(Number(x.qty) || 1)),
-      children: null, status: null, loop: false, made: null, noBom: false };
+      children: null, status: null, loop: false, made: null, noBom: false,
+      unbuilt: !!parentIsPkg && ["panel", "subassembly"].includes(u.kind) && u.status !== "finished" };
     if (TREE_EXPANDABLE.has(node.kind) && u.qr_code) {
       if (ancestors.has(u.qr_code)) node.loop = true;
       else if (depth < PACK_TREE_MAX_DEPTH) {
         const info = await loadAsmNode(u.qr_code, cache);
         if (info && info.st) {
           const inst2 = info.st.installed || [];
-          node.children = await asmTreeNodes(inst2, info.map, depth + 1, new Set([...ancestors, u.qr_code]), cache);
+          node.children = await asmTreeNodes(inst2, info.map, depth + 1, new Set([...ancestors, u.qr_code]), cache, node.kind === "package");
           node.made = node.kind === "package" ? 1 : info.made;
-          node.status = asmBomStatus(info.st.bom || [], inst2, node.made);
+          node.status = bomStatus(info.st.bom || [], inst2, node.made);
         } else if (info && info.noBom) node.noBom = true;
       }
     }
@@ -4069,8 +4061,8 @@ const treeKindLabel = (k) => (k === "package" ? "บั้ง" : k === "panel" ?
 function PackNestTree({ rootName, rootKind = "package", tree, onOpen }) {
   const isPackRoot = rootKind === "package";
   const stLabel = (kind, st) => kind === "package"
-    ? { complete: "✓ ครบตามใบ", partial: "ยังไม่ครบ", issue: "⚠ มีของเกิน/ไม่อยู่ในใบ" }[st]
-    : { complete: "✓ ครบตามแผน", partial: "ยังไม่ครบ", issue: "⚠ มีของเกิน/ไม่อยู่ในแผน" }[st];
+    ? { complete: "✓ ครบตามใบ", partial: "ยังไม่ครบ", issue: "⚠ มีของเกิน/ไม่อยู่ในใบ", noplan: "ไม่มีแผนให้เทียบ" }[st]
+    : { complete: "✓ ครบตามแผน", partial: "ยังไม่ครบ", issue: "⚠ มีของเกิน/ไม่อยู่ในแผน", noplan: "ไม่มีแผนให้เทียบ" }[st];
   const tot = packTreeTotals(tree);
   const Rows = ({ nodes, depth }) => (
     <>
@@ -4084,10 +4076,11 @@ function PackNestTree({ rootName, rootKind = "package", tree, onOpen }) {
               {exp
                 ? <>
                     {n.kind !== "package" ? <span className="asm-tree-qty in-row">{`×${nc(n.qty)}`}</span> : null}
-                    {n.status ? <span className={"asm-tree-st " + n.status}>{stLabel(n.kind, n.status)}</span> : null}
+                    {n.status ? <span className={"asm-tree-st " + n.status}>{n.status === "partial" && !(n.children || []).length ? "ยังไม่สแกน" : stLabel(n.kind, n.status)}</span> : null}
+                    {depth > 1 && n.unbuilt ? <span className="asm-tree-st partial">ยังไม่ประกอบ</span> : null}
                     {n.loop ? <span className="asm-tree-st issue">⚠ ซ้อนวน</span> : null}
                     {n.noBom ? <span className="asm-tree-meta">เปิดดูไม่ได้ (ไม่มี BOM)</span> : null}
-                    <span className="asm-tree-meta">{n.children ? `${nc(n.children.length)} รายการ` : ""}</span>
+                    {n.children && n.children.length ? <span className="asm-tree-meta">{`${nc(n.children.length)} รายการ`}</span> : null}
                     {n.kind !== "package" && n.made > 1 ? <span className="asm-tree-meta lot">{`ทั้งล็อต: ทำ ${nc(n.made)} ชิ้น`}</span> : null}
                     {n.qr && n.qr !== "—" ? <span className="asm-tree-qr">{n.qr}</span> : null}
                     {n.qr && n.qr !== "—" ? <Btn variant="ghost" size="sm" className="asm-nest-go" onClick={() => onOpen(n.qr)}>เปิด ›</Btn> : null}
@@ -4118,18 +4111,22 @@ function PackNestTree({ rootName, rootKind = "package", tree, onOpen }) {
   );
 }
 
-function NestPath({ rootName, pathUp, onOpen }) {
+function NestPath({ rootName, rootKind, pathUp, onOpen }) {
   return (
-    <div className="asm-nest-path vd-path">
-      <span className="lbl">อยู่ใน</span>
+    <nav className="vd-path" aria-label="อยู่ใน">
+      <span className="vd-path-lbl">อยู่ใน</span>
       {pathUp.map((lvl, i) => (
-        <span key={i} className="lvl">
-          {lvl.map((o) => <Btn key={o.qr} variant="ghost" size="sm" className="asm-nest-go" onClick={() => onOpen(o.qr)}>{o.name}</Btn>)}
-          <span className="sep">›</span>
+        <span key={i} className="vd-path-lvl">
+          {lvl.map((o) => (
+            <button key={o.qr} type="button" className="vd-crumb" onClick={() => onOpen(o.qr)} title={`เปิด ${o.name}`}>
+              <span className={"vd-kind k-" + (o.kind || "package")}>{treeKindLabel(o.kind || "package")}</span>{o.name}<span className="vd-crumb-go" aria-hidden="true">›</span>
+            </button>
+          ))}
+          <span className="vd-path-sep" aria-hidden="true">/</span>
         </span>
       ))}
-      <b>{rootName}</b>
-    </div>
+      <span className="vd-path-here"><span className={"vd-kind k-" + (rootKind || "package")}>{treeKindLabel(rootKind) || "—"}</span>{rootName}</span>
+    </nav>
   );
 }
 
@@ -4142,6 +4139,7 @@ function AssemblyVerifyPage({ initialQr, onConsumeInitial, initialFilter = null 
   const [showAllUnb, setShowAllUnb] = useState(false);
   const rowsCardRef = useRef(null);
   const extraCardRef = useRef(null);
+  const treeCardRef = useRef(null);
   const [sel, setSel] = useState(null);       // parent meta ที่เลือก
   const [result, setResult] = useState(null);  // ผลเทียบ
   const [busy, setBusy] = useState(false);
@@ -4241,7 +4239,7 @@ function AssemblyVerifyPage({ initialQr, onConsumeInitial, initialFilter = null 
         ...(await (async () => {
           const hasInner = installed.some((x) => TREE_EXPANDABLE.has(unitMap[x.child_unit_id]?.kind || "part"));
           const pathUp = await asmPathUp(qr);
-          const tree = hasInner ? await asmTreeNodes(installed, unitMap, 1, new Set([qr]), new Map()) : [];
+          const tree = hasInner ? await asmTreeNodes(installed, unitMap, 1, new Set([qr]), new Map(), isPkg) : [];
           let rootName = isPkg ? (meta?.bunk_no || null) : (meta?.part_no || null);
           let rootKind = meta?.kind || null;
           if ((!rootName || !rootKind) && (tree.length || pathUp.length)) {   // เปิดด้วย QR ตรงๆ → ถามชื่อ/ชนิดเบอร์นี้เอง
@@ -4316,6 +4314,9 @@ function AssemblyVerifyPage({ initialQr, onConsumeInitial, initialFilter = null 
       <div className="vd">
         <div className="page-head">
           <div>
+            <div className="vd-nav">
+              <button type="button" className="rw-back" onClick={back} data-testid="rw-back"><Icon name="arrowLeft" size={16} /> กลับรายการตรวจงาน</button>
+            </div>
             <div className="vd-title">
               {R ? <span className={"vd-kind k-" + kindCls}>{kindTxt}</span> : null}
               <div className="page-title">{R ? R.parentNo : sel?.part_no || "ตรวจงานประกอบ / แพ็ก"}</div>
@@ -4326,12 +4327,9 @@ function AssemblyVerifyPage({ initialQr, onConsumeInitial, initialFilter = null 
               {sel?.project_code && sel.project_code !== "-" ? <span>{sel.project_code}</span> : null}
               {sel?.qr_code && sel.qr_code !== R.parentNo ? <span className="vd-qr">QR {sel.qr_code}</span> : null}
             </> : "ตรวจงานประกอบ / แพ็ก"}</div>
-          </div>
-          <div style={{ display: "flex", gap: 8 }}>
-            <button type="button" className="rw-back" onClick={back} data-testid="rw-back"><span aria-hidden="true">←</span> กลับ</button>
+            {R && !busy && R.nestPath.length > 0 && <NestPath rootName={R.nestRoot} rootKind={R.isPackage ? "package" : R.nestKind} pathUp={R.nestPath} onOpen={(qq) => load(qq, null)} />}
           </div>
         </div>
-        {R && !busy && R.nestPath.length > 0 && <NestPath rootName={R.nestRoot} pathUp={R.nestPath} onOpen={(qq) => load(qq, null)} />}
         {busy && <Card><div style={{ color: "var(--muted)", padding: 8 }}>กำลังโหลด…</div></Card>}
         {err && !busy && <Card><div style={{ color: "var(--danger-hi)", fontSize: 13, padding: 8, lineHeight: 1.6 }}>{err}</div></Card>}
         {R && !busy && (<>
@@ -4346,6 +4344,12 @@ function AssemblyVerifyPage({ initialQr, onConsumeInitial, initialFilter = null 
                     {chips.shown.map((x, i) => <span key={x + ":" + i} className="vd-unb-chip">{x}</span>)}
                     {chips.more > 0 ? <button type="button" className="vd-unb-more" onClick={() => setShowAllUnb(true)}>{`ดูทั้งหมด (+${nc(chips.more)})`}</button> : null}
                     {showAllUnb && S.unbuiltNames.length > 10 ? <button type="button" className="vd-unb-more" onClick={() => setShowAllUnb(false)}>ย่อ</button> : null}
+                  </div>
+                )}
+                {S.nest.tone !== "ok" && (
+                  <div className={"vd-nest t-" + S.nest.tone}>
+                    <span>ชั้นในมีปัญหา{S.nest.bad ? <> · <b>{`เกิน/นอกแผน ${nc(S.nest.bad)}`}</b></> : null}{S.nest.warn ? <> · <b>{`ยังไม่ครบ ${nc(S.nest.warn)}`}</b></> : null}</span>
+                    <button type="button" className="vd-nest-go" onClick={() => treeCardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}>ดูของทุกชั้น ↓</button>
                   </div>
                 )}
               </div>
@@ -4369,7 +4373,7 @@ function AssemblyVerifyPage({ initialQr, onConsumeInitial, initialFilter = null 
 
           {R.extra.length > 0 && (
             <div ref={extraCardRef}>
-              <Card title={`⚠ ชิ้นที่สแกนมาแต่ไม่อยู่ในแผน (${nc(R.extra.length)}) — ตรวจว่าใส่ผิดเบอร์ไหม`} className="vd-alert">
+              <Card title={S.noPlan ? `ของที่ใส่ไปแล้ว (${nc(R.extra.length)}) — เบอร์นี้ยังไม่มีแผน (BOM) ให้เทียบ` : `⚠ ชิ้นที่สแกนมาแต่ไม่อยู่ในแผน (${nc(R.extra.length)}) — ตรวจว่าใส่ผิดเบอร์ไหม`} className={S.noPlan ? "" : "vd-alert"}>
                 <div className="table-wrap">
                   <table className="data-table" style={{ minWidth: 360 }}>
                     <thead><tr><th>เบอร์ชิ้น</th><th>QR</th></tr></thead>
@@ -4425,9 +4429,11 @@ function AssemblyVerifyPage({ initialQr, onConsumeInitial, initialFilter = null 
           </div>
 
           {treeNeedsCard(R.nestTree) && (
-            <Card title={R.isPackage ? "บั้งซ้อน · ของทุกชั้น" : "ของย่อยทุกชั้น"}>
-              <PackNestTree rootName={R.nestRoot} rootKind={R.isPackage ? "package" : R.nestKind} tree={R.nestTree} onOpen={(qq) => load(qq, null)} />
-            </Card>
+            <div ref={treeCardRef} className="vd-anchor">
+              <Card title={R.isPackage ? "บั้งซ้อน · ของทุกชั้น" : "ของย่อยทุกชั้น"}>
+                <PackNestTree rootName={R.nestRoot} rootKind={R.isPackage ? "package" : R.nestKind} tree={R.nestTree} onOpen={(qq) => load(qq, null)} />
+              </Card>
+            </div>
           )}
           {(!R.isPackage || (R.hist && (R.hist.batches || []).length > 0)) && <AssemblyStationHistory hist={R.hist} missing={R.histMissing} isPackage={R.isPackage} />}
         </>)}

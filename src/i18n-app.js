@@ -2555,6 +2555,10 @@ const TPLS2 = [
 
 // รอบ 3: ข้อความที่ยังเป็นไทยล้วน (flash/toast บนแท็บเล็ต · หัวคอลัมน์ · เดือนย่อ)
 const DICT3 = {
+ "กลับรายการตรวจงาน": "Back to verify list", "ไม่มีแผนให้เทียบ": "No plan to compare", "ชั้นในมีปัญหา": "Inner levels have issues",
+ "ดูของทุกชั้น ↓": "See all levels ↓", "◐ เบอร์นี้ยังไม่มีแผน (BOM) ให้เทียบ": "◐ No plan (BOM) to compare against yet",
+ "⚠ ชั้นในมีของเกิน/ไม่อยู่ในแผน": "⚠ Inner level has extra / not-in-plan items", "◐ ชั้นในยังไม่ครบ": "◐ Inner level not complete yet",
+ "⚠ มีชิ้นที่อยู่ในบั้งอื่นด้วย": "⚠ Some pieces are also in another bunk",
  "⚠ ใส่ของที่ยังไม่ประกอบ": "⚠ Items not yet assembled", "ยังไม่มีบันทึกเสร็จที่สเตชัน": "No finish record at a station yet",
  "เกิน": "Over", "นอกแผน": "Not in plan", "ยังไม่ประกอบ": "Not assembled", "⚠ ยังไม่ประกอบ": "⚠ Not assembled", "ยังไม่สแกน": "Not scanned",
  "เฉพาะที่ต้องดู": "Needs attention only",
@@ -2695,6 +2699,9 @@ const DICT3 = {
  "ลบงานที่ปล่อย + QR": "Delete released work + QR"
 };
 const TPLS3 = [
+["เกิน/นอกแผน {1}", "Over / not in plan {1}"],
+["ยังไม่ครบ {1}", "Not complete {1}"],
+["ของที่ใส่ไปแล้ว ({1}) — เบอร์นี้ยังไม่มีแผน (BOM) ให้เทียบ", "Items fitted ({1}) — no plan (BOM) to compare against yet"],
 ["ดูทั้งหมด (+{1})", "View all (+{1})"],
 ["ของที่ต้องใส่ ({1} เบอร์)", "Items to fit ({1} part nos.)"],
 ["/ {1} ชิ้น", "/ {1} pcs"],

@@ -1541,7 +1541,25 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: var(--wa
 .vd .data-table tr.vd-row.t-ok > td:first-child { box-shadow: none; }
 .vd-pill { display: inline-block; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; white-space: nowrap; background: var(--vt-bg); color: var(--vt-fg); border: 1px solid var(--vt-line); }
 .vd-name { font-size: 12.5px; color: var(--text); }
-.vd-path { margin-bottom: 16px; }
+.vd-nav { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.vd-path { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin-top: 12px; font-size: 13px; }
+.vd-path-lbl { color: var(--muted); font-weight: 600; }
+.vd-path-lvl { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; }
+.vd-path-sep { color: var(--muted-2); }
+.vd-crumb { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 12px 4px 6px; border-radius: 999px; cursor: pointer;
+  font: inherit; font-size: 13.5px; font-weight: 700; font-family: var(--font-mono); color: var(--accent-dk); background: var(--accent-tint); border: 1px solid var(--accent); }
+.vd-crumb .vd-kind { font-family: var(--font-body); }
+.vd-crumb-go { font-size: 16px; line-height: 1; }
+.vd-crumb:hover { background: var(--surface); }
+.vd-crumb:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.vd-path-here { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; font-family: var(--font-mono); color: var(--text); }
+.vd-path-here .vd-kind { font-family: var(--font-body); }
+.vd-nest { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin-top: 10px; padding: 6px 6px 6px 12px; border-radius: 10px;
+  font-size: 13px; color: var(--vt-fg); background: var(--surface); border: 1px solid var(--vt-line); }
+.vd-nest-go { font: inherit; font-size: 12.5px; font-weight: 700; min-height: 36px; padding: 3px 12px; border-radius: 999px; cursor: pointer; margin-left: auto;
+  background: var(--vt-bg); color: var(--vt-fg); border: 1px solid var(--vt); }
+.asm-tree-st.noplan { background: var(--surface-2); color: var(--muted); border-color: var(--border); }
+@media (pointer: coarse) { .vd-crumb, .vd-nest-go { min-height: var(--tap); } }
 .vd-qrs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; font-family: var(--font-mono); font-size: 12px; color: var(--muted); }
 .vd-qr-it { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .vd-dim { font-size: 12px; color: var(--muted-2); }
@@ -1807,7 +1825,7 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: var(--wa
 .qr-tile-code { grid-area: code; font-family: var(--font-mono); font-size: 10.5px; color: var(--muted); background: rgba(0,0,0,.04); border-radius: 6px; padding: 3px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; letter-spacing: .01em; }
 
 /* ★ 2026-11-11 รายงานข้อมูลสแกน: การ์ดตัวเลข + กราฟเส้น + แถวแยกขั้นตอน */
-.stat-unit { font-size: 13px; font-weight: 500; color: var(--muted); font-family: var(--font-sans, inherit); }
+.stat-unit { font-size: 13px; font-weight: 500; color: var(--muted); font-family: var(--font-body); }
 .stat-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
 .rp-seg { display: inline-flex; padding: 3px; border-radius: 999px; background: var(--surface-3); border: 1px solid var(--border); }
 .rp-seg button { border: 0; background: transparent; font: inherit; font-size: 12.5px; font-weight: 700; color: var(--muted); padding: 4px 14px; border-radius: 999px; cursor: pointer; }
