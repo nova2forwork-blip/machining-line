@@ -9,10 +9,10 @@ import { qrSvgString } from "/src/qrSvgString.js";
 
 const OLD = `
   function oldFitParts(){
-    var els = document.querySelectorAll('.c.part, .pinfo .p1, .pinfo .pv, .pinfo .pcode, .bkno, .bkc, .bkft');
+    var els = document.querySelectorAll('.c.part, .pinfo .ph, .pinfo .pv, .pinfo .sr, .pinfo .pcode, .bkc');
     for (var i = 0; i < els.length; i++) {
       var el = els[i], base = parseFloat(getComputedStyle(el).fontSize), f = base, n = 0;
-      var lim = el.closest && (el.closest('.pinfo') || el.closest('.bkinfo')) ? 0.3 : 0.45;
+      var lim = el.closest && el.closest('.pinfo') ? 0.3 : 0.45;
       while (el.scrollWidth > el.clientWidth + 0.5 && f > base * lim && n < 60) { f *= 0.97; el.style.fontSize = f + 'px'; n++; }
     }
   }
@@ -22,12 +22,12 @@ const OLD = `
       var box = boxes[i], row = box.querySelector('.pj'); if (!row) continue;
       var kids = box.children, n = 0, base = parseFloat(getComputedStyle(row).fontSize), f = base;
       var tall = function () { var a = kids[0], b = kids[kids.length - 1]; return b.offsetTop + b.offsetHeight - a.offsetTop; };
-      while (tall() > box.clientHeight + 0.5 && f > base * 0.4 && n < 60) { f *= 0.97; row.style.fontSize = f + 'px'; n++; }
+      while (tall() > box.clientHeight + 0.5 && f > base * 0.7 && n < 60) { f *= 0.97; row.style.fontSize = f + 'px'; n++; }
     }
   }
 `;
-const FIT = "fitParts(); fitProject();";
-const SEL = ".c.part, .pinfo .p1, .pinfo .pv, .pinfo .pcode, .bkno, .bkc, .bkft, .pinfo .pj";
+const FIT = "fitParts(); wrapHead(); fitProject();";
+const SEL = ".c.part, .pinfo .ph, .pinfo .pv, .pinfo .sr, .pinfo .pcode, .bkc, .pinfo .pj, .pinfo";
 const SVG = '<svg height="82" width="82" viewBox="0 0 21 21"><path fill="#ffffff" d="M0,0 h21v21H0z" shape-rendering="crispEdges"></path><path fill="#000000" d="M0 0h7v1H0z" shape-rendering="crispEdges"></path></svg>';
 
 const PARTS = ["AL01-002 A", "W1", "AN03-001 A", "BL01-033 A", "CW-UNIT-TYPE-A-000123-LEFT B", "AL18-012 AX-EXTRA", "MULLION-EXTRUSION-SECTION-7781-2 A", "ป้ายภาษาไทยยาวมากสำหรับทดสอบ-01"];
@@ -77,7 +77,7 @@ async function render(html) {
 }
 const withOld = (html) => {
   if (!html.includes(FIT)) throw new Error("หาบรรทัดเรียกย่อตัวอักษรใน onload ไม่เจอ");
-  return html.replace(FIT, "oldFitParts(); oldFitProject();").replace("</script>", OLD + "</script>");
+  return html.replace(FIT, "oldFitParts(); wrapHead(); oldFitProject();").replace("</script>", OLD + "</script>");
 };
 
 export async function run() {

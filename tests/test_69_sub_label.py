@@ -1,10 +1,11 @@
-r"""TC-SUBLBL — ป้าย QR ของซับ แบบใหม่ (โครงเดียวกับป้ายแผง) เมื่อป้ายสูงพอ · ป้ายเตี้ยยังเป็นแบบ MDF / REL เดิม
+r"""TC-SUBLBL — ป้าย QR แบบบล็อก แบบเดียวกันทุกแผนก (ซับ · แผง · กระจก · บั้ง) เมื่อป้ายสูงพอ · ป้ายเตี้ยยังเป็นแบบแถวเดิม
 
-บรรทัด 1 เบอร์ซับตัวใหญ่ · บรรทัด 2 MDF NO. · REL NO. + 1 OF N ชิดขวา · บรรทัด 3 รหัส + ชื่อโปรเจค
-เกณฑ์สลับแบบ = blockOk เดียวกับป้ายแผง · แท็บ Sub-Assembly ตั้ง 9 × 3 ซม. ให้ (ขนาดที่ผู้ใช้เลือกเองไม่ถูกทับ)
-เทสในเบราว์เซอร์ (tests/browser/sub_label.jsx): 3 ขนาด × 1 ป้าย/หน้า · A4 × รหัสใต้ป้าย · ไม่ล้น ไม่ชน ไม่มี … · ถอด QR ตรงรหัส
+QR (ขอบขาว) │ เส้นตั้ง │ ชื่อตัวใหญ่ + ป้ายชนิด (ตัวย่อ SUB / ASSY / GLASS / PACK ให้อยู่บรรทัดเดียวกับชื่อ) · ช่องข้อมูล (หัวเล็กเหนือค่า) + จำนวนในกรอบ
+· [รหัส] + ชื่อโปรเจคบรรทัดเดียว · ขาว-ดำล้วน (เครื่องพิมพ์ความร้อน) · ขนาดมาตรฐาน 7.5 × 4 ซม. ทุกแท็บ (ขนาดที่ผู้ใช้เลือกเองไม่ถูกทับ)
+เทสในเบราว์เซอร์ (tests/browser/sub_label.jsx): 5 ขนาด × 1 ป้าย/หน้า · A4 × รหัสใต้ป้าย · ไม่ล้น ไม่ชน ไม่สูงเกิน ไม่มี … · ถอด QR ตรงรหัส
 """
 import json
+import re
 import subprocess
 from pathlib import Path
 
@@ -15,9 +16,8 @@ R = pytest.mark.regression
 ROOT = Path(__file__).resolve().parent.parent
 LABELS = (ROOT / "src" / "labels.js").read_text(encoding="utf-8")
 APP = (ROOT / "src" / "App.jsx").read_text(encoding="utf-8")
-BROWSER = ["roll_90x30", "sheet_90x30", "roll_90x30_code", "sheet_90x30_code",
-           "roll_76x12", "sheet_76x12", "roll_76x12_code", "sheet_76x12_code",
-           "roll_90x15", "sheet_90x15", "roll_90x15_code", "sheet_90x15_code", "qr_decodes_to_code"]
+BROWSER = [f"{m}_{s}{c}" for s in ("75x40", "90x30", "90x40", "76x12", "90x15") for m in ("roll", "sheet") for c in ("", "_code")]
+BROWSER += ["qr_decodes_to_code_75x40", "qr_decodes_to_code_90x30"]
 
 
 @R
@@ -34,18 +34,25 @@ def test_sublbl_002_same_switch_as_panel_and_after_bunk_glass_panel():
 
 
 @R
-def test_sublbl_003_sub_tab_presets_9x3_without_overriding_user_pick():
-    assert 'const DEPT_PRESET = { sub: "90x30", panel: "90x30", glass: "90x30", packing: "90x40" };' in APP
+def test_sublbl_003_tabs_preset_75x40_without_overriding_user_pick():
+    assert '{ value: "75x40", label: "7.5 × 4 ซม. (ซับ · แผง · กระจก · บั้ง)", w: 75, h: 40 },' in LABELS
+    assert 'const DEPT_PRESET = { sub: "75x40", panel: "75x40", glass: "75x40", packing: "75x40" };' in APP
+    assert 'const AUTO_PRESET = new Set(["76x12", "75x40", "90x30", "90x40"]);' in APP
     assert 'setLabelPreset((cur) => (AUTO_PRESET.has(cur) ? (DEPT_PRESET[v] || "76x12") : cur));' in APP
 
 
 @R
-def test_sublbl_004_middle_row_uses_shared_fit_not_ellipsis():
-    """แถวกลางอยู่ใน .pinfo .pv = ตัวย่อตัวอักษรเป็นรอบตัวเดียวกับ test_64 (ไม่เพิ่มการวัดทีละใบ)"""
-    assert '<div class="sr"><div class="pv">${mid}</div>' in LABELS
-    i = LABELS.index(".pinfo .sr .pv {")
-    assert "text-overflow" not in LABELS[i:LABELS.index("}", i)]
-    assert ".pinfo .sr .pof { flex-shrink: 0;" in LABELS
+def test_sublbl_004_one_block_for_all_kinds_shared_fit_no_ellipsis():
+    """ทุกแผนกผ่าน blockLabel ตัวเดียว · แถวหัว / แถวกลางย่อเป็นรอบตัวเดียวกับ test_64 · สูงเกินป้าย = fitBox ย่อทั้งกล่อง"""
+    for k in ('kind: "SUB"', 'kind: "ASSY"', 'kind: "GLASS"', 'kind: "PACK"'):
+        assert LABELS.count(k) == 1, k
+    assert '<div class="sr">${mid}' in LABELS and '<div class="scol"><div class="scap">${k}</div><div class="pv">' in LABELS
+    assert "'.c.part, .pinfo .ph, .pinfo .pv, .pinfo .sr, .pinfo .pcode, .bkc'" in LABELS
+    assert "fitParts(); wrapHead(); fitProject(); fitBox();" in LABELS
+    i = LABELS.index("/* ป้ายแบบบล็อก (ทุกแผนก)")
+    css = LABELS[i:LABELS.index(".bkmore {", i)]
+    assert "text-overflow" not in css and "ellipsis" not in css
+    assert not re.search(r"#(?!000\b|fff\b)[0-9a-fA-F]{3,6}\b", css), "ป้ายต้องขาว-ดำล้วน (เครื่องพิมพ์ความร้อน)"
 
 
 @pytest.fixture(scope="module")

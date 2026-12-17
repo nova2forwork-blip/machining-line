@@ -13,6 +13,7 @@ export const LABEL_PRESETS = [
   { value: "60x10", label: "6 × 1 ซม.", w: 60, h: 10 },
   { value: "90x15", label: "9 × 1.5 ซม.", w: 90, h: 15 },
   { value: "90x30", label: "9 × 3 ซม. (ป้ายแผง)", w: 90, h: 30 },   // ★ 2026-11-19 ป้ายแผงแบบของเราเอง: QR + ชื่อแผง · ADDR · โปรเจค
+  { value: "75x40", label: "7.5 × 4 ซม. (ซับ · แผง · กระจก · บั้ง)", w: 75, h: 40 },
   { value: "90x40", label: "9 × 4 ซม. (ป้ายบั้ง)", w: 90, h: 40 },   // ★ 2026-12-07 ป้ายบั้ง แบบ C: QR ใหญ่ · เลขบั้ง · ที่อยู่แผง A B C D · โปรเจค ชั้น ด้าน
   { value: "custom", label: "กำหนดเอง (มม.)", w: null, h: null },
 ];
@@ -100,62 +101,48 @@ export function buildLabelsHtml(units, opts = {}, getSvg = (u) => collectQrSvg(u
   const fQty = fMed;
   const rowMm = (Math.max(Number(fMed), Number(fProj)) * 1.2).toFixed(2);     // ★ ระยะบรรทัดของ 2 แถวบน (ซ้าย/ขวาเท่ากัน → ตรงระดับกัน)                                   // 1 OF 6 — ★ ขนาดเท่า MDF NO. (เดิมเล็กไป มองไม่เห็น)
 
-  // ★ 2026-11-19 ผู้ใช้: "ออกแบบ QR code ของเราเอง มี ชื่อแผง address ชื่อและรหัสโปรเจค" — ป้ายแผงแบบบล็อก (QR ซ้าย · ข้อความเรียง 4 บรรทัดทางขวา)
-  //   ใช้เมื่อเป็นป้ายแผงรายใบ (รู้ที่อยู่ของแผงใบนั้น) และป้ายสูงพอ (≥ 20 มม.) และกว้างพอให้ข้อความ (เหลือ ≥ 25 มม. ข้าง QR) · ป้ายเตี้ย (7.6 × 1.2) ยังใช้แบบแถวเดียวเดิม
-  //     บรรทัด 1 ชื่อแผง (ตัวใหญ่หนา)   2 ADDR: ที่อยู่   3 รหัสโปรเจค   4 ชื่อโปรเจค (ยาว = ย่อตัวอักษรให้พอดี)
-  //     ★ ผู้ใช้ 2026-11-19: "เอาพวกนี้ออก ทั้งแผงกับกระจก" → ไม่มีบรรทัดเลขล็อต · ลำดับ · MDF แล้ว (เปิด "แสดงรหัสใต้ QR" = มีบรรทัดรหัส QR แทน)
+  // ป้ายแบบบล็อก แบบเดียวกันทุกแผนก (ซับ · แผง · กระจก · บั้ง) เมื่อป้ายสูงพอ · ป้ายเตี้ยกว่านี้ = แบบแถวเดิม
+  //   QR (ขอบขาว) │ เส้นตั้ง │ ชื่อตัวใหญ่ + ป้ายชนิด · ช่องข้อมูล (หัวเล็กเหนือค่า) + จำนวนชิดขวา · รหัส + ชื่อโปรเจคบรรทัดเดียว
+  //   ขาว-ดำล้วน (เครื่องพิมพ์ความร้อนพิมพ์สีเทาเป็นจุด) · ค่ายาว = ย่อตัวอักษร ไม่ตัด "…" · เทส: test_69_sub_label
   const blockOk = heightMm >= 20 && innerW - heightMm >= 25;
-  const pbQr = (heightMm * 0.84).toFixed(2);
-  // ★ 2026-11-19 ผู้ใช้: "ออกแบบให้สวยงามด้วย · ป้ายกระจก ADDR เอาออก"
-  //   โครงเดียวกันทั้งป้ายแผงและป้ายกระจก (พิมพ์ขาว-ดำ): QR ซ้าย │ เส้นตั้ง │ ข้อความ 3 ชั้น คั่นด้วยเส้นบาง
-  //     ชั้น 1  หัวเล็ก (PANEL / GLASS) + ชื่อตัวใหญ่หนา
-  //     ชั้น 2  หัวเล็ก (ADDRESS / PANEL) + ค่า
-  //     ชั้น 3  รหัสโปรเจคในแถบดำตัวขาว + ชื่อโปรเจค (ยาว = ย่อตัวอักษรให้พอดี)
-  //   เปิด "แสดงรหัสใต้ QR" = มีบรรทัดรหัส QR เล็ก ๆ ต่อท้าย (ใช้แยกใบด้วยตา)
-  // ★ 2026-11-19 (รอบ 2) ผู้ใช้: "เอา panel glass ออก และทำให้ชื่อโปรเจคไม่โดนตัด ให้เห็นเต็ม"
-  //   → ไม่มีหัวเล็ก PANEL / GLASS แล้ว (ป้ายแผงยังมีหัว ADDRESS บอกว่าบรรทัดนั้นคือที่อยู่) · ชื่อโปรเจคต่อจากแถบรหัส ยาวก็ขึ้นบรรทัดใหม่ได้ ไม่ตัดด้วย …
-  // mid = แถวกลางของป้ายซับ (MDF / REL + 1 OF N ในแถวเดียว) แทนหัว ADDRESS + ค่า · ไม่ส่ง mid = แผง / กระจก ได้ HTML เดิมทุกตัวอักษร
-  const blockLabel = (u, L, svg, { name, cap2, value, of = "", mid = null }) => `<div class="lbl pb">
-      <div class="qr pbq">${svg}</div>
-      <div class="pinfo">
-        <div class="p1">${escapeHtml(name || "")}</div>
-        <div class="rule"></div>${mid != null ? `
-        <div class="sr"><div class="pv">${mid}</div>${of ? `<span class="pof">${escapeHtml(of)}</span>` : ""}</div>` : `${cap2 ? `
-        <div class="cap">${cap2}${of ? `<span class="pof">${escapeHtml(of)}</span>` : ""}</div>` : ""}
-        <div class="pv">${escapeHtml(value || "-")}</div>`}
+  // ป้ายแคบเทียบกับความสูง (7.5 × 4) → QR ไม่เกิน 27.5% ของความกว้าง · ตัวหนังสือคิดจากที่ว่างฝั่งข้อความ ไม่ใช่ความสูงป้าย
+  const qrN = Math.min(heightMm * 0.8, innerW * 0.275);
+  const pbQr = qrN.toFixed(2);
+  const fu = Math.min(heightMm, (innerW - qrN - heightMm * 0.21) / 1.6);
+  const cols = (pairs) => pairs.map(([k, v]) => `<div class="scol"><div class="scap">${k}</div><div class="pv">${escapeHtml(v)}</div></div>`).join('<div class="sdv"></div>');
+  const blockLabel = (u, L, svg, { name, kind, mid, of = "", body = "", cls = "" }) => `<div class="lbl pb">
+      <div class="qf"><div class="qr pbq">${svg}</div></div>
+      <div class="pinfo${cls ? ` ${cls}` : ""}">
+        <div class="ph"><div class="p1">${escapeHtml(name || "")}</div><span class="kb">${escapeHtml(kind)}</span></div>
         <div class="rule"></div>
-        <div class="pj">${L.projCode ? `<span class="chip">${escapeHtml(L.projCode)}</span>` : ""}<span class="pjn">${escapeHtml(L.projName || "")}</span></div>${showCode ? `
+        <div class="sr">${mid}${of ? `<span class="pof">${escapeHtml(of)}</span>` : ""}</div>${body}
+        <div class="rule"></div>
+        <div class="pj">${L.projCode ? `<span class="chip">[${escapeHtml(L.projCode)}]</span>` : ""}<span class="pjn">${escapeHtml(L.projName || "")}</span></div>${showCode ? `
         <div class="pcode">${escapeHtml(u.qr_code || "")}</div>` : ""}
       </div>
     </div>`;
-  // ★ 2026-12-07 ป้ายบั้ง (แบบ C · 9 × 4 ซม.): QR ใหญ่เกือบเต็มความสูง (สแกนง่าย มีขอบขาวรอบ) │ เลขบั้งตัวใหญ่สุด
-  //   ใต้เลขบั้ง = ช่องตำแหน่ง A B C D (ตัวอักษรในกล่องดำ + ที่อยู่แผง) · ล่างสุด = แถบรหัสโปรเจค + ชั้น · ด้าน · จำนวนแผง
+  // บั้ง: ตำแหน่ง A B C D … (ที่อยู่แผง) เป็นช่องตารางใต้แถว ZONE + จำนวน · เกิน 8 แผง = +N
   const bunkOk = heightMm >= 25 && innerW - heightMm >= 30;
-  const bunkBlock = (u, B, svg) => {
+  const bunkBlock = (u, L, B, svg) => {
     const cells = B.items.slice(0, 8).map((m) => `<div class="bkc"><span class="bkp">${escapeHtml(m.pos || "·")}</span><span class="bka">${escapeHtml(m.addr || m.unit || "")}</span></div>`).join("");
     const more = B.items.length > 8 ? `<div class="bkc bkmore">+${B.items.length - 8}</div>` : "";
-    const facts = [B.level, B.elev, B.count ? `${B.count} PCS` : ""].filter(Boolean).join(" · ");
-    return `<div class="lbl bk">
-      <div class="qr bkq">${svg}</div>
-      <div class="bkinfo">
-        <div class="bkno">${escapeHtml(B.no)}</div>
-        ${cells ? `<div class="bkgrid g4${B.items.length <= 4 ? " few" : ""}">${cells}${more}</div>` : ""}
-        <div class="bkft">${B.projCode ? `<span class="chip">${escapeHtml(B.projCode)}</span>` : ""}<span class="bkf">${escapeHtml(facts)}</span></div>${showCode ? `
-        <div class="pcode">${escapeHtml(u.qr_code || "")}</div>` : ""}
-      </div>
-    </div>`;
+    const zone = [B.level, B.elev].filter(Boolean).join(" · ");
+    return blockLabel(u, { ...L, projCode: B.projCode || L.projCode }, svg, { name: B.no, kind: "PACK", cls: "bk",
+      mid: zone ? `<div class="zn"><span class="zk">ZONE:</span> ${escapeHtml(zone)}</div>` : "",
+      of: B.count ? `${B.count} PCS` : "",
+      body: cells ? `
+        <div class="bkgrid${B.items.length <= 4 ? " few" : B.items.length > 8 ? " many" : ""}">${cells}${more}</div>` : "" });
   };
-  const panelBlock = (u, L, svg) => blockLabel(u, L, svg, { name: L.partNo, cap2: "ADDRESS", value: L.addr, of: L.qtyText || "" });   // ★ 2026-12-10 SIM6: แผงไม่มีที่อยู่ 2 ใบหน้าตาเหมือนกัน → มี 1 OF N
-  const glassBlock = (u, L, svg) => blockLabel(u, L, svg, { name: L.partNo, cap2: "", value: L.panelNo });
-  // ค่าว่าง / "-" ไม่แสดงหัวของมัน และไม่มีจุดคั่นค้าง · เทส: test_69_sub_label
-  const subMid = (L) => [["MDF NO.", L.mdf], ["REL NO.", L.relNo]]
-    .map(([k, v]) => [k, String(v ?? "").trim()]).filter(([, v]) => v && v !== "-")
-    .map(([k, v]) => `<span class="k">${k}</span> ${escapeHtml(v)}`).join('<span class="sep">·</span>');
-  const subBlock = (u, L, svg) => blockLabel(u, L, svg, { name: L.partNo, mid: subMid(L), of: L.qtyText || "" });
+  // แผงมีที่อยู่ = 1 ต่อ 1 ไม่ต้องมี 1 OF N · แผงไม่มีที่อยู่ยังต้องมี (ป้ายหน้าตาเหมือนกันหลายใบ) · เทส: test_41_panel_label_and_lot_hw
+  const panelBlock = (u, L, svg) => blockLabel(u, L, svg, { name: L.partNo, kind: "ASSY", mid: cols([["ADDRESS", L.addr || "-"]]), of: L.addr ? "" : L.qtyText || "" });
+  const glassBlock = (u, L, svg) => blockLabel(u, L, svg, { name: L.partNo, kind: "GLASS", mid: cols([["PANEL", L.panelNo || "-"]]), of: L.qtyText || "" });
+  // ค่าว่าง / "-" ไม่มีช่องของมัน (ไม่มีหัวลอย / เส้นคั่นลอย)
+  const subFields = (L) => [["MDF NO.", L.mdf], ["REL NO.", L.relNo]].map(([k, v]) => [k, String(v ?? "").trim()]).filter(([, v]) => v && v !== "-");
+  const subBlock = (u, L, svg) => blockLabel(u, L, svg, { name: L.partNo, kind: "SUB", mid: cols(subFields(L)), of: L.qtyText || "" });
   const labelCells = units.map((u) => {
     const svg = getSvg(u);
     const L = u._label || {};
-    if (L.bunk && bunkOk) return bunkBlock(u, L.bunk, svg);
+    if (L.bunk && bunkOk) return bunkBlock(u, L, L.bunk, svg);
     if (L.panelNo && blockOk) return glassBlock(u, L, svg);
     if ((L.addr || L.panel) && !L.panelNo && blockOk) return panelBlock(u, L, svg);
     if (L.sub && blockOk) return subBlock(u, L, svg);
@@ -202,48 +189,45 @@ export function buildLabelsHtml(units, opts = {}, getSvg = (u) => collectQrSvg(u
     .lcode { height: ${codeH.toFixed(2)}mm; line-height: ${codeH.toFixed(2)}mm; font-size: ${(codeH * 0.78).toFixed(2)}mm; font-family: 'Courier New', ui-monospace, monospace; font-weight: 700;
              letter-spacing: .02em; white-space: nowrap; overflow: hidden; color: #000; }
     .qr { width: ${qrMm}mm; height: ${qrMm}mm; flex-shrink: 0; }
-    /* ป้ายแผง / ป้ายกระจก แบบบล็อก */
-    .lbl.pb { gap: ${(heightMm * 0.07).toFixed(2)}mm; padding: 0 ${(heightMm * 0.07).toFixed(2)}mm; }
+    /* ป้ายแบบบล็อก (ทุกแผนก) — ระยะเทียบความสูงป้าย · ตัวหนังสือเป็น em ของ .pinfo (= fu มม.) → สูงเกินป้าย fitBox ย่อทั้งกล่องพร้อมกัน */
+    .lbl.pb { gap: ${(heightMm * 0.06).toFixed(2)}mm; padding: 0 ${(heightMm * 0.06).toFixed(2)}mm; }
     .lbl.pb .qr.pbq { width: ${pbQr}mm; height: ${pbQr}mm; }
-    .pinfo { flex: 1; min-width: 0; align-self: stretch; margin: ${(heightMm * 0.06).toFixed(2)}mm 0; padding-left: ${(heightMm * 0.07).toFixed(2)}mm; border-left: 0.3mm solid #000;
-             display: flex; flex-direction: column; justify-content: center; color: #000; }
-    .pinfo > div { white-space: nowrap; overflow: hidden; }
-    .pinfo .cap { font-size: ${(heightMm * 0.062).toFixed(2)}mm; font-weight: 700; letter-spacing: .16em; line-height: 1.15; }
-    .pinfo .p1 { font-size: ${(heightMm * 0.24).toFixed(2)}mm; font-weight: 800; letter-spacing: .01em; line-height: 1.02; }
-    .pinfo .pv { font-size: ${(heightMm * 0.165).toFixed(2)}mm; font-weight: 700; line-height: 1.05; }
-    .pinfo .rule { height: 0; border-top: 0.2mm solid #000; margin: ${(heightMm * 0.03).toFixed(2)}mm 0 ${(heightMm * 0.025).toFixed(2)}mm; flex-shrink: 0; }
-    .pinfo .pj { white-space: normal; overflow: visible; line-height: 1.1; font-size: ${(heightMm * 0.1).toFixed(2)}mm; }   /* รหัส + ชื่อโปรเจค ใช้ขนาดเดียวกัน (em) → ย่อพร้อมกันได้ */
+    .qf { flex: none; padding: ${(heightMm * 0.045).toFixed(2)}mm; }   /* ขอบขาวรอบ QR ให้สแกนง่าย */
+    .pinfo { flex: 1; min-width: 0; align-self: stretch; margin: ${(heightMm * 0.06).toFixed(2)}mm 0; padding-left: ${(heightMm * 0.06).toFixed(2)}mm;
+             border-left: 0.3mm solid #000; display: flex; flex-direction: column; justify-content: space-evenly; color: #000; font-size: ${fu.toFixed(2)}mm; }
+    .pinfo > div { white-space: nowrap; overflow: hidden; flex-shrink: 0; }   /* ไม่บีบแถวจนโดนตัด → สูงเกินวัดได้ (fitProject / fitBox) */
+    .pinfo .ph { display: flex; align-items: center; gap: 0.1em 0.3em; font-size: 0.2em; }
+    .pinfo .ph.wrap { flex-wrap: wrap; }
+    .pinfo .p1 { flex: none; font-size: 1em; font-weight: 800; letter-spacing: .01em; line-height: 1.05; }
+    .pinfo .kb { flex: none; margin-left: auto; background: #000; color: #fff; font-size: 0.42em; font-weight: 800;
+                 letter-spacing: .03em; line-height: 1; padding: 0.4em 0.75em; border-radius: 1em; white-space: nowrap; }
+    .pinfo.bk .kb { border-radius: 0.25em; }
+    .pinfo .rule { height: 0; border-top: 0.2mm solid #000; margin: ${(heightMm * 0.02).toFixed(2)}mm 0; }
+    /* แถวกลาง: ทุกอย่างเป็น em → ยาวเกิน = ย่อทั้งแถวพร้อมกัน (fitParts จับ .pinfo .sr ชิ้นเดียว · ผลย่อเป็นรอบ = ย่อทีละใบ · เทส: test_64) */
+    .pinfo .sr { display: flex; align-items: flex-end; gap: 0.6em; font-size: 0.16em; line-height: 1.05; }
+    .pinfo .sr .scol { flex: none; }
+    .pinfo .sr .scap { font-size: 0.45em; font-weight: 500; letter-spacing: .03em; line-height: 1.2; white-space: nowrap; }
+    .pinfo .sr .pv { font-size: 1em; font-weight: 700; white-space: nowrap; }
+    .pinfo .sr .sdv { flex: none; align-self: stretch; border-left: 0.2mm solid #000; }
+    .pinfo .sr .pof { flex: none; margin-left: auto; align-self: center; font-size: 0.75em; font-weight: 800; white-space: nowrap; line-height: 1.1;
+                      border: 0.3mm solid #000; border-radius: 0.25em; padding: 0.2em 0.5em; }
+    .pinfo .sr .zk { font-weight: 500; }
+    .pinfo .pj { white-space: normal; overflow: visible; line-height: 1.15; font-size: 0.085em; }   /* ชื่อยาว = ขึ้นบรรทัดต่อ (ไม่ตัด) · สูงเกิน = fitProject ย่อ */
     .pinfo .chip { display: inline-block; vertical-align: baseline; background: #000; color: #fff; font-size: 1em; font-weight: 800; letter-spacing: .02em; line-height: 1;
-                   padding: 0.2em 0.4em; border-radius: 0.25em; white-space: nowrap; }
-    .pinfo .cap { display: flex; align-items: baseline; }
-    .pinfo .pof { margin-left: auto; font-size: 2em; font-weight: 800; letter-spacing: 0; }   /* 1 OF N ชิดขวาบรรทัด ADDRESS */
-    /* แถวกลางป้ายซับ: 1 OF N ไม่ย่อ ไม่ถูกเบียด · MDF / REL ยาว = ตัวย่ออักษร (fitParts จับ .pinfo .pv) ย่อเฉพาะฝั่งซ้าย */
-    .pinfo .sr { display: flex; align-items: baseline; gap: ${(heightMm * 0.09).toFixed(2)}mm; }
-    .pinfo .sr .pv { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; font-size: ${(heightMm * 0.14).toFixed(2)}mm; }
-    .pinfo .sr .k { font-size: 0.6em; font-weight: 700; letter-spacing: .08em; }
-    .pinfo .sr .sep { margin: 0 0.4em; font-weight: 400; }
-    .pinfo .sr .pof { flex-shrink: 0; margin-left: 0; font-size: ${(heightMm * 0.124).toFixed(2)}mm; }
-    .pinfo .pjn { display: block; margin-top: 0.18em; font-size: 1em; font-weight: 600; line-height: 1.15; overflow-wrap: anywhere; }   /* ★ ผู้ใช้: "ย้ายลงไปบรรทัดล่างก็ได้" — ชื่อโปรเจคอยู่บรรทัดของตัวเองใต้แถบรหัส (ยาว = ขึ้นบรรทัดต่อ / ย่อ ไม่ตัด) */
-    .pinfo .pcode { font-size: ${(heightMm * 0.07).toFixed(2)}mm; font-family: 'Courier New', ui-monospace, monospace; font-weight: 700; margin-top: ${(heightMm * 0.02).toFixed(2)}mm; }
-    /* ป้ายบั้ง (แบบ C) */
-    .lbl.bk { gap: ${(heightMm * 0.05).toFixed(2)}mm; padding: 0 ${(heightMm * 0.05).toFixed(2)}mm; }
-    .lbl.bk .qr.bkq { width: ${(heightMm * 0.85).toFixed(2)}mm; height: ${(heightMm * 0.85).toFixed(2)}mm; }
-    .bkinfo { flex: 1; min-width: 0; align-self: stretch; margin: ${(heightMm * 0.05).toFixed(2)}mm 0; padding-left: ${(heightMm * 0.06).toFixed(2)}mm; border-left: 0.4mm solid #000;
-              display: flex; flex-direction: column; justify-content: space-between; color: #000; }
-    .bkno { font-size: ${(heightMm * 0.2).toFixed(2)}mm; font-weight: 800; line-height: 1; letter-spacing: .01em; white-space: nowrap; overflow: hidden; padding-bottom: ${(heightMm * 0.03).toFixed(2)}mm; border-bottom: 0.4mm solid #000; }
-    .bkgrid { display: grid; grid-template-columns: 1fr; row-gap: ${(heightMm * 0.018).toFixed(2)}mm; font-size: ${(heightMm * 0.095).toFixed(2)}mm; }   /* (เดิม ≤ 4 แผงเรียงลง 1 คอลัมน์) */
-    .bkgrid.g4 { grid-template-columns: 1fr 1fr; column-gap: ${(heightMm * 0.04).toFixed(2)}mm; font-size: ${(heightMm * 0.075).toFixed(2)}mm; }   /* ★ 2026-12-07 ผู้ใช้ "เอาแบบนี้" (ภาพบั้ง 6 แผง) → 2 คอลัมน์ทุกบั้ง: A B / C D / E F */
-    /* ★ 2026-12-10 ผู้ใช้ "ช่องว่างเยอะเกิน" (บั้ง 4 แผง) → ตารางที่อยู่ขยายเต็มช่องกลาง · ≤ 4 แผง ตัวใหญ่ขึ้น */
-    .bkgrid { flex: 1; align-content: space-evenly; margin: ${(heightMm * 0.02).toFixed(2)}mm 0; }
-    .bkgrid.g4.few { font-size: ${(heightMm * 0.12).toFixed(2)}mm; }
-    .bkc { display: flex; align-items: center; gap: 0.35em; white-space: nowrap; overflow: hidden; min-width: 0; line-height: 1.15; }
-    .bkp { display: inline-block; min-width: 1.25em; text-align: center; background: #000; color: #fff; font-weight: 800; line-height: 1.2; border-radius: 0.15em; }
-    .bka { font-weight: 700; }   /* ไม่ซ่อนล้นที่ตัวเอง → ตัวย่ออักษร (fitParts) วัดได้จาก .bkc */
-    .bkmore { font-weight: 700; }
-    .bkft { display: flex; align-items: center; gap: 0.4em; white-space: nowrap; overflow: hidden; font-size: ${(heightMm * 0.09).toFixed(2)}mm; padding-top: ${(heightMm * 0.025).toFixed(2)}mm; border-top: 0.2mm solid #000; }
-    .bkft .chip { background: #000; color: #fff; font-weight: 800; line-height: 1; padding: 0.2em 0.4em; border-radius: 0.25em; }
-    .bkf { font-weight: 700; }
-    .bkinfo .pcode { font-size: ${(heightMm * 0.06).toFixed(2)}mm; font-family: 'Courier New', ui-monospace, monospace; font-weight: 700; }
+                   padding: 0.2em 0.35em; border-radius: 0.25em; white-space: nowrap; }
+    .pinfo .pjn { margin-left: 0.45em; font-weight: 500; overflow-wrap: anywhere; }
+    .pinfo .pcode { font-size: 0.065em; font-family: 'Courier New', ui-monospace, monospace; font-weight: 700; }
+    /* บั้ง: แถว ZONE ตัวเล็ก + จำนวนในแถบดำ · ตำแหน่งเป็นช่องกรอบ 2 คอลัมน์ */
+    .pinfo.bk .sr { font-size: 0.105em; align-items: center; }
+    .pinfo.bk .sr .zn { font-weight: 800; }
+    .pinfo.bk .sr .pof { font-size: 1em; border: 0; background: #000; color: #fff; padding: 0.15em 0.4em; }
+    .bkgrid { display: grid; grid-template-columns: 1fr 1fr; gap: ${(heightMm * 0.02).toFixed(2)}mm ${(heightMm * 0.03).toFixed(2)}mm; font-size: 0.09em; }
+    .bkgrid.few { font-size: 0.12em; }
+    .bkgrid.many { font-size: 0.075em; }   /* 9 แผงขึ้นไป = 5 แถว (+N) → เล็กลงให้พอความสูงป้าย */
+    .bkc { display: flex; align-items: stretch; white-space: nowrap; overflow: hidden; min-width: 0; line-height: 1.3; border: 0.2mm solid #000; border-radius: 0.25em; }
+    .bkp { flex: none; min-width: 1.6em; text-align: center; font-weight: 800; border-right: 0.2mm solid #000; }
+    .bka { font-weight: 700; padding: 0 0.4em; }   /* ไม่ซ่อนล้นที่ตัวเอง → ตัวย่ออักษร (fitParts) วัดได้จาก .bkc */
+    .bkmore { font-weight: 700; justify-content: center; }
     .lbl.qo, .lbl.qo .lrow { justify-content: center; gap: 0; }
     .lbl.qo .body { display: none; }
     .qr svg { width: 100%; height: 100%; display: block; shape-rendering: crispEdges; }
@@ -332,10 +316,10 @@ export function buildLabelsHtml(units, opts = {}, getSvg = (u) => collectQrSvg(u
     }
   }
   function fitParts(){
-    var els = document.querySelectorAll('.c.part, .pinfo .p1, .pinfo .pv, .pinfo .pcode, .bkno, .bkc, .bkft'), st = [], jump = [], i, s, k;
+    var els = document.querySelectorAll('.c.part, .pinfo .ph, .pinfo .pv, .pinfo .sr, .pinfo .pcode, .bkc'), st = [], jump = [], i, s, k;
     for (i = 0; i < els.length; i++) {
       var el = els[i], base = parseFloat(getComputedStyle(el).fontSize);
-      var lim = el.closest && (el.closest('.pinfo') || el.closest('.bkinfo')) ? 0.3 : 0.45;   // ป้ายแบบบล็อก: ตัวอักษรเริ่มใหญ่กว่า จึงยอมให้ย่อได้มากกว่า · ชื่อแผง / กระจก ต้องครบเสมอ   // ป้ายแบบบล็อก: ตัวอักษรเริ่มใหญ่กว่า จึงยอมให้ย่อได้มากกว่า
+      var lim = el.closest && el.closest('.pinfo') ? 0.3 : 0.45;   // ป้ายแบบบล็อก: ตัวอักษรเริ่มใหญ่กว่า จึงยอมให้ย่อได้มากกว่า · ชื่อแผง / กระจก ต้องครบเสมอ   // ป้ายแบบบล็อก: ตัวอักษรเริ่มใหญ่กว่า จึงยอมให้ย่อได้มากกว่า
       st.push({ el: el, base: base, f: base, n: 0, lim: lim });
     }
     for (i = 0; i < st.length; i++) { s = st[i]; s.sw = s.el.scrollWidth; s.cw = s.el.clientWidth; }
@@ -360,13 +344,37 @@ export function buildLabelsHtml(units, opts = {}, getSvg = (u) => collectQrSvg(u
     for (var i = 0; i < boxes.length; i++) {
       var box = boxes[i], row = box.querySelector('.pj'); if (!row) continue;
       var base = parseFloat(getComputedStyle(row).fontSize);
-      st.push({ box: box, el: row, kids: box.children, base: base, f: base, n: 0, lim: 0.4 });
+      st.push({ box: box, el: row, kids: box.children, base: base, f: base, n: 0, lim: 0.7 });
     }
     var tall = function (s) { var a = s.kids[0], b = s.kids[s.kids.length - 1]; return b.offsetTop + b.offsetHeight - a.offsetTop; };   // offset* = หน่วยเดียวกับ clientHeight (ไม่เพี้ยนเมื่อหน้าถูกย่อ / ขยาย)
     stepRounds(st, function (s) { return tall(s) > s.box.clientHeight + 0.5; });
   }
+  // ป้ายแบบบล็อกที่ยังสูงเกินป้าย (ชื่อโปรเจคหลายบรรทัด · พิมพ์รหัสใต้ป้าย · บั้งบนป้ายเตี้ย): ย่อทั้งกล่องพร้อมกัน
+  //   ตัวหนังสือในกล่องเป็น em → ย่อ .pinfo + ช่องที่ย่อไว้แล้ว (มีขนาดในตัว) ด้วยอัตราเดียวกัน · เทส: test_69_sub_label
+  function fitBox(){
+    var boxes = document.querySelectorAll('.pinfo'), act = [], go, i, j, s;
+    var tall = function (s) { var a = s.kids[0], b = s.kids[s.kids.length - 1]; return b.offsetTop + b.offsetHeight - a.offsetTop; };
+    for (i = 0; i < boxes.length; i++) act.push({ box: boxes[i], kids: boxes[i].children, f: parseFloat(getComputedStyle(boxes[i]).fontSize), n: 0 });
+    for (;;) {
+      go = [];
+      for (i = 0; i < act.length; i++) { s = act[i]; if (s.n < 17 && tall(s) > s.box.clientHeight + 0.5) go.push(s); }
+      if (!go.length) return;
+      for (i = 0; i < go.length; i++) {
+        s = go[i]; s.f *= STEP; s.box.style.fontSize = s.f + 'px'; s.n++;
+        var sized = s.box.querySelectorAll('[style]');
+        for (j = 0; j < sized.length; j++) if (sized[j].style.fontSize) sized[j].style.fontSize = parseFloat(sized[j].style.fontSize) * STEP + 'px';
+      }
+      act = go;
+    }
+  }
+  // ชื่อยาวผิดปกติที่ย่อสุดแล้วยังไม่พอ → ป้ายชนิดลงบรรทัดล่าง (ชื่อไม่โดนตัด) · อ่านทุกกล่องก่อนค่อยแก้ (ไม่สลับวัด/แก้ทีละอัน)
+  function wrapHead(){
+    var hs = document.querySelectorAll('.pinfo .ph'), over = [], i;
+    for (i = 0; i < hs.length; i++) if (hs[i].scrollWidth > hs[i].clientWidth + 0.5) over.push(hs[i]);
+    for (i = 0; i < over.length; i++) over[i].classList.add('wrap');
+  }
   window.onload = function () {
-    fitParts(); fitProject();
+    fitParts(); wrapHead(); fitProject(); fitBox();
     if (window.__noPrint) return;
     setTimeout(function () {
       window.print();                            // Chrome จะค้างตรงนี้จนกว่าจะปิดกล่อง

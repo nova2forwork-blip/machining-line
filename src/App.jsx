@@ -7972,8 +7972,8 @@ const DEPT_ALL = { value: "all", label: "ทั้งหมด", sub: "ทุก
 // ★ 2026-11-19 ผู้ใช้: "แยกกระจกออกจากพาร์ท จะได้หาง่าย" — แท็บ Glass ของหน้าพิมพ์ QR (ป้าย QR กระจกของแผง · เดิมปนอยู่ในแท็บ Machine)
 const DEPT_GLASS = { value: "glass", label: "Glass", sub: "กระจก · QR ต่อแผ่น", color: "var(--info-fg)", solid: "var(--info)", soft: "var(--info-bg)", icon: "qr" };
 // extra = แท็บเพิ่มเฉพาะหน้า (ต่อท้าย) เช่น DEPT_GLASS ของหน้าพิมพ์ QR
-const DEPT_PRESET = { sub: "90x30", panel: "90x30", glass: "90x30", packing: "90x40" };   // ขนาดป้ายเริ่มต้นของแต่ละแท็บ (หน้าพิมพ์ QR)
-const AUTO_PRESET = new Set(["76x12", "90x30", "90x40"]);   // เปลี่ยนให้เฉพาะตอนยังเป็นขนาดที่ระบบตั้ง (ผู้ใช้เลือกเองไว้ = ไม่ทับ)
+const DEPT_PRESET = { sub: "75x40", panel: "75x40", glass: "75x40", packing: "75x40" };   // ขนาดป้ายเริ่มต้นของแต่ละแท็บ (หน้าพิมพ์ QR)
+const AUTO_PRESET = new Set(["76x12", "75x40", "90x30", "90x40"]);   // เปลี่ยนให้เฉพาะตอนยังเป็นขนาดที่ระบบตั้ง (ผู้ใช้เลือกเองไว้ = ไม่ทับ)
 function DeptTabs({ value, onChange, counts, withAll = false, only = null, allSub = null, extra = null }) {
   const tabs = [...(withAll ? [allSub ? { ...DEPT_ALL, sub: allSub } : DEPT_ALL, ...DEPT_TABS] : DEPT_TABS).filter((d) => !only || d.value === "all" || only.includes(d.value)), ...(extra || [])];
   return (

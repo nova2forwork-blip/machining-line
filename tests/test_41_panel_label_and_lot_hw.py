@@ -66,16 +66,16 @@ def test_panel_without_address_uses_block_label():
 
 @R
 def test_label_size_follows_tab():
-    """TC-LBLHW-007 หน้าพิมพ์ QR: แท็บ Glass = 9 × 3 · Packing = 9 × 4 · Assembly / Sub-Assembly = 9 × 3 (ขนาดที่ผู้ใช้เลือกเองไม่ถูกทับ)"""
-    assert 'const DEPT_PRESET = { sub: "90x30", panel: "90x30", glass: "90x30", packing: "90x40" };' in APP
+    """TC-LBLHW-007 หน้าพิมพ์ QR: แท็บ Sub-Assembly / Assembly / Glass / Packing = 7.5 × 4 (ขนาดที่ผู้ใช้เลือกเองไม่ถูกทับ)"""
+    assert 'const DEPT_PRESET = { sub: "75x40", panel: "75x40", glass: "75x40", packing: "75x40" };' in APP
     assert 'setLabelPreset((cur) => (AUTO_PRESET.has(cur) ? (DEPT_PRESET[v] || "76x12") : cur));' in APP
 
 
 @R
 def test_bunk_label_grid_fills_space():
-    """TC-LBLHW-008 ป้ายบั้ง: ตารางที่อยู่ขยายเต็มช่องกลาง (ผู้ใช้ "ช่องว่างเยอะเกิน") · ≤ 4 แผง ตัวใหญ่ขึ้น"""
-    assert ".bkgrid { flex: 1; align-content: space-evenly;" in LABELS
-    assert 'g4${B.items.length <= 4 ? " few" : ""}' in LABELS
+    """TC-LBLHW-008 ป้ายบั้ง: ≤ 4 แผง ตัวใหญ่ขึ้น · เกิน 8 แผง (+N) ตัวเล็กลงให้พอความสูง · แถวในกล่องเว้นระยะเท่ากัน (ไม่มีช่องว่างกองที่เดียว)"""
+    assert 'bkgrid${B.items.length <= 4 ? " few" : B.items.length > 8 ? " many" : ""}' in LABELS
+    assert "flex-direction: column; justify-content: space-evenly;" in LABELS
 
 
 REL_LOTS = (ROOT / "src" / "release" / "ReleaseLots.jsx").read_text(encoding="utf-8")
@@ -92,8 +92,9 @@ def test_modify_review_offers_released_sync():
 
 @R
 def test_panel_block_label_has_n_of_n():
-    """TC-LBLHW-010 (SIM6) ป้ายแผงแบบใหม่มี 1 OF N (แผงไม่มีที่อยู่หลายใบ แยกด้วยตาได้)"""
-    assert 'of: L.qtyText || ""' in LABELS
+    """TC-LBLHW-010 (SIM6) ป้ายแผงแบบบล็อก: มีที่อยู่ = ไม่มี 1 OF N (1 ต่อ 1) · ไม่มีที่อยู่ = มี 1 OF N (หลายใบหน้าตาเหมือนกัน แยกด้วยตาได้)"""
+    assert 'kind: "ASSY", mid: cols([["ADDRESS", L.addr || "-"]]), of: L.addr ? "" : L.qtyText || "" });' in LABELS
+    assert 'of: L.qtyText || ""' in LABELS   # ซับ / กระจก ยังมี
     assert '<span class="pof">' in LABELS
 
 
