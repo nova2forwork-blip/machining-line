@@ -20,6 +20,7 @@ fs.copyFileSync(path.join(src, "..", "packingForms.js"), path.join(tmp, "packing
 fs.copyFileSync(path.join(src, "..", "asmVerify.js"), path.join(tmp, "asmVerify.mjs"));   // หน้าตรวจงานประกอบ (m: "av")
 fs.copyFileSync(path.join(src, "..", "packingView.js"), path.join(tmp, "packingView.mjs"));
 fs.copyFileSync(path.join(src, "..", "keyGuard.js"), path.join(tmp, "keyGuard.mjs"));   // การ์ดยืนยันแบบ guard หน้าเครื่อง (m: "kg")   // หน้า Packing List (m: "pv")
+fs.copyFileSync(path.join(src, "..", "asmProgress.js"), path.join(tmp, "asmProgress.mjs"));   // ความครบหน้าเครื่องซับ/แผง/แพ็ก (m: "ap")
 fs.writeFileSync(path.join(tmp, "packingPdf.mjs"), fs.readFileSync(path.join(src, "..", "packingPdf.js"), "utf8").replace(/"\.\/packingListForm\.js"/g, '"./packingListForm.mjs"'));   // ★ 2026-12-08 PDF Packing List สร้างเอง (m: "pdf")
 fs.copyFileSync(path.join(src, "..", "invTakeOff.js"), path.join(tmp, "invTakeOff.mjs"));
 fs.copyFileSync(path.join(src, "postPaint.js"), path.join(tmp, "postPaint.mjs"));
@@ -29,7 +30,7 @@ fs.writeFileSync(path.join(tmp, "buildSheet.mjs"), fs.readFileSync(path.join(src
 
 const mods = { mt: await import(pathToFileURL(path.join(tmp, "metrics.mjs")).href), core: await import(pathToFileURL(path.join(tmp, "releaseCore.mjs")).href), order: await import(pathToFileURL(path.join(tmp, "orderSheet.mjs")).href),
   cp: await import(pathToFileURL(path.join(tmp, "containerPlan.mjs")).href), pl: await import(pathToFileURL(path.join(tmp, "packingListForm.mjs")).href), sl: await import(pathToFileURL(path.join(tmp, "shipmentLoading.mjs")).href),
-  pf: await import(pathToFileURL(path.join(tmp, "packingForms.mjs")).href), av: await import(pathToFileURL(path.join(tmp, "asmVerify.mjs")).href), pv: await import(pathToFileURL(path.join(tmp, "packingView.mjs")).href), kg: await import(pathToFileURL(path.join(tmp, "keyGuard.mjs")).href), pdf: await import(pathToFileURL(path.join(tmp, "packingPdf.mjs")).href), lot: await import(pathToFileURL(path.join(tmp, "lotSheetExport.mjs")).href),
+  pf: await import(pathToFileURL(path.join(tmp, "packingForms.mjs")).href), av: await import(pathToFileURL(path.join(tmp, "asmVerify.mjs")).href), pv: await import(pathToFileURL(path.join(tmp, "packingView.mjs")).href), kg: await import(pathToFileURL(path.join(tmp, "keyGuard.mjs")).href), ap: await import(pathToFileURL(path.join(tmp, "asmProgress.mjs")).href), pdf: await import(pathToFileURL(path.join(tmp, "packingPdf.mjs")).href), lot: await import(pathToFileURL(path.join(tmp, "lotSheetExport.mjs")).href),
   plan: await import(pathToFileURL(path.join(tmp, "planningExport.mjs")).href), cap: await import(pathToFileURL(path.join(tmp, "capacity.mjs")).href),
   to: await import(pathToFileURL(path.join(tmp, "invTakeOff.mjs")).href), pp: await import(pathToFileURL(path.join(tmp, "postPaint.mjs")).href), cb: await import(pathToFileURL(path.join(tmp, "cutBendReport.mjs")).href), bs: await import(pathToFileURL(path.join(tmp, "buildSheet.mjs")).href) };
 // ไฟล์ Excel แบบ planning: สร้างด้วย ExcelJS จริง แล้วคืน ชื่อชีต + ค่าในชีต (ทดสอบหน้าตาไฟล์ได้โดยไม่ต้องเปิด Excel)

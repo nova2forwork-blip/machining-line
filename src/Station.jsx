@@ -34,6 +34,7 @@ import { useTheme } from "./theme.js";
 import "./i18n-app.js";   // ★ 2026-10-26 คำแปลอังกฤษ (หน้าเครื่องโหลดแยกจากแอปสำนักงาน)
 import { newClientId, setCachedAsmState } from "./offline.js";   // UUID ปลอดภัย + แคชสถานะประกอบ/แพ็ก (offline)
 import { reasonText } from "./reasonText.js";
+import { asmProgress, defaultChildQty } from "./asmProgress.js";
 
 // ปุ่มสลับภาษา บนหน้าเครื่อง — โชว์ "ภาษาปัจจุบัน" (ไทย→ไทย · อังกฤษ→EN) · กดเพื่อสลับ (ซิงค์ผ่าน localStorage)
 function StnLangToggle() {
@@ -319,9 +320,6 @@ const DEPT_META = {
   packsite: { th: "หน้าแพ็กไซต์ไอเทม", en: "Pack Site Item", path: "/packing-site", word: "แพ็กไซต์ไอเทม", wordEn: "pack-site" },
   glazing:  { th: "หน้าติดกระจก (Glazing)", en: "Glazing", path: "/glazing", word: "ติดกระจก", wordEn: "glazing" },
 };
-// ★ รอบ 23: สเตชันประกอบ (ซับ/แผง/ติดกระจก) = "บันทึกว่าใส่อะไรเข้าไป" อย่างเดียว — ไม่ปิดงานเอง ไม่บอกครบ/ไม่ครบ
-//   (หลังบ้านเทียบกับแบบ/BOM เองที่หน้า "ตรวจงานประกอบ") · แพ็ก (บั้ง) ยังเทียบรายการเหมือนเดิม
-const ASM_AUTO_CLOSE = false;
 // ★ รอบ 22: ชิ้นกระจก (ดูจากเบอร์/ชื่อ) — สเตชันซับ "ไม่บังคับ" ให้สแกนกระจกครบก่อนปิดงานเฟรม (กระจกไปติดที่สเตชัน Glazing)
 //   ไม่นับอุปกรณ์รอบกระจก (ยาง/คิ้ว/ตัวรอง/ซิลิโคน/คลิป) ว่าเป็นกระจก
 function isGlassName(s) {
@@ -1169,6 +1167,7 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
   // 2 โทนสูง→ต่ำ = ต้องอ่านก่อนตัดสินใจ (ต่างจากสแกนผ่าน / สแกนผิด) · เทส: test_67_pack_unbuilt_confirm
   function warnBeep() { beep(880, 110, 0.28); setTimeout(() => beep(587, 170, 0.28), 140); vibrate([60, 40, 60, 40, 60]); }
   function strayBeep() { beep(660, 60, 0.18); }
+  function completeBeep() { beep(988, 90, 0.22); setTimeout(() => beep(1319, 150, 0.22), 110); vibrate([40, 40, 90]); }   // ต่ำ→สูง = ครบแล้ว (กลับทางกับ warnBeep)
 
   async function onScan() {
     if (hold) { flash(holdMsg(), "warn"); return; }
@@ -1694,7 +1693,23 @@ Over the released quantity — you can still save (spare) · if this was a wrong
   const asmHave = (pmId) =>
     (asmParent?.installed || []).filter((x) => x.child_pm_id === pmId).length +
     asmChildren.filter((c) => c.child_pm_id === pmId).length;
-  const asmComplete = !!asmParent && asmParent.bom.every((b) => asmHave(b.child_pm_id) >= b.qty);
+  // กระจกที่ซับ/แผงไม่บังคับ (ไปติดที่สเตชันกระจกทีหลัง) — ขาดได้โดยยังนับว่าครบ
+  const asmProg = useMemo(() => {
+    const glassOpt = dept === "assembly" || dept === "panel";
+    return asmProgress({
+      bom: (asmParent?.bom || []).map((b) => ({ ...b, optional: glassOpt && isGlassName(`${b.part_no || ""} ${b.part_name || ""}`) })),
+      installed: asmParent?.installed || [], session: asmChildren, pack: isPackingDept(dept),
+      parentQty: asmParentQty, madeSum: asmParent?.madeSum || 0,
+    });
+  }, [dept, asmParent, asmChildren, asmParentQty]);
+  const asmComplete = !!asmParent && asmProg.complete;
+  // ดังครั้งเดียวตอน "เพิ่งครบ" จากการสแกนรอบนี้ · เปิดเบอร์ที่ครบอยู่แล้วไม่ดัง
+  const asmWasComplete = useRef(false);
+  useEffect(() => {
+    const c = dept !== "glazing" && asmComplete && asmChildren.length > 0;
+    if (c && !asmWasComplete.current) completeBeep();
+    asmWasComplete.current = c;
+  }, [dept, asmComplete, asmChildren.length]);
 
   // เปลี่ยนขั้นตอน → ล้างสถานะประกอบที่ค้าง (กันสับสนข้ามงาน)
   const asmOpRestoreRef = useRef(null);   // ★ 2026-10-10 ตรวจรอบ 3: op ที่เพิ่งกู้จาก WIP → ข้ามการล้างรอบนี้ (ไม่งั้นล้าง WIP ที่เพิ่งกู้)
@@ -2088,8 +2103,8 @@ Add anyway?`),
     // เด้งแผงยืนยันต่อชิ้น (เหมือนหน้าเครื่อง) — ยังไม่เข้ารายการจนกว่าจะกด "ใส่เข้าเบอร์แม่"
     //   สแกนเบอร์เดิมซ้ำ → ส่ง existingQty ให้แผงยืนยันโชว์ "มีอยู่แล้ว N" (asmAddPending จะบวกจำนวนเพิ่มให้)
     const existing = asmChildren.find((c) => c.unit_id === u.id);
-    // จำนวนเริ่มต้น = จำนวนเบอร์แม่ที่ทำรอบนี้ (ทำ 10 ชุด → ลูกเริ่มที่ 10 · แก้ได้) · ไม่ได้ทำเพิ่ม (0) = 1
-    const defQty = Math.max(1, Math.floor(Number(asmParentQty) || 0) || 1);
+    // จำนวนเริ่ม = ที่ยังขาดของเบอร์นี้ · ไม่อยู่ใน BOM / ครบแล้ว = จำนวนชุดรอบนี้ (ใส่ของเพิ่มในชิ้นเดิม = 1) · เทส: test_68_asm_progress
+    const defQty = defaultChildQty(asmProg, u.part_master_id, Math.max(1, Math.floor(Number(asmParentQty) || 0) || 1));
     setAsmPending({ unit_id: u.id, qr: u.qr_code, child_pm_id: u.part_master_id, part_no: cno, part_name: u.part_master?.part_name || "", len: clen, wt: cwt, qty: 1,
       existingQty: existing ? (Number(existing.qty) || 0) : 0, prevQty, defQty, asm: true, bomOk });
     return true;
@@ -2159,7 +2174,7 @@ Add anyway?`),
       tickBeep();
       if (offNote) flash(`${cno}${offNote}`, "info");
       setAsmPending({ unit_id: u.id, qr: u.qr_code, child_pm_id: u.part_master_id, part_no: cno, part_name: u.part_master?.part_name || "", len: clen, wt: cwt, qty: 1,
-        existingQty: sess ? (Number(sess.qty) || 0) : 0, prevQty, defQty: 1, pack: true, inBom: !!inBom, bomQty: inBom ? Number(inBom.qty) || 0 : null });
+        existingQty: sess ? (Number(sess.qty) || 0) : 0, prevQty, defQty: defaultChildQty(asmProg, u.part_master_id, 1), pack: true, inBom: !!inBom, bomQty: inBom ? Number(inBom.qty) || 0 : null });
       return true;
     }
     tickBeep(); flash(`+ ${cno}${offNote}`, offNote ? "info" : "ok");
@@ -2353,22 +2368,21 @@ Add anyway?`),
   // ★ 2026-11-18 sim-test SIM4 · ผู้ใช้: "แค่เตือนแต่ก็บันทึกได้" — ก่อนบันทึกที่สเตชันแผง / ซับ: ลูกตามแบบยัง "ขาด" หรือ "เกิน" → บอกรายการให้เห็นก่อน แล้วเลือกบันทึกต่อได้
   //   (เดิมบันทึกเงียบ ไปรู้ทีหลังที่หน้าตรวจงานประกอบของออฟฟิศ) · นับสะสม = ที่ใส่ไปแล้ว + รอบนี้ · ต้องใช้ = จำนวนในแบบ × จำนวนที่ทำ · กระจกไม่นับว่าขาด (ไปติดที่สเตชันกระจก)
   async function asmWarnBeforeSave() {
-    if (!(dept === "panel" || dept === "assembly") || !asmParent) return true;
-    const bom = asmParent.bom || []; if (!bom.length) return true;
-    const made = Math.max(1, (Number(asmParent.madeSum) || 0) + Math.max(0, Math.floor(Number(asmParentQty) || 0)));
-    const short = [], over = [];
-    for (const b of bom) {
-      const need = Math.max(1, Math.floor(Number(b.qty) || 1)) * made; const have = asmGotByPm[b.child_pm_id] || 0; const name = b.part_no || "?";
-      if (have > need) over.push(`${name}: ${t("ใส่", "added")} ${nc(have)} / ${t("แบบ", "BOM")} ${nc(need)} (+${nc(have - need)})`);
-      else if (have < need && !isGlassName(`${b.part_no || ""} ${b.part_name || ""}`)) short.push(`${name}: ${t("ใส่", "added")} ${nc(have)} / ${t("แบบ", "BOM")} ${nc(need)} (${t("ขาด", "short")} ${nc(need - have)})`);
-    }
+    if (!asmParent || !(dept === "panel" || dept === "assembly" || isPackingDept(dept))) return true;
+    const p = asmProg; if (!p.hasBom || p.complete) return true;
+    const short = p.rows.filter((r) => r.status === "short"), over = p.rows.filter((r) => r.over > 0);
     if (!short.length && !over.length) return true;
     const cut = (l) => (l.length > 6 ? [...l.slice(0, 6), t(`… อีก ${nc(l.length - 6)} เบอร์`, `… ${nc(l.length - 6)} more`)] : l);
-    const msg = [over.length ? t(`เกินแบบ ${nc(over.length)} เบอร์`, `Over the BOM: ${nc(over.length)}`) + "\n" + cut(over).join("\n") : "", short.length ? t(`ยังไม่ครบ ${nc(short.length)} เบอร์`, `Not complete yet: ${nc(short.length)}`) + "\n" + cut(short).join("\n") : ""].filter(Boolean).join("\n\n");
-    errorBeep();
+    const line = (r, tail) => `${r.part_no || "?"}: ${t("ใส่", "added")} ${nc(r.have)} / ${t("ต้องใช้", "need")} ${nc(r.need)} (${tail})`;
+    const msg = [
+      short.length ? t(`ยังขาด ${nc(p.left)} ชิ้น (${nc(short.length)} เบอร์)`, `Still missing ${nc(p.left)} pcs (${nc(short.length)} parts)`) + "\n" + cut(short.map((r) => line(r, t(`ขาด ${nc(r.left)}`, `short ${nc(r.left)}`)))).join("\n") : "",
+      over.length ? t(`เกิน ${nc(p.over)} ชิ้น (${nc(over.length)} เบอร์)`, `Over by ${nc(p.over)} pcs (${nc(over.length)} parts)`) + "\n" + cut(over.map((r) => line(r, `+${nc(r.over)}`))).join("\n") : "",
+    ].filter(Boolean).join("\n\n");
+    warnBeep();
     const v = await askChoice({
-      title: over.length && short.length ? t("ลูกเกิน / ยังไม่ครบตามแบบ", "Children over / not complete") : over.length ? t("ลูกเกินแบบ", "More children than the BOM") : t("ลูกยังไม่ครบตามแบบ", "Children not complete yet"), tone: "warn", cancelText: false, message: msg,
-      choices: [{ value: "back", label: t("กลับไปแก้ / ใส่ต่อ", "Go back"), primary: true }, { value: "save", label: t("บันทึกเท่านี้", "Save as is"), tone: "warn" }],
+      title: short.length ? t(`ยังไม่ครบ — ขาด ${nc(p.left)} ชิ้น`, `Not complete — ${nc(p.left)} missing`) : t(`เกินรายการ ${nc(p.over)} ชิ้น`, `${nc(p.over)} over the list`),
+      tone: "warn", cancelText: false, message: msg,
+      choices: [{ value: "back", label: short.length ? t("กลับไปสแกนต่อ", "Keep scanning") : t("กลับไปแก้", "Go back"), primary: true }, { value: "save", label: t("บันทึกเท่านี้", "Save as is"), tone: "warn" }],
     });
     return v === "save";
   }
@@ -2470,40 +2484,6 @@ Add anyway?`),
     } finally { setBusy(false); savingRef.current = false; }
   }
 
-  // ── auto-complete (เฉพาะสเตชัน "ซับ"): เทียบ BOM×"จำนวนที่จะทำ" หลังบ้าน — ไม่โชว์รายการ BOM ให้คนงาน ──
-  //    สแกนลูกครบตาม BOM (× จำนวนที่จะทำ) → นับถอยหลัง 3 วิ แล้วปิดงานเอง · แก้/ลบชิ้นระหว่างนับ = เริ่มนับใหม่/ยกเลิก
-  const asmConfirmRef = useRef(asmConfirm);
-  asmConfirmRef.current = asmConfirm;   // ให้ตัวจับเวลาเรียก asmConfirm เวอร์ชันล่าสุดเสมอ (กัน closure ค้าง)
-  // ยอดลูกที่ได้ต่อ part (นับจำนวนรวม): ที่ติดไปแล้ว (installed) + ที่สแกนรอบนี้ (× จำนวนที่กรอก)
-  const asmGotByPm = useMemo(() => {
-    const m = {};
-    (asmParent?.installed || []).forEach((x) => { if (x.child_pm_id != null) m[x.child_pm_id] = (m[x.child_pm_id] || 0) + Math.max(1, Math.floor(Number(x.qty) || 1)); });
-    (asmChildren || []).forEach((c) => { if (c.child_pm_id != null) m[c.child_pm_id] = (m[c.child_pm_id] || 0) + Math.max(1, Math.floor(Number(c.qty) || 1)); });
-    return m;
-  }, [asmParent, asmChildren]);
-  // ครบ BOM×จำนวนหรือยัง — เฉพาะซับ + ต้องมี BOM + ครบทุกพาร์ท (ไม่มี BOM = ปิดเองไม่ได้ → กดยืนยันเอง)
-  const asmBomMet = useMemo(() => {
-    if (dept !== "assembly") return false;
-    // ★ รอบ 22: กระจกไม่บังคับที่สเตชันซับ (ไปติดที่สเตชัน Glazing ทีหลัง) · ถ้า BOM มีแต่กระจก = ใช้ BOM เต็มเหมือนเดิม
-    const bom0 = asmParent?.bom || [];
-    const noGlass = bom0.filter((b) => !isGlassName(`${b.part_no || ""} ${b.part_name || ""}`));
-    const bom = noGlass.length ? noGlass : bom0;
-    const pq = Math.max(1, Math.floor(Number(asmParentQty) || 1));
-    if (bom.length === 0) return false;
-    return bom.every((b) => (asmGotByPm[b.child_pm_id] || 0) >= Math.max(1, Math.floor(Number(b.qty) || 1)) * pq);
-  }, [dept, asmParent, asmGotByPm, asmParentQty]);
-  const [asmAutoIn, setAsmAutoIn] = useState(0);   // นับถอยหลังก่อนปิดงานอัตโนมัติ (0 = ไม่ได้นับ)
-  useEffect(() => {
-    // ปิดงานอัตโนมัติเฉพาะซับ + ยืนยันจำนวนแล้ว (locked) + ครบ BOM×จำนวน + มีลูกสแกนรอบนี้
-    // ★ รอบ 23: เลิกปิดงานอัตโนมัติ (ผู้ใช้: "ไม่ต้องปิดงาน · ไม่ได้ประกอบครบในตอนเดียว · หลังบ้านดูเองว่าครบ/ผิด")
-    //   → หน้างานกด "บันทึก" เองทุกรอบ · กลับมาใส่เพิ่มได้ · ตัวนับถอยหลังไม่ทำงานอีก
-    if (ASM_AUTO_CLOSE === false || dept !== "assembly" || !asmQtyLocked || !asmBomMet || busy || asmChildren.length === 0) { setAsmAutoIn(0); return; }
-    setAsmAutoIn(3);
-    const iv = setInterval(() => {
-      setAsmAutoIn((n) => { if (n <= 1) { clearInterval(iv); asmConfirmRef.current(); return 0; } return n - 1; });
-    }, 1000);
-    return () => clearInterval(iv);
-  }, [dept, asmQtyLocked, asmBomMet, busy, asmChildren]);
 
   // ★ รอบ 11 (B26): แถวตารางหน้าเครื่องสร้างครั้งเดียวต่อข้อมูลที่เปลี่ยน — นาฬิกาเดินทุกวินาทีไม่ต้องวาดทั้งตารางใหม่
   //   (แท็บเล็ตรุ่นเล็กกระตุก/กินแบต เมื่อสัปดาห์มีหลายร้อยแถว)
@@ -2619,8 +2599,8 @@ Add anyway?`),
       onDecoded={onDecoded} onManualEntry={onManualEntry} onPickUnit={onPickUnit}
       confirmCancel={confirmCancel} confirmPart={confirmPart}
       closeScan={closeScan} rescan={backToRun} dupCount={dupCount} matReady={matReady} quick={quick}
-      isAsm={isAsm} asmType={dept} asmParent={asmParent} asmChildren={asmChildren} asmConflicts={asmConflicts} asmComplete={asmComplete}
-      asmParentQty={asmParentQty} setAsmParentQty={setAsmParentQty} asmAutoIn={asmAutoIn}
+      isAsm={isAsm} asmType={dept} asmParent={asmParent} asmChildren={asmChildren} asmConflicts={asmConflicts} asmComplete={asmComplete} asmProg={asmProg}
+      asmParentQty={asmParentQty} setAsmParentQty={setAsmParentQty}
       asmQtyLocked={asmQtyLocked} setAsmQtyLocked={setAsmQtyLocked}
       asmDecoded={asmDecoded} asmManual={asmManual} asmScan={asmScan}
       asmConfirm={asmConfirm} asmRemoveChild={asmRemoveChild} asmRemoveInstalled={asmRemoveInstalled} asmReset={asmReset} asmOpenCam={asmOpenCam}
@@ -3176,49 +3156,40 @@ function PendConfirm({ pending, onAdd, onCancel, busy, t }) {
 }
 
 
-// ── หน้าประกอบ/แพ็ก (สเตชัน) = ตารางรายการชิ้นงาน (เช็กลิสต์) + สแกนติ๊กความคืบหน้า ───────────────
-//    คอลัมน์: # · เบอร์ชิ้น/ยูนิต · รายละเอียด · ขนาด/ยาว(ประกอบ)|น้ำหนัก(แพ็ก) · จำนวน · ประกอบแล้ว/แพ็กแล้ว (X/Y)
-//    ✓ = ครบ · ◐ = บางส่วน · ○ = ยังไม่ทำ (นับสะสม: ที่ติดไปแล้ว + ที่สแกนรอบนี้) · สแกนลูก = ติ๊กเพิ่มอัตโนมัติ
+// ── หน้าประกอบ/แพ็ก (สเตชัน): ① สแกนเบอร์แม่ → ② สแกนลูก + ใส่จำนวน → ③ ครบแล้วบันทึก (ไม่ครบ = บันทึกได้แต่ถามก่อน) ──
+//    มี BOM / รายการบั้ง = ตาราง "ของที่ต้องใส่" (ต้องใช้ · สแกนแล้ว · สถานะ) จาก asmProgress ตัวเดียวกับหัวและปุ่มบันทึก · เทส: test_68_asm_progress
+//    ไม่มี BOM (ยังไม่ตั้ง / ออฟไลน์ไม่มีแคช) = ตาราง "ลูกที่สแกนเข้าไปแล้ว" แบบเดิม
 //    ใช้คอมโพเนนต์เดียวทั้งประกอบ (ธีมเขียว) และแพ็ก (isPack → ธีมน้ำเงินจาก .dept-packing + ปุ่มถ่ายรูป)
-function AsmWorksheet({ asmParent, asmChildren, asmConflicts = new Map(), asmType, asmComplete, asmReset, asmOpenCam, asmScan, asmConfirm, asmRemoveChild, asmRemoveInstalled, asmUndo = null, asmUndoRemove, busy, t, childWord, confirmVerb, isPack = false, parentQty = 1, setParentQty, autoIn = 0, qtyLocked = false, setQtyLocked, openPhoto, packPhotos = [], photoRemove }) {
-  const isGlz = asmType === "glazing";   // ★ รอบ 22: สเตชันติดกระจก — ใส่ "จำนวนที่ติดกระจก" ก่อน · สแกนกระจกได้ (ไม่บังคับ) · กดบันทึกเอง
-  const isSub = asmType === "assembly";   // สเตชัน "ซับ" — มีช่อง "จำนวนที่จะทำ" + ปิดงานอัตโนมัติเมื่อครบ BOM (ซ่อน BOM)
-  const isPnl = asmType === "panel";      // ★ รอบ 24: สเตชันแผงก็ใส่จำนวนเบอร์แม่ (ป้ายล็อต 1 ใบ = หลายแผง)
+function AsmWorksheet({ asmParent, asmChildren, asmConflicts = new Map(), asmType, asmComplete, prog = null, asmReset, asmOpenCam, asmScan, asmConfirm, asmRemoveChild, asmRemoveInstalled, asmUndo = null, asmUndoRemove, busy, t, childWord, confirmVerb, isPack = false, parentQty = 1, setParentQty, qtyLocked = false, setQtyLocked, openPhoto, packPhotos = [], photoRemove }) {
+  const isGlz = asmType === "glazing";   // สเตชันติดกระจก — ใส่ "จำนวนที่ติดกระจก" ก่อน · สแกนกระจกได้ (ไม่บังคับ) · กดบันทึกเอง
+  const isSub = asmType === "assembly";
+  const isPnl = asmType === "panel";      // แผงก็ใส่จำนวนเบอร์แม่ (ป้ายล็อต 1 ใบ = หลายแผง)
   const pqN = Math.floor(Number(parentQty));
   const pq = Number.isFinite(pqN) && pqN >= 0 ? (isGlz ? Math.max(1, pqN) : pqN) : 1;   // 0 = ใส่ของเพิ่มในชิ้นเดิม (ซับ/แผง)
   const reMore = !!(asmParent.batchOk && asmParent.reopen) && !isGlz;   // เบอร์ที่เคยบันทึกแล้ว + server รองรับรอบ → "ทำเพิ่มกี่ชิ้น"
   const madeSum = asmParent.madeSum;
-  const subAuto = ASM_AUTO_CLOSE && isSub && (asmParent.bom || []).length > 0;   // ★ รอบ 23: ปิด (บันทึกเองทุกรอบ)   // ซับที่มี BOM (มาจากตอนสั่งผลิต) → ปิดงานอัตโนมัติ ไม่มีปุ่มแตะปิด
 
-  // ── ซับ ขั้นที่ 1: ใส่ "จำนวนที่จะทำ" แล้วกด "เริ่มสแกนลูก" ก่อน (กันปิดงานก่อนตั้งจำนวน) ──
-  if ((isSub || isPnl || isGlz) && !qtyLocked) {
+  // ── ติดกระจก: ถามจำนวนที่ติดก่อน (ซับ/แผงใช้ −/+ บนหัวแทน ไม่มีหน้าแยก) ──
+  if (isGlz && !qtyLocked) {
     const subNo = asmParent.unit?.part_master?.part_no || asmParent.unit?.qr_code;
-    const pqIn = Math.max(1, pq);   // ช่องกรอก (อย่างน้อย 1 · "ไม่ทำเพิ่ม" ใช้ปุ่มด้านล่าง)
+    const pqIn = Math.max(1, pq);
     const subName = asmParent.unit?.part_master?.part_name || "";
     const stepBtn = { width: 56, height: 56, borderRadius: 12, border: "1px solid var(--dp-line)", background: "var(--surface-2)", color: "var(--text)", fontSize: 30, fontWeight: 800, cursor: "pointer", lineHeight: 1 };
-    // ★ 2026-10-10 ตรวจรอบ 3: ใช้การ์ดยืนยันในแอป (window.confirm ถูกบล็อกบน kiosk/PWA)
+    // ใช้การ์ดยืนยันในแอป (window.confirm ถูกบล็อกบน kiosk/PWA)
     const subBack = async () => { if (asmChildren.length > 0 && !(await askConfirm({ message: t("ทิ้งลูกที่สแกนไว้ แล้วย้อนกลับ?", "Discard scanned children and go back?"), tone: "warn", confirmText: t("ทิ้ง", "Discard"), cancelText: t("ยกเลิก", "Cancel") }))) return; asmReset && asmReset(); };
     return (
       <div className="asw">
         <div className="asw-head">
           <button className="asw-change" onClick={subBack} title={t("ย้อนกลับ / เปลี่ยนเบอร์", "Back / change")}>← {t("ย้อนกลับ", "Back")}</button>
           <div className="asw-hgrow">
-            <div className="asw-hlabel">{isGlz ? (asmParent.parentKind === "panel" ? t("ติดกระจก · แผง", "GLAZING · PANEL") : t("ติดกระจก · หน้าต่าง/ซับ", "GLAZING · WINDOW/SUB")) : isPnl ? t("เบอร์แม่ (แผง)", "PANEL") : t("เบอร์แม่ (ซับ)", "SUBASSEMBLY")}</div>
+            <div className="asw-hlabel">{asmParent.parentKind === "panel" ? t("ติดกระจก · แผง", "GLAZING · PANEL") : t("ติดกระจก · หน้าต่าง/ซับ", "GLAZING · WINDOW/SUB")}</div>
             <div className="asw-hno">{subNo}{panelAddrOf(asmParent.unit) ? <span className="asw-hname" data-testid="panel-addr"> @ {panelAddrOf(asmParent.unit)}</span> : null}{subName ? <span className="asw-hname">{subName}</span> : null}</div>
           </div>
           <button className="asw-change" onClick={subBack}>{t("เปลี่ยนเบอร์", "Change")}</button>
         </div>
         <div style={{ maxWidth: 520, margin: "8px auto 0", width: "100%", background: "var(--surface)", border: "1px solid var(--dp-line)", borderRadius: 16, padding: "26px 20px 22px", textAlign: "center" }}>
-          <div className="asw-q-title" style={{ fontSize: 15, color: "var(--dp-fg)", fontWeight: 700, marginBottom: 4 }}>{isGlz ? t("ติดกระจกกี่ชิ้น?", "How many to glaze?")
-            : reMore ? t("รอบนี้ทำเพิ่มกี่ชิ้น?", "How many more this round?")
-            : isPnl ? t("จะทำแผงนี้กี่ชิ้น?", "How many panels to make?") : t("จะทำเบอร์นี้กี่ชิ้น?", "How many to make?")}</div>
-          <div className="asw-q-sub" style={{ fontSize: 12.5, color: "var(--muted)", marginBottom: 18 }}>{isGlz
-            ? t(`ประกอบไว้ ${nc(asmParent.madeQty || 1)} ชิ้น · ใส่จำนวนที่ติดกระจกรอบนี้`, `${asmParent.madeQty || 1} assembled · enter how many you glaze now`)
-            : reMore
-              ? (madeSum != null
-                  ? t(`ทำไว้แล้ว ${nc(madeSum)} ชิ้น · ใส่จำนวนที่ทำรอบนี้ แล้วสแกนลูก`, `${nc(madeSum)} made so far · enter this round's quantity, then scan`)
-                  : t("เบอร์นี้เคยบันทึกแล้ว · ใส่จำนวนที่ทำรอบนี้ แล้วสแกนลูก", "saved before · enter this round's quantity, then scan"))
-              : t("ใส่จำนวนก่อน แล้วค่อยสแกนลูก", "set the quantity, then scan children")}</div>
+          <div className="asw-q-title" style={{ fontSize: 15, color: "var(--dp-fg)", fontWeight: 700, marginBottom: 4 }}>{t("ติดกระจกกี่ชิ้น?", "How many to glaze?")}</div>
+          <div className="asw-q-sub" style={{ fontSize: 12.5, color: "var(--muted)", marginBottom: 18 }}>{t(`ประกอบไว้ ${nc(asmParent.madeQty || 1)} ชิ้น · ใส่จำนวนที่ติดกระจกรอบนี้`, `${asmParent.madeQty || 1} assembled · enter how many you glaze now`)}</div>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 14 }}>
             <button type="button" aria-label="minus" onClick={() => setParentQty && setParentQty(Math.max(1, pqIn - 1))} disabled={busy} style={stepBtn}>−</button>
             <NumInput strict inputMode="numeric" min={1} value={pqIn} disabled={busy}
@@ -3229,17 +3200,8 @@ function AsmWorksheet({ asmParent, asmChildren, asmConflicts = new Map(), asmTyp
           </div>
           <button type="button" className="asw-q-go" onClick={() => { setParentQty && setParentQty(pqIn); setQtyLocked && setQtyLocked(true); }} disabled={busy}
             style={{ marginTop: 22, width: "100%", padding: "15px", borderRadius: 12, border: "none", background: "var(--dp)", color: "#fff", fontSize: 18, fontWeight: 800, cursor: "pointer" }}>
-            {isGlz ? t(`ต่อไป (ติดกระจก ${nc(pqIn)} ชิ้น)`, `Next (glaze ${pqIn})`)
-              : reMore ? t(`เริ่มสแกนลูก (ทำเพิ่ม ${nc(pqIn)} ชิ้น)`, `Start scanning (make ${pqIn} more)`)
-              : t(`เริ่มสแกนลูก (จะทำ ${nc(pqIn)} ชิ้น)`, `Start scanning (make ${pqIn})`)}
+            {t(`ต่อไป (ติดกระจก ${nc(pqIn)} ชิ้น)`, `Next (glaze ${pqIn})`)}
           </button>
-          {reMore ? (
-            <button type="button" className="asw-q-nomore" onClick={() => { setParentQty && setParentQty(0); setQtyLocked && setQtyLocked(true); }} disabled={busy}
-              style={{ marginTop: 10, width: "100%", padding: "13px", borderRadius: 12, border: "1px solid var(--dp-line)", background: "var(--surface-2)", color: "var(--dp-fg)", fontSize: 15, fontWeight: 700, cursor: "pointer", lineHeight: 1.45 }}>
-              {t("ใส่ของเพิ่มในชิ้นเดิม (ไม่ได้ทำเพิ่ม)", "Add parts to the existing ones (no new pieces)")}
-              <span style={{ display: "block", fontSize: 12, fontWeight: 500, color: "var(--muted)" }}>{t("ยอดทำไม่เพิ่ม · บันทึกแค่ของที่ใส่", "count stays the same · saves only what goes in")}</span>
-            </button>
-          ) : null}
         </div>
       </div>
     );
@@ -3262,77 +3224,156 @@ function AsmWorksheet({ asmParent, asmChildren, asmConflicts = new Map(), asmTyp
     if (k && u.weight != null && u.weight !== "" && !isNaN(Number(u.weight))) wtByNo[k] = Number(u.weight);
   });
 
-  // นับสะสม: ที่ติดไปแล้ว (installed จากรอบก่อน/สเตชันก่อน) + ที่สแกนรอบนี้ → ต่อ child_pm_id
-  const prevFor = (pmId) => (asmParent.installed || []).filter((x) => x.child_pm_id === pmId).length;
-  const sessFor = (pmId) => asmChildren.filter((c) => c.child_pm_id === pmId).length;
-
-  const rows = (asmParent.bom || []).map((b, i) => {
-    const qty = b.qty || 1;
-    const have = Math.min(prevFor(b.child_pm_id) + sessFor(b.child_pm_id), qty);
-    const measure = isPack
-      ? (wtByNo[String(b.part_no || "").toUpperCase()] ?? null)
-      : (b.length_mm != null && !isNaN(Number(b.length_mm)) ? Number(b.length_mm) : null);
-    return { key: b.child_pm_id ?? ("r" + i), part_no: b.part_no, name: b.part_name || "", qty, have, measure };
-  });
-  const totalUnits = rows.reduce((s, r) => s + r.qty, 0);
-  const doneUnits = rows.reduce((s, r) => s + r.have, 0);
-
-  // ── โหมดประกอบอิสระ (เบอร์แม่ที่ไม่ใช่ package): โชว์ "ลูกที่สแกนเข้าไปแล้ว" แทนเช็กลิสต์ BOM
-  //    (เช็กลิสต์อยู่หลังบ้าน) · แยกด้วย kind ให้ตรงกับ RPC — แพ็ก (package) = เช็กลิสต์เหมือนเดิม ──
-  const free = pkind !== "package" || !!asmParent.batchOk;   // ★ รอบ 25: บั้ง (server รองรับ) = แบบอิสระเหมือนประกอบ · ไม่โชว์ใบบั้ง
-  // ตารางประกอบ: ที่ติดตั้งแล้ว (จากสเตชันก่อน/เซิร์ฟเวอร์) + ที่สแกนเข้ารายการรอบนี้ (ลบออกได้)
+  // เบอร์แม่ที่ไม่ใช่ package (หรือบั้งที่ server รองรับรอบ) = สแกนเบอร์ไหนก็ได้ · package แบบเดิม = เข้มตามรายการบั้ง
+  const free = pkind !== "package" || !!asmParent.batchOk;
+  const P = !isGlz && prog && prog.hasBom ? prog : null;
+  // ที่ติดตั้งแล้ว (จากสเตชันก่อน/เซิร์ฟเวอร์) + ที่สแกนเข้ารายการรอบนี้ (ลบออกได้)
   const installedRows = (asmParent.installed || []).map((x, i) => ({
-    key: "i" + (x.child_unit_id || i), unit_id: x.child_unit_id, part_no: x.part_no || "—", qr: x.qr || "—", now: false, len: null, wt: null, qty: x.qty ?? 1,
+    key: "i" + (x.child_unit_id || i), unit_id: x.child_unit_id, pm: x.child_pm_id, part_no: x.part_no || "—", qr: x.qr || "—", now: false, len: null, wt: null, qty: x.qty ?? 1,
   }));
   const thisRoundRows = asmChildren.map((c) => ({
-    key: "n" + c.unit_id, unit_id: c.unit_id, part_no: c.part_no || "—", qr: c.qr || "—", now: true, len: c.len ?? null, wt: c.wt ?? null, qty: c.qty ?? 1,
+    key: "n" + c.unit_id, unit_id: c.unit_id, pm: c.child_pm_id, part_no: c.part_no || "—", qr: c.qr || "—", now: true, len: c.len ?? null, wt: c.wt ?? null, qty: c.qty ?? 1,
     conflict: asmConflicts.get(c.qr) || null,
   }));
   const freeRows = [...installedRows, ...thisRoundRows];
   const scannedCount = freeRows.length;
+  const unitsOf = (pmId) => freeRows.filter((r) => r.pm === pmId);
+  const removeUnit = (r) => (r.now ? asmRemoveChild(r.unit_id) : asmRemoveInstalled && r.unit_id ? asmRemoveInstalled(r.unit_id, r.part_no) : null);
 
-  // ยกเลิก/ย้อนกลับ — เคลียร์เบอร์แม่ กลับไปหน้าสแกน · กันเผลอทิ้งที่สแกนค้างไว้รอบนี้
-  const asmBack = async () => {   // ★ 2026-10-10 ตรวจรอบ 3: การ์ดยืนยันในแอปแทน window.confirm (kiosk/PWA บล็อก)
+  // ยกเลิก/ย้อนกลับ — เคลียร์เบอร์แม่ กลับไปหน้าสแกน · กันเผลอทิ้งที่สแกนค้างไว้รอบนี้ (การ์ดในแอป: kiosk/PWA บล็อก window.confirm)
+  const asmBack = async () => {
     if (asmChildren.length > 0 && !(await askConfirm({ message:
       t(`ทิ้ง${childWord}ที่สแกนไว้รอบนี้ ${nc(asmChildren.length)} ชิ้น แล้วย้อนกลับ?`,
         `Discard ${asmChildren.length} scanned ${childWord}(s) this round and go back?`), tone: "warn", confirmText: t("ทิ้ง", "Discard"), cancelText: t("ยกเลิก", "Cancel") }))) return;
     asmReset();
   };
 
+  // ความครบแบบเดิม (ไม่มี BOM): เช็กลิสต์บั้งเดิมนับแถว · แบบอิสระนับจำนวนที่สแกน
+  const oldRows = (asmParent.bom || []).map((b, i) => {
+    const qty = b.qty || 1;
+    const have = Math.min(installedRows.filter((x) => x.pm === b.child_pm_id).length + asmChildren.filter((c) => c.child_pm_id === b.child_pm_id).length, qty);
+    const measure = isPack
+      ? (wtByNo[String(b.part_no || "").toUpperCase()] ?? null)
+      : (b.length_mm != null && !isNaN(Number(b.length_mm)) ? Number(b.length_mm) : null);
+    return { key: b.child_pm_id ?? ("r" + i), part_no: b.part_no, name: b.part_name || "", qty, have, measure };
+  });
   const measHead = isPack ? t("น้ำหนัก", "Weight") : t("ขนาด/ยาว", "Size/Len");
   const measUnit = isPack ? "Lbs" : "mm";
   const measDigits = isPack ? 1 : 0;
 
+  const n = asmChildren.length;
+  const done = !!P && P.complete;
+  const shortLeft = P ? P.left : 0;
+  const cur = n > 0 && (done || !P) ? 3 : 2;   // ขั้นที่กำลังทำ (แถบ 1-2-3) · ครบจากของที่บันทึกไว้แล้ว ไม่มีอะไรใหม่ให้บันทึก = ยังขั้น 2
+  const pct = P && P.need > 0 ? Math.min(100, Math.round((P.have / P.need) * 100)) : 0;
+  const unitChip = (r) => (
+    <span key={r.key} className={"asw-unit" + (r.now ? " now" : "") + (r.conflict ? " conflict" : "")}>
+      <span className="qr">{r.qr}</span>
+      <span className="q">×{nc(r.qty ?? 1)}</span>
+      {r.len != null && !isNaN(Number(r.len)) ? <span>{fmtNum(r.len, 0)} mm</span> : null}
+      {r.wt != null && !isNaN(Number(r.wt)) ? <span>{fmtNum(r.wt, 2)} kg</span> : null}
+      {r.now || (r.unit_id && asmRemoveInstalled)
+        ? <button type="button" className={"x" + (r.now ? "" : " saved")} onClick={() => removeUnit(r)} disabled={busy}
+            title={r.now ? t("เอาออก", "remove") : t("เอาออก (ลบชิ้นที่บันทึกแล้ว)", "remove (saved)")} aria-label={t("เอาออก", "remove")}>✕</button>
+        : null}
+      {r.conflict ? <span className="asw-conf">{r.conflict}</span> : null}
+    </span>
+  );
+  const stLabel = (r) => (r.status === "done" ? t("✓ ครบ", "✓ Done")
+    : r.status === "over" ? t(`เกิน ${nc(r.over)}`, `Over ${nc(r.over)}`)
+    : r.status === "opt" ? t(`ไม่บังคับ · ขาด ${nc(r.left)}`, `Optional · ${nc(r.left)} left`)
+    : t(`ขาด ${nc(r.left)}`, `Short ${nc(r.left)}`));
+  const saveDetail = asmParent.batchOk && (isSub || isPnl)
+    ? (pq > 0 ? t(`ทำ ${nc(pq)} ชิ้น · ${nc(n)} รายการ`, `make ${pq} · ${n} items`) : t(`ใส่เพิ่ม ${nc(n)} รายการ`, `add ${n} items`))
+    : t(`${nc(n)} รายการ`, `${n} items`);
+
   return (
     <div className="asw">
+      <div className="asw-steps" aria-label={t("ขั้นตอน", "Steps")}>
+        <span className="asw-step done"><i>✓</i>{isPack ? t("สแกนบั้ง", "Scan bunk") : t("สแกนเบอร์แม่", "Scan parent")}</span>
+        <span className="asw-stepsep">›</span>
+        <span className={"asw-step" + (cur === 2 ? " cur" : " done")}><i>{cur === 2 ? "2" : "✓"}</i>{isPack ? t("สแกนของ + ใส่จำนวน", "Scan items + qty") : t("สแกนลูก + ใส่จำนวน", "Scan children + qty")}</span>
+        <span className="asw-stepsep">›</span>
+        <span className={"asw-step" + (cur === 3 ? " cur" : "")}><i>3</i>{t("บันทึก", "Save")}</span>
+      </div>
+
       <div className="asw-head">
         <button className="asw-change" onClick={asmBack} title={t("ย้อนกลับ / ยกเลิก", "Back / cancel")}>← {t("ย้อนกลับ", "Back")}</button>
         <div className="asw-hgrow">
           <div className="asw-hlabel">{isPack ? t("บั้งที่กำลังแพ็ก", "PACKING") : t("เบอร์แม่ที่กำลังทำ", "PARENT")}{kindTh ? ` · ${kindTh}` : ""}</div>
           <div className="asw-hno">{parentNo}{panelAddrOf(asmParent.unit) ? <span className="asw-hname" data-testid="panel-addr"> @ {panelAddrOf(asmParent.unit)}</span> : null}{parentName ? <span className="asw-hname">{parentName}</span> : null}</div>
         </div>
-        <div className="asw-scount"><b>{free ? scannedCount : `${nc(doneUnits)}/${nc(totalUnits)}`}</b><span>{isPack ? t("แพ็กแล้ว", "packed") : free ? t("สแกนเข้าไปแล้ว", "scanned in") : t("ประกอบแล้ว", "assembled")}</span></div>
+        {P ? (
+          <div className={"asw-ring" + (done ? " is-done" : "")} data-testid="asw-ring">
+            <svg viewBox="0 0 48 48" aria-hidden="true"><circle className="trk" cx="24" cy="24" r="20" pathLength="100" /><circle className="bar" cx="24" cy="24" r="20" pathLength="100" strokeDasharray="100" strokeDashoffset={100 - pct} /></svg>
+            <div><b>{nc(P.have)}<small> / {nc(P.need)}</small></b><span>{isPack ? t("แพ็กแล้ว", "packed") : t("สแกนแล้ว", "scanned")}</span></div>
+          </div>
+        ) : (
+          <div className="asw-scount"><b>{free ? scannedCount : `${nc(oldRows.reduce((s, r) => s + r.have, 0))}/${nc(oldRows.reduce((s, r) => s + r.qty, 0))}`}</b><span>{isPack ? t("แพ็กแล้ว", "packed") : free ? t("สแกนเข้าไปแล้ว", "scanned in") : t("ประกอบแล้ว", "assembled")}</span></div>
+        )}
         <button className="asw-change" onClick={asmBack}>{isPack ? t("เปลี่ยนบั้ง", "Change") : t("เปลี่ยนเบอร์", "Change")}</button>
       </div>
 
-      {/* ── ซับ (ยืนยันจำนวนแล้ว): โชว์ "จำนวนที่จะทำ" อ่านอย่างเดียว + ปุ่มแก้ (กลับไปตั้งใหม่) ── */}
+      {/* ซับ/แผง: จำนวนชุดที่ทำรอบนี้ −/+ (อย่างน้อย 1) · ยอดต้องใช้ในตารางคิดใหม่ทันที · 0 = ใส่ของเพิ่มในชิ้นเดิม (เลือกจากปุ่มเท่านั้น) */}
       {(isSub || isPnl) ? (
-        <div className="asw-qrow" style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", margin: "2px 0 6px", background: "var(--surface)", border: "1px solid var(--dp-line)", borderRadius: 12 }}>
-          {pq === 0 ? (
-            <span style={{ fontSize: 14, fontWeight: 700, color: "var(--dp-fg)", flex: 1, minWidth: 0 }}>{t("ใส่ของเพิ่มในชิ้นเดิม · ยอดทำไม่เพิ่ม", "Adding to existing pieces · count unchanged")}{madeSum != null ? <span style={{ color: "var(--muted)", fontWeight: 500 }}> · {t(`ทำไว้แล้ว ${nc(madeSum)} ชิ้น`, `${nc(madeSum)} made`)}</span> : null}</span>
-          ) : (<>
-          <span style={{ fontSize: 14, fontWeight: 700, color: "var(--dp-fg)", flex: 1, minWidth: 0 }}>{reMore ? t("รอบนี้ทำเพิ่ม", "Making now") : t("จำนวนที่จะทำ", "Qty to make")}{reMore && madeSum != null ? <span style={{ color: "var(--muted)", fontWeight: 500 }}> · {t(`ทำไว้แล้ว ${nc(madeSum)} ชิ้น`, `${nc(madeSum)} made`)}</span> : null}</span>
-          <span style={{ fontSize: 22, fontWeight: 800, color: "var(--dp-fg)", fontFamily: "var(--font-body)" }}>{pq}</span>
-          <span style={{ fontSize: 13, color: "var(--dp-fg)" }}>{t("ชิ้น", "pcs")}</span>
+        <div className="asw-qstep">
+          {pq === 0 ? (<>
+            <span className="lbl">{t("ใส่ของเพิ่มในชิ้นเดิม · ยอดทำไม่เพิ่ม", "Adding to existing pieces · count unchanged")}{madeSum != null ? <small> · {t(`ทำไว้แล้ว ${nc(madeSum)} ชิ้น`, `${nc(madeSum)} made`)}</small> : null}</span>
+            <button type="button" className="asw-qtoggle" onClick={() => setParentQty && setParentQty(1)} disabled={busy}>{t("ทำเพิ่ม", "Make more")}</button>
+          </>) : (<>
+            <span className="lbl">{reMore ? t("รอบนี้ทำเพิ่ม", "Making now") : t("จำนวนที่จะทำ", "Qty to make")}{reMore && madeSum != null ? <small> · {t(`ทำไว้แล้ว ${nc(madeSum)} ชิ้น`, `${nc(madeSum)} made`)}</small> : null}</span>
+            <button type="button" aria-label="minus" onClick={() => setParentQty && setParentQty(Math.max(1, pq - 1))} disabled={busy || pq <= 1}>−</button>
+            <NumInput strict inputMode="numeric" min={1} value={pq} disabled={busy} aria-label={t("จำนวนที่จะทำ", "Qty to make")}
+              onFocus={(e) => e.target.select()}
+              onChange={(e) => setParentQty && setParentQty(Math.max(1, Math.floor(Number(String(e.target.value).replace(/[^0-9]/g, "")) || 1)))} />
+            <button type="button" aria-label="plus" onClick={() => setParentQty && setParentQty(pq + 1)} disabled={busy}>+</button>
+            <span className="u">{t("ชิ้น", "pcs")}</span>
+            {reMore ? <button type="button" className="asw-qtoggle" onClick={() => setParentQty && setParentQty(0)} disabled={busy}>{t("ใส่ของเพิ่มในชิ้นเดิม", "Add to existing pieces")}</button> : null}
           </>)}
-          <button type="button" onClick={() => setQtyLocked && setQtyLocked(false)} disabled={busy}
-            style={{ marginLeft: 6, minHeight: 44, padding: "9px 13px", borderRadius: 9, border: "1px solid var(--dp-line)", background: "var(--surface-2)", color: "var(--dp-fg)", fontSize: 13, fontWeight: 700, cursor: "pointer" }}>{t("แก้จำนวน", "Edit")}</button>
         </div>
       ) : null}
 
-      <div className="asw-stitle">{isPack ? (free ? t("ของที่แพ็กเข้าบั้งแล้ว", "Packed into this bunk") : t("รายการยูนิตในบั้งนี้", "Units in this bunk")) : free ? t("ลูกที่สแกนเข้าไปแล้ว", "Children scanned in") : t("รายการชิ้นงานที่ต้องใช้", "Parts required")} <span className="hint">· {free ? scannedCount : rows.length} {t("รายการ", "items")}</span></div>
+      <div className="asw-stitle">{P ? (isPack ? t("ของที่ต้องใส่บั้งนี้", "Items for this bunk") : t("ของที่ต้องใส่", "Parts to put in"))
+        : isPack ? (free ? t("ของที่แพ็กเข้าบั้งแล้ว", "Packed into this bunk") : t("รายการยูนิตในบั้งนี้", "Units in this bunk")) : free ? t("ลูกที่สแกนเข้าไปแล้ว", "Children scanned in") : t("รายการชิ้นงานที่ต้องใช้", "Parts required")}
+        <span className="hint">· {P ? `${nc(P.rows.length)} ${t("เบอร์", "parts")}${P.sets > 1 ? ` · BOM × ${nc(P.sets)}` : ""}` : `${free ? scannedCount : oldRows.length} ${t("รายการ", "items")}`}</span>
+        {P && P.shortParts > 0 ? <span className="asw-st short">{t(`ยังขาด ${nc(P.left)} ชิ้น`, `${nc(P.left)} missing`)}</span> : P && done ? <span className="asw-st done">{t("✓ ครบแล้ว", "✓ Complete")}</span> : null}
+      </div>
       <div className="asw-sheet">
-        {free ? (
+        {P ? (
+        <table className="asw-tab asw-need">
+          <thead><tr>
+            <th className="c-n">#</th>
+            <th className="c-pn">{isPack ? t("ยูนิต", "Unit No") : t("เบอร์ชิ้น", "Part No")}</th>
+            <th className="c-need">{t("ต้องใช้", "Need")}</th>
+            <th className="c-have">{t("สแกนแล้ว", "Scanned")}</th>
+            <th className="c-st">{t("สถานะ", "Status")}</th>
+          </tr></thead>
+          <tbody>
+            {P.rows.map((r, i) => {
+              const units = unitsOf(r.child_pm_id);
+              const meas = isPack ? (wtByNo[String(r.part_no || "").toUpperCase()] ?? null) : (r.length_mm != null && !isNaN(Number(r.length_mm)) ? Number(r.length_mm) : null);
+              return (
+                <tr key={r.key} className={"asw-r " + r.status}>
+                  <td className="c-n"><span className="nb">{i + 1}</span></td>
+                  <td className="c-pn"><div className="pn-wrap"><div className="pn">{r.part_no || "—"}<span className="pn-name">{r.part_name || ""}{meas != null ? `${r.part_name ? " · " : ""}${fmtNum(meas, measDigits)} ${measUnit}` : ""}</span></div>{units.length ? <div className="asw-units">{units.map(unitChip)}</div> : null}</div></td>
+                  <td className="c-need">{nc(r.need)}</td>
+                  <td className="c-have">{nc(r.have)}</td>
+                  <td className="c-st"><span className={"asw-st " + r.status}>{stLabel(r)}</span></td>
+                </tr>
+              );
+            })}
+            {P.extra.map((x) => (
+              <tr key={x.key} className="asw-r extra">
+                <td className="c-n"><span className="nb">+</span></td>
+                <td className="c-pn"><div className="pn-wrap"><div className="pn">{x.part_no || "—"}<span className="pn-name">{t("ไม่อยู่ในรายการ", "not in the list")}</span></div><div className="asw-units">{unitsOf(x.child_pm_id).map(unitChip)}</div></div></td>
+                <td className="c-need">—</td>
+                <td className="c-have">{nc(x.have)}</td>
+                <td className="c-st"><span className="asw-st extra">{t("นอกรายการ", "Not listed")}</span></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        ) : free ? (
         <table className="asw-tab">
           <thead><tr>
             <th className="c-n">#</th>
@@ -3378,21 +3419,21 @@ function AsmWorksheet({ asmParent, asmChildren, asmConflicts = new Map(), asmTyp
             <th className="c-prog">{isPack ? t("แพ็กแล้ว", "Packed") : t("ประกอบแล้ว", "Assembled")}</th>
           </tr></thead>
           <tbody>
-            {rows.map((r, i) => {
-              const done = r.have >= r.qty;
+            {oldRows.map((r, i) => {
+              const ok = r.have >= r.qty;
               const partial = r.have > 0 && r.have < r.qty;
               return (
-                <tr key={r.key} className={"asw-r" + (done ? " done" : partial ? " partial" : "")}>
+                <tr key={r.key} className={"asw-r" + (ok ? " done" : partial ? " partial" : "")}>
                   <td className="c-n"><span className="nb">{i + 1}</span></td>
                   <td className="c-pn">{r.part_no}</td>
                   <td className="c-desc">{r.name || "—"}</td>
                   <td className="c-len">{r.measure != null ? <>{fmtNum(r.measure, measDigits)}<span className="u"> {measUnit}</span></> : "—"}</td>
                   <td className="c-qty">{r.qty}</td>
-                  <td className="c-prog"><span className="chk">{done ? "✓" : partial ? "◐" : "○"}</span>{nc(r.have)}/{nc(r.qty)}</td>
+                  <td className="c-prog"><span className="chk">{ok ? "✓" : partial ? "◐" : "○"}</span>{nc(r.have)}/{nc(r.qty)}</td>
                 </tr>
               );
             })}
-            {rows.length === 0 ? (
+            {oldRows.length === 0 ? (
               <tr><td colSpan={6} className="asw-tabempty">{isPack ? t("บั้งนี้ยังไม่ได้ตั้งรายการ — import ฟอร์มบั้ง หรือกำหนด BOM ที่หน้า Part Master", "no units yet — import the bunk form or set the BOM") : t("เบอร์นี้ยังไม่ได้กำหนด BOM — ตั้งที่หน้า Part Master ก่อน", "no BOM set — set it in Part Master")}</td></tr>
             ) : null}
           </tbody>
@@ -3400,15 +3441,15 @@ function AsmWorksheet({ asmParent, asmChildren, asmConflicts = new Map(), asmTyp
         )}
       </div>
 
-      <div className="asw-actions">
+      <div className={"asw-actions" + (done && n > 0 ? " is-done" : "")}>
         {asmUndo && asmUndoRemove && (
           <div className="asw-undo">
             <span>{t("เอาออกแล้ว:", "Removed:")} {asmUndo.child.part_no} · {asmUndo.child.qr}</span>
             <button type="button" onClick={asmUndoRemove}>↶ {t("เอาคืน", "Undo")}</button>
           </div>
         )}
-        {/* ชิป "รอคอนเฟิร์ม" นอกตาราง — เหลือเฉพาะแพ็ก (ประกอบ: ที่กดใส่แล้วอยู่ในตารางเลย) */}
-        {!free && asmChildren.length > 0 && (
+        {/* ชิป "รอคอนเฟิร์ม" นอกตาราง — เฉพาะบั้งแบบเดิมที่ไม่มีตาราง "ของที่ต้องใส่" */}
+        {!P && !free && n > 0 && (
           <div className="asw-scanned">
             {asmChildren.map((c) => (
               <span key={c.unit_id} className="asw-chip" onClick={() => asmRemoveChild(c.unit_id)} title={t("แตะเพื่อเอาออก", "tap to remove")}>{c.part_no} · {c.qr} ✕</span>
@@ -3416,7 +3457,9 @@ function AsmWorksheet({ asmParent, asmChildren, asmConflicts = new Map(), asmTyp
           </div>
         )}
         <div className="asw-scanhead">
-          <button className="asw-scanbtn" onClick={asmOpenCam}><Icon name="camera" size={22} className="stn-ico" />{isPack ? t(`สแกน${childWord}`, `Scan ${childWord}`) : isGlz ? t("สแกนกระจก / ชิ้นที่ติด (ถ้ามี QR)", "Scan glass / parts (if labelled)") : t(`สแกน${childWord}ที่ประกอบ`, `Scan ${childWord}`)}</button>
+          <button className="asw-scanbtn" onClick={asmOpenCam}><Icon name="camera" size={22} className="stn-ico" />{P && shortLeft > 0 && n > 0
+            ? t(`ยังขาด ${nc(shortLeft)} ชิ้น — สแกนเพิ่ม`, `${nc(shortLeft)} missing — scan more`)
+            : isPack ? t(`สแกน${childWord}`, `Scan ${childWord}`) : isGlz ? t("สแกนกระจก / ชิ้นที่ติด (ถ้ามี QR)", "Scan glass / parts (if labelled)") : t(`สแกน${childWord}ที่ประกอบ`, `Scan ${childWord}`)}</button>
           <AsmManualInput onSubmit={asmScan} placeholder={t(`หรือพิมพ์ QR ${childWord}`, `type ${childWord} QR`)} t={t} />
         </div>
         {isPack ? (
@@ -3433,40 +3476,32 @@ function AsmWorksheet({ asmParent, asmChildren, asmConflicts = new Map(), asmTyp
             )}
           </div>
         ) : null}
-        {subAuto ? (
-          /* ── ซับ (มี BOM จากตอนสั่งผลิต): ครบตามจำนวน → ปิดงานเองอัตโนมัติ · ไม่มีปุ่มแตะปิด ── */
-          <div style={{ marginTop: 2 }}>
-            {busy ? (
-              <div style={{ textAlign: "center", padding: "14px 12px", borderRadius: 12, background: "var(--dp-bg)", border: "1px solid var(--dp-line)", color: "var(--dp-fg)", fontWeight: 800, fontSize: 15 }}>{t("กำลังบันทึก…", "saving…")}</div>
-            ) : autoIn > 0 ? (
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 10, padding: "14px 12px", borderRadius: 12, background: "var(--dp-bg)", border: "1px solid var(--dp-line)", color: "var(--dp-fg)", fontWeight: 800, fontSize: 16 }}>
-                <span>✓ {t("ครบตามจำนวนแล้ว", "All complete")}</span>
-                <span style={{ fontFamily: "var(--font-body)" }}>· {t("ปิดงานอัตโนมัติใน", "auto-finishing in")} {autoIn}…</span>
-              </div>
-            ) : (
-              <div style={{ textAlign: "center", padding: "14px 12px", borderRadius: 12, background: "var(--surface)", border: "1px dashed var(--dp-line)", color: "var(--dp-fg)", fontSize: 14, lineHeight: 1.6 }}>
-                {t("สแกนลูกให้ครบตามจำนวนที่จะทำ — ระบบจะปิดงานให้เองอัตโนมัติ", "scan all children up to the target — it finishes automatically")}
-              </div>
-            )}
-          </div>
+        {isGlz ? (
+          <button className="asw-confirm ready" disabled={busy} onClick={asmConfirm}>
+            {busy ? "..." : t(`✓ บันทึกติดกระจก ${nc(pq)} ชิ้น${n ? ` · ${nc(n)} รายการที่สแกน` : ""}`,
+                              `✓ Save glazing · ${pq} pcs${n ? ` · ${n} scanned` : ""}`)}
+          </button>
+        ) : P && n > 0 ? (
+          <button className={"asw-confirm asw-save " + (done ? "ready is-done" : P.state === "short" ? "is-short" : "ready is-over")} disabled={busy} onClick={asmConfirm}>
+            {busy ? "..." : <>
+              <span>{done ? t("✓ ครบแล้ว — บันทึก", "✓ Complete — save")
+                : P.state === "short" ? t(`บันทึกทั้งที่ยังขาด ${nc(shortLeft)} ชิ้น`, `Save with ${nc(shortLeft)} missing`)
+                : t(`บันทึก (เกิน ${nc(P.over)} ชิ้น)`, `Save (${nc(P.over)} over)`)}</span>
+              <span className="sub">{saveDetail}</span>
+            </>}
+          </button>
         ) : (
-          isGlz ? (
-            <button className="asw-confirm ready" disabled={busy} onClick={asmConfirm}>
-              {busy ? "..." : t(`✓ บันทึกติดกระจก ${nc(pq)} ชิ้น${asmChildren.length ? ` · ${nc(asmChildren.length)} รายการที่สแกน` : ""}`,
-                                `✓ Save glazing · ${pq} pcs${asmChildren.length ? ` · ${asmChildren.length} scanned` : ""}`)}
-            </button>
-          ) :
-          <button className={"asw-confirm" + (asmChildren.length > 0 ? " ready" : "")} disabled={asmChildren.length === 0 || busy} onClick={asmConfirm}>
-            {busy ? "..." : asmChildren.length === 0
-              ? (isPack ? t(`สแกน${childWord}ที่ใส่รอบนี้ก่อน`, `scan the ${childWord}s first`) : t(`สแกน${childWord}ที่ประกอบรอบนี้ก่อน`, `scan the ${childWord}s first`))
+          <button className={"asw-confirm asw-save" + (n > 0 ? " ready" : "")} disabled={n === 0 || busy} onClick={asmConfirm}>
+            {busy ? "..." : n === 0
+              ? (isPack ? t(`สแกน${childWord}ที่ใส่รอบนี้ก่อน`, "Scan items first") : t(`สแกน${childWord}ที่ประกอบรอบนี้ก่อน`, "Scan children first"))
               : (free
                 ? (asmParent.batchOk && (isSub || isPnl)
-                    ? (pq > 0 ? t(`✓ บันทึก (ทำ ${nc(pq)} ชิ้น · ${nc(asmChildren.length)} รายการ)`, `✓ Save (make ${pq} · ${asmChildren.length} items)`)
-                              : t(`✓ บันทึก (ใส่เพิ่ม ${nc(asmChildren.length)} รายการ)`, `✓ Save (add ${asmChildren.length} items)`))
-                    : t(`✓ บันทึก (${nc(asmChildren.length)} รายการ)`, `✓ Save (${asmChildren.length})`))
+                    ? (pq > 0 ? t(`✓ บันทึก (ทำ ${nc(pq)} ชิ้น · ${nc(n)} รายการ)`, `✓ Save (make ${pq} · ${n} items)`)
+                              : t(`✓ บันทึก (ใส่เพิ่ม ${nc(n)} รายการ)`, `✓ Save (add ${n} items)`))
+                    : t(`✓ บันทึก (${nc(n)} รายการ)`, `✓ Save (${n})`))
                 : asmComplete
-                  ? t(`✓ ${confirmVerb} — ครบ ปิดงาน (${asmChildren.length})`, `✓ ${confirmVerb} — complete (${asmChildren.length})`)
-                  : t(`✓ ${confirmVerb} (${nc(asmChildren.length)} ชิ้น)`, `✓ ${confirmVerb} (${asmChildren.length})`))}
+                  ? t(`✓ ${confirmVerb} — ครบ ปิดงาน (${n})`, `✓ ${confirmVerb} — complete (${n})`)
+                  : t(`✓ ${confirmVerb} (${nc(n)} ชิ้น)`, `✓ ${confirmVerb} (${n})`))}
           </button>
         )}
       </div>
@@ -3696,9 +3731,9 @@ function modNoteText(note, lang) {
     .replace(/เพิ่มจำนวน/g, "Qty increased").replace(/ลดจำนวน/g, "Qty reduced").replace(/ยกเลิก Part/g, "Part cancelled");
 }
 function WorkArea({ step, elapsed, unit, progress, qty, setQty, status, setStatus, statusLock = { finishedExists: false, inProcessExists: false }, busy, onDecoded, onManualEntry, onPickUnit, confirmCancel, confirmPart, closeScan, rescan, dupCount = 0, matReady = false, quick = false,
-  isAsm, asmType, asmParent, asmChildren = [], asmConflicts, asmComplete, asmDecoded, asmManual, asmScan, asmConfirm, asmRemoveChild, asmRemoveInstalled, asmReset, asmOpenCam,
+  isAsm, asmType, asmParent, asmChildren = [], asmConflicts, asmComplete, asmProg = null, asmDecoded, asmManual, asmScan, asmConfirm, asmRemoveChild, asmRemoveInstalled, asmReset, asmOpenCam,
   asmUndo = null, asmUndoRemove,
-  asmParentQty = 1, setAsmParentQty, asmAutoIn = 0, asmQtyLocked = false, setAsmQtyLocked,
+  asmParentQty = 1, setAsmParentQty, asmQtyLocked = false, setAsmQtyLocked,
   asmPending = null, asmAddPending, asmCancelPending,
   packPhotos = [], photoOpen, openPhoto, closePhoto, photoCapture, photoRemove }) {
   const [lang] = useLang();
@@ -3724,11 +3759,11 @@ function WorkArea({ step, elapsed, unit, progress, qty, setQty, status, setStatu
         ) : (
           <AsmWorksheet
             asmParent={asmParent} asmChildren={asmChildren} asmConflicts={asmConflicts} asmType={asmType}
-            asmComplete={asmComplete} asmReset={asmReset} asmOpenCam={asmOpenCam} asmScan={asmScan}
+            asmComplete={asmComplete} prog={asmProg} asmReset={asmReset} asmOpenCam={asmOpenCam} asmScan={asmScan}
             asmConfirm={asmConfirm} asmRemoveChild={asmRemoveChild} asmRemoveInstalled={asmRemoveInstalled} busy={busy} t={t}
             asmUndo={asmUndo} asmUndoRemove={asmUndoRemove}
             isPack={isPack} childWord={childWord} confirmVerb={confirmVerb}
-            parentQty={asmParentQty} setParentQty={setAsmParentQty} autoIn={asmAutoIn}
+            parentQty={asmParentQty} setParentQty={setAsmParentQty}
             qtyLocked={asmQtyLocked} setQtyLocked={setAsmQtyLocked}
             openPhoto={openPhoto} packPhotos={packPhotos} photoRemove={photoRemove}
           />
