@@ -26,6 +26,7 @@ import { pagePeek, pagePut, pageMerge } from "./pageCache.js";
 import { ROLE_LABELS, getSession, setSession, clearSession, appLogin, isAdmin, canManage } from "./auth.js";
 import { enterFullscreen } from "./fullscreen.js";
 import { printLabels, LABEL_PRESETS, bunkLabelInfo, qrSvgMap } from "./labels.js";
+import { verifySummary, rowTone, rowMatches, chipSlice, treeNeedsCard, openMap } from "./asmVerify.js";
 import { tsvToRows } from "./tsv.js";
 import { useUpdateReady, applyUpdate } from "./updatePrompt.js";
 import { useLang, getLang } from "./i18n-dom.js";
@@ -3989,11 +3990,6 @@ ${ls}${r.moves.length > 10 ? `
 //   "ที่หน้างานสแกนมาจริง (แต่ละชิ้น + QR)" → ดูว่าทำถูก + ครบไหม
 //   หน้างาน (สเตชัน) ไม่โชว์รายการแล้ว = สแกนอย่างเดียว · การตรวจย้ายมาทำที่นี่
 // ══════════════════════════════════════════════════════════════════════════
-function verifyStatusColor(s) {
-  return s === "complete" ? { bg: "rgba(16,185,129,.12)", fg: "var(--accent-dk, #0e9d63)", bd: "rgba(16,185,129,.35)" }
-    : s === "partial" ? { bg: "rgba(217,164,65,.14)", fg: "#b45309", bd: "rgba(217,164,65,.4)" }
-    : { bg: "rgba(220,38,38,.10)", fg: "var(--danger-hi, #c0362c)", bd: "rgba(220,38,38,.3)" };
-}
 // ── ★ รอบ 27–28: ของย่อยทุกชั้น (ลงไปข้างใน) + เส้นทางขึ้น (อยู่ในอะไร ของอะไร) ─────────────
 //   ใช้กับทุกเบอร์แม่: บั้ง (แพ็กซ้อน) · แผง ⊃ ซับ ⊃ part · บั้ง ⊃ แผง ⊃ ซับ …
 //   ใช้ RPC เดิม (get_assembly_state / get_assembly_batches) + assembly_parents_of (รอบ 28 · ไม่มี = ใช้ assembly_child_parents เฉพาะบั้ง)
@@ -4070,7 +4066,7 @@ function packTreeTotals(nodes) {
   return { items, bunks };
 }
 const treeKindLabel = (k) => (k === "package" ? "บั้ง" : k === "panel" ? "แผง" : k === "subassembly" ? "ซับ" : "");
-function PackNestTree({ rootName, rootKind = "package", pathUp, tree, onOpen }) {
+function PackNestTree({ rootName, rootKind = "package", tree, onOpen }) {
   const isPackRoot = rootKind === "package";
   const stLabel = (kind, st) => kind === "package"
     ? { complete: "✓ ครบตามใบ", partial: "ยังไม่ครบ", issue: "⚠ มีของเกิน/ไม่อยู่ในใบ" }[st]
@@ -4082,7 +4078,7 @@ function PackNestTree({ rootName, rootKind = "package", pathUp, tree, onOpen }) 
         const exp = TREE_EXPANDABLE.has(n.kind);
         return (
           <div key={n.key + ":" + depth} className={"asm-tree-node" + (exp ? " is-bunk k-" + n.kind : "")}>
-            <div className="asm-tree-row" style={{ paddingLeft: 10 + depth * 22 }}>
+            <div className="asm-tree-row" style={{ paddingLeft: 10 + depth * 22, "--d": depth }}>
               {exp ? <span className={"asm-tree-kind k-" + n.kind}>{treeKindLabel(n.kind)}</span> : null}
               <b className="asm-tree-no">{n.name}</b>
               {exp
@@ -4110,18 +4106,6 @@ function PackNestTree({ rootName, rootKind = "package", pathUp, tree, onOpen }) 
   );
   return (
     <div className="asm-nest">
-      {pathUp.length > 0 && (
-        <div className="asm-nest-path">
-          <span className="lbl">อยู่ใน</span>
-          {pathUp.map((lvl, i) => (
-            <span key={i} className="lvl">
-              {lvl.map((o) => <Btn key={o.qr} variant="ghost" size="sm" className="asm-nest-go" onClick={() => onOpen(o.qr)}>{o.name}</Btn>)}
-              <span className="sep">›</span>
-            </span>
-          ))}
-          <b>{rootName}</b>
-        </div>
-      )}
       {tree.length > 0 && (
         <div className="asm-tree">
           <div className="asm-tree-row root"><span className={"asm-tree-kind k-" + rootKind}>{treeKindLabel(rootKind) || "—"}</span><b className="asm-tree-no">{rootName}</b><span className="asm-tree-meta">{isPackRoot ? `(บั้งนี้) · ${nc(tree.length)} รายการ` : `(เบอร์นี้) · ${nc(tree.length)} รายการ`}</span></div>
@@ -4134,12 +4118,30 @@ function PackNestTree({ rootName, rootKind = "package", pathUp, tree, onOpen }) 
   );
 }
 
+function NestPath({ rootName, pathUp, onOpen }) {
+  return (
+    <div className="asm-nest-path vd-path">
+      <span className="lbl">อยู่ใน</span>
+      {pathUp.map((lvl, i) => (
+        <span key={i} className="lvl">
+          {lvl.map((o) => <Btn key={o.qr} variant="ghost" size="sm" className="asm-nest-go" onClick={() => onOpen(o.qr)}>{o.name}</Btn>)}
+          <span className="sep">›</span>
+        </span>
+      ))}
+      <b>{rootName}</b>
+    </div>
+  );
+}
+
 function AssemblyVerifyPage({ initialQr, onConsumeInitial, initialFilter = null }) {
   const [parents, setParents] = useState([]);
   const [q, setQ] = useState(() => initialFilter?.part || "");                // ช่องเดียว: สแกน QR / ค้นหาเบอร์ · โปรเจค
   const [kindTab, setKindTab] = useState(() => initialFilter?.dept || "all");   // all · sub · panel · packing
   const [stTab, setStTab] = useState("all");       // all · doing · todo
-  const [rowFilter, setRowFilter] = useState("all");   // ตารางผล: all · issue (ไม่ครบ / เกิน)
+  const [rowFilter, setRowFilter] = useState("all");   // ตารางผล: all · issue · complete · partial · missing · over · unbuilt
+  const [showAllUnb, setShowAllUnb] = useState(false);
+  const rowsCardRef = useRef(null);
+  const extraCardRef = useRef(null);
   const [sel, setSel] = useState(null);       // parent meta ที่เลือก
   const [result, setResult] = useState(null);  // ผลเทียบ
   const [busy, setBusy] = useState(false);
@@ -4178,7 +4180,8 @@ function AssemblyVerifyPage({ initialQr, onConsumeInitial, initialFilter = null 
 
   async function load(qr, meta) {
     if (!qr) return;
-    setBusy(true); setErr(""); setResult(null); setSel(meta || { part_no: qr, qr_code: qr });
+    setBusy(true); setErr(""); setResult(null); setSel(meta || { part_no: qr, qr_code: qr }); setShowAllUnb(false);
+    setRowFilter((f) => (f === "all" || f === "issue" ? f : "all"));
     try {
       const st = await getAssemblyState(qr);
       if (!st || !st.ok) {
@@ -4289,85 +4292,95 @@ function AssemblyVerifyPage({ initialQr, onConsumeInitial, initialFilter = null 
     if (hit) load(hit.qr_code, hit); else load(t, null);
   };
   const R = result;
-  const cnt = R ? { complete: R.rows.filter((r) => r.status === "complete").length, partial: R.rows.filter((r) => r.status === "partial").length, missing: R.rows.filter((r) => r.status === "missing").length, over: R.rows.filter((r) => r.status === "over").length } : null;
-  const shownRows = R ? (rowFilter === "issue" ? R.rows.filter((r) => r.status !== "complete" || r.unbuilt) : R.rows) : [];
-  const statusTxt = (r) => (r.unbuilt ? `⚠ ยังไม่ประกอบ${r.unbuilt > 1 ? ` ${nc(r.unbuilt)}` : ""}` : r.status === "complete" ? "✓ ครบ" : r.status === "over" ? `เกิน +${nc(r.scanned - r.planned)}` : r.status === "partial" ? `ขาด ${nc(r.planned - r.scanned)}` : "✗ ยังไม่สแกน");
-  const pill = (c, t) => <span style={{ fontSize: 12, fontWeight: 700, padding: "3px 10px", borderRadius: 999, background: c.bg, color: c.fg, border: `1px solid ${c.bd}`, whiteSpace: "nowrap" }}>{t}</span>;
+  const S = R ? verifySummary(R) : null;
+  const shownRows = R ? R.rows.filter((r) => rowMatches(r, rowFilter)) : [];
+  const unbTxt = (r) => `ยังไม่ประกอบ${r.unbuilt > 1 ? ` ${nc(r.unbuilt)}` : ""}`;
+  const statusTxt = (r) => (r.status === "complete" ? (r.unbuilt ? `⚠ ${unbTxt(r)}` : "✓ ครบ")
+    : `${r.status === "over" ? `เกิน +${nc(r.scanned - r.planned)}` : r.status === "partial" ? `ขาด ${nc(r.planned - r.scanned)}` : "✗ ยังไม่สแกน"}${r.unbuilt ? ` · ${unbTxt(r)}` : ""}`);
+  const FILTER_TXT = { complete: "ครบ", partial: "ขาด", missing: "ยังไม่สแกน", over: "เกิน", unbuilt: "ยังไม่ประกอบ" };
+  const pickTile = (k) => {
+    if (k === "extra") { extraCardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
+    setRowFilter((f) => (f === k ? "all" : k));
+    rowsCardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
   const back = () => { setResult(null); setSel(null); setErr(""); setBusy(false); };
 
   // ── หน้ารายละเอียด (เลือกแล้ว) ──
   if (R || busy || err) {
-    const bannerStyle = !R ? {} : R.ok ? { background: "var(--ok-bg)", color: "var(--accent-dk, #0e9d63)", border: "1px solid var(--ok-line)" }
-      : (R.extra.length || R.hasOver) ? { background: "var(--bad-bg)", color: "var(--danger-hi, #c0362c)", border: "1px solid var(--bad-line)" }
-        : { background: "var(--warn-bg)", color: "var(--warn-fg)", border: "1px solid var(--warn-line)" };
+    const kindTxt = R ? (R.isPackage ? "แพ็ก" : KIND_TXT[R.nestKind] || "ซับ") : "";
+    const kindCls = R ? (R.isPackage ? "package" : R.nestKind || "subassembly") : "";
+    const chips = S ? chipSlice(S.unbuiltNames, showAllUnb) : null;
+    const OPEN = R ? openMap(R.nestTree) : {};
+    const tiles = S ? [["complete", "ครบ", "ok"], ["partial", "ขาด", "warn"], ["missing", "ยังไม่สแกน", "bad"], ["over", "เกิน", "bad"], ["unbuilt", "ยังไม่ประกอบ", "warn"], ["extra", "นอกแผน", "bad"]] : [];
     return (
-      <div>
+      <div className="vd">
         <div className="page-head">
           <div>
-            <div className="page-title">{R ? R.parentNo : sel?.part_no || "ตรวจงานประกอบ / แพ็ก"}</div>
-            <div className="page-sub">{R ? [R.isPackage ? "แพ็ก" : KIND_TXT[R.nestKind] || "ซับ", R.parentName && R.parentName !== R.parentNo ? R.parentName : "", sel?.project_code && sel.project_code !== "-" ? sel.project_code : "", sel?.qr_code && sel.qr_code !== R.parentNo ? `QR ${sel.qr_code}` : "", R.finished ? "เสร็จแล้ว" : ""].filter(Boolean).join(" · ") : "ตรวจงานประกอบ / แพ็ก"}</div>
+            <div className="vd-title">
+              {R ? <span className={"vd-kind k-" + kindCls}>{kindTxt}</span> : null}
+              <div className="page-title">{R ? R.parentNo : sel?.part_no || "ตรวจงานประกอบ / แพ็ก"}</div>
+              {R && R.finished ? <span className="vd-done">เสร็จแล้ว</span> : null}
+            </div>
+            <div className="page-sub vd-sub">{R ? <>
+              {R.parentName && R.parentName !== R.parentNo ? <span>{R.parentName}</span> : null}
+              {sel?.project_code && sel.project_code !== "-" ? <span>{sel.project_code}</span> : null}
+              {sel?.qr_code && sel.qr_code !== R.parentNo ? <span className="vd-qr">QR {sel.qr_code}</span> : null}
+            </> : "ตรวจงานประกอบ / แพ็ก"}</div>
           </div>
           <div style={{ display: "flex", gap: 8 }}>
             <button type="button" className="rw-back" onClick={back} data-testid="rw-back"><span aria-hidden="true">←</span> กลับ</button>
           </div>
         </div>
+        {R && !busy && R.nestPath.length > 0 && <NestPath rootName={R.nestRoot} pathUp={R.nestPath} onOpen={(qq) => load(qq, null)} />}
         {busy && <Card><div style={{ color: "var(--muted)", padding: 8 }}>กำลังโหลด…</div></Card>}
         {err && !busy && <Card><div style={{ color: "var(--danger-hi)", fontSize: 13, padding: 8, lineHeight: 1.6 }}>{err}</div></Card>}
         {R && !busy && (<>
           <Card title="ผลเทียบกับแผน">
-            <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "11px 14px", borderRadius: 10, marginBottom: 12, fontWeight: 700, ...bannerStyle }}>
-              <span style={{ fontSize: 16 }}>{R.ok ? "✓ ทำถูกและครบตามแผน" : R.unbuilt && R.unbuilt.length ? `⚠ ใส่ของที่ยังไม่ประกอบ (ไม่มีบันทึกเสร็จที่สเตชัน): ${R.unbuilt.slice(0, 6).join(", ")}${R.unbuilt.length > 6 ? " …" : ""}` : R.extra.length ? "⚠ มีชิ้นที่ไม่อยู่ในแผน (อาจใส่ผิด / เกิน)" : R.hasOver ? "⚠ มีชิ้นเกินจำนวนที่แผนกำหนด" : "◐ ยังไม่ครบตามแผน"}</span>
-              {R.madeQty > 1 ? <span style={{ marginLeft: "auto", fontFamily: "var(--font-mono)", opacity: .9 }}>ทำเบอร์แม่ {nc(R.madeQty)} ตัว · แผน = ต่อชุด × {nc(R.madeQty)}</span> : null}
-            </div>
-            <div style={{ maxWidth: 420, marginBottom: 12 }}><ProgressBar finished={R.scannedTotal} total={R.plannedTotal} /></div>
-            <div className="mat-kpis">
-              <span>สแกนแล้ว <b>{nc(R.scannedTotal)}</b> / {nc(R.plannedTotal)} ชิ้น</span>
-              <span>ครบ <b>{nc(cnt.complete)}</b></span>
-              <span>ขาด <b>{nc(cnt.partial)}</b></span>
-              <span>ยังไม่สแกน <b>{nc(cnt.missing)}</b></span>
-              <span>เกิน <b style={cnt.over ? { color: "var(--danger-hi)" } : undefined}>{nc(cnt.over)}</b></span>
-              <span>นอกแผน <b style={R.extra.length ? { color: "var(--danger-hi)" } : undefined}>{nc(R.extra.length)}</b></span>
+            <div className={"vd-sum t-" + S.tone}>
+              <div className="vd-verdict">
+                <div className="vd-verdict-t">{S.title}</div>
+                {S.note ? <div className="vd-verdict-sub">{S.note}</div> : null}
+                {R.madeQty > 1 ? <div className="vd-verdict-sub">{`ทำเบอร์แม่ ${nc(R.madeQty)} ตัว · แผน = ต่อชุด × ${nc(R.madeQty)}`}</div> : null}
+                {chips.shown.length > 0 && (
+                  <div className="vd-unb">
+                    {chips.shown.map((x, i) => <span key={x + ":" + i} className="vd-unb-chip">{x}</span>)}
+                    {chips.more > 0 ? <button type="button" className="vd-unb-more" onClick={() => setShowAllUnb(true)}>{`ดูทั้งหมด (+${nc(chips.more)})`}</button> : null}
+                    {showAllUnb && S.unbuiltNames.length > 10 ? <button type="button" className="vd-unb-more" onClick={() => setShowAllUnb(false)}>ย่อ</button> : null}
+                  </div>
+                )}
+              </div>
+              <div className="vd-prog">
+                <div className="vd-prog-lbl">สแกนแล้ว <b>{nc(R.scannedTotal)}</b>{" "}{`/ ${nc(R.plannedTotal)} ชิ้น`}</div>
+                <ProgressBar finished={R.scannedTotal} total={R.plannedTotal} tone={S.tone} size="lg" />
+              </div>
+              <div className="vd-tiles">
+                {tiles.map(([k, lab, tone]) => {
+                  const n = S.counts[k];
+                  return (
+                    <button key={k} type="button" className={"vd-tile t-" + tone + (n ? "" : " zero") + (rowFilter === k ? " on" : "")}
+                      onClick={() => pickTile(k)} disabled={!n} aria-pressed={k === "extra" ? undefined : rowFilter === k}>
+                      <b>{nc(n)}</b><span>{lab}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </Card>
 
-          <Card title={`ของที่ต้องใส่ (${nc(R.rows.length)} เบอร์)`}>
-            <div className="mat-kpis">
-              <span className="mat-chips">
-                {[["all", "ทั้งหมด", R.rows.length], ["issue", "เฉพาะที่ต้องดู", R.rows.filter((r) => r.status !== "complete" || r.unbuilt).length]].map(([k, lab, n]) => (
-                  <button key={k} type="button" className={"mat-chip" + (rowFilter === k ? " on" : "") + (k === "issue" && n ? " warn" : "")} onClick={() => setRowFilter(k)} aria-pressed={rowFilter === k}>{lab} <b>{nc(n)}</b></button>))}
-              </span>
-            </div>
-            <DataTable id="asm-verify-rows" rows={shownRows} rowKey={(r, i) => `${r.part_no}|${i}`} sort={rowSort}
-              sortAccessors={{ part: (r) => r.part_no, planned: (r) => r.planned, scanned: (r) => r.scanned, status: (r) => ({ missing: 0, partial: 1, over: 2, complete: 3 })[r.status] }}
-              empty={R.rows.length ? "✓ ไม่มีรายการที่ต้องดู — ครบทุกเบอร์" : "เบอร์นี้ไม่มี BOM (ไม่มีชิ้นที่ต้องประกอบ)"}
-              columns={[
-                { key: "part", header: "เบอร์ชิ้น (แผน)", sortKey: "part", lockCol: true, cell: (r) => <span style={{ fontFamily: "var(--font-mono)", fontWeight: 700, whiteSpace: "nowrap" }}>{r.part_no}</span> },
-                { key: "name", header: "รายละเอียด", cell: (r) => <span style={{ color: "var(--muted)", fontSize: 12.5 }}>{r.part_name}</span> },
-                { key: "planned", header: "ต้องใช้", sortKey: "planned", align: "right", cell: (r) => nc(r.planned) },
-                { key: "scanned", header: "สแกนแล้ว", sortKey: "scanned", tdStyle: { whiteSpace: "nowrap" }, cell: (r) => <ProgressBar finished={r.scanned} total={r.planned} /> },
-                { key: "status", header: "สถานะ", sortKey: "status", cell: (r) => pill(verifyStatusColor(r.status), statusTxt(r)) },
-                { key: "qrs", header: "QR / ชิ้นที่สแกนมา", cell: (r) => <span style={{ fontFamily: "var(--font-mono)", fontSize: 12, color: "var(--muted)" }}>{r.units.length ? r.units.map((u) => (Number(u.qty) > 1 ? `${u.qr} ×${u.qty}` : u.qr)).join(", ") : "—"}</span> },
-              ]} />
-            {R.extra.length > 0 && (
-              <div style={{ marginTop: 14 }}>
-                <div style={{ fontWeight: 700, color: "var(--danger-hi)", marginBottom: 6 }}>{`⚠ ชิ้นที่สแกนมาแต่ไม่อยู่ในแผน (${nc(R.extra.length)}) — ตรวจว่าใส่ผิดเบอร์ไหม`}</div>
+          {R.extra.length > 0 && (
+            <div ref={extraCardRef}>
+              <Card title={`⚠ ชิ้นที่สแกนมาแต่ไม่อยู่ในแผน (${nc(R.extra.length)}) — ตรวจว่าใส่ผิดเบอร์ไหม`} className="vd-alert">
                 <div className="table-wrap">
                   <table className="data-table" style={{ minWidth: 360 }}>
                     <thead><tr><th>เบอร์ชิ้น</th><th>QR</th></tr></thead>
                     <tbody>{R.extra.map((u, i) => <tr key={i}><td style={{ fontFamily: "var(--font-mono)" }}>{u.part_no || "?"}</td><td style={{ fontFamily: "var(--font-mono)" }}>{u.qr}{Number(u.qty) > 1 ? ` ×${u.qty}` : ""}</td></tr>)}</tbody>
                   </table>
                 </div>
-              </div>
-            )}
-          </Card>
-
-          {(R.nestTree.length > 0 || R.nestPath.length > 0) && (
-            <Card title={R.isPackage ? "บั้งซ้อน · ของทุกชั้น" : "ของย่อยทุกชั้น"}>
-              <PackNestTree rootName={R.nestRoot} rootKind={R.isPackage ? "package" : R.nestKind} pathUp={R.nestPath} tree={R.nestTree} onOpen={(qq) => load(qq, null)} />
-            </Card>
+              </Card>
+            </div>
           )}
           {R.shared && R.shared.length > 0 && (
-            <Card title={`⚠ ชิ้นที่อยู่ในบั้งอื่นด้วย (${nc(R.shared.length)})`}>
+            <Card title={`⚠ ชิ้นที่อยู่ในบั้งอื่นด้วย (${nc(R.shared.length)})`} className="vd-alert">
               <div style={{ fontSize: 13, color: "var(--muted)", marginBottom: 8 }}>แผง/ชิ้นประกอบ 1 ชิ้นควรอยู่บั้งเดียว — ตรวจว่าสแกนผิดบั้งหรือป้ายซ้ำ</div>
               <div className="table-wrap">
                 <table className="data-table asm-shared" style={{ minWidth: 420 }}>
@@ -4378,6 +4391,42 @@ function AssemblyVerifyPage({ initialQr, onConsumeInitial, initialFilter = null 
                       <td style={{ fontFamily: "var(--font-mono)" }}>{(x.others || []).join(", ")}</td></tr>))}</tbody>
                 </table>
               </div>
+            </Card>
+          )}
+
+          <div ref={rowsCardRef} className="vd-anchor">
+          <Card title={`ของที่ต้องใส่ (${nc(R.rows.length)} เบอร์)`}>
+            <div className="mat-kpis">
+              <span className="mat-chips">
+                {[["all", "ทั้งหมด", R.rows.length], ["issue", "เฉพาะที่ต้องดู", S.counts.issue]].map(([k, lab, n]) => (
+                  <button key={k} type="button" className={"mat-chip" + (rowFilter === k ? " on" : "") + (k === "issue" && n ? " warn" : "")} onClick={() => setRowFilter(k)} aria-pressed={rowFilter === k}>{lab} <b>{nc(n)}</b></button>))}
+                {FILTER_TXT[rowFilter] ? <button type="button" className="mat-chip on" onClick={() => setRowFilter("all")} aria-label="ล้างตัวกรอง">{FILTER_TXT[rowFilter]} <b>{nc(shownRows.length)}</b> ✕</button> : null}
+              </span>
+            </div>
+            <DataTable id="asm-verify-rows" rows={shownRows} rowKey={(r, i) => `${r.part_no}|${i}`} sort={rowSort}
+              sortAccessors={{ part: (r) => r.part_no, planned: (r) => r.planned, scanned: (r) => r.scanned, status: (r) => ({ missing: 0, partial: 1, over: 2, complete: 3 })[r.status] - (r.unbuilt ? 0.5 : 0) }}
+              rowProps={(r) => ({ className: "vd-row t-" + rowTone(r) })}
+              empty={R.rows.length ? "✓ ไม่มีรายการที่ต้องดู — ครบทุกเบอร์" : "เบอร์นี้ไม่มี BOM (ไม่มีชิ้นที่ต้องประกอบ)"}
+              columns={[
+                { key: "part", header: "เบอร์ชิ้น (แผน)", sortKey: "part", lockCol: true, cell: (r) => <span style={{ fontFamily: "var(--font-mono)", fontWeight: 700, whiteSpace: "nowrap" }}>{r.part_no}</span> },
+                { key: "name", header: "รายละเอียด", wrap: true, cell: (r) => <span className={r.part_name === r.part_no ? "vd-dim" : "vd-name"}>{r.part_name}</span> },
+                { key: "planned", header: "ต้องใช้", sortKey: "planned", align: "right", cell: (r) => nc(r.planned) },
+                { key: "scanned", header: "สแกนแล้ว", sortKey: "scanned", tdStyle: { whiteSpace: "nowrap" }, cell: (r) => <ProgressBar finished={r.scanned} total={r.planned} tone={rowTone(r)} /> },
+                { key: "status", header: "สถานะ", sortKey: "status", cell: (r) => <span className={"vd-pill t-" + rowTone(r)}>{statusTxt(r)}</span> },
+                { key: "qrs", header: "QR / ชิ้นที่สแกนมา", cell: (r) => (r.units.length
+                  ? <span className="vd-qrs">{r.units.map((u, i) => (
+                      <span key={u.qr + ":" + i} className="vd-qr-it">{Number(u.qty) > 1 ? `${u.qr} ×${u.qty}` : u.qr}
+                        {OPEN[u.qr] ? <Btn variant="ghost" size="sm" className="vd-open" onClick={() => load(u.qr, null)}>เปิด ›</Btn> : null}
+                        {OPEN[u.qr]?.noBom ? <span className="vd-dim">เปิดดูไม่ได้ (ไม่มี BOM)</span> : null}
+                      </span>))}</span>
+                  : <span className="vd-qrs">—</span>) },
+              ]} />
+          </Card>
+          </div>
+
+          {treeNeedsCard(R.nestTree) && (
+            <Card title={R.isPackage ? "บั้งซ้อน · ของทุกชั้น" : "ของย่อยทุกชั้น"}>
+              <PackNestTree rootName={R.nestRoot} rootKind={R.isPackage ? "package" : R.nestKind} tree={R.nestTree} onOpen={(qq) => load(qq, null)} />
             </Card>
           )}
           {(!R.isPackage || (R.hist && (R.hist.batches || []).length > 0)) && <AssemblyStationHistory hist={R.hist} missing={R.histMissing} isPackage={R.isPackage} />}
@@ -4466,11 +4515,11 @@ function AssemblyStationHistory({ hist, missing, isPackage = false }) {
     <Card title="ใครใส่อะไร · แยกสเตชัน">
       {missing ? (
         <div className="asm-hist-note" style={{ color: "var(--muted)", fontSize: 13, lineHeight: 1.7, padding: 6 }}>
-          ยังไม่ได้ติดตั้งส่วนเก็บประวัติรายสเตชัน (SQL รอบ 24) — ติดตั้งแล้วจะเริ่มเก็บ "สเตชันไหน · ใคร · เมื่อไร · ใส่อะไรเท่าไร" ทุกครั้งที่หน้างานกดบันทึก
+          ระบบยังไม่ได้เปิดส่วนเก็บประวัติรายสเตชัน — เปิดแล้วจะเริ่มเก็บ "สเตชันไหน · ใคร · เมื่อไร · ใส่อะไรเท่าไร" ทุกครั้งที่หน้างานกดบันทึก
         </div>
       ) : batches.length === 0 ? (
         <div className="asm-hist-note" style={{ color: "var(--muted)", fontSize: 13, lineHeight: 1.7, padding: 6 }}>
-          ยังไม่มีประวัติรายสเตชันของเบอร์นี้ — ของที่บันทึกก่อนติดตั้งรอบ 24 ไม่มีรายละเอียดสเตชัน (ยอดรวมด้านบนยังถูกต้อง)
+          ยังไม่มีประวัติรายสเตชันของเบอร์นี้ — ของที่บันทึกก่อนเปิดส่วนเก็บประวัติจะไม่มีรายละเอียดสเตชัน (ยอดรวมด้านบนยังถูกต้อง)
         </div>
       ) : (
         <>
@@ -4725,7 +4774,7 @@ function pctLabel(rawPct, complete) {
   return Math.min(99, Math.round(rawPct)) + "%";   // ยังไม่ครบ อย่าโชว์ 100%
 }
 
-function ProgressBar({ pct, finished, total }) {
+function ProgressBar({ pct, finished, total, tone, size }) {
   // "เสร็จจริง" = ชิ้นครบ (ไม่ใช่แค่ % ปัดขึ้นถึง 100) — กัน 199/200 = 99.5% ปัดเป็น 100% เขียว
   const hasFT = finished != null && total != null && Number(total) > 0;
   const rawPct = hasFT ? (Number(finished) / Number(total)) * 100 : (Number(pct) || 0);   // % จริง (ยังไม่ปัด)
@@ -4734,10 +4783,11 @@ function ProgressBar({ pct, finished, total }) {
   if (!complete && width >= 100) width = 99;   // ยังไม่ครบ อย่าเพิ่งเต็มแถบ
   // ป้าย %: มีความคืบหน้าจริงแต่ปัดแล้วเป็น 0% (เช่น 71/18,769) → โชว์ทศนิยม/“<0.1%” กันเข้าใจผิดว่ายังไม่เริ่ม
   const label = pctLabel(rawPct, complete);
-  const color = complete ? "var(--success)" : width > 0 ? "var(--accent-dk)" : "var(--muted-2)";
+  // tone = ผลรวมของหน้า (เช่น สแกนครบแต่ยังไม่ประกอบ = warn) ชนะสีตามจำนวน — เทส: test_65_asm_verify_summary
+  const color = tone === "warn" ? "var(--warn-fg)" : tone === "bad" ? "var(--bad-fg)" : complete ? "var(--success)" : width > 0 ? "var(--accent-dk)" : "var(--muted-2)";
   // ★ 2026-12-04 "ตารางออกแบบให้สวย": แถบ + % + (เสร็จ/ทั้งหมด) ชิดกันเป็นก้อนเดียว (สไตล์ .pbar ใน styles.css)
   return (
-    <div className={"pbar" + (complete ? " done" : width > 0 ? " go" : " zero")}>
+    <div className={"pbar" + (complete ? " done" : width > 0 ? " go" : " zero") + (tone === "warn" || tone === "bad" ? " t-" + tone : "") + (size === "lg" ? " lg" : "")}>
       <div className="pbar-track"><div className="pbar-fill" style={{ width: `${width}%` }} /></div>
       <span className="pbar-pct" style={{ color }}>{label}</span>
       {hasFT ? <span className="pbar-n">{nc(finished)}/{nc(total)}</span> : null}

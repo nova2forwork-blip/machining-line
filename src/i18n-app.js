@@ -2555,6 +2555,12 @@ const TPLS2 = [
 
 // รอบ 3: ข้อความที่ยังเป็นไทยล้วน (flash/toast บนแท็บเล็ต · หัวคอลัมน์ · เดือนย่อ)
 const DICT3 = {
+ "⚠ ใส่ของที่ยังไม่ประกอบ": "⚠ Items not yet assembled", "ยังไม่มีบันทึกเสร็จที่สเตชัน": "No finish record at a station yet",
+ "เกิน": "Over", "นอกแผน": "Not in plan", "ยังไม่ประกอบ": "Not assembled", "⚠ ยังไม่ประกอบ": "⚠ Not assembled", "ยังไม่สแกน": "Not scanned",
+ "เฉพาะที่ต้องดู": "Needs attention only",
+ "ครบ": "Complete", "ขาด": "Short", "กลับ": "Back", "ผลเทียบกับแผน": "Result vs plan", "QR / ชิ้นที่สแกนมา": "QR / scanned pieces",
+ "ระบบยังไม่ได้เปิดส่วนเก็บประวัติรายสเตชัน — เปิดแล้วจะเริ่มเก็บ \"สเตชันไหน · ใคร · เมื่อไร · ใส่อะไรเท่าไร\" ทุกครั้งที่หน้างานกดบันทึก": "Station history is not enabled yet — once enabled, every save from the floor records \"which station · who · when · what and how many\"",
+ "ยังไม่มีประวัติรายสเตชันของเบอร์นี้ — ของที่บันทึกก่อนเปิดส่วนเก็บประวัติจะไม่มีรายละเอียดสเตชัน (ยอดรวมด้านบนยังถูกต้อง)": "No station history for this number yet — items saved before history was enabled have no station detail (the totals above are still correct)",
  "ทุกใบ · ทุกแผนก": "All releases · all departments",
  "พับล็อต": "Hide lots", "ดูล็อตในใบนี้": "Show lots",
  "เปิดใบหลัก": "Open main",
@@ -2689,6 +2695,12 @@ const DICT3 = {
  "ลบงานที่ปล่อย + QR": "Delete released work + QR"
 };
 const TPLS3 = [
+["ดูทั้งหมด (+{1})", "View all (+{1})"],
+["ของที่ต้องใส่ ({1} เบอร์)", "Items to fit ({1} part nos.)"],
+["/ {1} ชิ้น", "/ {1} pcs"],
+["ทำเบอร์แม่ {1} ตัว · แผน = ต่อชุด × {2}", "Parents made {1} · plan = per set × {2}"],
+["⚠ ยังไม่ประกอบ {1}", "⚠ Not assembled {1}"],
+["ยังไม่ประกอบ {1}", "Not assembled {1}"],
 ["ลบใบหลัก {1} ด้วยไหม?", "Delete main release {1} too?"],
 ["ลบใบหลัก {1}?", "Delete main release {1}?"],
 ["{1} เป็นใบต้นทางของงานที่ปล่อยแล้ว — ลบจริงไหม?", "{1} is the source of released work — really delete?"],

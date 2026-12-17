@@ -396,8 +396,6 @@ const DICT = {
   "เปิดดูไม่ได้ (ไม่มี BOM)": "can't open (no BOM)",
   "ของข้างในซับ/แผงที่ทำเป็นล็อต = ยอดของทั้งล็อต (เช่น ล็อตทำ 30 ชิ้น แต่ใส่ในเบอร์นี้ 2)": "Contents of a sub/panel made as a lot = the whole lot's totals (e.g. lot of 30, 2 used here)",
   "✓ ครบตามใบ": "✓ Matches list", "◐ ยังไม่ครบ": "◐ Not complete", "ยังไม่ครบ": "Not complete", "⚠ มีของเกิน/ไม่อยู่ในใบ": "⚠ Extra / not on list", "⚠ ซ้อนวน": "⚠ Loop",
-  "ยังไม่ได้ติดตั้งส่วนเก็บประวัติรายสเตชัน (SQL รอบ 24) — ติดตั้งแล้วจะเริ่มเก็บ \"สเตชันไหน · ใคร · เมื่อไร · ใส่อะไรเท่าไร\" ทุกครั้งที่หน้างานกดบันทึก": "Per-station history isn't installed yet (round-24 SQL) — once installed, every save on the floor records \"which station · who · when · what and how many\"",
-  "ยังไม่มีประวัติรายสเตชันของเบอร์นี้ — ของที่บันทึกก่อนติดตั้งรอบ 24 ไม่มีรายละเอียดสเตชัน (ยอดรวมด้านบนยังถูกต้อง)": "No per-station history for this number yet — saves made before round 24 have no station detail (the totals above are still correct)",
   "เทียบ \"ที่สั่งจาก release (แผน)\" กับ \"ที่หน้างานสแกนมาจริง\" — ดูว่าทำถูก + ครบไหม · เลือกเบอร์จากรายการ หรือสแกน/พิมพ์ QR (ดูของที่เสร็จแล้วได้)": "Compare \"ordered in the release (plan)\" with \"actually scanned on the floor\" — see whether it's right and complete · pick a number from the list or scan/type a QR (finished ones too)",
   "เลือกเบอร์แม่ / เบอร์แพ็ก": "Pick a parent / package number",
   "เบอร์ (Part)": "Number (Part)",
