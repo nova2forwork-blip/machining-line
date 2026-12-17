@@ -85,6 +85,10 @@ export function chipSlice(names, showAll, limit = 10) {
   return { shown: list.slice(0, limit), more: list.length - limit };
 }
 
+// ป้ายแถบความคืบหน้า: บอกว่าสแกนเข้าอะไร ตามชนิดตัวแม่ · ไม่รู้ชนิด = ซับ (ตรงกับป้ายชนิดหัวหน้า) · เทส: test_avs_016
+const SCAN_INTO = { package: "สแกนเข้าบั้งแล้ว", panel: "สแกนเข้าแผงแล้ว", subassembly: "สแกนเข้าซับแล้ว" };
+export const scanIntoLabel = (kind) => SCAN_INTO[kind] || SCAN_INTO.subassembly;
+
 const TREE_OPENABLE = new Set(["subassembly", "panel", "package"]);
 
 // ตารางล่าง (ของทุกชั้น) มีชั้นเดียวก็ซ้ำกับตารางบน → แสดงเมื่อมีของลึกกว่า 1 ชั้น หรือมีสิ่งที่ตารางบนไม่มี (ซ้อนวน · ทั้งล็อต · ชั้นในมีปัญหา)

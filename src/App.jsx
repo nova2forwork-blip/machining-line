@@ -26,7 +26,7 @@ import { pagePeek, pagePut, pageMerge } from "./pageCache.js";
 import { ROLE_LABELS, getSession, setSession, clearSession, appLogin, isAdmin, canManage } from "./auth.js";
 import { enterFullscreen } from "./fullscreen.js";
 import { printLabels, LABEL_PRESETS, bunkLabelInfo, qrSvgMap } from "./labels.js";
-import { verifySummary, rowTone, rowMatches, chipSlice, treeNeedsCard, openMap, bomStatus } from "./asmVerify.js";
+import { verifySummary, rowTone, rowMatches, chipSlice, treeNeedsCard, openMap, bomStatus, scanIntoLabel } from "./asmVerify.js";
 import { BS_STAGES, bsStageCounts, bsStageRows, isTbdBox, tbdBoxes, moveShipOptions, moveItemTo, tbdWarnText } from "./packingView.js";
 import { tsvToRows } from "./tsv.js";
 import { useUpdateReady, applyUpdate } from "./updatePrompt.js";
@@ -4375,7 +4375,7 @@ function AssemblyVerifyPage({ initialQr, onConsumeInitial, initialFilter = null 
                 )}
               </div>
               <div className="vd-prog">
-                <div className="vd-prog-lbl">สแกนแล้ว <b>{nc(R.scannedTotal)}</b>{" "}{`/ ${nc(R.plannedTotal)} ชิ้น`}</div>
+                <div className="vd-prog-lbl">{scanIntoLabel(kindCls)} <b>{nc(R.scannedTotal)}</b>{" "}{`/ ${nc(R.plannedTotal)} ชิ้น`}</div>
                 <ProgressBar finished={R.scannedTotal} total={R.plannedTotal} tone={S.tone} size="lg" />
               </div>
               <div className="vd-tiles">
@@ -4436,7 +4436,7 @@ function AssemblyVerifyPage({ initialQr, onConsumeInitial, initialFilter = null 
                 { key: "part", header: "เบอร์ชิ้น (แผน)", sortKey: "part", lockCol: true, cell: (r) => <span style={{ fontFamily: "var(--font-mono)", fontWeight: 700, whiteSpace: "nowrap" }}>{r.part_no}</span> },
                 { key: "name", header: "รายละเอียด", wrap: true, cell: (r) => <span className={r.part_name === r.part_no ? "vd-dim" : "vd-name"}>{r.part_name}</span> },
                 { key: "planned", header: "ต้องใช้", sortKey: "planned", align: "right", cell: (r) => nc(r.planned) },
-                { key: "scanned", header: "สแกนแล้ว", sortKey: "scanned", tdStyle: { whiteSpace: "nowrap" }, cell: (r) => <ProgressBar finished={r.scanned} total={r.planned} tone={rowTone(r)} /> },
+                { key: "scanned", header: "สแกนใส่แล้ว", sortKey: "scanned", tdStyle: { whiteSpace: "nowrap" }, cell: (r) => <ProgressBar finished={r.scanned} total={r.planned} tone={rowTone(r)} /> },
                 { key: "status", header: "สถานะ", sortKey: "status", cell: (r) => <span className={"vd-pill t-" + rowTone(r)}>{statusTxt(r)}</span> },
                 { key: "qrs", header: "QR / ชิ้นที่สแกนมา", cell: (r) => (r.units.length
                   ? <span className="vd-qrs">{r.units.map((u, i) => (

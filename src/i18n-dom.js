@@ -557,7 +557,7 @@ const DICT = {
   "ติดกระจก (glazing)": "Glazing", "ติดกระจก": "Glazing", "หน้าติดกระจก (Glazing)": "Glazing page",
   "หน้าแผง": "Panel page", "หน้าประกอบ · ซับ": "Sub-assembly page", "หน้าแพ็กแผง": "Pack-panel page",
   "หน้าแพ็กไซต์ไอเทม": "Pack-site-item page", "หน้าแพ็ก · รวมทุกบั้ง": "Packing page (all bunks)",
-  "กำหนด BOM": "Set BOM", "สแกนแล้ว": "Scanned", "◐ ยังไม่ครบตามแผน": "◐ Not complete yet",
+  "กำหนด BOM": "Set BOM", "สแกนแล้ว": "Scanned", "สแกนเข้าบั้งแล้ว": "Scanned into bunk", "สแกนเข้าแผงแล้ว": "Scanned into panel", "สแกนเข้าซับแล้ว": "Scanned into sub", "สแกนใส่แล้ว": "Scanned in", "◐ ยังไม่ครบตามแผน": "◐ Not complete yet",
   "เบอร์ชิ้น (แผน)": "Part No. (plan)", "ต้องใช้": "Required", "QR/ชิ้นที่สแกนมา": "Scanned QR / pieces",
   "เบอร์นี้ไม่มี BOM (ไม่มีชิ้นที่ต้องประกอบ)": "No BOM for this part (nothing to assemble)",
   "สเตชันนี้จะเข้า:": "This station opens:", "INV Code / วัสดุ": "INV Code / material",

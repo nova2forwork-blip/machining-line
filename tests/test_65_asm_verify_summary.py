@@ -149,6 +149,21 @@ def test_avs_008_nest_card_only_when_deeper_than_one_level(js, tree, want):
 
 
 @P
+@pytest.mark.parametrize("kind, want", [
+    ("package", "สแกนเข้าบั้งแล้ว"), ("panel", "สแกนเข้าแผงแล้ว"), ("subassembly", "สแกนเข้าซับแล้ว"), (None, "สแกนเข้าซับแล้ว"),
+])
+def test_avs_016_progress_label_by_parent_kind(js, kind, want):
+    """TC-AVS-016 ป้ายแถบความคืบหน้า แยกคำตามชนิดตัวแม่ (บั้ง / แผง / ซับ) · หัวคอลัมน์ใช้ "สแกนใส่แล้ว" · มีคำแปล EN ครบ"""
+    assert js("scanIntoLabel", kind, m="av") == want
+    page = (ROOT / "src" / "App.jsx").read_text(encoding="utf-8")
+    assert "{scanIntoLabel(kindCls)} <b>{nc(R.scannedTotal)}</b>" in page
+    assert '{ key: "scanned", header: "สแกนใส่แล้ว"' in page
+    dom = (ROOT / "src" / "i18n-dom.js").read_text(encoding="utf-8")
+    for th in ("สแกนเข้าบั้งแล้ว", "สแกนเข้าแผงแล้ว", "สแกนเข้าซับแล้ว", "สแกนใส่แล้ว"):
+        assert f'"{th}": "' in dom, th
+
+
+@P
 def test_avs_009_open_buttons_for_openable_qrs_only(js):
     """TC-AVS-009 ปุ่ม "เปิด ›" ในตารางบน: บั้ง / แผง / ซับ ที่มี QR · ไม่มีกับชิ้นธรรมดา / QR "—" · บอกไม่มี BOM"""
     tree = [node("P1"), node("S1", kind="subassembly", noBom=True), node("B2", kind="package"),
