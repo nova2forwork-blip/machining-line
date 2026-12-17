@@ -26,6 +26,7 @@
   --st-start-ink: #ffffff;
   --st-alert: var(--bad);           /* แดงจริง — ใช้เฉพาะแจ้งเตือน error */
   --st-radius: 20px;
+  --st-fs-label: 12.5px;            /* ป้ายเล็ก/หัวคอลัมน์ ต่ำสุดที่อ่านได้บน iPad ในโรงงาน */
   --st-gap: 12px;
   --st-shadow: 0 0 0 1px var(--border), 0 12px 26px -18px rgba(40,40,110,.25);
 }
@@ -838,28 +839,28 @@ table.stn-rec tr.stn-new td { color: var(--st-red); font-weight: 600; background
 .asw-head { flex-shrink: 0; display: flex; align-items: center; gap: 14px;
   background: var(--dp-bg); border: 1px solid var(--dp-line); border-radius: 12px; padding: 10px 14px; }
 .asw-hgrow { flex: 1; min-width: 0; }
-.asw-hlabel { font-size: 10px; letter-spacing: 1.4px; color: var(--dp-fg); font-weight: 700; text-transform: uppercase; }
+.asw-hlabel { font-size: var(--st-fs-label); letter-spacing: 1.4px; color: var(--dp-fg); font-weight: 700; text-transform: uppercase; }
 .asw-hno { font-size: 20px; font-weight: 800; color: var(--text); font-family: var(--font-body); line-height: 1.15; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .asw-hname { font-size: 12px; color: var(--muted); font-weight: 500; font-family: var(--font-body); }
 .asw-change { flex-shrink: 0; background: var(--surface-2); color: var(--dp-fg); border: 1px solid var(--border); border-radius: 9px; padding: 8px 14px; font-size: 13px; font-weight: 600; cursor: pointer; }
 .asw-change:active { transform: scale(.97); }
 .asw > .asw-head .asw-scount { flex-shrink: 0; text-align: center; padding: 2px 16px; border-left: 1px solid var(--dp-line); }
 .asw > .asw-head .asw-scount b { display: block; font-family: var(--font-body); font-size: 22px; font-weight: 800; color: var(--text); line-height: 1.15; }
-.asw > .asw-head .asw-scount span { font-size: 10px; color: var(--dp-fg); letter-spacing: .05em; text-transform: uppercase; }
+.asw > .asw-head .asw-scount span { font-size: var(--st-fs-label); color: var(--dp-fg); letter-spacing: .05em; text-transform: uppercase; }
 .asw-stitle { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--dp-fg); }
-.asw-stitle .hint { font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--muted); font-size: 11px; }
+.asw-stitle .hint { font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--muted); font-size: var(--st-fs-label); }
 
 /* ตารางชิ้นงาน */
 .asw-sheet { flex: 1; min-height: 0; overflow: hidden auto; border: 1px solid var(--border); border-radius: 12px; }
 table.asw-tab { width: 100%; border-collapse: collapse; font-size: 13px; }
-table.asw-tab thead th { text-align: left; font-size: 10px; letter-spacing: .04em; text-transform: uppercase; color: var(--dp-fg); font-weight: 700; padding: 9px 10px; background: var(--dp-bg); border-bottom: 1px solid var(--border); white-space: nowrap; position: sticky; top: 0; z-index: 1; }
+table.asw-tab thead th { text-align: left; font-size: var(--st-fs-label); letter-spacing: .04em; text-transform: uppercase; color: var(--dp-fg); font-weight: 700; padding: 9px 10px; background: var(--dp-bg); border-bottom: 1px solid var(--border); white-space: nowrap; position: sticky; top: 0; z-index: 1; }
 table.asw-tab td { padding: 7px 10px; border-bottom: 1px solid var(--border); color: var(--text); vertical-align: middle; }
 .asw-r { cursor: pointer; } .asw-r:last-child td { border-bottom: none; }
 .asw-r.done { background: color-mix(in srgb, var(--dp) 7%, transparent); } .asw-r.partial { background: color-mix(in srgb, var(--warn) 6%, transparent); }
 .asw-r.conflict, .asw-r.conflict.partial { background: color-mix(in srgb, var(--st-alert) 16%, transparent); box-shadow: inset 3px 0 0 var(--st-alert); }   /* ★ 2026-12-14 ชิ้นที่ชน (#4) */
 .asw-conf { font-size: 12px; font-weight: 600; color: var(--st-alert); white-space: normal; margin-top: 2px; }
 .asw-r.hl { background: color-mix(in srgb, var(--warn) 13%, transparent) !important; box-shadow: inset 3px 0 0 var(--hl); }
-.asw-tab .c-n { width: 34px; } .asw-tab .nb { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; background: var(--dp-bg); border: 1px solid var(--border); font-family: var(--font-body); font-size: 11px; font-weight: 700; color: var(--muted); }
+.asw-tab .c-n { width: 34px; } .asw-tab .nb { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; background: var(--dp-bg); border: 1px solid var(--border); font-family: var(--font-body); font-size: var(--st-fs-label); font-weight: 700; color: var(--muted); }
 .asw-r.done .nb { background: var(--green); border-color: var(--green); color: var(--dp-ink); }
 .asw-r.hl .nb { background: var(--hl); border-color: var(--hl); color: #3a2c00; }
 .asw-tab .c-pn { font-family: var(--font-body); font-weight: 700; color: var(--text); white-space: nowrap; }
@@ -889,7 +890,7 @@ table.asw-tab th.c-len, table.asw-tab th.c-qty, table.asw-tab th.c-prog { text-a
 @keyframes aswpulse { 0%,100% { opacity: 1; } 50% { opacity: .55; } }
 
 /* actions */
-.asw-actions { flex-shrink: 0; display: flex; flex-direction: column; gap: 8px; }
+.asw-actions { flex-shrink: 0; display: flex; flex-direction: column; gap: 8px; padding-bottom: env(safe-area-inset-bottom); }
 .asw-scanned { display: flex; flex-wrap: wrap; gap: 6px; }
 .asw-chip { font-size: 11px; background: var(--surface); border: 1px solid var(--dp-line); border-radius: 999px; padding: 3px 9px; color: var(--dp-fg); cursor: pointer; font-family: var(--font-body); }
 .asw-photos { display: flex; flex-direction: column; gap: 8px; }
@@ -1281,6 +1282,7 @@ label.stn-mat { display: block; cursor: text; }
 .asw-step i { font-style: normal; display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--surface-2); border: 1px solid var(--border); font-size: 12px; font-family: var(--font-body); }
 .asw-step.done { color: var(--dp-fg); } .asw-step.done i { background: var(--dp-bg); border-color: var(--dp-line); color: var(--dp-fg); }
 .asw-step.cur { color: var(--text); border-color: var(--dp-line); background: var(--dp-bg); box-shadow: 0 0 0 2px color-mix(in srgb, var(--dp) 30%, transparent); }
+.asw-step.warn { color: var(--warn-fg); border-color: var(--warn-line); background: var(--warn-bg); } .asw-step.warn i { background: var(--surface); border-color: var(--warn-line); color: var(--warn-fg); }
 .asw-step.cur i { background: var(--dp); border-color: var(--dp); color: var(--dp-ink); }
 .asw-stepsep { color: var(--muted); font-weight: 400; }
 
@@ -1291,7 +1293,7 @@ label.stn-mat { display: block; cursor: text; }
 .asw-ring.is-done .bar { stroke: var(--dp); }
 .asw-ring b { display: block; font-family: var(--font-body); font-size: 22px; font-weight: 800; color: var(--text); line-height: 1.1; white-space: nowrap; }
 .asw-ring b small { font-size: 14px; font-weight: 700; color: var(--muted); }
-.asw-ring span { font-size: 10px; color: var(--dp-fg); letter-spacing: .05em; text-transform: uppercase; }
+.asw-ring span { font-size: var(--st-fs-label); color: var(--dp-fg); letter-spacing: .05em; text-transform: uppercase; }
 
 .asw-qstep button { min-width: var(--tap); min-height: var(--tap); border-radius: 10px; border: 1px solid var(--dp-line); background: var(--surface-2); color: var(--text); font-size: 24px; font-weight: 800; cursor: pointer; line-height: 1; font-family: inherit; }
 .asw-qstep { flex-shrink: 0; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 12px; background: var(--surface); border: 1px solid var(--dp-line); border-radius: 12px; }
@@ -1313,7 +1315,7 @@ table.asw-need td.c-need, table.asw-need td.c-have { font-family: var(--font-bod
 table.asw-need .c-need, table.asw-need .c-have { width: 84px; }
 table.asw-need th.c-need, table.asw-need th.c-have { text-align: center; }
 table.asw-need .c-st, table.asw-need th.c-st { text-align: right; width: 150px; }
-table.asw-need .pn-name { display: block; white-space: nowrap; font-size: 11.5px; color: var(--muted); font-weight: 500; max-width: 340px; overflow: hidden; text-overflow: ellipsis; }
+table.asw-need .pn-name { display: block; white-space: nowrap; font-size: var(--st-fs-label); color: var(--muted); font-weight: 500; max-width: 340px; overflow: hidden; text-overflow: ellipsis; }
 table.asw-need .asw-r.short { background: color-mix(in srgb, var(--warn) 6%, transparent); }
 table.asw-need .asw-r.over, table.asw-need .asw-r.extra { background: color-mix(in srgb, var(--bad) 7%, transparent); }
 table.asw-need td.c-pn { white-space: normal; }

@@ -237,3 +237,33 @@ def test_new_controls_tap_size():
         i = STN_CSS.index(sel)
         block = STN_CSS[i:STN_CSS.index("}", i)]
         assert "var(--tap)" in block, sel
+
+
+@P
+def test_step3_says_save_allowed_when_short_and_done_when_all_in():
+    # ยังขาดแต่มีของรอบนี้ = บันทึกได้ (ต้องยืนยัน) ต้องบอกบนแถบขั้น · ครบจากของเดิม ไม่มีอะไรใหม่ = ไม่ค้างขั้น 2
+    assert "const allIn = done && n === 0;" in WS
+    assert "const saveShort = !!P && n > 0 && !done && shortLeft > 0;" in WS
+    assert 'saveShort ? " warn"' in WS and "บันทึกได้ · ยังขาด" in WS
+    assert 't("ครบแล้ว", "Complete")' in WS
+    assert ".asw-step.warn" in STN_CSS
+
+
+@P
+def test_parent_kind_label_translated():
+    assert 't("แผง", "Panel")' in WS and 't("ซับประกอบ", "Sub")' in WS
+    assert '"แผง" : pkind' not in WS
+
+
+@P
+@pytest.mark.parametrize("sel", [".asw-hlabel {", "table.asw-tab thead th {", ".asw-ring span {", "table.asw-need .pn-name {", ".asw-stitle .hint {"])
+def test_small_labels_use_central_size(sel):
+    assert "--st-fs-label:" in STN_CSS
+    i = STN_CSS.index(sel)
+    assert "var(--st-fs-label)" in STN_CSS[i:STN_CSS.index("}", i)], sel
+
+
+@P
+def test_bottom_buttons_clear_home_bar():
+    i = STN_CSS.index(".asw-actions {")
+    assert "env(safe-area-inset-bottom)" in STN_CSS[i:STN_CSS.index("}", i)]

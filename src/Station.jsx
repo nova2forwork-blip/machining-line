@@ -3214,7 +3214,7 @@ function AsmWorksheet({ asmParent, asmChildren, asmConflicts = new Map(), asmTyp
     ? [meta.project, meta.elevation, meta.level ? (String(meta.level).match(/level/i) ? meta.level : `LEVEL ${meta.level}`) : ""].filter(Boolean).join(" · ")
     : (pm.part_name || "");
   const pkind = asmParent.parentKind;
-  const kindTh = isPack ? "" : (pkind === "panel" ? "แผง" : pkind === "subassembly" ? "ซับประกอบ" : "");
+  const kindTh = isPack ? "" : (pkind === "panel" ? t("แผง", "Panel") : pkind === "subassembly" ? t("ซับประกอบ", "Sub") : "");
   const fmtNum = (n, d) => Number(n).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: d });
 
   // น้ำหนักต่อยูนิต (หน้าแพ็ก) — จับจากฟอร์มบั้ง (pkg_manifest.unit_no = เบอร์พาร์ท)
@@ -3264,7 +3264,10 @@ function AsmWorksheet({ asmParent, asmChildren, asmConflicts = new Map(), asmTyp
   const n = asmChildren.length;
   const done = !!P && P.complete;
   const shortLeft = P ? P.left : 0;
-  const cur = n > 0 && (done || !P) ? 3 : 2;   // ขั้นที่กำลังทำ (แถบ 1-2-3) · ครบจากของที่บันทึกไว้แล้ว ไม่มีอะไรใหม่ให้บันทึก = ยังขั้น 2
+  const cur = n > 0 && (done || !P) ? 3 : 2;
+  // ครบจากของที่บันทึกไว้แล้ว ไม่มีอะไรใหม่ให้บันทึก → ไม่มีขั้นไหนต้องทำ · ยังขาดแต่มีของรอบนี้ → ขั้น 3 บอกว่าบันทึกได้ (ต้องยืนยัน)
+  const allIn = done && n === 0;
+  const saveShort = !!P && n > 0 && !done && shortLeft > 0;
   const pct = P && P.need > 0 ? Math.min(100, Math.round((P.have / P.need) * 100)) : 0;
   const unitChip = (r) => (
     <span key={r.key} className={"asw-unit" + (r.now ? " now" : "") + (r.conflict ? " conflict" : "")}>
@@ -3292,9 +3295,11 @@ function AsmWorksheet({ asmParent, asmChildren, asmConflicts = new Map(), asmTyp
       <div className="asw-steps" aria-label={t("ขั้นตอน", "Steps")}>
         <span className="asw-step done"><i>✓</i>{isPack ? t("สแกนบั้ง", "Scan bunk") : t("สแกนเบอร์แม่", "Scan parent")}</span>
         <span className="asw-stepsep">›</span>
-        <span className={"asw-step" + (cur === 2 ? " cur" : " done")}><i>{cur === 2 ? "2" : "✓"}</i>{isPack ? t("สแกนของ + ใส่จำนวน", "Scan items + qty") : t("สแกนลูก + ใส่จำนวน", "Scan children + qty")}</span>
+        <span className={"asw-step" + (cur === 2 && !allIn ? " cur" : " done")}><i>{cur === 2 && !allIn ? "2" : "✓"}</i>{isPack ? t("สแกนของ + ใส่จำนวน", "Scan items + qty") : t("สแกนลูก + ใส่จำนวน", "Scan children + qty")}</span>
         <span className="asw-stepsep">›</span>
-        <span className={"asw-step" + (cur === 3 ? " cur" : "")}><i>3</i>{t("บันทึก", "Save")}</span>
+        {allIn
+          ? <span className="asw-step done"><i>✓</i>{t("ครบแล้ว", "Complete")}</span>
+          : <span className={"asw-step" + (cur === 3 ? " cur" : saveShort ? " warn" : "")}><i>3</i>{saveShort ? t(`บันทึกได้ · ยังขาด ${nc(shortLeft)}`, `Save · ${shortLeft} missing`) : t("บันทึก", "Save")}</span>}
       </div>
 
       <div className="asw-head">

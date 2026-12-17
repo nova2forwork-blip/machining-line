@@ -13,7 +13,7 @@
 //   --click="select:<selector>|ข้อความ"  เลือกตัวเลือกใน <select> ที่มีข้อความนี้ (เช่น เลือกโปรเจค)
 //   --click="text=xxx"     คลิกตามลำดับหลังหน้าโหลด (ใส่ได้หลายครั้ง · selector แบบ Playwright)
 //   --machine=CT-001       หน้าเครื่อง: ล็อกอินเป็นพนักงานชั่วคราวของเครื่องนั้น (ไม่ใส่ = ถ่ายแค่หน้า login)
-//   --only=desktop,ipad    เลือกขนาด (desktop 1440 · ipad 1180 · mobile 390)
+//   --only=desktop,ipad    เลือกขนาด (desktop 1440 · ipad 1180 · ipadv = iPad แนวตั้ง 820 · mobile 390)
 //   --wait=3000            รอหลังโหลด / หลังคลิก (ms) · --full ถ่ายทั้งหน้า · --dark ธีมมืด (night) · --lang=en
 //   --role=admin           บทบาทบัญชีชั่วคราวของหน้าออฟฟิศ (ตั้งต้น admin — เห็นทุกเมนู)
 //   --compare=<ชุดเดิม>    เทียบผลกับชุดเดิม
@@ -74,6 +74,8 @@ const outDir = path.join(OUT_ROOT, setName);
 const SIZES = [
   { name: "desktop", viewport: { width: 1440, height: 900 } },
   { name: "ipad", viewport: { width: 1180, height: 820 }, hasTouch: true, isMobile: false,
+    userAgent: "Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1" },
+  { name: "ipadv", viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: false,
     userAgent: "Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1" },
   { name: "mobile", viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2,
     userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1" },
