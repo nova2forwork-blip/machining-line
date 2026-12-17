@@ -4427,7 +4427,8 @@ function AssemblyVerifyPage({ initialQr, onConsumeInitial, initialFilter = null 
           empty={parents.length ? "ไม่พบตามเงื่อนไข — ถ้าเบอร์เสร็จแล้ว ให้สแกน / พิมพ์ QR ในช่องค้นหาแล้วกด Enter" : "ยังไม่มีงานประกอบ / แพ็กที่เปิดอยู่"}
           columns={[
             { key: "part", header: "เบอร์แม่ / บั้ง", sortKey: "part", lockCol: true, cell: (p) => <span style={{ fontFamily: "var(--font-mono)", fontWeight: 700 }}>{p.kind === "package" && p.bunk_no ? p.bunk_no : p.part_no}</span> },
-            { key: "name", header: "รายละเอียด", cell: (p) => <span style={{ color: "var(--muted)", fontSize: 12.5 }}>{p.part_name && p.part_name !== p.part_no ? p.part_name : "—"}</span> },
+            // กว้างคงที่: ชื่อยาวในบางแท็บดึงที่ว่างไปหมด คอลัมน์อื่นเลยแคบกว่าแท็บอื่น
+            { key: "name", header: "รายละเอียด", wrap: true, thStyle: { width: "26%" }, cell: (p) => <span style={{ color: "var(--muted)", fontSize: 12.5 }}>{p.part_name && p.part_name !== p.part_no ? p.part_name : "—"}</span> },
             { key: "project", header: "โปรเจค", sortKey: "project", cell: (p) => p.project_code || "-" },
             { key: "kind", header: "ชนิด", sortKey: "kind", cell: (p) => KIND_TXT[p.kind] || "ซับ" },
             { key: "status", header: "สถานะ", sortKey: "status", cell: (p) => <span style={{ fontSize: 11.5, fontWeight: 700, padding: "3px 10px", borderRadius: 999, background: isDone(p.status) ? "rgba(16,185,129,.12)" : doing(p.status) ? "rgba(217,164,65,.15)" : "rgba(120,140,190,.12)", color: isDone(p.status) ? "var(--accent-dk, #0e9d63)" : doing(p.status) ? "#b45309" : "var(--muted)", whiteSpace: "nowrap" }}>{isDone(p.status) ? "เสร็จแล้ว" : doing(p.status) ? "กำลังทำ" : "ยังไม่เริ่ม"}</span> },
@@ -8172,7 +8173,8 @@ function ReleasePage({ user, goTo }) {
             { key: "progress", header: "ความคืบหน้า", sortKey: "progress", tdStyle: { whiteSpace: "nowrap" },
               cell: (g, i, c) => c.statsReady && c.gPct !== null ? <ProgressBar pct={c.gPct} finished={c.gFinished} total={c.gTotal} /> : <span style={{ fontSize: 12, color: "var(--muted)" }}>—</span> },
             { key: "weight", header: "น้ำหนักรวม", sortKey: "weight", align: "right", cell: (g) => g.totalWeight ? `${fmtNum(g.totalWeight)} กก.` : "-" },
-            { key: "remark", header: "หมายเหตุ", wrap: true, cell: (g) => g.notes.size === 0 ? "-" : g.notes.size === 1 ? [...g.notes][0] : `${g.notes.size} หมายเหตุ` },
+            // กว้างคงที่: หมายเหตุยาวในบางแท็บดึงที่ว่างไปหมด คอลัมน์อื่นเลยแคบกว่าแท็บอื่น
+            { key: "remark", header: "หมายเหตุ", wrap: true, thStyle: { width: "18%" }, cell: (g) => g.notes.size === 0 ? "-" : g.notes.size === 1 ? [...g.notes][0] : `${g.notes.size} หมายเหตุ` },
           ]} />
       </Card>
 
