@@ -26,7 +26,7 @@ import { pagePeek, pagePut, pageMerge } from "./pageCache.js";
 import { ROLE_LABELS, getSession, setSession, clearSession, appLogin, isAdmin, canManage } from "./auth.js";
 import { enterFullscreen } from "./fullscreen.js";
 import { printLabels, LABEL_PRESETS, bunkLabelInfo, qrSvgMap } from "./labels.js";
-import { verifySummary, rowTone, rowMatches, chipSlice, treeNeedsCard, openMap, bomStatus, scanIntoLabel } from "./asmVerify.js";
+import { verifySummary, rowTone, rowMatches, chipSlice, treeNeedsCard, openMap, bomStatus, scanIntoLabel, lastAddedBy } from "./asmVerify.js";
 import { BS_STAGES, bsStageCounts, bsStageRows, isTbdBox, tbdBoxes, moveShipOptions, moveItemTo, tbdWarnText } from "./packingView.js";
 import { tsvToRows } from "./tsv.js";
 import { useUpdateReady, applyUpdate } from "./updatePrompt.js";
@@ -4439,11 +4439,12 @@ function AssemblyVerifyPage({ initialQr, onConsumeInitial, initialFilter = null 
                 { key: "scanned", header: "สแกนใส่แล้ว", sortKey: "scanned", tdStyle: { whiteSpace: "nowrap" }, cell: (r) => <ProgressBar finished={r.scanned} total={r.planned} tone={rowTone(r)} /> },
                 { key: "status", header: "สถานะ", sortKey: "status", cell: (r) => <span className={"vd-pill t-" + rowTone(r)}>{statusTxt(r)}</span> },
                 { key: "qrs", header: "QR / ชิ้นที่สแกนมา", cell: (r) => (r.units.length
-                  ? <span className="vd-qrs">{r.units.map((u, i) => (
-                      <span key={u.qr + ":" + i} className="vd-qr-it">{Number(u.qty) > 1 ? `${u.qr} ×${u.qty}` : u.qr}
+                  ? <span className="vd-qrs">{r.units.map((u, i) => { const by = u.unbuilt ? lastAddedBy(R.hist?.batches, u.qr) : null; return (
+                      <span key={u.qr + ":" + i} className={"vd-qr-it" + (by ? " has-by" : "")}>{Number(u.qty) > 1 ? `${u.qr} ×${u.qty}` : u.qr}
                         {OPEN[u.qr] ? <Btn variant="ghost" size="sm" className="vd-open" onClick={() => load(u.qr, null)}>เปิด ›</Btn> : null}
                         {OPEN[u.qr]?.noBom ? <span className="vd-dim">เปิดดูไม่ได้ (ไม่มี BOM)</span> : null}
-                      </span>))}</span>
+                        {by ? <span className="vd-qr-by">{by.who ? <>ใส่โดย <b>{by.who}</b> · </> : "ใส่เมื่อ "}{fmtDT(by.at)}</span> : null}
+                      </span>); })}</span>
                   : <span className="vd-qrs">—</span>) },
               ]} />
           </Card>

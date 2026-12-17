@@ -20,7 +20,7 @@ import {
 } from "./supabase.js";
 import { enterFullscreen, toggleFullscreen, armFullscreenOnFirstTap, isStandalone, warmCameraPermission, getSharedCameraStream, releaseSharedCamera, camPermissionPersists, listRearCameras, getCameraErrorKind } from "./fullscreen.js";
 import { useUpdateReady, applyUpdate } from "./updatePrompt.js";
-import { askConfirm, askChoice, ConfirmHost, NumInput, nc } from "./confirm.jsx";
+import { askConfirm, askChoice, ConfirmHost, NumInput, nc, confirmGuardOpen } from "./confirm.jsx";
 // ★ 2026-11-19 ตัวอ่านหมายเหตุของแถวปล่อย (สำเนาย่อจาก release/releaseCore.js — ไม่ import ทั้งไฟล์ ให้หน้าเครื่องเบาเหมือนเดิม · ต้องตรงกับ GLASS_TAG / ADDR_TAG ที่นั่น)
 // เทส: test_63_src_sync (ข้อ 1)
 const relNC = (v) => String(v || "").trim().toUpperCase().replace(/\s+/g, " ");
@@ -1166,6 +1166,9 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
   function errorBeep() { beep(320, 240, 0.32); vibrate([90, 60, 90]); }
   function okBeep() { beep(1180, 80, 0.20); vibrate(45); }         // เสียงสั้นสูง = บันทึกสำเร็จ (ต่างจาก error ชัดเจน)
   function tickBeep() { beep(880, 45, 0.14); }                     // เสียงเบาๆ = สแกนเจอชิ้นงาน
+  // 2 โทนสูง→ต่ำ = ต้องอ่านก่อนตัดสินใจ (ต่างจากสแกนผ่าน / สแกนผิด) · เทส: test_67_pack_unbuilt_confirm
+  function warnBeep() { beep(880, 110, 0.28); setTimeout(() => beep(587, 170, 0.28), 140); vibrate([60, 40, 60, 40, 60]); }
+  function strayBeep() { beep(660, 60, 0.18); }
 
   async function onScan() {
     if (hold) { flash(holdMsg(), "warn"); return; }
@@ -2099,13 +2102,19 @@ Add anyway?`),
     return n;
   };
   // ถามก่อนใส่ (ของไม่อยู่ในใบ / เกิน / ยังไม่ประกอบ / อยู่บั้งอื่น) · Enter / แตะนอกกรอบ = "ไม่ใส่" (กันสแกนเนอร์ยิง Enter แล้วใส่เอง)
-  async function packWarnAsk(lines) {
+  // Enter / สแกนเนอร์ตอบการ์ดนี้ไม่ได้ · ปุ่มยืนยันกดได้หลัง 1 วินาที — กันเผลอยืนยันโดยไม่ได้อ่าน · เทส: test_67_pack_unbuilt_confirm
+  async function packWarnAsk(lines, unbuiltNo = null) {
     closeScan();   // ปิดกล้องก่อนถาม (กันสแกนซ้ำระหว่างรอตอบ)
-    errorBeep();
+    warnBeep();
     const v = await askChoice({
-      title: t("ตรวจก่อนใส่บั้ง", "Check before packing"), tone: "warn", list: lines, cancelText: false,
-      message: t("ชิ้นนี้ไม่ตรงกับใบบั้ง — ใส่ต่อไหม? (หลังบ้านจะเห็นเป็นรายการที่ต้องตรวจ)", "This doesn't match the bunk list — add it anyway? (the office will see it flagged)"),
-      choices: [{ value: "add", label: t("ใส่ต่อ", "Add anyway"), tone: "warn" }, { value: "skip", label: t("ไม่ใส่", "Don't add"), primary: true }],
+      title: unbuiltNo ? t(`⚠ ${unbuiltNo} ยังประกอบไม่เสร็จ`, `⚠ ${unbuiltNo} isn't finished yet`) : t("ตรวจก่อนใส่บั้ง", "Check before packing"),
+      tone: "warn", list: lines,
+      message: unbuiltNo
+        ? t("ยังไม่มีบันทึกจบงานที่สเตชัน — อ่านรายการด้านล่างก่อน แล้วเลือกว่าจะใส่บั้งต่อไหม (หลังบ้านจะเห็นเป็นรายการที่ต้องตรวจ)", "No finish record at its station yet — read the list below, then choose whether to pack it (the office will see it flagged)")
+        : t("ชิ้นนี้ไม่ตรงกับใบบั้ง — ใส่ต่อไหม? (หลังบ้านจะเห็นเป็นรายการที่ต้องตรวจ)", "This doesn't match the bunk list — add it anyway? (the office will see it flagged)"),
+      cancelText: t("ยกเลิก — ไม่ใส่", "Cancel — don't add"),
+      choices: [{ value: "add", label: t("ยืนยันใส่บั้งต่อ", "Confirm — add to bunk"), tone: "warn", strong: true, hold: true }],
+      guard: { holdMs: 1000, onStray: strayBeep },
     });
     if (v !== "add") { flash(t("ไม่ได้ใส่", "not added"), "info"); return false; }
     return true;
@@ -2128,7 +2137,10 @@ Add anyway?`),
     else if (!qtyMode && pmHave(u.part_master_id) + 1 > Math.max(0, Number(inBom.qty) || 0)) {
       warns.push(t(`${cno} ใส่ครบตามใบแล้ว (${nc(inBom.qty)} ชิ้น) — ชิ้นนี้จะเกิน`, `${cno} already has the listed ${nc(inBom.qty)} — this one is extra`));
     }
-    if (cKind !== "part" && u.status !== "finished") {
+    // ออฟไลน์ = สถานะจากแคช อาจเก่า → ไม่ถาม ใส่ตามปกติ (หน้าตรวจงานออฟฟิศขึ้นป้ายเหลืองเองจากสถานะจริง) · เทส: test_67_pack_unbuilt_confirm
+    const unbuilt = cKind !== "part" && u.status !== "finished";
+    const unbuiltUnchecked = unbuilt && lastQrLookupOffline();
+    if (unbuilt && !unbuiltUnchecked) {
       warns.push(t(`${cno} ยังไม่มีบันทึกที่สเตชัน${cKind === "panel" ? "แผง" : "ซับ"}`, `${cno} has nothing recorded at the ${cKind === "panel" ? "panel" : "sub-assembly"} station yet`));
     }
     if (!qtyMode) {
@@ -2139,16 +2151,18 @@ Add anyway?`),
       const oth = (others || []).filter((p) => p.qr !== asmParent.unit.qr_code);
       if (oth.length) warns.push(t(`${cno} อยู่ในบั้ง ${oth.map((p) => p.bunk_no || p.part_no).join(", ")} แล้ว`, `${cno} is already in bunk ${oth.map((p) => p.bunk_no || p.part_no).join(", ")}`));
     }
-    if (warns.length && !(await packWarnAsk(warns))) return false;
+    if (warns.length && !(await packWarnAsk(warns, unbuilt && !unbuiltUnchecked ? cno : null))) return false;
+    const offNote = unbuiltUnchecked ? t(" · ออฟไลน์ — ยังเช็กไม่ได้ว่าประกอบเสร็จไหม", " · offline — can't check if it's finished") : "";
     const clen = u.length_mm ?? u.part_master?.default_length_mm ?? null;
     const cwt = u.weight ?? u.part_master?.unit_weight ?? null;
     if (qtyMode) {
       tickBeep();
+      if (offNote) flash(`${cno}${offNote}`, "info");
       setAsmPending({ unit_id: u.id, qr: u.qr_code, child_pm_id: u.part_master_id, part_no: cno, part_name: u.part_master?.part_name || "", len: clen, wt: cwt, qty: 1,
         existingQty: sess ? (Number(sess.qty) || 0) : 0, prevQty, defQty: 1, pack: true, inBom: !!inBom, bomQty: inBom ? Number(inBom.qty) || 0 : null });
       return true;
     }
-    tickBeep(); flash(`+ ${cno}`, "ok");
+    tickBeep(); flash(`+ ${cno}${offNote}`, offNote ? "info" : "ok");
     setAsmChildren((prev) => (prev.some((c) => c.unit_id === u.id) ? prev
       : [...prev, { unit_id: u.id, qr: u.qr_code, child_pm_id: u.part_master_id, part_no: cno, qty: 1, len: clen, wt: cwt }]));
     return true;
@@ -2549,6 +2563,7 @@ Add anyway?`),
   useWedgeScanner(async (code) => {
     const s = String(code || "").trim();
     if (!s) return;
+    if (confirmGuardOpen()) return;   // การ์ด guard เตือนเองแล้ว (1 ครั้งต่อการยิง)
     if (document.querySelector(".mls-confirm-backdrop, .stn-rep-ov")) { errorBeep(); return; }   // มีหน้าต่างถามอยู่ → ไม่สแกนทับ
     if (busy || savingRef.current) { errorBeep(); flash(t("กำลังทำงานอยู่ — รอสักครู่แล้วสแกนใหม่", "Busy — wait a moment and scan again"), "warn"); return; }
     // ★ 2026-10-10 ตรวจรอบ 3: มีลูกรอยืนยันจำนวนอยู่ → ไม่สแกนทับ (เดิมเปลี่ยนลูกแต่จำนวนที่พิมพ์ค้างของตัวเก่า)

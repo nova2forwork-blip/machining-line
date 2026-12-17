@@ -11,9 +11,13 @@
 //
 // mount <ConfirmHost /> ครั้งเดียวที่รากของแต่ละหน้า (App.jsx, Station.jsx) ก็พอ
 import { forwardRef, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { guardKeyAction } from "./keyGuard.js";
 
 // resolve ของการ์ดที่กำลังแสดงอยู่ (ทีละใบ) — แยกกันคนละ bundle ระหว่าง App/Station
 let _pending = null;
+// guard: { holdMs, onStray } = การ์ดที่ห้ามยืนยันด้วยคีย์บอร์ด/สแกนเนอร์ (Enter ไม่ยืนยัน · ปุ่ม hold กดได้หลัง holdMs) · เทส: test_67_pack_unbuilt_confirm
+let _guard = null;
+export const confirmGuardOpen = () => !!_guard;
 
 // เรียกจากที่ไหนก็ได้ (ไม่ต้องส่ง props) — คืน Promise<boolean>
 //   ★ รอบ 14: ส่ง choices: [{ value, label, tone?, primary? }] = ปุ่มหลายทางเลือก → คืน value ที่กด (ยกเลิก/Esc/คลิกนอกกรอบ = null)
@@ -31,14 +35,19 @@ export function askConfirm(opts = {}) {
 
 export function ConfirmHost() {
   const [cur, setCur] = useState(null); // { opts, resolve } | null
+  const [armed, setArmed] = useState(true);
   const openedAt = useRef(0);
+  const strayAt = useRef(-1e9);
 
   useEffect(() => {
     const on = (e) => {
       // ถ้ามีการ์ดค้างอยู่ ให้ตอบ false ให้ตัวเก่าก่อน (กันสัญญาค้าง)
       if (_pending) { try { _pending(false); } catch { /* ignore */ } }
       _pending = e.detail.resolve;
+      _guard = (e.detail.opts && e.detail.opts.guard) || null;
       openedAt.current = typeof performance !== "undefined" ? performance.now() : 0;
+      strayAt.current = -1e9;
+      setArmed(!(_guard && _guard.holdMs > 0));
       setCur(e.detail);
     };
     window.addEventListener("mls-confirm", on);
@@ -50,13 +59,38 @@ export function ConfirmHost() {
   const primary = () => { const cs = (cur && cur.opts && cur.opts.choices) || []; const p = cs.find((c) => c.primary) || cs[cs.length - 1]; return p ? p.value : null; };
   const done = (result) => {
     if (_pending) { try { _pending(result); } catch { /* ignore */ } _pending = null; }
+    _guard = null;
     setCur(null);
+  };
+
+  useEffect(() => {
+    const ms = cur && cur.opts && cur.opts.guard && cur.opts.guard.holdMs;
+    if (!(ms > 0)) return;
+    const id = setTimeout(() => setArmed(true), ms);
+    return () => clearTimeout(id);
+  }, [cur]);
+
+  const guardKey = (e, g) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+    const r = guardKeyAction(e.key, now, strayAt.current, { repeat: e.repeat, early: !!(e.timeStamp && e.timeStamp <= openedAt.current + 1) });
+    if (r.act === "pass") return;
+    e.preventDefault();
+    if (r.act === "cancel") { done(no()); return; }
+    if (e.key.length === 1) {
+      if (r.beep && g.onStray) { try { g.onStray(); } catch { /* ignore */ } }
+      strayAt.current = now;
+    }
   };
 
   // Esc = ยกเลิก · Enter = ยืนยัน
   useEffect(() => {
     if (!cur) return;
+    const g = cur.opts && cur.opts.guard;
+    // ปุ่มที่โฟกัสอยู่ถูกกดด้วย Space ตอนปล่อยปุ่ม — การ์ด guard ไม่รับคำตอบจากคีย์บอร์ด
+    const onKeyUp = (e) => { if (g && e.key === " ") e.preventDefault(); };
     const onKey = (e) => {
+      if (g) { guardKey(e, g); return; }
       if (e.key === "Escape") { e.preventDefault(); done(no()); }
       else if (e.key === "Enter") {
         // ★ 2026-10-10 ตรวจรอบ 3: Enter ค้าง (repeat จากปุ่มที่เปิดการ์ดนี้) = ไม่ยืนยัน · โฟกัสอยู่ที่ปุ่มในการ์ด (เช่น ยกเลิก)
@@ -70,7 +104,8 @@ export function ConfirmHost() {
       }
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keyup", onKeyUp);
+    return () => { window.removeEventListener("keydown", onKey); window.removeEventListener("keyup", onKeyUp); };
   }, [cur]);
 
   if (!cur) return null;
@@ -91,14 +126,19 @@ export function ConfirmHost() {
         {isChoice ? (
           <div className="mls-confirm-actions">
             {o.cancelText !== false && (
-              <button type="button" className="mls-confirm-btn cancel" onClick={() => done(null)}>{o.cancelText || "ยกเลิก"}</button>
+              <button type="button" className="mls-confirm-btn cancel" onClick={() => done(null)} autoFocus={!!o.guard}>{o.cancelText || "ยกเลิก"}</button>
             )}
-            {o.choices.map((c) => (
-              <button key={String(c.value)} type="button" data-choice={String(c.value)}
-                className={`mls-confirm-btn ${c.primary ? "ok" : "alt"} tone-${c.tone || tone}`} onClick={() => done(c.value)} autoFocus={!!c.primary}>
-                {c.label}
-              </button>
-            ))}
+            {o.choices.map((c) => {
+              const locked = !!(o.guard && c.hold && !armed);
+              return (
+                <button key={String(c.value)} type="button" data-choice={String(c.value)} disabled={locked} aria-disabled={locked}
+                  className={`mls-confirm-btn ${c.primary || c.strong ? "ok" : "alt"} tone-${c.tone || tone}${c.hold && o.guard ? " is-hold" : ""}${locked ? " is-locked" : ""}`}
+                  onClick={() => { if (!locked) done(c.value); }} autoFocus={!o.guard && !!c.primary}>
+                  {c.label}
+                  {locked ? <span className="mls-confirm-hold" style={{ animationDuration: `${o.guard.holdMs}ms` }} aria-hidden="true" /> : null}
+                </button>
+              );
+            })}
           </div>
         ) : (
         <div className="mls-confirm-actions">

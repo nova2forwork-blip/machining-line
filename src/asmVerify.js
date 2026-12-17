@@ -103,3 +103,15 @@ export function openMap(tree) {
   for (const n of tree || []) if (TREE_OPENABLE.has(n.kind) && n.qr && n.qr !== "—") m[n.qr] = { noBom: !!n.noBom };
   return m;
 }
+
+// ใครใส่ชิ้นนี้เข้าบั้ง · ประวัติจาก get_assembly_batches เรียงใหม่→เก่า → รอบแรกที่เจอ QR = รอบล่าสุด · ไม่มีประวัติ = null · เทส: test_67_pack_unbuilt_confirm
+export function lastAddedBy(batches, qr) {
+  if (!qr) return null;
+  for (const b of batches || []) {
+    if (b && b.kind && b.kind !== "add") continue;
+    if ((b?.items || []).some((i) => i && i.qr === qr)) {
+      return { who: b.employee_name || b.employee_code || b.machine_code || "", at: b.at || null };
+    }
+  }
+  return null;
+}

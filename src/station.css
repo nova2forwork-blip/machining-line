@@ -1271,3 +1271,6 @@ label.stn-mat { display: block; cursor: text; }
 .stn-exit { margin: 0; border-radius: 14px; border: 1px solid var(--bad-line); background: var(--st-paper); color: var(--bad-fg); padding: 13px 12px; }
 .stn-exit:hover { background: var(--bad-bg); }
 .stn-exit svg { stroke: var(--bad-fg); }
+
+/* การ์ดยืนยันบนหน้าเครื่อง: ปุ่มกดด้วยถุงมือได้ (กล่องเตือนก่อนใส่บั้ง ฯลฯ) */
+.mls-confirm-btn { min-height: var(--tap); }
