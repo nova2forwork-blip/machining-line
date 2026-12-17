@@ -2555,6 +2555,14 @@ const TPLS2 = [
 
 // รอบ 3: ข้อความที่ยังเป็นไทยล้วน (flash/toast บนแท็บเล็ต · หัวคอลัมน์ · เดือนย่อ)
 const DICT3 = {
+ "บั้งพัก · ยังไม่ใช่บั้งจริง": "Holding bunk · not a real bunk yet",
+ "บั้งพัก — รู้แค่ชิป ยังไม่รู้บั้ง · รู้บั้งจริงแล้วย้ายแผงออก (บั้งว่างจะลบเอง)": "Holding bunk — shipment known, bunk not yet · move panels out once the real bunk is known (an empty holding bunk is removed automatically)",
+ "เลขกล่อง / #ชิป": "Box no. / #shipment",
+ "พิมพ์ / เลือกเลขกล่องแล้วกด Enter = ย้ายรายการนี้ไป": "Type / pick a box no. then press Enter = move this item there",
+ "บั้งพักว่างแล้ว — ลบออกจากตารางให้แล้ว": "Holding bunk is empty — removed from the table",
+ "ย้ายแผง: ▸ แล้วพิมพ์เลขบั้ง (หรือ #ชิป ถ้ายังไม่รู้บั้ง) ที่ \"ย้ายไปกล่อง\"": "Move panel: ▸ then type the bunk no. (or #shipment if the bunk is not known yet) in \"Move to box\"",
+ "ย้ายบั้ง: แก้ช่อง ชิป / ตู้ ของบั้ง": "Move bunk: edit the bunk's Shipment / Container cells",
+ "ย้ายตู้: ปุ่ม ⇄ ที่หัวตู้": "Move container: ⇄ button on the container header",
  "เปลี่ยนโปรเจค": "Change project", "แสดงเฉพาะชิป": "Show only this shipment",
  "มีรายการที่แก้ไว้ยังไม่ได้บันทึก — เปลี่ยนโปรเจคแล้วที่แก้ไว้จะหาย": "You have unsaved changes — changing the project discards them",
  "ยังไม่มีชิป": "No shipment yet", "กล่อง loose": "Loose boxes", "เลือกโปรเจค": "Choose a project",
@@ -2703,6 +2711,11 @@ const DICT3 = {
  "ลบงานที่ปล่อย + QR": "Delete released work + QR"
 };
 const TPLS3 = [
+["→ ย้ายไปชิป {1} · บั้งพัก {2} (สร้างใหม่)", "→ Move to shipment {1} · holding bunk {2} (new)"],
+["→ ย้ายไปชิป {1} · บั้งพัก {2}", "→ Move to shipment {1} · holding bunk {2}"],
+["สร้างบั้งพัก {1} ในชิป {2} — รู้บั้งจริงแล้วค่อยย้ายแผงออก", "Created holding bunk {1} in shipment {2} — move panels out once the real bunk is known"],
+["แผงนี้อยู่ในบั้งพักของชิป {1} อยู่แล้ว", "This panel is already in the holding bunk of shipment {1}"],
+["ไม่พบกล่อง \"{1}\" — เลือกจากรายการ (เลขกล่อง หรือ #ชิป) หรือกด “เพิ่มกล่อง” ก่อน", "Box \"{1}\" not found — pick from the list (box no. or #shipment) or press “Add box” first"],
 ["เกิน/นอกแผน {1}", "Over / not in plan {1}"],
 ["ยังไม่ครบ {1}", "Not complete {1}"],
 ["ของที่ใส่ไปแล้ว ({1}) — เบอร์นี้ยังไม่มีแผน (BOM) ให้เทียบ", "Items fitted ({1}) — no plan (BOM) to compare against yet"],

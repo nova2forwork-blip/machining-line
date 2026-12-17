@@ -27,7 +27,7 @@ import { ROLE_LABELS, getSession, setSession, clearSession, appLogin, isAdmin, c
 import { enterFullscreen } from "./fullscreen.js";
 import { printLabels, LABEL_PRESETS, bunkLabelInfo, qrSvgMap } from "./labels.js";
 import { verifySummary, rowTone, rowMatches, chipSlice, treeNeedsCard, openMap, bomStatus } from "./asmVerify.js";
-import { BS_STAGES, bsStageCounts, bsStageRows } from "./packingView.js";
+import { BS_STAGES, bsStageCounts, bsStageRows, isTbdBox, tbdBoxes, moveShipOptions, moveItemTo, tbdWarnText } from "./packingView.js";
 import { tsvToRows } from "./tsv.js";
 import { useUpdateReady, applyUpdate } from "./updatePrompt.js";
 import { useLang, getLang } from "./i18n-dom.js";
@@ -3059,6 +3059,7 @@ function PackFormBtns({ getBoxes, project, ship = "", disabled }) {
   const [busy, setBusy] = useState(false);
   const run = async (kind) => {
     const boxes = getBoxes(); if (!boxes.length) { mlsToast("ไม่มีบั้งให้ส่งออก", "warn"); return; }
+    const tbdMsg = tbdWarnText(boxes, getLang() === "en"); if (tbdMsg) mlsToast(tbdMsg, "warn");
     // ★ 2026-12-08 ผู้ใช้ "ตอนปริ้นทำให้โหลดเร็วกว่านี้ 3 เท่า" — PDF สร้างเองในเครื่อง (packingPdf.js) แล้วเปิดในตัวดู PDF ของเบราว์เซอร์ (ไม่ต้องรอ Chrome จัดหน้าตัวอย่างพิมพ์)
     //   เปิดหน้าต่างทันทีตอนกด (ไม่โดนบล็อก popup) แล้วค่อยใส่ไฟล์ · ข้อความมีตัวอักษรที่ Helvetica วาดไม่ได้ (เช่น ไทย) = หน้าพิมพ์แบบเดิม
     const win = kind === "print" ? window.open("", "_blank") : null;
@@ -3109,7 +3110,7 @@ function CpCell({ value, onCommit, width = 90, mono = true, list, placeholder, t
   const commit = (x = v) => { const t = String(x).trim(); if (t !== (value == null ? "" : String(value))) onCommit(t); };
   const load = () => { const dl = list && document.getElementById(list); setOpts(dl ? [...dl.options].map((o) => ({ v: o.value, t: o.textContent || o.label || "" })) : []); };
   const q = v.trim().toUpperCase();
-  const shown = !list ? [] : (q && q !== String(value == null ? "" : value).toUpperCase() ? opts.filter((o) => o.v.toUpperCase().includes(q) || o.t.toUpperCase().includes(q)) : opts).slice(0, 80);
+  const shown = !list ? [] : (q && q !== String(value == null ? "" : value).toUpperCase() ? opts.filter((o) => o.v.toUpperCase().includes(q) || o.t.toUpperCase().includes(q)).sort((x, y) => y.v.toUpperCase().startsWith(q) - x.v.toUpperCase().startsWith(q)) : opts).slice(0, 80);   // ขึ้นต้นตรงก่อน: พิมพ์ "#07" ต้องเห็นชิป #07 ก่อนกล่องที่แค่คำอธิบายมี #07
   const picked = useRef(false);   // เลือกจากรายการแล้ว = ส่งค่าแล้ว · ตอนออกจากช่องไม่ต้องส่งซ้ำ (กันย้ายรายการ 2 ครั้ง)
   const pick = (o) => { picked.current = true; setV(o.v); setOpen(false); commit(o.v); };
   // ★ 2026-12-07 ผู้ใช้ "มันทับกัน" — รายการถูกกล่องถัดไป / กรอบตารางบัง → วางแบบ fixed ตามตำแหน่งช่อง · ที่ด้านล่างไม่พอ = เปิดขึ้นข้างบน
@@ -3410,14 +3411,19 @@ function PackingTableModal({ user, projects, initialProjectId = "", pid: ctlPid,
   }
   function moveItem(k, ik, toNo) {
     if (!lib || !toNo) return;
-    const t = boxes.find((b) => b._k !== k && lib.pf.boxKey(b.box_no) === lib.pf.boxKey(toNo));
-    if (!t) { setErr(`ไม่พบกล่อง "${toNo}" — เลือกจากรายการ หรือกด “เพิ่มกล่อง” ก่อน`); return; }
-    setErr("");
-    setBoxes((bs) => { const src = bs.find((b) => b._k === k); const it = src && src.items.find((i) => i._k === ik); if (!it) return bs;
-      const clash = it.pos && t.items.some((x) => String(x.pos || "").toUpperCase() === String(it.pos).toUpperCase());
-      return bs.map((b) => (b._k === k ? { ...b, _dirty: true, items: b.items.filter((i) => i._k !== ik) } : b._k === t._k ? { ...b, _dirty: true, items: [...b.items, { ...it, pos: clash ? "" : it.pos }] } : b)); });
-    setOpen((o) => new Set([...o, t._k]));
+    const v = String(toNo).trim();
+    const t = boxes.find((b) => b._k !== k && lib.pf.boxKey(b.box_no) === lib.pf.boxKey(v));
+    const sh = !t && v.startsWith("#") ? lib.cp.normShipment(v) : "";
+    if (!t && !sh) { setErr(`ไม่พบกล่อง "${toNo}" — เลือกจากรายการ (เลขกล่อง หรือ #ชิป) หรือกด “เพิ่มกล่อง” ก่อน`); return; }
+    const r = moveItemTo(boxes, k, ik, t ? { k: t._k } : { ship: sh, newK: cpKey() });
+    if (!r) { if (sh) mlsToast(`แผงนี้อยู่ในบั้งพักของชิป ${sh} อยู่แล้ว`, "info"); return; }
+    setErr(""); setBoxes(r.boxes); if (r.deletedId) setDeleted((d) => [...d, r.deletedId]);
+    setOpen((o) => new Set([...o, r.targetK]));
+    const tb = r.boxes.find((b) => b._k === r.targetK);
+    if (r.created) mlsToast(`สร้างบั้งพัก ${tb.box_no} ในชิป ${sh} — รู้บั้งจริงแล้วค่อยย้ายแผงออก`, "info");
+    if (r.removed) mlsToast("บั้งพักว่างแล้ว — ลบออกจากตารางให้แล้ว", "info");
   }
+
   // ★ 2026-12-07 ผู้ใช้ "แพ็กกิ้ง (Packing) แอพทำให้เลย ตาม Bunk Position" → บั้งแผงจาก Build Sheet (1 Bunk # = 1 บั้ง · แผงเรียงตำแหน่ง A B C D)
   //   ใส่เป็นกล่องใหม่ในตาราง (ยังไม่บันทึก) ให้ตรวจ / แก้ก่อนกดบันทึก · บั้ง / แผงที่มีในตารางแล้วไม่แตะ
   async function fromBuild(opts = {}) {
@@ -3506,7 +3512,9 @@ ${ls}${r.moves.length > 10 ? `
     setBoxes((bs) => bs.map((b) => (ks.has(b._k) && (b.ship || "") !== ns ? { ...b, ship: ns, _dirty: true } : b))); if (ship !== "*") setShip(ns); };
   const moveContainer = (from, cn, to) => { const t = lib ? lib.cp.normShipment(to) : to; if (!cn || t === from) return; setBoxes((bs) => bs.map((b) => ((b.ship || "") === from && (b.cntr || "") === cn ? { ...b, ship: t, _dirty: true } : b))); };
   // ★ สร้างบั้ง + QR ให้หน้าเครื่องสแกนแพ็ก จากบั้งแผงในตารางนี้ (แทนหน้า "นำเข้าฟอร์มบั้ง" เดิม) — แผงทุกเบอร์ต้องปล่อยงานในโปรเจคแล้ว
-  const qrList = useMemo(() => boxes.filter((b) => b.kind === "panel" && !b.has_bunk && b.id && b.items.length), [boxes]);
+  const qrList = useMemo(() => boxes.filter((b) => b.kind === "panel" && !b.has_bunk && b.id && b.items.length && !isTbdBox(b)), [boxes]);
+  const boxOpts = boxes.filter((b) => b.box_no).map((b) => <option key={b._k} value={b.box_no}>{`${b.ship || "ไม่ระบุชิป"} · ${b.cntr || "ไม่ระบุตู้"} · ${b.items.length} รายการ`}</option>);
+  const shipOpts = (src) => moveShipOptions(boxes, src).map((o) => <option key={"s" + o.ship} value={o.ship}>{`→ ย้ายไปชิป ${o.ship} · บั้งพัก ${o.box_no}${o.has ? "" : " (สร้างใหม่)"}`}</option>);
   // ★ 2026-12-01 รายงานสถานะบั้ง (เดิมทำมือส่ง ENCLOS ทุกสัปดาห์) — อ่านจากที่บันทึกแล้ว (ไม่รวมที่ยังไม่บันทึก)
   async function exportBunkStatus() {
     if (!projectId || !lib) return;
@@ -3627,7 +3635,7 @@ ${ls}${r.moves.length > 10 ? `
     const qty = its.reduce((s2, i) => s2 + (panel || !lib ? Number(i.qty) || 0 : lib.plf.looseQty(b, i)), 0); const wt = Math.round(its.reduce((s2, i) => s2 + Math.round((Number(i.wt) || 0) * 100) / 100, 0) * 100) / 100;   // ★ 2026-12-08 รวมค่าที่ปัดทีละแถว (2 ตำแหน่ง) เหมือนช่อง SUM ใน Excel — เดิมจอ 316.06 / Excel 316.07
     const sqm = its.reduce((s2, i) => { const w = Number(i.w ?? i.len), h = Number(i.h), q = Number(i.qty) || 1; return s2 + (w && h ? (w * h * q) / 1e6 : 0); }, 0);
     const act = (i) => (<>
-      <td className="xs-x"><XCell value="" list="pt-box-list" placeholder="ย้าย →" testid="pt-moveitem" title="พิมพ์ / เลือกเลขกล่องแล้วกด Enter = ย้ายรายการนี้ไป" onCommit={(v) => moveItem(b._k, i._k, v)} /></td>
+      <td className="xs-x"><XCell value="" list={isTbdBox(b) ? "pt-mv-" + b._k : "pt-box-list"} placeholder="ย้าย →" testid="pt-moveitem" title="พิมพ์ / เลือกเลขกล่องแล้วกด Enter = ย้ายรายการนี้ไป" onCommit={(v) => moveItem(b._k, i._k, v)} /></td>
       <td className="xs-x"><button type="button" title="ลบแถวนี้" data-testid="pt-delrow" onClick={() => delItem(b._k, i._k)}>✕</button></td></>);
     // ★ 2026-12-08 ผู้ใช้ "ทำมัยฟอมไม่เหมือนของจริง" — กล่อง loose: คอลัมน์ตามไฟล์จริงของกล่อง (b.cols) หัวตารางพื้นเหลือง · ไม่มี = ฟอร์มมาตรฐาน
     const lcols = panel || !lib ? null : lib.plf.looseCols(b); const deflt = lcols === lib?.plf.LOOSE_COLS; const edC = !!lcols && colEd === b._k;
@@ -3659,6 +3667,7 @@ ${ls}${r.moves.length > 10 ? `
           <span>ชิป</span><CpCell value={b.ship} width={84} list="pt-ship-list" placeholder="—" testid="pt-setship" onCommit={(v) => { const ns = lib ? lib.cp.normShipment(v) : v; editBox(b._k, { ship: ns }); if (ship !== "*" && (ns || "") !== ship) setShip("*"); follow(b._k); }} />
           <span>ตู้</span><CpCell value={b.cntr} width={94} list="pt-cntr-list" placeholder="—" testid="pt-setcntr" onCommit={(v) => { const c = lib ? lib.cp.normContainer(v) : v; const o = c ? boxes.find((x) => x._k !== b._k && (x.cntr || "") === c) : null; editBox(b._k, { cntr: c, ...(o ? { ship: o.ship || "" } : {}) }); follow(b._k); }} />
           <select className="select" value={b.kind} onChange={(e) => editBox(b._k, { kind: e.target.value })} title="ชนิด: บั้งแผง (ฟอร์ม Pack Unit) / Ship loose (ฟอร์มกล่อง)"><option value="panel">บั้งแผง</option><option value="loose">Ship loose</option></select>
+          {isTbdBox(b) ? <span className="xs-tag tbd" data-testid="pt-tbd" title="บั้งพัก — รู้แค่ชิป ยังไม่รู้บั้ง · รู้บั้งจริงแล้วย้ายแผงออก (บั้งว่างจะลบเอง)">บั้งพัก · ยังไม่ใช่บั้งจริง</span> : null}
           {b.has_bunk ? <span className="xs-tag ok" title="กล่องนี้เป็นบั้งของหน้าเครื่อง (มี QR)">บั้งหน้าเครื่อง · แพ็กแล้ว {nc(b.packed)}</span> : null}
           {b._new ? <span className="xs-tag">ใหม่</span> : b._dirty ? <span className="xs-tag">แก้แล้ว</span> : null}
           {/* ★ 2026-12-08 ผู้ใช้ "เพิ่มคอลัมแล้วลบยังไง" — ปุ่มแก้คอลัมน์ชัด ๆ: กดแล้วมีแถวปุ่ม ◀ ✕ ▶ เหนือหัวทุกคอลัมน์ · คลิกชื่อหัว = เปลี่ยนชื่อ · เพิ่ม / กลับฟอร์มมาตรฐาน */}
@@ -3812,7 +3821,7 @@ ${ls}${r.moves.length > 10 ? `
       }
       const isOpen = open.has(b._k); const panel = b.kind === "panel"; const qty = b.items.reduce((s2, i) => s2 + (Number(i.qty) || 0), 0);
       out.push(
-        <tr key={b._k} className={`pt-r${b._dirty ? " dirty" : ""}${isOpen ? " open" : ""}${flashK === b._k ? " flash" : ""}`} data-testid="pt-box" data-box={b.box_no} data-k={b._k}>
+        <tr key={b._k} className={`pt-r${isTbdBox(b) ? " tbd" : ""}${b._dirty ? " dirty" : ""}${isOpen ? " open" : ""}${flashK === b._k ? " flash" : ""}`} data-testid="pt-box" data-box={b.box_no} data-k={b._k}>
           <td className="tg"><button type="button" onClick={() => toggle(b._k)} data-testid="pt-toggle" title={isOpen ? "ย่อ" : "ดูแผง / รายการในกล่อง"}>{isOpen ? "▾" : "▸"}</button></td>
           <td className="bunk"><XCell value={b.box_no} mono placeholder="เลขกล่อง *" testid="pt-boxno" onCommit={(v) => renameBox(b._k, v)} /></td>
           <td><select className="pt-kind" value={b.kind} onChange={(e) => editBox(b._k, { kind: e.target.value })} title="ชนิดกล่อง"><option value="panel">บั้งแผง</option><option value="loose">Ship loose</option></select></td>
@@ -3822,6 +3831,7 @@ ${ls}${r.moves.length > 10 ? `
           <td className="mono"><XCell value={b.ship} mono list="pt-ship-list" placeholder="—" testid="pt-setship" onCommit={(v) => { const ns = lib ? lib.cp.normShipment(v) : v; editBox(b._k, { ship: ns }); if (ship !== "*" && (ns || "") !== ship) setShip("*"); follow(b._k); }} /></td>
           <td className="mono"><XCell value={b.cntr} mono list="pt-cntr-list" placeholder="—" testid="pt-setcntr" onCommit={(v) => { const c = lib ? lib.cp.normContainer(v) : v; const o = c ? boxes.find((x) => x._k !== b._k && (x.cntr || "") === c) : null; editBox(b._k, { cntr: c, ...(o ? { ship: o.ship || "" } : {}) }); follow(b._k); }} /></td>
           <td className="cnt">{b.items.length ? <>{nc(b.items.length)} รายการ · รวม {nc(qty)}</> : <span className="pt-none">{panel ? "ยังไม่มีแผง" : "ยังไม่มีรายการ"}</span>}
+            {isTbdBox(b) ? <span className="xs-tag tbd" data-testid="pt-tbd" title="บั้งพัก — รู้แค่ชิป ยังไม่รู้บั้ง · รู้บั้งจริงแล้วย้ายแผงออก (บั้งว่างจะลบเอง)">บั้งพัก · ยังไม่ใช่บั้งจริง</span> : null}
             {b.has_bunk ? <span className="xs-tag ok" title="บั้งของหน้าเครื่อง (มี QR) — แก้แล้วใบบั้งหน้าเครื่องเปลี่ยนตาม">QR · แพ็ก {nc(b.packed)}</span> : null}
             {b._new ? <span className="xs-tag">ใหม่</span> : b._dirty ? <span className="xs-tag">แก้แล้ว</span> : null}</td>
           <td className="act"><button type="button" className="del" title="ลบกล่องนี้ออกจากตาราง" data-testid="pt-delbox" onClick={() => delBox(b)}>✕</button></td>
@@ -3843,7 +3853,7 @@ ${ls}${r.moves.length > 10 ? `
                   <td><XCell value={i.qty} num testid="pt-qty" onCommit={(v) => editItem(b._k, i._k, { qty: v === "" ? 0 : Number(v) })} /></td>
                   <td><XCell value={i.unit} onCommit={(v) => editItem(b._k, i._k, { unit: v })} /></td>
                   <td>{numC(b, i, "wt")}</td>
-                  <td className="mono"><XCell value="" list="pt-box-list" placeholder="เลขกล่อง" testid="pt-moveitem" title="พิมพ์ / เลือกเลขกล่องแล้วกด Enter = ย้ายรายการนี้ไป" onCommit={(v) => moveItem(b._k, i._k, v)} /></td>
+                  <td className="mono"><XCell value="" list={isTbdBox(b) ? "pt-mv-" + b._k : "pt-box-list"} placeholder="เลขกล่อง / #ชิป" testid="pt-moveitem" title="พิมพ์ / เลือกเลขกล่องแล้วกด Enter = ย้ายรายการนี้ไป" onCommit={(v) => moveItem(b._k, i._k, v)} /></td>
                   <td className="act"><button type="button" className="del" title="ลบแถวนี้" data-testid="pt-delrow" onClick={() => delItem(b._k, i._k)}>✕</button></td>
                 </tr>))}
             </tbody>
@@ -3928,12 +3938,13 @@ ${ls}${r.moves.length > 10 ? `
             </span>
           </div>) : null}
         {ready && boxes.length ? <div className="pk-sub" data-testid="pt-summary"><span>แสดง <b>{nc(shown.length)}</b> จาก {nc(boxes.length)} กล่อง · {nc(shown.reduce((s2, b) => s2 + b.items.length, 0))} แผง / รายการ</span>
-          <span className="pk-hint">ย้ายแผง: ▸ แล้วพิมพ์เลขบั้งที่ "ย้ายไปกล่อง" · ย้ายบั้ง: แก้ช่อง ชิป / ตู้ ของบั้ง · ย้ายตู้: ปุ่ม ⇄ ที่หัวตู้</span></div> : null}
+          <span className="pk-hint">ย้ายแผง: ▸ แล้วพิมพ์เลขบั้ง (หรือ #ชิป ถ้ายังไม่รู้บั้ง) ที่ "ย้ายไปกล่อง" · ย้ายบั้ง: แก้ช่อง ชิป / ตู้ ของบั้ง · ย้ายตู้: ปุ่ม ⇄ ที่หัวตู้</span></div> : null}
         {/* ★ 2026-12-07 ผู้ใช้ "สิ่งที่ไม่จำเป็นเอาออกให้หมด" — เครื่องมือที่ใช้ไม่บ่อย รวมไว้ใน "เพิ่มเติม" */}
         {/* ★ 2026-12-07 ผู้ใช้ "เอาไปรวมกัน เอาเพิ่มเติมออก" — เครื่องมืออยู่ในแถบเดียวกับค้นหา · ขนาดแผงขึ้นเองเมื่อยังขาด */}
             {/* ★ 2026-12-08 ผู้ใช้ "ไม่มีปุ่ม ให้เพิ่มมือเองเลย เกะกะ" — เอาส่วน "ขนาดแผง — ยังขาด" (ปุ่มอ่านขนาดจากโฟลเดอร์แบบ ทีละใบหลัก) ออก · ใส่กว้าง / สูงเองในแถวแผงได้เลย */}
 
-        <datalist id="pt-box-list">{boxes.filter((b) => b.box_no).map((b) => <option key={b._k} value={b.box_no}>{`${b.ship || "ไม่ระบุชิป"} · ${b.cntr || "ไม่ระบุตู้"} · ${b.items.length} รายการ`}</option>)}</datalist>
+        <datalist id="pt-box-list">{boxOpts}{shipOpts(null)}</datalist>
+        {tbdBoxes(boxes).map((tb) => <datalist key={tb._k} id={"pt-mv-" + tb._k}>{boxOpts}{shipOpts(tb)}</datalist>)}
         <datalist id="pt-cntr-list">{cntrs.map((c) => <option key={c} value={c} />)}</datalist>
         <datalist id="pt-site-list"><option value="Artclad" /><option value="Wangnoi" /></datalist>
         <datalist id="pt-size-list"><option value="1X20'" /><option value="1X40'" /><option value="1X45'" /></datalist>
