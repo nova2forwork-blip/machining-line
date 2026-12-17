@@ -2555,6 +2555,10 @@ const TPLS2 = [
 
 // รอบ 3: ข้อความที่ยังเป็นไทยล้วน (flash/toast บนแท็บเล็ต · หัวคอลัมน์ · เดือนย่อ)
 const DICT3 = {
+ "เปลี่ยนโปรเจค": "Change project", "แสดงเฉพาะชิป": "Show only this shipment",
+ "มีรายการที่แก้ไว้ยังไม่ได้บันทึก — เปลี่ยนโปรเจคแล้วที่แก้ไว้จะหาย": "You have unsaved changes — changing the project discards them",
+ "ยังไม่มีชิป": "No shipment yet", "กล่อง loose": "Loose boxes", "เลือกโปรเจค": "Choose a project",
+ "เลือกโปรเจคที่ช่องด้านบน แล้วแผนส่งของจะขึ้นทันที": "Pick a project in the box above — the shipment plan appears right away",
  "กลับรายการตรวจงาน": "Back to verify list", "ไม่มีแผนให้เทียบ": "No plan to compare", "ชั้นในมีปัญหา": "Inner levels have issues",
  "ดูของทุกชั้น ↓": "See all levels ↓", "◐ เบอร์นี้ยังไม่มีแผน (BOM) ให้เทียบ": "◐ No plan (BOM) to compare against yet",
  "⚠ ชั้นในมีของเกิน/ไม่อยู่ในแผน": "⚠ Inner level has extra / not-in-plan items", "◐ ชั้นในยังไม่ครบ": "◐ Inner level not complete yet",

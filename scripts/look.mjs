@@ -10,6 +10,7 @@
 // ตัวเลือก:
 //   --tab=release          หน้าออฟฟิศ: เปิดเมนูนี้ (projects release labels report verify packing daily machines parts machinereports materials setup)
 //   --click="fill:<selector>|ข้อความ"  พิมพ์ลงช่อง (เช่น ช่องค้นหา) ตามลำดับเดียวกับคลิก
+//   --click="select:<selector>|ข้อความ"  เลือกตัวเลือกใน <select> ที่มีข้อความนี้ (เช่น เลือกโปรเจค)
 //   --click="text=xxx"     คลิกตามลำดับหลังหน้าโหลด (ใส่ได้หลายครั้ง · selector แบบ Playwright)
 //   --machine=CT-001       หน้าเครื่อง: ล็อกอินเป็นพนักงานชั่วคราวของเครื่องนั้น (ไม่ใส่ = ถ่ายแค่หน้า login)
 //   --only=desktop,ipad    เลือกขนาด (desktop 1440 · ipad 1180 · mobile 390)
@@ -309,8 +310,15 @@ async function shoot(browser, base, shot, size) {
     for (const c of shot.clicks || []) {
       // "fill:<selector>|<ข้อความ>" = พิมพ์ลงช่อง (เช่น ช่องค้นหา) แทนการคลิก
       const fill = c.startsWith("fill:") ? c.slice(5).split("|") : null;
+      const sel = c.startsWith("select:") ? c.slice(7).split("|") : null;
       try {
-        if (fill) await p.locator(fill[0]).first().fill(fill.slice(1).join("|"), { timeout: 8000 });
+        if (sel) {   // "select:<selector>|<ข้อความบางส่วนของตัวเลือก>" = เลือกใน <select> (เช่น เลือกโปรเจค)
+          const box = p.locator(sel[0]).first();
+          const want = sel.slice(1).join("|");
+          const val = await box.evaluate((el, w) => ([...el.options].find((o) => o.text.includes(w)) || {}).value, want);
+          if (val === undefined) throw new Error("ไม่มีตัวเลือก " + want);
+          await box.selectOption(val, { timeout: 8000 });
+        } else if (fill) await p.locator(fill[0]).first().fill(fill.slice(1).join("|"), { timeout: 8000 });
         else await p.locator(c).first().click({ timeout: 8000 });
         await p.waitForTimeout(WAIT);
       }

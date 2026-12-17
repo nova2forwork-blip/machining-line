@@ -27,6 +27,7 @@ import { ROLE_LABELS, getSession, setSession, clearSession, appLogin, isAdmin, c
 import { enterFullscreen } from "./fullscreen.js";
 import { printLabels, LABEL_PRESETS, bunkLabelInfo, qrSvgMap } from "./labels.js";
 import { verifySummary, rowTone, rowMatches, chipSlice, treeNeedsCard, openMap, bomStatus } from "./asmVerify.js";
+import { BS_STAGES, bsStageCounts, bsStageRows } from "./packingView.js";
 import { tsvToRows } from "./tsv.js";
 import { useUpdateReady, applyUpdate } from "./updatePrompt.js";
 import { useLang, getLang } from "./i18n-dom.js";
@@ -3160,8 +3161,9 @@ function XCell({ value, onCommit, num = false, list, testid, title, placeholder,
 //   บันทึกปกติ = บันทึกเฉย ๆ · บันทึกเป็น Modify = ต้องใส่เหตุผล แล้วระบบเก็บ "M-เลขที่ + เหตุผล + สิ่งที่เปลี่ยน" เป็นประวัติ (ลบ / แก้ไม่ได้)
 //   ตัวอ่านไฟล์ + กติกา: packingForms.js / containerPlan.js · ฐานข้อมูล: migration-packing-table-2026-11-23.sql
 // ══════════════════════════════════════════════════════════════════════════
-function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
-  const [projectId, setProjectId] = useState(initialProjectId || (projects.length === 1 ? projects[0].id : ""));
+function PackingTableModal({ user, projects, initialProjectId = "", pid: ctlPid, onPid, onClose }) {
+  const ctl = ctlPid !== undefined;
+  const [projectId, setProjectId] = useState(ctl ? ctlPid : initialProjectId || (projects.length === 1 ? projects[0].id : ""));
   // ★ 2026-12-07 ผู้ใช้ "ใส่ ship มันหายไป" — ใส่ชิป / ตู้แล้วกล่องย้ายไปอยู่ในกลุ่มชิป / ตู้นั้น (ที่อื่นในหน้า) → เลื่อนตามไปที่กล่อง + กระพริบให้เห็น
   const [flashK, setFlashK] = useState(null);
   const follow = (k) => { setFlashK(k); requestAnimationFrame(() => requestAnimationFrame(() => { const el = document.querySelector(`[data-k="${k}"]`); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); })); setTimeout(() => setFlashK((x) => (x === k ? null : x)), 2200); };
@@ -3239,13 +3241,20 @@ function PackingTableModal({ user, projects, initialProjectId = "", onClose }) {
   const dirty = boxes.some((b) => b._dirty) || deleted.length > 0 || dateChanges.length > 0 || sizeChanged;
   // ★ 2026-12-07 ผู้ใช้ "ลง pdf ทำมัยยังไม่มีชีป" — นำเข้าแล้วยังไม่บันทึก แท็บ Shipment Loading (อ่านจากที่บันทึกแล้ว) เลยว่าง → บอกแท็บนั้นว่ามีของค้างบันทึก
   const dirtyN = boxes.filter((b) => b._dirty).length + deleted.length + dateChanges.length;
-  useEffect(() => { window.__pkState = { pid: projectId, dirty: dirtyN }; window.dispatchEvent(new CustomEvent("pk-state", { detail: window.__pkState })); }, [projectId, dirtyN]);
+  useEffect(() => { window.__pkState = { pid: projectId, dirty: dirtyN, busy }; window.dispatchEvent(new CustomEvent("pk-state", { detail: window.__pkState })); }, [projectId, dirtyN, busy]);
   async function changeProject(pid) {
     if (pid === projectId) return;
     if (!projectId) { pendingRef.current = boxes.length ? boxes : null; setProjectId(pid); return; }   // วางไฟล์ไว้ก่อน → ยกไปใส่โปรเจคที่เลือก
     if (dirty && !(await askConfirm({ message: "มีรายการที่แก้ไว้ยังไม่ได้บันทึก — เปลี่ยนโปรเจคแล้วที่แก้ไว้จะหาย", tone: "warn", confirmText: "เปลี่ยนโปรเจค", cancelText: "อยู่ต่อ" }))) return;
     setNotes([]); setProjectId(pid);
   }
+  // ในหน้า Packing List หน้าเป็นคนถามยืนยันก่อนเปลี่ยน (เห็นที่แก้ค้างจาก pk-state) · เดาโปรเจคจากใบแพ็กได้ → ส่งกลับให้ช่องบนตาม
+  useEffect(() => {
+    if (!ctl || ctlPid === projectId) return;
+    if (!projectId) pendingRef.current = boxes.length ? boxes : null; else setNotes([]);
+    setProjectId(ctlPid);
+  }, [ctlPid]);
+  useEffect(() => { if (ctl && onPid && projectId && projectId !== ctlPid) onPid(projectId); }, [projectId]);
   async function tryClose() {
     if (busy) return;
     if (dirty && !(await askConfirm({ message: "มีรายการที่แก้ไว้ยังไม่ได้บันทึก — ปิดแล้วที่แก้ไว้จะหาย", tone: "warn", confirmText: "ปิดโดยไม่บันทึก", cancelText: "อยู่ต่อ" }))) return;
@@ -3865,20 +3874,20 @@ ${ls}${r.moves.length > 10 ? `
               ผู้ใช้ "ออกแบบใหม่" → หัวแบบเดียวกับ Build Sheet: ชื่อโปรเจคตัวใหญ่ (เป็นตัวเลือกในตัว) + บรรทัดสรุป · ปุ่มชิดขวา (ลากไฟล์มาวางที่หัวนี้ได้) */}
         <div ref={drop} className={`bs-hero pk-hero${over ? " over" : ""}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={onDrop} data-testid="pt-drop">
           <div className="bs-pick">
-            <select className="bs-proj" value={projectId} onChange={(e) => changeProject(e.target.value)} data-testid="pt-project" disabled={busy} aria-label="โปรเจค" title="เปลี่ยนโปรเจค">
+            {ctl ? null : <select className="bs-proj" value={projectId} onChange={(e) => changeProject(e.target.value)} data-testid="pt-project" disabled={busy} aria-label="โปรเจค" title="เปลี่ยนโปรเจค">
               <option value="">เลือกโปรเจค…</option>
               {[...projects].sort((a, b) => String(a.code).localeCompare(String(b.code), "en", { numeric: true })).map((p) => <option key={p.id} value={p.id}>{p.name ? `${p.name}  ·  ${p.code}` : p.code}</option>)}
-            </select>
+            </select>}
             <div className="bs-meta">{projectId ? <><span className="bs-code">{projects.find((x) => x.id === projectId)?.code || ""}</span>
               {ready ? <span data-testid="pt-stats">{nc(boxes.length)} กล่อง · {nc(boxes.reduce((s, b) => s + b.items.length, 0))} รายการ · {nc(ships.filter(Boolean).length)} ชิป · {nc(cntrs.length)} ตู้{noShip ? <b className="pk-noship" data-testid="pt-noship"> · ยังไม่มีชิป {nc(noShip)} บั้ง</b> : null}</span> : <span>กำลังโหลด…</span>}</>
               : <span>เลือกโปรเจค แล้วสร้างบั้งจาก Build Sheet ได้ทันที</span>}{busy ? <span>· กำลังทำงาน…</span> : null}</div>
           </div>
-          {ready && boxes.length ? <div className="pk-kpis" data-testid="pt-kpis">
-            <span><b>{nc(boxes.filter((b) => b.kind === "panel" || bunkLike(b)).length)}</b>บั้งแผง</span>
-            <span><b>{nc(boxes.reduce((s2, b) => s2 + (b.kind === "panel" ? b.items.length : 0), 0))}</b>แผง</span>
-            <span><b>{nc(boxes.filter((b) => b.kind !== "panel" && !bunkLike(b)).length)}</b>กล่อง loose</span>
-            <span><b>{nc(ships.filter(Boolean).length)}</b>ชิป</span>
-            <span><b>{nc(cntrs.length)}</b>ตู้</span>
+          {ready && boxes.length ? <div className="pk-kpis pl-kpis" data-testid="pt-kpis">
+            <div className="pl-kpi"><span>บั้งแผง</span><b>{nc(boxes.filter((b) => b.kind === "panel" || bunkLike(b)).length)}</b></div>
+            <div className="pl-kpi"><span>แผง</span><b>{nc(boxes.reduce((s2, b) => s2 + (b.kind === "panel" ? b.items.length : 0), 0))}</b></div>
+            <div className="pl-kpi"><span>กล่อง loose</span><b>{nc(boxes.filter((b) => b.kind !== "panel" && !bunkLike(b)).length)}</b></div>
+            <div className="pl-kpi"><span>ชิป</span><b>{nc(ships.filter(Boolean).length)}</b></div>
+            <div className="pl-kpi"><span>ตู้</span><b>{nc(cntrs.length)}</b></div>
           </div> : null}
           {/* ★ 2026-12-07 ผู้ใช้ "ตรงนี้เอาออก" (การ์ดขั้น ①–④) → กลับเป็นปุ่มคู่ชิดขวาเหมือนเดิม */}
           <div className="bs-actions">
@@ -3903,9 +3912,10 @@ ${ls}${r.moves.length > 10 ? `
         {ready && boxes.length ? (
           <div className="pk-bar">
           {/* ★ 2026-12-07 ผู้ใช้ "มันเบี้ยว" — เดิมช่องชิปมีป้ายข้างบน ช่องค้นหาไม่มี → แถวเดียวสูงเท่ากัน */}
-          <select className="select pk-shipsel" value={ship} onChange={(e) => setShip(e.target.value)} data-testid="pt-ship" aria-label="ชิป" title="แสดงเฉพาะชิป">
+          <select className={"rs-sel pk-shipsel" + (ship !== "*" ? " on" : "")} value={ship} onChange={(e) => setShip(e.target.value)} data-testid="pt-ship" aria-label="ชิป" title="แสดงเฉพาะชิป">
             <option value="*">ทุกชิป ({nc(boxes.length)})</option>{ships.map((s) => <option key={s || "-"} value={s}>{s || "ยังไม่ระบุชิป"}{allDates[s] ? ` · ${thD(allDates[s])}` : ""} ({nc(boxes.filter((b) => (b.ship || "") === s).length)})</option>)}</select>
-            <div className="pk-search"><Icon name="search" size={15} /><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ค้นหา กล่อง / เบอร์ / ที่อยู่ / ตู้"  data-testid="pt-search" /></div>
+            <label className="rs-search pk-search"><Icon name="search" size={15} /><input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="ค้นหา กล่อง / เบอร์ / ที่อยู่ / ตู้" aria-label="ค้นหา" data-testid="pt-search" />
+              {q ? <button type="button" className="rs-x" onClick={() => setQ("")} aria-label="ล้างคำค้น">✕</button> : null}</label>
             {q.trim() && shown.length ? <label className="pk-bulkship" title="พิมพ์เลขชิปแล้วกด Enter = ใส่ชิปนี้ให้ทุกกล่องที่ค้นเจอ (ผิดกด Ctrl+Z)">ใส่ชิปให้ {nc(shown.length)} กล่องที่ค้นเจอ
               <input className="input mono" list="pt-ship-list" placeholder="#BB01" style={{ width: 92 }} data-testid="pt-bulkship"
                 onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); setShipFor(shown, e.currentTarget.value); e.currentTarget.value = ""; } }} /></label> : null}
@@ -10123,12 +10133,12 @@ async function loadBuildSheet(proj, { allRels = null, ops = null, onStep = () =>
     sheet: bsheet, packing: (pk && pk.boxes) || [] });
   return { model, bsheet };
 }
-function BuildSheetModal({ projects, allRels, ops = [], initialProject = "", onClose }) {
+function BuildSheetModal({ projects, allRels, ops = [], pid = "", onClose }) {
   const [lang] = useLang();
   const L = (th, en) => (lang === "en" ? en : th);
   const opts = useMemo(() => [...(projects || [])].sort((a, b) => String(a.code).localeCompare(String(b.code), "en", { numeric: true })), [projects]);
   // ★ 2026-12-04 ผู้ใช้: "สร้างให้เอง … แสดงเป็นตารางเลย" → เลือกโปรเจคแล้วสร้างทันที (จำโปรเจคล่าสุดไว้) · ตาราง 1 แถว / ที่อยู่แผง
-  const [pid, setPid] = useState(() => { if (initialProject) return initialProject; try { const v = localStorage.getItem(BS_PROJECT_KEY) || ""; return (projects || []).some((p) => p.id === v) ? v : ""; } catch { return ""; } });
+  const [stage, setStage] = useState(null);
   const [busy, setBusy] = useState(""); const [err, setErr] = useState(""); const [res, setRes] = useState(null);
   const [floorSel, setFloorSel] = useState("*");
   // ★ 2026-12-08 ผู้ใช้ "หน้านี้ให้โหลดเร็วขึ้น 10 เท่า" — วัดแล้ว: ข้อมูลมาเร็ว (~0.4 วิ) แต่วาดตาราง 1,995 แถว (~37,000 element) ทุกครั้งที่เปิด / เปลี่ยนชั้น / เรียง
@@ -10140,13 +10150,12 @@ function BuildSheetModal({ projects, allRels, ops = [], initialProject = "", onC
   const fileRef = useRef(null); const [showStatus, setShowStatus] = useState(false);
   const runRef = useRef(0);
   const proj = opts.find((p) => p.id === pid) || null;
-  useEffect(() => { setFloorSel("*"); if (proj) build(); }, [pid]);
+  useEffect(() => { setFloorSel("*"); setStage(null); if (proj) build(); else { runRef.current++; setRes(null); setSheetInfo(null); setErr(""); } }, [pid]);
   // ★ 2026-12-07 นำเข้า Build Sheet ที่แท็บ Packing List → ตารางนี้โหลดใหม่ตาม
   const bRef = useRef(null); bRef.current = build;
   useEffect(() => { const on = (e) => { if (e.detail?.pid === pid && e.detail.from !== "bs-tab") bRef.current(); }; window.addEventListener("bs-saved", on); return () => window.removeEventListener("bs-saved", on); }, [pid]);
   async function build() {
     if (!proj) return; const my = ++runRef.current; setErr(""); setRes(null);
-    try { localStorage.setItem(BS_PROJECT_KEY, pid); } catch { /* จำไม่ได้ก็ไม่เป็นไร */ }
     try {
       const { model, bsheet } = await loadBuildSheet(proj, { allRels, ops, onStep: (t) => setBusy(t === "scans" ? L("โหลดการสแกน…", "Loading scans…") : L("โหลดใบหลัก / QR แผง…", "Loading plans / panel QRs…")) });
       if (my === runRef.current) setSheetInfo(bsheet);
@@ -10228,9 +10237,10 @@ function BuildSheetModal({ projects, allRels, ops = [], initialProject = "", onC
     { k: "load", t: "Load Date", v: (x) => (x.shipped ? x.load : "") }, { k: "ship", t: "Shipment", v: (x) => x.shipment }, { k: "comment", t: "Comment", v: (x) => x.comment || "" }];
   const ELEV = { N: "NORTH", S: "SOUTH", E: "EAST", W: "WEST" };   // เหมือน buildSheet.elevName (ไฟล์นั้นโหลดทีหลัง)
   const shown0 = res ? res.rows.filter((x) => floorSel === "*" || (x.floor || "-") === floorSel) : [];
+  const shownF = bsStageRows(shown0, stage);
   const sc = sort && COLS.find((c) => c.k === sort.k);
   // ว่างไปท้ายเสมอ (ทั้ง A→Z และ Z→A แบบ Excel) · ค่าเท่ากัน = คงลำดับเดิม (Bunk # → Position)
-  const shownS = !sc ? shown0 : shown0.map((x, i) => [x, i]).sort(([a, ia], [b, ib]) => {
+  const shownS = !sc ? shownF : shownF.map((x, i) => [x, i]).sort(([a, ia], [b, ib]) => {
     const va = sc.v(a), vb = sc.v(b); const ea = va == null || va === "", eb = vb == null || vb === "";
     if (ea || eb) return ea === eb ? ia - ib : ea ? 1 : -1;
     const c = sc.num ? Number(va) - Number(vb) : String(va).localeCompare(String(vb), "en", { numeric: true, sensitivity: "base" });
@@ -10252,21 +10262,12 @@ function BuildSheetModal({ projects, allRels, ops = [], initialProject = "", onC
       const bar = document.querySelector(".topbar"); const top = bar && getComputedStyle(bar).position === "sticky" ? bar.offsetHeight : 0;
       setBsMaxH(Math.max(220, Math.floor(window.innerHeight - top - 56 - below))); };
     fit(); window.addEventListener("resize", fit); return () => window.removeEventListener("resize", fit); }, [!!res, busy]);
+  const toTop = () => { if (bsWrap.current) bsWrap.current.scrollTop = 0; setBsTop(0); };
   const clickSort = (k) => setSort((o) => (!o || o.k !== k ? { k, dir: 1 } : o.dir === 1 ? { k, dir: -1 } : null));   // A→Z → Z→A → กลับลำดับเดิม
   return (
     <Modal title="Build Sheet" sub={L("1 แถว / ที่อยู่แผง · ระบบสร้างให้เองจากใบหลัก ตารางแพ็กกิ้ง การสแกน QR และแผนลงตู้", "One row per panel address · built from plans, packing, QR scans and the container plan")} onClose={onClose} locked={!!busy} wide>
-      {/* ★ 2026-12-07 ผู้ใช้ "ออกแบบใหม่ให้ดูง่าย สะดวก และสวยงาม" (รอบ 2)
-            หัว: ชื่อโปรเจคตัวใหญ่ (เป็นตัวเลือกโปรเจคในตัว) + บรรทัดรอง · ปุ่มชิดขวา
-            แถว 2: ชั้นเป็นแถบเลือก (มีจำนวน) · ไฟล์ที่นำเข้าเป็นป้ายชิดขวา
-            แถว 3: ความคืบหน้าเป็นขั้นตอน ทั้งหมด → ปล่อย → ประกอบ → ติดกระจก → ลงบั้ง → ชิป (x / ทั้งหมด · % · แถบ) */}
-      <div className="bs-hero">
-        <div className="bs-pick">
-          <select className="bs-proj" value={pid} onChange={(e) => setPid(e.target.value)} data-testid="bs-project" aria-label={L("โปรเจค", "Project")} title={L("เปลี่ยนโปรเจค", "Change project")}>
-            <option value="">{L("เลือกโปรเจค…", "Choose a project…")}</option>
-            {opts.map((p) => <option key={p.id} value={p.id}>{p.name ? `${p.name}  ·  ${p.code}` : p.code}</option>)}
-          </select>
-          <div className="bs-meta">{proj ? <><span className="bs-code">{proj.code}</span>{res ? <>{L("ข้อมูล ณ ", "As of ")}{dd(res.today)} · {nc(res.rows.length)} {L("แผง", "panels")}</> : null}</> : L("เลือกโปรเจค แล้วระบบจะสร้าง Build Sheet ให้ทันที", "Choose a project — the build sheet is created right away")}</div>
-        </div>
+      <div className="pl-acts">
+        <div className="pl-meta" data-testid="bs-meta">{proj ? <><span className="bs-code">{proj.code}</span>{res ? <span>{L("ข้อมูล ณ ", "As of ")}{dd(res.today)} · {nc(res.rows.length)} {L("แผง", "panels")}</span> : null}</> : null}{busy ? <span className="pl-busy">{busy}</span> : null}</div>
         <div className="bs-actions">
           {proj ? <Btn variant="ghost" size="sm" onClick={build} disabled={!!busy} data-testid="bs-build" title={L("โหลดข้อมูลล่าสุดใหม่", "Reload the latest data")}><Icon name="refresh" size={14} /> {L("รีเฟรช", "Refresh")}</Btn> : null}
           {proj ? <Btn variant="ghost" size="sm" onClick={() => fileRef.current && fileRef.current.click()} disabled={!!busy} data-testid="bs-import" title={L("ลงไฟล์ Build Sheet (Excel) — เลือกได้หลายไฟล์พร้อมกัน · บั้ง / ตำแหน่ง / ลำดับติดตั้ง / หมายเหตุ ตามไฟล์", "Import build-sheet Excel files (several at once) — bunk / position / install sequence / comment")}><Icon name="folder" size={14} /> {L("นำเข้า Excel", "Import Excel")}</Btn> : null}
@@ -10274,49 +10275,65 @@ function BuildSheetModal({ projects, allRels, ops = [], initialProject = "", onC
         </div>
         <input ref={fileRef} type="file" accept=".xlsx,.xls,.xlsm" multiple hidden data-testid="bs-file" onChange={(e) => { const fs = [...(e.target.files || [])]; e.target.value = ""; importSheets(fs); }} />
       </div>
-      {busy ? <div className="mat-sub" style={{ marginTop: 10 }}>{busy}</div> : null}
       {err ? <div className="mat-sub" style={{ color: "var(--danger)", marginTop: 8 }}>{err}</div> : null}
+      {!proj ? <PlEmpty title={L("เลือกโปรเจค", "Choose a project")} sub={L("เลือกโปรเจคที่ช่องด้านบน แล้วระบบจะสร้าง Build Sheet ให้ทันที", "Pick a project in the box above — the build sheet is created right away")} /> : null}
       {res ? (
-        <div style={{ marginTop: 12 }} data-testid="bs-result">
+        <div data-testid="bs-result">
           {!res.rows.length ? <div className="mat-sub">{L("โปรเจคนี้ยังไม่มีแผง (ไม่มีที่อยู่แผงในใบหลัก / ล็อตที่ปล่อย)", "No panels in this project yet")}</div> : (<>
-            <div className="bs-row2">
-              <div className="bs-chips" role="tablist" aria-label={L("ชั้น", "Level")} data-testid="bs-floor">
-                {[["*", L("ทุกชั้น", "All"), res.rows.length], ...floors.map((f) => [f, f === "-" ? L("ไม่ระบุชั้น", "No level") : fl(f), res.rows.filter((x) => (x.floor || "-") === f).length])].map(([v, t, n]) => (
-                  <button key={v} type="button" role="tab" aria-selected={floorSel === v} className={"bs-chip" + (floorSel === v ? " on" : "")} onClick={() => setFloorSel(v)} data-testid={"bs-floor-" + v}>{t}<span>{nc(n)}</span></button>))}
-              </div>
-              {sheetInfo && sheetInfo.files && sheetInfo.files.length ? (() => {
-                // ★ 2026-12-07 ผู้ใช้ "นำเข้าหลายไฟล์ ไม่สวยเลย" → ชิปสั้นต่อไฟล์ (ข้อความในวงเล็บของชื่อไฟล์ + Rev) · ชื่อเต็ม / วันที่ อยู่ใน tooltip · × ต่อไฟล์
-                const short = (f) => { const b = String(f.file || "").replace(/\.xls[xm]?$/i, ""); const m = /\(([^)]+)\)/.exec(b); return (m ? m[1] : b.replace(/^build\s*sheet\s*/i, "")).trim() || b; };
-                const fs = [...new Map(sheetInfo.files.map((f) => [f.file, f])).values()].sort((a, b) => short(a).localeCompare(short(b), "en", { numeric: true }));
-                return (
-                  <div className="bs-src" data-testid="bs-sheetinfo">
-                    <span className="bs-src-h"><Icon name="folder" size={13} /> {L(`ไฟล์ที่นำเข้า ${fs.length}`, `${fs.length} imported`)}</span>
-                    {fs.map((f) => (
-                      <span key={f.file} className="bs-fchip" title={`${f.file}\n${f.title || ""}${f.rev ? ` · Rev ${f.rev}` : ""} · ${nc(f.count || 0)} ${L("แผง", "panels")}${f.at ? ` · ${dd(String(f.at).slice(0, 10))}` : ""}${f.by ? ` · ${f.by}` : ""}`}>
-                        {short(f)}{f.rev ? <em>{f.rev}</em> : null}
-                        <button type="button" className="bs-x" onClick={() => removeSheetFile(f)} disabled={!!busy} aria-label={L("เอาไฟล์นี้ออก", "Remove this file")} data-testid="bs-rmfile">×</button>
-                      </span>))}
-                    {fs.length > 1 ? <button type="button" className="linklike" onClick={clearSheet} disabled={!!busy} data-testid="bs-clear">{L("ล้างทั้งหมด", "Clear all")}</button>
-                      : <button type="button" className="linklike" onClick={clearSheet} disabled={!!busy} data-testid="bs-clear" hidden>{L("ล้าง", "Clear")}</button>}
-                  </div>); })() : null}
-            </div>
-            {(() => { const n = shown0.length, c = (f) => shown0.filter(f).length;
-              const st = [[L("ปล่อยงาน", "Released"), c((x) => x.released)], [L("ประกอบ", "Assembled"), c((x) => x.asm)], [L("ติดกระจก", "Glazed"), c((x) => x.glz)], [L("ลงบั้ง", "Bunked"), c((x) => x.bunked)], [L("ชิปแล้ว", "Shipped"), c((x) => x.shipped)]];
+            {(() => { const n = shown0.length, cs = bsStageCounts(shown0);
               return (
-                <div className="bs-flow" data-testid="bs-total">
-                  <div className="bs-step total"><span>{floorSel === "*" ? L("แผงทั้งหมด", "All panels") : `${L("แผง ", "Panels ")}${floorSel === "-" ? L("ไม่ระบุชั้น", "no level") : fl(floorSel)}`}</span><b>{nc(n)}</b><small>Unit QTY</small></div>
-                  {st.map(([t, v]) => { const pct = n ? Math.round((v / n) * 100) : 0; return (
-                    <div key={t} className={"bs-step" + (n && v >= n ? " done" : v ? " part" : "")}><span>{t}</span><b>{nc(v)}<em> / {nc(n)}</em></b><small>{pct}%</small><i style={{ width: `${pct}%` }} /></div>); })}
+                <div className="pl-kpis bs-kpis" data-testid="bs-total">
+                  <button type="button" className={"pl-kpi total" + (!stage ? " on" : "")} onClick={() => { setStage(null); toTop(); }} aria-pressed={!stage} data-testid="bs-kpi-all" title={L("แสดงทุกแผง", "Show all panels")}>
+                    <span>{floorSel === "*" ? L("แผงทั้งหมด", "All panels") : `${L("แผง ", "Panels ")}${floorSel === "-" ? L("ไม่ระบุชั้น", "no level") : fl(floorSel)}`}</span><b>{nc(n)}</b><small>Unit QTY</small></button>
+                  {BS_STAGES.map((s, i) => { const c = cs[i], on = stage === s.k; return (
+                    <button key={s.k} type="button" className={"pl-kpi t-" + c.tone + (on ? " on" : "")} onClick={() => { setStage(on ? null : s.k); toTop(); }} disabled={!on && !c.left} aria-pressed={on} data-testid={"bs-kpi-" + s.k}
+                      title={c.left ? L(`กด = ดูเฉพาะแผงที่${s.notTh} (${nc(c.left)})`, `Click = show only ${s.notEn.toLowerCase()} (${nc(c.left)})`) : L("ครบทุกแผงแล้ว", "All panels done")}>
+                      <span>{L(s.th, s.en)}</span><b>{nc(c.done)}<em> / {nc(n)}</em></b><small>{c.pct}%</small><i style={{ width: `${c.pct}%` }} /></button>); })}
                 </div>); })()}
-            <div className="bs-search">
-              <Icon name="search" size={14} />
-              <input className="input" type="search" value={bsQ} placeholder={L("ค้นหา: ที่อยู่ / Unit / บั้ง / ชิป / หมายเหตุ … (หลายคำเว้นวรรค)", "Search: address / unit / bunk / shipment / comment … (several words)")}
-                onChange={(e) => { setBsQ(e.target.value); if (bsWrap.current) bsWrap.current.scrollTop = 0; setBsTop(0); }} data-testid="bs-search" aria-label={L("ค้นหาในตาราง", "Search the table")} />
-              {bsTerms.length ? <span className="mat-sub" data-testid="bs-search-n">{L(`พบ ${nc(shown.length)} จาก ${nc(shown0.length)} แถว`, `${shown.length} of ${shown0.length} rows`)}</span> : null}
-              {bsQ ? <button type="button" className="linklike" onClick={() => { setBsQ(""); setBsTop(0); }} data-testid="bs-search-clear">{L("ล้าง", "Clear")}</button> : null}
+            <div className="pl-filter">
+              <div className="rs-bar">
+                <label className="rs-search">
+                  <Icon name="search" size={15} />
+                  <input type="search" value={bsQ} placeholder={L("ค้นหา: ที่อยู่ / Unit / บั้ง / ชิป / หมายเหตุ … (หลายคำเว้นวรรค)", "Search: address / unit / bunk / shipment / comment … (several words)")}
+                    onChange={(e) => { setBsQ(e.target.value); toTop(); }} data-testid="bs-search" aria-label={L("ค้นหาในตาราง", "Search the table")} />
+                  {bsQ ? <button type="button" className="rs-x" onClick={() => { setBsQ(""); toTop(); }} aria-label={L("ล้างคำค้น", "Clear search")} data-testid="bs-search-clear">✕</button> : null}
+                </label>
+                {stage ? (() => { const s = BS_STAGES.find((x) => x.k === stage); return <button type="button" className="mat-chip on" onClick={() => { setStage(null); toTop(); }} data-testid="bs-stage-clear" title={L("เอาตัวกรองออก", "Remove filter")}>{L(s.notTh, s.notEn)}<b>{nc(shownF.length)}</b>✕</button>; })() : null}
+                {bsTerms.length || stage ? <span className="pl-count" data-testid="bs-search-n">{L(`พบ ${nc(shown.length)} จาก ${nc(shown0.length)} แถว`, `${nc(shown.length)} of ${nc(shown0.length)} rows`)}</span> : null}
+                <Btn type="button" variant="ghost" size="sm" className="pl-end" onClick={() => setShowStatus((v) => !v)} aria-expanded={showStatus} data-testid="bs-status-toggle">{showStatus ? "▾" : "▸"} {L("สรุปต่อชั้น (Production Status)", "Per-level summary (Production Status)")}</Btn>
+              </div>
+              <div className="pl-chiprow">
+                <div className="mat-chips" role="tablist" aria-label={L("ชั้น", "Level")} data-testid="bs-floor">
+                  {[["*", L("ทุกชั้น", "All"), res.rows.length], ...floors.map((f) => [f, f === "-" ? L("ไม่ระบุชั้น", "No level") : fl(f), res.rows.filter((x) => (x.floor || "-") === f).length])].map(([v, t, n]) => (
+                    <button key={v} type="button" role="tab" aria-selected={floorSel === v} className={"mat-chip" + (floorSel === v ? " on" : "")} onClick={() => { setFloorSel(v); toTop(); }} data-testid={"bs-floor-" + v}>{t}<b>{nc(n)}</b></button>))}
+                </div>
+                {sheetInfo && sheetInfo.files && sheetInfo.files.length ? (() => {
+                  // ชื่อไฟล์ยาว → ป้ายสั้น (ข้อความในวงเล็บ + Rev) · ชื่อเต็ม / วันที่ / คนนำเข้า อยู่ใน tooltip
+                  const short = (f) => { const b = String(f.file || "").replace(/\.xls[xm]?$/i, ""); const m = /\(([^)]+)\)/.exec(b); return (m ? m[1] : b.replace(/^build\s*sheet\s*/i, "")).trim() || b; };
+                  const fs = [...new Map(sheetInfo.files.map((f) => [f.file, f])).values()].sort((a, b) => short(a).localeCompare(short(b), "en", { numeric: true }));
+                  return (
+                    <div className="bs-src" data-testid="bs-sheetinfo">
+                      <span className="bs-src-h"><Icon name="folder" size={13} /> {L(`ไฟล์ที่นำเข้า ${fs.length}`, `${fs.length} imported`)}</span>
+                      {fs.map((f) => (
+                        <span key={f.file} className="bs-fchip" title={`${f.file}\n${f.title || ""}${f.rev ? ` · Rev ${f.rev}` : ""} · ${nc(f.count || 0)} ${L("แผง", "panels")}${f.at ? ` · ${dd(String(f.at).slice(0, 10))}` : ""}${f.by ? ` · ${f.by}` : ""}`}>
+                          {short(f)}{f.rev ? <em>{f.rev}</em> : null}
+                          <button type="button" className="bs-x" onClick={() => removeSheetFile(f)} disabled={!!busy} aria-label={L("เอาไฟล์นี้ออก", "Remove this file")} data-testid="bs-rmfile">×</button>
+                        </span>))}
+                      {fs.length > 1 ? <button type="button" className="rs-clear" onClick={clearSheet} disabled={!!busy} data-testid="bs-clear">{L("ล้างทั้งหมด", "Clear all")}</button> : null}
+                    </div>); })() : null}
+              </div>
             </div>
-            {bsTerms.length && !shown.length ? <div className="mat-sub" style={{ margin: "6px 0" }}>{L("ไม่พบแถวที่ตรงกับคำค้นหา", "No rows match the search")}</div> : null}
-            <div className="table-wrap" ref={bsWrap} style={{ maxHeight: bsMaxH || "calc(100vh - 360px)", minHeight: 220, overflow: "auto" }}
+            {showStatus ? (
+              <div className="table-wrap pl-status" data-testid="bs-status">
+                <table className="data-table">
+                  <thead><tr><th>Level</th><th>Release</th><th style={num}>Req</th><th style={num}>Released</th><th style={num}>Ass&apos;d</th><th style={num}>Glazed</th><th style={num}>Packed</th><th style={num}>Shipped</th><th style={num}>Bal to Ship</th></tr></thead>
+                  <tbody>{res.status.map((s) => (
+                    <tr key={s.floor}><td><b>{fl(s.floor)}</b></td><td className="mat-sub">{s.ros || "-"}</td><td style={num}>{nc(s.req)}</td><td style={num}>{nc(s.rel)}</td><td style={num}>{nc(s.asm)}</td><td style={num}>{nc(s.glz)}</td><td style={num}>{nc(s.pack)}</td><td style={num}>{nc(s.ship)}</td><td style={{ ...num, color: s.req - s.ship > 0 ? "var(--danger)" : undefined }}>{nc(s.req - s.ship)}</td></tr>))}
+                    <tr style={{ fontWeight: 700 }}><td>TOTAL</td><td /><td style={num}>{nc(T.req)}</td><td style={num}>{nc(T.rel)}</td><td style={num}>{nc(T.asm)}</td><td style={num}>{nc(T.glz)}</td><td style={num}>{nc(T.pack)}</td><td style={num}>{nc(T.ship)}</td><td style={num}>{nc(T.req - T.ship)}</td></tr></tbody>
+                </table>
+              </div>) : null}
+            {(bsTerms.length || stage) && !shown.length ? <div className="mat-sub" style={{ margin: "6px 0" }}>{L("ไม่พบแถวที่ตรงกับคำค้นหา", "No rows match the search")}</div> : null}
+            <div className="table-wrap pl-table" ref={bsWrap} style={{ maxHeight: bsMaxH || "calc(100vh - 360px)", minHeight: 220, overflow: "auto" }}
               onScroll={(e) => { const el = e.currentTarget; cancelAnimationFrame(bsRaf.current); bsRaf.current = requestAnimationFrame(() => { setBsTop(el.scrollTop); setBsViewH(el.clientHeight || 800); }); }}>
               <table className="data-table bs-table" data-testid="bs-table" data-rows={shown.length}>
                 <thead><tr>{COLS.map((c) => (
@@ -10330,18 +10347,7 @@ function BuildSheetModal({ projects, allRels, ops = [], initialProject = "", onC
                   </tr>))}{bsBotPad ? <tr aria-hidden="true" className="bs-pad" style={{ height: bsBotPad }}><td colSpan={COLS.length} /></tr> : null}</tbody>
               </table>
             </div>
-            {/* ★ 2026-12-08 ผู้ใช้ "ลบ" กล่อง "ที่มาของข้อมูล / ช่องที่ยังไม่มีข้อมูลจริง" ใต้ตาราง Build Sheet */}
             <div className="mat-sub" style={{ marginTop: 6 }}>{L("เรียงตาม Bunk # → Bunk Position · แถวจาง = ยังไม่ปล่อยงาน · Shipment ในวงเล็บ = อยู่ในแผนชิปแต่ยังไม่ถึงวันโหลด", "Sorted by Bunk # → Bunk Position · faded = not released · shipment in brackets = planned, not loaded yet")}</div>
-            <button type="button" className="btn btn-ghost btn-sm" style={{ marginTop: 10 }} onClick={() => setShowStatus((v) => !v)} data-testid="bs-status-toggle">{showStatus ? "▾" : "▸"} {L("สรุปต่อชั้น (Production Status)", "Per-level summary (Production Status)")}</button>
-            {showStatus ? (
-              <div className="table-wrap" style={{ maxHeight: 300, overflow: "auto", marginTop: 6 }}>
-                <table className="data-table">
-                  <thead><tr><th>Level</th><th>Release</th><th style={num}>Req</th><th style={num}>Released</th><th style={num}>Ass&apos;d</th><th style={num}>Glazed</th><th style={num}>Packed</th><th style={num}>Shipped</th><th style={num}>Bal to Ship</th></tr></thead>
-                  <tbody>{res.status.map((s) => (
-                    <tr key={s.floor}><td><b>{fl(s.floor)}</b></td><td className="mat-sub">{s.ros || "-"}</td><td style={num}>{nc(s.req)}</td><td style={num}>{nc(s.rel)}</td><td style={num}>{nc(s.asm)}</td><td style={num}>{nc(s.glz)}</td><td style={num}>{nc(s.pack)}</td><td style={num}>{nc(s.ship)}</td><td style={{ ...num, color: s.req - s.ship > 0 ? "var(--danger)" : undefined }}>{nc(s.req - s.ship)}</td></tr>))}
-                    <tr style={{ fontWeight: 700 }}><td>TOTAL</td><td /><td style={num}>{nc(T.req)}</td><td style={num}>{nc(T.rel)}</td><td style={num}>{nc(T.asm)}</td><td style={num}>{nc(T.glz)}</td><td style={num}>{nc(T.pack)}</td><td style={num}>{nc(T.ship)}</td><td style={num}>{nc(T.req - T.ship)}</td></tr></tbody>
-                </table>
-              </div>) : null}
           </>)}
         </div>) : null}
       <div className="modal-actions" data-inline-hide><Btn type="button" variant="ghost" onClick={onClose} disabled={!!busy}>{L("ปิด", "Close")}</Btn></div>
@@ -10457,10 +10463,9 @@ function CutBendModal({ projects, allRels, ops = [], initialProject = "", onClos
 
 // ★ 2026-12-07 ผู้ใช้ "Shipment Loading … เอาตาม excel" · "ฟอม excel" — แท็บ Shipment Loading = ฟอร์มแผนส่งของแบบไฟล์ Excel จริง (Shipment Tower 2)
 //   อ่านอย่างเดียวจากตารางแพ็กกิ้ง (ชิป / ตู้ ของแต่ละบั้ง + วันที่ชิป) · แก้ชิป / ตู้ / วันที่ ที่แท็บ Packing List · ส่งออก Excel / พิมพ์ ฟอร์มเดียวกัน
-function ShipmentLoadingTab({ projects, active = true, onGoPacking }) {
-  const opts = useMemo(() => [...(projects || [])].sort((a, b) => String(a.code).localeCompare(String(b.code), "en", { numeric: true })), [projects]);
-  const [pid, setPid] = useState(() => { try { const v = localStorage.getItem(BS_PROJECT_KEY) || ""; return (projects || []).some((p) => p.id === v) ? v : ""; } catch { return ""; } });
-  const proj = opts.find((p) => p.id === pid) || null;
+function ShipmentLoadingTab({ projects, pid = "", active = true, onGoPacking }) {
+  const [lang] = useLang();
+  const proj = (projects || []).find((p) => p.id === pid) || null;
   const [res, setRes] = useState(null); const [busy, setBusy] = useState(""); const [err, setErr] = useState("");
   const [lib, setLib] = useState(null);
   useEffect(() => { import("./shipmentLoading.js").then(setLib).catch((e) => setErr("โหลดไม่สำเร็จ: " + (e?.message || e))); }, []);
@@ -10484,7 +10489,6 @@ function ShipmentLoadingTab({ projects, active = true, onGoPacking }) {
     return () => { window.removeEventListener("pk-state", st); window.removeEventListener("pk-saved", sv); };
   }, [pid, load]);
   const unsaved = pk && pk.pid === pid && pk.dirty > 0 ? pk.dirty : 0;
-  const pick = (v) => { setPid(v); try { localStorage.setItem(BS_PROJECT_KEY, v); } catch { /* ไม่เป็นไร */ } };
   const title = proj ? `Plan Ship ${proj.name || proj.code}` : "Plan Ship";
   async function exportXlsx() {
     if (!res || !lib) return;
@@ -10499,20 +10503,23 @@ function ShipmentLoadingTab({ projects, active = true, onGoPacking }) {
   }
   return (
     <Modal title="Shipment Loading" sub="แผนส่งของ — ชิป → ตู้ → บั้ง ตามฟอร์ม Excel · แก้ชิป / ตู้ / วันที่ที่แท็บ Packing List (ลง Build Sheet + แบบลงตู้ CNTR PDF ที่นั่น)" onClose={() => {}} wide>
-      <div className="bs-hero">
-        <div className="bs-pick">
-          <select className="bs-proj" value={pid} onChange={(e) => pick(e.target.value)} data-testid="sl-project" aria-label="โปรเจค" title="เปลี่ยนโปรเจค">
-            <option value="">เลือกโปรเจค…</option>
-            {opts.map((p) => <option key={p.id} value={p.id}>{p.name ? `${p.name}  ·  ${p.code}` : p.code}</option>)}
-          </select>
-          <div className="bs-meta">{proj ? <><span className="bs-code">{proj.code}</span>{res ? <span data-testid="sl-stats">{nc(res.ships)} ชิป · {nc(res.cntrs)} ตู้ · {nc(res.bunks)} บั้ง · {nc(res.units)} แผง · {nc(res.boxes)} กล่อง{res.noShip ? <b className="pk-noship"> · ยังไม่มีชิป {nc(res.noShip)}</b> : null}</span> : null}</> : "เลือกโปรเจค แล้วแผนส่งของจะขึ้นทันที"}{busy ? <span> · {busy}</span> : null}</div>
-        </div>
+      <div className="pl-acts">
+        <div className="pl-meta">{proj ? <span className="bs-code">{proj.code}</span> : null}{busy ? <span className="pl-busy">{busy}</span> : null}</div>
         <div className="bs-actions">
           {proj ? <Btn variant="ghost" size="sm" onClick={load} disabled={!!busy} data-testid="sl-refresh" title="โหลดข้อมูลล่าสุดใหม่ (หลังบันทึกที่แท็บ Packing List)"><Icon name="refresh" size={14} /> รีเฟรช</Btn> : null}
           {res && res.rows.length ? <Btn variant="ghost" size="sm" onClick={() => { if (!lib.printShipmentLoading(res, { title, building: proj?.name || "" })) mlsToast("เบราว์เซอร์บล็อกหน้าต่างพิมพ์ — อนุญาต popup แล้วลองใหม่", "warn"); }} data-testid="sl-print"><Icon name="printer" size={14} /> พิมพ์ / PDF</Btn> : null}
           {res && res.rows.length ? <Btn variant="accent" size="sm" onClick={exportXlsx} data-testid="sl-xlsx"><Icon name="grid" size={14} /> ดาวน์โหลด Excel</Btn> : null}
         </div>
       </div>
+      {!proj ? <PlEmpty title="เลือกโปรเจค" sub="เลือกโปรเจคที่ช่องด้านบน แล้วแผนส่งของจะขึ้นทันที" /> : null}
+      {res && res.rows.length ? <div className="pl-kpis" data-testid="sl-stats">
+        <div className="pl-kpi"><span>ชิป</span><b>{nc(res.ships)}</b></div>
+        <div className="pl-kpi"><span>ตู้</span><b>{nc(res.cntrs)}</b></div>
+        <div className="pl-kpi"><span>บั้ง</span><b>{nc(res.bunks)}</b></div>
+        <div className="pl-kpi"><span>แผง</span><b>{nc(res.units)}</b></div>
+        <div className="pl-kpi"><span>{lang === "en" ? "Boxes" : "กล่อง"}</span><b>{nc(res.boxes)}</b></div>
+        {res.noShip ? <div className="pl-kpi t-warn"><span>ยังไม่มีชิป</span><b>{nc(res.noShip)}</b></div> : null}
+      </div> : null}
       {res && res.ships && !unsaved && !res.rows.some((r) => r.load) ? <div className="sl-unsaved" data-testid="sl-nodate"><b>ยังไม่มีวันที่โหลด</b> — แบบลงตู้ CNTR PDF ไม่มีวันที่: ใส่วันที่โหลดที่หัวชิปในแท็บ Packing List (บันทึกเองอัตโนมัติ) แล้วตารางนี้จะมีวันที่
         {onGoPacking ? <Btn variant="ghost" size="sm" onClick={onGoPacking} style={{ marginLeft: 10 }}>ไปที่ Packing List</Btn> : null}</div> : null}
       {unsaved ? <div className="sl-unsaved" data-testid="sl-unsaved"><b>แท็บ Packing List มีที่แก้ / นำเข้ายังไม่บันทึก {nc(unsaved)} รายการ</b> — แผนนี้แสดงเฉพาะที่บันทึกแล้ว (ชิป / ตู้ที่ลงจาก PDF จะขึ้นหลังกดบันทึก)
@@ -10538,6 +10545,15 @@ function ShipmentLoadingTab({ projects, active = true, onGoPacking }) {
 //   Build sheet = สถานะแผงต่อที่อยู่ / ชั้น (BuildSheetModal) · Packing List = ตารางแพ็กกิ้ง กล่อง/บั้ง (PackingTableModal)
 //   · Shipment Loading = แผนลงตู้ บั้ง → ตู้ → Shipment (ShipmentLoadingTab)
 //   ใช้หน้าต่างเดิมทั้ง 3 ตัว ฝังในหน้าผ่าน ModalInline · แท็บที่เปิดแล้วค้างไว้ (สลับแท็บไม่เสียของที่กำลังแก้)
+function PlEmpty({ title, sub }) {
+  return (
+    <div className="pk-empty pl-empty" data-testid="pl-empty">
+      <div className="pk-empty-ic"><Icon name="folder" size={26} /></div>
+      <b className="pk-empty-t">{title}</b>
+      <div className="pk-empty-s">{sub}</div>
+    </div>
+  );
+}
 const PL_TABS = ["build", "packing", "ship"];
 const PL_TAB_KEY = "mls.packingTab";
 // ★ 2026-12-14 (#4 แพ็กตาม qty): แถบนับชิ้นที่ชนกับอีกเครื่องตอนซิงค์ (หน้าเครื่องเอาออกจากคิวแล้ว · ยังไม่ได้ลงบั้งที่สแกน)
@@ -10596,6 +10612,19 @@ function PackingListPage({ user }) {
   const [projects, setProjects] = useState(null);
   const [ops, setOps] = useState([]);
   const [err, setErr] = useState("");
+  const [pid, setPidRaw] = useState(() => { try { return localStorage.getItem(BS_PROJECT_KEY) || ""; } catch { return ""; } });
+  const [pkBusy, setPkBusy] = useState(false);
+  useEffect(() => { const on = (e) => setPkBusy(!!e.detail?.busy); window.addEventListener("pk-state", on); return () => window.removeEventListener("pk-state", on); }, []);
+  const opts = useMemo(() => [...(projects || [])].sort((a, b) => String(a.code).localeCompare(String(b.code), "en", { numeric: true })), [projects]);
+  const cur = opts.some((p) => p.id === pid) ? pid : "";
+  const setPid = useCallback((v) => { setPidRaw(v); try { localStorage.setItem(BS_PROJECT_KEY, v); } catch { /* จำไม่ได้ก็ไม่เป็นไร */ } }, []);
+  async function changeProject(v) {
+    if (v === cur) return;
+    // แท็บ Packing List ค้างอยู่แม้ซ่อน — ที่แก้ยังไม่บันทึกของโปรเจคเดิมจะหายเมื่อเปลี่ยน
+    const st = seen.has("packing") ? window.__pkState : null;
+    if (st && st.pid && st.pid === cur && st.dirty > 0 && !(await askConfirm({ message: L("แท็บ Packing List มีรายการที่แก้ไว้ยังไม่ได้บันทึก — เปลี่ยนโปรเจคแล้วที่แก้ไว้จะหาย", "Packing List has unsaved edits — changing the project discards them"), tone: "warn", confirmText: L("เปลี่ยนโปรเจค", "Change project"), cancelText: L("อยู่ต่อ", "Stay") }))) return;
+    setPid(v);
+  }
   useEffect(() => {
     listRows("projects", { order: "code" }).then((ps) => setProjects(ps || [])).catch((e) => { setProjects([]); setErr(String(e?.message || e)); });
     listRows("operations").then((o) => setOps(o || [])).catch(() => setOps([]));
@@ -10619,20 +10648,29 @@ function PackingListPage({ user }) {
         </div>
       </div>
       <PackConflictBar L={L} />
-      <div className="mat-seg pl-tabs" role="tablist" data-testid="pl-tabs">
-        {tabs.map((t) => (
-          <button key={t.k} type="button" role="tab" aria-selected={tab === t.k} className={tab === t.k ? "on" : ""} title={t.hint} data-testid={"pl-tab-" + t.k} onClick={() => pick(t.k)}>
-            <Icon name={t.icon} size={14} /> {t.label}
-          </button>
-        ))}
+      <div className="card pl-top">
+        <label className={"pl-proj" + (cur ? " on" : "")} title={L("เปลี่ยนโปรเจค", "Change project")}>
+          <Icon name="folder" size={16} />
+          <select value={cur} onChange={(e) => changeProject(e.target.value)} disabled={projects === null || pkBusy} data-testid="pl-project" aria-label={L("โปรเจค", "Project")}>
+            <option value="">{L("เลือกโปรเจค…", "Choose a project…")}</option>
+            {opts.map((p) => <option key={p.id} value={p.id}>{p.name ? `${p.name}  ·  ${p.code}` : p.code}</option>)}
+          </select>
+        </label>
+        <div className="mat-seg pl-tabs" role="tablist" data-testid="pl-tabs">
+          {tabs.map((t) => (
+            <button key={t.k} type="button" role="tab" aria-selected={tab === t.k} className={tab === t.k ? "on" : ""} title={t.hint} data-testid={"pl-tab-" + t.k} onClick={() => pick(t.k)}>
+              <Icon name={t.icon} size={14} /> {t.label}
+            </button>
+          ))}
+        </div>
       </div>
       {err ? <div style={{ color: "var(--danger-hi)", fontSize: 13, margin: "10px 0" }}>{L("โหลดรายชื่อโปรเจคไม่สำเร็จ: ", "Couldn't load projects: ") + err}</div> : null}
       {projects === null ? <div className="muted" style={{ padding: 18 }}>{L("กำลังโหลด…", "Loading…")}</div> : (
         <ModalInline.Provider value={true}>
           <div className="pl-body">
-            {seen.has("build") && <div hidden={tab !== "build"}><BuildSheetModal projects={projects} allRels={null} ops={ops} onClose={noop} /></div>}
-            {seen.has("packing") && <div hidden={tab !== "packing"}><PackingTableModal user={user} projects={projects} initialProjectId={(() => { try { const v = localStorage.getItem(BS_PROJECT_KEY) || ""; return projects.some((p) => p.id === v) ? v : ""; } catch { return ""; } })()} onClose={noop} /></div>}
-            {seen.has("ship") && <div hidden={tab !== "ship"}><ShipmentLoadingTab projects={projects} active={tab === "ship"} onGoPacking={() => pick("packing")} /></div>}
+            {seen.has("build") && <div hidden={tab !== "build"}><BuildSheetModal projects={projects} allRels={null} ops={ops} pid={cur} onClose={noop} /></div>}
+            {seen.has("packing") && <div hidden={tab !== "packing"}><PackingTableModal user={user} projects={projects} pid={cur} onPid={setPid} onClose={noop} /></div>}
+            {seen.has("ship") && <div hidden={tab !== "ship"}><ShipmentLoadingTab projects={projects} pid={cur} active={tab === "ship"} onGoPacking={() => pick("packing")} /></div>}
           </div>
         </ModalInline.Provider>
       )}
