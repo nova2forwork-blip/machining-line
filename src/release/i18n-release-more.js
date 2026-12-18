@@ -465,6 +465,7 @@ Object.assign(DICT, {
   "ย้อนไม่สำเร็จ": "Undo failed",
   "ลบหมวด": "Delete category",
   "(ยังไม่ใส่เบอร์)": "(no code yet)",
+  "L วัตถุดิบ": "Stock L",
 });
 TPLS.push(
   ["ลบหมวด {1} แล้ว · พาร์ทที่จัดเอง {2} ตัวกลับไปแยกอัตโนมัติ", "Category {1} deleted · {2} manually assigned part(s) back to automatic grouping"],
@@ -484,6 +485,7 @@ TPLS.push(
   ["{1} · ซับพ่วงมา {2} + เลือกตรงอีก {3} = {4}", "{1} · from sub-assembly {2} + picked directly {3} = {4}"],
   ["ไม่ได้เลือกพาร์ท {1} เบอร์ที่อยู่ในซับที่เลือกแล้ว ({2})", "Did not pick {1} part(s) already inside the selected sub-assemblies ({2})"],
   ["{1} เบอร์: {2} — ซับที่เลือกพ่วงพาร์ทนี้มาแล้ว (ถ้าเบิกเป็นอะไหล่ตั้งใจ ไม่ต้องแก้)", "{1} part(s): {2} — the selected sub-assembly already includes them (leave as is if you withdraw spares on purpose)"],
+  ["{1}: แก้ {2} ของเบอร์ที่เพิ่มเองตรงนี้ไม่ได้ — ลบแถวแล้วเพิ่มใหม่ที่ \"+ เพิ่มรายการ\"", "{1}: can't edit {2} of a code added here — delete the row and add it again with \"+ Add items\""],
 );
 
 registerI18n({ dict: DICT, tpls: TPLS });

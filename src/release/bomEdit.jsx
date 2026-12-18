@@ -20,6 +20,7 @@ import { removeWithUndo, cancelUndo, insertKeyAt, nearOf } from "../undoToast.js
 const EMPTY = { b: {}, a: {}, t: {}, c: {}, u: {}, m: {}, n: {} };   // n = ลูกใหม่ที่เพิ่มด้วยคลิกขวา (ยังไม่บันทึก)
 const AF = { d: "d", l: "l", f: "f", m: "m", rev: "rev", h: "h", ml: "ml", um: "u", pd: "d" };
 const NUMF = new Set(["q", "l", "h", "ml", "tq", "mml"]);
+const EXF = { d: "d", l: "l", m: "inv", u: "u" };   // ช่องของแถว plan.extra ที่แก้ตรงในตารางได้ · ช่องอื่น = ลบแล้วเพิ่มใหม่ (เทส: test_72_add_item)
 const ITEM_F = new Set(["q", "code"]);
 export const FL = { q: "ต่อชุด", code: "เบอร์", d: "รายละเอียด", l: "ความยาว", f: "FINISH", m: "MATERIAL", rev: "Rev", h: "H", ml: "L วัตถุดิบ", um: "U.M.", u: "U.M.", pd: "รายละเอียดแผง",
   tq: "จำนวนทั้งใบ", rc: "เปลี่ยนเบอร์", ua: "ที่อยู่", uu: "แบบแผง", mml: "ความยาวเส้น", nw: "เพิ่มลูก", nt: "เพิ่มเบอร์" };
@@ -176,7 +177,10 @@ export function useBomEdit({ plan, rel = null, onSaveDirect = null, onModify = n
       if (v.code !== undefined) out.push({ ...base, f: "code", from: it[1], to: v.code, q: v.q });
       if (v.q !== undefined) out.push({ ...base, f: "q", from: it[2], to: v.q }); }
     const attrSeen = new Set();
-    for (const [ak, v] of Object.entries(S.a)) { const { kd, k, e } = attrOf(ak); if (!e) continue;
+    for (const [ak, v] of Object.entries(S.a)) { const { kd, k, e } = attrOf(ak);
+      const xe = !e && kd !== "panel" ? (plan.extra || []).find((x) => NC(x.code) === NC(ak.slice(ak.indexOf("|") + 1))) : null;   // เบอร์ที่เพิ่มเองไม่อยู่ใน BOM → ค่าที่แก้ต้องไปลง plan.extra
+      if (!e && !xe) continue;
+      if (xe) { for (const f of ["d", "l", "f", "m", "rev", "h", "ml", "u"]) if (v[f] !== undefined) out.push({ attr: true, ex: true, kd, key: xe.code, code: xe.code, f, fld: f, from: xe[EXF[f]] ?? "", to: v[f], hw: xe.kind === "hw" }); continue; }
       for (const f of ["d", "l", "f", "m", "rev", "h", "ml", "u"]) if (v[f] !== undefined) { attrSeen.add(`${kd}|${k}|${f}`); out.push({ attr: true, kd, key: k, code: k, f: kd === "panel" && f === "d" ? "pd" : f, fld: f, from: e[f] ?? "", to: v[f], hw: e.k === "hw" }); } }
     for (const [inv, v] of Object.entries(S.m)) for (const c of v.codes || []) { const k = findKey(plan.bom.parts, c); if (!k || attrSeen.has(`part|${k}|ml`)) continue; out.push({ attr: true, kd: "part", key: k, code: k, f: "ml", fld: "ml", from: plan.bom.parts[k].ml ?? v.from ?? "", to: v.to, inv }); }
     for (const [k, v] of Object.entries(S.t)) { const i = k.indexOf("|"); out.push({ tq: true, kind: k.slice(0, i), code: k.slice(i + 1), f: "tq", from: v.from, to: v.to, base: v.base }); }
@@ -214,6 +218,13 @@ export function useBomEdit({ plan, rel = null, onSaveDirect = null, onModify = n
       else if (!findKey(bom.parts, to)) { const src = bom.parts[findKey(bom.parts, from)] || {}; bom.parts[to] = { ...src }; }
       it[1] = to; };
     for (const e of lst) {
+      if (e.ex) {
+        const fld = EXF[e.fld || e.f];
+        if (!fld) { errs.push(`${e.code}: แก้ ${FL[e.f] || e.f} ของเบอร์ที่เพิ่มเองตรงนี้ไม่ได้ — ลบแถวแล้วเพิ่มใหม่ที่ "+ เพิ่มรายการ"`); continue; }
+        extra = extra || [...(plan.extra || [])];
+        const i = extra.findIndex((x) => NC(x.code) === NC(e.code));
+        if (i >= 0) extra[i] = { ...extra[i], [fld]: fld === "l" && e.to === "" ? null : e.to };
+        continue; }
       if (e.attr) {
         // ค่าที่ถูกทับไว้ (matOv / lenOv): จาก Modify → ต้องแก้ต่อเป็น M · วัสดุที่เปลี่ยนเองด้วย ✎ (ไม่ใช่ Modify) → แก้ที่ตัวทับนั้นเลย ทุกตารางจะตรงกัน
         const mk = findKey(plan.matOv || {}, e.code), lk = findKey(plan.lenOv || {}, e.code);
@@ -270,7 +281,7 @@ export function useBomEdit({ plan, rel = null, onSaveDirect = null, onModify = n
     if (!onModify || !list.length) return;
     if (await badStop()) return;
     // ไม่มีในใบ Modify → บันทึกตรงก่อน: รายละเอียด / FINISH / Rev / H / ความยาวเส้น / U.M. / รายละเอียดแผง / แผง (ที่อยู่ · แบบ)
-    const direct = list.filter((e) => e.unit || (e.attr && !((e.f === "m" && e.kd === "part") || (e.f === "l" && !e.hw && e.kd !== "panel"))));
+    const direct = list.filter((e) => e.unit || e.ex || (e.attr && !((e.f === "m" && e.kd === "part") || (e.f === "l" && !e.hw && e.kd !== "panel"))));
     const rest = list.filter((e) => !direct.includes(e));
     // บรรทัดของซับที่มีแต่ใน full → ย้ายเข้า BOM ระบบก่อน (ยอดเท่าเดิม) ใบ Modify จะได้ชี้บรรทัดได้ (ยกเลิก / แทนที่ / จำนวนใหม่ มีประวัติ M ตามปกติ)
     const fxE = rest.filter((e) => e.scope && isFx(e.scope, e.owner, e.idx));
