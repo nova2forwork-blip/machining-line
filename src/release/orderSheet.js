@@ -163,9 +163,12 @@ export function compareOrder(order, plan) {
   const idx = new Map();
   const put = (list, kind) => { for (const x of list || []) { const k = NC(x.code); const e = idx.get(k) || { qty: 0, kind }; e.qty += Number(x.qty) || 0; idx.set(k, e); } };
   put(plan.panels, "panel"); put(plan.subs, "sub"); put(plan.parts, "part"); put(plan.hw, "hw"); put(plan.glass, "glass"); put(plan.other, "other");
+  // แถวที่เพิ่มแล้วผูกกับบรรทัดใบปะหน้า (extra.ref) → เทียบด้วยบรรทัดนั้น แม้ Code ที่กรอกต่างจากที่ใบเขียน (เช่น "SEE DRAWING") · เทส: test_72_add_item
+  const refKey = (r) => `${r.item ?? ""}|${NC(r.code)}`; const refIdx = new Map();
+  for (const [list, kind] of [[plan.panels, "panel"], [plan.subs, "sub"], [plan.parts, "part"], [plan.hw, "hw"], [plan.glass, "glass"], [plan.other, "other"]]) for (const x of list || []) if (x.oref) { const k = refKey(x.oref); const e = refIdx.get(k) || { qty: 0, kind }; e.qty += Number(x.qty) || 0; refIdx.set(k, e); }
   return order.items.map((it) => {
     // ★ 2026-11-17 ใบเขียนเบอร์ไม่มี Rev ("MAL132-5001") แต่ในใบเป็น "MAL132-5001 A" → เทียบโดยไม่สน Rev (รวมทุก Rev ของเบอร์นั้น)
-    let e = idx.get(NC(it.code));
+    let e = refIdx.get(refKey(it)) || idx.get(NC(it.code));
     if (!e) { const b = baseOf(it.code); let q = 0, kind = null; for (const [k, v] of idx) if (baseOf(k) === b) { q += v.qty; kind = kind || v.kind; } if (kind) e = { qty: q, kind }; }
     if (!e && isTakeOff(it)) return { ...it, status: "mat", have: 0 };   // ★ 2026-12-01 ใบสั่งวัตถุดิบ — ไม่อยู่ใน Release
     if (!e) return { ...it, status: "missing", have: 0 };

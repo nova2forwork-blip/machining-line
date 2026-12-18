@@ -268,6 +268,8 @@
 .rl-note { flex: 1; min-width: 200px; padding: 8px 10px; }
 .rl-x { width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--muted); font-size: 20px; cursor: pointer; flex-shrink: 0; }
 .rl-x:hover { color: var(--text); }
+.rl-attach { display: inline-flex; align-items: center; gap: 6px; max-width: 220px; }
+.rl-attach .small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rl-dr-sub { margin: 8px 22px 10px; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
 .rl-tabs { display: flex; gap: 6px; padding: 0 22px 10px; overflow-x: auto; flex-shrink: 0; }
 .rl-tab { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); font: inherit; cursor: pointer; text-align: left; min-width: 120px; }
@@ -338,8 +340,13 @@
 .rl-drawer.rm .rl-tab.on { border-color: var(--violet-line); background: var(--violet-bg); box-shadow: 0 0 0 3px var(--violet-bg); }
 .rl-drawer.rm .rl-tab.on b, .rl-drawer.rm .rl-tab small em { color: var(--violet); }
 .rl-addbox { padding: 12px; }
-.rl-addform { display: grid; grid-template-columns: 100px 150px minmax(0, 1fr) 90px 100px 130px 130px auto; gap: 8px; align-items: center; margin-bottom: 10px; }
+.rl-addform { display: grid; grid-template-columns: 100px 150px minmax(0, 1fr) 90px 100px 130px 150px 150px auto; gap: 8px; align-items: center; margin-bottom: 10px; }
 .rl-addform .input, .rl-addform .select { padding: 7px 9px; font-size: 13px; }
+.rl-addbox .rl-addtable { table-layout: fixed; width: 100%; }   /* ทุกคอลัมน์ (ปุ่มลบ / ใบงาน) ต้องอยู่ในจอ ไม่ต้องเลื่อนข้าง */
+.rl-addbox .rl-addtable .rw-cell, .rl-addbox .rl-addtable .rw-cellsel { min-width: 0; width: 100%; }
+.rl-addbox .rl-attach { display: flex; margin-top: 4px; }
+.rl-addbox .rl-addtable td .rw-pill { white-space: normal; max-width: 100%; }
+.rl-addbox td.rw-mono input.rw-cell { display: block; margin-bottom: 4px; }   /* ป้าย "เพิ่มใหม่ / ตามใบปะหน้า" ลงบรรทัดใต้ช่อง Code ไม่ดันตารางล้นจอ */
 @media (max-width: 1000px) { .rl-addform { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .rl-mods { display: flex; flex-direction: column; gap: 10px; }
 .rl-mod { border: 1px solid var(--violet-line); border-radius: 14px; padding: 10px 14px; background: var(--violet-bg); }

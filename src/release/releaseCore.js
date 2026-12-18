@@ -1259,6 +1259,11 @@ export function explode(units, bom, picks = null) {
   }
   return { subs, parts };
 }
+// Description ที่คนกรอก + วัสดุตามแบบ (ช่องแยก) → เก็บบรรทัดเดียวใน Description · ตัดของเดิมก่อนต่อท้ายเสมอ บันทึกซ้ำกี่รอบก็ไม่เบิ้ล · เทส: test_72_add_item
+const DM_RE = /\s*(?:·\s*)?วัสดุตามแบบ:.*$/su;
+export const descWithDm = (d, dm) => { const base = String(d || "").trim(), m = String(dm || "").trim(); if (!m) return base; const b = base.replace(DM_RE, "").trim(); return b ? `${b} · วัสดุตามแบบ: ${m}` : `วัสดุตามแบบ: ${m}`; };
+// ชื่อชั่วคราวในใบปะหน้า (SEE DRAWING …) = ไม่ใช่เบอร์จริง → ให้คนกรอกเบอร์เอง
+export const isPlaceholderCode = (c) => { const s = String(c || "").trim(); return !s || /SEE\s*DRAW|^[-–—.]+$|^(TBD|N\/?A)$/i.test(s); };
 // พาร์ทที่เลือกตรงๆ แต่ซับที่เลือกไว้ (หรือแผง) พ่วงมาให้แล้ว = นับซ้ำ · จับคู่ตามรหัสเต็ม (A กับ B คนละเบอร์) · เทส: test_71_pick_overlap
 export function pickOverlap(units, bom, picks) {
   const all = picks || [];
@@ -2103,14 +2108,14 @@ export function needOf(plan) {
   const addTag = (x) => x.mod || (x.src ? `จากแบบ ${x.src}` : "ใหม่");
   const partMerge = [];
   for (const x of plan.extra || []) {
-    if (x.kind === "sub") { if (!p.subs.some((s) => NC(s.code) === NC(x.code))) p.subs.push({ code: x.code, qty: x.qty, depth: 1, d: x.d || "", l: x.l ?? null, hasBom: false, added: addTag(x) }); }
+    if (x.kind === "sub") { if (!p.subs.some((s) => NC(s.code) === NC(x.code))) p.subs.push({ code: x.code, qty: x.qty, depth: 1, d: x.d || "", l: x.l ?? null, hasBom: false, added: addTag(x), oref: x.ref || null }); }
     else if (x.kind === "hw") {
       // ★ 2026-11-09 อุปกรณ์เพิ่ม (สกรู/ยาง · ไม่มี QR · ใบเบิก) — เบอร์เดิมมีอยู่แล้ว (จาก BOM แผง) → บวกจำนวนเพิ่ม
       const ex = p.hw.find((h) => NC(h.code) === NC(x.code));
       if (ex) { ex.qty += Number(x.qty) || 0; ex.added = ex.added || addTag(x); ex.extraQty = (ex.extraQty || 0) + (Number(x.qty) || 0); }
-      else p.hw.push({ code: x.code, qty: Number(x.qty) || 0, cat: "FASTENER & GASKET", base: "FASTENER & GASKET", k: "hw", d: x.d || "", l: x.l ?? null, h: null, f: "", inv: x.inv || "", ml: null, u: x.u || "pcs.", mm: false, rev: "", added: addTag(x) });
+      else p.hw.push({ code: x.code, qty: Number(x.qty) || 0, cat: "FASTENER & GASKET", base: "FASTENER & GASKET", k: "hw", d: x.d || "", l: x.l ?? null, h: null, f: "", inv: x.inv || "", ml: null, u: x.u || "pcs.", mm: false, rev: "", added: addTag(x), oref: x.ref || null });
     }
-    else if (!p.parts.some((s) => NC(s.code) === NC(x.code))) p.parts.push({ code: x.code, qty: x.qty, cat: x.cat || ruleCat(x.code, "part", x.inv), base: x.cat && PART_CATS.includes(x.cat) ? x.cat : ruleCat(x.code, "part", x.inv), k: "part", d: x.d || "", l: x.l ?? null, h: null, f: "", inv: x.inv || ((plan.bom.parts || {})[findKey(plan.bom.parts, x.code)] || {}).binv || ((plan.bom.parts || {})[findKey(plan.bom.parts, x.code)] || {}).m || "", u: "", mm: false, rev: "", bw: ((plan.bom.parts || {})[findKey(plan.bom.parts, x.code)] || {}).bw ?? null, bh: ((plan.bom.parts || {})[findKey(plan.bom.parts, x.code)] || {}).bh ?? null, added: addTag(x) });
+    else if (!p.parts.some((s) => NC(s.code) === NC(x.code))) p.parts.push({ code: x.code, qty: x.qty, cat: x.cat || ruleCat(x.code, "part", x.inv), base: x.cat && PART_CATS.includes(x.cat) ? x.cat : ruleCat(x.code, "part", x.inv), k: "part", d: x.d || "", l: x.l ?? null, h: null, f: "", inv: x.inv || ((plan.bom.parts || {})[findKey(plan.bom.parts, x.code)] || {}).binv || ((plan.bom.parts || {})[findKey(plan.bom.parts, x.code)] || {}).m || "", u: "", mm: false, rev: "", bw: ((plan.bom.parts || {})[findKey(plan.bom.parts, x.code)] || {}).bw ?? null, bh: ((plan.bom.parts || {})[findKey(plan.bom.parts, x.code)] || {}).bh ?? null, added: addTag(x), oref: x.ref || null });
     else partMerge.push(x);   // ★ 2026-11-09 เบอร์มีอยู่แล้ว (เช่น อยู่ใน BOM แผง) → บวกจำนวนเพิ่ม (เช่น Site Item ส่งไซต์เพิ่มจากแบบ mock-up) — ใส่หลังปรับ adj/cancel
   }
   const adj = plan.adj || {}, cancel = plan.cancel || {};

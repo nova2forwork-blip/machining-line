@@ -4,19 +4,19 @@
 //   ซับ 1 เบอร์ไปได้หลายใบ (พับ + เชื่อม + ยิง) · พาร์ทเลือกได้ว่าไป MACHINING PART / BENDING / STEEL
 //   ล็อต = P-142.1 / .2 / … (หรือ P-142 เอง) ปล่อยก่อนหลังได้ · ระบบหักของที่ปล่อยแล้ว ไม่ให้ปล่อยเกิน
 // ══════════════════════════════════════════════════════════════════════════
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import WindowGuard from "../WindowGuard.jsx";
 import { useUndoState, pushUndoGate } from "../undo.js";
 import Icon from "../icons.jsx";
 import { askConfirm } from "../confirm.jsx";
 import { useRowMenu } from "./RowMenu.jsx";
 import { getSession } from "../auth.js";
-import { drawingNoteLines, guessKind, libFillOf, NC, normalizeRO, ncmp, nf, nlen, inchToMm, suspectLen, lenFromNewReader, lenConfirmed, staleReleasedRows, findKey, isStar, SHEETS, PART_DESTS, isPartSheet, TOTALS, PROCS, procList, needOf, releasedOf, nextLotNo, lotOf, lotRows, lotReadiness, dwgKey, explodeFrom, roKey, otherOf, planLeftOf, markingCodesOf, splitModify, refRoKey, mToneClass, bomGaps, pullBomFromPlans, modifyOps, modReviewRows, bomEditEffects, ruleDest, modVer, nextModNo, lotModMap, addrKey, addrsFromNote, lotMaterials, refreshBomFromLib, sheetKeyOf, markingAsPanel, fillInvFromReleased, ruleCat, destLabel, readPdfFiles, baseOf, hwIssuedOf, pendingLotHw, looseHwLeft, CAT_DEST, replayMods, applyBomUpdate, planDwgRev, dwgRev, revNewer, childKindOf, firstLotNo, normalizeLotNo } from "./releaseCore.js";
+import { drawingNoteLines, descWithDm, isPlaceholderCode, guessKind, libFillOf, NC, normalizeRO, ncmp, nf, nlen, inchToMm, suspectLen, lenFromNewReader, lenConfirmed, staleReleasedRows, findKey, isStar, SHEETS, PART_DESTS, isPartSheet, TOTALS, PROCS, procList, needOf, releasedOf, nextLotNo, lotOf, lotRows, lotReadiness, dwgKey, explodeFrom, roKey, otherOf, planLeftOf, markingCodesOf, splitModify, refRoKey, mToneClass, bomGaps, pullBomFromPlans, modifyOps, modReviewRows, bomEditEffects, ruleDest, modVer, nextModNo, lotModMap, addrKey, addrsFromNote, lotMaterials, refreshBomFromLib, sheetKeyOf, markingAsPanel, fillInvFromReleased, ruleCat, destLabel, readPdfFiles, baseOf, hwIssuedOf, pendingLotHw, looseHwLeft, CAT_DEST, replayMods, applyBomUpdate, planDwgRev, dwgRev, revNewer, childKindOf, firstLotNo, normalizeLotNo } from "./releaseCore.js";
 import { Pill, ModQty, Code, SUB_SHORT } from "./releaseUi.jsx";
 import { TotalsSection, DwgPutButton, openDrawingAt } from "./ReleaseTotals.jsx";
 import LotSheetPreview, { ModSheetsAll } from "./LotSheetPreview.jsx";
 import { modFullOf, latestLotOf, origLotOf, lotLastMod, issueDateOf } from "./lotSheetExport.js";
-import { compareOrder, fixSwappedDate, readOrderFile, readOrderPdf } from "./orderSheet.js";
+import { compareOrder, fixSwappedDate, orderItemKind, readOrderFile, readOrderPdf } from "./orderSheet.js";
 import DwgFinder from "./DwgFinder.jsx";
 import PanelSizeFinder from "./PanelSizeFinder.jsx";   // ★ 2026-12-01 ขนาดแผงจากแบบ (ตร.ม.) ของใบที่บันทึกไปแล้ว   // ★ 2026-11-30 หาแบบที่ขาดจากโฟลเดอร์โปรเจค (แชร์ไดร์ฟ)
 import { useMatLens } from "./matLens.js";
@@ -95,6 +95,7 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
     setModify(true);
     if (onModifyReqUsed) onModifyReqUsed();
   }, [modifyReq]);
+  const [addInit, setAddInit] = useState(null);   // แถวตั้งต้นของ "เพิ่มรายการ" (กดจากบรรทัดเตือนใบปะหน้า)
   const [inboxOnly, setInboxOnly] = useState(null);   // ★ 2026-12-03 ใบ Modify หลายใบ: { only: [เบอร์ของใบนี้], split: "P-002: 3 เบอร์ · …" }
   useEffect(() => { if (inbox && inbox.files && inbox.files.length) { setInboxFiles(inbox.files); setInboxOnly(inbox.only && inbox.only.length ? { only: inbox.only, split: inbox.split || "", others: inbox.others || [], none: inbox.none || [] } : null); setModify(inbox.mode === "add" ? "add" : true); if (onInboxUsed) onInboxUsed(); } }, [inbox]);
   // ★ 2026-11-10 ใบปะหน้า (plan.order) — เทียบกับของในใบ: แบบยังมาไม่ครบ → เตือน + ปุ่มเพิ่มรายการ
@@ -105,6 +106,10 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
     const touched = new Set(); for (const m of plan.mods || []) for (const it of m.items || []) touched.add(baseOf(it.code));
     return compareOrder(plan.order, need).filter((x) => !(x.status === "less" || x.status === "more") || !touched.has(baseOf(x.code)));
   }, [plan.order, plan.mods, need]);
+  const openAddFor = (x) => {
+    setAddInit({ adds: [{ kind: orderItemKind(x) === "sub" ? "sub" : "part", code: isPlaceholderCode(x.code) ? "" : String(x.code).trim().toUpperCase(), d: x.d || "", qty: x.qty != null ? String(x.qty) : "", l: "", inv: "", dm: "", dest: "CUTTING", procs: "ยิง", u: "pcs.", ref: { item: x.item ?? null, code: x.code }, _new: "o" + (x.item ?? x.code) }] });
+    setModify("add");
+  };
   const orderMiss = orderCmp.filter((x) => x.status === "missing"), orderDiff = orderCmp.filter((x) => x.status === "less" || x.status === "more");
   const [cmpOpen, setCmpOpen] = useState(() => new Set());
   const [modsOpen, setModsOpen] = useState(false);
@@ -219,6 +224,7 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
   const [preset, setPreset] = useState(null);   // เลือกจากตาราง Total แล้วกด "ปล่อยที่เลือก"
   const [inlineInit, setInlineInit] = useState(null);   // ★ 2026-11-11 ที่แก้ค้างจาก "แก้ในตาราง" → เปิด Modify พร้อมรายการ
   const [modify, setModify] = useState(false);   // true = Modify (มีเลข M) · "add" = เพิ่มรายการใหม่เฉย ๆ (ไม่นับ Modify)
+  useEffect(() => { if (!modify) setAddInit(null); }, [modify]);
   // ★ 2026-10-26 ล็อตที่เปิด: เข้ามาครั้งแรก = ล็อตล่าสุดเปิดค้างไว้ · จำที่ผู้ใช้เปิด/ปิดไว้ต่อ Release (localStorage) · ปล่อยล็อตใหม่ = เปิดล็อตใหม่ให้
   const openKey = `mls-lot-open:${plan.id || plan.ro}`;
   const newestNo = rel.lots.length ? rel.lots[rel.lots.length - 1].no : null;
@@ -353,6 +359,7 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
 
       {plan.order && (orderMiss.length || orderDiff.length) ? (
         <div className="rw-msg warn" role="status">⚠ ตามใบปะหน้า {plan.order.roRaw || plan.order.ro || plan.order.file}: {[orderMiss.length && `ยังไม่อยู่ในใบ ${orderMiss.length} เบอร์ — ${orderMiss.slice(0, 6).map((x) => `${x.code} ×${nlen(x.qty)}`).join(", ")}${orderMiss.length > 6 ? " …" : ""}`, orderDiff.length && `จำนวนไม่ตรง ${orderDiff.length} — ${orderDiff.slice(0, 4).map((x) => `${x.code} ${nlen(x.qty)}/${nlen(x.have)}`).join(", ")}`].filter(Boolean).join(" · ")}
+          {onPlanChange ? orderMiss.slice(0, 6).map((x) => <Fragment key={`${x.item}|${x.code}`}> <button type="button" className="btn btn-accent btn-sm" data-testid="order-add" onClick={() => openAddFor(x)}>{`+ เพิ่ม ${x.code} ×${nlen(x.qty)}`}</button></Fragment>) : null}
           {onPlanChange ? <> <button type="button" className="btn btn-ghost btn-sm" onClick={() => setModify("add")}>+ เพิ่มรายการ (วาง PDF แบบที่มาเพิ่ม)</button></> : null}</div>
       ) : null /* ★ 2026-12-10 ผู้ใช้: แถบเขียว "ครบตามใบปะหน้า" เต็มความกว้าง "ตรงนี้รก" → ย้ายเป็นบรรทัดเล็กในกล่อง "สถานะใบนี้" (แถบเตือนตอนไม่ตรงยังอยู่ที่นี่) */}
       {libSync && !libSync.busy ? <div className={`rw-msg ${libSync.err ? "bad" : "ok"}`} role="status">{libSync.err ? "✗ " + libSync.err : "✓ " + libSync.text} <button type="button" className="rw-link" onClick={() => setLibSync(null)}>ปิด</button></div> : null}
@@ -598,7 +605,7 @@ export function ReleasePlanView({ plan, releases, plans = [], api, user, onBack,
 
       {modify ? (
         <WindowGuard name="หน้าต่าง Modify" onClose={() => { setModify(false); setInboxFiles(null); setInboxOnly(null); setInlineInit(null); }}>
-        <ModifyDrawer plan={plan} need={need} rel={rel} api={api} user={user} onClose={() => { setModify(false); setInboxFiles(null); setInboxOnly(null); setInlineInit(null); }} addOnly={modify === "add"} initialFiles={inboxFiles} only={inboxOnly} plans={plans} init={modify === true ? inlineInit : null} onConflict={onConflict}
+        <ModifyDrawer plan={plan} need={need} rel={rel} api={api} user={user} onClose={() => { setModify(false); setInboxFiles(null); setInboxOnly(null); setInlineInit(null); }} addOnly={modify === "add"} initialFiles={inboxFiles} only={inboxOnly} plans={plans} init={modify === "add" ? addInit : modify === true ? inlineInit : null} onConflict={onConflict}
           onSaved={async (np, mod, syncNote = "") => { const ii = inlineInit; setModify(false); setInlineInit(null); if (onModified) await onModified(np, mod);
             // ★ 2026-12-10 ทดสอบจริง M-005: ติ๊ก "เปลี่ยนล็อตที่ปล่อยแล้วด้วย" → DB อัปเดตแล้ว แต่หน้าจอยังขึ้น "ปล่อยแล้ว 4 แถว ไม่ตรงใบหลัก" (แถวที่ปล่อยไม่ถูกโหลดใหม่) → โหลดใหม่ + บอกผล
             if (syncNote && onSheetMoved) await onSheetMoved({ msg: `บันทึก ${mod?.ver || ""} แล้ว · ${syncNote}` });
@@ -860,6 +867,7 @@ function LotBuilder({ plan, need, rel, doneOf, leftOf, api, user, onPlanChange, 
         if (onPlanChange) onPlanChange(np);
       }
       setBusy("");
+      if (res && res.nameNotes && res.nameNotes.length) { try { window.dispatchEvent(new CustomEvent("mls-toast", { detail: { text: res.nameNotes.slice(0, 3).join(" · "), tone: "warn", ttl: 9000 } })); } catch { /* ignore */ } }
       await onSaved({ lotNo: no, rows: lr, res, hw: nHw, plan: np });
     } catch (e) { setBusy(""); setErr(String(e?.message || e).split("\n")); }
   }
@@ -999,6 +1007,16 @@ ${cm.map((x) => `${x.kind === "panel" ? "แผง" : "ซับ"} ${x.code} × 
 // ══ Modify Release (แผงด้านขวา) ══
 //   แก้ยอดต้องใช้ / ยกเลิกเบอร์ / ยกเลิกที่อยู่ (แผงที่ยังไม่ปล่อย) / เพิ่มเบอร์ใหม่ — 1 ครั้ง = 1 เลข M (M-001 …)
 //   ของที่ปล่อยไปแล้วเกินยอดใหม่ → ลด/ยกเลิกในล็อตให้เอง (ล็อตล่าสุดก่อน) ผ่าน Modify เดิมของระบบ · จำนวนเดิมขีดฆ่าไว้ · เบอร์ที่ยกเลิกเป็นสีแดง
+function AttachPdf({ file, onPick, disabled }) {
+  const ref = useRef(null);
+  return (
+    <span className="rl-attach">
+      <input ref={ref} type="file" accept="application/pdf,.pdf" hidden data-testid="attach-pdf-input" onChange={(e) => { const f = e.target.files && e.target.files[0]; e.target.value = ""; if (f) onPick(f); }} />
+      {file ? <><span className="rw-muted small" title={file.name}>📎 {file.name}</span><button type="button" className="rl-x" aria-label="เอาไฟล์แนบออก" onClick={() => onPick(null)}>×</button></>
+        : <button type="button" className="btn btn-ghost btn-sm" disabled={disabled} title="แนบไฟล์แบบ PDF เป็นแบบอ้างอิง (เก็บบนเซิร์ฟเวอร์ในวง LAN)" onClick={() => ref.current?.click()}>แนบ PDF</button>}
+    </span>
+  );
+}
 function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = false, onAdded = null, initialFiles = null, init = null, onConflict = null, only = null, plans = [] }) {
   // ★ 2026-12-03 only = ใบ Modify อ้างถึงหลายใบ แยกมาแล้ว → ใบนี้รับเฉพาะเบอร์ของใบนี้ (รายการในใบ + แบบที่วาง)
   // ★ 2026-12-03 ผู้ใช้: "เข้าไปใน release อื่นๆ แล้ว วางModify ได้ด้วยไหม" — วางใบหลายใบที่หน้า Modify ของใบเดียว = แยกให้เหมือนกัน (autoOnly)
@@ -1043,7 +1061,9 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
   const [bchg, setBchg] = useUndoState(() => (init && init.bchg) || {}, { label: "Modify: BOM ลูก", coalesceMs: 800 });                 // "scope|owner|idx" → { type:"qty"|"cancel"|"replace", qty, newCode }
   const [badds, setBadds] = useUndoState(() => (init && init.badds) || [], { label: "Modify: เพิ่มลูกใน BOM", coalesceMs: 800 });               // ลูกที่เพิ่มเข้า BOM ซับ/แผง
   const [bform, setBform] = useState({ kind: "part", code: "", qty: "", d: "" });
-  const blankForm = { kind: "part", code: "", d: "", qty: "", l: "", inv: "", dest: "CUTTING", procs: "ยิง", u: "pcs." };
+  const blankForm = { kind: "part", code: "", d: "", qty: "", l: "", inv: "", dm: "", dest: "CUTTING", procs: "ยิง", u: "pcs." };
+  const destVal = (o) => (o.cat === "SITE ITEM" ? "SITE ITEM" : o.dest);   // Site Item = หมวดของแถว (ไม่ใช่ใบงาน) · ใบงานคิดตอนบันทึกจากเบอร์ / INV
+  const destPatch = (v) => (v === "SITE ITEM" ? { cat: "SITE ITEM" } : { cat: undefined, dest: v });
   const [form, setForm] = useState(blankForm);
   // ★ 2026-12-04 ผู้ใช้: "ให้คลิกขวา เพิ่มแถว ได้ไหม" — คลิกขวาที่ตาราง → เพิ่มแถวว่าง (พิมพ์ในแถวได้เลย แบบ Excel) / แก้ / ยกเลิก / ลบแถว
   const menu = useRowMenu();
@@ -1193,6 +1213,13 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
     try { await api.storeLibPdfs({ projectId: plan.projectId, projectCode: plan.projectCode, pdfs: toStore, ro: plan.ro }, (m) => setBusy(m)); dropPdfs.current = []; }   // ro = ใบนี้เก็บแบบนี้เอง (เปิดแบบของใบนี้ = ไฟล์นี้)
     catch (e) { console.warn("store drawings", e); try { window.alert("บันทึกแล้ว แต่เก็บไฟล์แบบลงคลังไม่สำเร็จ — ปุ่ม \"ดูแบบ\" ยังเปิดไฟล์เดิม\n" + (e?.message || e)); } catch { /* ignore */ } }
   }
+  // แนบแบบ PDF ที่อ่านไม่ได้เป็นไฟล์อ้างอิงของเบอร์ (ลงคลังเดียวกับ "ดูแบบ") — เก็บไม่สำเร็จ (เช่น ต่อเซิร์ฟเวอร์ไม่ได้) = รายการบันทึกไปแล้ว แค่แจ้งเตือน
+  async function keepAttached() {
+    const att = adds.filter((a) => a._file && a.kind !== "hw" && String(a.code || "").trim()).map((a) => ({ file: a._file.name, kind: a.kind === "sub" ? "sub" : "part", code: a.code.trim().toUpperCase(), _file: a._file, rev: "" }));
+    if (!att.length || !api.storeLibPdfs) return;
+    try { await api.storeLibPdfs({ projectId: plan.projectId, projectCode: plan.projectCode, pdfs: att, ro: plan.ro }, (m) => setBusy(m)); }
+    catch (e) { console.warn("attach pdf", e); try { window.dispatchEvent(new CustomEvent("mls-toast", { detail: { text: "บันทึกรายการแล้ว แต่แนบไฟล์แบบไม่สำเร็จ — แนบไฟล์ได้เฉพาะเมื่อต่อเซิร์ฟเวอร์ในวง LAN", tone: "warn" } })); } catch { /* ignore */ } }
+  }
   // ★ 2026-11-12 ผู้ใช้: "ไม่ใส่เหตุผล save ไม่ได้" → เหตุผลไม่บังคับ · เว้นว่าง = ระบบสรุปให้จากสิ่งที่แก้
   const autoReason = () => [realChanges.length && `แก้จำนวน/ยกเลิก ${realChanges.length} เบอร์`, edits.length && `แก้ BOM ${edits.length} จุด`, matOn.length && `เปลี่ยนวัสดุ/ความยาว ${matOn.length} จุด`, addsQ.length && `เพิ่ม ${addsQ.length} เบอร์`, addrs.size && `ยกเลิกแผง ${addrs.size} ที่`, sheet ? `ตามใบ ${sheet.roRaw || sheet.mVer || sheet.file || ""}` : ""].filter(Boolean).join(" · ") || "แก้ไข";
   // ★ 2026-12-08 พาร์ทใหม่ที่ยังไม่มีในใบ → แนบวัสดุ / ความยาว / Finish จากคลังมากับ edit (ตารางในแบบแผงไม่มีวัสดุ) · โหลดคลังไม่ได้ = บันทึกต่อได้
@@ -1236,14 +1263,15 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
     const reasonOut = [reason.trim() || autoReason(), ownTxt.length && `แก้เอง: ${ownTxt.join(", ")}`, noteTxt.length && `หมายเหตุ: ${noteTxt.join(" · ")}`].filter(Boolean).join(" · ");
     if (addOnly) {
       const at = new Date().toISOString(); const by = user?.name || "";
-      const extra = adds.map((a) => ({ kind: a.kind, code: a.code.trim().toUpperCase(), qty: Number(a.qty), d: a.d || "", l: a.l === "" || a.l == null ? null : Number(a.l), inv: a.inv || "", dest: a.kind === "hw" ? undefined : a.dest, at, by, ...(a.cat ? { cat: a.cat } : {}), ...(a.kind === "hw" ? { u: a.u || "pcs." } : {}), ...(a.src ? { src: a.src } : {}) }));
+      const extra = adds.map((a) => { const code = a.code.trim().toUpperCase(); return { kind: a.kind, code, qty: Number(a.qty), d: a.kind === "part" ? descWithDm(a.d, a.dm) : a.d || "", l: a.l === "" || a.l == null ? null : Number(a.l), inv: a.inv || "", dest: a.kind === "hw" ? undefined : a.cat === "SITE ITEM" && !a.fromPdf ? ruleDest("SITE ITEM", code, a.inv) : a.dest, at, by, ...(a.cat ? { cat: a.cat } : {}), ...(a.kind === "hw" ? { u: a.u || "pcs." } : {}), ...(a.src ? { src: a.src } : {}), ...(a.kind === "part" && String(a.dm || "").trim() ? { dm: String(a.dm).trim() } : {}), ...(a.ref ? { ref: a.ref } : {}) }; });
+      const nAtt = adds.filter((a) => a._file && a.kind !== "hw").length;
       const np = { ...plan, extra: [...(plan.extra || []), ...extra] };
       for (const a of adds) if (a.kind === "sub" && a.procs) np.procOv = { ...(np.procOv || {}), [a.code.trim().toUpperCase()]: a.procs };
       const nQr = extra.filter((x) => x.kind !== "hw").length, nHw = extra.length - nQr;
-      const ok = await askConfirm({ title: `เพิ่ม ${extra.length} รายการใน Release ${plan.ro}?`, message: [nQr && `• พาร์ท/ซับ ${nQr} เบอร์ (มี QR · ปล่อยในล็อตถัดไป)`, nHw && `• อุปกรณ์ ${nHw} รายการ (ไม่มี QR · เบิกที่แท็บ ACCESSORIES ตอนปล่อยล็อต)`, "\nไม่นับเป็น Modify — ไม่มีเลข M · ของเดิมไม่เปลี่ยน"].filter(Boolean).join("\n"), confirmText: "เพิ่มรายการ", cancelText: "กลับไปแก้" });
+      const ok = await askConfirm({ title: `เพิ่ม ${extra.length} รายการใน Release ${plan.ro}?`, message: [nQr && `• พาร์ท/ซับ ${nQr} เบอร์ (มี QR · ปล่อยในล็อตถัดไป)`, nHw && `• อุปกรณ์ ${nHw} รายการ (ไม่มี QR · เบิกที่แท็บ ACCESSORIES ตอนปล่อยล็อต)`, nAtt && `• แนบไฟล์แบบ PDF ${nAtt} ไฟล์ (เก็บบนเซิร์ฟเวอร์ในวง LAN)`, "\nไม่นับเป็น Modify — ไม่มีเลข M · ของเดิมไม่เปลี่ยน"].filter(Boolean).join("\n"), confirmText: "เพิ่มรายการ", cancelText: "กลับไปแก้" });
       if (!ok) return;
       setBusy("บันทึก…"); setErr("");
-      try { await api.updatePlan(np); await keepDrawings(); setBusy(""); onAdded && onAdded(np, extra.length); }
+      try { await api.updatePlan(np); await keepDrawings(); await keepAttached(); setBusy(""); onAdded && onAdded(np, extra.length); }
       catch (e) { setBusy(""); setErr(e?.message || String(e)); if (e?.code === "conflict" && onConflict) await onConflict(); }
       return;
     }
@@ -1832,37 +1860,41 @@ function ModifyDrawer({ plan, need, rel, api, user, onClose, onSaved, addOnly = 
                 <input className="input rw-mono" placeholder="Code *" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })} aria-label="Code" />
                 <input className="input" placeholder="Description" value={form.d} onChange={(e) => setForm({ ...form, d: e.target.value })} aria-label="Description" />
                 <input className="input" type="number" min={form.kind === "hw" ? "0.01" : "1"} step={form.kind === "hw" ? "0.01" : "1"} placeholder="จำนวน *" value={form.qty} onChange={(e) => setForm({ ...form, qty: e.target.value })} aria-label="จำนวน" />
-                {form.kind !== "hw" ? <input className="input" type="number" min="0" placeholder="ยาว (มม.)" value={form.l} onChange={(e) => setForm({ ...form, l: e.target.value })} aria-label="ความยาว" /> : null}
+                {form.kind !== "hw" ? <input className="input" type="number" min="0" step="any" placeholder="ยาว (มม.)" value={form.l} onChange={(e) => setForm({ ...form, l: e.target.value })} aria-label="ความยาว" /> : null}
                 {form.kind === "part" ? <input className="input rw-mono" placeholder="INV" value={form.inv} onChange={(e) => setForm({ ...form, inv: e.target.value.toUpperCase() })} aria-label="INV" /> : null}
+                {form.kind === "part" ? <input className="input" placeholder="วัสดุตามแบบ (ถ้าต่างจาก INV)" value={form.dm} onChange={(e) => setForm({ ...form, dm: e.target.value })} aria-label="วัสดุตามแบบ" /> : null}
                 {form.kind === "part"
-                  ? <select className="select" value={form.dest} onChange={(e) => setForm({ ...form, dest: e.target.value })} aria-label="ใบงาน">{PART_DESTS.map((d) => <option key={d} value={d}>{destLabel(d)}</option>)}</select>
+                  ? <select className="select" value={destVal(form)} onChange={(e) => setForm({ ...form, ...destPatch(e.target.value) })} aria-label="ใบงาน">{PART_DESTS.map((d) => <option key={d} value={d}>{destLabel(d)}</option>)}<option value="SITE ITEM">SITE ITEM (ส่งไซต์)</option></select>
                   : form.kind === "sub" ? <select className="select" value={form.procs} onChange={(e) => setForm({ ...form, procs: e.target.value })} aria-label="งานซับ">{PROCS.map((p) => <option key={p} value={p}>SUB {SUB_SHORT[p]}</option>)}</select>
                   : <select className="select" value={form.u} onChange={(e) => setForm({ ...form, u: e.target.value })} aria-label="หน่วย"><option value="pcs.">pcs.</option><option value="m.">m.</option></select>}
                 <button type="button" className="btn btn-accent btn-sm" disabled={!form.code.trim() || !!formErr} onClick={() => { setAdds((a) => [...a, { ...form, code: form.code.trim().toUpperCase() }]); setForm(blankForm); }}><Icon name="plus" size={13} /> เพิ่ม</button>
               </div>
               {formErr ? <div className="rw-msg warn">{formErr}</div> : null}
               {adds.length ? (
-                <table className="data-table rw-table">
-                  <thead><tr><th>ชนิด</th><th>Code</th><th>Description</th><th className="r">จำนวน *</th><th className="r">ยาว (มม.)</th><th>INV</th><th>ใบงาน / หน่วย</th><th /></tr></thead>
+                <div className="table-wrap"><table className="data-table rw-table rl-addtable">
+                  <colgroup><col style={{ width: 92 }} /><col style={{ width: 190 }} /><col /><col style={{ width: 76 }} /><col style={{ width: 96 }} /><col style={{ width: 118 }} /><col style={{ width: 128 }} /><col style={{ width: 150 }} /><col style={{ width: 44 }} /></colgroup>
+                  <thead><tr><th>ชนิด</th><th>Code</th><th>Description</th><th className="r">จำนวน *</th><th className="r">ยาว (มม.)</th><th>INV</th><th>วัสดุตามแบบ</th><th>ใบงาน / หน่วย</th><th /></tr></thead>
                   <tbody>{adds.map((a, i) => { const up = (patch) => setAdds((xs) => xs.map((x, j) => (j === i ? { ...x, ...patch } : x))); const noQ = !(Number(a.qty) > 0); return (
                     <tr key={a._new || a.code} className={noQ || !String(a.code || "").trim() ? "rl-needqty" : ""} onContextMenu={menu.open(() => [
                       { head: "เพิ่มแถวใต้นี้" }, { icon: "＋", label: "พาร์ท", onClick: () => addBlank("part", i) }, { icon: "＋", label: "ซับ", onClick: () => addBlank("sub", i) }, { icon: "＋", label: "อุปกรณ์ (ไม่มี QR)", onClick: () => addBlank("hw", i) }, "-",
                       { icon: "×", label: `ลบแถว ${a.code || "นี้"}`, danger: true, onClick: () => setAdds((xs) => xs.filter((_, j) => j !== i)) }])}>
                       <td>{a.kind === "sub" ? "ซับ" : a.kind === "hw" ? <>อุปกรณ์ <small className="rw-muted">ไม่มี QR</small></> : a.cat === "SITE ITEM" ? <>พาร์ท <small className="rw-muted">SITE ITEM</small></> : "พาร์ท"}</td>
-                      <td className="rw-mono">{a._new ? <input className="input rw-cell rw-mono" placeholder="Code *" value={a.code} autoFocus={!a.code} onChange={(e) => up({ code: e.target.value.toUpperCase() })} aria-label="Code แถวใหม่" style={{ maxWidth: 190 }} /> : <b>{a.code}</b>} {addOnly ? <Pill tone="info">เพิ่มใหม่</Pill> : <Pill tone="mod">เพิ่ม {ver}</Pill>}{a.fromPdf ? <> <Pill tone="info">PDF</Pill></> : null}{a.note ? <div className="rw-muted small">{a.note}</div> : null}</td>
-                      <td><input className="input rw-cell" value={a.d || ""} onChange={(e) => up({ d: e.target.value })} aria-label={`Description ${a.code}`} /></td>
+                      <td className="rw-mono">{a._new ? <input className="input rw-cell rw-mono" placeholder="Code *" value={a.code} autoFocus={!a.code} onChange={(e) => up({ code: e.target.value.toUpperCase() })} aria-label="Code แถวใหม่" /> : <b>{a.code}</b>} {addOnly ? <Pill tone="info">เพิ่มใหม่</Pill> : <Pill tone="mod">เพิ่ม {ver}</Pill>}{a.fromPdf ? <> <Pill tone="info">PDF</Pill></> : null}{a.ref ? <> <Pill tone="info" title="ผูกกับบรรทัดนี้ในใบปะหน้า — แก้ Code แล้วคำเตือนใบปะหน้ายังหายเมื่อจำนวนครบ">{`ตามใบปะหน้า: ${a.ref.code}`}</Pill></> : null}{a.note ? <div className="rw-muted small">{a.note}</div> : null}</td>
+                      <td><input className="input rw-cell" value={a.d || ""} onChange={(e) => up({ d: e.target.value })} aria-label={`Description ${a.code}`} />{a.kind !== "hw" ? <AttachPdf file={a._file} disabled={!api.storeLibPdfs} onPick={(f) => up({ _file: f })} /> : null}</td>
                       <td className="r"><input className="input rw-cell rl-qty" type="number" min={a.kind === "hw" ? "0.01" : "1"} step={a.kind === "hw" ? "0.01" : "1"} placeholder="จำนวน" value={a.qty} onChange={(e) => up({ qty: e.target.value })} aria-label={`จำนวน ${a.code}`} autoFocus={a.fromPdf && noQ && i === adds.findIndex((x) => !(Number(x.qty) > 0))} /></td>
-                      <td className="r">{a.kind !== "hw" ? <input className="input rw-cell rl-qty" type="number" min="0" value={a.l || ""} onChange={(e) => up({ l: e.target.value })} aria-label={`ความยาว ${a.code}`} /> : null}</td>
+                      <td className="r">{a.kind !== "hw" ? <input className="input rw-cell rl-qty" type="number" min="0" step="any" value={a.l || ""} onChange={(e) => up({ l: e.target.value })} aria-label={`ความยาว ${a.code}`} /> : null}</td>
                       <td>{a.kind === "part" ? <input className="input rw-cell rw-mono" value={a.inv || ""} onChange={(e) => up({ inv: e.target.value.toUpperCase() })} aria-label={`INV ${a.code}`} /> : null}</td>
+                      <td>{a.kind === "part" ? <input className="input rw-cell" value={a.dm || ""} onChange={(e) => up({ dm: e.target.value })} aria-label={`วัสดุตามแบบ ${a.code}`} /> : null}</td>
                       <td>{a.kind === "part"
-                        ? <select className="select rw-cellsel" value={a.dest} onChange={(e) => up({ dest: e.target.value })} aria-label={`ใบงาน ${a.code}`}>{PART_DESTS.map((d) => <option key={d} value={d}>{destLabel(d)}</option>)}</select>
+                        ? <select className="select rw-cellsel" value={destVal(a)} onChange={(e) => up(destPatch(e.target.value))} aria-label={`ใบงาน ${a.code}`}>{PART_DESTS.map((d) => <option key={d} value={d}>{destLabel(d)}</option>)}<option value="SITE ITEM">SITE ITEM (ส่งไซต์)</option></select>
                         : a.kind === "sub" ? <select className="select rw-cellsel" value={a.procs} onChange={(e) => up({ procs: e.target.value })} aria-label={`งานซับ ${a.code}`}>{PROCS.map((p) => <option key={p} value={p}>SUB {SUB_SHORT[p]}</option>)}</select>
                         : <select className="select rw-cellsel" value={a.u || "pcs."} onChange={(e) => up({ u: e.target.value })} aria-label={`หน่วย ${a.code}`}><option value="pcs.">pcs.</option><option value="m.">m.</option></select>}</td>
                       <td><button type="button" className="rl-x" onClick={() => setAdds((xs) => xs.filter((_, j) => j !== i))} aria-label={`เอา ${a.code} ออก`}>×</button></td>
                     </tr>); })}</tbody>
-                </table>
+                </table></div>
               ) : <div className="rw-muted small" style={{ padding: 12 }}>เบอร์ที่ไม่มีใน BOM เดิม (เช่นแบบ Rev ใหม่เพิ่มพาร์ท) — เพิ่มแล้วจะอยู่ในยอดคงเหลือ ปล่อยในล็อตถัดไป</div>}
               <div className="rw-muted small" style={{ padding: "6px 12px" }}>คลิกขวาที่ตาราง = เพิ่มแถว (พิมพ์ในแถวได้เลย) / ลบแถว</div>
+              {adds.some((a) => a._file) ? <div className="rw-muted small" style={{ padding: "0 12px 6px" }} data-testid="attach-lan-note">ไฟล์ที่แนบเก็บบนเซิร์ฟเวอร์ในวง LAN — แนบ / เปิดดูได้เฉพาะเมื่อต่อเซิร์ฟเวอร์ · ถ้าเก็บไฟล์ไม่สำเร็จ ระบบยังบันทึกรายการให้</div> : null}
             </div>
           )}
         </div>

@@ -3,6 +3,16 @@
 import { registerI18n } from "../i18n-dom.js";
 
 const DICT = {
+  "วัสดุตามแบบ (ถ้าต่างจาก INV)": "Material per drawing (if different from INV)",
+  "วัสดุตามแบบ": "Material per drawing",
+  "แบบ PDF": "Drawing PDF",
+  "แนบ PDF": "Attach PDF",
+  "แนบไฟล์แบบ PDF เป็นแบบอ้างอิง (เก็บบนเซิร์ฟเวอร์ในวง LAN)": "Attach a drawing PDF as a reference (stored on the LAN server)",
+  "เอาไฟล์แนบออก": "Remove attached file",
+  "SITE ITEM (ส่งไซต์)": "SITE ITEM (ships to site)",
+  "ผูกกับบรรทัดนี้ในใบปะหน้า — แก้ Code แล้วคำเตือนใบปะหน้ายังหายเมื่อจำนวนครบ": "Linked to this cover-sheet line — the cover-sheet warning still clears after you edit the Code, once the quantity is complete",
+  "ไฟล์ที่แนบเก็บบนเซิร์ฟเวอร์ในวง LAN — แนบ / เปิดดูได้เฉพาะเมื่อต่อเซิร์ฟเวอร์ · ถ้าเก็บไฟล์ไม่สำเร็จ ระบบยังบันทึกรายการให้": "Attached files are stored on the LAN server — attach / view only while connected to it · if storing the file fails, the item is still saved",
+  "บันทึกรายการแล้ว แต่แนบไฟล์แบบไม่สำเร็จ — แนบไฟล์ได้เฉพาะเมื่อต่อเซิร์ฟเวอร์ในวง LAN": "Item saved, but attaching the drawing failed — files can only be attached while connected to the LAN server",
   "เอาที่เลือกตรงออก": "Remove the direct pick",
   "ถ้าตั้งใจเบิกเพิ่มเป็นอะไหล่ ยังบันทึกต่อได้ (จะถามยืนยันตอนบันทึก)": "If you withdraw spares on purpose you can still save (you will be asked to confirm)",
   "ซ้ำกับซับ": "In sub",
@@ -466,6 +476,10 @@ TPLS.push(
   ["ลบหมวด {1} แล้ว", "Category {1} deleted"],
   ["ลบหมวด {1}?", "Delete category {1}?"],
   ["ลบแถว {1} แล้ว", "Row {1} deleted"],
+  ["+ เพิ่ม {1} ×{2}", "+ Add {1} ×{2}"],
+  ["ตามใบปะหน้า: {1}", "From cover sheet: {1}"],
+  ["• แนบไฟล์แบบ PDF {1} ไฟล์ (เก็บบนเซิร์ฟเวอร์ในวง LAN)", "• {1} drawing PDF file(s) attached (stored on the LAN server)"],
+  ["{1}: คงชื่อเดิมของเบอร์ไว้ — ชื่อที่พิมพ์ในรายการเพิ่มต่างจากชื่อในระบบ", "{1}: kept the existing part name — the name typed in the added item differs from the one in the system"],
   ["⚠ พาร์ทนับซ้ำ {1} เบอร์ — ซับที่เลือกมีพาร์ทนี้อยู่แล้ว", "⚠ {1} part(s) counted twice — the selected sub-assembly already contains them"],
   ["{1} · ซับพ่วงมา {2} + เลือกตรงอีก {3} = {4}", "{1} · from sub-assembly {2} + picked directly {3} = {4}"],
   ["ไม่ได้เลือกพาร์ท {1} เบอร์ที่อยู่ในซับที่เลือกแล้ว ({2})", "Did not pick {1} part(s) already inside the selected sub-assemblies ({2})"],

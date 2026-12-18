@@ -841,7 +841,24 @@ export async function releaseLot({ plan, lotNo, date, userId, rows, append = fal
   try { const invs = [...new Set(rows.filter((r) => r.kind === "part").map((r) => r.material).filter(Boolean))].map((inv) => ({ inv, wpm: null })); if (invs.length) await addMaterialsFromRelease(plan.projectId, lotNo, invs); } catch (_) { /* ignore */ }
   // ★ 2026-12-01 ชิ้นงานพับจากแผ่น: น้ำหนัก/ชิ้น = แผ่นคลี่ × กก./ตร.ม. (คิดในฐานข้อมูลจาก DEVELOP SIZE ของแถว LIB) — เติมเฉพาะที่ยังเป็น 0
   try { await applyMaterialWeights(plan.projectId, false); } catch (_) { /* ยังไม่รัน migration-material-paint-2026-12-01.sql */ }
-  return res;
+  let nameNotes = []; try { nameNotes = await fillExtraNames(plan, rows); } catch (e) { console.warn("extra names", e); }   // ชื่อเบอร์ไม่สำเร็จ ไม่กระทบ QR
+  return nameNotes.length ? { ...res, nameNotes } : res;
+}
+// Description ของแถวที่เพิ่มด้วยมือ (plan.extra) → ชื่อเบอร์ · ใส่ให้เฉพาะเบอร์ที่ชื่อยังว่าง / เท่าเลขเบอร์ · มีชื่ออื่นอยู่แล้ว = คงชื่อเดิม แล้วคืนเป็นข้อความเตือน · เทส: test_72_add_item
+export async function fillExtraNames(plan, rows, io = {}) {
+  const want = (plan.extra || []).filter((x) => x.kind !== "hw" && String(x.d || "").trim() && rows.some((r) => NC(r.code) === NC(x.code)));
+  if (!want.length) return [];
+  const load = io.load || (async (codes) => { const { data, error } = await supabase.from("part_master").select("id, part_no, part_name, material, unit_weight, default_length_mm").eq("project_id", plan.projectId).in("part_no", codes); if (error) throw error; return data || []; });
+  const save = io.save || ((pm, name) => updatePartMaster(pm.id, { part_name: name, material: pm.material ?? null, unit_weight: pm.unit_weight ?? 0, default_length_mm: pm.default_length_mm ?? null }));
+  const data = await load(want.map((x) => x.code));
+  const notes = [];
+  for (const x of want) {
+    const pm = (data || []).find((p) => NC(p.part_no) === NC(x.code)); if (!pm) continue;
+    const cur = String(pm.part_name || "").trim();
+    if (!cur || NC(cur) === NC(pm.part_no)) await save(pm, x.d);
+    else if (NC(cur) !== NC(x.d)) notes.push(`${pm.part_no}: คงชื่อเดิมของเบอร์ไว้ — ชื่อที่พิมพ์ในรายการเพิ่มต่างจากชื่อในระบบ`);
+  }
+  return notes;
 }
 
 // ★ 2026-11-18 sim-test: แก้วันที่ของ M ในใบหลักแล้ว ประวัติ Modify ของล็อตในฐานข้อมูล (doc_date) ไม่ตาม → เรียก set_release_mod_date ให้ทุกล็อตที่ M นั้นแตะ
