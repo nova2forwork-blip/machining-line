@@ -1259,6 +1259,20 @@ export function explode(units, bom, picks = null) {
   }
   return { subs, parts };
 }
+// พาร์ทที่เลือกตรงๆ แต่ซับที่เลือกไว้ (หรือแผง) พ่วงมาให้แล้ว = นับซ้ำ · จับคู่ตามรหัสเต็ม (A กับ B คนละเบอร์) · เทส: test_71_pick_overlap
+export function pickOverlap(units, bom, picks) {
+  const all = picks || [];
+  const direct = all.filter((p) => p.kind !== "sub" && Number(p.qty) > 0);
+  if (!direct.length) return [];
+  const have = [...explode(units, bom, all.filter((p) => p.kind === "sub")).parts.values()];
+  const out = [];
+  for (const p of direct) {
+    const key = findLatest(bom.parts, p.code) || p.code;
+    const e = have.find((x) => NC(x.code) === NC(key));
+    if (e && e.qty > 0) out.push({ code: key, pick: p.code, direct: Number(p.qty), have: e.qty, total: e.qty + Number(p.qty) });
+  }
+  return out;
+}
 // เช็กลิสต์ PDF ของใบนี้: แผงจาก Unit → ซับจาก BOM แผง → พาร์ท (เฉพาะงานตัด/พับ/เหล็ก)
 export function coverage(units, bom, pdfs, catOf) {
   const pdfOf = (kind, c) => pdfs.find((d) => d.kind === kind && NC(d.code) === NC(c));

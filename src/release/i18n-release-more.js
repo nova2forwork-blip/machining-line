@@ -3,6 +3,11 @@
 import { registerI18n } from "../i18n-dom.js";
 
 const DICT = {
+  "เอาที่เลือกตรงออก": "Remove the direct pick",
+  "ถ้าตั้งใจเบิกเพิ่มเป็นอะไหล่ ยังบันทึกต่อได้ (จะถามยืนยันตอนบันทึก)": "If you withdraw spares on purpose you can still save (you will be asked to confirm)",
+  "ซ้ำกับซับ": "In sub",
+  "ซับที่เลือกไว้พ่วงพาร์ทนี้มาแล้ว — เลือกตรงอีกจะนับซ้ำ": "The selected sub-assembly already includes this part — picking it again counts it twice",
+  "พาร์ทนับซ้ำ": "Part counted twice",
   "ตรวจว่าวางแบบถูกครั้ง และแบบซับกับแบบพาร์ทตรงกัน — เตือนเท่านั้น ไม่บล็อกการบันทึก": "Check the drawings are from the right Modify and the sub and part drawings agree — warning only, saving is not blocked",
   "Ver. ในกรอบชื่อแบบที่วาง ไม่ตรงกับ Ver. ที่ใบ Modify ระบุ — ตรวจว่าใช้ไฟล์แบบถูกครั้งหรือไม่": "The Ver. in the dropped drawing's title block differs from the Ver. on the Modify sheet — check the right drawing file was used",
   "Ver. ในกรอบชื่อแบบ ไม่ตรงกับ Ver. ที่ใบ Modify ระบุ — อาจเป็นแบบของ Modify ครั้งถัดไป": "The drawing's Ver. differs from the Ver. on the Modify sheet — it may be the next Modify's drawing",
@@ -461,6 +466,10 @@ TPLS.push(
   ["ลบหมวด {1} แล้ว", "Category {1} deleted"],
   ["ลบหมวด {1}?", "Delete category {1}?"],
   ["ลบแถว {1} แล้ว", "Row {1} deleted"],
+  ["⚠ พาร์ทนับซ้ำ {1} เบอร์ — ซับที่เลือกมีพาร์ทนี้อยู่แล้ว", "⚠ {1} part(s) counted twice — the selected sub-assembly already contains them"],
+  ["{1} · ซับพ่วงมา {2} + เลือกตรงอีก {3} = {4}", "{1} · from sub-assembly {2} + picked directly {3} = {4}"],
+  ["ไม่ได้เลือกพาร์ท {1} เบอร์ที่อยู่ในซับที่เลือกแล้ว ({2})", "Did not pick {1} part(s) already inside the selected sub-assemblies ({2})"],
+  ["{1} เบอร์: {2} — ซับที่เลือกพ่วงพาร์ทนี้มาแล้ว (ถ้าเบิกเป็นอะไหล่ตั้งใจ ไม่ต้องแก้)", "{1} part(s): {2} — the selected sub-assembly already includes them (leave as is if you withdraw spares on purpose)"],
 );
 
 registerI18n({ dict: DICT, tpls: TPLS });

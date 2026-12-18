@@ -547,6 +547,8 @@ button.rt-grp-chip { font: inherit; }
 .rw-picked { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 6px 0 10px; }
 .rw-pick-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 4px 3px 10px; border-radius: 999px; font-size: 12px; background: var(--surface-3); border: 1px solid var(--border-soft); font-family: ui-monospace, monospace; }
 .rw-pick-chip.sub { background: var(--violet-bg); border-color: var(--violet-line); }
+.rw-pick-chip.dup { background: var(--rw-bad-bg); border-color: var(--rw-bad-bd); color: var(--bad-fg); }
+.rw-dup-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
 .rw-pick-chip button { border: 0; background: rgba(0,0,0,.07); border-radius: 50%; width: 18px; height: 18px; line-height: 16px; cursor: pointer; font-size: 13px; color: inherit; padding: 0; }
 .rw-pick-qty { width: 78px; margin: 0; text-align: right; padding: 5px 8px; }
 .rw-picked-row td { background: var(--accent-tint); }

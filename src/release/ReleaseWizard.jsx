@@ -8,7 +8,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import Icon from "../icons.jsx";
 import { askConfirm } from "../confirm.jsx";
 import { removeWithUndo, cancelUndo, insertNear, nearOf } from "../undoToast.js";
-import { drawingNoteLines, markingAsPanel, dwgRev, NC, baseOf, ncmp, nf, nlen, findKey, isStar, PART_CATS, PROCS, QR_CATS, ruleCat, ruleProc, procList, readPdfFiles, buildBom, runChecks, countUnits, coverage, unitIssues, parseUnitsPaste, normMockUnits, mockType, bomForSave, RELEASE_ORDER_RE, normalizeRO, roKey, inPlan, needOf, trimBom, lotRows, SHEETS, PART_DESTS, ruleDest, isPartSheet, TOTALS, cutMaterials, destLabel, CAT_DEST, loadPdfJs, readUnitsPdf, releasedOf, otherOf, makeCatOf, findLatest, newerRevOf, expandUnits, mockQty } from "./releaseCore.js";
+import { drawingNoteLines, markingAsPanel, dwgRev, NC, baseOf, ncmp, nf, nlen, findKey, isStar, PART_CATS, PROCS, QR_CATS, ruleCat, ruleProc, procList, readPdfFiles, buildBom, runChecks, countUnits, coverage, unitIssues, parseUnitsPaste, normMockUnits, mockType, bomForSave, RELEASE_ORDER_RE, normalizeRO, roKey, inPlan, needOf, trimBom, lotRows, SHEETS, PART_DESTS, ruleDest, isPartSheet, TOTALS, cutMaterials, destLabel, CAT_DEST, loadPdfJs, readUnitsPdf, releasedOf, otherOf, makeCatOf, findLatest, newerRevOf, expandUnits, mockQty, explode, pickOverlap } from "./releaseCore.js";
 import { SubKids, trailTo } from "./releaseUi.jsx";
 import DwgFinder from "./DwgFinder.jsx";   // ★ 2026-11-30 หาแบบที่ขาดจากโฟลเดอร์โปรเจค (แชร์ไดร์ฟ)
 import { readOrderFile, compareOrder, orderItemKind, orderKinds, subForPart } from "./orderSheet.js";
@@ -484,6 +484,7 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
     // โหมด items: ไม่มีที่อยู่ / แผง / PDF — เหลือ หัวใบ + เลือกซับ·พาร์ท + งานของซับ + หลังบันทึก
     const by = (k) => all.find((x) => x.k === k);
     const nS = picks.filter((x) => x.kind === "sub").length, nP = picks.length - nS;
+    const ovl = pickOverlap(units, bom, picks);
     const lost = picks.filter((x) => !findKey(x.kind === "sub" ? bom.subs : bom.parts, x.code));
     const bare = picks.filter((x) => { const k = x.kind === "sub" ? findKey(bom.subs, x.code) : null; return k && !(bom.subs[k].items || []).length; });
     const after = { ...by("after"), v: afterSave === "all" ? `ปล่อยทั้งหมดเป็น ${roNorm} ทันที (ซับ ${nf(allSel.subs.size)} เบอร์ · พาร์ท ${nf(allSel.parts.size)} เบอร์)` : by("after").v };
@@ -491,6 +492,7 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
       by("hdr"), ...(by("order") ? [by("order")] : []),
       { k: "picks", label: "เลือกซับ / พาร์ท", v: !picks.length ? "ยังไม่ได้เลือกเบอร์" : lost.length ? `ไม่พบในคลังของโปรเจค ${lost.length} เบอร์: ${lost.slice(0, 5).map((x) => x.code).join(", ")}` : `เลือกซับ ${nf(nS)} · พาร์ท ${nf(nP)} เบอร์ → รวมลูกที่แตกให้แล้ว ซับ ${nf(plan.subs.length)} · พาร์ท ${nf(plan.parts.length)} เบอร์`, s: !picks.length || lost.length ? "block" : "ok", go: 1 },
       ...(bare.length ? [{ k: "bare", label: "ซับที่ยังไม่มีเบอร์ลูก", v: `${bare.length} เบอร์: ${bare.slice(0, 5).map((x) => x.code).join(", ")} — ปล่อยได้แต่ไม่แตกลูก · ลงแบบซับที่หน้า "ซับ / พาร์ท ของโปรเจค" ก่อนจะได้เบอร์ลูก`, s: "warn", go: 1 }] : []),
+      ...(ovl.length ? [{ k: "dup", label: "พาร์ทนับซ้ำ", v: `${ovl.length} เบอร์: ${ovl.slice(0, 4).map((o) => `${o.code} ${nf(o.have)}+${nf(o.direct)}=${nf(o.total)}`).join(", ")}${ovl.length > 4 ? " …" : ""} — ซับที่เลือกพ่วงพาร์ทนี้มาแล้ว (ถ้าเบิกเป็นอะไหล่ตั้งใจ ไม่ต้องแก้)`, s: "warn", go: 1 }] : []),
       by("proc"), after,
     ];
   }, [cnt, cv, plan, hdrErr, roNorm, hdr, project, userName, units, ui, openN, bomSave, afterSave, allSel, itemsMode, picks, bom, order, orderCmp]);
@@ -1182,7 +1184,7 @@ function OrderChecklist({ order, orderCmp, orderHw, setOrderHw, onApply, hint, n
     </div>);
 }
 // ── ขั้น ② โหมด "เฉพาะซับ / พาร์ท": เลือกเบอร์จากคลังของโปรเจค + จำนวน (ไม่มีแผง · ไม่ต้องอัพ PDF) ──
-function PicksStep({ project, picks, setPicks, bom, lib, libState, catOf, onReloadLib, api, userName, order = null, orderCmp = [], orderHw = [], setOrderHw = () => {}, pendingPdfs = [], onPendingDone = () => {} }) {
+export function PicksStep({ project, picks, setPicks, bom, lib, libState, catOf, onReloadLib, api, userName, order = null, orderCmp = [], orderHw = [], setOrderHw = () => {}, pendingPdfs = [], onPendingDone = () => {} }) {
   const [tab, setTab] = useState("sub");
   // ★ 2026-11-03: วาง PDF แบบซับ/พาร์ทได้ที่นี่เลย (เหมือนขั้นอัพ PDF แผง) — อ่าน → บันทึกลงคลังของโปรเจคทันที → เลือกให้ ×1
   const [reading, setReading] = useState(null);
@@ -1202,6 +1204,8 @@ function PicksStep({ project, picks, setPicks, bom, lib, libState, catOf, onRelo
     setPicks((old) => { const rest = old.filter((p) => key(p.kind, p.code) !== key(kind, code)); return n > 0 ? [...rest, { code, kind, qty: n }] : rest; });
   };
   const nSub = picks.filter((p) => p.kind === "sub").length, nPart = picks.length - nSub;
+  const overlap = useMemo(() => pickOverlap([], bom, picks), [bom, picks]);
+  const dupSet = useMemo(() => new Set(overlap.map((o) => NC(o.code))), [overlap]);
   // ★ 2026-11-10 เลือกตามใบปะหน้า: ซับ/พาร์ท (QR) ที่มีในคลัง → เลือกให้ตามจำนวน · ที่เป็นสกรู/ยางในคลัง (hw) → ติ๊กเป็นอุปกรณ์ให้ · ที่ไม่มีในคลัง → แดง รอวาง PDF หรือติ๊กอุปกรณ์เอง
   const applyOrder = () => {
     if (!order) return;
@@ -1249,16 +1253,29 @@ function PicksStep({ project, picks, setPicks, bom, lib, libState, catOf, onRelo
         pdfs: got.map((d) => ({ file: d.file, kind: d.kind, code: d.code, famOf: d.famOf, page: d.page, _file: d._file, rev: dwgRev(d) })), by: userName || "" }, (m) => setReading({ msg: m }));
       // เลือกเบอร์ที่เพิ่งวางให้เลย ×1 (แก้จำนวนได้) — เบอร์ที่เลือกอยู่แล้วคงจำนวนเดิม
       // เลือกรุ่นล่าสุดของเบอร์นั้นให้ (ไฟล์ที่วางเป็นรุ่นใหม่กว่าอยู่แล้ว · ถ้าเคยเลือกรุ่นเก่าไว้ → เปลี่ยนเป็นรุ่นใหม่)
-      setPicks((old) => {
+      const nextPicks = (old) => {
         const next = old.map((p) => { const d = p.kind === "part" ? got.find((g) => g.kind === "part" && NC(g.code) !== NC(p.code) && newerRevOf({ [g.code]: 1 }, p.code)) : null; return d ? { ...p, code: d.code } : p; });
         const have = new Set(next.map((p) => key(p.kind, p.code)));
-        const oq = (c) => { const it = order && (order.items.find((x) => NC(x.code) === NC(c)) || order.items.find((x) => baseOf(x.code) === baseOf(c))); return it && Number(it.qty) > 0 ? Number(it.qty) : 1; };   // ★ 2026-11-17 ไม่สน Rev (ใบเขียน MAL132-5001 · แบบเป็น MAL132-5001 A → เดิมได้ ×1)   // จำนวนตามใบปะหน้า ถ้ามี
-        return [...next, ...got.filter((d) => !have.has(key(d.kind, d.code))).map((d) => ({ code: d.code, kind: d.kind, qty: oq(d.code) }))];
-      });
+        const oq = (c) => { const it = order && (order.items.find((x) => NC(x.code) === NC(c)) || order.items.find((x) => baseOf(x.code) === baseOf(c))); return it && Number(it.qty) > 0 ? Number(it.qty) : 1; };
+        const fresh = got.filter((d) => !have.has(key(d.kind, d.code))).map((d) => ({ code: d.code, kind: d.kind, qty: oq(d.code) }));
+        // พาร์ทที่ซับที่เลือกไว้ (รวมซับที่เพิ่งวาง) พ่วงมาให้แล้ว → เลือกเฉพาะส่วนที่ยังขาด ไม่นับซ้ำ · เทส: test_71_pick_overlap
+        const inSubs = [...explode([], { panels: {}, subs: merged.subs, parts: merged.parts }, [...next, ...fresh].filter((p) => p.kind === "sub")).parts.values()];
+        const skipped = [];
+        const kept = fresh.flatMap((p) => {
+          if (p.kind === "sub") return [p];
+          const e = inSubs.find((x) => NC(x.code) === NC(findLatest(merged.parts, p.code) || p.code));
+          if (!e || !(e.qty > 0)) return [p];
+          if (p.qty - e.qty <= 0) { skipped.push(p.code); return []; }
+          return [{ ...p, qty: p.qty - e.qty }];
+        });
+        return { list: [...next, ...kept], skipped };
+      };
+      const dupSkipped = nextPicks(picks).skipped;
+      setPicks((old) => nextPicks(old).list);
       onReloadLib();
       const gs = got.filter((d) => d.kind === "sub").length, gp = got.length - gs;
       const errs = (r && r.errors) || [];
-      setReading({ notes: drawingNoteLines(got), ok: `เพิ่มลงคลังแล้ว ซับ ${nf(gs)} · พาร์ท ${nf(gp)} เบอร์ — เลือกให้แล้ว ${order && got.some((d) => order.items.some((x) => baseOf(x.code) === baseOf(d.code) && Number(x.qty) > 0)) ? "ตามจำนวนในใบปะหน้า" : "×1"} แก้จำนวนในตารางได้เลย`, warn: [skipTxt, ...errs].filter(Boolean).join(" · ") });
+      setReading({ dupSkipped, notes: drawingNoteLines(got), ok: `เพิ่มลงคลังแล้ว ซับ ${nf(gs)} · พาร์ท ${nf(gp)} เบอร์ — เลือกให้แล้ว ${order && got.some((d) => order.items.some((x) => baseOf(x.code) === baseOf(d.code) && Number(x.qty) > 0)) ? "ตามจำนวนในใบปะหน้า" : "×1"} แก้จำนวนในตารางได้เลย`, warn: [skipTxt, ...errs].filter(Boolean).join(" · ") });
     } catch (e) { setReading({ err: "วาง PDF ไม่สำเร็จ: " + (e?.message || e) }); }
   }
   if (!project) return <div className="card rw-card"><div className="rw-empty"><Icon name="grid" size={26} /><b>ยังไม่ได้เลือกโปรเจค</b><span>กลับไปขั้น ① แล้วเลือกโปรเจค — เบอร์ที่เลือกได้มาจากคลังของโปรเจค</span></div></div>;
@@ -1276,7 +1293,7 @@ function PicksStep({ project, picks, setPicks, bom, lib, libState, catOf, onRelo
         <input ref={fileRef} type="file" accept="application/pdf,.pdf,.csv,text/csv" multiple hidden data-testid="pick-pdf-input" onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
       </div>
       {reading ? <div className={`rw-msg ${reading.err ? "bad" : reading.ok ? (reading.warn ? "warn" : "ok") : "info"}`}>
-        {reading.err || (reading.ok ? <>✓ {reading.ok}{reading.warn ? <> · {reading.warn}</> : null}{(reading.notes || []).map((t, i) => <div key={i} data-testid="rw-dwg-note">{t}</div>)}</> : reading.msg ? reading.msg : `กำลังอ่าน PDF ${reading.n}/${reading.of}…`)}
+        {reading.err || (reading.ok ? <>✓ {reading.ok}{reading.warn ? <> · {reading.warn}</> : null}{(reading.notes || []).map((t, i) => <div key={i} data-testid="rw-dwg-note">{t}</div>)}{(reading.dupSkipped || []).length ? <div data-testid="rw-dup-skip">{`ไม่ได้เลือกพาร์ท ${reading.dupSkipped.length} เบอร์ที่อยู่ในซับที่เลือกแล้ว (${reading.dupSkipped.slice(0, 4).join(", ")}${reading.dupSkipped.length > 4 ? " …" : ""})`}</div> : null}</> : reading.msg ? reading.msg : `กำลังอ่าน PDF ${reading.n}/${reading.of}…`)}
         {(reading.err || reading.ok) ? <button type="button" className="rw-link" style={{ marginLeft: 8 }} onClick={() => setReading(null)}>ปิด</button> : null}
       </div> : null}
       {libState.s === "loading" ? <div className="rw-msg info">กำลังโหลดคลังของโปรเจค…</div> : null}
@@ -1284,10 +1301,15 @@ function PicksStep({ project, picks, setPicks, bom, lib, libState, catOf, onRelo
       <div className="rw-picked">
         <span className="rw-muted small">เลือกแล้ว: ซับ <b>{nf(nSub)}</b> · พาร์ท <b>{nf(nPart)}</b> เบอร์</span>
         {picks.slice(0, 40).map((p) => (
-          <span key={key(p.kind, p.code)} className={`rw-pick-chip ${p.kind}`}>{p.code} <b>×{nf(p.qty)}</b><button type="button" aria-label={`เอา ${p.code} ออก`} onClick={() => setQty(p.kind, p.code, 0)}>×</button></span>))}
+          <span key={key(p.kind, p.code)} className={`rw-pick-chip ${p.kind}${p.kind !== "sub" && dupSet.has(NC(findLatest(bom.parts, p.code) || p.code)) ? " dup" : ""}`}>{p.code} <b>×{nf(p.qty)}</b><button type="button" aria-label={`เอา ${p.code} ออก`} onClick={() => setQty(p.kind, p.code, 0)}>×</button></span>))}
         {picks.length > 40 ? <span className="rw-muted small">… อีก {picks.length - 40} เบอร์</span> : null}
         {picks.length ? <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPicks([])}><Icon name="trash" size={13} /> ล้างที่เลือก</button> : null}
       </div>
+      {overlap.length ? <div className="rw-msg bad" role="alert" data-testid="pick-overlap">
+        <b>{`⚠ พาร์ทนับซ้ำ ${overlap.length} เบอร์ — ซับที่เลือกมีพาร์ทนี้อยู่แล้ว`}</b>
+        {overlap.slice(0, 12).map((o) => <div key={o.code} className="rw-dup-row"><span className="rw-mono">{`${o.code} · ซับพ่วงมา ${nf(o.have)} + เลือกตรงอีก ${nf(o.direct)} = ${nf(o.total)}`}</span><button type="button" className="rw-link" onClick={() => setQty("part", o.pick, 0)}>เอาที่เลือกตรงออก</button></div>)}
+        <div className="rw-muted small">ถ้าตั้งใจเบิกเพิ่มเป็นอะไหล่ ยังบันทึกต่อได้ (จะถามยืนยันตอนบันทึก)</div>
+      </div> : null}
       <div className="rw-tools">
         <div className="rw-seg">{[["sub", `ซับ (${nf(subs.length)})`], ["part", `พาร์ท (${nf(parts.length)})`]].map(([k, l]) => <button key={k} type="button" className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}</div>
         <input className="input rw-search" placeholder="ค้นหาเบอร์ / description" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -1301,7 +1323,7 @@ function PicksStep({ project, picks, setPicks, bom, lib, libState, catOf, onRelo
               <Fragment key={kind + r.code}>
                 <tr className={v ? "rw-picked-row" : ""}>
                   <td><input className="input rw-pick-qty" type="number" min="0" step="1" inputMode="numeric" placeholder="0" value={v || ""} aria-label={`จำนวน ${r.code}`} onChange={(e) => setQty(kind, r.code, e.target.value)} /></td>
-                  <td className="rw-mono">{kind === "sub" ? <button type="button" className="rw-tg" onClick={() => setOpen((o) => ({ ...o, [path]: !o[path] }))} aria-expanded={!!open[path]} title="ดูเบอร์ลูก">{open[path] ? "▾" : "▸"}</button> : null}<b>{r.code}</b>{isStar(r.code) ? <> <Pill tone="warn">Site *</Pill></> : null}</td>
+                  <td className="rw-mono">{kind === "sub" ? <button type="button" className="rw-tg" onClick={() => setOpen((o) => ({ ...o, [path]: !o[path] }))} aria-expanded={!!open[path]} title="ดูเบอร์ลูก">{open[path] ? "▾" : "▸"}</button> : null}<b>{r.code}</b>{isStar(r.code) ? <> <Pill tone="warn">Site *</Pill></> : null}{kind === "part" && dupSet.has(NC(r.code)) ? <> <Pill tone="bad" title="ซับที่เลือกไว้พ่วงพาร์ทนี้มาแล้ว — เลือกตรงอีกจะนับซ้ำ">ซ้ำกับซับ</Pill></> : null}</td>
                   <td className="rw-desc">{r.d}</td>
                   <td className="r">{nlen(r.l)}</td>
                   <td>{kind === "sub" ? (r.nKids ? <Pill tone="muted">{r.nKids} รายการ</Pill> : <Pill tone="warn" title="ยังไม่เคยลงแบบ PDF ของซับนี้ที่หน้า ซับ / พาร์ท ของโปรเจค">ยังไม่มีเบอร์ลูก</Pill>) : <span className="rw-muted small">{r.cat}</span>}</td>
