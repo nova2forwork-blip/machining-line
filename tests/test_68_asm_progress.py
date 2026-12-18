@@ -225,7 +225,7 @@ def test_dead_auto_close_removed():
 @P
 @pytest.mark.parametrize("needle", [
     "asmRemoveChild(", "asmRemoveInstalled(", "asmUndoRemove", "openPhoto", "AsmManualInput", "asmOpenCam",
-    "เปลี่ยนเบอร์", "เปลี่ยนบั้ง", "ย้อนกลับ", "บันทึกติดกระจก",
+    "เปลี่ยนเบอร์", "เปลี่ยนบั้ง", "บันทึกติดกระจก",
 ])
 def test_existing_controls_kept(needle):
     assert needle in WS
@@ -267,3 +267,27 @@ def test_small_labels_use_central_size(sel):
 def test_bottom_buttons_clear_home_bar():
     i = STN_CSS.index(".asw-actions {")
     assert "env(safe-area-inset-bottom)" in STN_CSS[i:STN_CSS.index("}", i)]
+
+
+@P
+def test_one_change_button_per_head_left_side():
+    """แถบเบอร์แม่ (ซับ · แผง · แพ็ก · ติดกระจก) มีปุ่มเปลี่ยนเบอร์ปุ่มเดียว อยู่ซ้ายสุด ก่อนชื่อเบอร์ — ยังถามยืนยันถ้ามีลูกค้าง"""
+    heads = [m.start() for m in re.finditer(r'<div className="asw-head">', STATION)]
+    assert len(heads) == 2
+    for h in heads:
+        blk = STATION[h:STATION.index("\n        </div>\n", h)]
+        assert blk.count('className="asw-change"') == 1, blk[:200]
+        assert blk.index('className="asw-change"') < blk.index('className="asw-hgrow"')
+    assert '← {isPack ? t("เปลี่ยนบั้ง", "Change bunk") : t("เปลี่ยนเบอร์", "Change part")}' in STATION
+    assert '← {t("เปลี่ยนเบอร์", "Change part")}' in STATION
+    assert 'confirmText: t("ทิ้ง", "Discard")' in fn_body(STATION, "const asmBack = async () => {", "asmReset();")
+
+
+@P
+def test_change_button_glove_size_dark_border_not_status_color():
+    i = STN_CSS.index(".asw-change {")
+    rule = STN_CSS[i:STN_CSS.index("}", i)]
+    for x in ("min-height: 48px", "background: var(--surface)", "border: 2px solid var(--text)", "font-size: 15px"):
+        assert x in rule, x
+    assert not re.search(r"\.asw-change\s*\{[^}]*(warn|amber|orange|--st-alert)", STN_CSS)
+    assert ".dept-packing .asw-change" not in STN_CSS

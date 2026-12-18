@@ -3180,12 +3180,11 @@ function AsmWorksheet({ asmParent, asmChildren, asmConflicts = new Map(), asmTyp
     return (
       <div className="asw">
         <div className="asw-head">
-          <button className="asw-change" onClick={subBack} title={t("ย้อนกลับ / เปลี่ยนเบอร์", "Back / change")}>← {t("ย้อนกลับ", "Back")}</button>
+          <button className="asw-change" onClick={subBack} title={t("ยกเลิกรอบนี้ แล้วสแกนเบอร์อื่น", "Cancel this round and scan another")}>← {t("เปลี่ยนเบอร์", "Change part")}</button>
           <div className="asw-hgrow">
             <div className="asw-hlabel">{asmParent.parentKind === "panel" ? t("ติดกระจก · แผง", "GLAZING · PANEL") : t("ติดกระจก · หน้าต่าง/ซับ", "GLAZING · WINDOW/SUB")}</div>
             <div className="asw-hno">{subNo}{panelAddrOf(asmParent.unit) ? <span className="asw-hname" data-testid="panel-addr"> @ {panelAddrOf(asmParent.unit)}</span> : null}{subName ? <span className="asw-hname">{subName}</span> : null}</div>
           </div>
-          <button className="asw-change" onClick={subBack}>{t("เปลี่ยนเบอร์", "Change")}</button>
         </div>
         <div style={{ maxWidth: 520, margin: "8px auto 0", width: "100%", background: "var(--surface)", border: "1px solid var(--dp-line)", borderRadius: 16, padding: "26px 20px 22px", textAlign: "center" }}>
           <div className="asw-q-title" style={{ fontSize: 15, color: "var(--dp-fg)", fontWeight: 700, marginBottom: 4 }}>{t("ติดกระจกกี่ชิ้น?", "How many to glaze?")}</div>
@@ -3303,7 +3302,8 @@ function AsmWorksheet({ asmParent, asmChildren, asmConflicts = new Map(), asmTyp
       </div>
 
       <div className="asw-head">
-        <button className="asw-change" onClick={asmBack} title={t("ย้อนกลับ / ยกเลิก", "Back / cancel")}>← {t("ย้อนกลับ", "Back")}</button>
+        {/* ปุ่มเดียวต่อแถบ: สองปุ่มที่ทำเหมือนกันทำให้คนงานคิดว่าต่างกัน · เทส: test_68_asm_progress */}
+        <button className="asw-change" onClick={asmBack} title={t("ยกเลิกรอบนี้ แล้วสแกนเบอร์อื่น", "Cancel this round and scan another")}>← {isPack ? t("เปลี่ยนบั้ง", "Change bunk") : t("เปลี่ยนเบอร์", "Change part")}</button>
         <div className="asw-hgrow">
           <div className="asw-hlabel">{isPack ? t("บั้งที่กำลังแพ็ก", "PACKING") : t("เบอร์แม่ที่กำลังทำ", "PARENT")}{kindTh ? ` · ${kindTh}` : ""}</div>
           <div className="asw-hno">{parentNo}{panelAddrOf(asmParent.unit) ? <span className="asw-hname" data-testid="panel-addr"> @ {panelAddrOf(asmParent.unit)}</span> : null}{parentName ? <span className="asw-hname">{parentName}</span> : null}</div>
@@ -3316,7 +3316,6 @@ function AsmWorksheet({ asmParent, asmChildren, asmConflicts = new Map(), asmTyp
         ) : (
           <div className="asw-scount"><b>{free ? scannedCount : `${nc(oldRows.reduce((s, r) => s + r.have, 0))}/${nc(oldRows.reduce((s, r) => s + r.qty, 0))}`}</b><span>{isPack ? t("แพ็กแล้ว", "packed") : free ? t("สแกนเข้าไปแล้ว", "scanned in") : t("ประกอบแล้ว", "assembled")}</span></div>
         )}
-        <button className="asw-change" onClick={asmBack}>{isPack ? t("เปลี่ยนบั้ง", "Change") : t("เปลี่ยนเบอร์", "Change")}</button>
       </div>
 
       {/* ซับ/แผง: จำนวนชุดที่ทำรอบนี้ −/+ (อย่างน้อย 1) · ยอดต้องใช้ในตารางคิดใหม่ทันที · 0 = ใส่ของเพิ่มในชิ้นเดิม (เลือกจากปุ่มเท่านั้น) */}

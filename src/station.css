@@ -846,7 +846,8 @@ table.stn-rec tr.stn-new td { color: var(--st-red); font-weight: 600; background
 .asw-hlabel { font-size: var(--st-fs-label); letter-spacing: 1.4px; color: var(--dp-fg); font-weight: 700; text-transform: uppercase; }
 .asw-hno { font-size: 20px; font-weight: 800; color: var(--text); font-family: var(--font-body); line-height: 1.15; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .asw-hname { font-size: 12px; color: var(--muted); font-weight: 500; font-family: var(--font-body); }
-.asw-change { flex-shrink: 0; background: var(--surface-2); color: var(--dp-fg); border: 1px solid var(--border); border-radius: 9px; padding: 8px 14px; font-size: 13px; font-weight: 600; cursor: pointer; }
+/* ยกเลิกรอบ / เปลี่ยนเบอร์แม่: พื้นขาว ขอบเข้ม (ไม่ใช้เหลือง/ส้ม = สีสถานะ "ขาด") · สูง 48px กดด้วยถุงมือ */
+.asw-change { flex-shrink: 0; min-height: 48px; background: var(--surface); color: var(--text); border: 2px solid var(--text); border-radius: 12px; padding: 6px 16px; font-size: 15px; font-weight: 800; white-space: nowrap; cursor: pointer; }
 .asw-change:active { transform: scale(.97); }
 .asw > .asw-head .asw-scount { flex-shrink: 0; text-align: center; padding: 2px 16px; border-left: 1px solid var(--dp-line); }
 .asw > .asw-head .asw-scount b { display: block; font-family: var(--font-body); font-size: 22px; font-weight: 800; color: var(--text); line-height: 1.15; }
@@ -918,7 +919,6 @@ table.asw-tab th.c-len, table.asw-tab th.c-qty, table.asw-tab th.c-prog { text-a
 .stn-asm-shell.dept-packing .asw-hlabel { color: var(--dp-fg); }
 .stn-asm-shell.dept-packing .asw-hno { color: var(--text); }
 .stn-asm-shell.dept-packing .asw-hname { color: var(--dp-fg); }
-.stn-asm-shell.dept-packing .asw-change { background: var(--dp-bg); color: var(--text); border-color: var(--dp-line); }
 .stn-asm-shell.dept-packing .asw-scanbtn { background: linear-gradient(180deg, var(--dp), var(--dp-dk)); box-shadow: 0 4px 0 var(--dp-dk); }
 .stn-asm-shell.dept-packing .asw-scanbtn:active { box-shadow: 0 2px 0 var(--dp-dk); }
 .stn-asm-shell.dept-packing .asw-stitle { color: var(--dp-fg); }
