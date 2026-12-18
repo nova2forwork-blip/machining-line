@@ -120,6 +120,17 @@ function rowsFor(sheet, lotRows, { plan, need }) {
   return { out, total, totalAt: 3 };
 }
 
+// INV ที่หน้า Mat ตั้งเบิกจริง = 0 + มีหมายเหตุ → Map เบอร์ → หมายเหตุ (ลง REMARK ของใบ Cutting) · เทส: test_73_cut_remark
+export function cutRemarks(lm, iss) {
+  const by = new Map();
+  for (const m of (lm && lm.mat) || []) {
+    const mi = (iss || {})[m.inv || "—"] || {}; const r = String(mi.r || "").trim();
+    if (!r || mi.n === "" || mi.n == null || Number(mi.n) !== 0) continue;
+    for (const p of m.parts || []) by.set(NC(p.code), r);
+  }
+  return by;
+}
+
 // เศษ ≥ 500 มม.: ความยาวซ้ำรวมกัน → "1230 x2, 640"
 const offTxt = (lens) => { const m = new Map(); for (const x of lens || []) m.set(x, (m.get(x) || 0) + 1); return [...m].map(([l, n]) => `${l}${n > 1 ? ` x${n}` : ""}`).join(", "); };
 // วัตถุดิบงานตัด / GLASS / ACCESSORIES = ใบเบิกวัสดุของล็อตนี้ (ไม่มี QR) — คิดจาก lotMaterials (2026-10-26: เดิมเป็นยอดทั้ง Release)
@@ -575,6 +586,12 @@ export function buildLotModel({ plan, need, lot, userName, printDate, only = nul
     // ★ 2026-11-04 แก้ใบปล่อยในหน้าล็อต: plan.sheetEdit[ล็อต][ใบ][rowId][คอลัมน์] = ข้อความ · แก้ได้เฉพาะ REMARK / สั่งตัดเพิ่ม / REV. / ADDRESS (ไม่แตะจำนวน/เบอร์ที่ผูก QR)
     const edits = ((plan.sheetEdit || {})[lot.no] || {})[sheet.k] || {};
     cols0.forEach((c, i) => { if (isRm(c.en) || c.th === "สั่งตัดเพิ่ม" || c.en === "REV." || c.en === "ADDRESS") { cols0[i] = { ...c, edit: true }; } });
+    // ช่องที่ผู้ใช้พิมพ์ทับหรือลบเอง (มี key ใน sheetEdit แม้เป็น "") ไม่ถูกทับด้วยหมายเหตุจากหน้า Mat · เทส: test_73_cut_remark
+    const rmAt0 = cols0.findIndex((c) => isRm(c.en));
+    if (sheet.k === "CUTTING" && rmAt0 >= 0) {
+      const auto = cutRemarks(lm, (plan.lotIssue || {})[lot.no]);
+      if (auto.size) for (const r of out) { const t = r.kid || r.id == null ? "" : auto.get(NC(r.id)); if (t && (edits[r.id] || {})[rmAt0] === undefined) r.vals[rmAt0] = [r.vals[rmAt0], t].filter(Boolean).join(" · "); }
+    }
     for (const r of out) { const e = r.id != null ? edits[r.id] : null; if (e) for (const [ci, v] of Object.entries(e)) if (cols0[ci] && cols0[ci].edit && !r.kid) { r.vals[ci] = v; r.edited = true; } }
     const cols = LANG === "en" ? cols0.map((c) => ({ ...c, en: c.th === "สั่งตัดเพิ่ม" ? "EXTRA CUT" : c.en, th: "" })) : cols0;   // EN = ไม่มีแถวหัวภาษาไทย
     // ★ 2026-12-11 ผู้ใช้: "ปล่อยงานแบบ M จะไม่มีใบปะใหม่ มีแค่งานเอาไปแทน" → ใบของ M (lot.mod) ไม่มีใบปะหน้า
