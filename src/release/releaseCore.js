@@ -69,7 +69,6 @@ export const nf = (n, d = 0) => Number(n || 0).toLocaleString("en-US", { minimum
 export const nlen = (n) => (n == null || n === "" ? "" : Number(n).toLocaleString("en-US", { maximumFractionDigits: 2 }));
 
 // ── Category ตามกติกาเบอร์ (ตรงไฟล์ Excel จริง 1,042/1,042) ──
-export const CATS = ["MACHINING PART", "BENDING PART", "STEEL PART", "SUB-ASSEMBLY PART", "SUB-ASSEMBLY BY ENCLOS", "GLASS", "FASTENER & GASKET", "VENT"];
 export const QR_CATS = new Set(["MACHINING PART", "BENDING PART", "STEEL PART", "SITE ITEM"]);   // พาร์ทที่ผลิตเอง = มี QR (Site Item = ชิ้นที่มี * ส่งไปไซต์ แต่ยังผลิตเอง)
 export const PROCS = ["พับ", "เชื่อม", "ยิง", "Site Item"];   // ลำดับแสดงผล: พับ · เชื่อม · ยิง · Site Item
 // หมวดอัตโนมัติ (ปุ่ม Auto): เบอร์ที่มี * = SITE ITEM · ที่เหลือตามรหัสเบอร์ (ruleCatBase)

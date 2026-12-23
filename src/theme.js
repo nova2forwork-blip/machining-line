@@ -18,8 +18,6 @@ export function applyTheme() {
   } catch { /* ignore */ }
 }
 
-export function getTheme() { return THEME; }
-
 export function setTheme(t) {
   if (!THEMES.includes(t) || t === THEME) return;
   THEME = t;

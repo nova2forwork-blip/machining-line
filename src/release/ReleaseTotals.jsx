@@ -325,11 +325,6 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
   const setMarking = (unit, on) => onPlanChange && onPlanChange({ ...plan, markOv: { ...(plan.markOv || {}), [NC(unit)]: !!on } });
   const setFloor = (keys, v) => { if (!onPlanChange) return; const ks = new Set(keys); const f = String(v || "").trim().toUpperCase();
     onPlanChange({ ...plan, units: units.map((u) => { if (!ks.has(addrKey(u.addr))) return u; const { floor: _f, ...rest } = u; return f ? { ...rest, floor: f } : rest; }) }); };
-  // ★ 2026-11-11 แบบ B "ตารางเดียว แก้ในช่อง": เปิดโหมดแก้ → พิมพ์จำนวน / ความยาวในช่องได้เลย (เหมือน Excel)
-  //   ที่แก้ค้างไว้นับรวมที่แถบล่าง → "บันทึกเป็น M-00x" เปิดหน้า Modify เดิมพร้อมรายการที่แก้ (ใส่เหตุผล · ตรวจยอดที่ทำไปแล้ว · ยืนยัน)
-  // ★ 2026-11-11 มุมมอง: แบบเดิม (ค่าเริ่ม) / แบบใหม่ (ตารางเดียว แก้ในช่อง · ทดลอง) — จำไว้ในเครื่อง
-  // ★ 2026-11-12 ผู้ใช้: "เอาแบบเดิม แบบใหม่ออก ใช้ตารางที่เลือก" → ใช้ตารางแบบเดิมเสมอ (ไม่มีปุ่มสลับ)
-  const viewB = false;
   // ★ 2026-11-12 ผู้ใช้: "ทุกตารางให้แก้ได้เหมือนตารางเต็ม · เลือก save เป็น M หรือไม่ก็ได้ · Ctrl+Z ได้" → ตัวแก้กลาง (bomEdit.jsx) ใช้ทุกแท็บ
   const ed = useBomEdit({ plan, rel, onSaveDirect: onPlanChange ? async (np) => { await onPlanChange(np); } : null, onModify: onInlineModify });
   const E = ed.eCell;
@@ -792,7 +787,6 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
         {TOTALS.filter((g) => g.k === "mat").map(headBtn)}
       </div>
 
-      {viewB ? null : (<>
       {grp === "part" && onPlanChange ? (
         <PartGroupBar mode={plan.partMode} groups={plan.partGroups} catOv={plan.catOv} bom={plan.bom} counts={catCount} filter={partGrp}
           onFilter={(g) => { setPartGrp(g); setLimit(PAGE); }}
@@ -851,7 +845,6 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
       {total > shown ? <div className="rt-more"><button type="button" className="btn btn-ghost btn-sm" onClick={() => setLimit((n) => n + PAGE)}>แสดงเพิ่ม ({nf(Math.min(PAGE, total - shown))})</button></div> : null}
         </>
       )}
-      </>)}
       {ed.barEl}
       {menu.el}
     </div>

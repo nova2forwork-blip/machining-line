@@ -151,20 +151,6 @@ function parseOneBunk(rows) {
   return { meta, units };
 }
 
-// ── แผนลงตู้จาก Excel (ไฟล์ Pack Unit) → แถวบั้ง / ตู้ / shipment (ดู containerPlan.js) ──
-//   ชีตที่ซ่อนอยู่ข้าม · ตัวอ่านจริงอยู่ที่ parseContainerSheets (ไม่แตะ XLSX → ทดสอบแยกได้)
-export async function readContainerExcel(file) {
-  const { parseContainerSheets } = await import("./containerPlan.js");
-  const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
-  const meta = wb.Workbook && Array.isArray(wb.Workbook.Sheets) ? wb.Workbook.Sheets : null;
-  const sheets = [];
-  wb.SheetNames.forEach((name, i) => {
-    if (meta && meta[i] && meta[i].Hidden) return;
-    sheets.push({ name, rows: XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: "", raw: true }) });
-  });
-  return parseContainerSheets(sheets);
-}
-
 // ทุกชีตที่มองเห็นของไฟล์ Excel เป็นแถวดิบ [{ name, rows }] — ให้ตัวอ่านใบแพ็ก (packingForms.js) และแผนลงตู้ (containerPlan.js) ใช้ร่วมกัน
 export async function readSheetsRaw(file) {
   const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });

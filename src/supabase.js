@@ -578,58 +578,6 @@ export async function lookupCancelledQr(qr) {
   } catch { return null; }
 }
 
-// หาชิ้นงานจาก "เบอร์พาร์ท" (แทนการสแกน QR — เผื่อ QR เสีย/พิมพ์เอง)
-// ★ สำคัญ: พาร์ทเดียวอาจมีหลาย release → ถ้าเลือก release มั่ว "เลขรัน (PROCESS/BALANCE)"
-//   จะแยกคนละชุดกับตอนสแกน QR (ที่ได้ release เจาะจงจากตัว QR) → ยอดไม่ตรงกัน
-//   แก้: เลือก "release ที่กำลังทำอยู่" = release ที่มี machine_record ล่าสุดของพาร์ทนี้
-//   → พิมพ์เบอร์พาร์ทแล้วไปนับต่อกับชุดเดียวกับที่สแกน (เลขรันตรงกัน)
-// ทำเป็นขั้น ๆ (เลี่ยง embedded-filter ของ PostgREST ที่ไม่เสถียร):
-export async function findUnitByPartNo(partNo) {
-  const p = String(partNo || "").trim();
-  if (!p) return null;
-  if (typeof navigator !== "undefined" && navigator.onLine === false) return null;  // ต้องมีเน็ต
-  // 1) หาพาร์ทที่ part_no ตรง (ไม่สนตัวพิมพ์เล็ก-ใหญ่/ช่องว่างหัวท้าย)
-  // ★ 2026-10-10 ตรวจรอบ 3: ilike (_ % เป็น wildcard) → เทียบเบอร์ตรงอีกชั้น (ไม่สนตัวพิมพ์) แบบ findPartByNo
-  const { data: pms, error: e1 } = await supabase
-    .from("part_master").select("id, part_no").ilike("part_no", p);
-  if (e1) { console.warn("findUnitByPartNo (part_master) error", e1); return null; }
-  const ids = (pms || []).filter((x) => samePartNo(x.part_no, p)).map((x) => x.id).filter(Boolean);
-  if (!ids.length) return null;                            // ไม่มีพาร์ทเบอร์นี้ในระบบ
-
-  // 2) หา "release ที่กำลังทำอยู่" = release ที่เพิ่งมี machine_record ล่าสุดของพาร์ทนี้
-  //    (จับให้ตรงกับชุดที่สแกน QR อยู่ → เลขรันไม่แตกเป็นคนละชุด)
-  let activeReleaseId = null;
-  const { data: recent } = await supabase
-    .from("machine_records").select("release_id")
-    .in("part_master_id", ids)
-    .not("release_id", "is", null)
-    .order("recorded_at", { ascending: false })
-    .limit(1);
-  if (recent && recent[0]) activeReleaseId = recent[0].release_id;
-
-  // 3) เอา unit สักตัวของ release ที่กำลังทำ (ยังไม่เคยทำ → activeReleaseId=null ค่อย fallback)
-  let u = null;
-  if (activeReleaseId) {
-    const { data } = await supabase
-      .from("part_units").select(UNIT_SELECT)
-      .eq("release_id", activeReleaseId).in("part_master_id", ids)
-      .order("unit_no", { ascending: true }).limit(1);
-    u = (data && data[0]) || null;
-  }
-  // fallback: ยังไม่เคยทำพาร์ทนี้ (ไม่มี record) → เอา unit แรกที่ผูก release แล้ว
-  if (!u) {
-    const { data, error } = await supabase
-      .from("part_units").select(UNIT_SELECT)
-      .in("part_master_id", ids)
-      .order("release_id", { ascending: true, nullsFirst: false })
-      .order("unit_no", { ascending: true }).limit(1);
-    if (error) { console.warn("findUnitByPartNo error", error); return null; }
-    u = (data && data[0]) || null;
-  }
-  if (u) cacheUnit(u);
-  return u;
-}
-
 // พิมพ์เบอร์พาร์ท → คืน "ตัวเลือกระดับโปรเจค" (part_no ไม่ซ้ำในโปรเจคเดียว = 1 โปรเจค 1 part_master)
 // ★ ผู้ใช้เลือกแค่ "โปรเจค" พอ (ไม่ต้องเลือก release) — ระบบ resolve unit ให้เอง
 //   • done = ขั้นตอนนี้ (operation) "เคยทำ" ของโปรเจคนี้ไปกี่ครั้ง → เรียงโปรเจคที่ยังไม่เคยทำขึ้นก่อน
@@ -1683,7 +1631,6 @@ export async function resolveDeadLetter(id) {
 // components = [{ child_pm_id, qty }] · แทนที่ทั้งชุด · ลูกต้องอยู่โปรเจคเดียวกัน (DB บังคับ)
 // ★ 2026-12-15 #2: source = มาจากหน้าไหน (part_master / bunk_import / release / plan / library) → ฐานเก็บประวัติก่อน → หลัง
 //   ฐานก่อนชุด 3 (ไม่มี p_source) → ส่งแบบเดิม
-export const BOM_SOURCES = ["part_master", "bunk_import", "release", "plan", "library"];
 export async function setBom(parentPmId, components, source) {
   const args = { p_token: authToken(), p_parent_pm_id: parentPmId, p_components: components };
   let { data, error } = await supabase.rpc("authz_set_bom", { ...args, p_source: source || null });
@@ -2071,19 +2018,8 @@ export async function setPkgManifest(pmId, manifest, meta) {
   return data || { ok: false, reason: "error" };
 }
 
-// ── แผนลงตู้ (container loading plan) — ต้องรัน migration-container-plan-2026-11-23.sql ──
-//   อ่าน: [{ id, shipment, container_no, bunk_no, row_no, col_no, len_mm, w_mm, note, bunk: { units, packed, qr, status } | null }]
+// ฐานที่ยังไม่ได้รัน migration ของตู้ / แพ็กกิ้ง / จัดบั้ง → คืน not_installed แทน error
 const cpMissing = (e) => !!e && (e.code === "PGRST202" || e.code === "42883" || /could not find the function|does not exist/i.test(String(e.message || "")));
-export async function listContainerPlan(projectId) {
-  const { data, error } = await supabase.rpc("container_plan_list", { p_token: authToken(), p_project_id: projectId });
-  if (error) { if (cpMissing(error)) return { ok: false, reason: "not_installed", rows: [] }; flagAuth(error); throw error; }
-  return { ok: true, rows: Array.isArray(data) ? data : [] };
-}
-export async function saveContainerPlan(projectId, rows, deleteIds = []) {
-  const { data, error } = await supabase.rpc("container_plan_save", { p_token: authToken(), p_project_id: projectId, p_rows: rows || [], p_delete: deleteIds || [] });
-  if (error) { if (cpMissing(error)) return { ok: false, reason: "not_installed" }; flagAuth(error); throw error; }
-  return data || { ok: false, reason: "error" };
-}
 
 // ── ตารางแพ็กกิ้ง (ลงแพ็กกิ้ง) — ต้องรัน migration-packing-table-2026-11-23.sql ──
 export async function packingList(projectId) {
@@ -2138,12 +2074,6 @@ export async function bunkBoard(projectId) {
   if (error) { if (cpMissing(error)) return { ok: false, reason: "not_installed", bunks: [] }; flagAuth(error); throw error; }
   return { ok: true, bunks: Array.isArray(data) ? data : [] };
 }
-export async function bunkMoveUnits(projectId, fromPmId, toPmId, moves) {
-  const { data, error } = await supabase.rpc("bunk_move_units", { p_token: authToken(), p_project_id: projectId, p_from: fromPmId, p_to: toPmId, p_moves: moves || [] });
-  if (error) { if (cpMissing(error)) return { ok: false, reason: "not_installed" }; flagAuth(error); throw error; }
-  return data || { ok: false, reason: "error" };
-}
-
 // ── รูปตอนแพ็ก (packing photos) — อัปขึ้น Storage แล้วผูก path กับเบอร์แพ็ก ──────
 // อัปโหลด 1 รูป (blob) → คืน path ในบัคเก็ต 'packing-photos'
 // ★ รอบ 12 (C4): ขอ "ตั๋ว" ก่อนอัป (ต้องล็อกอิน) → อัปไปที่ <ตั๋ว>/ชื่อไฟล์ · ไฟล์ lockdown บังคับให้ต้องมีตั๋ว

@@ -537,9 +537,6 @@ const fmtHrs = (secs) => {
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}`;   // HH:MM:SS
 };
 
-// ─── เสียง + สั่น ตอบรับการสแกน (สำคัญบนหน้าโรงงานที่ไม่ได้จ้องจอ) ───────────────
-let _audioCtx = null;
-
 // ─── Date range presets ─────────────────────────────────────────────────────
 const PRESETS = [
   { value: "day", label: "วันนี้" },
