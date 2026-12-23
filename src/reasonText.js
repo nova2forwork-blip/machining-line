@@ -1,8 +1,5 @@
-// รหัสเหตุผลจาก server (record_machine_work / record_scan_by_qr* / record_assembly* / คิวออฟไลน์) → ข้อความ TH/EN
-// ★ 2026-12-15 แหล่งเดียวของหน้าเครื่อง (เดิมแยก 3 ที่ใน Station.jsx: ข้อความสแกน · ข้อความแพ็ก · รายการ "ซิงค์ไม่สำเร็จ"
-//   → รายการ "ซิงค์ไม่สำเร็จ" ไม่รู้จักรหัสของแพ็ก 17 ตัว ขึ้นรหัสดิบ เช่น parent_not_found)
-//   pytest tests/test_56b_reason_text.py ดึงรหัสจากฟังก์ชันในฐาน + คิวในเว็บ แล้วเช็กว่ามี TH/EN ครบทุกที่ที่แสดง
-//   t(th, en) = ตัวเลือกภาษาของหน้าเครื่อง · ctx: undefined = ข้อความสแกน · "asm" = ประกอบ / แพ็ก · "rejected" = รายการ "ซิงค์ไม่สำเร็จ"
+// รหัสเหตุผลจาก server → ข้อความ TH/EN แหล่งเดียวของหน้าเครื่อง · t(th, en) · ctx: undefined = สแกน · "asm" = ประกอบ/แพ็ก · "rejected" = รายการซิงค์ไม่สำเร็จ
+// tests/test_56b_reason_text.py เช็กว่ารหัสจากฐาน + คิวเว็บมี TH/EN ครบทุกที่
 
 // ทุกที่ใช้ร่วม
 const BASE = (t) => ({
@@ -74,9 +71,8 @@ export function reasonText(code, t, ctx) {
   return base[code] || code || t("ไม่ทราบสาเหตุ", "unknown");
 }
 
-// ★ 2026-12-15 ไฟล์ 44: เหตุผลที่ edit_scan คืน (แก้ / ลบสแกน ในตารางสแกนของเครื่อง หน้าออฟฟิศ) → ข้อความ
-//   หน้าออฟฟิศเรียกด้วย t ค่าตั้งต้น (= ไทย) แล้ว i18n-dom แปลเป็น EN (คำแปลอยู่ i18n-app.js) · เดิมขึ้นรหัสดิบ เช่น "ไม่สำเร็จ: bad_qty"
-//   pytest tests/test_58b_edit_scan_guard.py เช็กว่าทุกรหัสที่ edit_scan คืนมี TH / EN
+// เหตุผลที่ edit_scan คืน · หน้าออฟฟิศใช้ t ค่าตั้งต้น (ไทย) แล้ว i18n-dom แปล (คำแปลใน i18n-app.js)
+// tests/test_58b_edit_scan_guard.py เช็กว่าทุกรหัสมี TH/EN
 const EDIT = (t, d) => ({
   bad_qty: t("จำนวนต้องเป็น 0 ขึ้นไป", "quantity must be 0 or more"),
   bad_seconds: t("เวลาทำงานติดลบไม่ได้", "run time can't be negative"),

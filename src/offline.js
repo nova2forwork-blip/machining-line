@@ -11,8 +11,7 @@ const ST_UNITS = "units";       // key = qr_code → object (รูปเดี�
 const ST_KV = "kv";             // key/value ทั่วไป (snapshot ความคืบหน้า ฯลฯ)
 
 let _dbPromise = null;
-// ★ รอบ 12 (D): Safari ปิด connection ของ IndexedDB เองเมื่อแอปอยู่เบื้องหลังนาน / ที่เก็บตึง → เดิมใช้ connection ตายต่อ
-//   (ทุกคำสั่งพลาดเงียบ → แคชออฟไลน์ใช้ไม่ได้จนรีโหลดแอป) · ตอนนี้: ปิด/พัง = เปิดใหม่อัตโนมัติ · เปิดไม่ได้ = ลองใหม่หลัง 30 วิ
+// Safari ปิด connection ของ IndexedDB เอง (เบื้องหลังนาน / ที่เก็บตึง) → ปิด/พัง = เปิดใหม่ · เปิดไม่ได้ = ลองใหม่หลัง 30 วิ
 function db() {
   if (_dbPromise) return _dbPromise;
   _dbPromise = new Promise((resolve) => {
@@ -119,10 +118,8 @@ export function getCachedUnit(qr) {
   return tx(ST_UNITS, "readonly", (s) => s.get(String(qr).trim()));
 }
 
-// ── แม่แบบต่อแถว Release (2026-12-03 ทดสอบหน้าเครื่องออฟไลน์) ─────────────────────
-//   เดิมแคชแค่ 4,000 QR ล่าสุด → ชิ้นที่ปล่อยนานกว่านั้น สแกนออฟไลน์ขึ้น "ไม่พบเบอร์พาร์ทนี้ในระบบ" ทั้งที่มีจริง
-//   QR = "<เบอร์พาร์ท>-<6 ตัวแรกของ release id>-<ลำดับ>" → เก็บแม่แบบ 1 ก้อนต่อแถว Release (เบา) แล้วประกอบ unit จาก QR ได้ทุกลำดับ
-//   ซิงค์แล้วเซิร์ฟเวอร์หา QR จริงเอง (record_machine_work รับ p_qr) · QR ที่ถูกยกเลิก = เซิร์ฟเวอร์ปฏิเสธตอนซิงค์ (ไปคิวที่ถูกปฏิเสธ)
+// QR = "<เบอร์พาร์ท>-<6 ตัวแรกของ release id>-<ลำดับ>" → เก็บแม่แบบต่อแถว Release ให้ออฟไลน์ประกอบ unit ได้ทุกลำดับ
+// ตอนซิงค์เซิร์ฟเวอร์หา QR จริง (record_machine_work รับ p_qr) · QR ยกเลิก = ถูกปฏิเสธ
 const QR_RE = /^(.*\S)-([0-9A-F]{6})-(\d{1,6})$/i;
 const tplKey = (hex, partNo) => "tpl:" + String(hex).toUpperCase() + "|" + String(partNo || "").replace(/\s+/g, " ").trim().toUpperCase();
 export function parseUnitQr(qr) {

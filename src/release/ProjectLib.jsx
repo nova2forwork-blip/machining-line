@@ -1,8 +1,5 @@
-// ══════════════════════════════════════════════════════════════════════════
-// ซับ / พาร์ท ของโปรเจค — office ลงแบบซับ/พาร์ท (PDF) แยกหมวดไว้ที่โปรเจค
-//   Release ลงแค่แผง → แผงไหนใช้ซับ/พาร์ทตัวไหน ระบบดึงจากที่นี่ไปใส่ใน Release ให้เอง
-//   เก็บ: part_master + BOM ของซับ (ในระบบเดิม) + หมวด/งานซับ/ใบงาน (แถว LIB ใน release_plans)
-// ══════════════════════════════════════════════════════════════════════════
+// ซับ/พาร์ทของโปรเจค: Release ลงแค่แผง ระบบดึงซับ/พาร์ทจากที่นี่ไปใส่ให้เอง
+// เก็บใน part_master + BOM ของซับ + หมวด/งานซับ/ใบงาน (แถว LIB ใน release_plans)
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useUndoState } from "../undo.js";
 import Icon from "../icons.jsx";
@@ -16,13 +13,13 @@ import "./i18n-release.js";   // คำแปลอังกฤษของห�
 const EMPTY = { panels: {}, subs: {}, parts: {} };
 
 export default function ProjectLib({ projectId, projectCode, api, user, onBack, onSaved, demoTools = null }) {
-  // ★ 2026-11-12 R5: โฟลเดอร์ PDF ของโปรเจคนี้ (รหัสซ้ำหลายตึก = แยกโฟลเดอร์)
+  // โฟลเดอร์ PDF ของโปรเจคนี้ (รหัสซ้ำหลายตึก = แยกโฟลเดอร์)
   const [pdfFolder, setPdfFolder] = useState("");
   useEffect(() => { let alive = true; if (api.pdfFolderOf) api.pdfFolderOf(projectId, projectCode).then((f) => { if (alive) setPdfFolder(f); }).catch(() => {}); return () => { alive = false; }; }, [api, projectId, projectCode]);
   const [lib, setLib] = useState(null);
   const [state, setState] = useState({ s: "loading" });
   const [pdfs, setPdfs] = useState([]);
-  // ★ 2026-11-04 หมวด / งานซับ / ใบงาน / โหมดหมวด = state เดียวที่ Ctrl+Z ย้อนได้ (แก้หลายอย่างพร้อมกัน = 1 ขั้น)
+  // หมวด / งานซับ / ใบงาน / โหมดหมวด รวมเป็น state เดียว → แก้หลายอย่างพร้อมกัน = Ctrl+Z 1 ขั้น
   const [ov, setOv, resetOvHist] = useUndoState({ catOv: {}, procOv: {}, destOv: {}, partMode: "auto", partGroups: [] }, { label: "หมวด / งานของซับ / ใบงาน", coalesceMs: 300 });
   const { catOv, procOv, destOv, partMode, partGroups } = ov;
   const [tab, setTab] = useState("sub");
@@ -33,9 +30,8 @@ export default function ProjectLib({ projectId, projectCode, api, user, onBack, 
   const [saving, setSaving] = useState({ busy: false, msg: "", err: "", done: null });
   const [open, setOpen] = useState({});   // ซับที่กางดูเบอร์ลูก
   const fileRef = useRef(null);
-  // ★ 2026-12-01 ผู้ใช้: "planning จะให้ทำงานผ่านแอปเลย" — แก้ INV ของพาร์ทในคลังได้ที่นี่ (กดที่ช่อง · หรือก๊อป Code | INV จาก Excel มาวาง)
-  //   พาร์ทที่มีแต่ DWG (โปรเจค AU) ไม่มี INV ให้อ่าน → ใส่ที่นี่ครั้งเดียว ทุก Release ดึงไปใช้ (ใบเดิมกด "อัปเดต BOM จากคลัง")
-  // ★ 2026-12-04 ยืนยันความยาวที่น่าสงสัย (คนเทียบกับแบบแล้ว) → ไม่เตือนเบอร์นั้นอีก
+  // แก้/วาง INV (Code | INV จาก Excel) ได้ที่นี่ · พาร์ทที่มีแต่ DWG ไม่มี INV ให้อ่าน ใส่ครั้งเดียวทุก Release ดึงไปใช้
+  // ยืนยันความยาวน่าสงสัยแล้ว → ไม่เตือนเบอร์นั้นอีก
   const [lenBusy, setLenBusy] = useState("");
   async function okLen(x) {
     setLenBusy(x.code);
@@ -72,7 +68,6 @@ export default function ProjectLib({ projectId, projectCode, api, user, onBack, 
     if (n) setInvEd((o) => ({ ...o, ...r.set }));
     setReading({ warn: [n && `วาง INV ${n} เบอร์แล้ว (ยังไม่บันทึก — กด "บันทึก" มุมขวาบน)`, r.miss.length && `ไม่มีในคลัง ${r.miss.length} เบอร์: ${r.miss.slice(0, 6).join(", ")}${r.miss.length > 6 ? " …" : ""}`, r.bad.length && `หา INV ในบรรทัดไม่ได้ ${r.bad.length} เบอร์: ${r.bad.slice(0, 6).join(", ")}`].filter(Boolean).join(" · ") });
   }
-  // ไฟล์ PDF ที่เก็บไว้ในระบบ (path อยู่ในแถว LIB) → ปุ่ม "PDF" เปิดดูต้นฉบับ · ปุ่ม "อ่านซ้ำ" อ่านใหม่จากไฟล์เดิม
   const pdfOf = useMemo(() => new Map(((lib && lib.pdfs) || []).filter((x) => x.path).map((x) => [NC(x.code), x])), [lib]);
   async function openPdf(code) {
     const e = pdfOf.get(NC(code)); if (!e || !api.getLibPdfUrl) return;
@@ -90,7 +85,7 @@ export default function ProjectLib({ projectId, projectCode, api, user, onBack, 
       setReading({ warn: `อ่านซ้ำจากไฟล์ที่เก็บไว้ ${got.length} ไฟล์แล้ว — ตรวจแล้วกด "บันทึก" เพื่ออัปเดตข้อมูล` });
     } catch (err) { setReading({ err: "อ่านซ้ำไม่ได้: " + (err?.message || err) }); }
   }
-  // ★ 2026-11-30 ข้อ 3: ตรวจแบบที่อัพรอบนี้ทีละไฟล์ (เบอร์อ่านไม่ได้ · ไม่มีความยาว / INV · เบอร์ไม่ตรงกรอบชื่อ · แผ่นคลี่ใหญ่กว่าแผ่น · ไฟล์ซ้ำต่าง Rev) ก่อนกดบันทึก
+  // เตือนปัญหาของแบบที่อัพทีละไฟล์ก่อนกดบันทึก
   const pdfWarn = useMemo(() => { const batch = pdfBatchWarnings(pdfs); return pdfs.map((d) => ({ d, ws: [...pdfDocWarnings(d, projectId), ...(batch.get(d.file) || [])] })).filter((x) => x.ws.length); }, [pdfs, projectId]);
   const srcOf = (code) => (pdfs.some((d) => NC(d.code) === NC(code)) ? "pdf" : "lib");
   const catOf = useMemo(() => makeCatOf(bom, catOv, { partMode, partGroups }), [bom, catOv, partMode, partGroups]);
@@ -100,11 +95,11 @@ export default function ProjectLib({ projectId, projectCode, api, user, onBack, 
   const has = (...xs) => !Q || xs.some((x) => String(x || "").toUpperCase().includes(Q));
 
   async function addFiles(list) {
-    const files = [...list].filter((f) => /\.(pdf|csv)$/i.test(f.name)); if (!files.length) return;   // ★ 2026-12-01 BOM ซับจาก CSV
+    const files = [...list].filter((f) => /\.(pdf|csv)$/i.test(f.name)); if (!files.length) return;   // BOM ซับจาก CSV
     setReading({ n: 0, of: files.length });
     try {
       const all = await readPdfFiles(files, (n, of) => setReading({ n, of }));
-      // ★ 2026-11-03 รุ่นเก่ากว่าที่มีในคลัง (วาง "X A" ทั้งที่มี "X B") → ข้าม ใช้รุ่นล่าสุดเสมอ
+      // รุ่นเก่ากว่าที่มีในคลัง (วาง "X A" ทั้งที่มี "X B") → ข้าม ใช้รุ่นล่าสุดเสมอ
       const older = all.filter((d) => d.kind === "part" && newerRevOf(bom.parts, d.code));
       const got = all.filter((d) => (d.kind === "sub" || d.kind === "part") && !older.includes(d)); const skip = all.filter((d) => !(d.kind === "sub" || d.kind === "part"));
       setPdfs((old) => { const names = new Set(got.map((d) => d.file)); return [...old.filter((d) => !names.has(d.file)), ...got]; });
@@ -173,7 +168,7 @@ export default function ProjectLib({ projectId, projectCode, api, user, onBack, 
           <ul>{pdfWarn.map(({ d, ws }) => <li key={d.file}><b className="rw-mono">{d.code || d.file}</b> <span className="rw-muted small">{d.file}</span>{ws.map((w, j) => <div key={j} className={w.lvl === "bad" ? "rl-cxq" : ""}>{w.lvl === "bad" ? "✗" : "⚠"} {w.msg}</div>)}</li>)}</ul></details> : null}
         {reading ? <div className={`rw-msg ${reading.err ? "bad" : reading.warn ? "warn" : "info"}`}>{reading.err || reading.warn || `กำลังอ่าน PDF ${reading.n}/${reading.of}…`}</div> : null}
         {state.s === "err" ? <div className="rw-msg bad">✗ โหลดคลังของโปรเจคไม่ได้: {state.err}</div> : null}
-        {/* ★ 2026-11-11 ความยาวน่าสงสัยในคลัง (เลขฟุตที่ตัวอ่านรุ่นเก่าอ่านเป็นมม.) — วางแบบซ้ำที่หน้านี้แล้วบันทึก = แก้ที่ต้นทาง ใบใหม่จะได้ค่าถูก */}
+        {/* ความยาวน่าสงสัยในคลัง (เลขฟุตถูกอ่านเป็นมม.) — วางแบบซ้ำหน้านี้แล้วบันทึก = แก้ที่ต้นทาง ใบใหม่ได้ค่าถูก */}
         {(() => { const sp = [...parts.filter((p) => (p.k || "part") === "part"), ...subs].filter((x) => suspectLen(x.l) && !lenFromNewReader(pdfOf.get(NC(x.code))) && !lenConfirmed(lib && lib.lenOk, x.code, x.l)); return sp.length ? (
           <div className="rw-msg warn">⚠ <b>ความยาวน่าสงสัย {sp.length} เบอร์</b> — เป็นเลขจำนวนเต็มน้อย ๆ อาจเป็น "จำนวนฟุต" ที่อ่านผิดจากแบบ (เช่น 3'-5 1/2" → 3) · วางไฟล์แบบของเบอร์เหล่านี้อีกครั้งแล้วกดบันทึก เพื่อแก้ในคลัง
             <div className="rw-mono small" style={{ marginTop: 6, display: "flex", flexWrap: "wrap", gap: "2px 14px" }}>{sp.slice(0, 60).map((x) => <span key={x.code}>{x.code} = {x.l}{pdfOf.has(NC(x.code)) && api.getLibPdfUrl ? <> <button type="button" className="rw-link" onClick={() => openPdf(x.code)} title="เปิดแบบเทียบความยาว">PDF</button></> : null}{api.confirmLens ? <> <button type="button" className="rw-link" disabled={lenBusy === x.code} onClick={() => okLen(x)} title={`เทียบกับแบบแล้ว ความยาว ${x.l} มม. ถูกต้อง — ไม่ต้องเตือนเบอร์นี้อีก (ถ้าความยาวเปลี่ยนภายหลังจะเตือนใหม่)`}>{lenBusy === x.code ? "…" : "✓ ถูกแล้ว"}</button></> : null}</span>)}{sp.length > 60 ? <span>… อีก {sp.length - 60}</span> : null}</div>
@@ -194,7 +189,7 @@ export default function ProjectLib({ projectId, projectCode, api, user, onBack, 
         {tab === "files" ? (
           <FileBrowser api={api} roots={[
             { key: "pdf", name: "PDF แบบซับ / พาร์ท", bucket: "release-pdfs", prefix: (pdfFolder || projectCode).replace(/[^A-Za-z0-9._-]+/g, "_"), note: `ไฟล์ต้นฉบับที่อัพไว้ของโปรเจค ${projectCode} · แยก sub / part${pdfFolder && pdfFolder !== projectCode ? " · รหัสนี้มีหลายตึก — โฟลเดอร์ของตึกนี้ (ไฟล์ที่อัพก่อนแยกตึกอยู่ในโฟลเดอร์ " + projectCode + ")" : ""}` },
-            // ★ R5: รหัสนี้มีหลายตึก → ไฟล์ที่อัพก่อนแยกตึกอยู่ในโฟลเดอร์รหัสเดิม (ใช้ร่วมกันทุกตึก) — โชว์ให้เห็นด้วย
+            // รหัสนี้มีหลายตึก → ไฟล์ที่อัพก่อนแยกตึกอยู่โฟลเดอร์รหัสเดิม (ใช้ร่วมกัน) โชว์ด้วย
             ...(pdfFolder && pdfFolder !== projectCode ? [{ key: "pdf-old", name: "PDF ก่อนแยกตึก (ใช้ร่วมกัน)", bucket: "release-pdfs", prefix: projectCode.replace(/[^A-Za-z0-9._-]+/g, "_"), note: `ไฟล์ที่อัพไว้ก่อนแยกโฟลเดอร์ตามตึก — ทุกโปรเจครหัส ${projectCode} ใช้ร่วมกัน · อัพใหม่จะเก็บในโฟลเดอร์ของตึกนี้` }] : []),
             { key: "photo", name: "รูปถ่าย (แพ็ก)", bucket: "packing-photos", prefix: "", note: "รูปที่ถ่ายตอนแพ็ก" },
           ]} />

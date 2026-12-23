@@ -5,10 +5,8 @@
    Bright, airy, card-based — white surfaces on a soft mint-grey
    canvas, generous rounding, quiet shadows.
    ═══════════════════════════════════════════════════════════════ */
-/* ★ 2026-12-09 ผู้ใช้เลือก 2 ธีมสลับกันได้ (ปุ่มข้างปุ่มภาษา · จำต่อเครื่องใน localStorage "mls-theme" · ดู theme.js)
-     soft  = ธีม 3 "Soft Tactile" คราม/พาสเทล ฟอนต์ Anuphan (ค่าเริ่มต้น)
-     night = ธีม 2 "Night Shift" โหมดมืด ฟ้าน้ำแข็ง ฟอนต์ Inter + Noto Sans Thai
-   สีทุกจุดใช้ตัวแปรด้านล่าง — สถานะ: ok = เสร็จ/ผ่าน · info = กำลังทำ · warn = เหลือ/เตือน · danger = ผิด/ลบ · violet = แก้แบบ (Modify/Rev) */
+/* 2 ธีม (จำใน localStorage "mls-theme" · theme.js): soft (ค่าเริ่มต้น, Anuphan) / night (โหมดมืด, Inter + Noto Sans Thai)
+   สถานะ: ok = เสร็จ/ผ่าน · info = กำลังทำ · warn = เหลือ/เตือน · danger = ผิด/ลบ · violet = แก้แบบ (Modify/Rev) */
 :root {
   --tap: 44px;   /* พื้นที่แตะขั้นต่ำบนจอสัมผัส (iPad / มือถือ · กดด้วยถุงมือได้) */
   --bg: #eceffa;
@@ -43,7 +41,7 @@
   --warn: #d97706;   --warn-bg: #fdf1dc;   --warn-line: #f3c77a;   --warn-fg: #8a5300;
   --bad: #e5484d;    --bad-bg: #fdecec;    --bad-line: #f3b4b4;    --bad-fg: #b42318;
   --violet: #6d4aff; --violet-bg: #f1edff; --violet-line: #c9bcff; --violet-fg: #5b3ce0;
-  /* ★ 2026-12-11 สีป้าย M ตามเลข M (M-001 … วนทุก 8) — ป้ายทึบ ตัวขาว ดูต่างกันชัดในตาราง / การ์ดล็อต */
+  /* สีป้าย M ตามเลข M (วนทุก 8) — ป้ายทึบ ตัวขาว */
   --m1: #c62828; --m2: #c2410c; --m3: #a16207; --m4: #15803d; --m5: #0f766e; --m6: #1d4ed8; --m7: #6d28d9; --m8: #be185d; --m-ink: #ffffff;
   --ed-y-bg: #fff7cc; --ed-y-ink: #7a5a00; --ed-p-bg: #ede9fe; --ed-p-ink: #4c2fcf;   /* ช่องแก้ได้ในใบปล่อย (เหลือง = ข้อความ · ม่วง = จำนวน → Modify) */
 
@@ -136,7 +134,7 @@ button { font-family: inherit; }
 input, select, textarea { font-family: inherit; }
 ::selection { background: var(--accent-hi); color: var(--accent-ink); }
 
-/* ★ 2026-12-08 ผู้ใช้ "เพิ่มบาไว้เลื่อน มันยาว" (Packing List) — แถบเลื่อนเดิมสี #e9f0ed บนพื้นขาว แทบมองไม่เห็น → เข้มขึ้น / กว้างขึ้น ลากง่าย */
+/* แถบเลื่อนเข้ม/กว้าง ให้เห็นชัดและลากง่าย */
 ::-webkit-scrollbar { width: 14px; height: 14px; }
 ::-webkit-scrollbar-track { background: rgba(0,0,0,.04); }
 ::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 8px; border: 3px solid transparent; background-clip: padding-box; min-height: 48px; }
@@ -171,7 +169,7 @@ a { color: var(--accent-dk); }
   display: flex; align-items: center; justify-content: center;
   box-shadow: 0 4px 12px -2px var(--accent-glow);
 }
-.brand-logo { width: 38px; height: 44px; object-fit: contain; flex-shrink: 0; }   /* ★ 2026-10-15: เครื่องหมาย A ของ Artclad */
+.brand-logo { width: 38px; height: 44px; object-fit: contain; flex-shrink: 0; }
 .brand-name { font-family: var(--font-display); font-weight: 600; font-size: 16px; color: var(--text); line-height: 1.15; }
 .brand-sub { font-size: 11px; color: var(--muted); margin-top: 1px; }
 
@@ -188,11 +186,11 @@ a { color: var(--accent-dk); }
   user-select: none;
 }
 .nav-item:hover { background: var(--surface-2); }
-.nav-item.active { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 0 0 1px var(--border), 0 4px 12px -6px rgba(30,30,90,.25); }   /* ★ 2026-12-09 ธีมใหม่: เม็ดขาวยก + ไอคอนสีหลัก */
+.nav-item.active { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 0 0 1px var(--border), 0 4px 12px -6px rgba(30,30,90,.25); }
 .nav-item svg { stroke: var(--muted); flex-shrink: 0; transition: stroke .15s ease; }
 .nav-item.active svg, .nav-item:hover svg { stroke: var(--text); }
 .nav-item.active svg { stroke: var(--accent); }
-/* ★ 2026-12-14 npm run look: เมนูซ้ายบน iPad สูง 38px → --tap (จอสัมผัสเท่านั้น · desktop เท่าเดิม · แถบเมนูเลื่อนได้อยู่แล้ว) */
+/* จอสัมผัส (iPad): เมนูซ้ายสูง --tap · desktop เท่าเดิม */
 @media (pointer: coarse) { .nav-item { min-height: var(--tap); } }
 
 .sidebar-footer {
@@ -207,7 +205,7 @@ a { color: var(--accent-dk); }
 }
 .user-name { font-size: 13px; color: var(--text); font-weight: 600; }
 .user-role { font-size: 11px; color: var(--muted); }
-/* ★ 2026-12-01 ย่อเมนูซ้ายเหลือแถบไอคอน (ผู้ใช้: "เมนูให้ย่อได้ อยากดูตารางเต็ม ๆ") */
+/* ย่อเมนูซ้ายเหลือแถบไอคอน */
 .nav-fold { margin-left: auto; flex-shrink: 0; width: 28px; height: 28px; border-radius: 8px; border: 1px solid var(--border-soft); background: var(--surface); color: var(--muted); font-size: 16px; line-height: 1; cursor: pointer; }
 .nav-fold:hover { background: var(--surface-2); color: var(--text); }
 .sidebar.mini { width: 68px; padding: 22px 10px; }
@@ -266,14 +264,13 @@ a { color: var(--accent-dk); }
 .drawer.open { transform: translateX(0); }
 
 .content {
-  flex: 1; min-width: 0; padding: 22px 16px 60px;   /* ★ 2026-11-10 ผู้ใช้: ขอบขาว (การ์ด) ชิดเมนู/ขอบจอมากขึ้น — เดิม 28px 40px */
-  max-width: none;            /* ใช้เต็มความกว้างจอบนคอม (เดิมจำกัด 1180px เหลือที่ว่างขวาเยอะ) */
+  flex: 1; min-width: 0; padding: 22px 16px 60px;
+  max-width: none;            /* ใช้เต็มความกว้างจอบนคอม */
 }
 .content-inner { width: 100%; }
 /* จอกว้างมาก (≥1700px): เพิ่มระยะขอบให้อ่านสบายขึ้น ไม่ให้ตารางยืดสุดขอบ */
 @media (min-width: 1700px) { .content { padding-left: 22px; padding-right: 22px; } }
-/* ★ 2026-12-08 ผู้ใช้ "ท้ายขอบขาว ต้องชิดขอบล่างสิ" (หน้า Packing List / Build sheet) — การ์ดขาวยาวถึงขอบล่างจอ ไม่มีแถบเทา 60px ใต้การ์ด
-   จอคอมเท่านั้น (มือถือ/แท็บเล็ตเว้นล่างไว้ให้แถบเมนูล่าง) · เนื้อหาสั้น = การ์ดยืดลงไปถึงขอบล่างเอง */
+/* หน้า Packing List / Build sheet บนคอม: การ์ดขาวยาวถึงขอบล่างจอ (มือถือ/แท็บเล็ตเว้นล่างไว้ให้เมนูล่าง) */
 @media (min-width: 901px) {
   .content:has(> .content-inner > .pl-page) { padding-bottom: 0; display: flex; flex-direction: column; }
   .content-inner:has(> .pl-page) { flex: 1; display: flex; flex-direction: column; }
@@ -281,7 +278,7 @@ a { color: var(--accent-dk); }
   .pl-body > div:not([hidden]) { flex: 1; display: flex; flex-direction: column; }
   .pl-body .modal-inline { flex: 1; margin-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 }
-/* แท็บเล็ต / มือถือ: การ์ดยาวถึงขอบบนของแถบเมนูล่าง (สูง 62px + ขอบล่างของ iPad) — เดิมเว้น 100px เห็นแถบเทาระหว่างการ์ดกับเมนู */
+/* แท็บเล็ต / มือถือ: การ์ดยาวถึงขอบบนของเมนูล่าง (สูง 62px + safe area) */
 @media (max-width: 900px) {
   .content:has(> .content-inner > .pl-page) { padding-bottom: calc(62px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; }
   .content-inner:has(> .pl-page) { flex: 1; display: flex; flex-direction: column; }
@@ -358,7 +355,7 @@ a { color: var(--accent-dk); }
 .btn-ghost { background: transparent; border-color: var(--border); color: var(--text); }
 .btn-block { width: 100%; }
 .btn-lg { padding: 14px 22px; font-size: 15px; border-radius: 13px; }
-.btn-sm { padding: 6px 12px; font-size: 12.5px; border-radius: 8px; min-height: 32px; }   /* รอบ 16: ≥ 32 px แตะง่ายบนแท็บเล็ต */
+.btn-sm { padding: 6px 12px; font-size: 12.5px; border-radius: 8px; min-height: 32px; }   /* ≥ 32px แตะง่ายบนแท็บเล็ต */
 
 .field { margin-bottom: 12px; }
 .label-el { font-size: 12px; color: var(--muted); margin-bottom: 5px; font-weight: 600; letter-spacing: .01em; }
@@ -414,9 +411,7 @@ a { color: var(--accent-dk); }
 
 .table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 table.data-table { width: 100%; border-collapse: collapse; min-width: 480px; }
-/* ★ 2026-12-04 ผู้ใช้: "ตารางออกแบบให้สวย ทุกตารางเลย" — หัวตารางเรียบ (ตัวเล็กสีเทา เส้นใต้ชัด) ·
-   ที่จับ ⠿ / ลูกศรเรียง ↕ โชว์เฉพาะตอนชี้หัวตาราง (คอลัมน์ที่เรียงอยู่ ▲▼ โชว์ตลอด) · ตัวเลขกว้างเท่ากัน (tabular-nums) ·
-   แถวชี้แล้วเป็นสีเขียวอ่อน · เส้นคั่นแถวบาง */
+/* หัวตารางเรียบ · ⠿ / ↕ โชว์เฉพาะตอนชี้หัว (▲▼ โชว์ตลอด) · ตัวเลขกว้างเท่ากัน */
 table.data-table { font-variant-numeric: tabular-nums; }
 table.data-table th {
   text-align: left; padding: 9px 12px; font-size: 11px; letter-spacing: .05em;
@@ -473,11 +468,10 @@ table.data-table th:hover { color: var(--text); }
 }
 .dt-host .table-wrap.tall-scroll table.data-table th.dt-colth { z-index: 5; }   /* sticky ทั้งบน+ขวา อยู่เหนือหัวคอลัมน์อื่น */
 .dt-host table.data-table td.dt-colpad { width: 1%; padding: 0; }
-/* ★ 2026-12-04 fit: คอลัมน์กว้างเท่าเนื้อหา (ไม่มีช่องโหว่กลางตาราง) · .dt-grow รับที่ว่าง · ไม่มี grow = ที่ว่างไปท้ายตาราง */
+/* fit: คอลัมน์กว้างเท่าเนื้อหา · .dt-grow รับที่ว่าง · ไม่มี grow = ที่ว่างไปท้ายตาราง */
 .dt-host table.data-table.dt-fit > thead > tr > th:not(.dt-colth), .dt-host table.data-table.dt-fit > tbody > tr > td:not(.dt-colpad) { width: 1%; white-space: nowrap; }
 .dt-host table.data-table.dt-fit > thead > tr > th.dt-grow, .dt-host table.data-table.dt-fit > tbody > tr > td.dt-grow { width: auto; }
-/* ★ 2026-12-09 ผู้ใช้: "ทำตารางให้เต็ม ย่อขยายได้ตามขนาดหน้าจอ" — ไม่มีคอลัมน์ grow (หรือซ่อนไว้) = กระจายที่ว่างให้ทุกคอลัมน์ตามความยาวเนื้อหา
-   (เดิมที่ว่างไปกองท้ายตาราง ตารางดูไม่เต็ม) · ปุ่มเลือกคอลัมน์ยังอยู่ขวาสุด */
+/* ไม่มีคอลัมน์ grow (หรือซ่อนไว้) = กระจายที่ว่างให้ทุกคอลัมน์ตามเนื้อหา · ปุ่มเลือกคอลัมน์ยังอยู่ขวาสุด */
 .dt-host table.data-table.dt-fit.dt-fit-pad > thead > tr > th:not(.dt-colth), .dt-host table.data-table.dt-fit.dt-fit-pad > tbody > tr > td:not(.dt-colpad) { width: auto !important; }
 .dt-host table.data-table.dt-fit.dt-fit-pad td.dt-colpad, .dt-host table.data-table.dt-fit.dt-fit-pad th.dt-colth { width: 1%; }
 /* ช่องข้อความยาว (columns[].wrap) ตัดบรรทัดได้ ไม่ดันตารางกว้างเกินจอ — ชนะกฎกลาง "ตารางไม่ตัดบรรทัด" ใน App.jsx */
@@ -539,7 +533,7 @@ table.data-table th:hover { color: var(--text); }
 .mls-toast.error { border-left-color: var(--danger-hi); }
 .mls-toast.warn { border-left-color: var(--warning); }
 .mls-toast.info { border-left-color: var(--accent); }
-/* ★ 2026-12-15 #3 ข้อความ "ลบแล้ว · ย้อน" (src/undoToast.js) — ปุ่มย้อนเห็นชัด กดง่าย */
+/* ข้อความ "ลบแล้ว · ย้อน" (src/undoToast.js): ปุ่มย้อนเห็นชัด กดง่าย */
 .mls-toast.has-act { display: flex; align-items: center; gap: 12px; }
 .mls-toast.has-act > span { flex: 1; min-width: 0; }
 .mls-toast-act { flex: none; min-height: 44px; min-width: 64px; padding: 6px 16px; border-radius: 8px; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 700; cursor: pointer; }
@@ -555,7 +549,7 @@ table.data-table th:hover { color: var(--text); }
   border: 1px solid var(--border); border-radius: 999px; padding: 8px 15px; font-size: 12.5px; font-weight: 600;
   box-shadow: 0 6px 20px -6px rgba(0,0,0,.2); cursor: pointer; animation: mlsToastIn .22s ease;
 }
-/* ★ 2026-12-15 #3 จอที่มีเมนูล่าง (≤ 900px · .bottom-nav) — ยกข้อความแจ้งขึ้นพ้นเมนู ไม่บังปุ่ม "ย้อน" / เมนู */
+/* จอมีเมนูล่าง (≤ 900px): ยกข้อความแจ้งพ้นเมนู ไม่บังปุ่ม "ย้อน" / เมนู */
 @media (max-width: 900px) {
   body:has(.bottom-nav) .mls-toaster { bottom: calc(76px + env(safe-area-inset-bottom)); }
 }
@@ -576,13 +570,13 @@ table.data-table th:hover { color: var(--text); }
   border-radius: var(--radius-lg); padding: 22px 24px; box-shadow: var(--shadow-pop);
 }
 .modal-wide { max-width: 900px; }
-/* ★ รอบ 14: ป็อปอัปตารางกรอกหลายคอลัมน์ — lg (Material) · xl (เพิ่ม Release: เกือบเต็มจอ ตารางไม่ต้องเลื่อนซ้ายขวา) */
+/* ป็อปอัปตารางหลายคอลัมน์: lg (Material) · xl (เพิ่ม Release เกือบเต็มจอ) */
 .modal-wide.modal-lg { max-width: 1120px; }
 .modal-wide.modal-xl { max-width: min(1560px, calc(100vw - 36px)); max-height: 94vh; }
 .modal-xl .pgrid-wrap { max-height: 58vh; }
 @media (max-height: 760px) { .modal-xl .pgrid-wrap { max-height: 48vh; } }
 
-/* ★ รอบ 14: ไฮไลต์จุดที่ผิดตอนบันทึก — ช่องหัวเอกสาร / เซลล์ตาราง + แถบรายการ (กดแล้วไปที่ช่อง) */
+/* ไฮไลต์จุดผิดตอนบันทึก: ช่องหัวเอกสาร / เซลล์ + แถบรายการ (กดแล้วไปที่ช่อง) */
 .field.fld-err .input, .field.fld-err .select { border-color: var(--bad); box-shadow: 0 0 0 3px var(--bad-bg); background: var(--bad-bg); }
 .field.fld-err .label-el { color: var(--bad-fg); }
 .fld-err-msg { font-size: 11.5px; color: var(--bad-fg); margin-top: 4px; font-weight: 600; }
@@ -611,7 +605,7 @@ input.err-flash, select.err-flash { animation: errFlashIn 1.5s ease; }
 .prob-more { color: var(--muted); font-size: 12px; }
 .mat-desc { display: inline-block; max-width: 340px; white-space: normal; line-height: 1.35; }
 
-/* ── ข้อความอธิบาย: บรรทัดสั้น + ปุ่ม "วิธีใช้" (รอบ 16) ─────────────────── */
+/* ข้อความอธิบาย: บรรทัดสั้น + ปุ่ม "วิธีใช้" */
 .howto { font-size: 12.5px; color: var(--muted); line-height: 1.5; }
 .howto-line { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; }
 .howto-short { min-width: 0; }
@@ -636,7 +630,7 @@ input.err-flash, select.err-flash { animation: errFlashIn 1.5s ease; }
 .howto-body ul, .howto-body ol { margin: 4px 0; padding-left: 20px; }
 .howto-body li + li { margin-top: 3px; }
 
-/* ── มือถือ: ปุ่มหัวหน้ารวมเป็นเมนู + ตัวกรองพับได้ (รอบ 16) ─────────────── */
+/* มือถือ: ปุ่มหัวหน้ารวมเป็นเมนู + ตัวกรองพับได้ */
 .pa-row { display: flex; gap: 8px; flex-wrap: wrap; }
 .pa-phone { position: relative; width: 100%; flex-wrap: nowrap; }
 .pa-phone .pa-main { flex: 1 1 auto; min-width: 0; }
@@ -658,7 +652,7 @@ input.err-flash, select.err-flash { animation: errFlashIn 1.5s ease; }
 .pa-item:disabled { opacity: .45; cursor: not-allowed; }
 .pa-ico { width: 22px; display: inline-flex; justify-content: center; color: var(--accent-dk); }
 .ffold.inline { display: contents; }
-/* ── รอบ 20: แผงช่วงเวลา + ตัวกรอง (รายงานข้อมูลสแกน / รายการสแกนของเครื่อง) ── */
+/* แผงช่วงเวลา + ตัวกรอง (รายงานข้อมูลสแกน / รายการสแกนของเครื่อง) */
 .rf-card { padding: 6px 20px; }
 .rf-row { display: grid; grid-template-columns: 88px minmax(0, 1fr); align-items: center; gap: 12px 16px; padding: 14px 0; }
 .rf-row + .rf-row { border-top: 1px solid var(--border-soft); }
@@ -724,7 +718,7 @@ input.err-flash, select.err-flash { animation: errFlashIn 1.5s ease; }
   .pb-range.only-btn { width: auto; }
   .rf-filters { grid-template-columns: 1fr; }
 }
-/* ── รอบ 17: หน้าโปรเจค — จำนวนงานบนแท็บแผนก + แจ้งโปรเจคปิดแล้ว ── */
+/* หน้าโปรเจค: จำนวนงานบนแท็บแผนก + แจ้งโปรเจคปิดแล้ว */
 .dept-count { display: inline-grid; place-items: center; min-width: 22px; height: 20px; padding: 0 7px; margin-left: 8px; border-radius: 99px;
   font-size: 12px; font-weight: 800; background: var(--surface-3); color: var(--text); vertical-align: 2px; }
 .dept-count.zero { color: var(--muted-2); background: var(--surface-2); font-weight: 600; }
@@ -894,7 +888,7 @@ table.pgrid .pgrid-del { color: var(--danger-hi); cursor: pointer; text-align: c
   border-radius: 24px; padding: 38px 34px; width: 100%; max-width: 380px;
   box-shadow: var(--shadow-pop);
 }
-.login-logo { display: block; height: 62px; width: auto; max-width: 100%; margin: 0 0 14px; }   /* ★ 2026-10-15 Artclad */
+.login-logo { display: block; height: 62px; width: auto; max-width: 100%; margin: 0 0 14px; }
 
 /* ── Full-screen scan station (deliberately dark for camera contrast) ── */
 
@@ -979,7 +973,7 @@ table.pgrid .pgrid-del { color: var(--danger-hi); cursor: pointer; text-align: c
   .data-table.responsive-cards td[data-label=""]::before { content: none; }
   .data-table.responsive-cards td[colspan] { display: block; text-align: center; padding: 20px 0; }
   .data-table.responsive-cards td[colspan]::before { content: none; }
-  .data-table.responsive-cards td:empty { display: none; }   /* ★ 2026-11-11 คอลัมน์ "ล็อต" ว่างในแถวที่ไม่ใช่ใบหลัก */
+  .data-table.responsive-cards td:empty { display: none; }   /* คอลัมน์ "ล็อต" ว่างในแถวที่ไม่ใช่ใบหลัก */
 }
 
 /* ── Label print: search bar + cascading filters ─────────────────────────── */
@@ -1020,7 +1014,7 @@ table.pgrid .pgrid-del { color: var(--danger-hi); cursor: pointer; text-align: c
 .mls-confirm-btn.ok.tone-danger { background: var(--bad); }
 .mls-confirm-btn.ok.tone-warn { background: var(--warn); color: var(--warn-fg); }
 .mls-confirm-btn:active { transform: scale(.97); }
-/* ★ รอบ 14: การ์ดหลายทางเลือก (askChoice) + รายการ */
+/* การ์ดหลายทางเลือก (askChoice) + รายการ */
 .mls-confirm-card.is-wide { max-width: 580px; }
 .mls-confirm-card.is-choice .mls-confirm-actions { flex-wrap: wrap; }
 .mls-confirm-btn.alt { background: var(--surface); color: var(--info-fg); border-color: var(--info-line); }
@@ -1217,10 +1211,10 @@ table.pgrid .pgrid-del { color: var(--danger-hi); cursor: pointer; text-align: c
 .pm-fchip { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 12px; font-weight: 700; padding: 5px 11px; border-radius: 99px; border: 1px solid var(--border); background: var(--surface); color: var(--muted); cursor: pointer; transition: background .12s, border-color .12s, color .12s; white-space: nowrap; }
 .pm-fchip b { font-weight: 800; font-size: 11px; min-width: 18px; padding: 1px 6px; border-radius: 99px; background: var(--surface-3); color: var(--text); text-align: center; }
 .pm-fchip i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
-/* ★ 2026-12-10 ปุ่มที่เลือกอยู่ต้องเห็นชัด (กรองใบงาน MACHINING / SUB-ASSEMBLY … เดิมไม่มีสไตล์ "on" — เลือกแล้วหน้าตาเหมือนเดิม) · ปุ่มสถานะมีสีของตัวเองด้านล่าง */
+/* ปุ่มกรองที่เลือกอยู่ต้องเห็นชัด · ปุ่มสถานะมีสีของตัวเองด้านล่าง */
 :is(.pm-fchip:not(.pend, .run, .bal, .fin, .cxl)).on { background: var(--text); border-color: var(--text); color: var(--surface); } :is(.pm-fchip:not(.pend, .run, .bal, .fin, .cxl)).on b { background: color-mix(in srgb, var(--surface) 22%, transparent); color: var(--surface); }
 .pm-fchip.all.on { background: var(--text); border-color: var(--text); color: var(--surface); } .pm-fchip.all.on b { background: color-mix(in srgb, var(--surface) 22%, transparent); color: var(--surface); }
-.pm-fchip.pend i { background: var(--border-strong); } .pm-fchip.pend.on { background: var(--muted); border-color: var(--muted); color: var(--surface); } .pm-fchip.pend.on i { background: var(--surface); } .pm-fchip.pend.on b { background: color-mix(in srgb, var(--surface) 22%, transparent); color: var(--surface); }   /* ★ 2026-12-10 SIM1: Pending ที่เลือกเดิมจางจนแยกไม่ออก */
+.pm-fchip.pend i { background: var(--border-strong); } .pm-fchip.pend.on { background: var(--muted); border-color: var(--muted); color: var(--surface); } .pm-fchip.pend.on i { background: var(--surface); } .pm-fchip.pend.on b { background: color-mix(in srgb, var(--surface) 22%, transparent); color: var(--surface); }   /* Pending ที่เลือกต้องแยกออกชัด */
 .pm-fchip.run i { background: var(--info); } .pm-fchip.run.on { background: var(--info-bg); border-color: var(--info); color: var(--info-fg); }
 .pm-fchip.bal i { background: var(--warn); } .pm-fchip.bal.on { background: var(--warn-bg); border-color: var(--warn); color: var(--warn-fg); }
 .pm-fchip.fin i { background: var(--ok); } .pm-fchip.fin.on { background: var(--ok-bg); border-color: var(--ok); color: var(--ok-fg); }
@@ -1279,7 +1273,7 @@ table.data-table table.pm-sub td.pm-nowc { white-space: normal; min-width: 220px
 .mat-seg button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 600; color: var(--muted); padding: 7px 13px; border-radius: 8px; cursor: pointer; white-space: nowrap; }
 .mat-seg button.on { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
 .mat-seg button b { font-size: 11px; font-weight: 800; padding: 1px 7px; border-radius: 99px; background: var(--surface-3); color: var(--text); }
-.mat-scopebar select.mat-projsel { width: auto; min-width: 240px; max-width: 420px; flex: 0 1 auto; height: 40px; padding: 0 12px; line-height: 1.4; }   /* ไม่ให้ตัวหนังสือจม (padding บน-ล่างเดิม + สูงคงที่ = ตัวอักษรไทยโดนตัด) */
+.mat-scopebar select.mat-projsel { width: auto; min-width: 240px; max-width: 420px; flex: 0 1 auto; height: 40px; padding: 0 12px; line-height: 1.4; }   /* สูงคงที่ + padding บน-ล่างทำให้ตัวอักษรไทยโดนตัด */
 .mat-search { display: inline-flex; align-items: center; gap: 7px; height: 40px; padding: 0 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--muted); flex: 1 1 200px; max-width: 320px; }
 .mat-search input { border: 0; outline: none; background: transparent; font: inherit; font-size: 13px; color: var(--text); width: 100%; }
 .mat-kpis { display: flex; align-items: center; gap: 8px 18px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); margin-bottom: 10px; }
@@ -1296,7 +1290,7 @@ table.data-table table.pm-sub td.pm-nowc { white-space: normal; min-width: 220px
 .mat-src.ctr { color: var(--info-fg); background: var(--info-bg); border-color: var(--info-line); }
 .mat-miss { font-size: 11.5px; font-weight: 600; color: var(--warn-fg); }
 .mat-sub { font-size: 12px; color: var(--muted); }
-/* ปุ่มในแถวตาราง (แก้ไข / ลบ) — กรอบชัด ≥ 32 px · ลบแยกห่าง (รอบ 16) */
+/* ปุ่มในแถวตาราง (แก้ไข / ลบ): กรอบชัด ≥ 32px · ลบแยกห่าง */
 .row-acts { display: inline-flex; align-items: center; gap: 14px; }
 .row-act {
   display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 32px; min-width: 56px; padding: 4px 12px;
@@ -1307,14 +1301,14 @@ table.data-table table.pm-sub td.pm-nowc { white-space: normal; min-width: 220px
 .row-act:disabled { opacity: .5; cursor: not-allowed; }
 .row-act.danger { color: var(--bad-fg); border-color: var(--bad-line); }
 .row-act.danger:hover { background: var(--bad-bg); }
-/* ★ 2026-12-14 หน้าต่าง BOM: กด "ลบ" = ขีดฆ่า + จาง (ยังไม่ลบ) · ปุ่ม "คืน" ชัดเต็มสี · ลบจริงตอนบันทึก */
+/* หน้าต่าง BOM: กด "ลบ" = ขีดฆ่า + จาง (ลบจริงตอนบันทึก) · ปุ่ม "คืน" สีเต็ม */
 .bom-row-del td { opacity: .6; text-decoration: line-through; text-decoration-color: var(--bad-fg); }
 table.data-table tbody tr.bom-row-del > td, table.data-table tbody tr.bom-row-del:hover > td { background: var(--bad-bg); }   /* ชนะสีตอนชี้/แตะค้างของตาราง */
 .bom-row-del td:first-child { opacity: .85; }   /* เลข Part ยังอ่านออก */
 .bom-row-del td:last-child { opacity: 1; text-decoration: none; }
 .bom-row-del input:disabled { cursor: not-allowed; }
 .bom-del-note { margin-top: 10px; padding: 8px 12px; border-radius: var(--radius-sm); font-size: 12.5px; color: var(--bad-fg); background: var(--bad-bg); border: 1px solid var(--bad-line); }
-/* ★ 2026-12-15 #2 ประวัติแก้ BOM — อยู่เหนือปุ่มบันทึก (ไม่บัง) · สูงสุด 260px / 26% ความสูงจอ เลื่อนในกล่อง ปุ่มบันทึกไม่ถูกดันตกจอ */
+/* ประวัติแก้ BOM อยู่เหนือปุ่มบันทึก · สูงสุด 260px / 26% จอ เลื่อนในกล่อง ปุ่มบันทึกไม่ตกจอ */
 .bom-hist { margin-top: 14px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); display: flex; flex-direction: column; gap: 8px; }
 .bom-hist-head { font-size: 13px; font-weight: 700; color: var(--text); }
 .bom-hist-head span { font-weight: 400; font-size: 12px; color: var(--muted); margin-left: 8px; }
@@ -1383,19 +1377,17 @@ table.pgrid td.mat-cell-bad input { color: var(--danger-hi); font-weight: 700; }
 table.pgrid tr.mat-row-existing td.pgrid-idx { color: var(--muted); }
 .mat-flash { font-size: 12px; font-weight: 700; color: var(--accent-dk); }
 
-/* ── รอบ 12 (D) ───────────────────────────────────────────────────────────── */
-/* ปุ่ม "ไปบนสุด": จอที่มีแถบเมนูล่าง (≤900px) ยกขึ้นเหนือแถบ — เดิมทับปุ่ม "เพิ่มเติม" */
+/* ปุ่ม "ไปบนสุด": จอมีเมนูล่าง (≤900px) ยกขึ้นเหนือแถบ ไม่ทับปุ่ม "เพิ่มเติม" */
 .page-totop { bottom: 18px; }
 @media (max-width: 900px) { .page-totop { bottom: calc(84px + env(safe-area-inset-bottom)); right: 12px; } }
-/* ★ 2026-12-10 ทดสอบจริง: ปุ่มลอย "ไปบนสุด" ทับปุ่ม "บันทึก M-xxx" มุมขวาล่างของหน้าต่าง Modify → ซ่อนตอนมีหน้าต่าง / ลิ้นชักเปิดอยู่ (เลื่อนหน้าหลังไม่ได้อยู่แล้ว) */
+/* ซ่อนปุ่มลอย "ไปบนสุด" ตอนมีหน้าต่าง / ลิ้นชักเปิด — จะทับปุ่มบันทึกมุมขวาล่าง */
 body:has([role="dialog"]) .page-totop { display: none; }
-/* ตารางแบบการ์ดบนมือถือ: ทุกแถวเป็นการ์ดมีเส้นขอบ (เดิมเฉพาะ release-row → ตารางอื่นแถวติดกันอ่านยาก) */
+/* ตารางแบบการ์ดบนมือถือ: ทุกแถวเป็นการ์ดมีเส้นขอบ */
 
 /* toast: สีตามชนิด (ok/err ถูกแปลงเป็น success/error แล้ว) — พื้นอ่อนช่วยให้เห็นว่าเป็นข้อความผิดพลาด */
-.mls-toast.error { background: var(--bad-bg); color: var(--bad-fg); border-left-width: 5px; font-weight: 600; }   /* ★ 2026-11-12 เตือนให้เห็นชัดว่าเป็น error */
+.mls-toast.error { background: var(--bad-bg); color: var(--bad-fg); border-left-width: 5px; font-weight: 600; }   /* เตือนให้เห็นชัดว่าเป็น error */
 .mls-toast.warn { background: var(--warn-bg); }
 
-/* ── รอบ 13 (2026-09-25) ───────────────────────────────────────────────── */
 /* สถานะหน้าเครื่อง / งานค้างซิงค์ */
 .sh-sum { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
 .sh-sum span { font-size: 12.5px; font-weight: 700; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border); }
@@ -1417,7 +1409,7 @@ table.pgrid td.pg-odd, table.pgrid td.mat-cell-odd { background: var(--warn-bg);
 table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: var(--warn-fg); font-weight: 700; }
 .app-build { font-family: var(--font-mono, ui-monospace, monospace); font-size: 10.5px; color: var(--muted); opacity: .75; padding: 6px 12px 0; user-select: all; }
 
-/* ── รอบ 24: ใครใส่อะไร · แยกสเตชัน (หน้าตรวจงานประกอบ) ── */
+/* ใครใส่อะไร · แยกสเตชัน (หน้าตรวจงานประกอบ) */
 .asm-hist-badge { display: inline-block; font-size: 11.5px; font-weight: 700; padding: 2px 9px; border-radius: 999px; white-space: nowrap; border: 1px solid transparent; }
 .asm-hist-badge.made { background: var(--ok-bg); color: var(--accent-dk, #098259); border-color: var(--ok-line); }
 .asm-hist-badge.add  { background: var(--info-bg); color: var(--info-fg); border-color: var(--info-line); }
@@ -1425,7 +1417,7 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: var(--wa
 .asm-hist-log tr.asm-hist-rm td { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--bad-line); }
 .asm-hist-log tr.asm-hist-rm td:nth-child(4) { text-decoration: none; }
 
-/* ── รอบ 27: บั้งซ้อน · ของทุกชั้น (หน้าตรวจงานประกอบ/แพ็ก) ── */
+/* บั้งซ้อน · ของทุกชั้น (หน้าตรวจงานประกอบ/แพ็ก) */
 .asm-nest { display: flex; flex-direction: column; gap: 12px; font-size: 13.5px; }
 .asm-tree { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
 .asm-tree-row { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 12px 6px 10px; border-top: 1px solid var(--border); flex-wrap: wrap; }
@@ -1447,7 +1439,7 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: var(--wa
   .asm-tree-node:not(.is-bunk) > .asm-tree-row .asm-tree-meta { flex: 1 1 auto; min-width: 0; }
   .asm-tree-qr { margin-left: 0; flex: 1 1 auto; }
 }
-/* รอบ 28: ซับ/แผงในต้นไม้ */
+/* ซับ/แผงในต้นไม้ */
 .asm-tree-kind.k-panel { background: rgba(139, 92, 246, .14); color: var(--violet-fg); }
 .asm-tree-kind.k-subassembly { background: var(--ok-bg); color: var(--accent-dk, #098259); }
 .asm-tree-node.k-panel > .asm-tree-row, .asm-tree-node.k-subassembly > .asm-tree-row { background: rgba(120, 140, 190, .06); }
@@ -1544,7 +1536,7 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: var(--wa
   .vd-tile b { font-size: 18px; }
 }
 
-/* ★ 2026-10-15: ช่องรหัสผ่าน + ปุ่มตา (pwfield.jsx) — ใช้ทั้งออฟฟิศและหน้าเครื่อง */
+/* ช่องรหัสผ่าน + ปุ่มตา (pwfield.jsx) — ใช้ทั้งออฟฟิศและหน้าเครื่อง */
 .pw-wrap { position: relative; display: block; width: 100%; }
 .pw-wrap > .pw-input { width: 100%; padding-right: 46px; }
 .pw-eye { position: absolute; top: 0; right: 0; bottom: 0; width: 44px; display: flex; align-items: center; justify-content: center;
@@ -1555,7 +1547,7 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: var(--wa
 .pw-eye[aria-pressed="true"] { color: var(--accent, #0B8CE9); }
 .pw-input::-ms-reveal, .pw-input::-ms-clear { display: none; }   /* Edge มีตาของตัวเอง — ซ่อนไม่ให้ซ้อนกัน */
 
-/* ═══ ★ 2026-10-26: ตั้งค่าแบบใหม่ (สถานีงาน / ระบบ) ═══ */
+/* ตั้งค่า (สถานีงาน / ระบบ) */
 .stp-tabs { display: flex; flex-wrap: wrap; gap: 6px; background: var(--surface); border: 1px solid var(--border-soft); padding: 5px; border-radius: 14px; width: max-content; max-width: 100%; margin-bottom: 18px; }
 .stp-tabs button { border: none; background: transparent; padding: 9px 18px; border-radius: 10px; font: inherit; font-weight: 600; color: var(--muted); cursor: pointer; }
 .stp-tabs button:hover { color: var(--text); background: var(--surface-2); }
@@ -1610,12 +1602,12 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: var(--wa
 }
 .stp-addbox { border: 1px solid var(--border-soft); background: var(--surface-2); border-radius: 14px; padding: 14px 16px; margin-bottom: 14px; }
 
-/* ★ 2026-11-04 คอลัมน์ 'ใช้ใน / มาจากแผง' หน้าล็อตที่ปล่อยแล้ว */
+/* คอลัมน์ 'ใช้ใน / มาจากแผง' หน้าล็อตที่ปล่อยแล้ว */
 .rl-origin { font-size: 12px; line-height: 1.45; color: var(--text); }
 .rl-origin b { font-weight: 700; color: var(--accent-dk); margin-right: 2px; }
 .rl-origin.muted { color: var(--muted); }
 
-/* ★ 2026-11-04 ใบหลัก + ล็อตกางในตารางเดียว (หน้าโปรเจค) */
+/* ใบหลัก + ล็อตกางในตารางเดียว (หน้าโปรเจค) */
 .prj-plan-row td { background: var(--surface-2); font-weight: 600; }
 .prj-plan-cell { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .prj-plan-cell small { font-weight: 500; color: var(--muted); }
@@ -1629,16 +1621,14 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: var(--wa
 .prj-chev-all:hover:not(:disabled), .prj-chev-all.on { border-color: var(--accent); background: var(--accent-tint); }
 .prj-chev-all:disabled { opacity: .45; cursor: default; }
 .prj-chev-btn:hover, .prj-chev-btn.on { border-color: var(--accent); background: var(--accent-tint); }
-/* ★ 2026-12-14 npm run look: บน iPad ปุ่ม "▸ N ล็อต" สูงแค่ 20–22px — จอสัมผัสขยายพื้นที่แตะเป็น --tap (มองไม่เห็น)
-   หน้าตาและความแน่นของตารางเท่าเดิม · เมาส์ (desktop) ไม่เปลี่ยน */
+/* จอสัมผัส: ขยายพื้นที่แตะปุ่ม "▸ N ล็อต" เป็น --tap โดยหน้าตา/ความแน่นตารางเท่าเดิม */
 @media (pointer: coarse) {
   .prj-chev-btn, .prj-chev-all { position: relative; }
   .prj-chev-btn::after, .prj-chev-all::after { content: ""; position: absolute; left: -4px; right: -4px; top: 50%; height: var(--tap); transform: translateY(-50%); }
   /* ปุ่มเล็กมุมจอ (ย่อเมนู 28px · เลือกคอลัมน์ 32px · สลับภาษา 34px) — ขยายพื้นที่แตะรอบปุ่มเป็นอย่างน้อย --tap */
   .nav-fold, .lang-toggle-btn { position: relative; }
   .nav-fold::after, .dt-colbtn::after, .lang-toggle-btn::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, var(--tap)); height: max(100%, var(--tap)); transform: translate(-50%, -50%); }
-  /* ★ 2026-12-14 หน้ารายงานสรุป / Material: ปุ่ม 24–34px (สลับช่วง วัน/สัปดาห์ · กก./ชิ้น · แท็บ · ช่วงวันที่ · แก้ไข/ลบในแถว · ตัวกรอง · วิธีใช้ · ปุ่มเล็ก)
-     ขยายเฉพาะแนวตั้ง (กว้างเท่าปุ่มเดิม) → ปุ่มที่วางเรียงกันในแถวไม่ทับกัน · ขนาดที่เห็นเท่าเดิม */
+  /* หน้ารายงานสรุป / Material: ปุ่ม 24–34px ขยายพื้นที่แตะเฉพาะแนวตั้ง (กว้างเท่าปุ่ม ไม่ทับปุ่มข้าง) · ขนาดที่เห็นเท่าเดิม */
   .btn-sm, .howto-btn, .pb-opt, .pb-refresh, .row-act, .mat-chip, .chip, .rp-seg button, .mat-seg button { position: relative; }
   .btn-sm::after, .howto-btn::after, .pb-opt::after, .pb-refresh::after, .row-act::after, .mat-chip::after, .chip::after, .rp-seg button::after, .mat-seg button::after {
     content: ""; position: absolute; left: 0; right: 0; top: 50%; height: max(100%, var(--tap)); transform: translateY(-50%);
@@ -1648,7 +1638,7 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: var(--wa
   .row-act.tap-exact::after { content: none; }
 }
 
-/* ★ 2026-11-04 สถานี = บัญชีล็อกอิน */
+/* สถานี = บัญชีล็อกอิน */
 .stp-card .acc, .stp-acc .acc { font-size: 11.5px; margin-top: 3px; width: max-content; padding: 1px 8px; border-radius: 99px; }
 .acc.ok { background: var(--accent-tint); color: var(--accent-dk); }
 .acc.warn { background: var(--warn-bg); color: var(--warn-fg); }
@@ -1657,10 +1647,10 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: var(--wa
 .stp-acc-row .input { flex: 1; min-width: 200px; }
 .stp-accbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; background: var(--warn-bg); border: 1px solid var(--warn-line); border-radius: 12px; padding: 8px 12px; margin-bottom: 12px; font-size: 13px; }
 
-/* เลขเบอร์ / จำนวน (เดิมฟอนต์ mono) — ตัวเลขกว้างเท่ากันให้ตารางตรงคอลัมน์ */
+/* เลขเบอร์ / จำนวน: ตัวเลขกว้างเท่ากันให้ตารางตรงคอลัมน์ */
 .rw-mono, .rw-num, td.r, .mono { font-variant-numeric: tabular-nums; }
 
-/* ★ 2026-11-11 หน้าล็อตแบบ A */
+/* หน้าล็อตแบบ A */
 .lot-hero { background: var(--surface); border-radius: 18px; padding: 18px 22px; display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 24px; align-items: center; margin-bottom: 12px; box-shadow: var(--shadow-sm, 0 1px 2px rgba(0,0,0,.04)); }
 .lot-hero-l { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .lot-hero-pct { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
@@ -1696,7 +1686,7 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: var(--wa
 .lot-bulk-x:hover { background: rgba(255,255,255,.24); }
 .lot-bulk button:disabled, .lot-bulk select:disabled { opacity: .5; cursor: default; }
 
-/* ★ 2026-11-11 แถบค้นหา Release (เดสก์ท็อป) — แถวเดียว */
+/* แถบค้นหา Release (เดสก์ท็อป) — แถวเดียว */
 .rs-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .rs-search { flex: 1 1 320px; min-width: 240px; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-2, #f3f6f5); color: var(--muted); transition: border-color .12s, background .12s, box-shadow .12s; }
 .rs-search:focus-within { border-color: var(--accent); background: var(--surface); box-shadow: 0 0 0 3px var(--accent-tint); }
@@ -1707,7 +1697,7 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: var(--wa
 .rs-sel { height: 40px; max-width: 260px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font: inherit; font-size: 13.5px; color: var(--text); cursor: pointer; }
 .rs-dates { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); }
 .rs-dates input { border: 0; outline: 0; background: transparent; font: inherit; font-size: 13.5px; color: var(--text); width: 128px; }
-@media (pointer: coarse) { .rs-dates { height: var(--tap); } .rs-dates input { align-self: stretch; } }   /* ★ 2026-12-14 iPad: ช่องวันที่สูงเต็มกล่อง (เดิมแตะได้แค่ 20px) */
+@media (pointer: coarse) { .rs-dates { height: var(--tap); } .rs-dates input { align-self: stretch; } }   /* จอสัมผัส: ช่องวันที่สูงเต็มกล่องให้แตะได้ */
 .rs-dl { font-size: 12px; font-weight: 600; color: var(--muted); }
 .rs-dash { color: var(--muted); }
 .rs-sel.on, .rs-dates.on { border-color: var(--accent); background: var(--accent-tint); }
@@ -1715,10 +1705,10 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: var(--wa
 .rs-clear { height: 40px; padding: 0 14px; border: 0; border-radius: 999px; background: none; font: inherit; font-size: 13px; font-weight: 600; color: var(--accent-dk); cursor: pointer; }
 .rs-clear:hover { background: var(--accent-tint); }
 
-/* ★ 2026-11-11 หน้าล็อต: Modify ของใบหลัก */
+/* หน้าล็อต: Modify ของใบหลัก */
 .lot-pm { margin-bottom: 8px; display: flex; flex-direction: column; gap: 8px; }
 .lot-pm-h { font-size: 11.5px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
-/* ★ 2026-12-11 การ์ด M ในประวัติ Modify ของล็อต — สีตามเลข M (--mc จาก .mtN) · กดเปิดใบ M */
+/* การ์ด M ในประวัติ Modify ของล็อต: สีตามเลข M (--mc จาก .mtN) */
 .lot-pm-m { --mc: var(--m1); display: block; width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer;
   border: 1px solid var(--border); border-left: 4px solid var(--mc); border-radius: 12px; padding: 10px 12px;
   background: linear-gradient(90deg, color-mix(in srgb, var(--mc) 12%, transparent), transparent 70%); font-size: 12.5px;
@@ -1743,7 +1733,7 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: var(--wa
 .rs-search.sm { flex: 0 1 340px; min-width: 220px; width: 340px; height: 34px; font-weight: 400; }
 .rs-search.sm input { font-size: 13px; }
 
-/* ★ 2026-11-11 หน้าพิมพ์ QR: แถบเลือกล็อตแถวเดียว */
+/* หน้าพิมพ์ QR: แถบเลือกล็อตแถวเดียว */
 .qf-bar { display: grid; grid-template-columns: minmax(240px, 1.5fr) repeat(3, minmax(150px, 1fr)) auto; gap: 10px 12px; align-items: end; }
 .qf-bar > * { min-width: 0; margin: 0; }
 .qf-bar .field { margin-bottom: 0; }
@@ -1755,7 +1745,7 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: var(--wa
 .qf-bar .field > *:last-child, .qf-bar .field select { margin-bottom: 0; }
 .qf-bar .field select, .qf-bar .field button.select { height: 42px; }
 
-/* ★ 2026-11-11 หน้าพิมพ์ QR: เลือกชนิดป้ายแบบรายการเดียว (สวิตช์ต่อเบอร์) */
+/* หน้าพิมพ์ QR: เลือกชนิดป้ายแบบรายการเดียว (สวิตช์ต่อเบอร์) */
 .qs { border: 1px solid var(--border); border-radius: 14px; margin: 0 0 14px; overflow: hidden; background: var(--surface); }
 .qs-head { display: flex; align-items: center; gap: 12px 18px; flex-wrap: wrap; padding: 12px 14px; background: var(--surface-2, #f3f6f5); }
 .qs-all { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -1782,7 +1772,7 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: var(--wa
 .qs-row.unit .qs-n { color: var(--ok-fg); } .qs-row.lot .qs-n { color: var(--violet-fg); }
 .qs-empty { grid-column: 1 / -1; text-align: center; color: var(--muted); font-size: 12.5px; padding: 18px 6px; }
 
-/* ★ 2026-11-11 การ์ดป้าย QR: QR ซ้าย · เบอร์/เลขชิ้นขวา · รหัสเต็มบรรทัดล่าง */
+/* การ์ดป้าย QR: QR ซ้าย · เบอร์/เลขชิ้นขวา · รหัสเต็มบรรทัดล่าง */
 .qr-grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
 .qr-grid.with-code { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
 .unit-check.qr-tile { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "qr info" "code code"; align-items: center; gap: 6px 10px; padding: 10px 10px 10px 30px; text-align: left; cursor: pointer; }
@@ -1793,7 +1783,7 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: var(--wa
 .qr-tile-info span { font-size: 11.5px; font-weight: 700; color: var(--muted); white-space: nowrap; }
 .qr-tile-code { grid-area: code; font-family: var(--font-mono); font-size: 10.5px; color: var(--muted); background: rgba(0,0,0,.04); border-radius: 6px; padding: 3px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; letter-spacing: .01em; }
 
-/* ★ 2026-11-11 รายงานข้อมูลสแกน: การ์ดตัวเลข + กราฟเส้น + แถวแยกขั้นตอน */
+/* รายงานข้อมูลสแกน: การ์ดตัวเลข + กราฟเส้น + แถวแยกขั้นตอน */
 .stat-unit { font-size: 13px; font-weight: 500; color: var(--muted); font-family: var(--font-body); }
 .stat-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
 .rp-seg { display: inline-flex; padding: 3px; border-radius: 999px; background: var(--surface-3); border: 1px solid var(--border); }
@@ -1804,7 +1794,7 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: var(--wa
 .rp-op { display: inline-flex; align-items: baseline; gap: 6px; padding: 5px 12px; border-radius: 999px; background: var(--surface-2, #f3f6f5); font-size: 12.5px; }
 .rp-op span { color: var(--muted); } .rp-op b { font-size: 14px; font-variant-numeric: tabular-nums; } .rp-op small { color: var(--muted); font-size: 11.5px; }
 
-/* ★ 2026-11-11 ผู้ใช้: "ออกแบบตัวนี้ใหม่" (แถวตัวกรองของรายงาน) — แคปซูล: ชื่อตัวกรองอยู่ในกรอบเดียวกับค่า · ไม่ยืดเต็มจอ · ที่กรองอยู่ = เขียว */
+/* แถวตัวกรองรายงานแบบแคปซูล: ชื่อตัวกรองอยู่กรอบเดียวกับค่า · ที่กรองอยู่ = เขียว */
 @media (min-width: 641px) {
   .rf-row-f { align-items: center; }
   .rf-row-f .rf-lbl { padding-bottom: 0; }
@@ -1820,13 +1810,13 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: var(--wa
   .rf-clear { border-radius: 999px; border-color: transparent; background: none; }
 }
 
-/* ★ 2026-11-11 แท็บ Finished Part: สวิตช์ ทั้งหมด / ในช่วงที่เลือก */
+/* แท็บ Finished Part: สวิตช์ ทั้งหมด / ในช่วงที่เลือก */
 .fin-scope { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 2px 12px; }
 .fin-scope-note { font-size: 12.5px; color: var(--muted); }
 .rp-seg button:disabled { opacity: .45; cursor: default; }
 .qs-mem { margin-left: 12px; padding: 2px 9px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); font-size: 11.5px; font-weight: 600; color: var(--muted); }
 
-/* ★ 2026-11-11 หน้าพิมพ์ QR: แถบเครื่องมือล่างเข้าชุดกับส่วนบน */
+/* หน้าพิมพ์ QR: แถบเครื่องมือล่าง */
 .qr-toolbar { border: 1px solid var(--border); border-radius: 14px; background: var(--surface-2, #f3f6f5); padding: 12px 14px; gap: 12px 14px; align-items: flex-end; }
 .qr-toolbar .field { margin-bottom: 0; }
 .qr-toolbar .label-el { font-size: 11.5px; font-weight: 700; color: var(--muted); margin-bottom: 4px; }
@@ -1839,8 +1829,7 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: var(--wa
 .qr-toolbar-print { padding-bottom: 0; }
 .qr-count { font-size: 12.5px; font-weight: 600; color: var(--muted); white-space: nowrap; }
 
-/* ★ 2026-11-12 ผู้ใช้: "ตารางในหน้าปล่อยไม่ได้ทำเป็นตารางเหมือนตัวอื่น ๆ หรอ" → ตารางล็อต (lot-parts) หน้าตาเดียวกับตารางในใบหลัก:
-   หัวเทา · เส้นตารางเทาอ่อนทุกช่อง · เบอร์ตัวหนา · ตัวเลขสีเทา (เฉพาะจอกว้าง — มือถือยังเป็นการ์ด) */
+/* ตารางล็อต (lot-parts) หน้าตาเดียวกับตารางในใบหลัก · เฉพาะจอกว้าง (มือถือเป็นการ์ด) */
 @media (min-width: 821px) {
   table.data-table.xl-look { border-collapse: collapse; }
   table.data-table.xl-look th { background: var(--surface-3); color: var(--text); font-size: 12.5px; letter-spacing: 0; text-transform: none; font-weight: 700; padding: 9px 12px; border: 1px solid var(--border-strong); border-radius: 0 !important; text-align: center; }
@@ -1850,7 +1839,7 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: var(--wa
   table.data-table.xl-look td.dt-colpad, table.data-table.xl-look th.dt-colth { border-left: 1px solid var(--border); }
 }
 
-/* ══ หน้าแพ็กกิ้ง (PackingTableModal) — 2026-11-23 ผู้ใช้: "ออกแบบ และจัดให้สวย" ══ */
+/* หน้าแพ็กกิ้ง (PackingTableModal) */
 .pk { display: flex; flex-direction: column; min-height: 0; max-height: calc(var(--modal-h, 94vh) - 132px); }   /* --modal-h = ความสูงหน้าต่างเมื่อผู้ใช้ย่อ / ขยายเอง */
 .pk > * { flex-shrink: 0; }
 .pk-bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
@@ -1866,7 +1855,7 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: var(--wa
 .pk-empty { padding: 26px 16px 22px; border: 1px dashed var(--border, #d9e2dd); border-radius: 16px; text-align: center; background: var(--surface, #fff); }
 .pk-foot { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border, #d9e2dd); align-items: center; flex-wrap: wrap; gap: 8px; }
 
-/* ══ หน้าต่าง popup ย่อ / ขยายได้ (Modal) — 2026-11-24 ผู้ใช้: "ให้ย่อขยายได้ทุกอัน · ลากจากมุมก็ได้" ══ */
+/* หน้าต่าง popup ย่อ / ขยายได้ (Modal) */
 .modal-tools { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .modal-tool { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; border: 1px solid var(--border-soft, #e3e9e6); background: var(--surface-2, #f4f7f5); color: var(--muted); cursor: pointer; user-select: none; }
 .modal-tool:hover { color: var(--accent-dk, #0e9d63); border-color: var(--accent, #10b981); }
@@ -1881,7 +1870,7 @@ table.pgrid td.pg-odd input, table.pgrid td.mat-cell-odd input { color: var(--wa
 .modal-grip-l { cursor: nesw-resize; transform: scaleX(-1); }
 @media (max-width: 700px) { .modal-grip, .modal-tool { display: none; } }   /* จอมือถือ: หน้าต่างเต็มความกว้างอยู่แล้ว */
 
-/* ── 2026-12-04 หน้า Packing List: หน้าต่างเดิมฝังเป็นแท็บ (ModalInline) ── */
+/* หน้า Packing List: หน้าต่างฝังเป็นแท็บ (ModalInline) */
 /* ช่องโปรเจค + แท็บ แถวเดียวบนสุด (ใช้ร่วม 3 แท็บ) · ทุกแท็บเรียง: ปุ่ม → การ์ดตัวเลข → แถบค้นหา → ตาราง แบบหน้า Release / ตรวจงาน */
 .pl-top { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; padding: 12px 14px; margin-bottom: 14px; }
 .pl-proj { flex: 1 1 360px; max-width: 560px; min-width: 0; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 8px 0 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--muted); }
@@ -1929,7 +1918,7 @@ button.pl-kpi.on:not(.total) { border-color: var(--accent); box-shadow: inset 0 
   .pl-page .rs-search, .pl-page .rs-sel, .pl-page .rs-clear { height: var(--tap); }
   .bs-src .bs-fchip { padding-right: 0; } .bs-src .bs-fchip .bs-x { width: var(--tap); height: var(--tap); }   /* ต้องชนะ .bs-fchip .bs-x ที่อยู่ท้ายไฟล์ */
 }
-/* ★ 2026-12-14 (#4) ชิ้นที่ชนกับอีกเครื่องตอนแพ็ก */
+/* ชิ้นที่ชนกับอีกเครื่องตอนแพ็ก */
 .pl-conflict { background: var(--bad-bg); border: 1px solid var(--bad-line); color: var(--bad-fg); border-radius: 10px; padding: 8px 12px; margin: 4px 0 10px; font-size: 13px; }
 .pl-conflict-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .pl-conflict-head .muted { color: var(--bad-fg); font-size: 12.5px; font-weight: 400; }
@@ -1939,18 +1928,18 @@ button.pl-kpi.on:not(.total) { border-color: var(--accent); box-shadow: inset 0 
 .pl-conflict-row > button { margin-left: auto; }
 .modal.modal-inline { max-width: none; max-height: none; overflow: visible; box-shadow: none; --modal-h: calc(100vh - 150px); }
 .modal-inline [data-inline-hide] { display: none; }
-/* ★ 2026-12-07 ผู้ใช้ "ช่องมันแคบอะ" (แท็บ Packing) — ในหน้า Packing List ไม่จำกัดความสูงรายการ (เลื่อนทั้งหน้าแทน) · แถบบันทึกติดล่างจอ */
+/* ในหน้า Packing List ไม่จำกัดความสูงรายการ (เลื่อนทั้งหน้า) · แถบบันทึกติดล่างจอ */
 .modal-inline .pk { max-height: none; }
 .modal-inline .pk-list { overflow: visible; min-height: 0; }
 .modal-inline .pk-foot { position: sticky; bottom: 0; z-index: 5; background: var(--surface); padding-top: 10px; padding-bottom: 10px; box-shadow: 0 -6px 12px -10px rgba(20,36,32,.35); }
 /* Build Sheet ตาราง 1 แถว / ที่อยู่ */
 
-/* ★ 2026-12-07 Build Sheet หน้าใหม่ (รอบ 2: ดูง่าย สะดวก สวยงาม) */
+/* หน้า Build Sheet */
 .bs-hero { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 12px 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
 .bs-pick { flex: 1 1 320px; min-width: 0; }
 .bs-proj { field-sizing: content; appearance: auto; border: 0; background: transparent; font: inherit; font-size: 17px; font-weight: 800; color: var(--text); padding: 2px 4px 2px 0; margin-left: -2px; max-width: 100%; cursor: pointer; border-radius: 8px; }
 .bs-proj:hover { background: var(--surface-2); }
-.bs-proj option { font-size: 13.5px; font-weight: 400; color: var(--text); }   /* ★ ผู้ใช้ "ใหญ่เกิน" — รายการโปรเจคใช้ตัวปกติ (ไม่ตามหัว) */
+.bs-proj option { font-size: 13.5px; font-weight: 400; color: var(--text); }   /* รายการโปรเจคใช้ตัวอักษรปกติ ไม่ตามหัว */
 .bs-proj:focus-visible { outline: 2px solid var(--accent); }
 .bs-meta { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); margin-top: 2px; }
 .bs-code { background: var(--text); color: var(--surface); font-weight: 700; font-size: 11.5px; border-radius: 6px; padding: 1px 7px; letter-spacing: .02em; }
@@ -1965,7 +1954,7 @@ button.pl-kpi.on:not(.total) { border-color: var(--accent); box-shadow: inset 0 
 .bs-total { display: flex; flex-direction: column; align-items: flex-end; }
 .bs-total b { font-size: 22px; color: var(--danger-hi, #dc2626); line-height: 1.1; }
 .bs-table td, .bs-table th { white-space: nowrap; }
-/* ★ 2026-12-07 ผู้ใช้ "ช่องว่างเยอะเกิน" → แถวแน่นแบบ Excel · คอลัมน์กว้างตามข้อมูล (ไม่ยืดเต็มจอ) · ตำแหน่ง / ตัวเลขชิดกลาง */
+/* แถวแน่นแบบ Excel · คอลัมน์กว้างตามข้อมูล (ไม่ยืดเต็มจอ) · ตำแหน่ง/ตัวเลขชิดกลาง */
 .bs-table { width: auto; min-width: 0; font-size: 13px; }
 .bs-table th, .bs-table td { padding: 4px 10px !important; height: auto; line-height: 1.35; }
 .bs-table th { font-size: 11.5px; position: sticky; top: 0; z-index: 1; }
@@ -1976,7 +1965,7 @@ button.pl-kpi.on:not(.total) { border-color: var(--accent); box-shadow: inset 0 
 .bs-th:hover { color: var(--accent-dk, #0e9d63); }
 .bs-sort-ic { font-size: 10px; }
 
-/* ★ 2026-12-07 แท็บ Packing: ไม่มีกล่องวางไฟล์แล้ว (บั้งสร้างจาก Build Sheet) */
+/* แท็บ Packing: ไม่มีกล่องวางไฟล์ (บั้งสร้างจาก Build Sheet) */
 
 .pk-empty-ic { width: 52px; height: 52px; border-radius: 14px; background: var(--accent-tint); color: var(--accent-dk); display: grid; place-items: center; margin: 0 auto 10px; }
 .pk-empty-t { display: block; font-size: 16px; text-align: center; }
@@ -1984,7 +1973,7 @@ button.pl-kpi.on:not(.total) { border-color: var(--accent); box-shadow: inset 0 
 .pk-empty-acts { display: flex; gap: 8px; justify-content: center; margin-top: 14px; flex-wrap: wrap; }
 .pk-hero { margin-bottom: 12px; }
 .pk-hero.over { border-color: var(--accent); border-style: dashed; background: var(--accent-tint); }
-/* ★ 2026-12-07 รายการแนะนำในช่องตาราง (แทน datalist ของเบราว์เซอร์) */
+/* รายการแนะนำในช่องตาราง (แทน datalist ของเบราว์เซอร์) */
 .cp-cell { position: relative; display: inline-block; vertical-align: middle; }
 .cp-pop { position: fixed; z-index: 1000; min-width: 220px; max-height: 260px; overflow-y: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 14px 32px rgba(15,23,42,.16); padding: 4px; display: flex; flex-direction: column; }
 .cp-opt { display: flex; flex-direction: column; gap: 1px; padding: 6px 9px; border-radius: 7px; cursor: pointer; }
@@ -1994,7 +1983,7 @@ button.pl-kpi.on:not(.total) { border-color: var(--accent); box-shadow: inset 0 
 .cp-opt.on b { color: var(--accent-dk); }
 @keyframes pkFlash { 0%, 60% { box-shadow: 0 0 0 3px var(--accent); background: var(--accent-tint); } 100% { box-shadow: none; } }
 .pk-noship { color: var(--warn-fg); font-weight: 600; }
-/* ★ 2026-12-07 แท็บ Shipment Loading — ฟอร์มแบบไฟล์ Excel (ขอบหนาแนวตั้ง · LOADING เหลือง · TOTAL ส้มอ่อน) */
+/* แท็บ Shipment Loading: ฟอร์มแบบไฟล์ Excel (ขอบหนาแนวตั้ง · LOADING เหลือง · TOTAL ส้มอ่อน) */
 .sl-wrap { overflow-x: auto; margin-top: 12px; }
 .sl-table { width: auto !important; border-collapse: collapse; font: 12.5px Arial, var(--font-sans, sans-serif); color: var(--text); background: var(--surface); min-width: 900px; }
 .sl-table th, .sl-table td { border-left: 2px solid var(--muted); border-right: 2px solid var(--muted); border-bottom: 1px solid var(--border-strong); padding: 4px 8px; text-align: center; vertical-align: middle; white-space: nowrap; }
@@ -2008,7 +1997,7 @@ button.pl-kpi.on:not(.total) { border-color: var(--accent); box-shadow: inset 0 
 
 .sl-unsaved{margin:10px 0;padding:9px 12px;border-radius:8px;background:var(--warn-bg);border:1px solid var(--warn-line);color:var(--warn-fg);font-size:13px;display:flex;align-items:center;flex-wrap:wrap;gap:4px}
 
-/* ★ 2026-12-07 Packing List แบบฟอร์ม Excel (Pack Unit / Ship loose) */
+/* Packing List แบบฟอร์ม Excel (Pack Unit / Ship loose) */
 .pk-view{display:inline-flex;border:1px solid var(--line,#cfd8d3);border-radius:8px;overflow:hidden}
 .pk-view button{border:0;background:var(--surface);padding:5px 10px;font-size:12.5px;cursor:pointer;color:var(--muted)}
 .pk-view button.on{background:var(--accent,#10b981);color:var(--accent-ink);font-weight:600}
@@ -2030,8 +2019,8 @@ button.pl-kpi.on:not(.total) { border-color: var(--accent); box-shadow: inset 0 
 .xs-t tr.xs-h td{font-size:16px;font-weight:700}
 .xs-t tr.xs-h td.xs-title{font-size:14px}
 .xs-t tr.xs-th th{font-size:11.5px;font-weight:700;background:var(--surface-3);padding:2px;white-space:normal;line-height:1.15}
-.xs-t.loose tr.xs-th th{background:#ffff99}   /* ★ 2026-12-08 หัวตารางใบ ship loose พื้นเหลืองเหมือนไฟล์จริง */
-/* ★ 2026-12-08 แก้คอลัมน์: ปุ่ม "✎ แก้คอลัมน์" → แถวปุ่ม ◀ ✕ ▶ เหนือหัวทุกช่อง · หัวไม่ตัดกลางคำ */
+.xs-t.loose tr.xs-th th{background:#ffff99}   /* หัวตารางใบ ship loose พื้นเหลืองเหมือนไฟล์จริง */
+/* แก้คอลัมน์: ปุ่ม "✎ แก้คอลัมน์" → แถวปุ่ม ◀ ✕ ▶ เหนือหัว · หัวไม่ตัดกลางคำ */
 .xs-t tr.xs-th th{overflow-wrap:normal;word-break:normal;hyphens:none}
 .pk-sheets>.xs{min-width:0;overflow-x:auto}   /* คอลัมน์เยอะ = เลื่อนข้างในกล่อง ไม่บีบหัว */
 .pk-sheets>.xs.wide{grid-column:1/-1}   /* ฟอร์มคอลัมน์เยอะ = เต็มแถว (ไม่ตกขอบ) */
@@ -2059,11 +2048,11 @@ button.pl-kpi.on:not(.total) { border-color: var(--accent); box-shadow: inset 0 
 .xs-nw b{min-width:70px;border-bottom:1px solid #000;text-align:right;padding:0 4px}
 @media print{.xs-bar,.xs-x,.xs-add{display:none}}
 
-/* ★ 2026-12-07 หัวหน้า Packing ใหม่: ตัวเลขสรุป + การ์ดขั้น ①–④ */
+/* หัวหน้า Packing: ตัวเลขสรุป + การ์ดขั้น ①–④ */
 .pk-hero .bs-pick { order: 1; } .pk-hero .bs-actions { order: 2; }
 .pk-hero .pk-kpis { order: 3; flex: 1 1 100%; margin: 4px 0 0; }
 
-/* ★ 2026-12-07 Packing ตาราง: ทั้งตู้อยู่ในตารางเดียว · 1 แถว = 1 บั้ง · ▶ กางดูแผง */
+/* Packing ตาราง: ทั้งตู้ในตารางเดียว · 1 แถว = 1 บั้ง · ▶ กางดูแผง */
 .pt-wrap{border:1px solid var(--border,#dde5e0);border-radius:10px;background:var(--surface);overflow:hidden;overflow-x:auto}
 .pt-table{border-collapse:separate;border-spacing:0;width:100%;min-width:1150px;table-layout:fixed;font-size:13px}
 .pt-table>thead th{position:sticky;top:0;z-index:3;background:var(--surface-2);font-size:11.5px;font-weight:700;color:var(--muted);padding:8px 8px;border-bottom:1px solid var(--border,#dde5e0);text-align:left;white-space:nowrap}
@@ -2117,7 +2106,7 @@ button.pl-kpi.on:not(.total) { border-color: var(--accent); box-shadow: inset 0 
 .pt-mv{border:1px solid var(--border);background:var(--surface);border-radius:7px;padding:3px 10px;font-size:12px;color:var(--muted);cursor:pointer}
 .pt-mv:hover{color:var(--accent-dk,#0e9d63);border-color:var(--accent,#10b981)}
 
-/* ★ 2026-12-07 Packing ง่ายขึ้น: ปุ่มเดียวนำเข้า · เพิ่มเติม · บันทึกปุ่มเดียว */
+/* Packing: ปุ่มนำเข้าเดียว · เพิ่มเติม · บันทึกปุ่มเดียว */
 .pk-hint{margin-left:auto;font-size:11.5px;color:var(--muted)}
 .pk-bar{align-items:center !important}
 .pk-bar .pk-shipsel{height:38px;min-width:170px;width:auto;align-self:center}
@@ -2127,25 +2116,25 @@ button.pl-kpi.on:not(.total) { border-color: var(--accent); box-shadow: inset 0 
 .pk-autosave .warn{color:var(--warn-hi,#b7791f)}
 .pk.saving .pt-wrap{pointer-events:none;opacity:.85}
 .pk-qr{display:inline-flex;gap:6px;align-items:center}
-/* ★ 2026-12-08 ทดสอบหน้าจอ (มือถือ 375px): แถวปุ่ม Packing List (เพิ่มกล่องเอง / รายงานสถานะบั้ง / QR) ล้นขวา กดไม่ได้ → ขึ้นบรรทัดใหม่ */
+/* มือถือ: แถวปุ่ม Packing List ขึ้นบรรทัดใหม่ ไม่ล้นขวา */
 @media (max-width: 700px) {
   .pk-actions { flex-wrap: wrap; margin-left: 0; }
 }
-/* ★ 2026-12-08 ทดสอบหน้าจอ (1280px): คอลัมน์ความกว้างตายตัวรวม 1008px → ช่อง "ชื่องาน" เหลือ 0px (หายทั้งช่อง) และปุ่มลบกล่องโดนตัด
-   → ตารางกว้างอย่างน้อย 1150px (ชื่องาน ≥ 140px) · กรอบตารางเลื่อนซ้ายขวาได้แทนตัดทิ้ง */
-/* ★ 2026-12-08 ผู้ใช้ "พวกที่ตกขอบ" — ฟอร์มกล่อง: ข้อความยาว (ชื่องาน / LOCATION / Description) ขึ้นบรรทัดใหม่ แทนตัดทิ้ง */
+/* คอลัมน์ตายตัวรวม 1008px → ตารางกว้างอย่างน้อย 1150px (ชื่องาน ≥ 140px ไม่งั้นเหลือ 0)
+   กรอบเลื่อนซ้ายขวาได้แทนตัดทิ้ง */
+/* ฟอร์มกล่อง: ข้อความยาว (ชื่องาน / LOCATION / Description) ขึ้นบรรทัดใหม่ แทนตัดทิ้ง */
 .xs-t .xc{white-space:normal;overflow-wrap:anywhere;text-overflow:clip;line-height:1.25;padding-top:2px;padding-bottom:2px}
 .xs-t td.xs-x .xc{white-space:nowrap}
 .xs-nw b.wide{min-width:220px}
 .xs-nw + .xs-nw{margin-top:4px}
-/* ★ 2026-12-08 ผู้ใช้ "ตกขอบ" — ฟอร์มกว้างขั้นต่ำ 700px ล้นกรอบบนจอแคบ (ปุ่ม ✕ ลบกล่อง โดนตัด) → ย่อตามจอ · เล็กมากจริง ๆ เลื่อนในฟอร์ม */
+/* ฟอร์มกว้างขั้นต่ำ 700px ล้นจอแคบจนปุ่ม ✕ โดนตัด → ย่อตามจอ · เล็กมากเลื่อนในฟอร์ม */
 .xs{min-width:0;overflow-x:auto}
-/* ★ 2026-12-08 ท้ายฟอร์มกรอกเองได้ — ช่องที่คิดให้อัตโนมัติ (N.W. จากผลรวมในตาราง) สีจาง · กรอกเองแล้วสีปกติ */
+/* ช่องที่คิดอัตโนมัติ (N.W. จากผลรวมในตาราง) สีจาง · กรอกเองแล้วสีปกติ */
 .xs-nw b{font-weight:700}
 .xs-nw b .xc{min-height:20px;padding:0 2px;justify-content:flex-end}
 .xs-nw b.wide .xc{justify-content:flex-start}
 .xs-nw b.auto .xc{color:var(--muted);font-weight:400}
-/* ★ 2026-12-08 ผู้ใช้ "เวลากรอก มันเด่งขยาย" — ช่องท้ายฟอร์ม (N.W. / G.W. / Box Size) ตอนพิมพ์: กว้าง / สูงเท่าเส้นเดิม ไม่มีกรอบเขียวมนเด้งออกมา */
+/* ช่องท้ายฟอร์มตอนพิมพ์กว้าง/สูงเท่าเส้นเดิม ไม่เด้งขยาย */
 .xs-nw b{flex:0 0 90px;width:90px;min-width:0}
 .xs-nw b.wide{flex-basis:220px;width:220px}
 .xs-nw b .cp-cell{display:block;width:100% !important}
@@ -2153,14 +2142,14 @@ button.pl-kpi.on:not(.total) { border-color: var(--accent); box-shadow: inset 0 
 .xs-nw b.wide .cp-cell input{text-align:left}
 @media screen { :root[data-theme="night"] .brand-logo { content: url(/brand/artclad-mark-dark.svg); } }
 
-/* ★ 2026-12-10 ตาราง Release: ป้าย M ล่าสุดของล็อต ข้างเลขล็อต (สีแดงเหมือน M บนหัวใบปล่อย) */
+/* ตาราง Release: ป้าย M ล่าสุดของล็อต ข้างเลขล็อต (สีแดงเหมือน M บนหัวใบปล่อย) */
 .prj-lot-m { margin-left: 6px; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 700;
   color: var(--bad-fg); background: var(--bad-bg); border: 1px solid var(--bad-line); }
 /* ป้าย M แยกสีตามเลข (ใส่คู่กับ .prj-lot-m / .rl-slot-m) */
 .m-tag { white-space: nowrap; flex-shrink: 0; color: var(--m-ink) !important; background: var(--mc, var(--m1)) !important; border-color: var(--mc, var(--m1)) !important; letter-spacing: .3px; font-variant-numeric: tabular-nums; }
 .m-tag.mt1 { --mc: var(--m1); } .m-tag.mt2 { --mc: var(--m2); } .m-tag.mt3 { --mc: var(--m3); } .m-tag.mt4 { --mc: var(--m4); }
 .m-tag.mt5 { --mc: var(--m5); } .m-tag.mt6 { --mc: var(--m6); } .m-tag.mt7 { --mc: var(--m7); } .m-tag.mt8 { --mc: var(--m8); }
-/* ★ 2026-12-11 ผู้ใช้: "ปุ่มย้อนกลับมันเล็กไป · หน้าอื่นๆ ด้วย" → ปุ่มกลับแบบเดียวกันทุกหน้า (≥ 36px มีลูกศร) */
+/* ปุ่มกลับแบบเดียวกันทุกหน้า (≥ 36px มีลูกศร) */
 .rw-back { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 14px; border-radius: 999px; cursor: pointer;
   font: inherit; font-size: 13.5px; font-weight: 700; color: var(--text); background: var(--surface-2); border: 1px solid var(--border-strong); }
 .rw-back span, .rw-back svg { color: var(--accent, var(--text)); font-size: 16px; line-height: 1; }

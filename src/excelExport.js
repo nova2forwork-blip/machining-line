@@ -38,9 +38,8 @@ function safeSheetName(name, used) {
   return clean;
 }
 
-// ชนิดคอลัมน์: int (จำนวนเต็ม) / dec (ทศนิยม 2) / text — ใช้เลือก numFmt + การจัดวาง
-// ★ 2026-10-10 ตรวจรอบ 3: เดิมดูทศนิยมจากหัวไทยอย่างเดียว → หัวอังกฤษ "Weight (kg)", "kg/h", "sec/pc", "Avg ..."
-//   และ "(ชม.)" ได้รูปแบบจำนวนเต็ม (5.25 โชว์ 5) · เพิ่มหัวอังกฤษ + ดูจากข้อมูลจริง: มีค่าไม่เต็มสักตัว → ทศนิยม
+// ชนิดคอลัมน์ int / dec (ทศนิยม 2) / text → numFmt + การจัดวาง
+// ดูจากหัวทั้งไทย/อังกฤษ และจากข้อมูลจริง (มีค่าไม่เต็ม → ทศนิยม) ไม่งั้น 5.25 โชว์ 5
 const DEC_HEAD = /กก\.|วินาที\/ชิ้น|เฉลี่ย|\(ชม\.\)|\bkg\b|\/h\b|sec\/pc|\bavg\b|average/i;
 export function colKinds(headers, rows) {
   return headers.map((h) => {
@@ -56,9 +55,8 @@ export function colKinds(headers, rows) {
   });
 }
 
-// ★ 2026-10-10 ตรวจรอบ 3: คอลัมน์ที่ผู้เรียกส่งเป็นสตริงทศนิยม (toFixed → "5.20") ทั้งคอลัมน์ → แปลงเป็นตัวเลข
-//   (ไม่งั้นใน Excel เป็นข้อความ รวม/กรองตัวเลขไม่ได้) · ปลอดภัย: ต้องมีจุดทศนิยม + ไม่มีศูนย์นำหน้า
-//   (รหัส/เลขที่ "00123", "2024" คงเป็นข้อความ) และทุกค่าที่ไม่ว่างในคอลัมน์ต้องเป็นตัวเลข/สตริงทศนิยม
+// คอลัมน์สตริงทศนิยม (จาก toFixed) → ตัวเลข ให้ Excel รวม/กรองได้ · ต้องมีจุดทศนิยม ไม่มีศูนย์นำหน้า
+// (รหัสอย่าง "00123", "2024" คงเป็นข้อความ) และทุกค่าไม่ว่างในคอลัมน์ต้องเป็นตัวเลข
 const DEC_STR = /^-?(0|[1-9]\d*)\.\d+$/;
 export function normalizeNumericStrings(headers, rows) {
   const conv = headers.filter((h) => {
@@ -133,7 +131,7 @@ function styleWorksheet(ws, headers, rows, kinds) {
   }
 }
 
-// ★ 2026-10-26 โหมด EN: ชื่อชีต / หัวคอลัมน์ / ข้อความไทยในเซลล์ → อังกฤษตามพจนานุกรมของแอป (ไม่มีคำแปล = คงเดิม · ตัวเลข/วันที่ไม่แตะ)
+// โหมด EN แปลชื่อชีต/หัว/ข้อความไทยตามพจนานุกรมแอป (ไม่มีคำแปล = คงเดิม · ตัวเลข/วันที่ไม่แตะ)
 function toLangSheets(sheets) {
   if (getLang() !== "en") return sheets;
   return (sheets || []).map((s) => {
@@ -163,7 +161,7 @@ export async function downloadSheets(filename, sheets0) {
       continue;
     }
     const headers = Object.keys(rows[0]);
-    const nrows = normalizeNumericStrings(headers, rows);   // ★ 2026-10-10 ตรวจรอบ 3
+    const nrows = normalizeNumericStrings(headers, rows);
     styleWorksheet(ws, headers, nrows, colKinds(headers, nrows));
   }
 

@@ -1,5 +1,5 @@
-// ข้อความแจ้งมุมจอ (แทน alert) — รับ event "mls-toast" { text, tone, id?, ttl?, action? } · ปิดด้วย "mls-toast-close" { id }
-//   action = { run } → ปุ่ม "ย้อน" (src/undoToast.js) · แยกจาก App.jsx 2026-12-15 (#3) ให้เทสในเบราว์เซอร์ mount ได้
+// รับ event "mls-toast" { text, tone, id?, ttl?, action? } · ปิดด้วย "mls-toast-close" { id }
+// action = { run } → ปุ่ม "ย้อน" (src/undoToast.js) · แยกไฟล์ให้เทสในเบราว์เซอร์ mount ได้
 import { useState, useEffect } from "react";
 import { useLang } from "./i18n-dom.js";
 
@@ -8,20 +8,18 @@ export function Toaster() {
   const [lang] = useLang();
   useEffect(() => {
     let idc = 0;
-    // ★ 2026-12-15 #3 ข้อความที่มีปุ่ม "ย้อน" (src/undoToast.js) ปิดได้จากที่อื่น: บันทึก / ปิดหน้าต่าง / เปลี่ยนใบ
     const close = (e) => { const id = e.detail && e.detail.id; if (id) setItems((s) => s.filter((x) => x.uid !== id)); };
     window.addEventListener("mls-toast-close", close);
     const on = (e) => {
       const id = ++idc;
-      // ★ รอบ 12 (D): บางจุดส่ง "ok"/"err"/"warning" → เดิมไม่มีสี + error หายเร็ว · แปลงเป็นชื่อมาตรฐาน
+      // บางจุดส่ง "ok"/"err"/"warning" → แปลงเป็นชื่อมาตรฐาน ไม่งั้นไม่มีสีและ error หายเร็ว
       const raw = e.detail.tone || "info";
       const tone = { ok: "success", err: "error", danger: "error", warning: "warn" }[raw] || raw;
-      // ★ 2026-11-12 ข้อความเดียวกันซ้ำ (โหลดซ้ำ / StrictMode / หลายจุดแจ้งเรื่องเดียว) = ใบเดียว ต่อเวลาให้ · ค้างได้ไม่เกิน 4 ใบ (เก่าสุดออกก่อน)
-      // ข้อความเทคนิคจากเบราว์เซอร์ → ภาษาคน
+      // ข้อความซ้ำ (โหลดซ้ำ / StrictMode / หลายจุดแจ้ง) = ใบเดียว ต่อเวลาให้ · แปลงข้อความเทคนิคของเบราว์เซอร์เป็นภาษาคน
       const text = String(e.detail.text ?? "").replace(/(TypeError: )?(Failed to fetch|NetworkError[^·]*|Load failed)/gi, "ต่อเซิร์ฟเวอร์ไม่ได้ (เน็ตหลุด?)");
       const action = e.detail.action && typeof e.detail.action.run === "function" ? e.detail.action : null;
       const uid = e.detail.id || null;
-      // ★ #3 เกิน 4 ใบ: ทิ้งใบธรรมดาที่เก่าสุดก่อน — ใบที่ยังมีปุ่ม "ย้อน" อยู่ต่อจนหมดเวลา
+      // เกิน 4 ใบ: ทิ้งใบธรรมดาเก่าสุดก่อน ใบที่มีปุ่ม "ย้อน" อยู่จนหมดเวลา
       setItems((s) => { let a = [...s.filter((x) => action || x.action || !(x.text === text && x.tone === tone)), { id, uid, text, tone, action }];
         while (a.length > 4) { const k = a.findIndex((x) => !x.action); a = k >= 0 && k < a.length - 1 ? a.filter((_, j) => j !== k) : a.slice(1); }
         return a; });

@@ -15,10 +15,7 @@ export function markUpdateReady() {
   window.dispatchEvent(new Event(EVENT));
 }
 
-// ── ตรวจเวอร์ชันจาก "ชื่อไฟล์ bundle" (วิธีหลัก — เชื่อถือได้) ────────────────
-// sw.js เป็นไฟล์เดิมทุก deploy เบราว์เซอร์เลยไม่ถือว่า service worker เปลี่ยน
-// (updatefound/controllerchange จะไม่ยิง) แต่ Vite เปลี่ยน "ชื่อไฟล์ JS (มี hash)"
-// ทุก build → เราจึงเทียบชื่อไฟล์ module ปัจจุบัน กับตัวที่ deploy ล่าสุดแทน
+// sw.js เป็นไฟล์เดิมทุก deploy (updatefound/controllerchange ไม่ยิง) → เทียบชื่อไฟล์ JS (มี hash) กับตัวที่ deploy ล่าสุดแทน
 function currentBundlePath() {
   const s = document.querySelector('script[type="module"][src]');
   try { return s ? new URL(s.src, location.href).pathname : null; } catch { return null; }
@@ -41,9 +38,8 @@ async function checkVersion() {
   } catch { /* ออฟไลน์/พลาด = ข้าม */ }
 }
 
-// ★ 2026-10-10 ตรวจรอบ 2: เจอเวอร์ชันใหม่ → สั่ง service worker เก็บไฟล์ของเวอร์ชันนั้นให้ครบก่อน แล้วค่อยขึ้นแถบ "มีเวอร์ชันใหม่"
-//   (เดิมขึ้นแถบทันที → กดอัปเดตตอนเน็ตช้า ได้เวอร์ชันเดิมกลับมา + แถบขึ้นซ้ำ · จอ TV รีโหลดวนจนกว่าจะเก็บครบ)
-//   ไม่มี service worker / ตอบช้าเกิน 2 นาที = ขึ้นแถบเลย (แบบเดิม)
+// ให้ service worker เก็บไฟล์เวอร์ชันใหม่ครบก่อนขึ้นแถบ (กันอัปเดตแล้วได้ตัวเดิม / จอ TV รีโหลดวน)
+// ไม่มี service worker / ตอบช้าเกิน 2 นาที = ขึ้นแถบเลย
 let _preinstall = "";
 function readyWhenCached(latest) {
   if (window.__mlsUpdateReady || _preinstall === latest) return;
@@ -52,8 +48,8 @@ function readyWhenCached(latest) {
   if (!ctl || typeof MessageChannel === "undefined") { markUpdateReady(); return; }
   let done = false;
   const finish = () => { if (done) return; done = true; markUpdateReady(); };
-  // ★ 2026-10-10 ตรวจรอบ 3: SW ตอบ {ok:false} (เก็บไฟล์ไม่ครบ) → ห้ามขึ้นแถบ (จอ TV รีโหลดได้ตัวเดิม → วนรีโหลด)
-  //   ล้าง _preinstall ให้รอบเช็คถัดไป (ทุก 5 นาที) สั่งเก็บใหม่ · ไม่ตอบเลยเกิน 2 นาที = ขึ้นแถบแบบเดิม
+  // SW ตอบ {ok:false} (เก็บไฟล์ไม่ครบ) → ไม่ขึ้นแถบ (จอ TV จะรีโหลดวน) · ล้าง _preinstall ให้รอบเช็คถัดไปสั่งใหม่
+  // ไม่ตอบเลยเกิน 2 นาที = ขึ้นแถบ
   const fail = () => { if (done) return; done = true; if (_preinstall === latest) _preinstall = ""; };
   try {
     const ch = new MessageChannel();
@@ -71,7 +67,7 @@ export function setupUpdateWatcher(reg) {
   // (เสริม) ฟัง service worker เผื่ออนาคต sw.js เปลี่ยน — ปัจจุบันอาจไม่ยิง
   if (reg) {
     const hadController = !!navigator.serviceWorker.controller;
-    // ★ 2026-10-10 ตรวจรอบ 2: sw.js เปลี่ยน ≠ แอปเปลี่ยน → ไปเทียบชื่อไฟล์ bundle ก่อน (เดิมขึ้น "มีเวอร์ชันใหม่" หลอก · จอ TV รีโหลดเปล่าๆ)
+    // sw.js เปลี่ยน ≠ แอปเปลี่ยน → เทียบชื่อไฟล์ bundle ก่อน กันแถบหลอก / จอ TV รีโหลดเปล่า
     const watch = (w) => w && w.addEventListener("statechange", () => {
       if (w.state === "installed" && navigator.serviceWorker.controller) checkVersion();
     });

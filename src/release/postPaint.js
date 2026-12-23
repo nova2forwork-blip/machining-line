@@ -1,20 +1,17 @@
-// ══════════════════════════════════════════════════════════════════════════
-// ★ 2026-12-01 ผู้ใช้: "DO Post Paint ทำเลย" · "สีมาจาก take off"
-//   ใบส่งพ่นสี / ชุบ Chromate ไปบริษัทข้างนอก (DO Post Paint) จากของที่ปล่อยในล็อต — ฟอร์มเดียวกับไฟล์จริงใน Y:\<โปรเจค>\Post Paint\
+// ใบส่งพ่นสี / ชุบ Chromate ไปบริษัทข้างนอก (DO Post Paint) จากของที่ปล่อยในล็อต — ฟอร์มเดียวกับไฟล์จริงใน Y:\<โปรเจค>\Post Paint\
 //     ชีต Chromate (คิดน้ำหนัก): Item │ Part No. │ Description │ Dim A │ Dim B │ Kg/pc │ Qty (Pcs) │ Total Kg. │ Remark
 //     ชีตพ่นสี F1 / F2 / PC (คิดพื้นที่): Item │ Part No. │ Description │ Dim A │ Dim B │ Qty (Pcs) │ Total Area │ Remark
 //     ท้ายชีต "Painting : <สี>" (สีจากตาราง Colour Code Legend ใน take-off) + APPROVED BY
 //   แยกชีตตาม Finish ของพาร์ท (ในแบบ: F1 / F2 / F5 …) → หาคำอธิบายจาก legend: ตรงรหัส หรือรหัสอยู่ในวงเล็บ ("A = (F2) 2-COAT VALSPAR WHITE")
 //     CHROMATE = คิดกก. · MILL FINISH / ANODISED = ไม่ส่ง · สีอื่น = คิดพื้นที่ · ตั้งเองได้ต่อโปรเจค (project_finishes.mode)
-//   ★ ผู้ใช้: "แต่สีสุดท้ายจะดูที่แบบ ต้องให้สั่งมาเป็น D ก็ตาม" → สี / ชีต = Finish ในแบบเท่านั้น (ไม่ยืมรหัสสีของ INV)
-//   ★ ผู้ใช้: สีอ่านจาก "FINISH:" ในหัวกระดาษแบบพาร์ท (fin = { เบอร์: "F5" } จากแถว LIB · p.ff = อ่านจากแบบพาร์ทแล้ว)
+//   สี / ชีต = Finish ในแบบเท่านั้น (ไม่ยืมรหัสสีของ INV)
+//   สีอ่านจาก "FINISH:" ในหัวกระดาษแบบพาร์ท (fin = { เบอร์: "F5" } จากแถว LIB · p.ff = อ่านจากแบบพาร์ทแล้ว)
 //     ยังไม่ได้อ่านแบบพาร์ท → ใช้ช่อง FINISH ในตารางของแผง / ซับไปก่อน (บอกในเหตุผล)
 //   เลือกพาร์ทให้ก่อน (แก้ได้ในหน้าต่าง): ส่งทุกตัวที่แบบมีสี / Chromate — ยกเว้น INV ที่ยืนยันได้ว่ามาเป็นผิวเดียวกับแบบแล้ว
 //     (เส้นที่สั่งมาเป็นสีนั้น PRE PAINT / มาชุบ Chromate แล้ว · X… = POST PAINT ต้องส่ง) · INV มาสีอื่น / MILL / ไม่รู้สี = ส่งพ่นตามแบบ
 //   ขนาด: งานแผ่น Dim A × Dim B = แผ่นคลี่ (DEVELOP SIZE) · เส้น Dim A = ความยาว · Dim B (พ่นสี) = ขอบพ่นสี มม. (พื้นที่พ่นสีต่อเมตร × 1000)
 //   น้ำหนัก: แผ่น = แผ่นคลี่ × กก./ตร.ม. · เส้น = Weight/M × ความยาว · ไม่มี = น้ำหนัก/ชิ้นของแถวที่ปล่อย
 //   ไฟล์นี้ไม่แตะ DOM / ฐานข้อมูล → ทดสอบใน node ได้
-// ══════════════════════════════════════════════════════════════════════════
 
 const T = (v) => String(v == null ? "" : v).replace(/\s+/g, " ").trim();
 const U = (v) => T(v).toUpperCase();
@@ -38,8 +35,7 @@ export function finishInfo(code, legend) {
   return { code: c, desc, kind, mode: own || auto, post: /POST/i.test(desc) || /^X/.test(c) };
 }
 
-// ★ รหัสสีจากรหัส INV เอง (take-off "Inventory code Legend": MF 01 100 A → A = Colour Code)
-//   23HZ01600A+B = สี A + B (โปรไฟล์ 2 สี) · AL09560D = D · DA122350 (ลงท้ายตัวเลข) = ไม่มี · รับเฉพาะรหัสที่มีใน legend
+// รหัสสีจาก INV (legend ใน take-off): AL09560D = D · 23HZ01600A+B = สี A + B · ลงท้ายตัวเลข = ไม่มีสี · รับเฉพาะรหัสใน legend
 export function invColours(inv, legend) {
   const m = /^(.*\d)([A-Z]{1,2})((?:\+[A-Z]{1,2})*)$/.exec(NC(inv)); if (!m) return [];
   const codes = new Set((legend || []).map((g) => U(g.code)));
@@ -109,10 +105,8 @@ export function buildPostPaint({ rows, parts, mats, legend, fin }) {
   return { groups: out };
 }
 
-// ยอดรวมของชีต (เฉพาะแถวที่ติ๊ก) · พื้นที่ = Dim A × Dim B × จำนวน ÷ 1,000,000
-// ★ 2026-12-02 ผู้ใช้ "แก้ Dim A / B / จำนวนในหน้าต่าง DO Post Paint" (เดิมต้องไปแก้ใน Excel)
-//   field = a | b | kg | qty | rm (Remark) · ค่าที่ระบบคิดเก็บใน o · ช่องว่าง = กลับไปใช้ค่าที่ระบบคิด · ed = ช่องที่แก้
-//   แก้ Dim A / B → กก./ชิ้น คิดใหม่ตามสูตรเดิม (kb) ถ้ายังไม่ได้แก้ กก./ชิ้น เอง · ตัวเลขผิด / ติดลบ = ไม่รับ (คืนแถวเดิม)
+// พื้นที่ = Dim A × Dim B × จำนวน ÷ 1,000,000 · field = a|b|kg|qty|rm · ค่าระบบคิดเก็บใน o (ช่องว่าง = กลับไปใช้) · ed = ช่องที่แก้
+// แก้ Dim A/B → กก./ชิ้น คิดใหม่ (kb) ถ้ายังไม่ได้แก้เอง · ตัวเลขผิด/ติดลบ = คืนแถวเดิม
 export function editPostPaintRow(r, field, raw) {
   const o = r.o || { a: r.a, b: r.b, kg: r.kg, qty: r.qty };
   const x = { ...r, o, ed: { ...(r.ed || {}) } };

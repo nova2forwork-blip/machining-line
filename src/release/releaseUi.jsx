@@ -7,7 +7,7 @@ import { NC, findKey, nlen, nf, PART_CATS, UNCAT, seedPartGroups, partGroupsOf }
 
 export const SUB_SHORT = { "พับ": "พับ", "เชื่อม": "เชื่อม", "ยิง": "ยิง", "Site Item": "Site Item" };
 export function Pill({ tone = "muted", children, title }) { return <span className={`rw-pill ${tone}`} title={title}>{children}</span>; }
-// จำนวนที่ถูก Modify: ยอดเดิมขีดฆ่า → ยอดใหม่ · ยกเลิก = ไม่ขีด แต่เป็นสีแดง + ป้ายยกเลิก
+// จำนวนที่ถูก Modify: ยอดเดิมขีดฆ่า → ยอดใหม่ · ยกเลิก = ไม่ขีด แต่สีแดง + ป้ายยกเลิก
 export function ModQty({ orig, cur, ver, cancel, unit = "" }) {
   if (cancel) return <span className="rl-mq"><span className="rl-cxq">{nf(orig)}</span>{cur ? <> → <b>{nf(cur)}</b></> : null} <Pill tone="bad">ยกเลิก {ver || ""}</Pill></span>;
   if (orig != null && Math.abs(orig - cur) > 1e-9) return <span className="rl-mq"><s className="rl-old">{nf(orig)}</s> <b className="rl-new">{nf(cur)}</b>{unit ? <small> {unit}</small> : null} {ver ? <Pill tone="mod">{ver}</Pill> : null}</span>;
@@ -16,8 +16,7 @@ export function ModQty({ orig, cur, ver, cancel, unit = "" }) {
 // เบอร์ที่ถูกยกเลิก = เปลี่ยนเป็นสีแดง (ไม่ขีดฆ่า)
 // added = "M-001" (จาก Modify · ป้ายม่วง) หรือ "จากแบบ …" / "ใหม่" (จาก "เพิ่มรายการ" ไม่นับ Modify · ป้ายฟ้า)
 export const Code = ({ code, cancel, added }) => <><b className={cancel ? "rl-cx" : ""} title={cancel ? "ยกเลิกแล้ว" : undefined}>{code}</b>{added ? <> {/^M-\d/.test(String(added)) ? <ModTag ver={added} /> : <Pill tone="info">{added}</Pill>}</> : null}</>;
-// ★ 2026-11-11 ผู้ใช้: "ตรงนี้กดได้ เอาเพิ่ม ออกด้วย" → ป้ายม่วง M-001 (เบอร์ที่เพิ่มจาก Modify) กดแล้วเปิดประวัติ Modify ของ M นั้น
-//   ส่งเป็น event ให้หน้า Release (ReleasePlanView) เปิดลิ้นชักเอง — ไม่ต้องร้อย prop ผ่านทุกตาราง
+// ป้าย M กด → ส่ง event ให้ ReleasePlanView เปิดลิ้นชักประวัติ Modify เอง ไม่ต้องร้อย prop ผ่านทุกตาราง
 export const ModTag = ({ ver }) => <button type="button" className="rw-pill mod rl-modtag" title={`เพิ่มจาก ${ver} — กดดูก่อน / หลัง`}
   onClick={(e) => { e.stopPropagation(); try { window.dispatchEvent(new CustomEvent("rl-open-mod", { detail: String(ver) })); } catch { /* ignore */ } }}>{ver}</button>;
 
@@ -29,13 +28,12 @@ export function PartGroupBar({ mode, groups, catOv = {}, bom, counts, filter = "
   const setting = mode === "setting";
   const plan = { partMode: mode, partGroups: groups, catOv };
   const [newGrp, setNewGrp] = useState(""); const [newPre, setNewPre] = useState(""); const [editGrp, setEditGrp] = useState(null);
-  // ★ 2026-12-04 ผู้ใช้: "เวลากด setting ตั้งค่าต่างๆแล้ว สามารถย่อพวกนี้ได้ไหม" → ตั้งเสร็จแล้วย่อได้ (เหลือชื่อหมวด + จำนวน เหมือน Auto)
-  //   กด "✎ แก้หมวด" = เปิดตัวตั้ง (ตัวหน้า / ✎ × / หมวดใหม่ / คำอธิบาย) · จำไว้ในเครื่อง · เพิ่งกด Setting จาก Auto = เปิดให้เลย
+  // ตั้งค่าเสร็จย่อได้ (เหลือชื่อหมวด + จำนวน) · "✎ แก้หมวด" เปิดตัวตั้ง · จำในเครื่อง · เพิ่งกด Setting จาก Auto = เปิดให้เลย
   const [edit, setEdit0] = useState(() => { try { return localStorage.getItem("mls.grpEdit") === "1"; } catch { return false; } });
   const setEdit = (v) => { setEdit0(v); try { localStorage.setItem("mls.grpEdit", v ? "1" : "0"); } catch { /* ignore */ } if (!v) setEditGrp(null); };
   const ed = setting && edit;
   const parsePre = (t) => [...new Set(String(t || "").split(/[\s,;/]+/).map((x) => x.trim().toUpperCase()).filter(Boolean))];
-  // ★ 2026-12-15 #3 ค่าล่าสุดของแถบ (ใช้หลัง await / ตอนกด "ย้อน" — ไม่ใช้ค่าเก่าตอนลบ)
+  // ค่าล่าสุดของแถบ ใช้หลัง await / ตอนกด "ย้อน" ไม่ใช้ค่าตอนลบ
   const latest = useRef(null); latest.current = { groups, catOv, onChange, onFilter, filter, setting };
   useEffect(() => () => cancelUndo(undoScope), [undoScope]);   // เปลี่ยนใบ / ปิดหน้า = ปุ่ม "ย้อน" ของใบเดิมใช้ไม่ได้แล้ว
   const setMode = async (m) => {
@@ -53,9 +51,8 @@ export function PartGroupBar({ mode, groups, catOv = {}, bom, counts, filter = "
     onChange({ partGroups: (groups || []).map((g) => ((g.name || g) === old ? { name: n, prefixes: parsePre(editGrp.pre) } : g)), catOv: nc });
     if (filter === old && onFilter) onFilter(n); setEditGrp(null);
   };
-  // ★ 2026-12-15 #3 (ผู้ใช้อนุมัติ): ลบหมวด — มีพาร์ทที่จัดเข้าหมวดนี้ด้วยมือ = ถามก่อนพร้อมจำนวน · หมวดว่าง = ลบทันที
-  //   ลบแล้วรอบันทึกลงฐานสำเร็จก่อน จึงขึ้นข้อความ "ย้อน" 8 วิ · บันทึกไม่สำเร็จ = ไม่ขึ้น "ย้อน" (แถบแดงของหน้าใบบอกอยู่แล้ว · Ctrl+Z ยังใช้ได้)
-  //   "ย้อน" = ใส่หมวดกลับตำแหน่งเดิม + คืนการจัดด้วยมือเฉพาะพาร์ทที่ยังไม่ถูกจัดใหม่ · บันทึกคืนไม่สำเร็จ = แจ้งสีแดง
+  // ลบหมวด: มีพาร์ทจัดเข้าด้วยมือ = ถามก่อน · หมวดว่างลบทันที · "ย้อน" 8 วิ ขึ้นหลังบันทึกลงฐานสำเร็จเท่านั้น
+  // "ย้อน" = คืนหมวดตำแหน่งเดิม + การจัดด้วยมือเฉพาะพาร์ทที่ยังไม่ถูกจัดใหม่ · บันทึกคืนไม่สำเร็จ = แจ้งสีแดง
   const ovOf = (cov, name) => { const o = {}; for (const [c, v] of Object.entries(cov || {})) if (v === name) o[c] = v; return o; };
   const delGroup = async (name) => {
     const nOv = Object.keys(ovOf(catOv, name)).length;
@@ -130,8 +127,7 @@ export function PartGroupBar({ mode, groups, catOv = {}, bom, counts, filter = "
   );
 }
 
-// ★ เบอร์ลูกของซับ (จากคลังซับ/พาร์ทของโปรเจค) — ซับซ้อนซับกางต่อได้ทุกชั้น · กันวนซ้ำด้วย seen
-// ★ หาเบอร์ target ใต้ซับ code (ไล่ทุกชั้น) → out[path] = true ทุกแถวซับที่ต้องกางเพื่อเห็นเบอร์นั้น (path รูปแบบเดียวกับที่ SubKids ใช้)
+// ลูกของซับจากคลังซับ/พาร์ท กางได้ทุกชั้น (กันวนด้วย seen) · trailTo: out[path]=true ทุกแถวซับที่ต้องกางเพื่อเห็น target (path แบบเดียวกับ SubKids)
 export function trailTo(lib, code, target, path, seen, out) {
   const L = lib || { subs: {}, parts: {} }; const sk = findKey(L.subs, code); const sub = sk ? L.subs[sk] : null; if (!sub) return false;
   let found = false;
@@ -176,16 +172,13 @@ export function SubKids({ lib, code, path, depth, open, setOpen, seen, compact =
   });
 }
 
-
-// ══ ★ 2026-11-04 เปลี่ยนวัสดุ (วัสดุตามแบบไม่มี / หมด → ใช้ตัวอื่น) ══
-//   แสดงค่าปัจจุบัน · ถ้าเปลี่ยนแล้ว = ค่าเดิมขีดฆ่า + ป้าย "เปลี่ยน" · กด ✎ = แก้ในแถว · ↺ = กลับไปใช้ตามแบบ
-//   props: cur · orig (ค่าตามแบบ ถ้าเปลี่ยนแล้ว) · note · list (รหัสให้เลือก) · withDesc/desc (ใบเบิก: รายละเอียดใหม่) · withLen/len (ยาวเส้น)
-//          onSave({ to, d, ml, r }) · onReset() · placeholder
+// เปลี่ยนวัสดุ: เปลี่ยนแล้ว = ค่าเดิมขีดฆ่า + ป้าย "เปลี่ยน" · ↺ = กลับตามแบบ
+// cur · orig (ค่าตามแบบ ถ้าเปลี่ยนแล้ว) · list (รหัสให้เลือก) · withDesc/desc (ใบเบิก) · withLen/len (ยาวเส้น) · onSave({to,d,ml,r}) · onReset()
 export function MatEdit({ cur, orig, note, list = [], withDesc = false, desc = "", withLen = false, len = "", onSave, onReset, placeholder = "INV ใหม่", label = "" }) {
   const [open, setOpen] = useState(false);
   const [f, setF] = useState({ to: "", d: "", ml: "", r: "" });
   const start = () => { setF({ to: "", d: orig ? desc : "", ml: orig && len ? String(len) : "", r: note || "" }); setOpen(true); };
-  // ★ 2026-11-12 ผู้ใช้: "กดผิดมาแก้ แล้วไปกดช่องอื่น ให้ออกจากตรงนี้" → คลิกนอกกล่อง = ปิด (ไม่บันทึก) · Esc ก็ปิด
+  // คลิกนอกกล่อง / Esc = ปิดโดยไม่บันทึก
   const box = useRef(null);
   const closedAt = useRef(0);
   useEffect(() => {
@@ -195,11 +188,10 @@ export function MatEdit({ cur, orig, note, list = [], withDesc = false, desc = "
     document.addEventListener("mousedown", out, true); document.addEventListener("keydown", esc);
     return () => { document.removeEventListener("mousedown", out, true); document.removeEventListener("keydown", esc); };
   }, [open]);
-  // ★ 2026-11-17 ผู้ใช้: "ออกแบบวิธีแก้ material ให้ใช้ง่ายกว่านี้" — เดิม: ช่องพิมพ์ 3-4 ช่องเบียดในแถว + ปุ่ม ✎ ↺ เล็กๆ
-  //   ใหม่: กด ✎ = กล่องลอยใต้ช่อง · ค้นหา / กดเลือกจากรายการวัสดุของใบนี้ · เหตุผลกดเลือกได้ · "กลับไปใช้ตามแบบ" อยู่ในกล่อง (มีชื่อบอก ไม่ใช่ไอคอน)
+  // กล่องลอยใต้ช่อง: ค้นหา/เลือกจากรายการวัสดุของใบ · เหตุผลกดเลือกได้ · "กลับไปใช้ตามแบบ" อยู่ในกล่อง
   const anchor = useRef(null);
   const [pos, setPos] = useState(null);
-  // ★ 2026-11-17 ผู้ใช้: "เอาดินสอออก" → กดที่ช่อง (ทั้งช่อง) = เปิดกล่องเปลี่ยนวัสดุ เหมือนช่องอื่นของตารางที่คลิกแล้วแก้ได้
+  // กดทั้งช่อง = เปิดกล่องเปลี่ยนวัสดุ เหมือนช่องอื่นที่คลิกแล้วแก้ได้
   const canEdit = !!onSave;
   const startRef = useRef(null); startRef.current = start;
   useEffect(() => {
@@ -264,6 +256,6 @@ export function MatEdit({ cur, orig, note, list = [], withDesc = false, desc = "
     </span>);
 }
 
-// ★ 2026-11-11 ผู้ใช้: "และให้กดไปได้ด้วย" → ป้ายเลขล็อต (P-007.1) กดแล้วเปิดล็อตนั้น — ส่ง event ให้หน้า Release เปิดเอง (แบบเดียวกับ ModTag)
+// ป้ายเลขล็อตกด → ส่ง event ให้หน้า Release เปิดล็อตนั้น (แบบเดียวกับ ModTag)
 export const LotTag = ({ no }) => <button type="button" className="rw-pill info rl-lottag" title={`ปล่อยแล้ว — กดเปิดล็อต ${no}`}
   onClick={(e) => { e.stopPropagation(); try { window.dispatchEvent(new CustomEvent("rl-open-lot", { detail: String(no) })); } catch { /* ignore */ } }}>{no} ›</button>;

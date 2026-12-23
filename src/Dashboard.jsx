@@ -2,7 +2,6 @@ import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } fr
 import "./dashboard.css";
 import { getScanLogsToday, getScanLogsTodaySince, listRows, supabase, getTvMachineStatus } from "./supabase.js";
 import { machineOpMatrix, logWeight } from "./metrics.js";
-// ★ รอบ 12 (D): กราฟ SVG ในตัว (เดิม recharts — ตัวที่เคยทำ build พัง + ไฟล์ใหญ่)
 import { SimpleAreaChart } from "./svgcharts.jsx";
 import { useUpdateReady, applyUpdate } from "./updatePrompt.js";
 
@@ -15,7 +14,7 @@ function fmtHrs(secs, L = "th") {
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
   return h > 0 ? `${h}:${pad(m)} ${L === "en" ? "h" : "ชม."}` : `${m} ${L === "en" ? "m" : "น."}`;
 }
-// ★ ทุกเวลาบนจอ format เป็น Asia/Bangkok เสมอ — ให้ตรงกับช่วง "วันนี้" ของข้อมูล ไม่ว่า TV ตั้ง timezone อะไร
+// เวลาบนจอใช้ Asia/Bangkok เสมอ ให้ตรงกับช่วง "วันนี้" ของข้อมูล ไม่ว่า TV ตั้ง timezone อะไร
 function fmtClock(d) { try { return d.toLocaleTimeString("en-GB", { timeZone: "Asia/Bangkok", hour12: false }); } catch { return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; } }
 function fmtDateLoc(d, L) {
   return d.toLocaleDateString(L === "en" ? "en-GB" : "th-TH", { timeZone: "Asia/Bangkok", weekday: "long", day: "numeric", month: "long", year: "numeric" });
@@ -69,8 +68,7 @@ function bangkokTodayRange() {
 // ─── ตัวเลขวิ่ง count-up (ease-out) ─────────────────────────────────────────
 function CountNumber({ value, format = fmtInt, className = "" }) {
   const [disp, setDisp] = useState(value);
-  // ★ 2026-10-10 ตรวจรอบ 3: เดิม fromRef อัปเดตเฉพาะตอนจบอนิเมชัน → ค่าใหม่มากลางทาง ตัวเลขกระโดดถอยไปค่าเก่า
-  //   → เก็บ "ค่าที่แสดงอยู่ตอนนี้" ทุกเฟรม แล้วเริ่มอนิเมชันใหม่จากค่านั้น
+  // เก็บค่าที่แสดงอยู่ทุกเฟรม — ค่าใหม่มากลางอนิเมชันต้องเริ่มจากค่านั้น ไม่กระโดดถอย
   const fromRef = useRef(Number(value) || 0);
   const rafRef = useRef(0);
   useEffect(() => {
@@ -94,15 +92,11 @@ function CountNumber({ value, format = fmtInt, className = "" }) {
 
 const keyOf = (l) => `${l.part_unit_id || "?"}|${l.scanned_at}|${l.operation?.name || "?"}|${l.quantity}`;
 
-// จับ "1 การสแกน = 1 รายการ" แล้วรวมทุกขั้นตอนที่ติ๊กในสแกนนั้น
-// หน้าเครื่องบันทึกแบบ count-once: ขั้นตอนหลัก (ติ๊กตัวแรก) = จำนวนจริง · ขั้นตอนอื่นที่ติ๊ก = อีก record จำนวน 0
-// report_logs คืนทุก record → เดิม feed โชว์ทีละ record เลยเห็นขั้นตอนเดียว · ยุบ record จำนวน 0 เข้าสแกนเดียวกัน แล้วโชว์ครบทุกขั้นตอน
-// (ตัวหลักถูกบันทึกก่อนเสมอ → เรียงเวลา asc แล้วตัวจำนวน 0 ที่ตามมา = ขั้นตอนเสริมของสแกนนั้น)
+// 1 สแกน = 1 รายการ: ขั้นตอนหลัก = จำนวนจริง · ขั้นตอนอื่นที่ติ๊ก = record จำนวน 0 (บันทึกหลังตัวหลักเสมอ) → ยุบรวมตามเวลา asc
 function groupScans(rows) {
   const asc = [...(rows || [])].sort((a, b) => String(a.scanned_at || "").localeCompare(String(b.scanned_at || "")));
   const out = [];
-  // ★ 2026-10-10 ตรวจรอบ 3: เดิมเทียบแค่ชิ้น+สถานะกับตัวชี้ cur ตัวเดียว (ไม่เทียบเครื่อง · เครื่องอื่นแทรกแล้วกำพร้า)
-  //   → Map สแกนที่เปิดอยู่ คีย์ = ชิ้น|เครื่อง|สถานะ (เหมือน metrics.js)
+  // สแกนที่เปิดอยู่คีย์ = ชิ้น|เครื่อง|สถานะ (เหมือน metrics.js) — เครื่องอื่นแทรกไม่ทำให้กำพร้า
   const open = new Map();
   for (const l of asc) {
     const qv = Number(l.quantity) || 0;
@@ -210,17 +204,13 @@ export default function Dashboard() {
   const hitTimer = useRef(0);
   const hourlyRef = useRef([]);                        // อ้างอิงข้อมูลกราฟคงที่ (กันรีอนิเมชันซ้ำ)
   const lastOkRef = useRef(0);                         // เวลาที่ดึงข้อมูลสำเร็จล่าสุด — ใช้บอก "ข้อมูลค้าง/หลุด"
-  // ★ รอบ 11 (B5): ยิงทีละคำขอ — ช้ากว่า 5 วิ เดิมคำขอซ้อนกัน + ผลเก่าที่มาทีหลังทับผลใหม่ (ตัวเลขถอยหลัง)
-  //   ระหว่างรอ มีสัญญาณใหม่ (โพล/เรียลไทม์) = ดึงซ้ำอีก 1 ครั้งหลังจบ (รวมเป็นครั้งเดียว)
+  // ยิงทีละคำขอ (คำขอช้าจะซ้อนและผลเก่าทับใหม่) · มีสัญญาณระหว่างรอ = ดึงซ้ำอีกครั้งเดียวหลังจบ
   const inflightRef = useRef(false);
   const pendingRef = useRef(false);
   const fetchRef = useRef(null);
 
-  // ★ 2026-09-30: ดึงเฉพาะของใหม่ (report_logs_today_since) — เดิมดึง "ทั้งวัน" ทุก 5 วิ
-  //   30 เครื่อง ≈ หลายพันแถวตอนเย็น → จอละหลาย GB/วัน · ใหม่: รอบปกติได้แค่แถวที่เพิ่งลง DB (ส่วนใหญ่ว่าง)
-  //   + ตัวเลขตรวจทั้งวันจาก server (จำนวนแถว/ชิ้น/น้ำหนัก) — ไม่ตรงกับที่จอมี (ออฟฟิศลบ/แก้ · แถวหลุด) → โหลดทั้งวันใหม่ทันที
-  //   โหลดทั้งวันด้วย: ครั้งแรก · ข้ามวัน · ทุก 30 นาที (กันพลาด)
-  //   ยังไม่รัน migration-scale-prep.sql → ใช้วิธีเดิม (ทั้งวันทุกรอบ)
+  // ดึงเฉพาะของใหม่ (report_logs_today_since) · ยอดทั้งวันจาก server ไม่ตรงกับจอ (ลบ/แก้/แถวหลุด) → โหลดทั้งวันใหม่
+  // โหลดทั้งวันด้วย: ครั้งแรก · ข้ามวัน · ทุก 30 นาที · ยังไม่รัน migration-scale-prep.sql → ทั้งวันทุกรอบ
   const rowsMapRef = useRef(new Map());   // id → แถว (ของวันนี้)
   const sinceRef = useRef(null);          // เวลา server ของรอบที่สำเร็จล่าสุด
   const fullAtRef = useRef(0);            // โหลดทั้งวันล่าสุดเมื่อไร (ms เครื่องนี้)
@@ -241,7 +231,7 @@ export default function Dashboard() {
       const since = needFull ? null : new Date(new Date(sinceRef.current).getTime() - 10000).toISOString();
       const res = await getScanLogsTodaySince(since);
       if (res.missing) {
-        data = await getScanLogsToday(from, to);   // ★ รอบ 12 (C1): จอ TV ไม่ล็อกอิน → เฉพาะวันนี้ ไม่มีชื่อพนักงาน
+        data = await getScanLogsToday(from, to);   // จอ TV ไม่ล็อกอิน → เฉพาะวันนี้ ไม่มีชื่อพนักงาน
       } else {
         const m = res.full ? new Map() : rowsMapRef.current;
         for (const r of res.rows) { if (r && r.id != null) m.set(r.id, r); }
@@ -260,7 +250,7 @@ export default function Dashboard() {
         data = changed ? [...m.values()].sort((a, b) => (Date.parse(b.scanned_at) || 0) - (Date.parse(a.scanned_at) || 0)) : null;
       }
     } catch {
-      // ดึงข้อมูลพลาด (เน็ต/DB) → คงข้อมูลเดิมไว้ (ไม่ล้างเป็น 0) · ไม่แตะ lastOkRef → จอขึ้น "ข้อมูลค้าง" เอง
+      // ดึงพลาด → คงข้อมูลเดิม ไม่แตะ lastOkRef ให้จอขึ้น "ข้อมูลค้าง" เอง
       setBooted(true);
       inflightRef.current = false;
       return;
@@ -277,7 +267,7 @@ export default function Dashboard() {
     const rows = Array.isArray(data) ? data : [];
     setLogs(rows);
     setBooted(true);
-    lastOkRef.current = Date.now();   // ★ ดึงสำเร็จ → รีเซ็ตนาฬิกา "ข้อมูลค้าง"
+    lastOkRef.current = Date.now();   // ดึงสำเร็จ → รีเซ็ตนาฬิกา "ข้อมูลค้าง"
 
     // ตรวจสแกนใหม่ (เทียบกับรอบก่อน) — รอบแรกถือว่า "เห็นแล้วทั้งหมด" ไม่แฟลช
     const keys = new Set(rows.map(keyOf));
@@ -314,10 +304,8 @@ export default function Dashboard() {
     return () => { clearInterval(poll); clearTimeout(hitTimer.current); };
   }, [fetchNow]);
 
-  // เรียลไทม์: มีงานหน้าเครื่องเข้ามาปุ๊บ ดึงใหม่ (ถ้าเปิด replication ไว้)
-  // ★ throttle/รวม burst: 1 สแกน co-tick = สูงสุด 4 INSERT (recordMachineWork แยกทีละขั้นตอน) ·
-  //   50 เครื่องยิงพร้อมกัน → ถ้าดึงทุก event จะยิง report_logs ซ้ำ 20–60 ครั้ง/วิ ทุกจอ (เปล่าประโยชน์ · poll 5 วิ ก็ครอบอยู่แล้ว)
-  //   จึงรวมเป็น fetchNow ไม่เกิน 1 ครั้ง/วินาที: อัปเดตแรกทันที · ที่เหลือในวินาทีนั้นหน่วงรวมเป็นครั้งเดียว
+  // 1 สแกน co-tick = สูงสุด 4 INSERT · หลายเครื่องพร้อมกันจะยิง report_logs ซ้ำหลายสิบครั้ง/วิ
+  // จึงดึงไม่เกิน 1 ครั้ง/วินาที: อัปเดตแรกทันที ที่เหลือหน่วงรวม (poll 5 วิ ครอบอยู่แล้ว)
   useEffect(() => {
     let ch, timer = null, last = 0;
     const MIN_GAP = 1000;
@@ -337,10 +325,7 @@ export default function Dashboard() {
     return () => { if (timer) clearTimeout(timer); try { ch && supabase.removeChannel(ch); } catch { /* ignore */ } };
   }, [fetchNow]);
 
-  // ── สรุปตัวเลข ────────────────────────────────────────────────────────
-  // memo ตาม logs เท่านั้น — นาฬิกาเดินทุก 1 วิ ไม่ต้องคำนวณยอดทั้งวันใหม่ (เปลือง CPU
-  // บนจอเปิดทั้งวัน) · ค่าจริงเปลี่ยนแค่ตอนโพล 5 วิ
-  // ★ รอบ 12 (D): เครื่องที่ยังไม่มีงานวันนี้ก็ขึ้นการ์ด (ว่าง) — เดิมเห็นเฉพาะเครื่องที่สแกนแล้ว · โหลดรายชื่อทุก 10 นาที
+  // เครื่องที่ยังไม่มีงานวันนี้ก็ขึ้นการ์ด (ว่าง) · โหลดรายชื่อทุก 10 นาที
   const [allMachines, setAllMachines] = useState([]);
   useEffect(() => {
     let alive = true;
@@ -349,7 +334,7 @@ export default function Dashboard() {
     const t = setInterval(load, 10 * 60 * 1000);
     return () => { alive = false; clearInterval(t); };
   }, []);
-  // ★ รอบ 13: สถานะสดทุกเครื่อง (กำลังทำ / หยุด+เหตุผล / พัก / ว่าง / ไม่มีสัญญาณ) — โพลทุก 15 วิ · ยังไม่รัน SQL = ไม่โชว์
+  // ยังไม่รัน SQL = ไม่โชว์สถานะสด
   const [mstat, setMstat] = useState(null);   // { [code]: { state, reason, since, part_no, signal } }
   useEffect(() => {
     let alive = true;
@@ -364,7 +349,7 @@ export default function Dashboard() {
   }, []);
   const { totalPieces, totalKg, totalSec, scanCount, machines, maxKg, feed } = useMemo(() => {
     const tPieces = logs.reduce((s, l) => s + (Number(l.quantity) || 0), 0);
-    const tKg = logs.reduce((s, l) => s + logWeight(l), 0);   // ★ รอบ 11: สูตรเดียวกับการ์ดเครื่อง (น้ำหนัก 0 ตอนสแกน → น้ำหนัก/ชิ้นปัจจุบัน)
+    const tKg = logs.reduce((s, l) => s + logWeight(l), 0);   // สูตรเดียวกับการ์ดเครื่อง (น้ำหนัก 0 ตอนสแกน → น้ำหนัก/ชิ้นปัจจุบัน)
     const tSec = logs.reduce((s, l) => s + (Number(l.process_seconds) || 0), 0);
     const matrix = machineOpMatrix(logs);
     const mach = matrix.machines.map((m) => {
@@ -376,10 +361,10 @@ export default function Dashboard() {
     const idle = allMachines.filter((m) => !seen.has(m.code || m.name))
       .map((m) => ({ name: m.name || m.code, code: m.code || "", op: "", count: 0, weight: 0, seconds: 0, idle: true }));
     const active = [...mach].sort((a, b) => (b.weight - a.weight) || String(a.code).localeCompare(String(b.code)));
-    // ★ รอบ 13: เครื่องที่ "หยุด" ขึ้นก่อน (เห็นในหน้าแรกเสมอ) · ที่เหลือเรียงเหมือนเดิม
+    // เครื่องที่ "หยุด" ขึ้นก่อน (เห็นในหน้าแรกเสมอ)
     const all = [...active, ...idle].map((m) => ({ ...m, st: mstat ? mstat[m.code] || null : null }));
     const stopped = all.filter((m) => m.st && m.st.state === "stopped");
-    // ★ 2026-10-10 ตรวจรอบ 3: scanCount เดิม = logs.length (นับแถวติ๊กร่วมจำนวน 0 ด้วย → 1 สแกนหลายขั้นตอนนับหลายครั้ง) → นับสแกนที่ยุบแล้ว
+    // นับสแกนที่ยุบแล้ว (แถวติ๊กร่วมจำนวน 0 ไม่นับซ้ำ)
     const scans = groupScans(logs);
     return {
       totalPieces: tPieces, totalKg: tKg, totalSec: tSec, scanCount: scans.length,
@@ -392,7 +377,7 @@ export default function Dashboard() {
     return { run: v.filter((x) => x.state === "running").length, stop: v.filter((x) => x.state === "stopped").length,
              other: v.filter((x) => x.state !== "running" && x.state !== "stopped").length };
   }, [mstat]);
-  // หลายเครื่อง: การ์ดเล็กลง + หมุนหน้าเองทุก 10 วิ (จอ TV เลื่อนไม่ได้ — เดิมเกิน ~19 เครื่อง การ์ดล้น กราฟหาย)
+  // หลายเครื่อง: การ์ดเล็กลง + หมุนหน้าเองทุก 10 วิ (จอ TV เลื่อนไม่ได้)
   const dense = machines.length > 12;
   const perPage = dense ? 24 : 12;
   const pages = Math.max(1, Math.ceil(machines.length / perPage));
@@ -409,8 +394,7 @@ export default function Dashboard() {
   // สำคัญ: ทำให้ "อ้างอิงข้อมูลคงที่" เมื่อค่าไม่เปลี่ยน (นาฬิกาเดินทุกวินาที
   // ไม่ควรทำให้กราฟรีเซ็ต/กระพริบใหม่) — Recharts จะขยับก็ต่อเมื่อค่าจริงเปลี่ยน
   const HOUR = 3600 * 1000;
-  // ★ 2026-10-10 ตรวจรอบ 3: เดิมคำนวณเฉพาะตอน render → ไม่มีสแกนใหม่ (fetch แล้วข้อมูลเดิม = ไม่ re-render) ข้ามชั่วโมงแล้วกราฟไม่ขยับ
-  //   → state นาที tick ทุก 60 วิ (re-render แค่นาทีละครั้ง · hourly คงอ้างอิงเดิมถ้าค่าไม่เปลี่ยน)
+  // tick ทุกนาที — ไม่มีสแกนใหม่ก็ไม่ re-render กราฟรายชั่วโมงจะไม่ขยับตอนข้ามชั่วโมง
   const [, setMinuteTick] = useState(0);
   useEffect(() => { const id = setInterval(() => setMinuteTick((n) => n + 1), 60000); return () => clearInterval(id); }, []);
   const curH = new Date(Date.now() + 7 * HOUR).getUTCHours();   // คำนวณสดตอน render (fetch ~5 วิ + minuteTick) — ไม่พึ่ง state now แล้ว
@@ -435,7 +419,6 @@ export default function Dashboard() {
     return arr;
   }, [logs, curH]);
 
-  // ── แฟลช KPI เฉพาะตัวที่ค่าเปลี่ยน (เดิมกระพริบทั้ง 4 ทุกการสแกน = รก) ──────
   const prevTotals = useRef({ p: 0, k: 0, s: 0, c: 0 });
   const kpiTimer = useRef(0);
   const [kpiHit, setKpiHit] = useState({});
@@ -486,7 +469,6 @@ export default function Dashboard() {
         <Kpi label={t.kpiScans} value={scanCount} format={fmtInt} unit={t.unitTimes} flash={!!kpiHit.scans} />
       </div>
 
-      {/* ── แถบสายการผลิต (รอบ 16): อนิเมชันเล็กลง + สรุปสถานะ + เครื่องที่หยุดอยู่ (เดิมสูง 15% จอแต่ไม่มีข้อมูล) ── */}
       <LineStrip t={t} stSum={stSum} stopped={machines.filter((m) => m.st && m.st.state === "stopped")}
         activeCount={activeCount} total={machines.length} />
 
@@ -674,7 +656,7 @@ const MLINE_SVG = `
   <g class="ml-box" style="animation-delay:-3s"><rect x="1096" y="70" width="40" height="24" rx="3" fill="#33413a" stroke="#0d1310"/><rect x="1096" y="79" width="40" height="4" fill="#14e39a" opacity=".55"/></g>
 </svg>`;
 
-// ★ รอบ 13: แถบสถานะบนการ์ดเครื่อง · นาทีนับจาก "since" (เวลาเริ่มงาน/เริ่มหยุด/เริ่มพัก)
+// นาทีนับจาก "since" (เวลาเริ่มงาน/เริ่มหยุด/เริ่มพัก)
 function useTick(ms) {
   const [, force] = useState(0);
   useEffect(() => { const i = setInterval(() => force((n) => n + 1), ms); return () => clearInterval(i); }, [ms]);
@@ -690,7 +672,7 @@ function MachineState({ st, t }) {
   const icon = { running: "●", stopped: "■", paused: "❚❚", idle: "○", off: "◌" }[st.state] || "•";
   const reason = st.state === "stopped" ? reasonLabel(st.reason, t.L) : "";
   const detail = st.state === "running" ? (st.part_no || "") : "";
-  // ★ หยุดแบบมีเหตุผล: โชว์เหตุผลแทนคำว่า "หยุด" (การ์ดแดง + ■ บอกว่าหยุดอยู่แล้ว · การ์ดแคบ/อังกฤษยาว เดิมเหตุผลโดนตัดเหลือ "Machi…")
+  // หยุดแบบมีเหตุผล: โชว์เหตุผลแทนคำว่า "หยุด" (การ์ดแดง + ■ บอกอยู่แล้ว · การ์ดแคบเหตุผลจะโดนตัด)
   return (
     <div className={`dash-st st-${st.state}`} title={[label, reason, detail, dur].filter(Boolean).join(" · ")}>
       <span className="ic">{icon}</span>{reason ? <span className="lb rs">{reason}</span> : <span className="lb">{label}</span>}
@@ -711,11 +693,8 @@ function MachineLine({ still }) {
   return <div ref={ref} className={"dash-line-anim" + (still ? " still" : "")} aria-hidden="true" dangerouslySetInnerHTML={{ __html: MLINE_SVG }} />;
 }
 
-// ★ รอบ 16: แถบสาย: [อนิเมชันเล็ก] [● เดิน · ■ หยุด · ○ ว่าง] [เครื่องที่หยุด + เหตุผล + นานเท่าไหร่]
-// ★ โชว์เท่าที่พอดีความกว้างจอ (ภาษาอังกฤษยาวกว่า · หยุดหลายเครื่อง) — ที่เหลือรวมเป็น "+N เพิ่มเติม"
-//   เดิมบีบทุกเม็ดให้แคบลงจนเหตุผลหายหมด เหลือแค่รหัสเครื่อง
-//   วัดครั้งเดียวตอนรายการ/ภาษา/ขนาดจอเปลี่ยน: เม็ดเต็ม (รหัส + เหตุผล + เวลา) ใส่ได้ครบ → ใช้แบบเต็ม
-//   ใส่ไม่ครบ → เทียบกับแบบย่อ (รหัส + เวลา · เหตุผลอยู่ใน tooltip/การ์ดด้านล่าง) เลือกแบบที่เห็นเครื่องได้มากกว่า
+// โชว์เท่าที่พอดีความกว้างจอ ที่เหลือรวมเป็น "+N เพิ่มเติม" · วัดตอนรายการ/ภาษา/ขนาดจอเปลี่ยน
+// เม็ดเต็มใส่ไม่ครบ → เลือกแบบเต็มหรือย่อ (รหัส + เวลา) ที่เห็นเครื่องได้มากกว่า
 const STRIP_MAX = 8;
 function LineStrip({ t, stSum, stopped, activeCount, total }) {
   useTick(30000);

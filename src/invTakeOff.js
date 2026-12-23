@@ -1,6 +1,4 @@
-// ══════════════════════════════════════════════════════════════════════════
-// ★ 2026-12-01 ผู้ใช้: "บันทึก Material น้ำหนัก ความยาว พื้นที่พ่นสี ได้ที่ take off ของโปรเจค"
-//   ไฟล์ take-off วัตถุดิบ (Z:\Design\Project\<โปรเจค>\5.Material Take Off\Alum Extrusion\<code>-TW-INV-Mxx.xls)
+// ไฟล์ take-off วัตถุดิบ (Z:\Design\Project\<โปรเจค>\5.Material Take Off\Alum Extrusion\<code>-TW-INV-Mxx.xls)
 //   ทุกโปรเจคใช้ฟอร์มเดียวกัน — หัวตาราง:
 //     Items │ Inventory Code │ I.D. Number │ Rev. │ Supplier Dies No. │ Finish │ Descriptions │ Alloy+Temper
 //     │ Weight (Kg/m) │ Painting Perimeter (mm) │ Anodize Area (m²/m) │ Order Length (mm) │ (จำนวนตามชั้น / ล็อต …) │ Total Order …
@@ -10,15 +8,14 @@
 //     ค่าที่ ≥ 5 = เขียนเป็นมิลลิเมตร (106) → ÷ 1000
 //   ไฟล์ .xls เก่าเก็บภาษาไทยแบบที่ตัวอ่านถอดไม่ได้ (ได้อักษรเพี้ยน) → ตัดอักษรไทยออกจาก Description ของไฟล์ .xls
 //   ค่าที่ไม่ใช่ตัวเลข (SH / TBA / -) = ว่าง · INV เดียวกันหลายชีต / หลายไฟล์ = ใช้ค่าแรกที่มี · ค่าไม่ตรงกัน = เตือน
-//   ★ 2026-12-01 ผู้ใช้: "น้ำหนัก แผ่น ชีสมาไหม" → ไฟล์วัสดุแผ่น (Alum Panel / Galvanized / Zincalume … <code>-TW-INV-Dxx / Kxx.xls) ฟอร์มเดียวกันทุกโปรเจค:
+//   ไฟล์วัสดุแผ่น (Alum Panel / Galvanized / Zincalume … <code>-TW-INV-Dxx / Kxx.xls) ฟอร์มเดียวกันทุกโปรเจค:
 //     หัว 2 แถว: ITEM │ TYPE │ Rev │ SIZE │ Locations …  /  Width (mm) │ Length (mm) │ (จำนวนตามชั้น …) │ Spare │ TOTAL │ AREA (M2) │ WEIGHT(KG)
 //     TYPE = INV (DA122350) · กก./ตร.ม. (wpm2) = WEIGHT ÷ AREA (AREA ว่าง = กว้าง × ยาว × TOTAL) · แถวจำนวน 0 = ใช้ค่าของ INV อื่นในชีตเดียวกันที่ขึ้นต้นเหมือนกัน (DA… = แผ่นหนาเดียวกัน)
 //     Description = คำอธิบายของตัวขึ้นต้นในตาราง Legend (DA - 3mm thk. Alum SHEET 3003) · item.sheet = true
-//   ★ 2026-12-01 ผู้ใช้: "สีมาจาก take off" → ช่อง Finish (Color) ของ INV (A / B / C / D / XA / F1 …) = item.fin
+//   ช่อง Finish (Color) ของ INV (A / B / C / D / XA / F1 …) = item.fin
 //     + ตาราง "Colour Code Legend" เหนือหัวตาราง (A = (F2) 2-COAT VALSPAR WHITE … · C = ZINC CHROMATE · D = MILL FINISH) = legend [{ code, desc }]
 //     อ่าน legend เฉพาะชีตที่มีตาราง INV จริง (ชีต Prototype / แม่แบบเก่าในไฟล์เดียวกันมี legend ของโปรเจคอื่นค้างอยู่)
 //   ไฟล์นี้ไม่แตะ DOM / ฐานข้อมูล → ทดสอบใน node ได้
-// ══════════════════════════════════════════════════════════════════════════
 
 const T = (v) => String(v == null ? "" : v).replace(/\s+/g, " ").trim();
 const U = (v) => T(v).toUpperCase();
@@ -45,7 +42,7 @@ function headerCols(r) {
   return c;
 }
 
-// ★ หัวตารางวัสดุแผ่น (2 แถว: แถว TYPE + แถว Width / Length / TOTAL / AREA / WEIGHT)
+// หัวตารางวัสดุแผ่น 2 แถว: แถว TYPE + แถว Width / Length / TOTAL / AREA / WEIGHT
 function sheetHeaderCols(r0, r1) {
   const c = {};
   const scan = (r) => (r || []).forEach((v0, j) => {
@@ -107,9 +104,8 @@ export function readInvTakeOff(sheets, src = "") {
       const c = headerCols(rows[i] || []); if (c.inv != null && (c.wpm != null || c.paint != null)) { hi = i; col = c; break; }
       const s = sheetHeaderCols(rows[i], rows[i + 1]); if (s) { hi = i + 1; sc = s; }
     }
-    // ★ 2026-12-02 รายการ die ของ Center Stock (CENTRE STOCK\…\Standard Die (Center).xlsx): หัวตารางแยก 3 แถว
-    //   Items │ Inventory Code │ │ Supplier │ Length │ Alloy │ Weight  /  │ │ Descriptions │ Dies │ │ + │  /  │ │ │ No │ (mm) │ Temper │ (kg/m)
-    //   → รวมข้อความในคอลัมน์เดียวกันของ 3 แถว ("WEIGHT (KG/M)") · ลองหลังหาแบบแถวเดียวไม่เจอเท่านั้น (ไฟล์เดิมอ่านเหมือนเดิม)
+    // รายการ die ของ Center Stock หัวแยก 3 แถว → รวมข้อความคอลัมน์เดียวกัน
+    // ลองหลังหาแบบแถวเดียวไม่เจอเท่านั้น
     for (let i = 0; i < Math.min(rows.length, 80) && hi < 0; i++) {
       const rs = [rows[i] || [], rows[i + 1] || [], rows[i + 2] || []]; const w = Math.max(...rs.map((r) => r.length));
       const c = headerCols(Array.from({ length: w }, (_, j) => rs.map((r) => T(r[j])).filter(Boolean).join(" ")));
@@ -175,9 +171,8 @@ export function mergeInvTakeOff(results) {
   return { items: [...by.values()], warn, legend };
 }
 
-// เทียบกับ Material ที่มีอยู่ของโปรเจค → แถวตรวจก่อนบันทึก
-//   status: "new" (ยังไม่มี INV นี้) · "fill" (เติมช่องที่ว่าง) · "change" (ค่าไม่ตรงของเดิม) · "same"
-//   set = ช่องที่จะบันทึก (fill = เฉพาะช่องว่าง · change = ช่องที่ต่าง)
+// status: new (ยังไม่มี INV) · fill (เติมช่องว่าง) · change (ค่าไม่ตรง) · same
+// set = ช่องที่จะบันทึก (fill = เฉพาะช่องว่าง · change = ช่องที่ต่าง)
 export function compareTakeOff(items, current) {
   const cur = new Map((current || []).map((m) => [U(m.inv_code).replace(/\s+/g, ""), m]));
   const n = (v) => (v == null || v === "" ? null : Number(v));
@@ -191,17 +186,16 @@ export function compareTakeOff(items, current) {
       if (was == null) { set[f] = it[f]; fill = true; } else if (diff(it[f], was)) { set[f] = it[f]; chg = true; }
     }
     if (!T(m.description) && it.desc) { set.desc = it.desc; fill = true; }
-    if (it.fin && U(m.finish) !== it.fin) { set.fin = it.fin; if (T(m.finish)) chg = true; else fill = true; }   // ★ รหัสสีของ INV
+    if (it.fin && U(m.finish) !== it.fin) { set.fin = it.fin; if (T(m.finish)) chg = true; else fill = true; }
     return { ...it, status: chg ? "change" : fill ? "fill" : "same", set, cur: m };
   });
 }
 
-// ★ 2026-12-01 ผู้ใช้: "ตอนนำเข้า take off ให้แยกโปรเจคให้เองได้ไหม"
-//   รหัสโปรเจคของไฟล์ take-off: ชื่อไฟล์ขึ้นต้นรหัส (A10035-TW-INV-M40 · A10041 TW-INV-M2 · A10042-PMU-INV-M02)
-//   CENTRE- / STOCK- = Center Stock ("CENTER") · ชื่อไฟล์ไม่บอก → หาในหัวไฟล์ 6 แถวแรก ("A10035-TW-INV-M40" มุมขวาบน) · ไม่เจอ = null
+// รหัสโปรเจคจากชื่อไฟล์ (A10035-TW-INV-M40 · A10041 TW-INV-M2 · A10042-PMU-INV-M02) · CENTRE-/STOCK- = "CENTER"
+// ชื่อไม่บอก → หาใน 6 แถวแรกของไฟล์ · ไม่เจอ = null
 export function takeOffCode(fileName, sheets) {
   const f = U(String(fileName || "").split(/[\/]/).pop());
-  if (/^(CENTRE|CENTER|STOCK)\b/.test(f) || /STANDARD\s*DIE|\(CENT(RE|ER)\)/.test(f)) return "CENTER";   // ★ 2026-12-02 Standard Die (Center).xlsx
+  if (/^(CENTRE|CENTER|STOCK)\b/.test(f) || /STANDARD\s*DIE|\(CENT(RE|ER)\)/.test(f)) return "CENTER";   // Standard Die (Center).xlsx
   let m = /^([A-Z]\d{5})(?=[^0-9]|$)/.exec(f); if (m) return m[1];
   for (const sh of sheets || []) for (const r of (sh.rows || []).slice(0, 6)) for (const c of r || []) {
     m = /^([A-Z]\d{5})[-_ ]*(TW|US|AU|PMU|VMU)?[-_ ]*INV\b/.exec(U(c)); if (m) return m[1];

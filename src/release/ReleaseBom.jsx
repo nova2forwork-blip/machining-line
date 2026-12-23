@@ -20,15 +20,14 @@ const has = (q, ...xs) => !q || xs.some((x) => String(x || "").toUpperCase().inc
 export function rowsOfType(plan, unit, root = null) {
   const pk = root ? unit : findKey(plan.bom.panels, unit); if (!pk) return [];
   const out = [];
-  // ★ 2026-11-12 ผู้ใช้: "ให้ข้อมูลลิงก์กันถูกต้อง" → BOM ใช้ค่าที่มีผลจริงเหมือน Total Part / Total Mat.: วัสดุที่เปลี่ยน (matOv) · ความยาวที่ Modify เปลี่ยน (lenOv)
+  // ใช้ค่าที่มีผลจริงแบบ Total Part / Total Mat.: วัสดุที่เปลี่ยน (matOv) · ความยาวที่ Modify (lenOv)
   const mOv = (c) => { const mo = effMatOv(plan); const k = findKey(mo, c); const o = k ? mo[k] : null; return o && String(o.to || "").trim() ? o : null; };
   const lOv = (c) => { const k = findKey(plan.lenOv || {}, c); const o = k ? plan.lenOv[k] : null; return o && Number(o.to) > 0 ? Number(o.to) : null; };
-  // ★ 2026-11-12 แต่ละแถวรู้ว่าอยู่ในรายการของใคร (own = แผง/ซับเจ้าของ · oi = ลำดับในรายการ) — ใช้แก้จำนวนต่อชุดในตาราง BOM
-  // ★ 2026-11-12 S3: ซับแตกบรรทัดแบบเดียวกับ Total Part / Total Mat (explodeLines = BOM ระบบ + สกรู/ยาง/กระจกที่มีแต่ใน PDF ซับ)
-  //   เดิมเดินแค่ sub.items → BOM ขาดบางเบอร์ (A10044 P-007: 375SD 52 แทน 60 · 11 เบอร์ไม่มีแถว) · บรรทัดที่มาจาก PDF แก้ในตารางไม่ได้ (ไม่มีใน BOM ระบบ)
+  // แต่ละแถวรู้เจ้าของ (own) + ลำดับ (oi) ไว้แก้จำนวนต่อชุด · ซับแตกบรรทัดด้วย explodeLines แบบ Total Part (รวมสกรู/ยาง/กระจกที่มีแต่ใน PDF ซับ)
+  // ถ้าเดินแค่ sub.items BOM จะขาดเบอร์
   const walk = (items, path, mult, seen, scope, owner, nOwn = (items || []).length) => {
     (items || []).forEach((it, oi) => {
-      // ★ 2026-12-03 ผู้ใช้: "ช่องข้างบนแก้ได้ แต่ตั้งแต่ช่องนี้ไม่ให้แก้" (สกรู / ยางในซับ ที่มาจากแบบในคลัง) → บรรทัดที่มีแต่ใน full ก็แก้ได้ (fx = ย้ายเข้า BOM ระบบตอนบันทึก — bomEdit.jsx)
+      // บรรทัดที่มีแต่ใน full (สกรู/ยางจากแบบในคลัง) ก็แก้ได้ · fx = ย้ายเข้า BOM ระบบตอนบันทึก (bomEdit.jsx)
       const own = oi < nOwn ? { scope, owner, oi } : scope === "sub" ? { scope, owner, oi, fx: true } : null;
       const [t, c, qq] = it;
       const cx = (it[4] || "") === "ยกเลิก"; const ed = { cx, ver: it[5] || "", q0: it[6] != null && it[6] !== qq ? it[6] : null, to: cx ? it[7] || "" : "", add: it[8] === "add" };
@@ -54,15 +53,14 @@ export function rowsOfType(plan, unit, root = null) {
   return out;
 }
 
-// ความยาวเศษที่ใช้ แบบ Excel: ความยาวเดียว → "2,300" · หลายความยาว → "2300(1), 2100(1)"
-// ★ เส้นเต็ม ↔ เศษ: แถวที่ตัดจากเศษ → บอกว่าเศษมาจากเส้นเต็มของแถวไหน · แถวที่เปิดเส้นเต็ม → บอกว่าเศษที่เหลือไปใช้ที่แถวไหน
+// ความยาวเศษแบบ Excel: ความยาวเดียว → "2,300" · หลายความยาว → "2300(1), 2100(1)"
+// แถวตัดจากเศษ บอกว่ามาจากเส้นเต็มแถวไหน · แถวเปิดเส้นเต็ม บอกว่าเศษไปใช้แถวไหน
 const cutFlow = (c) => {
   if (!c) return { from: [], to: [] };
   const fmt = (m) => [...m.entries()].map(([k, n]) => `${k === c.label ? "แถวนี้" : k}${n > 1 ? ` ×${nf(n)}` : ""}`);
   return { from: c.reuse ? fmt(c.srcs) : [], to: fmt(c.outs) };
 };
-// ★ 2026-11-12 ผู้ใช้: "ถ้าหลายจำนวนต้องมี () ถ้ามีอันเดียวไม่ต้องมี" → ช่อง Material Length: มีค่าเดียว = ไม่มีวงเล็บ · หลายค่า = ทุกค่ามี (จำนวน)
-//   เส้นเต็มตัวดำก่อน แล้วตามด้วยเศษตัวแดง · ขึ้นบรรทัดใหม่ทุก 6 ค่า
+// Material Length: ค่าเดียว = ไม่มีวงเล็บ · หลายค่า = ทุกค่ามี (จำนวน) · เส้นเต็มตัวดำก่อน แล้วเศษตัวแดง · ขึ้นบรรทัดใหม่ทุก 6 ค่า
 const matLenCell = (c) => {
   const items = [...(c.fresh ? [{ l: c.stock, n: c.fresh, full: true }] : []), ...[...c.lens.entries()].sort((a, b) => b[0] - a[0]).map(([l, n]) => ({ l, n, full: false }))];
   const one = items.length === 1;
@@ -70,16 +68,14 @@ const matLenCell = (c) => {
   const lines = []; for (let i = 0; i < el.length; i += 6) lines.push(<div key={i} style={{ whiteSpace: "nowrap" }}>{el.slice(i, i + 6)}</div>);
   return lines.length > 1 ? lines : el;
 };
-// ★ 2026-11-11 ผู้ใช้: "ให้ตัดบรรทัดละ 6" → ความยาวเศษหลายค่า ขึ้นบรรทัดใหม่ทุก 6 ค่า (บนจอ · Excel ยังเป็นบรรทัดเดียว)
 export function BomView({ plan, need, ed }) {
-  // ★ 2026-11-12 ผู้ใช้: "BOM ให้แก้ได้ · ตอนบันทึกให้เลือกเป็น M หรือไม่ M ก็ได้"
-  //   คลิกช่อง "ต่อชุด" / QUANTITY → พิมพ์ทับ · ที่แก้ค้างนับที่แถบล่าง → [บันทึก (ไม่นับ Modify)] แก้ BOM ตรง ๆ  หรือ  [บันทึกเป็น M-00x] เปิดหน้า Modify (แท็บ BOM) พร้อมรายการ
+  // คลิกช่อง "ต่อชุด" / QUANTITY → พิมพ์ทับ · ที่แก้ค้างนับที่แถบล่าง → [บันทึก (ไม่นับ Modify)] แก้ BOM ตรง ๆ  หรือ  [บันทึกเป็น M-00x] เปิดหน้า Modify (แท็บ BOM) พร้อมรายการ
   //   ไม่นับ Modify ได้เฉพาะเมื่อยอดใหม่ไม่ต่ำกว่าที่ปล่อยไปแล้ว — ต่ำกว่า = ต้องเป็น M (ระบบลด/ยกเลิกในล็อตให้)
-  // ★ 2026-11-12 (รอบ 2) ผู้ใช้: "ให้แก้ได้ทุกอย่าง ยกเว้น wast" → ตารางเต็ม: PART NO. · DESCRIPTION · LENGTH · FINISH · MATERIAL · QUANTITY
+  // ตารางเต็ม: PART NO. · DESCRIPTION · LENGTH · FINISH · MATERIAL · QUANTITY
   //   ค่าที่คำนวณเอง (WAST · MATERIAL LENGTH · SUM · จำนวนแผง) แก้ไม่ได้ · รายละเอียด / ยาว / FINISH / MATERIAL เป็นของเบอร์ (แก้ที่เดียวมีผลทุกแผง)
-  // ★ 2026-11-12 ตัวแก้ย้ายไปไว้ที่ bomEdit.jsx (ใช้ร่วมกับทุกตารางในของในใบ · แถบบันทึกอยู่ที่ TotalsSection)
+  // ตัวแก้อยู่ที่ bomEdit.jsx (ใช้ร่วมกับทุกตารางในของในใบ · แถบบันทึกอยู่ที่ TotalsSection)
   const { canEdit, eCell } = ed;
-  // ★ 2026-12-04 ผู้ใช้: "ให้คลิกขวา เพิ่มแถว ได้ไหม" (ตาราง BOM) — คลิกขวาที่แถว → เพิ่มลูกใหม่ (แถวว่างต่อจากแถวนั้น พิมพ์ได้เลย) / แก้ต่อชุด / ยกเลิกลูก
+  // คลิกขวาที่แถว → เพิ่มลูกใหม่ / แก้ต่อชุด / ยกเลิกลูก
   const menu = useRowMenu();
   const subKeyOf = (r) => (r.kind === "sub" && !r.cx ? findKey(plan.bom.subs, r.code) : null);
   const rowMenu = (r, unit, anchor) => (e) => {
@@ -124,21 +120,18 @@ export function BomView({ plan, need, ed }) {
     if (c.k === "um" || c.k === "pum") return <td className="rw-muted">{c.k === "pum" ? "" : d.kind === "sub" ? "SET" : "PCS"}</td>;
     return <td />; } }));
   const qCell = (r, unitN) => eCell(r, "q", unitN, r.cx ? <span className="rl-cxq">{nlen(r.q)}</span> : r.q0 != null ? <ModQty orig={r.q0} cur={r.q} ver={r.ver} /> : nlen(r.q));
-  // ★ 2026-11-12 ผู้ใช้: "ให้เป็นดรอปเลือกหรือพิมพ์เลือก · แสดงทั้งหมดก่อน · ตารางชิดขอบ" → ไม่มีรายการด้านซ้าย · เริ่มที่ทุกแบบแผง
   const [sel, setSel] = useState("__ALL__");   // "__ALL__" = ทุกแบบ
   const [pickTxt, setPickTxt] = useState(null);   // ข้อความที่กำลังพิมพ์ในช่องเลือกแบบแผง (null = โชว์ตัวที่เลือก)
-  // ★ 2026-12-01 ผู้ใช้: "BOM ต้นไม้ดูยาก" · "เอาอันเดิมมาปรับดีกว่า" (ชี้ที่ตารางเต็ม) → เปิดมาเป็น "ตารางเต็ม" · จำมุมมองล่าสุดในเครื่อง
+  // เปิดมาเป็น "ตารางเต็ม" · จำมุมมองล่าสุดในเครื่อง
   const [view, setViewRaw] = useState(() => { try { const v = localStorage.getItem("bm-view"); return v === "tree" || v === "merge" || v === "table" ? v : "table"; } catch { return "table"; } });
   const setView = (v) => { setViewRaw(v); try { localStorage.setItem("bm-view", v); } catch { /* ignore */ } };
-  // ★ 2026-12-01 ดู BOM ทีละชั้น (เหมือนชีต L13 / L14 ในไฟล์ Release): จำนวนแผง / ยอดรวม / การคิดเศษ = เฉพาะแผงของชั้นนั้น · "" = ทุกชั้น
+  // ดูทีละชั้น (แบบชีต L13 / L14): จำนวนแผง / ยอดรวม / เศษ คิดเฉพาะแผงของชั้นนั้น · "" = ทุกชั้น
   const [floor, setFloor] = useState("");
   const [q, setQ] = useState("");
   const [lq] = useState("");
-  // ★ 2026-11-10 รายการแบบแผงด้านซ้าย: แคบ บรรทัดเดียว · พับได้ (พับ = เลือกแบบแผงจาก dropdown เหนือตาราง) — จำไว้
   const [lsort] = useState({ k: "unit", d: 1 });
   const [closed, setClosed] = useState(() => new Set());
   const [limit, setLimit] = useState(PAGE);
-  // ★ 2026-11-12 ผู้ใช้: "ทำเป็นตารางเหมือน Excel · SUB-01 SUB-02 ยังอยู่ · ตัวคำนวณเศษให้ย่อ-ขยายได้" — จำไว้ในเครื่อง
   const [wasteOn, setWasteOnRaw] = useState(() => { try { return localStorage.getItem("bm-waste-on") === "1"; } catch { return false; } });
   const setWasteOn = (v) => { setWasteOnRaw(v); try { localStorage.setItem("bm-waste-on", v ? "1" : ""); } catch { /* ignore */ } };
 
@@ -153,8 +146,7 @@ export function BomView({ plan, need, ed }) {
       const rows = rowsOfType(plan, unit); const pk = findKey(plan.bom.panels, unit);
       types.set(unit, { unit, n, has: !!pk, desc: pk ? plan.bom.panels[pk].d || "" : "", rows, off: 0, fresh: 0 });
     }
-    // ★ 2026-11-18 ผู้ใช้: "BOM ของใบ เฉพาะซับ / พาร์ท ว่าง ควรแสดงลูกของซับ" — ซับ / พาร์ทที่ปล่อยตรง (plan.picks) ไม่ได้อยู่ในแผง จึงไม่เคยขึ้นแท็บ BOM
-    //   → ซับที่ปล่อยตรง 1 เบอร์ = 1 "แบบ" (จำนวน = จำนวน SET) แตกลูกเหมือนซับในแผง · พาร์ทที่ปล่อยตรงรวมเป็นแบบ "พาร์ทปล่อยตรง"
+    // ซับ / พาร์ทที่ปล่อยตรง (plan.picks) ไม่อยู่ในแผง: ซับ 1 เบอร์ = 1 "แบบ" (จำนวน = SET) แตกลูกเหมือนซับในแผง · พาร์ทรวมเป็น "พาร์ทปล่อยตรง"
     const vunits = [];
     const live = (list, c) => { const n0 = (list || []).find((x) => NC(x.code) === NC(c)); return !n0 || !n0.cancelled; };
     // ซับ / พาร์ทที่ปล่อยตรงไม่มีชั้น → แสดงเฉพาะตอนดูทุกชั้น
@@ -170,7 +162,7 @@ export function BomView({ plan, need, ed }) {
     for (const u of [...units, ...vunits]) {
       const T = types.get(String(u.unit).trim());
       for (const r of T.rows) {
-        // ★ 2026-11-30 งานแผ่น (DEVELOP SIZE / รหัสแผ่น) ไม่ได้ตัดจากเส้น → ไม่คิดเศษ / เส้นใหม่ · โชว์ขนาดแผ่นแทน Stock L
+        // งานแผ่น (DEVELOP SIZE / รหัสแผ่น) ไม่ได้ตัดจากเส้น → ไม่คิดเศษ/เส้นใหม่ โชว์ขนาดแผ่นแทน Stock L
         if (r.kind === "part") { const sh = sheetStockOf(r.m, r.bw, plan.projectId); if (sh) { r.sheet = sh; continue; } }
         if (r.kind !== "part" || !r.m || !(r.l > 0)) continue;
         const stock = stockLen(r.m, r.ml, plan.projectId).len; const need1 = r.l + KERF;
@@ -185,7 +177,7 @@ export function BomView({ plan, need, ed }) {
         }
       }
     }
-    // ★ 2026-11-12 ผู้ใช้: "ตอนขยายให้บอกทั้งหมด" → เศษที่เหลือสุดท้ายของเส้นเต็มที่แถวนี้เปิด (ยังไม่ถูกใช้ต่อ) · < 500 มม. = เศษทิ้ง
+    // เศษสุดท้ายของเส้นเต็มที่แถวนี้เปิด (ยังไม่ถูกใช้ต่อ) · < 500 มม. = เศษทิ้ง
     for (const bar of opened) { const c = bar.row.cut; const v = Math.max(0, Math.round(bar.rem)); (v >= MIN_OFFCUT ? (c.left = c.left || []) : (c.scrap = c.scrap || [])).push(v); }
     for (const T of types.values()) {
       T.subs = new Set(T.rows.filter((r) => !r.cx && r.kind === "sub").map((r) => r.code)).size;
@@ -202,7 +194,7 @@ export function BomView({ plan, need, ed }) {
     a.sort((x, y) => f(x, y) * lsort.d || ncmp(x.unit, y.unit)); return a;
   }, [model, lq, lsort]);
   const ALL = sel === "__ALL__";
-  // ★ 2026-11-18 หน่วยของ "แบบ" ในแท็บ BOM: แผง = แผง · ซับที่ปล่อยตรง = ชุด · กลุ่มพาร์ทปล่อยตรง = รายการ (เดิมเรียก "แผง" ทุกอย่าง)
+  // หน่วยของ "แบบ": แผง = แผง · ซับปล่อยตรง = ชุด · กลุ่มพาร์ทปล่อยตรง = รายการ
   const uw = (t) => (t && t.pick === "sub" ? "ชุด" : t && t.pick === "part" ? "รายการ" : "แผง");
   const uwAll = [...model.types.values()].some((t) => t.pick) ? ([...model.types.values()].every((t) => t.pick) ? "ชุด" : "แผง / ชุด") : "แผง";
   const cur = ALL ? null : model.types.get(sel) || list[0] || [...model.types.values()][0] || null;
@@ -218,11 +210,11 @@ export function BomView({ plan, need, ed }) {
       if (r.cx) continue;
       const e = m.get(r.code) || m.set(r.code, { code: r.code, kind: r.kind, d: r.d, l: r.l, m: r.m, sheet: r.sheet || null, bw: r.bw ?? null, bh: r.bh ?? null, uom: r.uom || (r.kind === "sub" ? "SET" : "pcs."), total: 0, reuse: 0, fresh: 0, uses: new Map() }).get(r.code);
       e.total += r.per * T.n; if (r.cut) { e.reuse += r.cut.reuse; e.fresh += r.cut.fresh; }
-      const par = r.path.length ? r.path[r.path.length - 1] : T.pick ? "(ปล่อยตรง)" : "(ติดแผงตรง)";   // ★ 2026-11-18 ซับ / พาร์ทที่ปล่อยตรงไม่ได้ "ติดแผง"
+      const par = r.path.length ? r.path[r.path.length - 1] : T.pick ? "(ปล่อยตรง)" : "(ติดแผงตรง)";   // ซับ / พาร์ทที่ปล่อยตรงไม่ได้ "ติดแผง"
       const u = e.uses.get(par) || { q: 0, panels: new Set() }; u.q += r.per * T.n; u.panels.add(T.unit); e.uses.set(par, u);
     }
-    // ★ 2026-11-12 S3: ยอดทั้งใบที่แก้แล้ว (Modify / แก้ตรงไม่นับ M · ยกเลิก) — ตรงกับ Total Part / Total Sub · ใช้เมื่อดูทุกแบบแผง (ยอดทั้งใบ)
-    //   BOM คิดตามแบบ (ต่อชุด × แผง) · ยอดที่แก้ทั้งใบไม่ได้แตกกลับเป็นต่อแผง → โชว์ ยอดตามแบบขีดฆ่า → ยอดที่ใช้จริง + เลข M
+    // BOM คิดตามแบบ (ต่อชุด × แผง) แต่ยอดแก้ทั้งใบ (Modify / แก้ตรง / ยกเลิก) ไม่แตกกลับเป็นต่อแผง
+    // → ตอนดูทุกแบบแผง โชว์ยอดตามแบบขีดฆ่า → ยอดใช้จริง + เลข M (ตรงกับ Total Part / Total Sub)
     if (ALL) for (const e of m.values()) {
       const nr = (e.kind === "sub" ? need.subs : need.parts).find((x) => NC(x.code) === NC(e.code));
       // แก้ตรงไม่นับ M ก็นับด้วย (plan.adj ที่ ver ว่าง) — ป้าย "แก้ตรง"
@@ -239,9 +231,9 @@ export function BomView({ plan, need, ed }) {
     <>{r.cut.reuse ? <Pill tone="bad" title={`ตัดจากเศษ ${r.cut.reuse} ชิ้น — ตัวอย่างต้นทาง: ${r.cut.src}`}>เศษ ×{nf(r.cut.reuse)}</Pill> : null}{r.cut.fresh ? <Pill tone="muted" title={`เปิดเส้นใหม่ ${nf(r.cut.stock)} มม.`}>เส้นใหม่ ×{nf(r.cut.fresh)}</Pill> : null}{r.cut.over ? <Pill tone="warn">ยาวกว่าเส้น</Pill> : null}</>
   ) : r.cut ? <Pill tone="muted" title={`เปิดเส้นใหม่ ${nf(r.cut.stock)} มม.`}>เส้นใหม่ ×{nf(r.cut.fresh)}</Pill> : null);
 
-  // ★ 2026-11-10 ดาวน์โหลด BOM เป็น Excel — ขอบเขต = แบบแผงที่เลือก (หรือทุกแบบ) · ทุกแถว (ไม่ตามคำค้นหา / ไม่ตัดตามหน้า)
+  // Excel = แบบแผงที่เลือก (หรือทุกแบบ) · ทุกแถว ไม่ตามคำค้นหา / ไม่ตัดตามหน้า
   const [xlsBusy, setXlsBusy] = useState(false);
-  // ★ 2026-12-01 ผู้ใช้: "planning จะให้ทำงานผ่านแอปเลย … จะ export excel แทน" → ไฟล์หน้าตาเหมือนไฟล์ planning เดิม (ทั้งใบ · ทุกแบบแผง)
+  // ไฟล์หน้าตาแบบไฟล์ planning ของออฟฟิศ (ทั้งใบ · ทุกแบบแผง)
   async function exportPlanning() {
     setXlsBusy(true);
     try {
@@ -259,11 +251,10 @@ export function BomView({ plan, need, ed }) {
     try {
       const { downloadSheets } = await import("../excelExport.js");
       const num = (x) => (x == null || x === "" ? "" : Number(x));
-      // ★ 2026-11-12 ผู้ใช้: "export เป็น Excel แล้ว sort ช่อง MAT. LENGTH ไม่ได้" → เลือก "แยกแถวตามความยาว":
-      //   พาร์ทที่ตัดจากหลายความยาว = 1 แถวต่อ 1 ความยาว (เส้นเต็ม / เศษแต่ละขนาด) · MAT. LENGTH เป็นตัวเลขล้วน · ชิ้น = จำนวนชิ้นของแถวนั้น (รวมคอลัมน์ได้เท่ายอดทั้งเบอร์)
-      // ★ 2026-11-12 ผู้ใช้: "เอาที่มาออก · เพิ่ม ITEM หน้าสุด แผงแรก = 1 แผงที่สอง = 2" → ITEM = ลำดับแบบแผงตามตาราง (sort กลับลำดับเดิมได้)
+      // "แยกแถวตามความยาว" ให้ sort MAT. LENGTH ใน Excel ได้: 1 แถวต่อ 1 ความยาว · ตัวเลขล้วน · ชิ้นรวมได้เท่ายอดเบอร์
+      // ITEM = ลำดับแบบแผงตามตาราง (sort กลับลำดับเดิมได้)
       const itemOf = new Map(); for (const r of flat) if (!itemOf.has(r.unit)) itemOf.set(r.unit, itemOf.size + 1);
-      const hasDev = flat.some((r) => Number(r.bw) > 0);   // ★ 2026-11-30 คอลัมน์ Develop (แผ่นคลี่) เหมือนบนจอ
+      const hasDev = flat.some((r) => Number(r.bw) > 0);   // คอลัมน์ Develop (แผ่นคลี่) เหมือนบนจอ
       const full = flat.flatMap((r) => {
         const base = {
           ITEM: itemOf.get(r.unit), Panel: r.unit, "Panel Description": r.pdesc || "", "Panel Qty": r.n, "Panel U.M.": "SET", Rev: r.rev || "",
@@ -273,7 +264,7 @@ export function BomView({ plan, need, ed }) {
         const note = r.cx ? (r.to ? `แทนด้วย ${r.to} ${r.ver || ""}` : `ยกเลิก ${r.ver || ""}`).trim() : r.add ? `เพิ่ม ${r.ver || ""}`.trim() : r.q0 != null ? `เดิม ${r.q0} (${r.ver || "Modify"})` : "";
         const total = r.cx ? 0 : Math.round(r.sum * 1000) / 1000;
         const mk = (wast, ml, src, pcs) => ({ ...base, Wast: wast, "Stock L (mm.)": ml, "Qty / Set": r.cx ? 0 : num(r.q), Sum: pcs, "ทั้งเบอร์": total, "U.M.": r.uom || (r.kind === "sub" ? "SET" : "pcs."), "ส่งไปใบ": destOf(r).map(destLabel).join(", "), "หมายเหตุ": note });
-        if (r.sheet) return [mk("", "", "แผ่น", total)];   // ★ 2026-11-30 งานแผ่น: Stock L ว่าง (คอลัมน์เป็นตัวเลขล้วน เรียงได้) · ขนาดแผ่นอยู่ชีต "งานแผ่น"
+        if (r.sheet) return [mk("", "", "แผ่น", total)];   // งานแผ่น: Stock L ว่าง (คอลัมน์เป็นตัวเลขล้วน เรียงได้) · ขนาดแผ่นอยู่ชีต "งานแผ่น"
         if (r.cx || !r.cut || !r.cut.reuse) return [mk("", r.cut ? num(r.cut.stock) : num(r.ml), r.cut ? "เส้นเต็ม" : "", total)];
         const out = [];
         if (r.cut.fresh) out.push(mk("", num(r.cut.stock), "เส้นเต็ม", r.cut.fresh));
@@ -286,7 +277,7 @@ export function BomView({ plan, need, ed }) {
         "ตัดจาก: เศษ": e.reuse || "", "ตัดจาก: เส้นใหม่": e.fresh || "", "ใช้ใน (ซับ ×จำนวน)": [...e.uses.entries()].map(([p, u]) => `${p} ×${nlen(u.q)}`).join(", "),
       }));
       const tree = scope.flatMap((T) => T.rows.map((r) => ({ "แบบแผง": T.unit, "จำนวนแผง": T.n, "ระดับ": r.depth + 1, "เบอร์": `${"    ".repeat(r.depth)}${r.kind === "sub" ? "▸ " : ""}${r.code}`, "รายละเอียด": r.d || "", "ส่งไปใบ": destOf(r).map(destLabel).join(", "), "ยาว (มม.)": num(r.l), MATERIAL: r.kind === "sub" ? "" : r.m || "", "ต่อชุด": r.cx ? 0 : num(r.q), "รวม": r.cx ? 0 : Math.round(r.per * T.n * 1000) / 1000, "หน่วย": r.uom || (r.kind === "sub" ? "SET" : "pcs."), "หมายเหตุ": r.cx ? "ยกเลิก" : r.add ? "เพิ่ม" : "" })));
-      // ★ 2026-11-30 ผู้ใช้: "แยก เป็นหน้าใหม่" → ชีต "งานแผ่น": พาร์ทงานแผ่น 1 แถวต่อเบอร์ · แผ่นคลี่ / ขนาดแผ่นเป็นตัวเลขแยกช่อง (เรียง / รวมได้)
+      // ชีต "งานแผ่น" 1 แถวต่อเบอร์ · แผ่นคลี่ / ขนาดแผ่นแยกช่องเป็นตัวเลข (เรียง / รวมได้)
       const sheetRows = [...merged].filter((e) => e.sheet).sort((a, b) => ncmp(a.m || "", b.m || "") || ncmp(a.code, b.code)).map((e) => {
         const q = Math.round((e.adj != null ? e.adj : e.total) * 1000) / 1000; const dev = Number(e.bw) > 0 && Number(e.bh) > 0; const a1 = dev ? (e.bw * e.bh) / 1e6 : null;
         return { "เบอร์": e.code, "รายละเอียด": e.d || "", MATERIAL: e.m || "", "แผ่นคลี่ กว้าง (มม.)": dev ? Number(e.bw) : "", "แผ่นคลี่ ยาว (มม.)": dev ? Number(e.bh) : "",
@@ -309,7 +300,6 @@ export function BomView({ plan, need, ed }) {
     const keep = (r) => !match || match.has(r.i) || rows.some((x) => match.has(x.i) && x.path.includes(r.code) && x.path.length > r.depth);
     const vis = rows.filter((r) => keep(r) && (Q || !hidden(r)));
     count = rows.length; shown = vis.length;
-    // ★ 2026-11-12 ผู้ใช้: "ตารางนี้ยังไม่แก้" → โครงสร้างเป็นตารางแบบชีต Excel เหมือนตารางเต็ม (คอลัมน์เดิม · พับ/ขยายซับได้ · คลิกช่องเพื่อแก้)
     const tg = (key) => setClosed((s) => { const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n; });
     const T = (r, i) => { const key = `${cur.unit}|${[...r.path, r.code].join(">")}`; return { key, shut: closed.has(key), sub: r.kind === "sub", u: cur.unit + "#t" + i }; };
     const tag = (r) => (r.cx ? <Pill tone="bad">{r.to ? `แทนด้วย ${r.to}` : "ยกเลิก"} {r.ver}</Pill> : r.add ? (r.ver ? <ModTag ver={r.ver} /> : <Pill tone="mod">เพิ่ม</Pill>) : null);
@@ -351,9 +341,7 @@ export function BomView({ plan, need, ed }) {
           ]} />
       </div>);
   } else if (v === "table") {
-    // ตารางแบบชีต BOM ใน Excel: Panel | Description | Quantity | U.M. | Rev | SUB-01 | SUB-02 | Code | Description | L | H | Finish | Material | L | Quantity | Sum | U.M.
-    //   การคำนวณเศษ (WAST · ความยาวเศษ · เส้นเต็ม ↔ เศษ) ย่อ/ขยายได้ — ย่อไว้ = แถวเตี้ยเท่า Excel · ตัดจากเศษ = ป้าย OFF แดงที่ Material
-    // ★ 2026-11-12 ผู้ใช้: "ให้ sort หัวตารางได้" → ทุกคอลัมน์กดเรียงได้
+    // ตารางแบบชีต BOM ใน Excel · การคำนวณเศษย่อ/ขยายได้ · ตัดจากเศษ = ป้าย OFF แดงที่ Material
     const rows = flat.filter((r) => has(Q, r.code, r.d, r.m, r.unit, ...r.path));
     count = rows.length; shown = Math.min(limit, rows.length);
     let g = 0, lastTop = null;
@@ -379,7 +367,7 @@ export function BomView({ plan, need, ed }) {
             { k: "d", h: "Description", tip: "ชื่อ / รายละเอียดของชิ้นจากแบบ", sort: (r) => r.d, td: (r) => <td className="desc">{eCell(r, "d", U(r), <span>{r.d}</span>)}</td> },
             { k: "l", h: "L (mm.)", tip: "ความยาวตัดของชิ้น (มม.)", th: { className: "r" }, sort: (r) => r.l ?? -1, td: (r) => <td className="r">{eCell(r, "l", U(r), nlen(r.l))}</td> },
             { k: "h", h: "H (mm.)", tip: "ความสูง / ความกว้างของชิ้น (มม.) — มีเฉพาะงานแผ่น", th: { className: "r" }, sort: (r) => r.h ?? -1, td: (r) => <td className="r">{eCell(r, "h", U(r), nlen(r.h))}</td> },
-            ...(rows.some((r) => Number(r.bw) > 0) ? [{ k: "dev", h: "Develop (mm.)", tip: "ขนาดแผ่นคลี่ (กว้าง × ยาว) จากแบบของพาร์ทงานแผ่น — ใช้คำนวณแผ่นวัตถุดิบที่ Total Mat. › วัตถุดิบงานพับ (แผ่น)", th: { className: "r" }, sort: (r) => (Number(r.bw) > 0 ? r.bw * r.bh : -1), td: (r) => <td className="r">{Number(r.bw) > 0 ? `${nlen(r.bw)} × ${nlen(r.bh)}` : ""}</td> }] : []),   // ★ 2026-11-30
+            ...(rows.some((r) => Number(r.bw) > 0) ? [{ k: "dev", h: "Develop (mm.)", tip: "ขนาดแผ่นคลี่ (กว้าง × ยาว) จากแบบของพาร์ทงานแผ่น — ใช้คำนวณแผ่นวัตถุดิบที่ Total Mat. › วัตถุดิบงานพับ (แผ่น)", th: { className: "r" }, sort: (r) => (Number(r.bw) > 0 ? r.bw * r.bh : -1), td: (r) => <td className="r">{Number(r.bw) > 0 ? `${nlen(r.bw)} × ${nlen(r.bh)}` : ""}</td> }] : []),
             { k: "f", h: "Finish", tip: "ผิวงาน เช่น PC. = พ่นสี · CHROMATE", sort: (r) => r.f, td: (r) => <td>{eCell(r, "f", U(r), r.f)}</td> },
             { k: "m", h: "Material", tip: "รหัสวัตถุดิบ (INV) ที่ใช้ตัดชิ้นนี้ · ป้ายแดง OFF = ชิ้นนี้ตัดจากเศษ", sort: (r) => r.m, td: (r) => { const off = !!r.cut?.reuse; return <td className={`c ${r.kind === "sub" ? "subm" : ""}`}>{r.kind === "sub" ? "SUB" : <>{eCell(r, "m", U(r), r.m)}{off && !wasteOn ? <span className="xl-off" title={`ตัดจากเศษ ${nf(r.cut.reuse)} ชิ้น · ${r.cut.src}`}>OFF</span> : null}</>}</td>; } },
             ...(wasteOn ? [{ k: "off", h: "Wast", tip: "wast = ชิ้นนี้ตัดจากเศษของเส้นอื่น (ไม่ต้องเบิกเส้นใหม่)", sort: (r) => r.cut?.reuse || 0, td: (r) => <td className="c xl-wastec">{r.cut?.reuse ? "wast" : ""}</td> }] : []),
@@ -419,7 +407,7 @@ export function BomView({ plan, need, ed }) {
               </datalist>
               {!ALL ? <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setSel("__ALL__"); setLimit(PAGE); }}>× แสดงทั้งหมด</button> : null}
               <span className="rw-muted small">{ALL ? `${nf(model.types.size)} แบบ · ${nf(model.total)} ${uwAll}` : `${nf(cur?.n || 0)} ${uw(cur)} · ${cur?.desc || ""}`}</span>
-              {/* ★ 2026-12-01 ตัวกรองชั้น — มีเมื่อที่อยู่ของแผงระบุชั้นไว้ (แท็บ ASSEMBLY › ชั้น) */}
+              {/* ตัวกรองชั้น — มีเมื่อที่อยู่ของแผงระบุชั้นไว้ */}
               {model.floors.length ? <>
                 <label htmlFor={`bm-floor-${plan.ro}`} style={{ marginLeft: 12 }}>ชั้น</label>
                 <select id={`bm-floor-${plan.ro}`} className="input bm-floorsel" style={{ width: "auto", minWidth: 150 }} value={model.floor} data-testid="bm-floor"

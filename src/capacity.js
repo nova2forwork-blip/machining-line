@@ -1,12 +1,8 @@
-// ══════════════════════════════════════════════════════════════════════════
-// ★ 2026-12-01 ผู้ใช้: "อยากรู้จำนวนงานว่าทำได้แค่ไหน ต่อวัน ต่อสัปดาห์ ต่อเดือน ต่อปี ทั้งงานตัด งานพับ งานประกอบ งานแพ็ค
-//   เพราะจะได้รู้ว่าจะรับงานได้แค่ไหน · ให้ report เป็น QR code จะได้ข้อมูลถูกต้องที่สุด"
-//   กำลังการผลิต = ผลงานจากการสแกนจริง (report_summary_t แบบรายวัน แยกขั้นตอน) → ต่อแผนก:
+// กำลังการผลิต = ผลงานจากการสแกนจริง (report_summary_t แบบรายวัน แยกขั้นตอน) → ต่อแผนก:
 //     ต่อวัน / ต่อสัปดาห์ / ต่อเดือน = เฉลี่ยเฉพาะช่วงที่มีงาน + สูงสุด (วันที่ / สัปดาห์ / เดือนที่ทำได้มากสุด)
 //     ต่อปี = รวม 12 เดือนล่าสุด + คาดการณ์ (เฉลี่ยต่อเดือน × 12) เมื่อข้อมูลยังไม่ครบปี
 //   แผนก: ขั้นงานเครื่องจักร (ตัด · พับ · บาก · เจาะ …) แยกตามชื่อขั้นตอน · ซับ · ประกอบแผง · แพ็ก
 //   ไฟล์นี้คำนวณล้วน (ไม่เรียกฐานข้อมูล) → ทดสอบใน node ได้
-// ══════════════════════════════════════════════════════════════════════════
 
 const ORDER = ["ตัด", "พับ"];   // ขั้นงานที่ผู้ใช้ถามถึงก่อน — ขึ้นบนสุด
 // operation (op_type + ชื่อ) → แผนกในตารางกำลังการผลิต
@@ -19,7 +15,7 @@ export function capDeptOf(op) {
   return { key: "op:" + (name || "?"), label: name || "เครื่องจักร (ไม่ระบุขั้นตอน)", unit: "ชิ้น", rank: i >= 0 ? i : 10 };
 }
 
-// ★ 2026-12-01 ผู้ใช้: "ตอนเปลี่ยนหัวข้อใหญ่ หัวข้อเล็กไม่ตามด้วยบางอัน" → แถวของแผนกตามแท็บ (machine / sub / panel / packing) · ว่าง / all = ทุกแผนก
+// แถวของแผนกตามแท็บ (machine / sub / panel / packing) · ว่าง / all = ทุกแผนก
 export function capKeyInDept(key, dept) {
   if (!dept || dept === "all") return true;
   const k = String(key || "");
@@ -30,9 +26,8 @@ export function capKeyInDept(key, dept) {
   return true;
 }
 
-// ★ 2026-12-01 ลองแพ็กจริง (A10035): หน้าเครื่องแพ็กบันทึก "บั้ง" 1 รายการ แผงที่ใส่อยู่ใน assembly_links
-//   เดิมกำลังการผลิตแพ็กนับบั้ง (1) แต่หน่วยเป็น "แผง" → ใช้จำนวนแผงจาก capacity_area (n ของขั้นแพ็ก = แผงที่ใส่บั้ง) แทน
-//   resRows = report_summary_t (day · operation) · areaRows = capacity_area ({ b, k, m2, n }) · ไม่มี areaRows (ยังไม่รัน SQL) = ใช้ยอดเดิม
+// หน้าเครื่องแพ็กบันทึกเป็นบั้ง 1 รายการ แต่หน่วยคือแผง → ใช้จำนวนแผงจาก capacity_area (n ของขั้นแพ็ก)
+// resRows = report_summary_t · areaRows = capacity_area ({ b, k, m2, n }) · ไม่มี areaRows (ยังไม่รัน SQL) = ใช้ยอดเดิม
 const PACK_TYPES = ["packing", "pack_panel", "pack_site"];
 export function mergeCapRows(resRows, areaRows, ops) {
   const ty = new Map((ops || []).map((o) => [o.id, String(o.op_type || "").toLowerCase()]));
@@ -92,10 +87,8 @@ export function capacityStats(rows, ops, { to } = {}) {
   return out.sort((a, b) => a.rank - b.rank || a.label.localeCompare(b.label, "th"));
 }
 
-// ══ ★ 2026-12-01 ข้อ 2: งานค้าง เทียบกำลังการผลิต ══
-//   backlog = [{ key, released, done }] (capacity_backlog) · stats = capacityStats(...)
-//   คืนต่อแผนก: ค้าง = ปล่อยแล้ว − ทำแล้ว · เสร็จในอีก ≈ ค้าง ÷ เฉลี่ยต่อวัน (วันทำงาน) / ต่อสัปดาห์ / ต่อเดือน
-//   ไม่มีข้อมูลสแกนของแผนกนั้น = ยังคิดวันไม่ได้ (null)
+// backlog = [{ key, released, done }] (capacity_backlog) · stats = capacityStats(...)
+// ค้าง = ปล่อย − ทำแล้ว · เสร็จในอีก ≈ ค้าง ÷ เฉลี่ยต่อวัน(ทำงาน)/สัปดาห์/เดือน · ไม่มีข้อมูลสแกนของแผนก = null
 const KEY_DEPT = { sub: { op_type: "assembly" }, panel: { op_type: "panel" }, pack: { op_type: "packing" } };
 export function backlogRows(stats, backlog) {
   const sBy = new Map((stats || []).map((s) => [s.key, s]));

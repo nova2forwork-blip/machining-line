@@ -1,5 +1,4 @@
-// ★ 2026-12-04 ผู้ใช้: "ให้คลิกขวา เพิ่มแถว ได้ไหม" — เมนูคลิกขวาของตาราง (แบบ Excel) ใช้หน้าตาเดียวกับเมนูเลือกคอลัมน์ (.dt-menu)
-//   items = [{ label, onClick, hint?, danger?, disabled? } | "-" (เส้นคั่น) | { head: "หัวข้อ" }]
+// items = [{ label, onClick, hint?, danger?, disabled? } | "-" (เส้นคั่น) | { head: "หัวข้อ" }]
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 

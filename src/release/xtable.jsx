@@ -1,11 +1,9 @@
-// ══════════════════════════════════════════════════════════════════════════
-// ★ 2026-11-12 ผู้ใช้: "ทุกตารางให้สามารถย้ายตำแหน่งได้ และเรียงได้" — ตารางกลางของกล่อง "ของในใบ"
+// ตารางกลางของกล่อง "ของในใบ"
 //   • ลาก ⠿ ที่หัวคอลัมน์ไปวางที่หัวอื่น = ย้ายคอลัมน์ (จำไว้ในเครื่อง ต่อตาราง) · ↺ = คืนลำดับเดิม
 //   • กดชื่อหัวคอลัมน์ = เรียง (กดซ้ำ = กลับด้าน · ครั้งที่ 3 = ลำดับเดิม)
 //   cols: [{ k, h, th?: props ของ <th>, td: (row, i) => <td/>, sort?: (row) => ค่าเรียง, kid?: (kidRow, row, j) => <td/>, foot?: node | () => <td/> }]
 //   rows · rowKey(row, i) · trProps(row, i) · kids(row) = แถวลูกใต้แถว (ไปด้วยกันตอนเรียง) · kidTrProps(kid, row, j)
 //   group(row) = { key, render: (nCols) => <tr/> } หัวกลุ่มก่อนแถวแรกของกลุ่ม (ซ่อนตอนเรียง) · lock = คอลัมน์แรก ๆ ที่ไม่ให้ย้าย (เช่นช่องติ๊ก)
-// ══════════════════════════════════════════════════════════════════════════
 import { Fragment, cloneElement, isValidElement, useMemo, useState } from "react";
 
 const loadOrder = (id) => { try { const v = JSON.parse(localStorage.getItem("xt-order-" + id) || "null"); return Array.isArray(v) ? v : null; } catch { return null; } };
@@ -20,8 +18,8 @@ const cmp = (a, b) => {
 };
 const withKey = (el, key) => (isValidElement(el) ? cloneElement(el, { key }) : <td key={key}>{el}</td>);
 
-// ★ 2026-11-12 S5: React ใช้ตัวตารางเดิมซ้ำเมื่อสลับแท็บ (ตำแหน่งเดียวกัน คนละ id) → ลำดับคอลัมน์ที่อ่านตอนเปิดครั้งแรกรั่วไปตารางอื่น
-//   และของตารางที่จัดไว้ไม่กลับมา · key = id → เปลี่ยนตาราง = เริ่มใหม่ อ่านลำดับของตารางนั้นเอง
+// key = id → สลับแท็บแล้วเริ่มใหม่ อ่านลำดับคอลัมน์ของตารางนั้นเอง
+// (ไม่งั้น React ใช้ตัวตารางเดิมซ้ำ ลำดับคอลัมน์รั่วไปตารางอื่น)
 export function XTable(props) { return <XTableOne key={props.id || ""} {...props} />; }
 function XTableOne({ id, cols, rows, rowKey, trProps = null, kids = null, kidTrProps = null, group = null, after = null, limit = Infinity, note = null, foot = true, lock = 0, className = "", tableProps = {}, empty = null, sortOn = true }) {
   const [order, setOrderRaw] = useState(() => loadOrder(id));
@@ -29,7 +27,7 @@ function XTableOne({ id, cols, rows, rowKey, trProps = null, kids = null, kidTrP
   const [drag, setDrag] = useState(null);
   const [over, setOver] = useState(null);
   const setOrder = (o) => { setOrderRaw(o); saveOrder(id, o); };
-  // คอลัมน์ตามลำดับที่ผู้ใช้จัด (คอลัมน์ใหม่ที่ไม่เคยจัด = ต่อท้ายตามตำแหน่งเดิม · คอลัมน์ล็อกอยู่หน้าเสมอ)
+  // คอลัมน์ใหม่ที่ไม่เคยจัด = ต่อท้ายตามตำแหน่งเดิม · คอลัมน์ล็อกอยู่หน้าเสมอ
   const shown = useMemo(() => {
     const fixed = cols.slice(0, lock), mov = cols.slice(lock);
     if (!order) return cols;
@@ -66,7 +64,7 @@ function XTableOne({ id, cols, rows, rowKey, trProps = null, kids = null, kidTrP
             <span className="xt-h">
               {!fixed ? <span className="xt-grip" title="ลากเพื่อย้ายคอลัมน์" aria-hidden="true">⠿</span> : null}
               {c.sort && sortOn ? <button type="button" className={`xt-sort ${on ? "on" : ""}`} onClick={() => clickSort(c)} title={c.tip || (c.th && c.th.title) ? `${c.tip || c.th.title} · กดเพื่อเรียง` : "กดเพื่อเรียง"}>{c.h}<i>{on ? (sort.d > 0 ? "▲" : "▼") : "↕"}</i></button> : <span title={c.tip || undefined}>{c.h}</span>}
-              {ci === Math.min(lock, n - 1) && moved ? <button type="button" className="xt-reset" onClick={() => setOrder(null)} title="คืนลำดับคอลัมน์เดิม">↺</button> : null}{/* ★ 2026-11-17 ย้ายมาหัวคอลัมน์แรก (ถัดจากคอลัมน์ล็อก) — เดิมอยู่คอลัมน์ท้าย ต้องเลื่อนขวาถึงจะเห็น */}
+              {ci === Math.min(lock, n - 1) && moved ? <button type="button" className="xt-reset" onClick={() => setOrder(null)} title="คืนลำดับคอลัมน์เดิม">↺</button> : null}{}
             </span>
           </th>);
       })}</tr></thead>

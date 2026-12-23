@@ -1,7 +1,5 @@
-// ★ 2026-11-18 ผู้ใช้: "ความยาวเส้นที่กรอกในหน้า บันทึก Material ควรไหลเข้า Total Mat."
-//   โหลด "ความยาว/เส้น" ของวัตถุดิบ (ของโปรเจค มาก่อน Center Stock) แล้วเก็บในทะเบียนของ releaseCore (setMatLens)
-//   → needOf / stockLen ใช้เป็นความยาวเส้นเมื่อพาร์ทไม่ได้ระบุความยาวเส้นเองในใบ
-//   ลำดับความยาวเส้น: ที่ใส่ในใบ (Stock L) > ของพาร์ทอื่นที่ใช้ INV เดียวกันในใบ > หน้า บันทึก Material > อ่านจากรหัส INV > ค่าเริ่ม
+// โหลดความยาว/เส้นจากหน้า บันทึก Material (โปรเจคก่อน Center Stock) เข้า setMatLens
+// ลำดับ: Stock L ในใบ > พาร์ทอื่นที่ใช้ INV เดียวกันในใบ > หน้า บันทึก Material > รหัส INV > ค่าเริ่ม
 import { useEffect, useState } from "react";
 import { getMaterials } from "../supabase.js";
 import { setMatLens, setMatSheets } from "./releaseCore.js";
@@ -18,7 +16,7 @@ export async function refreshMatLens(projectId) {
     const m = new Map(), sh = new Map();
     for (const x of res.center || []) { const l = Number(x.length_mm); if (l > 0) m.set(invKey(x.inv_code), l); }
     for (const x of res.project || []) { const l = Number(x.length_mm); if (l > 0) m.set(invKey(x.inv_code), l); }
-    // ★ 2026-11-30 ขนาดแผ่น (วัสดุแผ่นงานพับ): กว้าง/แผ่น + ความยาว — ของโปรเจคมาก่อน Center Stock
+    // ขนาดแผ่น (วัสดุแผ่นงานพับ) · ของโปรเจคมาก่อน Center Stock
     for (const x of [...(res.center || []), ...(res.project || [])]) { const w = Number(x.width_mm); if (w > 0) sh.set(invKey(x.inv_code), { w, l: Number(x.length_mm) > 0 ? Number(x.length_mm) : null }); }
     setMatLens(projectId, m); setMatSheets(projectId, sh);
     ver++; subs.forEach((f) => { try { f(); } catch { /* ignore */ } });

@@ -14,12 +14,8 @@ const q = (l) => Number(l?.quantity ?? 1) || 0;
 // เวลาเดินเครื่อง (วินาที) ของ log แต่ละแถว — มีเฉพาะงานหน้าเครื่อง (report_logs v3)
 const sec = (l) => Number(l?.process_seconds) || 0;
 
-// น้ำหนักรวม (กก.) ของ log แต่ละแถว:
-//   • ถ้ามีค่า weight ที่บันทึกไว้ → ใช้เลย (report_logs คืน weight = น้ำหนักต่อชิ้น × quantity ของแถวนั้น)
-//   • ถ้าไม่มี weight (record เก่า/ยังไม่ปล่อยค่า) → fallback เป็น (น้ำหนักต่อชิ้น) × (quantity)
-//     ★ ต้องคูณ quantity ด้วย ไม่งั้นล็อตหลายชิ้นจะถูกนับต่ำกว่าจริง (เช่น 8 ชิ้นได้แค่ 1 ชิ้น)
-//   ★ รอบ 11 (B2): บันทึกไว้ 0 ทั้งที่มีจำนวน (ตอนสแกนยังไม่ได้ตั้งน้ำหนัก/ชิ้น) → ใช้น้ำหนักต่อชิ้น "ปัจจุบัน" แทน
-//     (ตั้งน้ำหนักทีหลังแล้วรายงานตรงทันที · เติมลงฐานข้อมูลถาวรด้วยปุ่ม "เติมน้ำหนักย้อนหลัง")
+// มี weight ที่บันทึก → ใช้เลย · ไม่มี (record เก่า) หรือ 0 ทั้งที่มีจำนวน → น้ำหนัก/ชิ้นปัจจุบัน × quantity
+// (ปุ่ม "เติมน้ำหนักย้อนหลัง" เติมลงฐานถาวร)
 export function logWeight(l) {
   const recorded = l?.weight;
   const qty = Number(l?.quantity ?? 1) || 0;
@@ -29,14 +25,13 @@ export function logWeight(l) {
   }
   const pu = l?.part_unit;
   const pm = logPart(l);
-  // ★ 2026-12-02 งานหน้าเครื่องแบบล็อต (ไม่มี QR รายชิ้น) → ใช้น้ำหนัก/ชิ้นของแถว Release / Part ที่แนบไว้ (withRelPart)
+  // งานแบบล็อต (ไม่มี QR รายชิ้น) → น้ำหนัก/ชิ้นของแถว Release/Part ที่แนบไว้ (withRelPart)
   const per = Number((Number(pu?.weight) > 0 ? pu.weight : null) ?? (Number(pm?.unit_weight) > 0 ? pm.unit_weight : null) ?? l?.rel_unit_weight ?? 0) || 0;
   return per * qty;
 }
 // Part ของแถวสแกน: จาก QR (part_unit.part_master) · ไม่มี QR (งานล็อตหน้าเครื่อง) = Part ของแถว Release ที่แนบไว้
 export function logPart(l) { return l?.part_unit?.part_master || l?.part_master || null; }
-// ★ 2026-12-02 ผู้ใช้: "ทำมัยไม่มีน้ำหนัก" — แถวที่ไม่มี QR รายชิ้น report_logs ไม่ส่ง Part มา → ขึ้น "ไม่ระบุ" + 0 กก.
-//   แนบ Part + น้ำหนัก/ชิ้นของแถว Release (release_id) ให้ · rels = getReleasesFull() (มี part_master) · แถวที่มี QR ไม่แตะ
+// แถวไม่มี QR รายชิ้น report_logs ไม่ส่ง Part → แนบ Part + น้ำหนัก/ชิ้นจาก release_id · rels = getReleasesFull()
 export function withRelPart(logs, rels) {
   if (!Array.isArray(logs) || !rels || !rels.length) return logs || [];
   const by = new Map(); for (const r of rels) if (r && r.id != null) by.set(String(r.id), r);
@@ -72,7 +67,6 @@ export function processedWeight(logs) {
   );
 }
 
-
 // จำนวนชิ้น (distinct) ที่มีความเคลื่อนไหวในชุด logs นี้
 export function distinctUnitCount(logs) {
   return new Set((logs || []).map((l) => l.part_unit_id).filter(Boolean)).size;
@@ -80,11 +74,8 @@ export function distinctUnitCount(logs) {
 
 // ── 3) per-unit จาก part_units โดยตรง (Projects/Parts/Finished ใช้) ───────
 
-// ── เรียงชื่อขั้นตอนตาม "ลำดับกระบวนการจริง" (seq) ไม่ใช่ตามตัวอักษร ─────────
-// ปัญหาเดิม: Array.from(set).sort() เรียงตาม Unicode ของชื่อไทย → กัด·ตัด·บาก·เจาะ
-//   (Milling·Cut·Notch·Drill) ผิดลำดับการผลิต ที่ถูกคือ ตัด→บาก→กัด→เจาะ
-// opOrder (ถ้าส่งมา) = แม็ป { ชื่อขั้นตอน → seq } จากตาราง operations (แหล่งจริง ผู้ดูแลแก้ได้)
-// ไม่ได้ส่ง opOrder (เช่น caller เก่า/ออฟไลน์) → ใช้ลำดับมาตรฐานในตัวด้านล่าง
+// เรียงตามลำดับกระบวนการ (ตัด→บาก→กัด→เจาะ) ไม่ใช่ตามตัวอักษร
+// opOrder = { ชื่อขั้นตอน → seq } จากตาราง operations · ไม่ส่งมา (ออฟไลน์) → ลำดับมาตรฐานในตัว
 const OP_RANK = { "ตัด": 1, "บาก": 2, "กัด": 3, "MILLING": 3, "เจาะ": 4, "พับ": 10, "เชื่อม": 11, "ประกอบ": 12 };
 function opRank(name, opOrder) {
   if (opOrder) {                                   // ยึด seq จากฐานข้อมูลก่อน (ตรงกับที่ผู้ดูแลตั้ง)
@@ -100,7 +91,7 @@ function sortOpNames(nameSet, opOrder) {
   );
 }
 
-// ── 4) machine × operation matrix (สำหรับเครื่องที่ทำได้หลายอย่าง) ─────────
+// 4) machine × operation matrix (สำหรับเครื่องที่ทำได้หลายอย่าง)
 // คืนโครงสร้าง:
 //   {
 //     machines: [{ name, total:{count,weight}, ops:{ opName:{count,weight} } }],
@@ -108,7 +99,7 @@ function sortOpNames(nameSet, opOrder) {
 //   }
 // ใช้แสดงตารางแยกน้ำหนักของเครื่องตัวเดียวออกเป็นราย-ขั้นตอนได้
 // (เช่น "เครื่อง X: ตัด 500 กก. + เจาะ 300 กก.")
-// ★ นับ "จำนวนชิ้นต่อขั้นตอน" แบบรู้จัก co-tick:
+// นับ "จำนวนชิ้นต่อขั้นตอน" แบบรู้จัก co-tick:
 //   หน้าเครื่องติ๊กหลายขั้นตอนใน 1 สแกน → ขั้นตอนหลักถือ quantity จริง · ที่ติ๊กร่วม = อีก record quantity 0
 //   ถ้านับ sum(quantity) ดิบ ขั้นตอนที่ติ๊กร่วมจะได้ 0 (โชว์ "0 pcs" ทั้งที่เครื่องทำจริง)
 //   จึงจับ "1 สแกน" (record หลัก quantity>0 + ตัวติ๊กร่วม quantity 0 ที่ตามมา ชิ้น+สถานะเดียวกัน)
@@ -129,8 +120,7 @@ export function machineOpMatrix(logs, opOrder) {
   }
 
   for (const [, mv] of byMachineLogs) {
-    // ★ 2026-10-10 ตรวจรอบ 2: timedCount = ชิ้นของสแกนที่ "มีเวลา" (> 0 วิ) — ตัวหารของวินาที/ชิ้น
-    //   (เครื่องโหมดสแกนครั้งเดียวบันทึก 0 วิ → ถ้าหารด้วยชิ้นทั้งหมด รอบเวลาจะต่ำกว่าจริง · หน้า Report อ่านฟิลด์นี้)
+    // timedCount = ชิ้นของสแกนที่มีเวลา (> 0 วิ) — ตัวหารวินาที/ชิ้น (โหมดสแกนครั้งเดียวบันทึก 0 วิ) · หน้า Report อ่าน
     const entry = { name: mv.name, code: mv.code, total: { count: 0, weight: 0, seconds: 0, timedCount: 0 }, ops: {}, combos: {} };
     const ensureOp = (op) => (entry.ops[op] = entry.ops[op] || { count: 0, weight: 0, seconds: 0, soloCount: 0, soloSeconds: 0, soloTimedCount: 0, coCount: 0 });
 
@@ -144,13 +134,11 @@ export function machineOpMatrix(logs, opOrder) {
       entry.total.seconds += s;
     }
 
-    // 2) จำนวนต่อขั้นตอน — จับ 1 สแกน แล้วเครดิตจำนวนหลักให้ทุกขั้นตอนในสแกนนั้น
-    //    ★ รอบ 11 (B9): แยก cycle time — สแกนที่ทำขั้นตอนเดียว (solo) vs ทำหลายขั้นตอนพร้อมกัน (combos)
-    //      เดิม "วินาที/ชิ้น" ของขั้นตอนที่ติ๊กร่วม = 0 (เวลาทั้งหมดไปอยู่ที่ขั้นตอนหลัก)
+    // 2) จับ 1 สแกน เครดิตจำนวนหลักให้ทุกขั้นตอน
+    //    cycle time แยกสแกนขั้นตอนเดียว (solo) กับหลายขั้นตอน (combos) ไม่งั้นติ๊กร่วมได้ 0
     const asc = [...mv.rows].sort((a, b) => String(a.scanned_at || "").localeCompare(String(b.scanned_at || "")));
-    // ★ 2026-10-10 ตรวจรอบ 3: เดิมใช้ตัวชี้ cur ตัวเดียว → สแกนของชิ้นอื่นแทรกระหว่างตัวหลักกับติ๊กร่วม (ห่าง ~0.3-2 วิ)
-    //   ติ๊กร่วมกลายเป็นกำพร้า · ใช้ Map สแกนที่เปิดอยู่ คีย์ = ชิ้น|สถานะ (กลุ่มนี้เป็นเครื่องเดียวอยู่แล้ว)
-    //   flush ทั้งหมดตอนท้ายตามลำดับตัวหลัก (ผลรวมเท่าเดิม · ลำดับ combos เท่าเดิม)
+    // สแกนที่เปิดอยู่คีย์ = ชิ้น|สถานะ (กลุ่มนี้เครื่องเดียว) — ชิ้นอื่นแทรกระหว่างตัวหลักกับติ๊กร่วมได้
+    // flush ตอนท้ายตามลำดับตัวหลัก
     const open = new Map();
     const scans = [];
     const flush = (cur) => {
@@ -201,9 +189,7 @@ export function machineOpMatrix(logs, opOrder) {
 //     opNames: [ชื่อขั้นตอนทั้งหมดที่พบ เรียงแล้ว],
 //   }
 export function partOpMatrix(logs, opOrder, qtyByRelease = null, scopeByRelease = null) {
-  // แยกราย (Release + Part) → รู้ว่า Part ไหนมาจาก Release ไหน · เก็บ finished แยกด้วย
-  // ★ จำนวนต่อขั้นตอน = "ชิ้นที่ผ่านขั้นตอนนั้น" แบบรู้จัก co-tick (1 สแกนติ๊กหลายขั้น = ตัวหลักมีจำนวน · ที่ติ๊กร่วม = 0)
-  //   จับ 1 สแกน (ตัวหลัก quantity>0 + ตัวติ๊กร่วม quantity 0 ที่ตามมา ชิ้น+สถานะเดียวกัน) แล้วเครดิตจำนวนให้ทุกขั้นตอนในสแกนนั้น
+  // แยกราย (Release + Part) · จำนวนต่อขั้นตอน = ชิ้นที่ผ่านขั้นตอนนั้น แบบรู้จัก co-tick
   const opNames = new Set();
   const byKeyLogs = new Map();
   for (const l of logs || []) {
@@ -230,16 +216,14 @@ export function partOpMatrix(logs, opOrder, qtyByRelease = null, scopeByRelease 
       ensureOp(op).weight += wt;
       entry.total.weight += wt;
     }
-    // ★ รอบ 11 (B1): "เสร็จ (ชิ้น)" = กติกาเดียวกับหน้า Release (release_finished_pieces v4)
-    //   ต่อป้าย: เครื่องที่กด Finished กับป้ายนั้นแล้ว → รวมจำนวนต่อขั้นตอน (ข้ามเครื่อง) → ขั้นตอนที่มากสุด
-    //   เดิมบวกจำนวนทุกแถว Finished ทุกเครื่อง/ทุกรอบ → ตัด+เจาะแยกเครื่องกด Finished = นับ 2 เท่า · รอบ In Process ไม่นับ
+    // "เสร็จ (ชิ้น)" = กติกาเดียวกับหน้า Release (release_finished_pieces v4)
+    // ต่อป้ายที่กด Finished: รวมต่อขั้นตอน (ข้ามเครื่อง) → ขั้นตอนมากสุด · In Process ไม่นับ
     entry.total.finished = finishedPiecesV4(kv.rows, qtyByRelease && kv.releaseId != null ? qtyByRelease.get(String(kv.releaseId)) || 0 : 0,
       scopeByRelease && kv.releaseId != null ? scopeByRelease.get(String(kv.releaseId)) || null : null);
 
     // 2) จำนวนต่อขั้นตอน — จับ 1 สแกน แล้วเครดิตจำนวนหลักให้ทุกขั้นตอนในสแกนนั้น
     const asc = [...kv.rows].sort((a, b) => String(a.scanned_at || "").localeCompare(String(b.scanned_at || "")));
-    // ★ 2026-10-10 ตรวจรอบ 3: เดิมตัวชี้ cur ตัวเดียวต่อ Release+Part → ตัวหลักของเครื่อง/ชิ้นอื่นแทรกก่อนติ๊กร่วม
-    //   ทำให้ติ๊กร่วมกำพร้า/ไปเครดิตผิดสแกน · ใช้ Map สแกนที่เปิดอยู่ คีย์ = ชิ้น|เครื่อง|สถานะ
+    // สแกนที่เปิดอยู่คีย์ = ชิ้น|เครื่อง|สถานะ — ตัวหลักของเครื่อง/ชิ้นอื่นแทรกก่อนติ๊กร่วมได้
     const open = new Map();
     const ost = new Map();   // ขั้นตอน|สถานะ → ชิ้น (ใช้หา "จำนวนชิ้น" ไม่นับซ้ำข้ามเครื่อง / ข้ามสถานะ)
     for (const l of asc) {
@@ -260,10 +244,8 @@ export function partOpMatrix(logs, opOrder, qtyByRelease = null, scopeByRelease 
         ensureOp(op);                                 // ติ๊กร่วมกำพร้า → มีคอลัมน์ไว้ แต่ไม่เครดิต
       }
     }
-    // ★ 2026-11-17 (SIM5): "รวม (ชิ้น)" ของตาราง Release × Part = จำนวน "ชิ้น" ไม่ใช่จำนวนสแกน
-    //   เดิมบวกทุกสแกนทุกเครื่อง → ชิ้นที่ตัดที่เครื่องหนึ่งแล้วเจาะอีกเครื่องนับ 2 (สั่ง 2 ขึ้น 4 · น้ำหนัก 2 เท่า)
-    //   ตอนนี้ = ขั้นตอนที่ผ่านมากสุด (ชิ้นหนึ่งผ่านหลายขั้นนับครั้งเดียว) · ไม่เกินจำนวนสั่ง · น้ำหนักคิดตามจำนวนชิ้นนั้น
-    //   total.scans = จำนวนตามสแกน (เดิม) เก็บไว้ · ตารางแยกขั้นตอน (ops) ยังเป็นงานต่อขั้นตอนเหมือนเดิม
+    // "รวม (ชิ้น)" = จำนวนชิ้น ไม่ใช่จำนวนสแกน: ขั้นตอนที่ผ่านมากสุด ไม่เกินจำนวนสั่ง น้ำหนักตามจำนวนนั้น
+    // total.scans = จำนวนตามสแกน · ตาราง ops ยังเป็นงานต่อขั้นตอน
     {
       const scans = entry.total.count, wSum = entry.total.weight;
       const maxOp = [...ost.values()].reduce((m, n) => Math.max(m, n || 0), 0);   // ขั้นตอน + สถานะ ที่มากสุด (In Process แล้ว Finished ชิ้นเดิม ≠ 2 ชิ้น)
@@ -289,9 +271,7 @@ export function finishedPiecesV4(rows, orderQty = 0, labelScope = null) {
       finMachine.add(`${l.part_unit_id}|${l.machine?.code || l.machine?.name || "?"}`);
     }
   }
-  // ★ 2026-11-11 ผู้ใช้: "ชิ้นงานมีหลายเครื่องทำ ขั้นตอนและเวลาไม่ตรงกัน = ชิ้นเดียวกัน" + "ดูป้าย QR ด้วย ไม่ใช่แค่เครื่องคนละเวลา" + "ป้ายละไม่เกินจำนวนของป้าย"
-  //   เดิม (v4): ป้ายละ max ของขั้นตอน แล้วบวกทุกป้าย → เครื่อง A ตัด 2 ชิ้นบนป้ายใบที่ 1 · เครื่อง B บาก/กัด/เจาะ 2 ชิ้นบนป้ายใบที่ 2 = 4 (ขึ้น "สแปร์") ทั้งที่เป็น 2 ชิ้นเดิม
-  //   ใหม่ = ค่าที่น้อยกว่าของสองมุม:
+  // ค่าที่น้อยกว่าของสองมุม:
   //   (ก) มุมขั้นตอน: รวมทั้ง Release ต่อขั้นตอน (เครื่องที่ทำขั้นตอนเดียวกัน = คนละชิ้น บวกกัน) แล้วเอาขั้นตอนที่มากสุด — ขั้นตอนต่างกัน = ชิ้นเดียวกัน
   //   (ข) มุมป้าย QR: ป้ายเดียวกัน = ชิ้นชุดเดียวกัน (ข้ามเครื่อง/ข้ามเวลา ไม่บวกซ้ำ) · ป้ายละไม่เกินจำนวนที่ป้ายนั้นแทนได้
   //       ระบบไม่ได้เก็บว่าป้ายเป็น "รายชิ้น" หรือ "รวมล็อต" → อนุมานจากจำนวนป้ายที่ถูกสแกน: สั่ง N ชิ้น สแกน k ป้าย → ป้ายอื่นแทนอย่างน้อยใบละ 1 ชิ้น
@@ -333,7 +313,7 @@ function bangkokDay(iso) {
   if (!iso) return "-";
   // แปลงเป็นเวลาไทยแล้วตัดเป็น YYYY-MM-DD (ไม่พึ่ง locale ของเครื่องผู้ใช้)
   const d = new Date(iso);
-  if (!isFinite(d.getTime())) return "-";   // ★ กันวันที่พัง (NaN → toISOString throw → ทั้งรายงานล่ม)
+  if (!isFinite(d.getTime())) return "-";   // กันวันที่พัง (NaN → toISOString throw → ทั้งรายงานล่ม)
   const t = new Date(d.getTime() + 7 * 3600 * 1000);
   return t.toISOString().slice(0, 10);
 }
@@ -342,7 +322,7 @@ export function machineDailyMatrix(logs) {
   const days = new Set();
   for (const l of logs || []) {
     const mName = l.machine?.name || "ไม่ระบุ";
-    const m = l.machine?.code || mName;   // ★ key ด้วย code (unique) กันเครื่องชื่อซ้ำถูกยุบรวม · โชว์ชื่อตามเดิม
+    const m = l.machine?.code || mName;   // key ด้วย code (unique) กันเครื่องชื่อซ้ำถูกยุบรวม
     const day = bangkokDay(l.scanned_at);
     days.add(day);
     if (!byMachine.has(m)) {

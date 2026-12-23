@@ -1,6 +1,5 @@
-// ★ 2026-10-26 คำแปลอังกฤษของแอปสำนักงาน (ส่วนที่ยังไม่มีใน DICT ของ i18n-dom) — หัวหน้าเป็นชาวต่างชาติ
-//   ดึงข้อความไทยจาก App.jsx / Dashboard.jsx / confirm / labels ฯลฯ · dict = ข้อความคงที่ · tpls = แม่แบบ {1},{2}…
-//   (หน้าเครื่อง/แท็บเล็ตคนงาน Station.jsx คงเป็นไทย) · เพิ่ม/แก้คำได้ที่นี่
+// คำแปลอังกฤษของแอปสำนักงาน (ส่วนที่ไม่มีใน DICT ของ i18n-dom) · dict = ข้อความคงที่ · tpls = แม่แบบ {1}, {2}…
+// หน้าเครื่องคนงาน (Station.jsx) คงเป็นไทย
 import { registerI18n } from "./i18n-dom.js";
 
 const DICT = {
@@ -527,7 +526,6 @@ const DICT = {
  "กดเพื่อเปิด/ปิดเส้น": "Click to show/hide line",
  "ซ่อนรหัสผ่าน": "Hide password",
  "แสดงรหัสผ่าน": "Show password",
- // ★ 2026-12-15 #2 ประวัติแก้ BOM
  "ประวัติแก้ BOM": "BOM change history",
  "ใหม่อยู่บน · แสดงเฉพาะลูกที่เปลี่ยน": "Newest first · only changed children shown",
  "ฐานข้อมูลยังไม่รองรับประวัติ BOM": "The database does not support BOM history yet",
@@ -541,8 +539,7 @@ const DICT = {
 };
 
 const TPLS = [
-  ["โหลดรายการโปรเจคสำหรับสร้างงานไม่สำเร็จ: {1}", "Failed to load the project list for creating jobs: {1}"],   // ★ 2026-12-15 #1
-// ★ 2026-12-14 หน้าต่าง BOM: ขีดฆ่า + คืน
+  ["โหลดรายการโปรเจคสำหรับสร้างงานไม่สำเร็จ: {1}", "Failed to load the project list for creating jobs: {1}"],
 ["ขีดฆ่าไว้ {1} รายการ — จะลบตอนกด “บันทึก BOM” · กด “คืน” เพื่อเอากลับ", "{1} item(s) struck out — deleted when you click “Save BOM” · click “Restore” to bring back"],
 ["คืน {1} (ยังไม่ลบ)", "Restore {1} (not deleted)"],
 ["โหลดประวัติไม่สำเร็จ: {1}", "Failed to load history: {1}"],
@@ -2018,7 +2015,6 @@ const FIX_TPLS = [
   ["ไฟล์ {1} ชิ้น ÷ {2} ชุด = {3}/ชุด", "File {1} pcs ÷ {2} sets = {3}/set"],
   ["{1} › {2}: ไฟล์ {3} ชิ้น = {4}/ชุด → BOM {5}/ชุด (= {6} ชิ้น)", "{1} › {2}: file {3} pcs = {4}/set → BOM {5}/set (= {6} pcs)"],
 ];
-// รอบ 2 (2026-10-26 "ทั้งแอพ"): หน้าเครื่อง/แท็บเล็ต (Station) · ข้อความที่ยังขาดใน App · นำเข้า Excel · ข้อความจากฐานข้อมูล
 const DICT2 = {
  "หน้าประกอบ (ซับ)": "Assembly page (sub)",
  "หน้าแพ็ก": "Packing page",
@@ -2527,7 +2523,6 @@ const TPLS2 = [
 ]
 ];
 
-// รอบ 3: ข้อความที่ยังเป็นไทยล้วน (flash/toast บนแท็บเล็ต · หัวคอลัมน์ · เดือนย่อ)
 const DICT3 = {
  "บั้งพัก · ยังไม่ใช่บั้งจริง": "Holding bunk · not a real bunk yet",
  "บั้งพัก — รู้แค่ชิป ยังไม่รู้บั้ง · รู้บั้งจริงแล้วย้ายแผงออก (บั้งว่างจะลบเอง)": "Holding bunk — shipment known, bunk not yet · move panels out once the real bunk is known (an empty holding bunk is removed automatically)",
@@ -2757,7 +2752,6 @@ const TPLS3 = [
 registerI18n({ dict: { ...DICT, ...DICT2, ...DICT3 }, tpls: [...FIX_TPLS, ...TPLS3, ...TPLS, ...TPLS2] });
 export default true;
 
-// ★ 2026-11-10 หน้าล็อต: เลือกแถว → ย้ายใบ / ยกเลิกการปล่อย
 registerI18n({
   dict: {
     "เลือกทุกแถว": "Select all rows",
@@ -2786,7 +2780,6 @@ registerI18n({
   ],
 });
 
-// ★ 2026-11-11 ข้อความที่เพิ่มวันนี้ (ตาราง Release / หน้าล็อต / ประวัติ Modify / แถบค้นหา)
 registerI18n({
   dict: {
     "ประวัติทั้งหมด": "Full history",
@@ -2827,7 +2820,6 @@ registerI18n({
   ],
 });
 
-// ★ 2026-11-11 หน้าพิมพ์ QR / ป้าย (ส่วนเลือกชนิดป้ายแบบใหม่ + แถบเครื่องมือ)
 registerI18n({
   dict: {
     "ล้างตัวกรองทั้งหมด": "Clear all filters",
@@ -2860,7 +2852,6 @@ registerI18n({
   ],
 });
 
-// ★ 2026-11-18 หน้าตรวจงานประกอบ — คำที่ยังเป็นไทยในโหมด EN (เก็บจากการไล่เปิดทุกเมนูฝั่งออฟฟิศ)
 registerI18n({
   dict: {
     "สแกน QR หรือค้นหา": "Scan a QR or search",
@@ -2872,7 +2863,6 @@ registerI18n({
   },
 });
 
-// ★ 2026-11-18 ข้อความใหม่ของหน้าพิมพ์ QR / กล่องแก้ไข Release (จากรอบทดสอบหน้าเครื่อง)
 registerI18n({
   dict: {
     "ใส่กว้างและสูงของป้าย (มม.)": "Enter the label width and height (mm)",
@@ -2888,10 +2878,8 @@ registerI18n({
   ],
 });
 
-// ★ 2026-11-19 แท็บ Glass ของหน้าพิมพ์ QR
 registerI18n({ dict: { "กระจก · QR ต่อแผ่น": "Glass · one QR per pane" } });
 
-// ★ 2026-11-19 หน้าพิมพ์ QR: ปุ่มค้นหากดได้เสมอ + คำแนะนำ
 registerI18n({
   dict: {
     "ไม่พบล็อตในแท็บนี้ตามตัวกรองที่เลือก — ลองเปลี่ยนแท็บ / ตัวกรอง หรือกด “ล้าง”": "No lots in this tab for the chosen filters — try another tab / filter, or press “Clear”",
@@ -2899,7 +2887,6 @@ registerI18n({
   },
 });
 
-// ★ หน้าแพ็กกิ้ง (ตารางแพ็กกิ้ง) 23/11/2026 — ข้อความที่ยังเป็นไทยตอนสลับเป็นอังกฤษ (เจอจากการทดสอบละเอียด)
 registerI18n({
   dict: {
     "ชิป": "Shipment", "ตู้": "Container", "กล่อง": "boxes", "ที่อยู่": "Address",
@@ -2932,7 +2919,6 @@ registerI18n({
   ],
 });
 
-// ★ 2026-12-10 ถังขยะล็อต (ล็อตที่ยังไม่มีสแกน ยกเลิกการปล่อยแล้วลงถัง) · ลบใบ / ล็อตเลขเดิม
 registerI18n({
   dict: {
     "ล็อตที่ยกเลิกการปล่อย": "Unreleased lots",
@@ -2978,7 +2964,7 @@ registerI18n({
   ],
 });
 
-// ★ 2026-12-15 ไฟล์ 44: ข้อความเหตุผลของแก้ / ลบสแกน (src/reasonText.js editScanText) · toast "ไม่สำเร็จ: …"
+// เหตุผลของแก้/ลบสแกน (src/reasonText.js editScanText) · toast "ไม่สำเร็จ: …"
 registerI18n({
   dict: {
     "จำนวนต้องเป็น 0 ขึ้นไป": "Quantity must be 0 or more",

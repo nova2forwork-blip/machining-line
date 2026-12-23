@@ -1,8 +1,7 @@
 import * as XLSX from "xlsx";
 import { tsvToRows } from "./tsv.js";
 
-// ★ 2026-10-10 ตรวจรอบ 3: เดิมอ่านชีตแรกเสมอ แม้ถูกซ่อน (ชีตข้อมูลอ้างอิง/แม่แบบที่ซ่อนไว้ข้างหน้า)
-//   → เลือกชีตแรกที่ไม่ซ่อน (SheetJS: wb.Workbook.Sheets[i].Hidden 0 = แสดง, 1 = ซ่อน, 2 = very hidden)
+// ชีตแรกที่ไม่ซ่อน (อาจมีชีตอ้างอิง/แม่แบบซ่อนอยู่หน้า) · SheetJS Hidden: 0 แสดง, 1 ซ่อน, 2 very hidden
 function firstVisibleSheet(wb) {
   const meta = wb.Workbook && Array.isArray(wb.Workbook.Sheets) ? wb.Workbook.Sheets : null;
   if (meta) {
@@ -13,13 +12,13 @@ function firstVisibleSheet(wb) {
   return wb.Sheets[wb.SheetNames[0]];
 }
 
-// ── ฟอร์มบั้ง (packing bunk list) ─────────────────────────────────────────────
+// ฟอร์มบั้ง (packing bunk list)
 // หัว: BUNK NO / ELEVATION / LEVEL / PROJECT (label ซ้าย, ค่าอยู่คอลัมน์ขวา)
 // ตาราง: No | Unit No | Bunk Position | Address Sequence | Description | Width | Height | Sqm | Quantity | Weight
 // คืน { meta:{bunk_no,elevation,level,project,total_qty,total_sqm,total_weight},
 //        units:[{no,unit_no,position,address_seq,description,width,height,sqm,qty,weight}] }
-// ★ 2026-11-10 ไฟล์ Pack_Unit จริงมีหลายชีต: ชีตสรุปชั้น (L5, L6 … ไม่มี BUNK NO.) · ชีตบั้งจริง "L5 Ship#BB08" (30 บั้ง) · ชีต Dim / Data / OLD / (2)
-//   เดิมอ่านแค่ชีตแรก = ชีตสรุป → ได้บั้งเดียวผิด ๆ · ตอนนี้อ่านทุกชีตที่มีหัว "BUNK NO." · ข้ามชีตชื่อ Dim/Data/OLD/Sheet · บั้งเลขซ้ำข้ามชีต (เช่น "(2)") เก็บชีตแรกไว้
+// ไฟล์ Pack_Unit จริงมีหลายชีต: ชีตสรุปชั้น (L5, L6 … ไม่มี BUNK NO.) · ชีตบั้งจริง "L5 Ship#BB08" (30 บั้ง) · ชีต Dim / Data / OLD / (2)
+//   อ่านทุกชีตที่มีหัว "BUNK NO." · ข้ามชีตชื่อ Dim/Data/OLD/Sheet · บั้งเลขซ้ำข้ามชีต (เช่น "(2)") เก็บชีตแรกไว้
 //   คืน { bunks, sheets: [{ name, n, used, skipped?, dup? }], warn }
 export async function parseBunkExcel(file) {
   const buf = await file.arrayBuffer();
@@ -46,7 +45,7 @@ export async function parseBunkExcel(file) {
     sheets.push({ name, n: list.length, used, dup });
   });
   if (!bunks.length) {
-    // ไม่มีชีตที่มี BUNK NO. เลย → ลองชีตแรกที่มองเห็นแบบเดิม (ฟอร์มบั้งเดียวไม่มีหัว)
+    // ไม่มีชีตที่มี BUNK NO. → ลองชีตแรกที่มองเห็น (ฟอร์มบั้งเดียวไม่มีหัว)
     const rows = XLSX.utils.sheet_to_json(firstVisibleSheet(wb), { header: 1, defval: "", raw: true });
     const one = parseBunkSheet(rows); return { ...one, sheets, warn };
   }
@@ -80,8 +79,8 @@ function parseOneBunk(rows) {
   const norm = (s) => String(s == null ? "" : s).trim();
   const num = (v) => { const n = parseFloat(String(v).replace(/,/g, "")); return isFinite(n) ? n : null; };
   const lastCell = (r) => { for (let i = r.length - 1; i >= 0; i--) { if (norm(r[i]) !== "") return norm(r[i]); } return ""; };
-  // ★ 2026-11-10 ค่าของป้าย = เซลล์แรกที่ไม่ว่างถัดจากป้าย (เดิมเอาเซลล์ขวาสุด → ฟอร์ม LOB มีตัวเลขค้างท้ายแถว ได้ "3200.4" แทนเลขบั้ง)
-  //   ฟอร์ม Mock-up: "BUNK NO. | BUNK ID:" แล้วเลขบั้งอยู่แถวถัดไป → ค่าเป็นป้ายลงท้าย ":" = ไปเอาแถวถัดไป
+  // ค่า = เซลล์แรกไม่ว่างถัดจากป้าย (ไม่ใช่ขวาสุด — บางฟอร์มมีตัวเลขค้างท้ายแถว)
+  // ค่าเป็นป้ายลงท้าย ":" (ฟอร์ม Mock-up) → เอาแถวถัดไป
   const valueOf = (r, re, next) => {
     const li = r.findIndex((c) => re.test(norm(c).toUpperCase())); if (li < 0) return lastCell(r);
     let v = ""; for (let j = li + 1; j < r.length; j++) { if (norm(r[j]) !== "") { v = norm(r[j]); break; } }
@@ -156,7 +155,7 @@ export async function readSheetsRaw(file) {
   const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
   const meta = wb.Workbook && Array.isArray(wb.Workbook.Sheets) ? wb.Workbook.Sheets : null;
   const out = [];
-  // ★ 2026-12-08 ใบ ship loose: คอลัมน์คำนวณน้ำหนัก (kg/mm. · kg/pcs · total kg) อยู่ข้างตารางนอกพื้นที่พิมพ์ → ส่งคอลัมน์สุดท้ายของ Print_Area ไปด้วย (printCol · นับจาก 0)
+  // ใบ ship loose มีคอลัมน์คำนวณน้ำหนักนอกพื้นที่พิมพ์ → ส่งคอลัมน์สุดท้ายของ Print_Area ไปด้วย (printCol นับจาก 0)
   const pa = {}; ((wb.Workbook && wb.Workbook.Names) || []).forEach((nm) => { if (!/_xlnm\.Print_Area|^Print_Area$/i.test(nm.Name || "") || nm.Sheet == null) return;
     const m = /:\$?([A-Z]{1,3})(?:\$?\d+)?\s*$/.exec(String(nm.Ref || "").split(",")[0]); if (m) pa[nm.Sheet] = XLSX.utils.decode_col(m[1]); });
   wb.SheetNames.forEach((name, i) => { if (meta && meta[i] && meta[i].Hidden) return; out.push({ name, rows: XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: "", raw: true }), ...(pa[i] != null ? { printCol: pa[i] } : {}) }); });

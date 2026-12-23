@@ -2,13 +2,11 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import "./styles.css";
 import { applyTheme } from "./theme.js";
-applyTheme();   // ★ 2026-12-09 ตั้งธีมก่อนวาด (กันจอกะพริบ)
+applyTheme();   // ตั้งธีมก่อนวาด (กันจอกะพริบ)
 import { installThTips } from "./th-tips.js";
 
-// ★ 2026-10-15: กันจอพัง "Failed to execute 'removeChild' on 'Node'" (เจอที่แท็บเล็ตหน้าเครื่องที่เปิด "แปลหน้านี้" ของ Chrome)
-//   ตัวแปลของเบราว์เซอร์/ส่วนขยาย ย้ายข้อความไปห่อใน <font> → React จะลบ/แทรก node ที่ไม่ได้อยู่ที่เดิมแล้ว → โยน error ทั้งหน้า
-//   index.html ปิดการแปลแล้ว (translate="no") · ชั้นนี้กันอีกชั้น: node ไม่ได้เป็นลูกแล้ว = ข้ามเงียบๆ แทนที่จะพังทั้งจอ
-//   (วิธีมาตรฐานจาก facebook/react#11538)
+// ตัวแปลของ Chrome/ส่วนขยายห่อข้อความใน <font> → React ลบ/แทรก node แล้วโยน error ทั้งหน้า (facebook/react#11538)
+// index.html ปิดแปลแล้ว (translate="no") ชั้นนี้กันอีกชั้น: node ไม่ได้เป็นลูกแล้ว = ข้าม
 if (typeof Node === "function" && Node.prototype && !Node.prototype.__mlsSafeDom) {
   try {
     const origRemove = Node.prototype.removeChild;
@@ -36,10 +34,10 @@ const path = window.location.pathname.replace(/\/+$/, "").toLowerCase();
 const isStation = path === "/station" || path.startsWith("/station/");
 const isAssembly = path === "/assembly" || path.startsWith("/assembly/");   // หน้าประกอบ (ซับ/subassembly)
 const isPanel = path === "/panel" || path.startsWith("/panel/");            // หน้าแผง (แผนกแผง)
-const isPacking = path === "/packing" || path.startsWith("/packing/");      // หน้าแพ็ก (รวม — บัญชีเดิม เห็นทุกบั้ง)
+const isPacking = path === "/packing" || path.startsWith("/packing/");      // หน้าแพ็ก (รวม — บัญชีเก่า เห็นทุกบั้ง)
 const isPackPanel = path === "/packing-panel" || path.startsWith("/packing-panel/");   // หน้าแพ็กแผง (บั้ง pack_type=panel)
 const isPackSite  = path === "/packing-site"  || path.startsWith("/packing-site/");    // หน้าแพ็กไซต์ไอเทม (บั้ง pack_type=site)
-const isGlazing = path === "/glazing" || path.startsWith("/glazing/");      // ★ รอบ 22: หน้าติดกระจก (หน้าต่าง/แผงที่ประกอบเสร็จ)
+const isGlazing = path === "/glazing" || path.startsWith("/glazing/");
 const isDashboard = path === "/dashboard" || path.startsWith("/dashboard/");
 
 // ── auto-heal: render error จาก chunk ที่ไม่ตรงกัน (deploy ใหม่ทับของเก่า / แคชค้าง) ──
@@ -52,14 +50,12 @@ if (typeof window !== "undefined") {
     let healed = false;
     try { healed = sessionStorage.getItem("mls-healed") === "1"; } catch { /* ignore */ }
     if (healed) return;
-    // ★ ออฟไลน์: อย่าล้างแคช/ถอน service worker + reload — จะทำให้แอปออฟไลน์พังถาวร (ไม่มีอะไรให้เสิร์ฟ)
-    //   การ heal ช่วยได้เฉพาะตอนออนไลน์ (ดึงเวอร์ชันใหม่ได้) · ออฟไลน์ปล่อยให้ error ไปโผล่ที่ ErrorBoundary
+    // ออฟไลน์: อย่าล้างแคช/ถอน service worker + reload — แอปออฟไลน์จะพังถาวร ปล่อยให้ error ไปที่ ErrorBoundary
     // เทส: test_63_src_sync (ข้อ 4)
     try { if (typeof navigator !== "undefined" && navigator.onLine === false) return; } catch { /* ignore */ }
     try { sessionStorage.setItem("mls-healed", "1"); } catch { /* ignore */ }
     const reload = () => { try { location.reload(); } catch { /* ignore */ } };
-    // ★ 2026-10-10 ตรวจรอบ 2: service worker รุ่นใหม่ (มี /__mls-shell-meta) เก็บแอป "ครบชุด" ไว้แล้ว → แค่โหลดใหม่ ไม่ล้างแคช
-    //   (Wi-Fi โรงงานที่ขึ้นว่าออนไลน์แต่เน็ตกระตุก → เดิมล้างแอปออฟไลน์ทิ้งทั้งชุด แล้วเปิดไม่ได้จนกว่าเน็ตจะกลับ)
+    // service worker รุ่นใหม่ (มี /__mls-shell-meta) เก็บแอปครบชุดแล้ว → แค่โหลดใหม่ ไม่ล้างแคช (Wi-Fi โรงงานกระตุก)
     if (window.caches && caches.match) {
       caches.match("/__mls-shell-meta").then((m) => { if (m) reload(); else wipe(); }, () => wipe());
       return;
@@ -83,8 +79,7 @@ if (typeof window !== "undefined") {
     const msg = (ev && (ev.message || (ev.error && ev.error.message))) || "";
     if (looksStale(msg)) healOnce();
   });
-  // ★ 2026-12-03 ผู้ใช้ (อีกเครื่อง): "Unable to preload CSS for /assets/i18n-release-….css" — เว็บในเครื่อง (npm run lan) build ใหม่ระหว่างที่หน้าเปิดค้าง
-  //   ไฟล์ JS / CSS รุ่นเก่าถูกลบไปแล้ว → เปิดหน้าที่ยังไม่เคยโหลดพัง (ข้อความนี้ไม่เข้ากติกาเดิม) · Vite แจ้ง vite:preloadError → โหลดรุ่นใหม่เอง 1 ครั้ง
+  // build ใหม่ระหว่างหน้าเปิดค้าง (npm run lan) ไฟล์ JS/CSS เก่าหายไป → vite:preloadError โหลดรุ่นใหม่เอง 1 ครั้ง
   window.addEventListener("vite:preloadError", () => healOnce());
   window.addEventListener("unhandledrejection", (ev) => {
     const msg = (ev && ev.reason && (ev.reason.message || ev.reason)) || "";
@@ -92,8 +87,7 @@ if (typeof window !== "undefined") {
   });
 }
 
-// ─── Service worker: แคช app shell ให้เปิดแอปได้แม้ไม่มีเน็ต + แจ้งเวอร์ชันใหม่ ──
-// ★ 2026-10-16: ตอนรันทดสอบในเครื่อง (npm run dev) ไม่ใช้ service worker — กันหน้าเว็บค้างโค้ดเก่าในแคช
+// ตอน npm run dev ไม่ใช้ service worker — กันหน้าเว็บค้างโค้ดเก่าในแคช
 if (import.meta.env.DEV && "serviceWorker" in navigator) {
   navigator.serviceWorker.getRegistrations().then((rs) => rs.forEach((r) => r.unregister())).catch(() => {});
   if (window.caches) caches.keys().then((ks) => ks.forEach((k) => caches.delete(k))).catch(() => {});
@@ -132,8 +126,7 @@ function onChunkError(e) {
   // ครั้งที่ 2+ = น่าจะ chunk ค้างไม่ตรงเวอร์ชัน → ล้างแคช service worker + ถอน SW ก่อน reload (กัน loop)
   const hardHeal = tries >= 1;
   const go = () => {
-    // ★ รอบ 12 (D): ออฟไลน์ = ห้ามล้างแคช/ถอน service worker (ล้างแล้วไม่มีอะไรให้เสิร์ฟ → หน้าเครื่องเปิดไม่ขึ้นถาวร)
-    //   รอเน็ตกลับแล้วค่อยโหลดใหม่
+    // ออฟไลน์ = ห้ามล้างแคช/ถอน service worker (หน้าเครื่องจะเปิดไม่ขึ้นถาวร) รอเน็ตกลับแล้วค่อยโหลดใหม่
     // เทส: test_63_src_sync (ข้อ 4)
     try {
       if (typeof navigator !== "undefined" && navigator.onLine === false) {
@@ -142,7 +135,7 @@ function onChunkError(e) {
       }
     } catch { /* ignore */ }
     if (!hardHeal) return reloadNow();
-    // ★ 2026-10-10 ตรวจรอบ 2: มีชุดแอปครบในแคชของ service worker รุ่นใหม่ → ไม่ล้าง (แค่โหลดใหม่) · กันแอปออฟไลน์หายตอนเน็ตกระตุก
+    // มีชุดแอปครบในแคชของ service worker รุ่นใหม่ → ไม่ล้าง แค่โหลดใหม่ (กันแอปออฟไลน์หายตอนเน็ตกระตุก)
     if (window.caches && caches.match) {
       caches.match("/__mls-shell-meta").then((m) => { if (m) reloadNow(); else hardWipe(); }, () => hardWipe());
       return;

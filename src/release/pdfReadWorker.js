@@ -1,5 +1,4 @@
-// ★ 2026-12-04 ผู้ใช้: "เพิ่มความเร็วการอ่าน ใบปะ pdf ให้เร็วขึ้น 10 เท่า" — ตัวอ่านแบบทำงานใน Web Worker (หลายตัวพร้อมกัน · ดู pdfPool.js)
-//   หน้าจอไม่ค้างระหว่างอ่าน · แต่ละ worker อ่านทีละไฟล์ด้วยตัวอ่านเดียวกับเดิม (readShopPdfAll ใน releaseCore.js)
+// อ่าน PDF ใน Web Worker (หน้าจอไม่ค้าง · ดู pdfPool.js) · แต่ละ worker อ่านทีละไฟล์ด้วย readShopPdfAll ใน releaseCore.js
 import * as pdfMod from "pdfjs-dist/build/pdf.min.js";
 import * as workerMod from "pdfjs-dist/build/pdf.worker.min.js";
 import { readShopPdfAll } from "./releaseCore.js";

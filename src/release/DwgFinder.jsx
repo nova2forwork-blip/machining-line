@@ -1,5 +1,4 @@
-// ★ 2026-11-30 ผู้ใช้: "ตัวช่วยหาแบบที่ขาด — pdf ที่ใช้จริงอยู่ในแชร์ไดร์ฟ แยกเป็นโปรเจค" · "ให้เลือกไดร์ฟโปรเจคเองตอนสร้าง release ใหม่"
-//   1) กดปุ่ม → เลือกโฟลเดอร์ของโปรเจค (เช่น Z:\Design\Project\A10035-US Sample Plaza) — เบราว์เซอร์จำโฟลเดอร์ล่าสุดต่อโปรเจค
+// 1) กดปุ่ม → เลือกโฟลเดอร์ของโปรเจค (เช่น Z:\Design\Project\A10035-US Sample Plaza) — เบราว์เซอร์จำโฟลเดอร์ล่าสุดต่อโปรเจค
 //   2) ไล่ชื่อไฟล์ PDF ทั้งโฟลเดอร์ (ข้ามโฟลเดอร์ OLD · มีโฟลเดอร์ "…Fabication Drawing" = ไล่เฉพาะในนั้น) → ไฟล์ที่ชื่อตรงกับเบอร์ที่ขาด
 //   3) เปิดอ่านทุกไฟล์ที่น่าจะใช่ → เบอร์ในแบบต้องตรง · เลือก Rev สูงสุด → Rev เท่ากัน = แก้ล่าสุด · ค่าในแบบไม่ตรงกัน = ให้เลือกเอง
 //   4) ซับที่เจอ → เบอร์ลูกที่ยังไม่มีในคลัง หาต่ออีกรอบ (สูงสุด 4 ชั้น)
@@ -22,7 +21,7 @@ export default function DwgFinder({ missing, lib, api, projectId, projectCode, u
   const abort = useRef(false);
   const supported = typeof window !== "undefined" && typeof window.showDirectoryPicker === "function";
 
-  const libRef = useRef(null);   // คลังที่ใช้เช็กว่าเบอร์ลูกมีแล้วหรือยัง: ได้มาจาก prop (หน้าปล่อยงานใหม่) หรือโหลดเองตอนกดหา (หน้า Release เดิม)
+  const libRef = useRef(null);   // คลังที่เช็กว่าเบอร์ลูกมีแล้ว: มาจาก prop (หน้าปล่อยงานใหม่) หรือโหลดเองตอนกดหา (หน้า Release)
   const inLib = (code) => { const L = libRef.current; return !!(L && (findKey(L.subs || {}, code) || findLatest(L.parts || {}, code))); };
 
   async function run() {
@@ -44,7 +43,7 @@ export default function DwgFinder({ missing, lib, api, projectId, projectCode, u
       for await (const [name, h] of d.entries()) {
         if (isOldDwgPath(name)) { old++; continue; }
         if (h.kind === "directory") await walk(h, prefix + name + "/");
-        else if (/\.(pdf|csv)$/i.test(name)) files.push({ name, path: prefix + name, h });   // ★ 2026-12-01 CSV = BOM ซับ (ใช้เมื่อไม่มีแบบ PDF ที่อ่านได้)
+        else if (/\.(pdf|csv)$/i.test(name)) files.push({ name, path: prefix + name, h });   // CSV = BOM ซับ (ใช้เมื่อไม่มีแบบ PDF ที่อ่านได้)
       }
       if (dirs % 20 === 0) setSt({ s: "scan", dirs, files: files.length });
     };
@@ -53,7 +52,6 @@ export default function DwgFinder({ missing, lib, api, projectId, projectCode, u
     // 3) อ่านไฟล์ที่ชื่อตรง → เลือก · 4) เบอร์ลูกของซับที่เจอ หาต่อ
     const out = []; const seen = new Set(); let queue = missing.map((m) => ({ ...m, level: 0 })); let nRead = 0;
     const readCache = new Map();   // path → [{ doc, cand }]
-    // ★ 2026-12-04 ผู้ใช้: "เร็วขึ้น 10 เท่า" — อ่านไฟล์ที่ชื่อตรงของทั้งรอบพร้อมกันทีเดียว (เดิมอ่านทีละไฟล์) · ผลเหมือนเดิม
     const readBatch = async (fs0) => {
       const todo = [...new Map(fs0.filter((f) => !readCache.has(f.path)).map((f) => [f.path, f])).values()];
       if (!todo.length || abort.current) return;

@@ -21,7 +21,7 @@ import {
 import { enterFullscreen, toggleFullscreen, armFullscreenOnFirstTap, isStandalone, warmCameraPermission, getSharedCameraStream, releaseSharedCamera, camPermissionPersists, listRearCameras, getCameraErrorKind } from "./fullscreen.js";
 import { useUpdateReady, applyUpdate } from "./updatePrompt.js";
 import { askConfirm, askChoice, ConfirmHost, NumInput, nc, confirmGuardOpen } from "./confirm.jsx";
-// ★ 2026-11-19 ตัวอ่านหมายเหตุของแถวปล่อย (สำเนาย่อจาก release/releaseCore.js — ไม่ import ทั้งไฟล์ ให้หน้าเครื่องเบาเหมือนเดิม · ต้องตรงกับ GLASS_TAG / ADDR_TAG ที่นั่น)
+// ตัวอ่านหมายเหตุของแถวปล่อย: สำเนาย่อจาก release/releaseCore.js (ไม่ import ทั้งไฟล์ ให้หน้าเครื่องเบา) · ต้องตรงกับ GLASS_TAG / ADDR_TAG ที่นั่น
 // เทส: test_63_src_sync (ข้อ 1)
 const relNC = (v) => String(v || "").trim().toUpperCase().replace(/\s+/g, " ");
 const glassOfNote = (note) => { const TAG = "กระจกของแผง:"; const x = String(note || ""); const i = x.indexOf(TAG); if (i < 0) return null; const t0 = x.slice(i + TAG.length).split("·")[0].trim(); const j = t0.lastIndexOf("@"); return j < 0 ? { unit: t0, addr: "" } : { unit: t0.slice(0, j).trim(), addr: t0.slice(j + 1).trim() }; };
@@ -31,7 +31,7 @@ const addrsFromNote = (note) => { const TAG = "ที่อยู่:"; const x 
 import Icon from "./icons.jsx";
 import { useLang } from "./i18n-dom.js";
 import { useTheme } from "./theme.js";
-import "./i18n-app.js";   // ★ 2026-10-26 คำแปลอังกฤษ (หน้าเครื่องโหลดแยกจากแอปสำนักงาน)
+import "./i18n-app.js";   // คำแปลอังกฤษ (หน้าเครื่องโหลดแยกจากแอปสำนักงาน)
 import { newClientId, setCachedAsmState } from "./offline.js";   // UUID ปลอดภัย + แคชสถานะประกอบ/แพ็ก (offline)
 import { reasonText } from "./reasonText.js";
 import { asmProgress, defaultChildQty } from "./asmProgress.js";
@@ -47,7 +47,7 @@ function StnLangToggle() {
   );
 }
 
-// ★ 2026-12-09 ปุ่มสลับธีม (Soft คราม/พาสเทล ↔ Night โหมดมืด) ข้างปุ่มภาษา · จำต่อเครื่อง (theme.js)
+// ธีมจำต่อเครื่อง (theme.js)
 function StnThemeToggle() {
   const [theme, setTheme] = useTheme();
   const [lang] = useLang();
@@ -83,7 +83,7 @@ function StnReportModal({ mode: mode0, onSubmit, onClose, busy, midJob = false, 
   const t = (th, en) => (lang === "en" ? en : th);
   const [pick, setPick] = useState(null);
   const [note, setNote] = useState("");
-  const [mode, setMode] = useState(mode0);      // ★ รอบ 13: กลางงานสลับเป็น "เครื่องหยุด" ได้
+  const [mode, setMode] = useState(mode0);      // กลางงานสลับเป็น "เครื่องหยุด" ได้
   const stop = mode === "stop";
   const reasons = stop ? STN_STOP_REASONS : STN_WORK_REASONS;
   const has = !!(pick || note.trim());
@@ -100,7 +100,7 @@ function StnReportModal({ mode: mode0, onSubmit, onClose, busy, midJob = false, 
           </div>
           <button className="stn-rep-close" onClick={onClose} aria-label="close">✕</button>
         </div>
-        {/* ★ รอบ 13: พักงาน (หยุดเวลา) · กลางงาน: สลับ "รอบนี้ช้า" ↔ "เครื่องหยุด" */}
+        {/* พักงาน (หยุดเวลา) · กลางงาน: สลับ "รอบนี้ช้า" ↔ "เครื่องหยุด" */}
         <div className="stn-rep-modes">
           {onBreak ? (
             <button type="button" className="stn-rep-mode brk" disabled={busy} onClick={onBreak}>
@@ -140,8 +140,7 @@ function StnReportModal({ mode: mode0, onSubmit, onClose, busy, midJob = false, 
   );
 }
 
-// ─── ★ รอบ 13: กันจอดับระหว่างใช้งาน (Screen Wake Lock) ─────────────────────────
-//   ขอค้างจอไว้ตลอดที่เปิดหน้าเครื่อง · สลับแอป/ล็อกจอแล้วกลับมา = ขอใหม่เอง · เบราว์เซอร์ไม่รองรับ = เงียบ
+// กันจอดับ (Screen Wake Lock): สลับแอป/ล็อกจอแล้วกลับมา = ขอใหม่ · เบราว์เซอร์ไม่รองรับ = เงียบ
 function useWakeLock() {
   useEffect(() => {
     if (typeof navigator === "undefined" || !("wakeLock" in navigator)) return undefined;
@@ -168,9 +167,8 @@ function useWakeLock() {
   }, []);
 }
 
-// ─── ★ รอบ 13: เครื่องสแกน USB / Bluetooth (แบบคีย์บอร์ด — keyboard wedge) ───────────
-//   ตัวสแกนพิมพ์ตัวอักษรเร็วมาก (< ~35 มิลลิวินาที/ตัว) แล้วกด Enter/Tab → จับเป็น "สแกน 1 ครั้ง"
-//   คนพิมพ์ปกติช้ากว่านี้มาก → ไม่โดนดัก · ถ้าตัวอักษรหลุดเข้าช่องกรอกที่โฟกัสอยู่ → คืนค่าเดิมให้
+// เครื่องสแกนแบบคีย์บอร์ด (keyboard wedge): ตัวอักษรเร็ว < ~35 ms/ตัว + Enter/Tab = สแกน 1 ครั้ง (คนพิมพ์ช้ากว่า)
+// ตัวอักษรที่หลุดเข้าช่องกรอกที่โฟกัส → คืนค่าเดิมให้
 function setNativeValue(el, value) {
   try {
     const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
@@ -218,11 +216,10 @@ function useWedgeScanner(onCode) {
   }, []);
 }
 
-// ─── helpers ────────────────────────────────────────────────────────────
-// ★ รอบ 11 (L5) · 2026-12-15: รหัสเหตุผลจาก server → ข้อความ TH/EN อยู่ที่ src/reasonText.js แหล่งเดียว (สแกน · แพ็ก · ซิงค์ไม่สำเร็จ)
+// ข้อความของรหัสเหตุผลจาก server อยู่ที่ src/reasonText.js แหล่งเดียว (สแกน · แพ็ก · ซิงค์ไม่สำเร็จ)
 const fmt = (n) => Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: 3 });
 const pad = (n) => String(n).padStart(2, "0");
-// ★ 2026-12-14 (#4 แพ็กตาม qty): ข้อความชิ้นที่ชน — ใช้ทั้งตอนบันทึกออนไลน์ (แถวแดง) และรายการที่ชนตอนซิงค์
+// ข้อความชิ้นที่ชน (แพ็กตาม qty): ใช้ทั้งบันทึกออนไลน์ (แถวแดง) และรายการที่ชนตอนซิงค์
 function packConflictText(c, t) {
   const h = c.holder || (c.holders || [])[0] || null;
   const at = (() => { if (!h || !h.at) return ""; const d = new Date(h.at); return isNaN(d.getTime()) ? "" : `${pad(d.getHours())}:${pad(d.getMinutes())}`; })();
@@ -233,8 +230,8 @@ function packConflictText(c, t) {
   }
   return t(`เกินจำนวนป้าย / ล็อต — ใส่ได้อีก ${c.remain ?? 0}`, `over the label / lot quantity — ${c.remain ?? 0} left`);
 }
-// ★ 2026-12-15 (#5 กันสแกนซ้ำ): ข้อความเมื่อ server ไม่รับงาน (ป้ายซ้ำ / ป้ายใบละชิ้นใส่เกิน 1 / เกินล็อต)
-//   ใช้ทั้งตอนบันทึกออนไลน์ และรายการที่ชนตอนซิงค์คิว (c = คำตอบ server หรือรายการใน mls-sync-conflicts)
+// server ไม่รับงาน (ป้ายซ้ำ / ป้ายใบละชิ้นใส่เกิน 1 / เกินล็อต): ใช้ทั้งบันทึกออนไลน์และซิงค์คิว
+// c = คำตอบ server หรือรายการใน mls-sync-conflicts
 const SCAN_REASONS = new Set(["already_recorded", "unit_qty", "over_lot"]);
 function hhmm(at) { if (!at) return ""; const d = new Date(at); return isNaN(d.getTime()) ? "" : `${pad(d.getHours())}:${pad(d.getMinutes())}`; }
 function scanConflictText(c, t, short = false) {   // short = ในแผงรายการชน (ไม่ต่อท้ายคำแนะนำ)
@@ -251,8 +248,7 @@ function hms(sec) {
   sec = Math.max(0, Math.floor(sec || 0));
   return `${pad(Math.floor(sec / 3600))}:${pad(Math.floor((sec % 3600) / 60))}:${pad(sec % 60)}`;
 }
-// ★ รอบ 15: วันที่แบบ "วัน/เดือน" ตามที่คนไทยอ่าน (เดิม 2026.09.26 · 09.24 = เดือนก่อนวัน ชวนงง)
-//   การ์ดรายงานประจำวัน: 26/09/2569 (ไทย · พ.ศ.) / 26/09/2026 (EN)
+// วันที่แบบ วัน/เดือน/ปี: ไทยใช้ พ.ศ. · EN ใช้ ค.ศ.
 function todayISOdate(lang) {
   const d = new Date();
   return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear() + (lang === "en" ? 0 : 543)}`;
@@ -262,7 +258,7 @@ function todayMD() {
   const d = new Date();
   return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}`;
 }
-// server ส่ง day เป็น "MM.DD" (machine_day) → แสดงเป็น "DD/MM" · รูปแบบอื่นคืนตามเดิม
+// server ส่ง day เป็น "MM.DD" (machine_day) → แสดง "DD/MM" · รูปแบบอื่นคืนตามเดิม
 function dayDM(s) {
   const m = /^(\d{1,2})\.(\d{1,2})$/.exec(String(s ?? "").trim());
   return m ? `${pad(m[2])}/${pad(m[1])}` : s;
@@ -307,8 +303,8 @@ function opDept(o) {
   if (ty === "panel") return "panel";         // แผง
   if (ty === "pack_panel") return "packpanel";   // แพ็กแผง
   if (ty === "pack_site") return "packsite";     // แพ็กไซต์ไอเทม
-  if (ty === "packing") return "packing";        // แพ็ก (รวม — บัญชีเดิม)
-  if (ty === "glazing") return "glazing";        // ★ รอบ 22: ติดกระจก (เบอร์แม่ = ซับ/หน้าต่าง หรือ แผง ที่ประกอบเสร็จแล้ว)
+  if (ty === "packing") return "packing";        // แพ็ก (บัญชีแบบรวม)
+  if (ty === "glazing") return "glazing";        // ติดกระจก: เบอร์แม่ = ซับ/หน้าต่าง หรือแผง ที่ประกอบเสร็จแล้ว
   return "machine";
 }
 const DEPT_META = {
@@ -320,8 +316,8 @@ const DEPT_META = {
   packsite: { th: "หน้าแพ็กไซต์ไอเทม", en: "Pack Site Item", path: "/packing-site", word: "แพ็กไซต์ไอเทม", wordEn: "pack-site" },
   glazing:  { th: "หน้าติดกระจก (Glazing)", en: "Glazing", path: "/glazing", word: "ติดกระจก", wordEn: "glazing" },
 };
-// ★ รอบ 22: ชิ้นกระจก (ดูจากเบอร์/ชื่อ) — สเตชันซับ "ไม่บังคับ" ให้สแกนกระจกครบก่อนปิดงานเฟรม (กระจกไปติดที่สเตชัน Glazing)
-//   ไม่นับอุปกรณ์รอบกระจก (ยาง/คิ้ว/ตัวรอง/ซิลิโคน/คลิป) ว่าเป็นกระจก
+// ชิ้นกระจกดูจากเบอร์/ชื่อ — สเตชันซับไม่บังคับสแกนกระจกก่อนปิดงานเฟรม (ไปติดที่ Glazing)
+// ยาง/คิ้ว/ตัวรอง/ซิลิโคน/คลิป ไม่นับเป็นกระจก
 function isGlassName(s) {
   const d = String(s || "").toUpperCase();
   if (/SUPPORT|BEAD|SPACER|GASKET|SETTING|CLIP|SEAL|SILICON|TAPE|BLOCK/.test(d)) return false;
@@ -355,13 +351,13 @@ function LoginSplash({ text = "กำลังเข้าสู่ระบบ�
   );
 }
 
-// ★ 2026-10-26: ถูกเด้งมาจากหน้าแผนกอื่น (?from=glazing ฯลฯ) → บอกให้ชัดว่าทำไม + แก้ที่ไหน (เดิมเด้งเงียบ ๆ คนงานงงว่า "เปิด /glazing ทำไมขึ้นซับ")
+// ถูกเด้งมาจากหน้าแผนกอื่น (?from=) → บอกเหตุ + วิธีแก้
 function StnMovedNote({ dept }) {
   const [lang] = useLang();
   const t = (th, en) => (lang === "en" ? en : th);
   const [from, setFrom] = useState(() => {
-    // ★ 2026-11-17 (SIM4 F8): มาจากหน้าเครื่อง (/station = หน้าแรกหลังล็อกอิน) = ปกติของบัญชีสถานีแผง / ซับ / แพ็ก → ไม่เตือน
-    //   (เดิมเตือนทุกครั้งที่สถานีแผงล็อกอิน ทั้งที่ตั้งค่าถูก · ค้างไม่หาย · บังปุ่มบันทึก) · เตือนเฉพาะเปิดลิงก์หน้าแผนกอื่นที่บัญชีนี้ทำไม่ได้
+    // from=machine (/station = หน้าแรกหลังล็อกอิน) เป็นปกติของบัญชีสถานีแผง / ซับ / แพ็ก → ไม่เตือน
+    // เตือนเฉพาะเปิดลิงก์หน้าแผนกอื่นที่บัญชีนี้ทำไม่ได้
     try { const f = new URLSearchParams(window.location.search).get("from"); return f && f !== dept && f !== "machine" && DEPT_META[f] ? f : null; } catch { return null; }
   });
   useEffect(() => {
@@ -425,7 +421,7 @@ function StationLogin({ onLogin, notice, dept = "machine" }) {
   const [password, setPassword] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
-  // ★ 2026-10-10: เปิดหน้าล็อกอินตอนมีเน็ต → จำโหมดสแกนของทุกเครื่องไว้ (ล็อกอินออฟไลน์ทีหลังได้หน้าถูกแบบ)
+  // เปิดหน้าล็อกอินตอนมีเน็ต → จำโหมดสแกนของทุกเครื่อง (ล็อกอินออฟไลน์ทีหลังได้หน้าถูกแบบ)
   useEffect(() => {
     prefetchAllScanModes();
     const on = () => prefetchAllScanModes();
@@ -433,7 +429,7 @@ function StationLogin({ onLogin, notice, dept = "machine" }) {
     return () => window.removeEventListener("online", on);
   }, []);
 
-  const [inUse, setInUse] = useState(false);   // ★ 2026-11-17 (SIM4 F9) บัญชีค้างที่เครื่องอื่น → "ใช้เครื่องนี้แทน"
+  const [inUse, setInUse] = useState(false);   // บัญชีค้างที่เครื่องอื่น → "ใช้เครื่องนี้แทน"
   async function submit(e, takeover = false) {
     if (e && e.preventDefault) e.preventDefault();
     setErr(""); setBusy(true); setInUse(false);
@@ -459,8 +455,8 @@ function StationLogin({ onLogin, notice, dept = "machine" }) {
     setSession(res.user);
     enterFullscreen();          // ล็อกอินสำเร็จ = user gesture → เข้าเต็มจอทันที
     warmCameraPermission();     // ขอสิทธิ์กล้อง "ครั้งเดียว" ตอนนี้เลย → SCAN ครั้งต่อไปไม่ถามซ้ำ
-    // ★ 2026-10-10: ดึง + จำ "รูปแบบการสแกน" ของเครื่องก่อนเข้าหน้าเครื่อง → จอแรกถูกแบบตั้งแต่แรก
-    //   และออฟไลน์ครั้งต่อไปก็หน้าตาเหมือนออนไลน์ (ใช้ค่าที่จำไว้) · รอไม่เกิน 4 วิ (เน็ตช้า = ใช้ค่าที่จำไว้)
+    // จำโหมดสแกนของเครื่องก่อนเข้าหน้าเครื่อง → จอแรกถูกแบบ และออฟไลน์ครั้งหน้าใช้ได้
+    // รอไม่เกิน 4 วิ (เน็ตช้า = ใช้ค่าที่จำไว้)
     if (dept === "machine" && res.user.machine?.id && !res.offline) {
       setBusy(true);
       try { await Promise.race([getMachineScanMode(res.user.machine.id), new Promise((r) => setTimeout(r, 4000))]); } catch { /* ignore */ }
@@ -509,27 +505,25 @@ function StationLogin({ onLogin, notice, dept = "machine" }) {
 // ══════════════════════════════════════════════════════════════════════════
 const STEP = { IDLE: "idle", REC: "rec", CANCEL: "cancel", SCAN: "scan", PART: "part", READY: "ready", SAVE: "save" };
 // เก็บ "งานที่กำลังทำ" (ยังไม่กด OK) ไว้ใน localStorage → กดอัปเดต/รีโหลด/แอปเด้ง แล้วกู้กลับมาได้ ไม่หาย
-const DRAFT_KEY = "mls-station-draft";       // เดิม: key เดียวทั้งเครื่อง (ยังอ่านครั้งเดียวตอนอัปเดต)
-// ★ รอบ 11 (B22): draft แยก "ต่อบัญชี" — บัญชีเครื่องอื่นที่ล็อกอินแท็บเล็ตเดียวกันไม่รับงานค้าง/เวลา/ขั้นตอนของคนก่อน
+const DRAFT_KEY = "mls-station-draft";       // key รวมของรุ่นก่อน (อ่านครั้งเดียวตอนอัปเดต)
+// draft แยกต่อบัญชี — บัญชีอื่นบนแท็บเล็ตเดียวกันต้องไม่รับงานค้าง/เวลา/ขั้นตอนของคนก่อน
 const draftKeyFor = (userId) => DRAFT_KEY + ":" + (userId || "x");
 const DRAFT_MAX_AGE_MS = 6 * 3600 * 1000;   // เกินนี้ถือว่าเก่าเกิน (ไม่ใช่การรีโหลดสั้นๆ) → ไม่กู้ กันเวลาเดินเครื่องเพี้ยน
 const ASM_WIP_KEY = "mls-asm-wip";          // WIP ประกอบ/แพ็ก: เบอร์แม่ + ลูกที่สแกนแต่ "ยังไม่กดยืนยัน" → refresh/อัปเดตแล้วไม่หาย
 
 function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" }) {
-  const [lang] = useLang();                       // ★ สลับป้าย report/ปุ่ม ตามภาษา (ไม่พึ่ง DICT ที่ใช้ร่วมกับออฟฟิศ)
+  const [lang] = useLang();                       // ข้อความตามภาษา ไม่พึ่ง DICT ที่ใช้ร่วมกับออฟฟิศ
   const t = (th, en) => (lang === "en" ? en : th);
   const machine = user.machine; // { id, code, name }
-  const DKEY = draftKeyFor(user.id);   // ★ รอบ 11: draft งานค้าง "ของบัญชีนี้"
-  // ★ 2026-10-10 ตรวจรอบ 2: จำ "ความยาววัสดุ + ขั้นตอนที่เลือก" ของบัญชีนี้ไว้ในเครื่อง — กดอัปเดต/รีโหลดแล้วไม่ต้องกรอก/เลือกใหม่
-  //   (เดิมรีโหลดตอนว่าง = ความยาวหาย + ขั้นตอนกลับไปติ๊กทุกอัน → ถ้าไม่ทันสังเกต บันทึกขั้นตอนที่ไม่ได้ทำเพิ่ม)
+  const DKEY = draftKeyFor(user.id);
+  // จำความยาววัสดุ + ขั้นตอนที่เลือกต่อบัญชี — ไม่งั้นรีโหลดแล้วกลับไปติ๊กทุกขั้น เสี่ยงบันทึกขั้นที่ไม่ได้ทำ
   const PKEY = `mls-stn-pref:${user.id || "x"}`;
   const savedPref = useMemo(() => { try { return JSON.parse(localStorage.getItem(PKEY) || "{}") || {}; } catch { return {}; } }, [PKEY]);
   // ── รายงานปัญหาหน้าเครื่อง ──
   const [reportOpen, setReportOpen] = useState(null);   // null | 'stop' | 'work'
   const [slowArmed, setSlowArmed] = useState(null);     // { reason, note } — แนบกับสแกนถัดไป (ค้างจนกดยกเลิก)
-  // ★ รอบ 13: "พัก/หยุด" (hold) = { kind: 'stop'|'break', reason, since(ms), id?, queued? }
-  //   stop = แจ้งเครื่องหยุด (บันทึกที่ server · ออฟไลน์ = เข้าคิว) · break = พักงาน (หยุดเวลา · ไม่บันทึกเป็นเครื่องหยุด)
-  //   ระหว่างมีงานอยู่ → เวลาเดินเครื่องหยุดนับ (process_seconds ไม่รวมช่วงพัก/หยุด) · เก็บในเครื่อง → รีโหลด/ออฟไลน์ไม่หาย
+  // hold = { kind: 'stop'|'break', reason, since(ms), id?, queued? } · stop = เครื่องหยุด (บันทึก server / ออฟไลน์เข้าคิว) · break = พักงาน ไม่บันทึก
+  // ระหว่างพัก/หยุด process_seconds ไม่นับ · เก็บในเครื่อง → รีโหลด/ออฟไลน์ไม่หาย
   const HOLD_KEY = `mls-stn-hold:${machine?.id || "none"}`;
   const [hold, setHoldState] = useState(() => {
     try { const h = JSON.parse(localStorage.getItem(`mls-stn-hold:${user.machine?.id || "none"}`) || "null"); return h && (h.kind === "stop" || h.kind === "break") ? h : null; } catch { return null; }
@@ -539,11 +533,11 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
     holdRef.current = h; setHoldState(h);
     try { if (h) localStorage.setItem(HOLD_KEY, JSON.stringify(h)); else localStorage.removeItem(HOLD_KEY); } catch { /* ignore */ }
   };
-  const downStop = hold && hold.kind === "stop" ? hold : null;     // เครื่องกำลังหยุด (ชื่อเดิม — ใช้ต่อทั้งไฟล์)
+  const downStop = hold && hold.kind === "stop" ? hold : null;     // เครื่องกำลังหยุด
   const onBreak = hold && hold.kind === "break" ? hold : null;     // พักงานอยู่
   const [evPending, setEvPending] = useState(() => stationEventsPending(user.machine?.id || null));
   useEffect(() => onStationEvents(() => setEvPending(stationEventsPending(machine?.id || null))), [machine?.id]);
-  // ★ 2026-12-03 ต่อเน็ตกลับ / แจ้งหยุดที่ค้างส่งครบ → โหลด "รายงานวันนี้" ใหม่ (รวมรายการที่แจ้งตอนออฟไลน์)
+  // ต่อเน็ตกลับ / แจ้งหยุดที่ค้างส่งครบ → โหลด "รายงานวันนี้" ใหม่ (รวมที่แจ้งตอนออฟไลน์)
   const loadReportsRef = useRef(null);
   useEffect(() => {
     const again = () => setTimeout(() => { if (loadReportsRef.current) loadReportsRef.current(); }, 2500);
@@ -560,7 +554,7 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
     const since = new Date(new Date().setHours(0, 0, 0, 0)).toISOString();   // ต้นวันนี้ (เวลาเครื่อง)
     try {
       const r = await listMachineReports(machine.id, since);
-      if (!r || r.ok === false) return;   // ★ 2026-12-03 ออฟไลน์ / โหลดพลาด = คงรายการเดิม (เดิมล้างเป็นว่าง → ต่อเน็ตแล้วหายจนรีเฟรช)
+      if (!r || r.ok === false) return;   // ออฟไลน์ / โหลดพลาด = คงรายการที่มี ไม่ล้างเป็นว่าง
       const merged = [
         ...((r && r.downtime) || []).map((d) => ({ kind: "stop", reason: d.reason, at: d.at, open: d.open, key: "d" + d.id })),
         ...((r && r.slow) || []).map((s) => ({ kind: "slow", reason: s.reason, at: s.at, part_no: s.part_no, key: "s" + s.id })),
@@ -572,7 +566,7 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
   useEffect(() => {
     let ok = true;
     if (machine?.id) {
-      // ★ รอบ 13: server = ความจริง เว้นแต่ในเครื่องยังมีแจ้งหยุด/พร้อมที่ยังไม่ได้ส่ง (ออฟไลน์) · อ่านไม่ได้ (ออฟไลน์) = ใช้ของในเครื่อง
+      // server = ความจริง เว้นแต่ในเครื่องมีแจ้งหยุด/พร้อมที่ยังไม่ส่ง · อ่านไม่ได้ (ออฟไลน์) = ใช้ของในเครื่อง
       getOpenDowntime(machine.id).then((r) => {
         if (!ok || !r || r.ok === false) return;
         if (stationEventsPending(machine.id) > 0) return;
@@ -590,7 +584,7 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
     }
     return () => { ok = false; };
   }, [machine?.id]);
-  // ★ 2026-10-10 ตรวจรอบ 3: ข้ามวัน (เวลาไทย) ระหว่างเปิดหน้าค้าง → ดึง "รายงานวันนี้" ใหม่ (เดิมโหลดตอนเปิดครั้งเดียว ค้างของเมื่อวาน)
+  // ข้ามวัน (เวลาไทย) ระหว่างเปิดหน้าค้าง → ดึง "รายงานวันนี้" ใหม่
   useEffect(() => {
     if (!machine?.id) return;
     const dayKey = () => { try { return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok" }).format(new Date()); } catch { return new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10); } };
@@ -598,7 +592,7 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
     const id = setInterval(() => { const k = dayKey(); if (k !== last) { last = k; loadReports(); } }, 60000);
     return () => clearInterval(id);
   }, [machine?.id]);
-  // ★ 2026-10-10 ตรวจรอบ 3: แท็บอื่นล็อกอิน/ออกด้วยบัญชีอื่น → token ในเครื่องเปลี่ยน แต่จอยังเป็นคนเดิม → รีโหลดให้ตรงกัน (เฉพาะเมื่อ id ต่างจากจอนี้ กันวนรีโหลด)
+  // แท็บอื่นเปลี่ยนบัญชี → token ในเครื่องเปลี่ยนแต่จอยังเป็นคนเดิม → รีโหลด (เฉพาะ id ต่าง กันวนรีโหลด)
   useEffect(() => {
     const onStorage = (e) => {
       if (e.key !== "mls-session" && e.key !== null) return;
@@ -612,20 +606,20 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
   // ขั้นตอนประจำเครื่อง (ตัด/เจาะ/บาก) — ใช้ทำ running number แยกตามขั้นตอน
   // มาจาก login (user.operation) และรีเฟรชจาก machine_day ทุกครั้งที่โหลด (เผื่อ admin แก้)
   const [op, setOp] = useState(user.operation || null);
-  const [opSel, setOpSel] = useState(() => new Set());  // ★ หน้าเครื่อง: ขั้นตอนที่เลือก "หลายอัน" (CNC ทำหลายขั้นในครั้งเดียว) — บันทึกทุกอันที่เลือก
+  const [opSel, setOpSel] = useState(() => new Set());  // ขั้นตอนเลือกได้หลายอัน (CNC ทำหลายขั้นในครั้งเดียว) — บันทึกทุกอันที่เลือก
   const [machineOps, setMachineOps] = useState([]);   // ขั้นตอน "ของแผนกนี้" ที่บัญชีทำได้ (กรองตาม dept แล้ว)
-  const [allOps, setAllOps] = useState([]);           // ★ ทุกขั้นตอนของบัญชี (ยังไม่กรอง) — ใช้บอกว่าบัญชีนี้เป็นแผนกอะไร
+  const [allOps, setAllOps] = useState([]);           // ทุกขั้นตอนของบัญชี (ยังไม่กรอง) — ใช้บอกว่าบัญชีเป็นแผนกอะไร
   const [opsLoaded, setOpsLoaded] = useState(false);  // โหลดรายการขั้นตอนเสร็จหรือยัง (กันเด้ง redirect ก่อนรู้ข้อมูล)
   const [daily, setDaily] = useState({ quantity: 0, weight: 0, process_seconds: 0 });
-  const [dayOps, setDayOps] = useState(null);   // ★ รอบ 13: ยอดวันนี้แยกขั้นตอน { ops:[{operation_id,name,qty}], pending:{opId:qty} }
+  const [dayOps, setDayOps] = useState(null);   // ยอดวันนี้แยกขั้นตอน { ops:[{operation_id,name,qty}], pending:{opId:qty} }
   const [rows, setRows] = useState([]);
   const [newRowId, setNewRowId] = useState(null);
   const [loadErr, setLoadErr] = useState("");
 
   const [step, setStep] = useState(STEP.IDLE);
-  const stepRef = useRef(step); stepRef.current = step;   // ★ 2026-10-10 ตรวจรอบ 3: step ล่าสุด (ใช้เช็คหลัง await ใน confirmPart)
-  // ★ 2026-10-09: รูปแบบการสแกนของเครื่องนี้ (ตั้งที่ออฟฟิศ › เครื่อง/สถานี) — 'count' = สแกนครั้งเดียวตอนเสร็จ ไม่จับเวลา
-  //   (เช่น Drilling-01 นับชิ้นอย่างเดียว) · ค่าเริ่มจากที่จำไว้ในเครื่อง แล้วอัปเดตจาก server
+  const stepRef = useRef(step); stepRef.current = step;   // step ล่าสุด (ใช้เช็คหลัง await ใน confirmPart)
+  // โหมดสแกนของเครื่อง (ตั้งที่ออฟฟิศ › เครื่อง/สถานี): 'count' = สแกนครั้งเดียวตอนเสร็จ ไม่จับเวลา
+  // ค่าเริ่มจากที่จำในเครื่อง แล้วอัปเดตจาก server
   const [scanMode, setScanMode] = useState(() => (dept === "machine" ? (cachedMachineScanMode(user.machine?.id) || "timed") : "timed"));
   useEffect(() => {
     if (dept !== "machine" || !machine?.id) return undefined;
@@ -645,33 +639,32 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
   const [modeUnknown, setModeUnknown] = useState(false);   // ออฟไลน์ + ไม่รู้โหมดของเครื่องนี้ (ยังไม่เคยเปิดตอนมีเน็ต)
   useEffect(() => { if (scanMode === "count") setModeUnknown(false); }, [scanMode]);
   useEffect(() => { const on = () => setModeUnknown(false); window.addEventListener("online", on); return () => window.removeEventListener("online", on); }, []);
-  // ★ 2026-10-10 ตรวจรอบ 2: งานที่เปิดอยู่ทำต่อ "ในโหมดที่เริ่มไว้" (jobMode) — ออฟฟิศสลับโหมด/ค่าจาก server มาทีหลัง ระหว่างทำงาน
-  //   เดิมสลับกลางงาน: งานจับเวลาที่เดินอยู่ถูกบันทึกเป็น 0 วิ + ความยาวหาย หรือปิดกล้องแล้วงานหายเงียบๆ · โหมดใหม่มีผลที่หน้าว่าง
+  // งานที่เปิดอยู่ทำต่อในโหมดที่เริ่มไว้ (jobMode) · โหมดใหม่มีผลที่หน้าว่าง
+  // สลับกลางงานจะบันทึกเป็น 0 วิ + ความยาวหาย หรือปิดกล้องแล้วงานหาย
   const [jobMode, setJobMode] = useState(null);
   const quick = dept === "machine" && ((step !== STEP.IDLE && jobMode) ? jobMode : scanMode) === "count";
   const quickRef = useRef(quick); quickRef.current = quick;
-  const lastSavedRef = useRef(null);   // ★ 2026-10-10 ตรวจรอบ 2: ป้ายที่เพิ่งบันทึก (โหมดสแกนครั้งเดียว) — กันป้ายเดิมค้างหน้ากล้องแล้วบันทึกซ้ำ
+  const lastSavedRef = useRef(null);   // ป้ายที่เพิ่งบันทึก (โหมดสแกนครั้งเดียว) — กันป้ายค้างหน้ากล้องแล้วบันทึกซ้ำ
   const [materialLen, setMaterialLen] = useState(() => (dept === "machine" && typeof savedPref.len === "string" ? savedPref.len : ""));
   const [elapsed, setElapsed] = useState(0);
   const timerRef = useRef(null);
   const startTsRef = useRef(null);   // เวลาเริ่มจริง (ms) — คำนวณเวลาเดินเครื่องแบบไม่ดริฟต์ + กู้ต่อได้ตอนโหลดใหม่
-  // ★ สแกน 2 รอบ (2026-09-23): กรอกความยาว → START (เปิดกล้อง) → สแกนรอบ 1 = เริ่มจับเวลา → ยกขึ้นเครื่อง
-  //   → ทำเสร็จ กด SCAN สแกนรอบ 2 (QR ไหนก็ได้ของเบอร์เดียวกัน) → ใส่จำนวน + สถานะ → OK
-  //   ★ เวลาไม่หยุดตอนสแกนรอบ 2 — เดินต่อจนกด OK (เหมือนเดิม) · process_seconds = สแกนรอบ 1 → กด OK
+  // สแกน 2 รอบ: กรอกความยาว → START → สแกนรอบ 1 = เริ่มจับเวลา → กด SCAN สแกนรอบ 2 (QR ใดก็ได้ของเบอร์เดียวกัน) → จำนวน + สถานะ → OK
+  // เวลาไม่หยุดตอนสแกนรอบ 2 · process_seconds = สแกนรอบ 1 → กด OK
 
-  const [unit, setUnit] = useState(null);   // resolved part_unit (from QR) — สแกนรอบ 1 = "งานที่เริ่มไว้" (บันทึกเข้าชิ้นนี้)
+  const [unit, setUnit] = useState(null);   // จาก QR สแกนรอบ 1 = "งานที่เริ่มไว้" (บันทึกเข้าชิ้นนี้)
   const unitRef = useRef(null);             // สำเนาล่าสุดของ unit (กัน closure ค้างในตัวสแกนกล้อง)
   useEffect(() => { unitRef.current = unit; }, [unit]);
   // ── โหมดประกอบ/แพ็ก (assembly) — เมื่อ op.is_assembly ────────────────────────
   const [asmParent, setAsmParent] = useState(null);     // { unit, bom:[{child_pm_id, qty, part_no, part_name}] }
   const [asmParentQty, setAsmParentQty] = useState(1);  // "จำนวนที่จะทำ" ของเบอร์แม่ (ซับ) — เข้ายอดผลิต + ใช้เทียบ BOM×จำนวน (ปิดงานอัตโนมัติ)
   const [asmQtyLocked, setAsmQtyLocked] = useState(false);  // ซับ: ยืนยัน "จำนวนที่จะทำ" แล้วค่อยเริ่มสแกนลูก (กันปิดงานอัตโนมัติก่อนตั้งจำนวน)
-  const [asmConflicts, setAsmConflicts] = useState(() => new Map());   // ★ 2026-12-14 qr → ข้อความชิ้นที่ชน (แถวแดง)
+  const [asmConflicts, setAsmConflicts] = useState(() => new Map());   // qr → ข้อความชิ้นที่ชน (แถวแดง)
   const [asmChildren, setAsmChildren] = useState([]);   // [{ unit_id, qr, child_pm_id, part_no, qty }]
   const [asmPending, setAsmPending] = useState(null);   // ลูกที่เพิ่งสแกน รอกด "ใส่เข้าเบอร์แม่" (แผงยืนยันต่อชิ้น — โหมดประกอบ)
   const [asmDone, setAsmDone] = useState(null);         // แจ้งเตือน "ประกอบ/แพ็กเสร็จ" เด้งกลางจอหลังยืนยันสำเร็จ { partNo, count, isPack, queued }
   const asmClientRef = useRef(null);
-  const asmGlzClientRef = useRef(null);   // ★ รอบ 22: client_id ยอดติดกระจก (คงเดิมจนบันทึกสำเร็จ → กดซ้ำไม่นับเบิ้ล)
+  const asmGlzClientRef = useRef(null);   // client_id ยอดติดกระจก คงเดิมจนบันทึกสำเร็จ → กดซ้ำไม่นับเบิ้ล
   const [packPhotos, setPackPhotos] = useState([]);     // รูปตอนแพ็ก (ยังไม่อัป) [{ blob, url }]
   const [photoOpen, setPhotoOpen] = useState(false);    // เปิดกล้องถ่ายรูปแพ็ก
   const [progress, setProgress] = useState(null); // { done, total } ของล็อต/รีลีสที่สแกน
@@ -682,14 +675,14 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
   const [statusLock, setStatusLock] = useState({ finishedExists: false, inProcessExists: false });
   const [busy, setBusy] = useState(false);
   const savingRef = useRef(false);   // กันกด OK ซ้ำระหว่างบันทึก (re-entrancy)
-  const clientIdRef = useRef(null);  // ★ client_id คงเดิมตลอด "การบันทึกครั้งเดียว" (รวมตอน retry) กันบันทึกซ้ำ
-  const clientIdMapRef = useRef(null);  // ★ หน้าเครื่องหลายขั้นตอน: client_id แยกต่อขั้นตอน (คงเดิมตอน retry ทั้งชุด)
+  const clientIdRef = useRef(null);  // client_id คงเดิมตลอดการบันทึกครั้งเดียว (รวม retry) กันบันทึกซ้ำ
+  const clientIdMapRef = useRef(null);  // หลายขั้นตอน: client_id แยกต่อขั้นตอน (คงเดิมตอน retry ทั้งชุด)
   const [toast, setToast] = useState(null);   // { text, tone }
   const toastRef = useRef(null);
-  const [pending, setPending] = useState(() => myQueueCount());          // ★ รอบ 11: งานค้าง "ของบัญชีนี้"
-  const [foreign, setForeign] = useState(() => queueForeignOwners());   // ★ รอบ 11 (A1): งานค้างของบัญชีอื่นบนแท็บเล็ตนี้
+  const [pending, setPending] = useState(() => myQueueCount());          // งานค้างของบัญชีนี้
+  const [foreign, setForeign] = useState(() => queueForeignOwners());   // งานค้างของบัญชีอื่นบนแท็บเล็ตนี้
   const [rejected, setRejected] = useState(rejectedQueueCount());
-  const [syncConflicts, setSyncConflicts] = useState(() => listSyncConflicts().length);   // ★ 2026-12-14 ชิ้นที่ชนตอนซิงค์ (ส่งออฟฟิศแล้ว)
+  const [syncConflicts, setSyncConflicts] = useState(() => listSyncConflicts().length);   // ชิ้นที่ชนตอนซิงค์ (ส่งออฟฟิศแล้ว)
   const [showConflicts, setShowConflicts] = useState(false);
   const [storageFull, setStorageFull] = useState(false);   // ที่เก็บเต็ม — โชว์แถบค้างจนกว่าจะบันทึกได้
   const [online, setOnline] = useState(typeof navigator === "undefined" || navigator.onLine !== false);
@@ -701,7 +694,7 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
   const leave = (fn, why) => { if (leftRef.current) return; leftRef.current = true; fn && fn(why); };
   // ── load today's records for this machine ──────────────────────────────
   const reload = useCallback(async () => {
-    getStationDayOps().then((d) => setDayOps(d)).catch(() => {});   // ★ รอบ 13: ยอดแยกขั้นตอน (ไม่บล็อก)
+    getStationDayOps().then((d) => setDayOps(d)).catch(() => {});   // ไม่บล็อก
     const res = await getMachineDay();
     // ถูกเตะออก (บัญชีถูกใช้ล็อกอินที่เครื่องอื่น) — เฉพาะตอนออนไลน์ที่เซิร์ฟเวอร์ตอบ unauthorized
     if (res && res.ok === false && res.reason === "unauthorized"
@@ -713,9 +706,9 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
     if (res && res.ok !== false) {
       setDaily(res.daily || { quantity: 0, weight: 0, process_seconds: 0 });
       setRows(res.records || []);
-      // ★ 2026-10-14: ออนไลน์แต่โหลดตารางจาก server ไม่สำเร็จ → โชว์ข้อมูลในเครื่อง + บอกให้รู้ (เดิมเงียบ)
+      // โหลดจาก server ไม่สำเร็จ → โชว์ข้อมูลในเครื่อง + บอกให้รู้
       setLoadErr(res.stale
-        ? t("ตารางเป็นข้อมูลที่เก็บในเครื่อง — โหลดจากเซิร์ฟเวอร์ไม่สำเร็จ (งานที่ซิงค์แล้วอยู่ในระบบ) · ", "Showing on-device data — couldn't load from the server (synced work is safe) · ") + (/fetch|network|timeout|abort|failed/i.test(String(res.error || ""))   // ★ 2026-12-03 ไม่โชว์ "TypeError: Failed to fetch" ให้พนักงาน
+        ? t("ตารางเป็นข้อมูลที่เก็บในเครื่อง — โหลดจากเซิร์ฟเวอร์ไม่สำเร็จ (งานที่ซิงค์แล้วอยู่ในระบบ) · ", "Showing on-device data — couldn't load from the server (synced work is safe) · ") + (/fetch|network|timeout|abort|failed/i.test(String(res.error || ""))   // ไม่โชว์ "TypeError: Failed to fetch" ให้พนักงาน
           ? t("ต่อเซิร์ฟเวอร์ไม่ได้ — งานใหม่เก็บในเครื่อง แล้วส่งเองเมื่อต่อได้", "can't reach the server — new work is kept on this device and sent when it reconnects")
           : (res.error || ""))
         : "");
@@ -726,7 +719,7 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
     }
   }, [onKicked]);
   useEffect(() => { reload(); }, [reload]);
-  // ★ 2026-10-14: คิวออฟไลน์ซิงค์ขึ้นแล้ว → โหลดตารางจาก server ทันที (เดิมรอรอบ 45 วิ)
+  // คิวออฟไลน์ซิงค์ขึ้นแล้ว → โหลดตารางจาก server ทันที ไม่รอรอบ 45 วิ
   useEffect(() => {
     const on = () => { reload(); };
     window.addEventListener("mls-queue-synced", on);
@@ -740,14 +733,14 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
       setAllOps(caps);
       setOpsLoaded(true);
       const ops = caps.filter((o) => opDept(o) === dept)
-        .sort((a, b) => (Number(a.seq) || 0) - (Number(b.seq) || 0));   // ★ แสดงเฉพาะ caps ของเครื่องนี้ + เรียงตามลำดับ (seq) ที่ตั้งไว้
+        .sort((a, b) => (Number(a.seq) || 0) - (Number(b.seq) || 0));   // เฉพาะ caps ของเครื่องนี้ เรียงตาม seq
       setMachineOps(ops);
-      // ★ หน้าเครื่อง: เลือก "ทุกขั้นตอนที่เครื่องทำได้" ไว้ก่อน (CNC ทำหลายขั้นในครั้งเดียว) — คนงานกดออกเหลือเท่าที่ทำจริง · คงการกดออกไว้ (ไม่รีเซ็ตทุกครั้งที่โหลด)
+      // เลือกทุกขั้นที่เครื่องทำได้ไว้ก่อน — คนงานกดออกเหลือเท่าที่ทำจริง และคงการกดออกไว้ (ไม่รีเซ็ตทุกครั้งที่โหลด)
       if (dept === "machine") setOpSel((prev) => {
         if (prev && prev.size) return prev;
-        // ★ 2026-11-17 ผู้ใช้: "ขั้นตอนบนเครื่อง ให้อิงกับที่แอดมินตั้งให้ไว้ก่อน" → เปิดหน้าเครื่อง = เลือกทุกขั้นที่แอดมินตั้งให้เครื่องนี้เสมอ
-        //   (เดิมจำที่คนงานเลือกครั้งก่อนไว้ในเครื่อง → เปิดมาอาจเหลือขั้นเดียวโดยไม่รู้ตัว) · งานที่ทำค้างอยู่ยังกู้ขั้นตอนของงานนั้นจาก draft ตามเดิม
-        return new Set(ops.map((o) => o.id));   // ★ 2026-10-10 ตรวจรอบ 2: ที่เลือกไว้ก่อนรีโหลด (ที่ยังมีอยู่)
+        // เปิดหน้าเครื่อง = เลือกทุกขั้นที่แอดมินตั้งให้เครื่องนี้ ไม่จำที่คนงานเลือกครั้งก่อน
+        // งานที่ทำค้างยังกู้ขั้นตอนจาก draft
+        return new Set(ops.map((o) => o.id));   // ที่เลือกไว้ก่อนรีโหลด (ที่ยังมีอยู่)
       });
       setOp((cur) => {
         if (cur && ops.some((o) => o.id === cur.id)) return cur;
@@ -760,12 +753,10 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
       });
     }).catch(() => { setAllOps([]); setMachineOps([]); setOpsLoaded(true); });   // โหลดขั้นตอนพลาด → ไม่ค้าง "กำลังตรวจ" (ถือว่ายังไม่มีแผนก)
   }, [dept]);
-  // ★ รอบ 11 (A3): ขั้นตอนที่เลือก "เรียงตามลำดับกระบวนการ (seq)" · ตัวแรก = ขั้นตอนหลัก (รับจำนวน/เวลา/น้ำหนัก)
-  //   เดิม: ขั้นตอนหลัก = ตัวแรกใน Set (ลำดับการกด) แต่เลขวิ่ง/ล็อกสถานะใช้ "ขั้นตอนประจำบัญชี" → ไม่ตรงกัน
-  //   (บัญชีตั้ง Drill แต่ติ๊ก Cut+Drill → Cut รับจำนวน · ป้ายขึ้น "#1 of 500" ตลอด · กด Finished ไม่ได้)
+  // ขั้นตอนที่เลือกเรียงตามลำดับกระบวนการ (seq) ไม่ใช่ลำดับการกด · ตัวแรก = ขั้นตอนหลัก (รับจำนวน/เวลา/น้ำหนัก)
   const selOps = useMemo(() => machineOps.filter((o) => opSel.has(o.id)), [machineOps, opSel]);
   const primaryOp = selOps[0] || null;
-  // หน้าเครื่อง: op (ใช้นับเลขวิ่ง/rework/ล็อกสถานะ) = ขั้นตอนหลักเสมอ · ว่าง = ไม่มีเลือก (บล็อกบันทึกเหมือนเดิม)
+  // op (เลขวิ่ง/rework/ล็อกสถานะ) = ขั้นตอนหลักเสมอ · ว่าง = ไม่ได้เลือก (บล็อกบันทึก)
   useEffect(() => {
     if (dept !== "machine") return;
     if (machineOps.length === 0) return;   // ไม่มี caps → ปล่อย op ตาม fallback (ขั้นตอนประจำของพนักงาน)
@@ -777,10 +768,8 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
     return () => clearInterval(t);
   }, [reload]);
 
-  // heartbeat: บอกว่าเครื่องนี้ยังใช้บัญชีอยู่ (กันเครื่องอื่นเข้าแทน)
-  // ถ้าถูก superseded (มีเครื่องใหม่เข้าแทนตอนเราเงียบไป) → "ซิงค์งานค้างให้หมดก่อน" แล้วค่อยเด้งออก
-  // (token ที่ superseded ยังซิงค์ได้ → ข้อมูลไม่หาย)
-  // ★ 2026-12-15 ไฟล์ 43: ถูกตัดเพราะเปลี่ยนรหัสผ่าน = superseded + expired → เข้าทาง expired ก่อน (ล็อกอินใหม่ · คิวค้างอยู่ครบ ส่งต่อหลังล็อกอิน)
+  // heartbeat กันเครื่องอื่นใช้บัญชีซ้อน · ถูก superseded → ซิงค์งานค้างให้หมดก่อนค่อยเด้งออก (token ยังซิงค์ได้)
+  // migration ไฟล์ 43: ถูกตัดเพราะเปลี่ยนรหัสผ่าน = superseded + expired → เข้าทาง expired ก่อน (ล็อกอินใหม่ คิวยังอยู่)
   useEffect(() => {
     let stopped = false;
     async function beat() {
@@ -820,7 +809,7 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
 
   useEffect(() => {
     flushScanQueue().then(() => { setPending(myQueueCount()); setForeign(queueForeignOwners()); });
-    if (rejectedQueueCount() > 0) reportDeadLetter();   // มีงานค้างเดิมค้างอยู่ → แจ้ง office ตอนเปิดเครื่อง
+    if (rejectedQueueCount() > 0) reportDeadLetter();   // มีรายการค้างที่ถูกปฏิเสธ → แจ้ง office ตอนเปิดเครื่อง
     const off = onScanQueue(() => { setPending(myQueueCount()); setForeign(queueForeignOwners()); });
     const offR = onRejectedQueue((n) => setRejected(n));
     const offC = onSyncConflicts((n) => setSyncConflicts(n));
@@ -856,8 +845,7 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
   useEffect(() => {
     const isAsmDept = dept === "assembly" || dept === "panel" || dept === "glazing" || isPackingDept(dept);
     const isOnline = () => typeof navigator === "undefined" || navigator.onLine !== false;
-    // ★ อุ่น chunk ตัวถอด QR (jsQR) ตอนออนไลน์ → service worker แคชไว้ → สแกนกล้อง "ออฟไลน์" ได้
-    //   (เดิม import("jsqr") ตอนเปิดกล้องครั้งแรก ถ้าครั้งแรกดันเป็นตอนออฟไลน์ = chunk ไม่ถูกแคช สแกนกล้องไม่ทำงาน)
+    // โหลด chunk jsQR ตอนออนไลน์ให้ service worker แคช — ไม่งั้นเปิดกล้องครั้งแรกตอนออฟไลน์จะสแกนไม่ได้
     const warmScanner = () => { if (isOnline()) import("jsqr").catch(() => {}); };
     warmScanner();
     prefetchUnitsForOffline().catch(() => {});
@@ -879,9 +867,8 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
   }
   useEffect(() => () => clearTimeout(toastRef.current), []);
 
-  // ── timer ───────────────────────────────────────────────────────────────
-  // ยึด "เวลาเริ่มจริง (startTsRef)" เป็นหลัก → เวลาไม่ดริฟต์ + กู้ต่อได้เป๊ะตอนโหลดแอปใหม่
-  // ★ รอบ 13: เวลาเดินเครื่อง = ตอนนี้ − เวลาเริ่ม − ช่วงพัก/หยุด (pauseRef) · พักอยู่ = นาฬิกาหยุดนิ่ง
+  // ยึดเวลาเริ่มจริง (startTsRef) → ไม่ดริฟต์ และกู้ต่อได้ตอนโหลดใหม่
+  // เวลาเดินเครื่อง = ตอนนี้ − เวลาเริ่ม − ช่วงพัก/หยุด (pauseRef) · พักอยู่ = นาฬิกาหยุดนิ่ง
   const pauseRef = useRef({ total: 0, since: null });   // ms ที่พักไปแล้ว (งานนี้) + เริ่มพักรอบปัจจุบันเมื่อไร
   function activeSecs(now = Date.now()) {
     if (startTsRef.current == null) return Number(elapsed) || 0;
@@ -902,7 +889,7 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
   function beginHold(h) {
     setHold(h);
     if (startTsRef.current != null && !pauseRef.current.since) {
-      // ★ 2026-10-10 ตรวจรอบ 3: หยุดที่เปิดค้างจาก server (เริ่มก่อนงานนี้) → เริ่มนับพักไม่ก่อนเวลาเริ่มงาน (เดิมลบเวลาเดินเครื่องหมด)
+      // หยุดที่เปิดค้างจาก server อาจเริ่มก่อนงานนี้ → นับพักไม่ก่อนเวลาเริ่มงาน
       pauseRef.current = { ...pauseRef.current, since: Math.min(Date.now(), Math.max(h.since || Date.now(), startTsRef.current)) };
       clearInterval(timerRef.current); timerRef.current = null;
       setElapsed(activeSecs());
@@ -918,9 +905,8 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
   }
   const beginHoldRef = useRef(beginHold); beginHoldRef.current = beginHold;
   const endHoldRef = useRef(endHold); endHoldRef.current = endHold;
-  // ★ 2026-11-17 ตอนถอดหน้า: หยุดแค่ตัวนับ (interval) — ไม่ล้าง "เวลาเริ่มจริง"
-  //   เดิมเรียก stopTimer() → ล้าง startTs → (โหมด dev / StrictMode รัน effect ซ้ำ) draft ถูกเขียนทับเป็นไม่มีเวลาเริ่ม → กู้งานหลังรีโหลดแล้วนาฬิกาค้าง ไม่เดินต่อ
-  //   + เปิดหน้ากลับมา (StrictMode ถอดแล้วใส่ใหม่ทันที) แล้วงานยังมีเวลาเริ่มอยู่ → ให้ตัวนับเดินต่อ (รอบสองไม่มี draft ให้กู้ซ้ำ เพราะ effect เขียน draft ของรอบแรกลบไปก่อน)
+  // ถอดหน้า: หยุดแค่ interval ไม่ล้าง startTs (StrictMode รัน effect ซ้ำ จะเขียนทับ draft จนกู้เวลาไม่ได้)
+  // ใส่กลับแล้วยังมีเวลาเริ่ม → เดินต่อ
   useEffect(() => {
     if (startTsRef.current != null && !timerRef.current) startTimer();
     return () => { clearInterval(timerRef.current); timerRef.current = null; };
@@ -934,22 +920,21 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
   const draftLoadedRef = useRef(false);
   const restoredRef = useRef(false);        // กู้งานค้างที่สแกนรอบแรกแล้ว → รอ ops โหลดเสร็จแล้วดึงล็อกสถานะใหม่
   useEffect(() => {
-    if (dept !== "machine") return;        // ★ ประกอบ/แพ็กไม่ใช้ draft (สถานะประกอบไม่ได้ถูกเก็บใน draft) — กันเด้ง "กู้งาน" หลอก + จับเวลาผี
+    if (dept !== "machine") return;        // ประกอบ/แพ็กไม่ใช้ draft (สถานะประกอบไม่ถูกเก็บ) — กันเด้ง "กู้งาน" หลอก + จับเวลาผี
     if (!draftLoadedRef.current) return;   // ยังไม่ผ่านขั้นกู้ draft — อย่าเพิ่งเขียนทับ
     try {
       // "กำลังทำงาน" = กด START แล้ว (timer เดิน / สแกน / เลือกจำนวน) — step ไม่ใช่ IDLE
       if (step === STEP.IDLE) { localStorage.removeItem(DKEY); return; }   // จบ/ยกเลิก/บันทึกแล้ว → ล้าง draft
-      // ★ 2026-10-10: ยังไม่ได้สแกนชิ้นไหนเลย (แค่กดเริ่ม/เปิดกล้อง) = ไม่มีอะไรต้องกู้ → ไม่เก็บ draft
-      //   (เดิมเก็บไว้ → ล็อกอินใหม่แล้วเด้งเป็น "ยกเลิกงาน / ① สแกนเพื่อเริ่ม" เหมือนงานเริ่มเอง)
+      // ยังไม่ได้สแกนชิ้นไหน = ไม่มีอะไรต้องกู้ → ไม่เก็บ draft (ไม่งั้นล็อกอินใหม่เด้งเหมือนงานเริ่มเอง)
       if (!unit) { localStorage.removeItem(DKEY); return; }
       localStorage.setItem(DKEY, JSON.stringify({
         v: 1, step, materialLen, qty, status, statusLock,
         unit, op, progress, dupCount,
-        opSel: [...opSel],                  // ★ ขั้นตอนที่เลือกไว้ (หลายอัน) — กันรีโหลดแล้วกลับไปเลือกทุกอันเอง
+        opSel: [...opSel],                  // กันรีโหลดแล้วกลับไปเลือกทุกขั้น
         startTs: startTsRef.current,        // เวลาเริ่มจริง (สแกนรอบ 1) → คำนวณเวลาเดินเครื่องต่อได้
-        pause: pauseRef.current,            // ★ รอบ 13: ช่วงพัก/หยุดของงานนี้ (ไม่นับเป็นเวลาเดินเครื่อง)
-        clientIdMap: clientIdMapRef.current || null,   // ★ client_id ต่อขั้นตอน — กู้กลับได้ ถ้ารีโหลดหลังกด OK แล้วตอบกลับหาย (กัน DB บันทึกซ้ำ)
-        mode: jobMode || scanMode,          // ★ 2026-10-10 ตรวจรอบ 2: โหมดของงานนี้ (กู้แล้วทำต่อแบบเดิม)
+        pause: pauseRef.current,            // ช่วงพัก/หยุด (ไม่นับเป็นเวลาเดินเครื่อง)
+        clientIdMap: clientIdMapRef.current || null,   // กู้ได้ถ้ารีโหลดหลังกด OK แล้วคำตอบหาย (กัน DB บันทึกซ้ำ)
+        mode: jobMode || scanMode,          // โหมดของงานนี้ (กู้แล้วทำต่อแบบเดิม)
         savedAt: Date.now(),
       }));
     } catch { /* localStorage เต็ม/ปิด — ข้าม (ไม่ทำแอปพัง) */ }
@@ -961,17 +946,16 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
 
   // กู้ draft ครั้งเดียวตอนเปิด (ก่อนเขียนทับ) — ถ้ามีงานค้างจากรอบก่อน
   useEffect(() => {
-    if (dept !== "machine") { draftLoadedRef.current = true; return; }   // ★ ประกอบ/แพ็ก: ไม่กู้ draft (กันงานเครื่องหลอกมาทับหน้าประกอบ)
+    if (dept !== "machine") { draftLoadedRef.current = true; return; }   // ประกอบ/แพ็กไม่กู้ draft (กันงานเครื่องมาทับหน้าประกอบ)
     try {
-      // ★ รอบ 11 (B22): draft ของบัญชีนี้ · ไฟล์เดิม (key รวม) อ่านได้ครั้งเดียวหลังอัปเดต แล้วลบทิ้ง
+      // key รวมของรุ่นก่อน อ่านได้ครั้งเดียวหลังอัปเดต แล้วลบทิ้ง
       let raw = localStorage.getItem(DKEY);
       if (!raw) { raw = localStorage.getItem(DRAFT_KEY); if (raw) localStorage.removeItem(DRAFT_KEY); }
       if (raw) {
         const d = JSON.parse(raw);
         const tooOld = d && d.savedAt && (Date.now() - d.savedAt > DRAFT_MAX_AGE_MS);
         if (d && d.v === 1 && d.step && d.step !== STEP.IDLE && !tooOld && !d.unit) {
-          // ★ 2026-10-10: draft ที่ยังไม่ได้สแกนชิ้นงาน (แค่กดเริ่ม/เปิดกล้อง) → ไม่กู้เป็นงานค้าง
-          //   คงไว้แค่ความยาววัสดุ · กลับหน้าพร้อมเริ่มงาน (ไม่เด้ง "ยกเลิกงาน" เอง)
+          // draft ที่ยังไม่ได้สแกนชิ้นงาน → ไม่กู้เป็นงานค้าง คงไว้แค่ความยาววัสดุ
           if (d.materialLen) setMaterialLen(d.materialLen);
           localStorage.removeItem(DKEY);
         } else if (d && d.v === 1 && d.step && d.step !== STEP.IDLE && !tooOld) {
@@ -982,26 +966,26 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
           setProgress(d.progress ?? null);
           setDupCount(Number(d.dupCount) || 0);
           if (d.statusLock && typeof d.statusLock === "object") setStatusLock({ finishedExists: !!d.statusLock.finishedExists, inProcessExists: !!d.statusLock.inProcessExists });
-          if (d.unit) restoredRef.current = true;   // ★ รอบ 11 (B19): ดึงล็อกสถานะ/เลขวิ่งจาก server ใหม่หลังกู้
+          if (d.unit) restoredRef.current = true;   // ดึงล็อกสถานะ/เลขวิ่งจาก server ใหม่หลังกู้
           if (d.op) setOp(d.op);
-          if (Array.isArray(d.opSel)) setOpSel(new Set(d.opSel));   // ★ กู้ "ขั้นตอนที่เลือกไว้" (หลายอัน) ให้ตรงกับตอนก่อนรีโหลด
+          if (Array.isArray(d.opSel)) setOpSel(new Set(d.opSel));
           clientIdRef.current = d.clientId ?? null;
-          if (d.clientIdMap && typeof d.clientIdMap === "object") clientIdMapRef.current = d.clientIdMap;   // ★ กู้ client_id ต่อขั้นตอน → กด OK ซ้ำหลังรีโหลด = ตัวเดิม → DB dedup ไม่บันทึกซ้ำ
+          if (d.clientIdMap && typeof d.clientIdMap === "object") clientIdMapRef.current = d.clientIdMap;   // กด OK ซ้ำหลังรีโหลด = client_id เดิม → DB dedup
           unitRef.current = d.unit ?? null;
-          setJobMode(d.mode === "count" || d.mode === "timed" ? d.mode : (d.startTs ? "timed" : null));   // ★ 2026-10-10 ตรวจรอบ 2
-          if (d.startTs) startTsRef.current = d.startTs;   // เวลาเดินเครื่องต่อจากของเดิม (รวมช่วงรีโหลด)
-          // ★ รอบ 13: ช่วงพัก — ยังพักอยู่ (hold ในเครื่อง) = นาฬิกาหยุดต่อ · ไม่พักแล้ว = ปิดช่วงพักตอนนี้แล้วเดินต่อ
+          setJobMode(d.mode === "count" || d.mode === "timed" ? d.mode : (d.startTs ? "timed" : null));
+          if (d.startTs) startTsRef.current = d.startTs;   // เวลาเดินเครื่องต่อจากเดิม (รวมช่วงรีโหลด)
+          // ยังพักอยู่ (hold ในเครื่อง) = นาฬิกาหยุดต่อ · ไม่พักแล้ว = ปิดช่วงพักตอนนี้แล้วเดินต่อ
           if (d.pause && typeof d.pause === "object") {
             const pz = { total: Number(d.pause.total) || 0, since: d.pause.since || null };
             if (pz.since && !holdRef.current) { pz.total += Math.max(0, Date.now() - pz.since); pz.since = null; }
             pauseRef.current = pz;
           } else if (holdRef.current && d.startTs) {
-            pauseRef.current = { total: 0, since: Math.max(holdRef.current.since || Date.now(), d.startTs) };   // ★ 2026-10-10 ตรวจรอบ 3: ไม่ก่อนเวลาเริ่มงาน
+            pauseRef.current = { total: 0, since: Math.max(holdRef.current.since || Date.now(), d.startTs) };   // ไม่ก่อนเวลาเริ่มงาน
           }
           // กล้องไม่เปิดเองตอนกู้ (SCAN → REC)
           const st = d.step === STEP.SCAN ? STEP.REC : d.step;
           if (d.unit && d.startTs) {
-            startTimer();   // งานเริ่มแล้ว (สแกนรอบ 1 แล้ว) → เวลาเดินต่อทันที (รวมหน้าจำนวน/สถานะ)
+            startTimer();   // สแกนรอบ 1 แล้ว → เวลาเดินต่อทันที (รวมหน้าจำนวน/สถานะ)
           } else {
             startTsRef.current = null;   // ยังไม่ได้สแกนรอบ 1 → ยังไม่จับเวลา
           }
@@ -1017,10 +1001,9 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
     draftLoadedRef.current = true;   // เปิดให้ effect เขียน draft ทำงานได้หลังจากนี้
   }, []);
 
-  // ★ แจ้งออฟฟิศว่า "กำลังทำงาน" (สแกนรอบแรกแล้ว ยังไม่กด OK) → หน้า Release ขึ้น In Process ที่เครื่องนี้
-  //   สแกนรอบแรก / กู้งานค้าง = ตั้งงาน · กด OK / ยกเลิก / จบงาน = ล้าง · เปิดหน้าใหม่ไม่มีงานค้าง = ล้างของเก่า
-  //   ส่งแบบ best-effort (ออฟไลน์เก็บไว้ส่งทีหลัง) — ไม่กระทบการสแกน/บันทึกงานเลย
-  const ajUnitRef = useRef({ ts: null, id: null });   // ป้ายที่สแกนรอบแรกของงานนี้ (รอบ 2 เปลี่ยน unit แต่ไม่ต้องแจ้งใหม่)
+  // แจ้งออฟฟิศว่า "กำลังทำงาน" (สแกนรอบแรก/กู้งาน = ตั้ง · OK/ยกเลิก/จบ/เปิดใหม่ไม่มีงาน = ล้าง) → Release ขึ้น In Process
+  // best-effort (ออฟไลน์เก็บไว้ส่งทีหลัง) ไม่กระทบการสแกน/บันทึก
+  const ajUnitRef = useRef({ ts: null, id: null });   // ป้ายที่สแกนรอบแรก (รอบ 2 เปลี่ยน unit แต่ไม่ต้องแจ้งใหม่)
   useEffect(() => {
     if (dept !== "machine") return;
     if (!draftLoadedRef.current) return;
@@ -1031,8 +1014,8 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
     reportActiveJob({ releaseId: unit.release_id, partUnitId: ajUnitRef.current.id, operationIds: opIds, startedAt: ts });
   }, [step, unit, selOps, op]);
 
-  // ★ รอบ 11 (B19): ล็อกสถานะ (เคย Finished → ห้าม In Process) อยู่ในเครื่องอย่างเดียว — หายเมื่อรีโหลด/ออฟไลน์
-  //   → ดึงใหม่จาก server หลังกู้งานค้าง และทุกครั้งที่เน็ตกลับมาระหว่างทำงาน
+  // ล็อกสถานะ (เคย Finished → ห้าม In Process) เก็บในเครื่องอย่างเดียว หายเมื่อรีโหลด/ออฟไลน์
+  // → ดึงใหม่จาก server หลังกู้งานค้าง และทุกครั้งที่เน็ตกลับ
   const refreshLockRef = useRef(null);
   refreshLockRef.current = async () => {
     const u = unitRef.current;
@@ -1053,7 +1036,7 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
     if (!restoredRef.current || !opsLoaded) return;
     restoredRef.current = false;
     refreshLockRef.current && refreshLockRef.current();
-    if (unitRef.current) loadTypical(unitRef.current);   // ★ รอบ 13: กู้งานค้าง → โหลดเวลาปกติต่อชิ้นด้วย
+    if (unitRef.current) loadTypical(unitRef.current);   // กู้งานค้าง → โหลดเวลาปกติต่อชิ้นด้วย
   }, [opsLoaded, primaryOp]);
   useEffect(() => {
     const on = () => { if (unitRef.current) setTimeout(() => refreshLockRef.current && refreshLockRef.current(), 1500); };
@@ -1061,7 +1044,7 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
     return () => window.removeEventListener("online", on);
   }, []);
 
-  // ★ รอบ 11 (B23): เลขรุ่นงาน — ยกเลิก/จบงานแล้ว ผลค้นป้ายที่ตอบกลับมาทีหลัง "ทิ้ง" (เดิมเริ่มจับเวลางานผีเอง)
+  // เลขรุ่นงาน: ยกเลิก/จบงานแล้ว ผลค้นป้ายที่ตอบกลับทีหลังต้องทิ้ง (ไม่งั้นเริ่มจับเวลางานผี)
   const jobGenRef = useRef(0);
   function resetAll(keepLen = false) {
     jobGenRef.current += 1;
@@ -1070,7 +1053,7 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
     setStatus(null); setStatusLock({ finishedExists: false, inProcessExists: false }); setStep(STEP.IDLE);
     setJobMode(null);
     clientIdRef.current = null;          // จบชิ้นนี้แล้ว → ครั้งหน้าเป็น client_id ใหม่
-    clientIdMapRef.current = null;       // ★ ล้าง client_id ต่อขั้นตอนด้วย (ชิ้นใหม่ = ชุดใหม่)
+    clientIdMapRef.current = null;       // ชิ้นใหม่ = client_id ชุดใหม่
     unitRef.current = null;              // จบงาน → รอบหน้าสแกนรอบ 1 ใหม่
   }
 
@@ -1079,7 +1062,7 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
     if (hold) return;                           // หยุด/พักอยู่ → ให้กด "พร้อมทำงาน / ทำงานต่อ" ก่อน
     setReportOpen(step !== STEP.IDLE ? "work" : "stop");
   }
-  // ★ รอบ 13: แจ้งหยุดได้ทั้ง "ก่อนเริ่มงาน" และ "กลางงาน" (เวลาหยุดนับ) · ออฟไลน์ = เข้าคิว ส่งเมื่อเน็ตกลับ
+  // แจ้งหยุดได้ทั้งก่อนและกลางงาน (เวลาหยุดนับ) · ออฟไลน์ = เข้าคิว
   async function submitStop(reason, note) {
     if (reportBusy) return; setReportBusy(true);
     try {
@@ -1136,11 +1119,11 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
     if (!quickRef.current && !matReady) { errorBeep(); flash(t("กรอกความยาววัสดุ (Material Length) ก่อน", "Enter the Material Length first"), "warn"); return false; }
     if (machineOps.length > 1 && !op) { errorBeep(); flash(t("เลือกขั้นตอน (ตัด/เจาะ/บาก) ก่อน", "Pick the operation first"), "warn"); return false; }
     warmAudio();
-    // ★ START = เปิดกล้องให้สแกน (ยังไม่จับเวลา) · เวลาเริ่มนับตอนสแกนรอบ 1
+    // START = เปิดกล้อง ยังไม่จับเวลา (เวลาเริ่มตอนสแกนรอบ 1)
     clientIdRef.current = null; clientIdMapRef.current = null;
     stopTimer(); setElapsed(0);
     setUnit(null); unitRef.current = null; setProgress(null); setDupCount(0); setQty(0); setStatus(null);
-    setJobMode(dept === "machine" ? scanMode : null);   // ★ 2026-10-10 ตรวจรอบ 2: จำโหมดของงานนี้
+    setJobMode(dept === "machine" ? scanMode : null);   // จำโหมดของงานนี้
     setStep(STEP.SCAN);
     return true;
   }
@@ -1149,7 +1132,7 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
     if (step === STEP.IDLE) {
       beginJob();
     } else if (step !== STEP.CANCEL) {
-      // pressing RECORD again while active → ask to cancel (จำ step เดิมไว้กลับ)
+      // กด RECORD ซ้ำระหว่างทำงาน → ถามยกเลิก (จำ step ไว้กลับ)
       prevStepRef.current = step;
       setStep(STEP.CANCEL);
     }
@@ -1171,46 +1154,41 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
 
   async function onScan() {
     if (hold) { flash(holdMsg(), "warn"); return; }
-    // ★ โหมดสแกนครั้งเดียว: กด SCAN ตอนว่าง = เปิดกล้องเลย (ไม่ต้องกรอกความยาว/กดเริ่ม) · กดซ้ำ = ปิดกล้อง กลับหน้าว่าง
+    // โหมดสแกนครั้งเดียว: SCAN ตอนว่าง = เปิดกล้องเลย · กดซ้ำ = ปิดกล้อง
     if (quick && step === STEP.IDLE) { beginJob(); return; }
     if (quick && step === STEP.SCAN) { resetAll(true); return; }
     if (step === STEP.IDLE) { flash(t("กรอกความยาว แล้วกด เริ่ม ก่อน", "Enter the length, then press START"), "warn"); return; }
-    // ★ กด SCAN ซ้ำระหว่างกล้องเปิด (ยังไม่ได้สแกน) → ปิดกล้อง (toggle) · งาน/เวลาที่เริ่มไว้ยังอยู่
+    // กด SCAN ซ้ำระหว่างกล้องเปิด → ปิดกล้อง · งาน/เวลาที่เริ่มไว้ยังอยู่
     if (step === STEP.SCAN) { setStep(STEP.REC); return; }
     if (step === STEP.CANCEL) return;
-    // หน้าจำนวน/สถานะ (สแกนรอบ 2 แล้ว) → ให้กด OK หรือ ยกเลิก (กันงานที่เริ่มไว้หาย)
+    // สแกนรอบ 2 แล้ว → ให้กด OK หรือยกเลิก (กันงานที่เริ่มไว้หาย)
     if (step === STEP.PART) {
       flash(t("กด OK เพื่อบันทึก หรือกด ยกเลิก เพื่อกลับไปหน้ากำลังทำงาน", "Press OK to save, or Cancel to go back"), "warn"); return;
     }
     // เครื่องทำได้หลายขั้นตอน แต่ยังไม่เลือก → ต้องเลือกก่อน (กันบันทึกผิดขั้นตอน)
     if (machineOps.length > 1 && !op) { flash("เลือกขั้นตอน (ตัด/เจาะ/บาก) ก่อนสแกน", "warn"); return; }
     warmAudio(); // ปลดล็อกเสียงบนมือถือ (ต้องมาจาก user gesture)
-    // ยังไม่มีงาน = สแกนรอบ 1 (เริ่มจับเวลา) · มีงานแล้ว = สแกนรอบ 2 (ทำเสร็จ) — แยกกันใน showScannedUnit
+    // ยังไม่มีงาน = สแกนรอบ 1 · มีงานแล้ว = รอบ 2 — แยกใน showScannedUnit
     setStep(STEP.SCAN);
   }
-  function closeScan() { if (quickRef.current && !isAsm) { resetAll(true); return; } setStep(STEP.REC); } // ปิดกล้อง กลับไปหน้ากำลังทำงาน (ถ้ายังไม่ได้สแกนรอบ 1 = ยังไม่จับเวลา)
-  // หน้าจำนวน/สถานะ กด ยกเลิก → กลับไปหน้ากำลังทำงาน (งาน + เวลายังเดินอยู่ ไม่ได้หยุด) · สแกนรอบ 2 ใหม่ได้
+  function closeScan() { if (quickRef.current && !isAsm) { resetAll(true); return; } setStep(STEP.REC); } // ปิดกล้องกลับหน้ากำลังทำงาน
+  // ยกเลิกที่หน้าจำนวน → กลับหน้ากำลังทำงาน (เวลายังเดิน) สแกนรอบ 2 ใหม่ได้
   function backToRun() {
     if (quickRef.current) { resetAll(true); return; }   // โหมดสแกนครั้งเดียว: ← กลับ = ทิ้งชิ้นนี้ กลับหน้าว่าง (ไม่มีงานค้าง/เวลา)
     jobGenRef.current += 1; clientIdRef.current = null; clientIdMapRef.current = null; setStep(STEP.REC);
   }
-  // แสดงชิ้นงานที่ระบุได้แล้ว (ใช้ร่วมกันทั้งสแกน QR / พิมพ์เบอร์ / เลือก release)
-  // สแกนเสร็จ = เวลายังเดินต่อ (ไม่หยุด) — โชว์ป้ายตัวใหม่ + running number
-  //   done = จำนวนที่ "เครื่องนี้ (ขั้นตอนนี้)" ทำไปแล้วของรีลีสนี้ · total = จำนวนสั่งทั้งใบ
-  //   ★ H1: ต้องรู้ "ขั้นตอน (operation)" ถึงจะนับเลขวิ่งถูก — ถ้าไม่รู้ โชว์เป็นไม่ทราบ
-  // คืน true=แสดงชิ้นเข้าหน้าเลือกจำนวน · false=ถูกบล็อก (เช่นโปรเจคปิดแล้ว)
-  // ตรวจ + โหลดข้อมูลชิ้นที่สแกน (โปรเจคปิด / Modify · เลขวิ่ง · rework · ล็อกสถานะ) — ขั้นตอนสแกนเดิม
-  //   ใช้ทั้งสแกนรอบ 1 (เริ่มงาน) และรอบ 2 · คืน false = ถูกบล็อก (กล้องยังเปิด สแกนใหม่ได้)
+  // ตรวจ + โหลดข้อมูลชิ้นที่สแกน ใช้ทั้งรอบ 1 และ 2 · คืน false = ถูกบล็อก (กล้องยังเปิด สแกนใหม่ได้)
+  // done = ที่เครื่องนี้ (ขั้นตอนนี้) ทำแล้วของรีลีสนี้ · total = จำนวนสั่งทั้งใบ · ไม่รู้ operation = เลขวิ่งเป็นไม่ทราบ
   async function loadScannedUnit(u) {
-    // ★ กันไว้ตั้งแต่ต้น: โปรเจคปิดแล้ว → เตือนทันที ไม่ให้เข้าหน้าทำงาน (ไม่ต้องเสียเวลาแล้วโดนเด้งตอนกด OK)
+    // โปรเจคปิดแล้ว → เตือนทันที ไม่ให้ไปโดนเด้งตอนกด OK
     if (u?.part_master?.projects?.status === "closed") {
       errorBeep();
       flash(t("โปรเจคนี้ปิดแล้ว (ทำเสร็จ) — บันทึกงานเพิ่มไม่ได้ · แจ้งแอดมินถ้าต้องแก้งาน",
               "This project is closed — can't add work · ask admin to reopen for rework"), "warn");
       return false;
     }
-    // ★ 2026-11-18 sim-test SIM4 · ผู้ใช้: "กัน" — แผง / แพ็ก สแกนที่เครื่องงานตัด-เจาะไม่ได้ (เดิมบันทึกเป็นงาน "ตัด" ของแผงได้ ยอดปนกับสเตชันแผง)
-    //   พาร์ท / ซับ ไม่เปลี่ยน (ซับยังไปเครื่องพับ / เชื่อมได้) · ฐานข้อมูลกันซ้ำอีกชั้น (reason wrong_station)
+    // แผง / แพ็ก สแกนที่เครื่องตัด-เจาะไม่ได้ (ยอดจะปนกับสเตชันแผง) · ฐานข้อมูลกันซ้ำอีกชั้น (reason wrong_station)
+    // พาร์ท / ซับ ได้ตามปกติ (ซับยังไปเครื่องพับ / เชื่อมได้)
     { const pk = u?.part_master?.kind || "part"; const opTy = (op || user.operation || {}).op_type || "machining";
       if ((pk === "panel" || pk === "package") && opTy === "machining") {
         errorBeep();
@@ -1218,7 +1196,7 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
         flash(t(`⛔ ${u.part_master?.part_no || ""} เป็น${nm} — บันทึกที่เครื่องนี้ไม่ได้ · ใช้สเตชัน${nm}`, `⛔ ${u.part_master?.part_no || ""} is ${nm} — it can't be recorded at this machine · use the ${pk} station`), "warn");
         return false;
       } }
-    // ★ Modify: Part นี้ถูกยกเลิกในออฟฟิศ (M-xx) → จอแดงบล็อก ไม่ให้เข้าหน้าทำงาน
+    // Modify: Part ถูกยกเลิกในออฟฟิศ (M-xx) → จอแดงบล็อก
     if (u?.release?.mod_cancelled_at) {
       errorBeep();
       const pn = u.part_master?.part_no || "";
@@ -1232,13 +1210,12 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
     tickBeep();   // เสียงเบายืนยันว่าเจอชิ้นงาน
     const gen = jobGenRef.current;
     const opId = (dept === "machine" ? primaryOp?.id : null) || op?.id || user.operation?.id || null;
-    // ★ รอบ 11 (B24): เลขวิ่ง + rework + ล็อกสถานะ ในคำขอเดียว (เดิม 3 คำขอต่อกัน + โหลดทุกแถวมารวม)
-    //   กฎเลือกสถานะ = ที่เครื่องนี้เคยบันทึกไว้กับ (รีลีส+ขั้นตอน) นี้ (fail-open ถ้าออฟไลน์/พลาด)
-    //   ★ เพิ่มจำนวนแล้ว (mod_qty_at) → นับ Finished เฉพาะหลังจากนั้น (ปลดล็อก)
+    // เลขวิ่ง + rework + ล็อกสถานะ ในคำขอเดียว · ล็อกจากที่เครื่องนี้เคยบันทึกกับ (รีลีส+ขั้นตอน) นี้ (fail-open ถ้าออฟไลน์/พลาด)
+    // เพิ่มจำนวนแล้ว (mod_qty_at) → นับ Finished เฉพาะหลังจากนั้น (ปลดล็อก)
     const info = opId
       ? await getStationScanInfo({ releaseId: u.release_id, operationId: opId, machineId: machine?.id, partUnitId: u.id, sinceIso: u.release?.mod_qty_at || null })
       : { done: null, dup: 0, lock: { finishedExists: false, inProcessExists: false } };
-    if (gen !== jobGenRef.current) return false;   // ★ ระหว่างรอ ผู้ใช้กดยกเลิก/จบงานไปแล้ว → ทิ้งผลนี้
+    if (gen !== jobGenRef.current) return false;   // ระหว่างรอ ผู้ใช้ยกเลิก/จบงานแล้ว → ทิ้งผล
     const offline = typeof navigator !== "undefined" && navigator.onLine === false;
     const done = info.done, dup = info.dup || 0, lock = info.lock;
     setDupCount(dup);
@@ -1249,19 +1226,18 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
     if (lock.finishedExists) setStatus("finished");
     else if (lock.inProcessExists) setStatus("inprocess");
     else setStatus(null);
-    setUnit(u); unitRef.current = u;          // ชิ้นที่สแกนล่าสุด = ชิ้นที่บันทึก (เหมือนเดิม)
+    setUnit(u); unitRef.current = u;          // ชิ้นที่สแกนล่าสุด = ชิ้นที่บันทึก
     return true;
   }
-  // ★ สแกน 2 รอบ: เพิ่ม "สแกนรอบแรก" ตอนเริ่มงานเท่านั้น — ที่เหลือเหมือนเดิมทุกอย่าง
-  //   รอบ 1 = เริ่มจับเวลา · รอบ 2 = ขั้นตอนสแกนเดิม (ใส่จำนวน · สถานะ · OK) เวลาเดินจนกด OK
-  const scanInfoRef = useRef(null);   // ★ 2026-12-03 ยอดทำแล้ว / สั่ง ของสแกนล่าสุด (เตือนตั้งแต่เริ่มงานถ้าครบแล้ว)
+  // รอบ 1 = เริ่มจับเวลา · รอบ 2 = จำนวน · สถานะ · OK (เวลาเดินจนกด OK)
+  const scanInfoRef = useRef(null);   // ยอดทำแล้ว / สั่ง ของสแกนล่าสุด (เตือนตั้งแต่เริ่มงานถ้าครบแล้ว)
   async function showScannedUnit(u, gen = jobGenRef.current) {
-    if (gen !== jobGenRef.current) return false;   // ★ B23: สแกนนี้เริ่มก่อนกดยกเลิก → ทิ้ง
-    // ★ 2026-10-10 ตรวจรอบ 2: พัก/เครื่องหยุดอยู่ แต่กล้องยังเปิดค้างใต้แผ่นบัง → ป้ายที่ผ่านหน้ากล้องเริ่มจับเวลาเอง (ช่วงพักถูกนับเป็นเวลาทำงาน)
+    if (gen !== jobGenRef.current) return false;   // สแกนนี้เริ่มก่อนกดยกเลิก → ทิ้ง
+    // พัก/หยุดอยู่แต่กล้องยังเปิดใต้แผ่นบัง — ไม่ให้ป้ายที่ผ่านหน้ากล้องเริ่มจับเวลา
     if (holdRef.current) { errorBeep(); flash(holdMsg(), "warn"); return false; }
-    // ★ โหมดสแกนครั้งเดียว: สแกน = ทำเสร็จแล้ว → ตรวจเหมือนเดิม → หน้าจำนวน + สถานะ → OK (ไม่จับเวลา)
+    // โหมดสแกนครั้งเดียว: สแกน = ทำเสร็จแล้ว → หน้าจำนวน + สถานะ → OK (ไม่จับเวลา)
     if (quickRef.current) {
-      // ★ 2026-10-10 ตรวจรอบ 2: ป้ายเดียวกับที่เพิ่งบันทึก (ภายใน 90 วิ) — มักเป็นป้ายเดิมที่ยังค้างหน้ากล้อง → ถามก่อน (กันนับซ้ำ)
+      // ป้ายเดียวกับที่เพิ่งบันทึกภายใน 90 วิ (มักยังค้างหน้ากล้อง) → ถามก่อน กันนับซ้ำ
       const ls = lastSavedRef.current;
       if (ls && u && ls.unitId === u.id && Date.now() - ls.at < 90 * 1000) {
         errorBeep();
@@ -1284,26 +1260,26 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
     }
     const job = unitRef.current;
     if (job) {
-      // รอบ 2: QR ไหนก็ได้ ขอแค่เป็นเบอร์พาร์ทเดียวกัน (โปรเจคเดียวกัน) กับที่เริ่มไว้
+      // รอบ 2: QR ใดก็ได้ที่เป็นเบอร์พาร์ท + โปรเจคเดียวกับที่เริ่มไว้
       if (!samePartAsJob(u, job)) return false;
       if (!(await loadScannedUnit(u))) return false;
-      setQty((q) => (q > 0 ? q : 1));       // ค่าเริ่ม 1 (เหมือนเดิม) — แก้เป็นจำนวนจริงที่ทำได้
+      setQty((q) => (q > 0 ? q : 1));       // ค่าเริ่ม 1 — แก้เป็นจำนวนจริงที่ทำได้
       clearTimeout(toastRef.current); setToast(null);   // ล้างข้อความเตือน "ไม่ตรง" ของรอบก่อน (สแกนถูกแล้ว)
       setStep(STEP.PART);
       return true;
     }
-    const t0 = Date.now();   // เวลาเริ่มจริง = ตอนสแกนรอบ 1 (ก่อนรอถามข้อมูลจาก DB)
+    const t0 = Date.now();   // เวลาเริ่ม = ตอนสแกนรอบ 1 (ก่อนรอ DB)
     if (!(await loadScannedUnit(u))) return false;
     if (gen !== jobGenRef.current) return false;   // ยกเลิกไปแล้วระหว่างรอ → ไม่เริ่มงานผี
     setQty(0);                                // จำนวนใส่ตอนสแกนรอบ 2
     pauseRef.current = { total: 0, since: null };
-    startTsRef.current = t0; startTimer();   // ★ เริ่มจับเวลาตอนสแกนรอบ 1
-    loadTypical(u);                          // ★ รอบ 13: เวลาปกติต่อชิ้นของเบอร์นี้ (ไว้เตือนตอนกด OK)
+    startTsRef.current = t0; startTimer();
+    loadTypical(u);                          // เวลาปกติต่อชิ้น (ไว้เตือนตอนกด OK)
     setStep(STEP.REC);
-    // ★ 2026-12-03 ทดสอบหน้าเครื่อง: สแกนเบอร์ที่ทำครบแล้ว — เดิมเตือน "เกินจำนวนสั่ง" ตอนจบงาน (ทำไปแล้ว) → เตือนตั้งแต่เริ่ม
+    // เบอร์ที่ทำครบแล้ว → เตือนตั้งแต่เริ่มงาน ไม่ใช่ตอนจบ
     const si = scanInfoRef.current;
-    // ★ 2026-12-15 (#5): ป้ายใบละชิ้นที่บันทึกขั้นตอนนี้ไปแล้ว (เครื่องอื่น หรือเครื่องนี้ Finished แล้ว) → เตือนตั้งแต่สแกนรอบ 1
-    //   ยกเว้น In Process ของเครื่องนี้เอง = มาปิดงาน (บันทึก Finished ได้ ไม่นับเพิ่ม)
+    // ป้ายใบละชิ้นที่บันทึกขั้นตอนนี้แล้ว (เครื่องอื่น หรือเครื่องนี้ Finished) → เตือนตั้งแต่สแกนรอบ 1
+    // ยกเว้น In Process ของเครื่องนี้เอง = มาปิดงาน (ไม่นับเพิ่ม)
     const hd = si && si.scope === "unit" ? si.holder : null;
     if (hd && !(hd.machine_id === machine?.id && hd.status === "inprocess")) {
       errorBeep();
@@ -1322,7 +1298,7 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
             "Timer started — load the piece · when done press SCAN and scan again"), "ok");
     return true;
   }
-  // รอบ 2 ต้องตรงกับงานที่เริ่มไว้ทั้ง เบอร์พาร์ท + โปรเจค + Release (QR ไหนก็ได้) · ไม่ตรง = เตือน บอกว่าไม่ตรงตรงไหน
+  // รอบ 2 ต้องตรงงานที่เริ่ม: เบอร์พาร์ท + โปรเจค + Release (QR ใดก็ได้) · ไม่ตรง = บอกว่าไม่ตรงตรงไหน
   function samePartAsJob(u, job) {
     const norm = (x) => String(x || "").trim().toUpperCase();
     const jp = job.part_master || {}, up = u?.part_master || {};
@@ -1349,11 +1325,11 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
   const curOpId = () => op?.id || user.operation?.id || null;
   async function onDecoded(qr) {
     if (!qr) return false;
-    const gen = jobGenRef.current;              // ★ B23: รุ่นงานตอนเริ่มสแกน (ยกเลิกระหว่างค้น = ทิ้งผล)
+    const gen = jobGenRef.current;              // รุ่นงานตอนเริ่มสแกน (ยกเลิกระหว่างค้น = ทิ้งผล)
     setBusy(true);
     const u = await findUnitByQr(qr);           // QR = ระบุชิ้น/โปรเจค/ใบเจาะจงเสมอ
     if (u) { setBusy(false); return await showScannedUnit(u, gen); }   // โปรเจคปิด → คืน false ให้สแกนต่อได้
-    // ★ Modify: QR ที่ถูกยกเลิก (ลดจำนวน/ยกเลิก Part) → บอกให้ชัดว่ายกเลิกใน M ไหน (ไม่ใช่แค่ "ไม่พบ")
+    // Modify: QR ที่ถูกยกเลิก → บอกว่ายกเลิกใน M ไหน ไม่ใช่แค่ "ไม่พบ"
     { const cq = await lookupCancelledQr(qr); if (cq) { setBusy(false); errorBeep(); flash(cancelledQrMsg(cq), "warn"); return false; } }
     // ไม่เจอด้วย QR → เผื่อชี้กล้องที่ "เบอร์พาร์ท": ตรงโปรเจคเดียวใช้เลย · หลายโปรเจค → อย่าเดา ให้พิมพ์เลือก
     const opts = await findManualPartOptions(qr, curOpId());
@@ -1367,7 +1343,7 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
     }
     errorBeep(); flash(notFoundMsg("ไม่พบ QR/เบอร์พาร์ทนี้ในระบบ — สแกนใหม่ หรือพิมพ์ให้ถูกต้อง"), "warn"); return false;
   }
-  // ★ 2026-12-03 ทดสอบออฟไลน์: ค้นจากแคช (เน็ตหลุด / เซิร์ฟเวอร์ล่ม) แล้วไม่เจอ ≠ ไม่มีในระบบ → บอกให้ตรง
+  // ค้นจากแคช (ออฟไลน์ / server ล่ม) แล้วไม่เจอ ≠ ไม่มีในระบบ → บอกให้ตรง
   const notFoundMsg = (online) => (lastQrLookupOffline()
     ? t("ออฟไลน์ — ยังไม่มีข้อมูลชิ้นนี้ในเครื่อง · ต่อเน็ตแล้วสแกนอีกครั้ง (ชิ้นนี้อาจมีในระบบ)", "Offline — this piece isn't stored on this device yet · reconnect and scan again (it may exist in the system)")
     : online);
@@ -1395,7 +1371,7 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
   // คนงานเลือกโปรเจคแล้ว → ใช้ชิ้นตัวแทนของโปรเจคนั้น
   async function onPickUnit(u) { if (u) { setBusy(false); await showScannedUnit(u); } }
 
-  // ★ รอบ 13: เวลาปกติต่อชิ้น (ค่ากลาง 40 ครั้งล่าสุดของเบอร์นี้ × ขั้นตอนหลัก) → เตือนเวลาผิดปกติตอนกด OK
+  // เวลาปกติต่อชิ้น = ค่ากลาง 40 ครั้งล่าสุดของเบอร์ × ขั้นตอนหลัก → เตือนเวลาผิดปกติตอนกด OK
   const typicalRef = useRef(null);   // { key, v:{ n, median } }
   const durWarnedRef = useRef(null); // เตือนแล้วสำหรับงานไหน (เวลาเริ่ม) — เตือนครั้งเดียวต่องาน
   function loadTypical(u) {
@@ -1422,8 +1398,7 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
     return null;
   }
 
-  // กด OK = บันทึกทันที (ไม่ต้องกด SAVE อีก)
-  // ★ 2026-10-10 ตรวจรอบ 3: กันกด OK ซ้ำระหว่างหน้าต่างถาม (ครั้งที่ 2 ข้ามคำเตือนแล้วบันทึก + ครั้งแรกบันทึกซ้ำอีก)
+  // กด OK = บันทึกทันที · กันกดซ้ำระหว่างหน้าต่างถาม (ไม่งั้นข้ามคำเตือนและบันทึกซ้ำ)
   const confirmingRef = useRef(false);
   async function confirmPart() {
     if (confirmingRef.current || savingRef.current) return;
@@ -1431,7 +1406,7 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
     try { await confirmPartInner(); } finally { confirmingRef.current = false; }
   }
   async function confirmPartInner() {
-    // ★ 2026-10-10 ตรวจรอบ 3: จำรุ่นงาน/ชิ้น/step ก่อนถาม → หลังตอบแล้วงานเปลี่ยน (ยกเลิก/สแกนใหม่) = ไม่บันทึก
+    // จำรุ่นงาน/ชิ้น/step ก่อนถาม → หลังตอบแล้วงานเปลี่ยน = ไม่บันทึก
     const gen0 = jobGenRef.current, unit0 = unitRef.current, step0 = stepRef.current;
     const stillSame = () => gen0 === jobGenRef.current && unit0 === unitRef.current && step0 === stepRef.current;
     if (!status) { flash("เลือกสถานะ In Process หรือ Finished", "warn"); return; }
@@ -1457,25 +1432,24 @@ function MachineStation({ user, onLogout, onKicked, onExpired, dept = "machine" 
       confirmText: t("ยืนยัน", "Confirm"),
       cancelText: t("ยกเลิก", "Cancel"),
     }))) return;
-    if (!stillSame()) return;   // ★ 2026-10-10 ตรวจรอบ 3: งานเปลี่ยนระหว่างถาม → ไม่บันทึก
-    // ★ 2026-12-15 (#5): ป้ายใบละชิ้น = ครั้งละ 1 ชิ้น (server ก็ไม่รับ · เตือนก่อนส่ง ไม่ต้องรอคำตอบ)
+    if (!stillSame()) return;   // งานเปลี่ยนระหว่างถาม → ไม่บันทึก
+    // ป้ายใบละชิ้น = ครั้งละ 1 ชิ้น (server ก็ไม่รับ · เตือนก่อนส่ง)
     if (scanInfoRef.current?.scope === "unit" && Number(qty) > 1) {
       errorBeep();
       flash(scanConflictText({ reason: "unit_qty", qty }, t), "warn");
       return;
     }
-    // ★ 2026-11-17 (SIM4 F3): เกินจำนวนสั่ง
-    //   ป้ายนี้เคยบันทึกขั้นตอนนี้แล้ว + ยอดจะเกินจำนวนสั่ง = สแกนป้ายเดิมซ้ำ → ไม่บันทึก (เดิมบันทึกได้ → 5/4 · QR เดียวบันทึก 2 ครั้ง)
-    //   ป้ายใหม่ แต่เกินจำนวนสั่ง (ทำเผื่อ / สแปร์) → ถามชัด ๆ ก่อน (ค่าเริ่ม = ไม่บันทึก) · ยังไม่เกิน = บันทึกตามปกติ (In Process → Finished ป้ายเดิมได้)
+    // เกินจำนวนสั่ง: ป้ายเคยบันทึกขั้นตอนนี้แล้ว = สแกนซ้ำ → ไม่บันทึก
+    // ป้ายใหม่แต่เกิน (เผื่อ / สแปร์) → ถามก่อน (ค่าเริ่ม = ไม่บันทึก) · ไม่เกิน = บันทึกปกติ
     {
       const tot = progress?.noOp ? null : (progress?.total ?? null);
       const doneNow = Number(progress?.done) || 0;
       const proj = doneNow + (Number(qty) || 0);
-      // In Process → Finished ของเครื่องนี้ (ยังไม่เคย Finished) = ปิดงานเดิม ไม่ใช่สแกนซ้ำ — ยอด In Process นับอยู่ใน done แล้ว จึงไม่ถือว่าเกิน
+      // In Process → Finished ของเครื่องนี้ = ปิดงาน ไม่ใช่สแกนซ้ำ (ยอดนับใน done แล้ว จึงไม่ถือว่าเกิน)
       const closingInProcess = status === "finished" && statusLock.inProcessExists && !statusLock.finishedExists;
       if (tot != null && proj > tot && !closingInProcess) {
         const pn = unit?.part_master?.part_no || "";
-        // ★ 2026-12-15 (#5): ป้ายรวมล็อต = คุมยอดทั้งล็อตตั้งแต่ครั้งแรก (server ไม่รับ) → ไม่ถามสแปร์ บอกยอดที่ใส่ได้
+        // ป้ายรวมล็อต = คุมยอดทั้งล็อต (server ไม่รับเกิน) → ไม่ถามสแปร์ บอกยอดที่ใส่ได้
         if (scanInfoRef.current?.scope === "lot") {
           errorBeep();
           flash(`${pn}: ${scanConflictText({ reason: "over_lot", done: doneNow, total: tot }, t)}`, "warn");
@@ -1494,7 +1468,7 @@ Scan the next piece · if this piece was really remade, tell the office`),
           return;
         }
         errorBeep();
-        if (!(await askConfirm({ title: t(`เกินจำนวนสั่ง +${nc(proj - tot)} ชิ้น`, `Over the order by ${proj - tot}`), tone: "warn",   // ★ 2026-12-10 ผู้ใช้: สแกนเกินจำนวนที่ปล่อย "แค่เตือน" — ค่าเริ่ม = บันทึก
+        if (!(await askConfirm({ title: t(`เกินจำนวนสั่ง +${nc(proj - tot)} ชิ้น`, `Over the order by ${proj - tot}`), tone: "warn",   // สแกนเกินจำนวนที่ปล่อยแค่เตือน — ค่าเริ่ม = บันทึก
           message: t(`${pn}: สั่ง ${nc(tot)} · ทำแล้ว ${nc(doneNow)} · ครั้งนี้ ${nc(qty)} → รวม ${nc(proj)}
 
 เกินจำนวนที่ปล่อย — บันทึกได้ (ทำเผื่อ / สแปร์) · ถ้าสแกนผิด ให้กด "ไม่บันทึก"`,
@@ -1505,9 +1479,8 @@ Over the released quantity — you can still save (spare) · if this was a wrong
         if (!stillSame()) return;
       }
     }
-    // หมายเหตุ: ไม่เด้ง confirm "ทำซ้ำ (rework)" อีกแล้ว — เตือนแบบไม่บล็อก (ไม่หยุดเวลา) และเฉพาะ
-    //   ตอน "เกินจำนวนสั่ง" เท่านั้น (ดูป้าย ⚠ เกินจำนวนสั่ง ในการ์ด · ยังไม่เกิน = ไม่เตือน)
-    // ★ รอบ 13: เวลาผิดปกติ (เร็ว/ช้ากว่าปกติมาก) → ถามก่อนบันทึก (ครั้งเดียวต่องาน · มีเหตุผลรอบช้าแล้ว = ไม่ถามเรื่องช้า)
+    // ไม่ถาม rework · เกินจำนวนสั่งเตือนแบบไม่บล็อก
+    // เวลาผิดปกติ (เร็ว/ช้ากว่าปกติมาก) → ถามก่อนบันทึก ครั้งเดียวต่องาน (มีเหตุผลรอบช้าแล้วไม่ถามเรื่องช้า)
     const iss = quick ? null : durationIssue();   // โหมดสแกนครั้งเดียว = ไม่มีเวลา ไม่ต้องตรวจ
     if (iss && durWarnedRef.current !== startTsRef.current && !(iss.kind === "slow" && slowArmed)) {
       durWarnedRef.current = startTsRef.current;
@@ -1519,7 +1492,7 @@ Over the released quantity — you can still save (spare) · if this was a wrong
             `⏱ Unusually long: ${hms(iss.secs)} for ${qty} pc${typ}\n\nDid you forget "Break/Stop"? If this round really was slow, press "Go back" and use REPORT → reason`);
       if (!(await askConfirm({ title: t("ตรวจเวลาก่อนบันทึก", "Check the time"), message: msg, tone: "warn",
         confirmText: t("บันทึกตามนี้", "Save anyway"), cancelText: t("กลับไปตรวจ", "Go back") }))) return;
-      if (!stillSame()) return;   // ★ 2026-10-10 ตรวจรอบ 3: งานเปลี่ยนระหว่างถาม → ไม่บันทึก
+      if (!stillSame()) return;   // งานเปลี่ยนระหว่างถาม → ไม่บันทึก
     }
     await doSave();
   }
@@ -1527,28 +1500,23 @@ Over the released quantity — you can still save (spare) · if this was a wrong
   // ── บันทึก (เรียกจากปุ่ม OK) ─────────────────────────────────────────────
   async function doSave() {
     if (savingRef.current) return;      // กันกด OK รัวๆ → บันทึกซ้ำ (re-entrancy)
-    // ★ หน้าเครื่อง: บันทึก "ทุกขั้นตอนที่เลือก" (CNC ทำหลายขั้นในครั้งเดียว) · ต้องเลือกอย่างน้อย 1 ขั้นตอน
-    // ★ รอบ 11 (A3): เรียงตามลำดับกระบวนการ (seq) — ตัวแรก = ขั้นตอนหลัก (ตัวเดียวกับที่ใช้นับเลขวิ่ง/ล็อกสถานะ)
+    // หน้าเครื่องบันทึกทุกขั้นที่เลือก (อย่างน้อย 1) · เรียงตาม seq ตัวแรก = ขั้นตอนหลัก (ตัวเดียวกับที่นับเลขวิ่ง/ล็อกสถานะ)
     const opIds = (dept === "machine")
       ? (selOps.length ? selOps.map((o) => o.id) : (op?.id ? [op.id] : []))
       : [op?.id || null];
     if (opIds.length === 0) { flash(t("เลือกอย่างน้อย 1 ขั้นตอนก่อนบันทึก", "pick at least one operation first"), "warn"); return; }
     savingRef.current = true;
     setBusy(true);
-    // สร้าง client_id ครั้งเดียวต่อการบันทึกชิ้นนี้ · ถ้ากด OK ซ้ำ (retry หลังพลาด) ใช้ตัวเดิม
-    // → ฝั่ง DB dedup ด้วย client_id ได้ กันบันทึกซ้ำแม้ error ที่ไม่ใช่เน็ต (เช่น insert สำเร็จแต่ตอบกลับพลาด)
-    // ★ ต้องเป็น "UUID จริง" เสมอ (คอลัมน์ client_id เป็น uuid) — newClientId() รับประกันได้แม้เครื่อง
-    //   ไม่มี crypto.randomUUID (เปิดผ่าน http / webview เก่า) · เดิมใช้ fallback ที่ไม่ใช่ UUID → insert พัง
+    // client_id ครั้งเดียวต่อการบันทึกชิ้นนี้ (retry ใช้ตัวเดิม) → DB dedup
+    // ต้องเป็น UUID จริง (คอลัมน์ uuid) — newClientId() รับประกันแม้ไม่มี crypto.randomUUID (http / webview เก่า)
     if (!clientIdMapRef.current) clientIdMapRef.current = {};   // client_id แยกต่อขั้นตอน (คงเดิมตอน retry)
-    // ★ สร้าง client_id ของ "ทุกขั้นตอน" ล่วงหน้า แล้วเซฟลง draft ก่อนยิง —
-    //   ถ้ารีโหลด/แอปอัปเดตกลางการบันทึก (insert ติดแล้วแต่ตอบกลับหาย) แล้วกู้งานมากด OK ซ้ำ จะใช้ id เดิม → DB dedup ไม่บันทึกซ้ำ
+    // สร้าง client_id ทุกขั้นแล้วเซฟลง draft ก่อนยิง — รีโหลดกลางการบันทึกแล้วกด OK ซ้ำ จะใช้ id เดิม DB ไม่บันทึกซ้ำ
     for (const oid of opIds) { const k = String(oid); if (!clientIdMapRef.current[k]) clientIdMapRef.current[k] = newClientId(); }
     try { const raw = localStorage.getItem(DKEY); const d0 = raw ? JSON.parse(raw) : {}; d0.clientIdMap = clientIdMapRef.current; localStorage.setItem(DKEY, JSON.stringify(d0)); } catch { /* localStorage เต็ม/ปิด — ข้าม */ }
     try {
       // น้ำหนักต่อชิ้น (mirror ฝั่งเซิร์ฟเวอร์: unit.weight ?? part_master.unit_weight) → เก็บลงคิวไว้โชว์ยอดออฟไลน์
       const wpp = Number(unit.weight ?? unit.part_master?.unit_weight ?? 0) || 0;
-      // ★ count-once: 1 สแกน = 1 รอบเครื่อง · ขั้นตอน "หลัก" (ตัวแรกที่เลือก) นับจำนวน/เวลา/น้ำหนักจริง
-      //   ขั้นตอนอื่นที่เลือก = บันทึกเป็น "ทำแล้ว" แต่ยอด 0 (ไม่บวกจำนวน/เวลา/น้ำหนักซ้ำตามจำนวนขั้นตอน)
+      // 1 สแกน = 1 รอบเครื่อง: ขั้นตอนหลักนับจำนวน/เวลา/น้ำหนักจริง · ขั้นอื่นบันทึกว่าทำแล้วยอด 0
       const primaryId = opIds[0];
       const pk = String(primaryId);
       if (!clientIdMapRef.current[pk]) clientIdMapRef.current[pk] = newClientId();
@@ -1556,13 +1524,13 @@ Over the released quantity — you can still save (spare) · if this was a wrong
         qr: unit.qr_code,
         quantity: qty,
         materialLengthMm: (quick || materialLen === "") ? null : Number(materialLen),
-        processSeconds: quick ? 0 : activeSecs(),   // ★ โหมดสแกนครั้งเดียว = ไม่จับเวลา (0)   // ★ คิดจากเวลาเริ่มจริง (ไม่พึ่งนาฬิกาบนจอ) · ★ รอบ 13: ไม่รวมช่วงพัก/หยุด
+        processSeconds: quick ? 0 : activeSecs(),   // โหมดสแกนครั้งเดียว = 0 · คิดจากเวลาเริ่มจริง ไม่รวมช่วงพัก/หยุด
         status,
         releaseId: unit.release_id,   // ใช้คำนวณ running number ตอนออฟไลน์
-        operationId: primaryId,       // ★ ขั้นตอนหลัก — นับยอด/เวลา/น้ำหนักจริง
-        clientId: clientIdMapRef.current[pk], // ★ คงเดิมตอน retry
-        weight: qty * wpp,            // ★ ยอดน้ำหนักงานนี้ (ไว้บวกยอดรวมออฟไลน์)
-        // ★ 2026-12-03 แถวที่รอซิงค์ในตารางหน้าเครื่อง (เดิมขึ้น "- - - -" ไม่มีเบอร์ / Release)
+        operationId: primaryId,       // ขั้นตอนหลัก — นับยอด/เวลา/น้ำหนักจริง
+        clientId: clientIdMapRef.current[pk], // คงเดิมตอน retry
+        weight: qty * wpp,            // ไว้บวกยอดรวมออฟไลน์
+        // ข้อมูลแสดงแถวที่รอซิงค์ในตารางหน้าเครื่อง (เบอร์ / Release)
         view: { part_no: unit.part_master?.part_no || "", rel_no: unit.release?.release_order || "", mdf_no: unit.part_master?.mdf_no || "", rev: unit.part_master?.rev || "",
           req: unit.release?.qty ?? null, length_mm: unit.release?.length_mm ?? unit.part_master?.default_length_mm ?? null, unit_weight: wpp || null,
           inventory_code: unit.release?.material || unit.part_master?.inventory_code || unit.part_master?.material || "" },
@@ -1581,11 +1549,11 @@ Over the released quantity — you can still save (spare) · if this was a wrong
       }
       let anyRow = false;
       if (res.daily) setDaily(res.daily);
-      // ★ 2026-12-15 (#5): ปิดงานป้ายใบละชิ้น = server นับ 0 (นับไปแล้วตอน In Process) → ไม่เพิ่มแถว 0 ชิ้น (machine_day ก็ไม่แสดง)
+      // ปิดงานป้ายใบละชิ้น server นับ 0 (นับแล้วตอน In Process) → ไม่เพิ่มแถว 0 ชิ้น
       if (res.row && Number(res.row.qty) > 0) { setRows((rs) => [...rs, res.row]); setNewRowId(res.row.id || `${Date.now()}`); anyRow = true; }
       // ขั้นตอนอื่นที่เลือก — มาร์กว่า "ทำแล้ว" ยอด 0 (ไม่บวกซ้ำ) · นับผลไว้แจ้งบนจอ (วินิจฉัยบนแท็บเล็ตได้)
       let coOk = 0, coFail = 0, coReason = "", coParked = 0;
-      // ★ 2026-10-10 ตรวจรอบ 3: token หมดอายุ (เซสชันถูกล้าง) → ไม่ยิงขั้นตอนร่วมต่อ (จะเข้าคิวแบบไม่มีเจ้าของ) · เก็บเข้า "ซิงค์ไม่สำเร็จ" ในชื่อบัญชีนี้แทน
+      // token หมดอายุ → ไม่ยิงขั้นตอนร่วมต่อ (จะเข้าคิวไม่มีเจ้าของ) · เก็บเข้า "ซิงค์ไม่สำเร็จ" ในชื่อบัญชีนี้
       let authGone = !!res.authExpired;
       const coOwner = { emp: user.id, code: user.code || null, name: user.name || null, machine: user.machine?.id || null, machineCode: user.machine?.code || null };
       for (const oid of opIds.slice(1)) {
@@ -1602,11 +1570,10 @@ Over the released quantity — you can still save (spare) · if this was a wrong
         let cr = null;
         if (authGone) cr = { ok: false, reason: "unauthorized" };
         else { try { cr = await recordMachineWork(payload); } catch { cr = { ok: false, reason: "exception" }; } }
-        if (cr && cr.authExpired) authGone = true;   // ★ 2026-10-10 ตรวจรอบ 3: ตัวนี้เข้าคิวแล้ว แต่ตัวถัดไปหยุด
+        if (cr && cr.authExpired) authGone = true;   // ตัวนี้เข้าคิวแล้ว แต่ตัวถัดไปหยุด
         if (cr && cr.ok !== false) { coOk++; continue; }
         coFail++; coReason = cr?.reason || coReason;
-        // ★ รอบ 11 (B20): ขั้นตอนร่วมที่บันทึกไม่ได้ → เก็บเข้า "ซิงค์ไม่สำเร็จ" + แจ้งออฟฟิศ (เดิมหายเงียบ)
-        //   (client_id เดิม → กด "ลองซิงค์ใหม่" แล้วไม่ซ้ำ)
+        // ขั้นตอนร่วมที่บันทึกไม่ได้ → เก็บเข้า "ซิงค์ไม่สำเร็จ" + แจ้งออฟฟิศ (client_id เดิม ลองใหม่ไม่ซ้ำ)
         const mw = {
           p_qr: String(payload.qr || "").trim(), p_quantity: 0,
           p_material_length: payload.materialLengthMm, p_process_seconds: 0, p_status: status || "inprocess",
@@ -1615,9 +1582,9 @@ Over the released quantity — you can still save (spare) · if this was a wrong
         if (addRejected({ machineWork: mw, release_id: unit.release_id || null, weight: 0, qid: payload.clientId, owner: coOwner }, cr?.reason || "cotick_failed")) coParked++;
       }
       const savedSteps = 1 + coOk;   // ขั้นตอนหลัก + co-tick ที่สำเร็จ
-      if (quick) lastSavedRef.current = { unitId: unit.id, at: Date.now() };   // ★ 2026-10-10 ตรวจรอบ 2: กันป้ายเดิมค้างหน้ากล้อง
+      if (quick) lastSavedRef.current = { unitId: unit.id, at: Date.now() };   // กันป้ายค้างหน้ากล้อง
       setStorageFull(false);   // บันทึก/เข้าคิวได้แล้ว = ที่เก็บไม่เต็มแล้ว
-      // ★ รอบ 13: แนบเหตุผล "รอบช้า" ได้ทั้งออนไลน์ (record id) และออฟไลน์ (client_id → ส่งหลังงานซิงค์) · ค้างไว้ต่อจนกดยกเลิก
+      // แนบเหตุผล "รอบช้า" ได้ทั้งออนไลน์ (record id) และออฟไลน์ (client_id ส่งหลังงานซิงค์) · ค้างจนกดยกเลิก
       if (slowArmed) {
         const recId = res && res.row && res.row.id ? res.row.id : null;
         stationSlowReason({ machineId: machine?.id, recordId: recId, recordClientId: recId ? null : clientIdMapRef.current[pk],
@@ -1627,19 +1594,19 @@ Over the released quantity — you can still save (spare) · if this was a wrong
         okBeep();
         flash("เน็ตสะดุด — เก็บเข้าคิวแล้ว จะซิงค์ให้อัตโนมัติ", "ok");
         resetAll(true);        // เก็บความยาววัสดุไว้ (มักเท่าเดิมทั้งชุด)
-        reload();              // ★ อัปเดตยอด "วันนี้" + ตารางจากคิวออฟไลน์ (offlineMachineDay รวมงานค้าง) — กันคนงานเห็นยอดนิ่งแล้วสแกนซ้ำ
+        reload();              // อัปเดตยอดวันนี้รวมคิวออฟไลน์ — กันคนงานเห็นยอดนิ่งแล้วสแกนซ้ำ
         return;
       }
       if (!anyRow) reload();   // เผื่อ server ไม่คืน row — ดึงยอด/ตารางใหม่
-      else getStationDayOps().then((d) => setDayOps(d)).catch(() => {});   // ★ รอบ 13: ยอดแยกขั้นตอนอัปเดตทันที
-      okBeep();                // ★ เสียง+สั่นยืนยันสำเร็จ (เดิมสำเร็จเงียบ คนงานไม่รู้ว่าบันทึกแล้ว)
+      else getStationDayOps().then((d) => setDayOps(d)).catch(() => {});
+      okBeep();
       // แจ้งผลจำนวนขั้นตอนที่บันทึก — โชว์บนจอ (เห็นบนแท็บเล็ตโดยไม่ต้องเปิด DevTools)
       if (opIds.length > 1 && coFail > 0) {
         flash(t(`บันทึก ${nc(savedSteps)}/${nc(opIds.length)} ขั้นตอน · พลาด ${coFail} (${reasonText(coReason, t)})${coParked ? " — เก็บไว้ที่ \"ซิงค์ไม่สำเร็จ\" แล้ว" : ""}`,
                 `Saved ${nc(savedSteps)}/${nc(opIds.length)} steps · ${coFail} failed (${reasonText(coReason, t)})${coParked ? " — kept under “failed to sync”" : ""}`), "warn");
       } else {
-        // โชว์จำนวนขั้นตอนเสมอ (ต่างจากข้อความเดิม) → ถ้ายังเห็น "บันทึกแล้ว ✓ พร้อมงานถัดไป" = แท็บเล็ตยังรันโค้ดเก่า (แคช)
-        // ★ 2026-12-15 (#5): ปิดงาน In Process → Finished นับเฉพาะส่วนที่ยังไม่นับ — บอกให้รู้ว่าทำไมยอดไม่เพิ่มเท่าที่ใส่
+        // โชว์จำนวนขั้นตอนเสมอ → ถ้ายังเห็น "บันทึกแล้ว ✓ พร้อมงานถัดไป" = แท็บเล็ตยังรันโค้ดแคชเก่า
+        // ปิดงาน In Process → Finished นับเฉพาะส่วนที่ยังไม่นับ — บอกว่าทำไมยอดเพิ่มไม่เท่าที่ใส่
         const cnt = res.counted != null ? Number(res.counted) : null;
         if (cnt != null && cnt < Number(qty)) {
           flash(t(`บันทึกครบ ${savedSteps} ขั้นตอน ✓ · ปิดงาน In Process — นับเพิ่ม ${nc(cnt)} ชิ้น (ที่เหลือนับไปแล้ว)`,
@@ -1671,7 +1638,7 @@ Over the released quantity — you can still save (spare) · if this was a wrong
       el.style.maxHeight = "";                            // ≤ 6 แถว → ไม่ต้องล็อก
     }
   }, []);
-  // ★ รอบ 11 (L1): เลื่อนลงแถวล่าสุด "เฉพาะตอนมีแถวใหม่" (เดิมทุก 45 วิ ที่รีเฟรช → กำลังดูแถวเก่าก็เด้งลงล่าง)
+  // เลื่อนลงแถวล่าสุดเฉพาะตอนมีแถวใหม่ (ไม่เด้งตอนรีเฟรชรายรอบ)
   const lastRowCountRef = useRef(-1);
   useEffect(() => {
     lockTableHeight();
@@ -1712,7 +1679,7 @@ Over the released quantity — you can still save (spare) · if this was a wrong
   }, [dept, asmComplete, asmChildren.length]);
 
   // เปลี่ยนขั้นตอน → ล้างสถานะประกอบที่ค้าง (กันสับสนข้ามงาน)
-  const asmOpRestoreRef = useRef(null);   // ★ 2026-10-10 ตรวจรอบ 3: op ที่เพิ่งกู้จาก WIP → ข้ามการล้างรอบนี้ (ไม่งั้นล้าง WIP ที่เพิ่งกู้)
+  const asmOpRestoreRef = useRef(null);   // op ที่เพิ่งกู้จาก WIP → ข้ามการล้างรอบนี้ (ไม่งั้นล้าง WIP ที่เพิ่งกู้)
   useEffect(() => {
     if (asmOpRestoreRef.current != null && asmOpRestoreRef.current === (op?.id ?? null)) { asmOpRestoreRef.current = null; return; }
     setAsmParent(null); setAsmChildren([]); asmClientRef.current = null; setPackPhotos([]); setPhotoOpen(false);
@@ -1738,7 +1705,7 @@ Over the released quantity — you can still save (spare) · if this was a wrong
           setAsmChildren(kids);
           if (w.parentQty != null) setAsmParentQty(Math.max(0, Math.floor(Number(w.parentQty) || 0)));   // กู้ "จำนวนที่จะทำ" + สถานะยืนยันจำนวน (ซับ) — refresh แล้วไม่ต้องตั้งใหม่
           if (w.qtyLocked) setAsmQtyLocked(true);
-          // ★ 2026-10-10 ตรวจรอบ 3: กู้ขั้นตอนที่เลือกไว้ (ถ้ายังเป็นขั้นตอนของสเตชันนี้) — เดิมกู้แล้วบันทึกเป็นขั้นตอนค่าเริ่มต้น
+          // กู้ขั้นตอนที่เลือกไว้ด้วย (ถ้ายังเป็นของสเตชันนี้) ไม่งั้นบันทึกเป็นค่าเริ่มต้น
           const wop = w.opId != null ? machineOps.find((o) => o.id === w.opId) : null;
           if (wop && wop.id !== op?.id) { asmOpRestoreRef.current = wop.id; setOp(wop); }
           flash(kids.length
@@ -1755,11 +1722,11 @@ Over the released quantity — you can still save (spare) · if this was a wrong
   useEffect(() => {
     if (dept === "machine" || !asmWipLoadedRef.current) return;
     try {
-      if (asmParent) localStorage.setItem(asmWipKey, JSON.stringify({ v: 1, parent: asmParent, children: asmChildren, parentQty: asmParentQty, qtyLocked: asmQtyLocked, opId: op?.id ?? null, savedAt: Date.now() }));   // ★ 2026-10-10 ตรวจรอบ 3: เก็บ opId
+      if (asmParent) localStorage.setItem(asmWipKey, JSON.stringify({ v: 1, parent: asmParent, children: asmChildren, parentQty: asmParentQty, qtyLocked: asmQtyLocked, opId: op?.id ?? null, savedAt: Date.now() }));
       else localStorage.removeItem(asmWipKey);   // ไม่มีเบอร์แม่ (Back / ยืนยันแล้ว) → ล้าง WIP
     } catch { /* เต็ม/ปิด — ข้าม */ }
   }, [asmParent, asmChildren, asmParentQty, asmQtyLocked, op?.id]);
-  // ★ 2026-10-10 ตรวจรอบ 3: เปิดหน้าค้างไว้ = ยังทำงานอยู่ → ต่ออายุ savedAt ทุก 60 วิ (เดิมงานยาว >6 ชม. รีโหลดแล้วถูกทิ้งเงียบ)
+  // เปิดหน้าค้าง = ยังทำงาน → ต่ออายุ savedAt ทุก 60 วิ (งานยาว > 6 ชม. รีโหลดแล้วไม่ถูกทิ้ง)
   useEffect(() => {
     const bump = (k) => { try { const raw = localStorage.getItem(k); if (!raw) return; const d = JSON.parse(raw); if (d && typeof d === "object") { d.savedAt = Date.now(); localStorage.setItem(k, JSON.stringify(d)); } } catch { /* ignore */ } };
     const id = setInterval(() => {
@@ -1777,7 +1744,7 @@ Over the released quantity — you can still save (spare) · if this was a wrong
   }, [asmDone]);
 
   function asmReset() { setAsmConflicts(new Map()); setAsmParent(null); setAsmParentQty(1); setAsmQtyLocked(false); setAsmChildren([]); setAsmPending(null); asmClientRef.current = null; setPackPhotos([]); setPhotoOpen(false); setAsmUndo(null); }
-  // ★ รอบ 12 (D): แตะชิปพลาด = เอาออกทันที → มีปุ่ม "↶ เอาคืน" 6 วิ (เดิมไม่มี undo ต้องสแกนใหม่)
+  // แตะชิปพลาด = เอาออกทันที → ปุ่ม "↶ เอาคืน" 6 วิ
   const [asmUndo, setAsmUndo] = useState(null);   // { child, idx }
   const asmUndoTimer = useRef(0);
   function asmRemoveChild(unitId) {
@@ -1803,14 +1770,14 @@ Over the released quantity — you can still save (spare) · if this was a wrong
     if (typeof navigator !== "undefined" && navigator.onLine === false) {
       errorBeep(); flash(t("ลบชิ้นที่บันทึกแล้วต้องออนไลน์ก่อน", "removing a saved child needs to be online"), "warn"); return;
     }
-    // ★ รอบ 12 (D): การ์ดยืนยันในแอป (window.confirm ถูกบล็อกบนจอ kiosk/PWA บางเครื่อง = กดแล้วเงียบ)
+    // การ์ดยืนยันในแอป: window.confirm ถูกบล็อกบน kiosk/PWA บางเครื่อง (กดแล้วเงียบ)
     if (!(await askConfirm({ message: t(`เอา ${partNo || "ลูกนี้"} ออกจากเบอร์แม่? (ลบชิ้นที่บันทึกไปแล้ว)`, `Remove ${partNo || "this child"} from the parent?`),
       tone: "danger", confirmText: t("เอาออก", "Remove"), cancelText: t("ยกเลิก", "Cancel") }))) return;
     setBusy(true);
     try {
       const res = await removeAssemblyChild(asmParent.unit.id, childUnitId);
       if (res && res.ok) {
-        // ★ รอบ 24: จดลงประวัติรายรอบว่า "เอาออก" (หลังบ้านเห็นว่าสเตชันไหนเอาอะไรออก) · ไม่สำเร็จไม่เป็นไร
+        // จดประวัติรายรอบว่า "เอาออก" (หลังบ้านเห็นว่าสเตชันไหนเอาอะไรออก) · ไม่สำเร็จไม่เป็นไร
         if (asmParent.batchOk) {
           const remQty = (asmParent.installed || []).filter((x) => x.child_unit_id === childUnitId).reduce((s, x) => s + Math.max(1, Math.floor(Number(x.qty) || 1)), 0);
           logAssemblyRemoval({ parentUnitId: asmParent.unit.id, childUnitId, qty: remQty || 1, operationId: op?.id || null });
@@ -1826,7 +1793,7 @@ Over the released quantity — you can still save (spare) · if this was a wrong
   async function asmAddPending(qty) {
     if (!asmPending) return;
     const q = Math.max(1, Math.floor(Number(qty) || 1));   // จำนวนที่กรอกในแผงยืนยัน (ค่าเริ่มต้น 1)
-    // ★ รอบ 25: แพ็กใส่จำนวน — รวมแล้วเกินใบบั้ง = ถามก่อน (ใส่ต่อได้)
+    // แพ็กใส่จำนวน — รวมแล้วเกินใบบั้ง = ถามก่อน (ใส่ต่อได้)
     if (asmPending.pack && asmPending.inBom && asmPending.bomQty != null) {
       const total = pmHave(asmPending.child_pm_id) + q;
       if (total > asmPending.bomQty) {
@@ -1839,7 +1806,7 @@ Over the released quantity — you can still save (spare) · if this was a wrong
         if (v !== "add") return;   // แผงกรอกจำนวนยังเปิดอยู่ — แก้แล้วกดใหม่
       }
     }
-    // ★ 2026-11-17 (SIM4 F7 รอบ 2): ประกอบ / แผง — จำนวนที่กรอกทำให้เกินแบบ (BOM × จำนวนที่ทำ) = ถามก่อน (เดิมเช็กแค่ตอนสแกน +1 → แก้จำนวนเป็น 9 ผ่านได้)
+    // ประกอบ / แผง: จำนวนที่กรอกทำให้เกินแบบ (BOM × จำนวนที่ทำ) = ถามก่อน (เช็กตอนสแกน +1 อย่างเดียวไม่พอ)
     if (asmPending.asm && !asmPending.bomOk && asmParent && (asmParent.bom || []).length) {
       const inBom = asmParent.bom.find((b) => b.child_pm_id === asmPending.child_pm_id);
       if (inBom) {
@@ -1862,7 +1829,7 @@ Add anyway?`),
     }
     setAsmChildren((prev) => {
       const i = prev.findIndex((c) => c.unit_id === asmPending.unit_id);
-      if (i >= 0) {   // เบอร์เดิมที่สแกนซ้ำ → บวกจำนวนเพิ่มในแถวเดิม (นับจำนวนรวม)
+      if (i >= 0) {   // สแกนเบอร์เดิมซ้ำ → บวกจำนวนในแถวเดิม
         const next = prev.slice();
         next[i] = { ...next[i], qty: (Number(next[i].qty) || 0) + q };
         return next;
@@ -1873,7 +1840,7 @@ Add anyway?`),
   }
   function asmCancelPending() { setAsmPending(null); }
   function asmOpenCam() {
-    if (machineOps.length > 1 && !op) { flash(t("เลือกขั้นตอนก่อนสแกน", "pick an operation first"), "warn"); return; }   // ★ ต้องเลือกขั้นตอนก่อน
+    if (machineOps.length > 1 && !op) { flash(t("เลือกขั้นตอนก่อนสแกน", "pick an operation first"), "warn"); return; }   // ต้องเลือกขั้นตอนก่อน
     warmAudio(); setStep(STEP.SCAN);
   }
   function photoCapture(blob, url) { setPackPhotos((prev) => [...prev, { blob, url }]); }
@@ -1885,12 +1852,12 @@ Add anyway?`),
   async function asmScan(code) {
     const s = String(code || "").trim();
     if (!s) return false;
-    if (machineOps.length > 1 && !op) { errorBeep(); flash(t("เลือกขั้นตอนก่อนสแกน", "pick an operation first"), "warn"); return false; }   // ★ กันบันทึกผิดขั้นตอน (op=null) เหมือนหน้าเครื่อง
+    if (machineOps.length > 1 && !op) { errorBeep(); flash(t("เลือกขั้นตอนก่อนสแกน", "pick an operation first"), "warn"); return false; }   // กันบันทึกผิดขั้นตอน (op=null)
     setBusy(true);
     let u = null;
     try { u = await findUnitByQr(s); } catch { u = null; }
     setBusy(false);
-    // ★ 2026-12-03 แม่แบบของแถว Release (ออฟไลน์ ไม่มี QR นี้ในเครื่อง) ไม่มี id ของชิ้น → งานประกอบ / แพ็กต้องใช้ชิ้นจริง
+    // แม่แบบของแถว Release (ออฟไลน์ ไม่มี QR นี้ในเครื่อง) ไม่มี id ชิ้น → งานประกอบ/แพ็กต้องใช้ชิ้นจริง
     if (u && u._fromTemplate) u = null;
     if (!u) { errorBeep(); flash(notFoundMsg(t("ไม่พบ QR นี้ในระบบ", "QR not found")), "warn"); return false; }
 
@@ -1902,7 +1869,7 @@ Add anyway?`),
       {
         const pk = u.part_master?.kind || "part";
         const wantKind = dept === "panel" ? "panel" : isPackingDept(dept) ? "package" : "subassembly";
-        // ★ รอบ 22: ติดกระจก — เบอร์แม่เป็นได้ทั้ง ซับ (หน้าต่าง) และ แผง
+        // ติดกระจก: เบอร์แม่เป็นได้ทั้งซับ (หน้าต่าง) และแผง
         if (dept === "glazing" && pk !== "subassembly" && pk !== "panel") {
           errorBeep();
           flash(t(`สเตชันติดกระจกเปิดได้เฉพาะเบอร์ ซับ (หน้าต่าง) หรือ แผง — เบอร์นี้เป็น ${pk === "package" ? "แพ็ก" : "part ธรรมดา"}`,
@@ -1944,21 +1911,21 @@ Add anyway?`),
         return false;
       }
       if (st.offline) flash(t("โหมดออฟไลน์ — บันทึกเข้าคิว จะซิงค์เมื่อเน็ตกลับ", "offline — will queue & sync"), "info");
-      // ★ รอบ 24: ประกอบเป็นรอบ — ยอดที่ทำไว้แล้ว (รวมทุกรอบ) + server รองรับ "ใส่จำนวนทุกรอบ / สแกนลูกเดิมซ้ำ" ไหม
+      // ประกอบเป็นรอบ: ยอดที่ทำแล้วรวมทุกรอบ + server รองรับ "ใส่จำนวนทุกรอบ / สแกนลูกเดิมซ้ำ" ไหม
       let bi = null;
       setBusy(true);
       try { bi = await getAssemblyBatches(u.qr_code); } catch { bi = null; }
       setBusy(false);
-      // ★ รอบ 25: แพ็ก = ต้องเป็น server รุ่นที่รับ "บั้ง" (caps: package) · ไม่งั้นใช้แบบเดิม (เทียบใบบั้ง · ครบแล้วปิด)
+      // แพ็กแบบใหม่ต้องเป็น server ที่รับบั้ง (caps: package) · ไม่งั้นแบบเทียบใบบั้ง ครบแล้วปิด
       const batchOk = isPackingDept(dept)
         ? (bi ? !!(bi.ok && Array.isArray(bi.caps) && bi.caps.includes("package")) : assemblyPackSupported())
         : (bi ? !!bi.ok : assemblyBatchSupported());
-      // แพ็กแผง = สแกนทีละแผ่น (1 QR = 1 ชิ้น) · แพ็กไซต์ไอเทม = ป้ายล็อต + ใส่จำนวน (/packing เดิม: ตามชนิดบั้ง)
+      // แพ็กแผง = ทีละแผ่น (1 QR = 1 ชิ้น) · แพ็กไซต์ไอเทม = ป้ายล็อต + ใส่จำนวน (/packing ตามชนิดบั้ง)
       const packMode = dept === "packsite" || (dept === "packing" && u.part_master?.pkg_meta?.pack_type === "site") ? "qty" : "piece";
       const madeSum = bi && bi.ok ? Math.max(0, Math.floor(Number(bi.made_qty) || 0)) : null;
       const glazedSum = bi && bi.ok ? Math.max(0, Math.floor(Number(bi.glazed_qty) || 0)) : null;
       const reopen = st.parent?.status === "finished" || (st.installed || []).length > 0 || (madeSum || 0) > 0;
-      // ★ รอบ 22: ติดกระจกหลังประกอบเสร็จเท่านั้น (เฟรมหน้าต่าง/แผงต้องบันทึกเสร็จที่สเตชันประกอบก่อน)
+      // ติดกระจกหลังประกอบเสร็จเท่านั้น (ต้องบันทึกเสร็จที่สเตชันประกอบก่อน)
       if (dept === "glazing" && st.parent?.status !== "finished" && u.status !== "finished") {
         errorBeep();
         flash(t(`${u.part_master?.part_no || u.qr_code} ยังไม่มีบันทึกที่สเตชัน${(u.part_master?.kind === "panel") ? "แผง" : "ซับ"} — บันทึกที่นั่นก่อน แล้วค่อยติดกระจก`,
@@ -1968,7 +1935,7 @@ Add anyway?`),
       if (dept === "glazing") {
         tickBeep(); flash(t(`ติดกระจก: ${u.part_master?.part_no || u.qr_code}`, `Glazing: ${u.part_master?.part_no || u.qr_code}`), "ok");
       } else if ((st.parent?.status === "finished" && !isPackingDept(dept)) || (isPackingDept(dept) && batchOk && (st.installed || []).length > 0)) {
-        // ★ รอบ 23: ไม่บอกหน้างานว่า "เสร็จ/ไม่เสร็จ" — แค่บอกว่ามีของที่บันทึกไว้แล้วกี่รายการ ใส่เพิ่มได้ (รอบ 25: บั้งด้วย)
+        // ไม่บอกหน้างานว่าเสร็จ/ไม่เสร็จ — บอกแค่ว่าบันทึกไว้แล้วกี่รายการ ใส่เพิ่มได้
         const nm = (isPackingDept(dept) && u.part_master?.pkg_meta?.bunk_no) || u.part_master?.part_no || u.qr_code;
         tickBeep(); flash(t(`${nm} — บันทึกไว้แล้ว ${nc((st.installed || []).length)} รายการ · ใส่เพิ่มได้`, `${nm} — ${(st.installed || []).length} saved · add more`), "ok");
       } else if (isPackingDept(dept) && batchOk) {
@@ -1995,11 +1962,10 @@ Add anyway?`),
       setAsmParentQty(dept === "glazing"
         ? (glazedSum != null && madeQty - glazedSum > 0 ? madeQty - glazedSum : madeQty)
         : 1);
-      // ★ รอบ 24: server รองรับรอบ → ถามจำนวนเบอร์แม่ "ทุกรอบ" (ทำเพิ่ม / ใส่ของเพิ่มในชิ้นเดิม)
-      //   ยังไม่รัน SQL รอบ 24 → แบบรอบ 23: เบอร์ที่เคยบันทึกแล้วไม่ถามซ้ำ (ยอดผลิตนับครั้งแรกครั้งเดียว)
+      // server รองรับรอบ → ถามจำนวนเบอร์แม่ทุกรอบ · ยังไม่รัน SQL รองรับรอบ → เบอร์ที่บันทึกแล้วไม่ถามซ้ำ (นับผลิตครั้งเดียว)
       setAsmQtyLocked((dept === "assembly" || dept === "panel") && !batchOk && st.parent?.status === "finished");
-      // ★ 2026-11-18 sim-test SIM4: แผง 1 QR = แผงเดียว (1 ที่อยู่) — เปิดแผงที่เคยบันทึกแล้ว = "ใส่ของเพิ่มในแผงเดิม" ไม่ใช่ทำแผงเพิ่ม
-      //   เดิมค่าเริ่ม "รอบนี้ทำเพิ่ม 1 ชิ้น" → จำนวนลูกที่ต้องใช้ถูกคิดเป็น 2 เท่า (แบบ 2 กลายเป็น 4) และยอดผลิตแผงบวกซ้ำ · ยังกด "แก้จำนวน" ได้ถ้าจะทำเพิ่มจริง
+      // แผง 1 QR = แผงเดียว (1 ที่อยู่): เปิดแผงที่บันทึกแล้ว = ใส่ของเพิ่มในแผงเดิม ไม่ใช่ทำเพิ่ม (ไม่งั้นลูกที่ต้องใช้และยอดผลิตเป็น 2 เท่า)
+      // ยังกด "แก้จำนวน" ได้ถ้าจะทำเพิ่มจริง
       if (dept === "panel" && (madeSum || 0) > 0) { setAsmParentQty(0); setAsmQtyLocked(true); }
       setAsmChildren([]); asmClientRef.current = null; asmGlzClientRef.current = null;
       return true;
@@ -2007,11 +1973,11 @@ Add anyway?`),
 
     // เป็น "ลูก" (ที่จะติดตั้งรอบนี้)
     if (u.id === asmParent.unit.id) { flash(t("นี่คือเบอร์แม่เอง", "this is the parent"), "warn"); return false; }
-    // ★ รอบ 25: แพ็กแบบใหม่ (server รองรับ) — ไม่เทียบใบบั้งที่หน้าจอ · ของไม่อยู่ในใบ/เกิน/ยังไม่ประกอบ/อยู่บั้งอื่น = เตือนแล้วใส่ต่อได้
+    // แพ็กแบบใหม่ (server รองรับ): ไม่เทียบใบบั้งบนจอ · ไม่อยู่ในใบ/เกิน/ยังไม่ประกอบ/อยู่บั้งอื่น = เตือนแล้วใส่ต่อได้
     if (asmParent.parentKind === "package" && asmParent.batchOk) return packFreeScan(u);
-    // แพ็ก (นับต่อดวง): ห้ามสแกนดวงเดิมซ้ำ · ประกอบ/ซับ (นับจำนวนรวม): สแกนเบอร์เดิมซ้ำได้ → บวกจำนวนเพิ่มในแถวเดิม (asmAddPending รวมยอดให้)
+    // แพ็ก (นับต่อดวง) ห้ามสแกนดวงเดิมซ้ำ · ประกอบ/ซับ สแกนซ้ำ = บวกจำนวนในแถวเดิม (asmAddPending)
     if (asmParent.parentKind === "package" && asmChildren.some((c) => c.unit_id === u.id)) { flash(t("สแกนชิ้นนี้ไปแล้วรอบนี้", "already scanned this round"), "warn"); return false; }
-    // ★ รอบ 24: server รองรับรอบ → QR ลูกเดิมใส่เบอร์แม่เดิมซ้ำได้ (บวกจำนวน · ป้ายล็อต 1 ใบ = หลายชิ้น) · แพ็กยังห้ามซ้ำ
+    // server รองรับรอบ → QR ลูกเดิมใส่เบอร์แม่เดิมซ้ำได้ (ป้ายล็อต 1 ใบ = หลายชิ้น) · แพ็กยังห้ามซ้ำ
     const prevQty = (asmParent.installed || []).filter((x) => x.child_unit_id === u.id).reduce((s, x) => s + Math.max(1, Math.floor(Number(x.qty) || 1)), 0);
     if (prevQty > 0 && !(asmParent.batchOk && asmParent.parentKind !== "package")) {
       flash(t("ชิ้นนี้ติดตั้งไปแล้ว (สเตชันก่อนหน้า)", "already installed (earlier station)"), "warn"); return false;
@@ -2030,8 +1996,8 @@ Add anyway?`),
         return false;
       }
     }
-    // ลูกที่ "เป็นของประกอบเอง" (ไม่ใช่ part) ต้องประกอบเสร็จ (finished) ก่อนถึงใส่ได้ (ทั้ง 2 โหมด)
-    // ★ รอบ 23: ประกอบ/แผง/ติดกระจก ไม่บังคับแล้ว (หน้างานทำตามแบบกระดาษ · หลังบ้านตรวจเอง) · แพ็กยังบังคับเหมือนเดิม
+    // ลูกที่เป็นของประกอบเอง (ไม่ใช่ part) ต้อง finished ก่อนใส่ — บังคับเฉพาะแพ็ก
+    // ประกอบ/แผง/ติดกระจกไม่บังคับ (หน้างานทำตามแบบกระดาษ หลังบ้านตรวจเอง)
     if (asmParent.parentKind === "package" && u.part_master?.kind && u.part_master.kind !== "part" && u.status !== "finished") {
       errorBeep(); flash(t(`${u.part_master?.part_no || u.qr_code} ยังประกอบไม่เสร็จ — ใส่ไม่ได้`, `${u.part_master?.part_no || u.qr_code} isn't finished yet`), "warn"); return false;
     }
@@ -2042,14 +2008,14 @@ Add anyway?`),
       const have = asmHave(u.part_master_id);
       if (have >= inBom.qty) { flash(t(`${inBom.part_no} ครบแล้ว`, `${inBom.part_no} already complete`), "warn"); return false; }
       tickBeep(); flash(`+ ${inBom.part_no} (${nc(have + 1)}/${nc(inBom.qty)})`, "ok");
-      // ★ รอบ 11 (A2): เช็กซ้ำใน updater ด้วย (สถานะล่าสุดจริง) — ป้ายเดียวกันเข้ารายการได้ครั้งเดียว
+      // เช็กซ้ำใน updater (สถานะล่าสุดจริง) — ป้ายเดียวกันเข้ารายการครั้งเดียว
       setAsmChildren((prev) => (prev.some((c) => c.unit_id === u.id) ? prev : [...prev, { unit_id: u.id, qr: u.qr_code, child_pm_id: u.part_master_id, part_no: inBom.part_no }]));
       return true;
     }
     // ── ประกอบอิสระ: สแกนลูกเบอร์ไหนก็ได้เข้าไป (ไม่เช็ก BOM) · เช็กลิสต์อยู่หลังบ้าน ──
     const cno = u.part_master?.part_no || u.qr_code;
-    // ★ 2026-11-19 QR กระจกรู้ว่าเป็นของแผงไหน (แบบแผง + ที่อยู่) → สแกนเข้าแผงอื่น = ถามก่อน (ค่าเริ่ม = ไม่ใส่)
-    //   แผง 1 แถวปล่อยมีได้หลายที่อยู่ และระบบไม่ได้ผูก QR แผงกับที่อยู่ทีละใบ → ตรวจได้ถึง "แบบแผงตรงกัน + ที่อยู่ของกระจกอยู่ในชุดที่อยู่ของแถวแผงนี้ + โปรเจคเดียวกัน"
+    // QR กระจกรู้ว่าเป็นของแผงไหน (แบบแผง + ที่อยู่) → สแกนเข้าแผงอื่น = ถามก่อน (ค่าเริ่ม = ไม่ใส่)
+    // QR แผงไม่ผูกที่อยู่ทีละใบ → ตรวจได้แค่: แบบแผงตรง + ที่อยู่กระจกอยู่ในชุดของแถวแผง + โปรเจคเดียวกัน
     {
       const go = glassOfNote(u.release?.note);
       if (go && asmParent.parentKind === "panel") {
@@ -2070,8 +2036,7 @@ Add anyway?`),
         }
       }
     }
-    // ★ 2026-11-17 (SIM4 F7): ยังใส่ได้อิสระ (หน้างานทำตามแบบกระดาษ) แต่ถามก่อนเมื่อ "ไม่อยู่ในแบบ" หรือ "เกินจำนวนในแบบ"
-    //   (เดิมรับเงียบ ๆ → ใส่ผิดเบอร์ / เกิน แล้วไปเห็นที่ออฟฟิศทีหลัง) · ค่าเริ่ม = ไม่ใส่ · ขาด (ยังใส่ไม่ครบ) ไม่ถาม — ประกอบหลายรอบได้
+    // ใส่ได้อิสระ แต่ถามก่อนเมื่อไม่อยู่ในแบบ / เกินจำนวนในแบบ (ค่าเริ่ม = ไม่ใส่) · ขาดไม่ถาม — ประกอบหลายรอบได้
     let bomOk = false;   // ผู้ใช้กด "ใส่ต่อ" ไปแล้วตอนสแกน → แผงจำนวนไม่ถามซ้ำ
     {
       const bom = asmParent.bom || [];
@@ -2079,8 +2044,8 @@ Add anyway?`),
         const inBom = bom.find((b) => b.child_pm_id === u.part_master_id);
         const made = Math.max(1, (Number(asmParent.madeSum) || 0) + Math.max(0, Math.floor(Number(asmParentQty) || 0)));
         const warns = [];
-        // ★ 2026-12-08 จำลอง Release ครบวงจร: กระจกของแผง (แถว QR "กระจกของแผง:") ไม่อยู่ใน BOM ระบบ (BOM ใส่เฉพาะซับ / พาร์ท)
-        //   → ที่สเตชันติดกระจก สแกนกระจกที่ถูกแผง / ถูกที่อยู่ (ผ่านเช็ก "กระจกของแผงอื่น" ข้างบนแล้ว) เดิมขึ้น "ไม่อยู่ในแบบ — อาจหยิบผิดเบอร์" ทุกแผ่น
+        // กระจกของแผง (แถว QR "กระจกของแผง:") ไม่อยู่ใน BOM ระบบ (BOM มีเฉพาะซับ / พาร์ท)
+        // → ที่สเตชันติดกระจกไม่เตือน "ไม่อยู่ในแบบ" (เช็กกระจกของแผงอื่นข้างบนแล้ว)
         const panelGlass = dept === "glazing" && asmParent.parentKind === "panel" && !!glassOfNote(u.release?.note);
         if (!inBom) { if (!panelGlass) warns.push(t(`${cno} ไม่อยู่ในแบบของ ${asmParent.unit?.part_master?.part_no || "เบอร์แม่"} — อาจหยิบผิดเบอร์`, `${cno} is not in ${asmParent.unit?.part_master?.part_no || "the parent"}'s BOM — wrong part?`));
         } else {
@@ -2100,8 +2065,7 @@ Add anyway?`),
     const clen = u.length_mm ?? u.part_master?.default_length_mm ?? null;   // ความยาว: ของยูนิต → ถ้าไม่มีใช้ค่าเริ่มต้นของ Part
     const cwt = u.weight ?? u.part_master?.unit_weight ?? null;             // น้ำหนัก: ของยูนิต → ถ้าไม่มีใช้ค่าเริ่มต้นของ Part
     tickBeep();
-    // เด้งแผงยืนยันต่อชิ้น (เหมือนหน้าเครื่อง) — ยังไม่เข้ารายการจนกว่าจะกด "ใส่เข้าเบอร์แม่"
-    //   สแกนเบอร์เดิมซ้ำ → ส่ง existingQty ให้แผงยืนยันโชว์ "มีอยู่แล้ว N" (asmAddPending จะบวกจำนวนเพิ่มให้)
+    // แผงยืนยันต่อชิ้น ยังไม่เข้ารายการจนกด "ใส่เข้าเบอร์แม่" · สแกนซ้ำส่ง existingQty ให้โชว์ "มีอยู่แล้ว N"
     const existing = asmChildren.find((c) => c.unit_id === u.id);
     // จำนวนเริ่ม = ที่ยังขาดของเบอร์นี้ · ไม่อยู่ใน BOM / ครบแล้ว = จำนวนชุดรอบนี้ (ใส่ของเพิ่มในชิ้นเดิม = 1) · เทส: test_68_asm_progress
     const defQty = defaultChildQty(asmProg, u.part_master_id, Math.max(1, Math.floor(Number(asmParentQty) || 0) || 1));
@@ -2134,9 +2098,8 @@ Add anyway?`),
     if (v !== "add") { flash(t("ไม่ได้ใส่", "not added"), "info"); return false; }
     return true;
   }
-  // ★ รอบ 25: สแกนของเข้าบั้ง (แพ็กแบบใหม่ · ไม่ปิดบั้ง)
-  //   ทีละแผ่น (แพ็กแผง): 1 QR = 1 ชิ้น · ซ้ำในบั้งเดียวกันไม่ได้ · ใส่เลยไม่ต้องกรอกจำนวน · กล้องเปิดค้าง
-  //   ใส่จำนวน (แพ็กไซต์ไอเทม): ป้ายล็อต → แผงกรอกจำนวน · สแกนซ้ำ = บวกเพิ่ม · เกินใบ = ถามตอนกดใส่
+  // สแกนของเข้าบั้ง (ไม่ปิดบั้ง) · ทีละแผ่น (แพ็กแผง): 1 QR = 1 ชิ้น ห้ามซ้ำ ใส่เลย กล้องเปิดค้าง
+  // ใส่จำนวน (แพ็กไซต์ไอเทม): ป้ายล็อต → กรอกจำนวน · สแกนซ้ำ = บวกเพิ่ม · เกินใบ = ถามตอนกดใส่
   async function packFreeScan(u) {
     const qtyMode = asmParent.packMode === "qty";
     const cno = u.part_master?.part_no || u.qr_code;
@@ -2184,25 +2147,23 @@ Add anyway?`),
   }
   const asmDecoded = async (qr) => {
     const hadParent = !!asmParent;
-    // แพ็กทีละแผ่น (ทั้งแบบเดิมและแบบใหม่) = กล้องเปิดค้าง สแกนรัว · ประกอบ / แพ็กใส่จำนวน = ปิดกล้อง เด้งแผงกรอกจำนวน
+    // แพ็กทีละแผ่น = กล้องเปิดค้าง สแกนรัว · ประกอบ / แพ็กใส่จำนวน = ปิดกล้อง เด้งแผงจำนวน
     const keepOpen = !!asmParent && asmParent.parentKind === "package" && !(asmParent.batchOk && asmParent.packMode === "qty");
     const ok = await asmScan(qr);
     // เบอร์แม่ (ยังไม่มี parent) → ปิดกล้อง เด้งเข้าหน้าเบอร์นั้น · ลูกโหมดประกอบ → ปิดกล้อง เด้งแผงยืนยันต่อชิ้น
     if (ok && (!hadParent || !keepOpen)) closeScan();
     return false;
   };
-  // ★ 2026-12-08 จำลอง Release ครบวงจร: พิมพ์ QR เองที่หน้ากล้อง (ป้ายสแกนไม่ติด / ไม่มีกล้อง) → เดิมเปิดเบอร์แม่ได้แต่กล้องค้างทับหน้าจอ
-  //   ต้องกด ✕ เอง (สแกนด้วยกล้องปิดให้) → ใช้กติกาเดียวกับ asmDecoded (เบอร์แม่ / ลูกโหมดประกอบ = ปิดกล้อง · แพ็กทีละแผ่น = เปิดค้าง)
+  // พิมพ์ QR เองใช้กติกาเดียวกับ asmDecoded (ปิดกล้องให้เหมือนสแกน ไม่ให้กล้องค้างทับจอ)
   const asmManual  = async (text) => { await asmDecoded(text); return { ok: false }; };
 
-  // ★ รอบ 22: ติดกระจก — (1) ผูกกระจก/ชิ้นที่สแกนเข้าเบอร์แม่ (ถ้ามี · เบอร์แม่เสร็จแล้ว = ไม่นับยอดประกอบซ้ำ)
-  //   (2) บันทึก "ยอดติดกระจก" เป็นงานของสเตชันนี้ (ขั้นตอน Glazing · จำนวน = ชิ้นที่ติดกระจกรอบนี้) → ขึ้นรายงาน/TV/รายงานประจำวัน
-  //   ทั้งสองส่วนเข้าคิวออฟไลน์ได้ · ส่วน (2) ใช้ client_id คงที่ → กดซ้ำ/ซิงค์ซ้ำไม่นับเบิ้ล
+  // ติดกระจก: (1) ผูกชิ้นที่สแกนเข้าเบอร์แม่ (เสร็จแล้วไม่นับยอดประกอบซ้ำ) (2) บันทึกยอดติดกระจกเป็นงานขั้น Glazing → รายงาน/TV
+  // ทั้งสองเข้าคิวออฟไลน์ได้ · (2) ใช้ client_id คงที่ → กดซ้ำ/ซิงค์ซ้ำไม่นับเบิ้ล
   async function glazeConfirm() {
     if (!asmParent || savingRef.current) return;
     const pq = Math.max(1, Math.floor(Number(asmParentQty) || 1));
     const pno = asmParent.unit.part_master?.part_no || asmParent.unit.qr_code;
-    // ★ 2026-11-19 sim-test SIM4 รอบ 2: ติดกระจกเกินจำนวนที่ประกอบไว้ (ประกอบ 1 ติดกระจก 3) เดิมบันทึกได้เงียบ → เตือนก่อน แล้วเลือกบันทึกต่อได้ (แบบเดียวกับลูกเกินแบบที่หน้าประกอบ)
+    // ติดกระจกเกินจำนวนที่ประกอบไว้ → เตือนก่อน บันทึกต่อได้
     {
       const made = Math.max(1, Math.floor(Number(asmParent.madeQty) || 1)); const done = Math.max(0, Math.floor(Number(asmParent.glazedSum) || 0)); const total = done + pq;
       if (total > made) {
@@ -2221,7 +2182,7 @@ Add anyway?`),
     if (!asmGlzClientRef.current) asmGlzClientRef.current = newClientId();
     let queued = false;
     try {
-      // ★ รอบ 24: server รองรับรอบ → ครั้งเดียวจบ (ยอดติดกระจก + กระจกที่สแกน + สเตชัน/เวลา) ใน transaction เดียว
+      // server รองรับรอบ → ยอดติดกระจก + กระจกที่สแกน + สเตชัน/เวลา ใน transaction เดียว
       let viaBatch = false;
       if (asmParent.batchOk) {
         const rb = await recordAssemblyBatch({
@@ -2244,7 +2205,7 @@ Add anyway?`),
           }
           return;
         }
-        // server ไม่มีฟังก์ชันรอบ 24 (ถูกย้อนกลับ) → ลูกผูกผ่าน record_assembly แล้ว · นับยอดติดกระจกแบบเดิมต่อด้านล่าง
+        // server ไม่มีฟังก์ชันบันทึกรอบ (ถูกย้อนกลับ) → ลูกผูกผ่าน record_assembly แล้ว · นับยอดติดกระจกด้านล่าง
         viaBatch = true;
         if (rb && rb.queued) queued = true;
         else if (!(rb && rb.ok) && asmChildren.length > 0) {
@@ -2295,12 +2256,11 @@ Add anyway?`),
     } finally { setBusy(false); savingRef.current = false; }
   }
 
-  // บันทึก "รอบนี้" (สะสมได้ — ไม่ต้องครบก็เซฟ) · ครบ BOM สะสม → ปิดงานอัตโนมัติ · ไม่ครบ → รีเฟรชยอด แล้วสแกนต่อ/ส่งสเตชันถัดไป
-  // ★ รอบ 24: บันทึก 1 รอบ (ซับ/แผง) — จำนวนเบอร์แม่รอบนี้ (0 = ใส่ของเพิ่มในชิ้นเดิม) + ลูกพร้อมจำนวน + สเตชัน/เวลา
-  //   กลับหน้ารายการเบอร์แม่ทุกครั้ง (ไม่บอกครบ/ไม่ครบ) · เข้าคิวออฟไลน์ได้ (client_id คงที่ = ส่งซ้ำไม่นับเบิ้ล)
+  // บันทึก 1 รอบ (ซับ/แผง): จำนวนเบอร์แม่ (0 = ใส่ของเพิ่มในชิ้นเดิม) + ลูกพร้อมจำนวน + สเตชัน/เวลา · ไม่ต้องครบ BOM
+  // กลับหน้ารายการเบอร์แม่ทุกครั้ง · เข้าคิวออฟไลน์ได้ (client_id คงที่ = ส่งซ้ำไม่นับเบิ้ล)
   async function asmBatchConfirm() {
     if (!asmParent || asmChildren.length === 0 || savingRef.current) return;
-    const isPackP = asmParent.parentKind === "package";   // ★ รอบ 25: บั้ง — ไม่มีจำนวนที่ทำ · รูปแพ็กอัปหลังบันทึก
+    const isPackP = asmParent.parentKind === "package";   // บั้ง: ไม่มีจำนวนที่ทำ · รูปแพ็กอัปหลังบันทึก
     const pq = isPackP ? 0 : Math.max(0, Math.floor(Number(asmParentQty) || 0));
     const pno = (isPackP && asmParent.unit.part_master?.pkg_meta?.bunk_no) || asmParent.unit.part_master?.part_no || asmParent.unit.qr_code;
     const n = asmChildren.length;
@@ -2365,8 +2325,8 @@ Add anyway?`),
       flash(t("บันทึกไม่สำเร็จ: ", "save failed: ") + (e?.message || e?.details || e?.hint || e?.code || String(e)), "warn");
     } finally { setBusy(false); savingRef.current = false; }
   }
-  // ★ 2026-11-18 sim-test SIM4 · ผู้ใช้: "แค่เตือนแต่ก็บันทึกได้" — ก่อนบันทึกที่สเตชันแผง / ซับ: ลูกตามแบบยัง "ขาด" หรือ "เกิน" → บอกรายการให้เห็นก่อน แล้วเลือกบันทึกต่อได้
-  //   (เดิมบันทึกเงียบ ไปรู้ทีหลังที่หน้าตรวจงานประกอบของออฟฟิศ) · นับสะสม = ที่ใส่ไปแล้ว + รอบนี้ · ต้องใช้ = จำนวนในแบบ × จำนวนที่ทำ · กระจกไม่นับว่าขาด (ไปติดที่สเตชันกระจก)
+  // สเตชันแผง / ซับ: ลูกตามแบบยังขาดหรือเกิน → แสดงรายการก่อน แต่บันทึกได้
+  // นับสะสม = ที่ใส่แล้ว + รอบนี้ · ต้องใช้ = จำนวนในแบบ × จำนวนที่ทำ · กระจกไม่นับว่าขาด (ติดที่สเตชันกระจก)
   async function asmWarnBeforeSave() {
     if (!asmParent || !(dept === "panel" || dept === "assembly" || isPackingDept(dept))) return true;
     const p = asmProg; if (!p.hasBom || p.complete) return true;
@@ -2390,7 +2350,7 @@ Add anyway?`),
     if (dept === "glazing") return glazeConfirm();
     if (!asmParent || asmChildren.length === 0 || savingRef.current) return;
     if (!(await asmWarnBeforeSave())) return;
-    if (asmParent.batchOk) return asmBatchConfirm();   // ★ รอบ 24–25: ซับ/แผง/บั้ง = บันทึกเป็นรอบ
+    if (asmParent.batchOk) return asmBatchConfirm();   // ซับ/แผง/บั้ง บันทึกเป็นรอบ
     const isPack = isPackingDept(dept);
     const free = asmParent.parentKind !== "package";   // ประกอบอิสระ = ปิดเมื่อกดยืนยัน (แพ็ก = ครบตาม BOM)
     // ซับ: แจ้ง "เสร็จ" เป็น "จำนวนที่จะทำ" (นับหลายชิ้น) · อื่น ๆ = จำนวนลูกที่สแกนรอบนี้
@@ -2398,7 +2358,7 @@ Add anyway?`),
     savingRef.current = true; setBusy(true);
     if (!asmClientRef.current) asmClientRef.current = newClientId();
     try {
-      // แพ็ก: อัปรูปทำ "หลัง" บันทึกสำเร็จ (ในสาขา res.ok) — เดิมอัปก่อน record ถ้า record ตกไปเข้าคิว (network-err) รูปจะค้าง Storage ไม่ถูกผูก
+      // แพ็ก: อัปรูปหลังบันทึกสำเร็จ — อัปก่อนแล้ว record ตกเข้าคิว รูปจะค้าง Storage ไม่ถูกผูก
       const res = await recordAssembly({
         parentQr: asmParent.unit.qr_code,
         // ส่งลูกพร้อม "จำนวน" (นับจำนวนรวม — สแกน 1 ที + จำนวน) · เบอร์แม่ส่ง "จำนวนที่จะทำ" → เข้ายอดผลิต
@@ -2484,9 +2444,7 @@ Add anyway?`),
     } finally { setBusy(false); savingRef.current = false; }
   }
 
-
-  // ★ รอบ 11 (B26): แถวตารางหน้าเครื่องสร้างครั้งเดียวต่อข้อมูลที่เปลี่ยน — นาฬิกาเดินทุกวินาทีไม่ต้องวาดทั้งตารางใหม่
-  //   (แท็บเล็ตรุ่นเล็กกระตุก/กินแบต เมื่อสัปดาห์มีหลายร้อยแถว)
+  // สร้างแถวตารางเฉพาะตอนข้อมูลเปลี่ยน — นาฬิกาเดินทุกวินาที แท็บเล็ตรุ่นเล็กกระตุกถ้าวาดทั้งตาราง
   const recRowsEl = useMemo(() => rows.map((r, i) => {
                 const fin = String(r.status).toLowerCase() === "finished";
                 const isNew = (r.id && r.id === newRowId);
@@ -2525,7 +2483,7 @@ Add anyway?`),
               }),
     [rows, newRowId, lang]);
 
-  // ── ★ รอบ 13: ยอดวันนี้แยกขั้นตอน (server + งานรอซิงค์ในเครื่อง) ─────────────────
+  // ยอดวันนี้แยกขั้นตอน (server + งานรอซิงค์ในเครื่อง)
   const dayOpsList = useMemo(() => {
     if (!dayOps) return [];
     const m = new Map();
@@ -2538,7 +2496,6 @@ Add anyway?`),
     return [...m.values()].filter((x) => x.qty || x.pend).sort((a, b) => (Number(a.seq) || 0) - (Number(b.seq) || 0));
   }, [dayOps, allOps]);
 
-  // ── ★ รอบ 13: กันจอดับ + สแกนเนอร์ USB/Bluetooth ───────────────────────────────
   useWakeLock();
   useWedgeScanner(async (code) => {
     const s = String(code || "").trim();
@@ -2546,7 +2503,7 @@ Add anyway?`),
     if (confirmGuardOpen()) return;   // การ์ด guard เตือนเองแล้ว (1 ครั้งต่อการยิง)
     if (document.querySelector(".mls-confirm-backdrop, .stn-rep-ov")) { errorBeep(); return; }   // มีหน้าต่างถามอยู่ → ไม่สแกนทับ
     if (busy || savingRef.current) { errorBeep(); flash(t("กำลังทำงานอยู่ — รอสักครู่แล้วสแกนใหม่", "Busy — wait a moment and scan again"), "warn"); return; }
-    // ★ 2026-10-10 ตรวจรอบ 3: มีลูกรอยืนยันจำนวนอยู่ → ไม่สแกนทับ (เดิมเปลี่ยนลูกแต่จำนวนที่พิมพ์ค้างของตัวเก่า)
+    // มีลูกรอยืนยันจำนวน → ไม่สแกนทับ (ไม่งั้นจำนวนที่พิมพ์ค้างของตัวเก่า)
     if (isAsm && asmPending) { errorBeep(); flash(t("กดใส่/ยกเลิกชิ้นที่สแกนก่อน", "Add or cancel the scanned item first"), "warn"); return; }
     if (isAsm) { warmAudio(); await asmScan(s); return; }
     if (hold) { errorBeep(); flash(holdMsg(), "warn"); return; }
@@ -2557,7 +2514,7 @@ Add anyway?`),
     await onDecoded(s);
   });
 
-  // ── ★ รอบ 13: ส่งสถานะหน้าเครื่องให้ออฟฟิศ/จอ TV (ทุก 1 นาที + ทันทีที่สถานะเปลี่ยน) ─────────
+  // ส่งสถานะหน้าเครื่องให้ออฟฟิศ/จอ TV (ทุก 1 นาที + ทันทีที่เปลี่ยน)
   const pingState = hold ? (hold.kind === "stop" ? "stopped" : "paused")
     : ((isAsm ? !!asmParent : (step !== STEP.IDLE && !!unit)) ? "running" : "idle");
   const pingPart = (isAsm ? asmParent?.unit?.part_master?.part_no : unit?.part_master?.part_no) || null;
@@ -2588,8 +2545,8 @@ Add anyway?`),
   }
 
   const recording = step !== STEP.IDLE;
-  const scanArmed = step === STEP.REC;                     // รอสแกน (รอบ 1 = เริ่ม · รอบ 2 = จบงาน) → ปุ่ม SCAN เด่น
-  const timerLive = !!unit && recording && !hold;   // เวลาเดินจริง (สแกนรอบ 1 แล้ว จนกด OK) · พัก/หยุดอยู่ = นาฬิกานิ่ง
+  const scanArmed = step === STEP.REC;                     // รอสแกน → ปุ่ม SCAN เด่น
+  const timerLive = !!unit && recording && !hold;   // เวลาเดินจริง · พัก/หยุด = นาฬิกานิ่ง
 
   // WorkArea ตัวเดียว ใช้ได้ทั้งหน้า machine (โหมดเครื่อง) และ assembly/packing (โหมดประกอบ/แพ็ก)
   const workAreaEl = (
@@ -2685,7 +2642,7 @@ Add anyway?`),
               <button key={o.id} className={`stn-oppick-btn${op?.id === o.id ? " sel" : ""}`} disabled={busy}
                 onClick={async () => {
                   if (op?.id === o.id) return;
-                  // ★ รอบ 11 (B21): มีเบอร์แม่/ลูกที่สแกนค้างอยู่ → ถามก่อน (เปลี่ยนขั้นตอน = ล้างงานประกอบที่ยังไม่ยืนยัน)
+                  // เปลี่ยนขั้นตอน = ล้างงานประกอบที่ยังไม่ยืนยัน → ถามก่อน
                   if ((asmParent || asmChildren.length) && !(await askConfirm({
                     message: t(`เปลี่ยนเป็น "${opLabel(o.name, lang)}"?\nเบอร์แม่ + ลูกที่สแกนไว้ (ยังไม่ยืนยัน) จะถูกล้าง`, `Switch to "${opLabel(o.name, lang)}"?\nThe open parent and unconfirmed children will be cleared`),
                     tone: "warn", confirmText: t("เปลี่ยน", "Switch"), cancelText: t("ยกเลิก", "Cancel"),
@@ -2772,8 +2729,7 @@ Add anyway?`),
         <div className="stn-oppick">
           <span className="stn-oppick-lbl">{t("ขั้นตอน", "Step")}:</span>
           {machineOps.map((o) => {
-            // ★ รอบ 19: ไม่แสดง "ขั้นตอนหลัก" บนปุ่มแล้ว (ไม่มีดาว/กรอบ/ข้อความ — ผู้ใช้ขอ) · ปุ่มทุกขั้นตอนหน้าตาเหมือนกัน
-            // ★ รอบ 11 (B21): ระหว่างทำงาน (เริ่ม START แล้ว) ล็อกขั้นตอน — เดิมเปลี่ยนได้กลางงาน (ล็อก/เลขวิ่งคิดจากขั้นตอนเดิม)
+            // ปุ่มทุกขั้นตอนหน้าตาเหมือนกัน (ไม่เน้นขั้นตอนหลัก) · ระหว่างทำงานล็อกขั้นตอน (ล็อก/เลขวิ่งคิดจากขั้นตอนเดิม)
             const locked = step !== STEP.IDLE;
             return (
               <button key={o.id}
@@ -2782,8 +2738,7 @@ Add anyway?`),
                 title={locked ? t("ล็อกระหว่างทำงาน — จบ/ยกเลิกงานก่อนถึงเปลี่ยนได้", "Locked during a job — finish or cancel first") : undefined}
                 aria-pressed={opSel.has(o.id)}
                 onClick={() => setOpSel((prev) => {
-                  // ★ 2026-11-17 (SIM4 F4): เลือกไว้ทุกขั้น (ค่าเริ่ม) แล้วแตะขั้นหนึ่ง = "ทำขั้นนี้" → เลือกขั้นนี้ขั้นเดียว
-                  //   (เดิมแตะ = เอาออก → แตะ "เจาะ" แต่บันทึกเป็น "บาก") · หลังจากนั้นแตะ = เพิ่ม / เอาออก (CNC หลายขั้นพร้อมกันได้)
+                  // เลือกครบทุกขั้น (ค่าเริ่ม) แล้วแตะขั้นหนึ่ง = เลือกขั้นนั้นขั้นเดียว (ไม่ใช่เอาออก) · หลังจากนั้นแตะ = เพิ่ม / เอาออก
                   const all = machineOps.length > 1 && machineOps.every((x) => prev.has(x.id));
                   if (all) return new Set([o.id]);
                   const n = new Set(prev); n.has(o.id) ? n.delete(o.id) : n.add(o.id); return n;
@@ -2853,7 +2808,7 @@ Add anyway?`),
                 <div className="val mono">{hms(daily.process_seconds)}</div></div>
             )}
           </div>
-          {/* ★ รอบ 13: ยอดวันนี้แยกตามขั้นตอน (ขั้นตอนที่ติ๊กร่วม = จำนวนชิ้นของสแกนนั้น) */}
+          {/* ยอดวันนี้แยกตามขั้นตอน (ขั้นที่ติ๊กร่วม = จำนวนชิ้นของสแกนนั้น) */}
           {dayOpsList.length > 0 && (
             <div className="stn-dayops" title={t("จำนวนชิ้นวันนี้ แยกตามขั้นตอน", "Pieces today, per step")}>
               <span className="lbl">{t("แยกขั้นตอน", "By step")}</span>
@@ -2919,9 +2874,7 @@ Add anyway?`),
                 </button>
               </div>
             ) : null}
-            {/* เหตุผล "รอบช้า" ที่ตั้งค้างไว้ — จะบันทึกกับชิ้นที่สแกนถัดไป
-                ★ 2026-12-03 ทดสอบ DR-001: แถบนี้ติดขอบล่างของพื้นที่งาน → ตอนเปิดกล้องทับแถว "พิมพ์ QR / ตกลง / ปิด" → ซ่อนตอนเปิดกล้อง
-                  (ปุ่มแจ้งปัญหายังบอก "ตั้งเหตุผลแล้ว ✓" · ปิดกล้องแล้วแถบกลับมา) */}
+            {/* เหตุผลรอบช้าที่ตั้งค้าง บันทึกกับชิ้นถัดไป · ซ่อนตอนเปิดกล้อง ไม่ให้ทับแถว "พิมพ์ QR / ตกลง / ปิด" */}
             {slowArmed && !hold && step !== STEP.SCAN ? (
               <div className="stn-armed">
                 <span className="em">⚠️</span>
@@ -2934,7 +2887,7 @@ Add anyway?`),
           <div className="stn-control">
             <div className="stn-ctl-main">
               {quick ? (
-                /* ★ โหมดสแกนครั้งเดียว: ไม่มีนาฬิกา/ความยาว/ปุ่มเริ่ม — โชว์ยอดวันนี้ตัวใหญ่แทน */
+                /* โหมดสแกนครั้งเดียว: ยอดวันนี้ตัวใหญ่แทนนาฬิกา/ความยาว/ปุ่มเริ่ม */
                 <div className="stn-quick-today">
                   <div className="lbl">{t("เสร็จวันนี้", "Done today")}</div>
                   <div className="val">{fmt(daily.quantity)} <small>{t("ชิ้น", "pcs")}</small></div>
@@ -2951,8 +2904,8 @@ Add anyway?`),
                   onChange={(e) => setMaterialLen(e.target.value.replace(/[^\d.]/g, ""))}
                 />
               </label>
-              {/* START ไม่ disable เพราะ !matReady — ปล่อยให้กดได้แล้ว flash บอกเหตุผล (เดิมกดไม่ได้เงียบ) */}
-              {/* ★ รอบ 15: ปุ่ม "ขั้นถัดไป" เป็นสีทึบ (ยังไม่เริ่ม + กรอกความยาวแล้ว = เริ่ม · รอสแกน = สแกน) คนใหม่รู้ว่าต้องกดอะไรต่อ */}
+              {/* START ไม่ disable เพราะ !matReady — ให้กดได้แล้ว flash บอกเหตุผล */}
+              {/* ปุ่ม "ขั้นถัดไป" สีทึบ ให้คนใหม่รู้ว่าต้องกดอะไรต่อ */}
               <button className={`stn-ctl-btn${recording ? " recording" : ""}${step === STEP.IDLE && matReady && !hold && !busy ? " next" : ""}`} onClick={onRecord}
                 disabled={busy || !!hold}>
                 <span>{recording ? t("ยกเลิกงาน", "CANCEL JOB") : t("เริ่ม", "START")}</span><span className="stn-rec-dot" />
@@ -3103,10 +3056,10 @@ function AsmManualInput({ onSubmit, placeholder, t }) {
 
 // แผงยืนยันต่อชิ้น (โหมดประกอบ/แพ็กอิสระ) — สแกนลูก → กรอกจำนวน → กดใส่เข้าเบอร์แม่
 function PendConfirm({ pending, onAdd, onCancel, busy, t }) {
-  // ★ รอบ 24: จำนวนเริ่มต้น = จำนวนเบอร์แม่ที่ทำรอบนี้ (defQty) · แก้ได้
+  // จำนวนเริ่ม = จำนวนเบอร์แม่ที่ทำรอบนี้ (defQty) · แก้ได้
   const [q, setQ] = useState(String(Math.max(1, Math.floor(Number(pending.defQty) || 1))));
   const nq = Math.max(1, Math.floor(Number(q) || 0));
-  const has = Math.max(0, Math.floor(Number(pending.existingQty) || 0));   // มีอยู่แล้วในแถวเดิม (กรณีสแกนเบอร์เดิมซ้ำ)
+  const has = Math.max(0, Math.floor(Number(pending.existingQty) || 0));   // มีอยู่แล้วในแถวเดิม (สแกนเบอร์เดิมซ้ำ)
   const prev = Math.max(0, Math.floor(Number(pending.prevQty) || 0));      // ใส่ไปแล้วในรอบก่อน (บันทึกแล้ว)
   const stepBtn = { width: 46, height: 46, borderRadius: 10, border: "1px solid var(--dp-line)", background: "var(--surface-2)", color: "var(--text)", fontSize: 26, fontWeight: 800, cursor: "pointer", lineHeight: 1 };
   return (
@@ -3123,7 +3076,7 @@ function PendConfirm({ pending, onAdd, onCancel, busy, t }) {
           </div>
           <div style={{ fontSize: 11.5, color: "var(--muted)", fontFamily: "monospace", marginTop: 6, wordBreak: "break-all" }}>{pending.qr}</div>
         </div>
-        {/* สแกนเบอร์เดิมซ้ำ — บอกว่ามีอยู่แล้วเท่าไร แล้วให้กรอก "จำนวนที่จะเพิ่ม" */}
+        {/* สแกนเบอร์เดิมซ้ำ: บอกว่ามีแล้วเท่าไร แล้วกรอกจำนวนที่จะเพิ่ม */}
         {has > 0 ? (
           <div style={{ textAlign: "center", fontSize: 13, color: "var(--warn)", fontWeight: 700, margin: "0 0 12px", padding: "8px 10px", background: "var(--warn-bg)", border: "1px solid var(--warn-line)", borderRadius: 10 }}>
             {t(`เบอร์นี้มีอยู่แล้ว ${nc(has)} ชิ้น — กรอกจำนวนที่จะเพิ่ม`, `already ${nc(has)} pcs — enter amount to add`)}
@@ -3155,11 +3108,9 @@ function PendConfirm({ pending, onAdd, onCancel, busy, t }) {
   );
 }
 
-
-// ── หน้าประกอบ/แพ็ก (สเตชัน): ① สแกนเบอร์แม่ → ② สแกนลูก + ใส่จำนวน → ③ ครบแล้วบันทึก (ไม่ครบ = บันทึกได้แต่ถามก่อน) ──
-//    มี BOM / รายการบั้ง = ตาราง "ของที่ต้องใส่" (ต้องใช้ · สแกนแล้ว · สถานะ) จาก asmProgress ตัวเดียวกับหัวและปุ่มบันทึก · เทส: test_68_asm_progress
-//    ไม่มี BOM (ยังไม่ตั้ง / ออฟไลน์ไม่มีแคช) = ตาราง "ลูกที่สแกนเข้าไปแล้ว" แบบเดิม
-//    ใช้คอมโพเนนต์เดียวทั้งประกอบ (ธีมเขียว) และแพ็ก (isPack → ธีมน้ำเงินจาก .dept-packing + ปุ่มถ่ายรูป)
+// ① สแกนเบอร์แม่ → ② สแกนลูก + จำนวน → ③ บันทึก (ไม่ครบบันทึกได้แต่ถามก่อน) · ใช้ทั้งประกอบและแพ็ก (isPack)
+// มี BOM / รายการบั้ง = ตาราง "ของที่ต้องใส่" จาก asmProgress ตัวเดียวกับหัวและปุ่มบันทึก · เทส: test_68_asm_progress
+// ไม่มี BOM (ยังไม่ตั้ง / ออฟไลน์ไม่มีแคช) = ตาราง "ลูกที่สแกนเข้าไปแล้ว"
 function AsmWorksheet({ asmParent, asmChildren, asmConflicts = new Map(), asmType, asmComplete, prog = null, asmReset, asmOpenCam, asmScan, asmConfirm, asmRemoveChild, asmRemoveInstalled, asmUndo = null, asmUndoRemove, busy, t, childWord, confirmVerb, isPack = false, parentQty = 1, setParentQty, qtyLocked = false, setQtyLocked, openPhoto, packPhotos = [], photoRemove }) {
   const isGlz = asmType === "glazing";   // สเตชันติดกระจก — ใส่ "จำนวนที่ติดกระจก" ก่อน · สแกนกระจกได้ (ไม่บังคับ) · กดบันทึกเอง
   const isSub = asmType === "assembly";
@@ -3223,7 +3174,7 @@ function AsmWorksheet({ asmParent, asmChildren, asmConflicts = new Map(), asmTyp
     if (k && u.weight != null && u.weight !== "" && !isNaN(Number(u.weight))) wtByNo[k] = Number(u.weight);
   });
 
-  // เบอร์แม่ที่ไม่ใช่ package (หรือบั้งที่ server รองรับรอบ) = สแกนเบอร์ไหนก็ได้ · package แบบเดิม = เข้มตามรายการบั้ง
+  // ไม่ใช่ package (หรือบั้งที่ server รองรับรอบ) = สแกนเบอร์ไหนก็ได้ · นอกนั้นเข้มตามรายการบั้ง
   const free = pkind !== "package" || !!asmParent.batchOk;
   const P = !isGlz && prog && prog.hasBom ? prog : null;
   // ที่ติดตั้งแล้ว (จากสเตชันก่อน/เซิร์ฟเวอร์) + ที่สแกนเข้ารายการรอบนี้ (ลบออกได้)
@@ -3247,7 +3198,7 @@ function AsmWorksheet({ asmParent, asmChildren, asmConflicts = new Map(), asmTyp
     asmReset();
   };
 
-  // ความครบแบบเดิม (ไม่มี BOM): เช็กลิสต์บั้งเดิมนับแถว · แบบอิสระนับจำนวนที่สแกน
+  // ความครบเมื่อไม่มี BOM: เช็กลิสต์บั้งนับแถว · แบบอิสระนับจำนวนที่สแกน
   const oldRows = (asmParent.bom || []).map((b, i) => {
     const qty = b.qty || 1;
     const have = Math.min(installedRows.filter((x) => x.pm === b.child_pm_id).length + asmChildren.filter((c) => c.child_pm_id === b.child_pm_id).length, qty);
@@ -3318,7 +3269,7 @@ function AsmWorksheet({ asmParent, asmChildren, asmConflicts = new Map(), asmTyp
         )}
       </div>
 
-      {/* ซับ/แผง: จำนวนชุดที่ทำรอบนี้ −/+ (อย่างน้อย 1) · ยอดต้องใช้ในตารางคิดใหม่ทันที · 0 = ใส่ของเพิ่มในชิ้นเดิม (เลือกจากปุ่มเท่านั้น) */}
+      {/* ซับ/แผง: จำนวนชุดรอบนี้ −/+ (อย่างน้อย 1) · 0 = ใส่ของเพิ่มในชิ้นเดิม (เลือกจากปุ่มเท่านั้น) */}
       {(isSub || isPnl) ? (
         <div className="asw-qstep">
           {pq === 0 ? (<>
@@ -3452,7 +3403,7 @@ function AsmWorksheet({ asmParent, asmChildren, asmConflicts = new Map(), asmTyp
             <button type="button" onClick={asmUndoRemove}>↶ {t("เอาคืน", "Undo")}</button>
           </div>
         )}
-        {/* ชิป "รอคอนเฟิร์ม" นอกตาราง — เฉพาะบั้งแบบเดิมที่ไม่มีตาราง "ของที่ต้องใส่" */}
+        {/* ชิป "รอคอนเฟิร์ม" นอกตาราง — เฉพาะบั้งที่ไม่มีตาราง "ของที่ต้องใส่" */}
         {!P && !free && n > 0 && (
           <div className="asw-scanned">
             {asmChildren.map((c) => (
@@ -3628,7 +3579,7 @@ function AsmParentPicker({ dept, isPack, onScan, onPick, t }) {
   const [rows, setRows] = useState(null);   // null = กำลังโหลด
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState("all");
-  const glz = dept === "glazing";   // ★ รอบ 22: รายการ = หน้าต่าง/แผงที่ประกอบเสร็จแล้ว (รอติดกระจกขึ้นก่อน)
+  const glz = dept === "glazing";   // รายการ = หน้าต่าง/แผงที่ประกอบเสร็จ (รอติดกระจกขึ้นก่อน)
   const parentWord = isPack ? t("เบอร์แพ็ก", "package") : glz ? t("หน้าต่าง/แผง", "window/panel") : t("เบอร์แม่", "parent");
   const [glzMissing, setGlzMissing] = useState(false);
 
@@ -3639,7 +3590,7 @@ function AsmParentPicker({ dept, isPack, onScan, onPick, t }) {
     return () => { alive = false; };
   }, [dept, glz]);
 
-  // ★ รอบ 23: ซับ/แผง — "เริ่มแล้ว" = มีของที่บันทึกเข้าไปแล้ว (ไม่บอกครบ/ไม่ครบ)
+  // ซับ/แผง: "เริ่มแล้ว" = มีของบันทึกเข้าแล้ว (ไม่บอกครบ/ไม่ครบ)
   const doing = (s, r) => (glz ? false : (r && r.items != null) ? r.items > 0 : /progress/i.test(s || ""));
   const all = rows || [];
   const filtered = all.filter((r) => {
@@ -3654,7 +3605,7 @@ function AsmParentPicker({ dept, isPack, onScan, onPick, t }) {
     return true;
   });
   const kindLabel = (k) => k === "subassembly" ? t("ซับ", "SUB") : k === "package" ? t("บั้ง", "PKG") : t("แผง", "PANEL");
-  const hasItems = all.some((r) => r.items != null);   // ★ รอบ 25: รายการแบบใหม่ (รวมบั้ง/เบอร์ที่บันทึกแล้ว + จำนวนรายการที่ใส่)
+  const hasItems = all.some((r) => r.items != null);   // รายการจาก server ที่ส่งจำนวนรายการที่ใส่ (items) รวมบั้ง/เบอร์ที่บันทึกแล้ว
   const kindCls = (k) => k === "subassembly" ? "sub" : "panel";
   const submit = (e) => { e.preventDefault(); const s = q.trim(); if (s) onPick(s); };
   const chips = glz
@@ -3714,7 +3665,7 @@ function modNoteText(note, lang) {
   note = fmtMText(note);
   if (!note || lang !== "en") return note;
   return String(note)
-    .replace(/(M-\d+) ถูกยกเลิก/g, "$1 cancelled")                       // ★ ยกเลิก M / ย้อนกลับ
+    .replace(/(M-\d+) ถูกยกเลิก/g, "$1 cancelled")                       // ยกเลิก M / ย้อนกลับ
     .replace(/คืนจำนวน/g, "Qty restored")
     .replace(/ยกเลิก QR ที่เพิ่ม (\d+) ใบ/g, "cancelled $1 added QR")
     .replace(/คืน QR (\d+) ใบ/g, "$1 QR restored")
@@ -3782,8 +3733,7 @@ function WorkArea({ step, elapsed, unit, progress, qty, setQty, status, setStatu
   }
 
   if (step === STEP.IDLE) {
-    // ★ รอบ 16: ขั้นตอนเป็นลำดับตัวใหญ่ + ติ๊กถูกเมื่อทำแล้ว (เดิมข้อความเล็ก 2 บรรทัด · กลางจอว่าง)
-    // ★ 2026-10-09: โหมดสแกนครั้งเดียว (ไม่จับเวลา) — ทำเสร็จ → สแกน → จำนวน/สถานะ → OK
+    // ขั้นตอนตัวใหญ่ + ติ๊กเมื่อทำแล้ว · โหมดสแกนครั้งเดียว: ทำเสร็จ → สแกน → จำนวน/สถานะ → OK
     const steps = quick ? [
       { k: "work", done: false, th: <>ทำงานให้ <b>เสร็จ</b></>, en: <>Finish the <b>work</b></>, subTh: "ไม่ต้องกรอกความยาว · ไม่จับเวลา", subEn: "no length · no timer" },
       { k: "scan", done: false, th: <>กด <b>สแกน</b> → สแกน QR</>, en: <>Press <b>SCAN</b> → scan the QR</>, subTh: "สแกนครั้งเดียวตอนเสร็จ", subEn: "one scan when done" },
@@ -3819,7 +3769,7 @@ function WorkArea({ step, elapsed, unit, progress, qty, setQty, status, setStatu
         </div>
       );
     }
-    // สแกนรอบ 1 แล้ว → กำลังทำ (เวลาเดิน) · ทำเสร็จสแกนอีกครั้ง
+    // สแกนรอบ 1 แล้ว = กำลังทำ (เวลาเดิน)
     const p = unit.part_master || {};
     const proj = p.projects || {};
     const rel = unit.release || {};
@@ -3917,8 +3867,7 @@ function WorkArea({ step, elapsed, unit, progress, qty, setQty, status, setStatu
       : (total != null
           ? `#${fmt(startNo)}${endNo > startNo ? `–${fmt(endNo)}` : ""} of ${fmt(total)}`
           : `#${fmt(startNo)}${endNo > startNo ? `–${fmt(endNo)}` : ""}`);
-    // ★ เกินจำนวนสั่งเท่าไร (ถ้าบันทึกครั้งนี้) — ยังไม่เกิน = 0 (ไม่เตือน) · เกิน = โชว์จำนวนที่เกิน
-    //   บันทึกต่อได้ปกติเสมอ (ตัดเผื่อสแปร์/เพิ่ม) — แค่เตือนแบบไม่บล็อก ไม่หยุดเวลา
+    // เกินจำนวนสั่งเท่าไรถ้าบันทึกครั้งนี้ · บันทึกต่อได้เสมอ (เผื่อสแปร์) แค่เตือน ไม่บล็อก ไม่หยุดเวลา
     const projected = done + (Number(qty) || 0);
     const overBy = (!noOp && total != null && projected > total) ? (projected - total) : 0;
     // ── กฎเลือกสถานะ: เคย Finished → ล็อก Finished · เคย In Process → Finished ปลดเมื่อครบจำนวน ──
@@ -3956,7 +3905,7 @@ function WorkArea({ step, elapsed, unit, progress, qty, setQty, status, setStatu
             </div>
           </div>
         </div>
-        {/* ★ Modify: บอกว่าเบอร์นี้ถูกแก้อะไร (ชิ้นที่ถูกย้าย = โชว์ตลอด · การแก้ของ Release = 30 วันล่าสุด) */}
+        {/* Modify: เบอร์นี้ถูกแก้อะไร (ชิ้นที่ถูกย้ายโชว์ตลอด · การแก้ของ Release = 30 วันล่าสุด) */}
         {(() => {
           if (unit?.mod_note) return <div className="stn-mod-note moved">🔀 {t("ชิ้นนี้", "This piece")}: {modNoteText(unit.mod_note, lang)} — {t("ทำตามเบอร์บนจอ (ป้ายอาจยังเป็นเบอร์เดิม)", "follow the number on screen (the label may still show the old one)")}</div>;
           const at = rel.mod_at ? new Date(rel.mod_at).getTime() : 0;
@@ -3965,7 +3914,7 @@ function WorkArea({ step, elapsed, unit, progress, qty, setQty, status, setStatu
         })()}
         <div className="stn-qty-lbl">{t("จำนวน", "QUANTITY")}</div>
         <div className="stn-qty-stepper">
-          {/* ★ 2026-12-03 ทดสอบใส่ทีละหลายชิ้น: กด + 4 ครั้งติดกันเร็ว ๆ ได้แค่ 2 (คิดจากค่าเดิมของรอบวาด) → บวกจากค่าล่าสุดเสมอ */}
+          {/* บวกจากค่าล่าสุดเสมอ (functional update) — กด + รัว ๆ จะได้ไม่ตกจำนวน */}
           <button onClick={() => setQty((q) => Math.max(0, (Number(q) || 0) - 1))}>−</button>
           <NumInput strict inputMode="numeric" value={qty}
             onChange={(e) => setQty(Math.min(100000, Math.max(0, parseInt(e.target.value || "0", 10) || 0)))} />
@@ -3992,7 +3941,7 @@ function WorkArea({ step, elapsed, unit, progress, qty, setQty, status, setStatu
             {t(`ครบ ${fmt(total)} แล้ว — กด "เสร็จแล้ว" เพื่อปิดงาน หรือทำสแปร์ต่อได้ (กำลังทำ)`, `Reached ${fmt(total)} — press Finished to close, or keep going for spares (In Process)`)}
           </div>
         ) : !status ? (
-          /* ★ รอบ 15: ปุ่ม OK จาง = ยังไม่ได้เลือกสถานะ → บอกให้ชัด */
+          /* ปุ่ม OK จาง = ยังไม่เลือกสถานะ → บอกให้ชัด */
           <div className="stn-status-hint need">{t("① เลือก \"กำลังทำ\" หรือ \"เสร็จแล้ว\"  →  ② กด OK", "① Pick In Process or Finished  →  ② press OK")}</div>
         ) : qty <= 0 ? (
           <div className="stn-status-hint need">{t("ใส่จำนวนอย่างน้อย 1 ชิ้น", "Enter at least 1 piece")}</div>
@@ -4009,12 +3958,10 @@ function WorkArea({ step, elapsed, unit, progress, qty, setQty, status, setStatu
 
 // ── Camera QR scanner (rear camera + jsQR) with manual fallback ────────────
 export function CameraScan({ onDecoded, onManualEntry, onPickUnit, busy, onClose, locked = false }) {
-  // ★ รอบ 11 (A2): เรียก onDecoded "ตัวล่าสุด" เสมอ — เดิมกล้องจับฟังก์ชันตอนเปิดกล้องไว้ (effect [camOn])
-  //   → สถานีแพ็กที่เปิดกล้องค้าง เห็นรายการลูก "ตอนเปิดกล้อง" ตลอด → ถือกล้องค้างที่ป้ายเดิม = เพิ่มซ้ำทุก 1 วิ
+  // เรียก onDecoded ตัวล่าสุดเสมอ — กล้องจับฟังก์ชันตอนเปิด (effect [camOn]) รายการลูกจะค้าง แล้วป้ายเดิมถูกเพิ่มซ้ำ
   const onDecodedRef = useRef(onDecoded);
   onDecodedRef.current = onDecoded;
-  // ★ รอบ 11 (L3): ป้ายเดิมที่เพิ่งอ่าน (ไม่ผ่าน/รับแล้วในโหมดแพ็ก) ค้างหน้ากล้อง → ไม่อ่านซ้ำภายใน 4 วิ
-  //   (เดิมบี๊บ/สั่น/ค้นซ้ำทุก ~1 วิ)
+  // ป้ายเดิมค้างหน้ากล้อง → ไม่อ่านซ้ำภายใน 4 วิ
   const lastCodeRef = useRef({ code: null, at: 0 });
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
@@ -4028,7 +3975,7 @@ export function CameraScan({ onDecoded, onManualEntry, onPickUnit, busy, onClose
   const [qrFail, setQrFail] = useState(false);
   const [pickList, setPickList] = useState(null);   // [options] ให้เลือก "โปรเจค" เมื่อเบอร์พาร์ทอยู่หลายโปรเจค
   const [pickFilter, setPickFilter] = useState("");   // ค้นหาโปรเจคในตัวเลือก (กรณีมีหลายสิบโปรเจค)
-  const [camOn, setCamOn] = useState(true);    // ★ กด SCAN → กล้องเปิดทันที · ขอสิทธิ์ไปแล้วครั้งเดียว จึงไม่ถามซ้ำ (กด "พักกล้อง" ปิดชั่วคราวได้)
+  const [camOn, setCamOn] = useState(true);    // กล้องเปิดทันที (ขอสิทธิ์ครั้งเดียว) · กด "พักกล้อง" ปิดชั่วคราวได้
   const [lang] = useLang();
   const t = (th, en) => (lang === "en" ? en : th);
   const trackRef = useRef(null);
@@ -4093,12 +4040,12 @@ export function CameraScan({ onDecoded, onManualEntry, onPickUnit, busy, onClose
     let cancelled = false;
 
     async function open() {
-      // ★ ใช้สตรีมกล้องที่ใช้ร่วมกัน — เปิด/ขอสิทธิ์ครั้งเดียว จากนั้นทุกครั้งที่กด SCAN ใช้ตัวเดิม
+      // สตรีมกล้องใช้ร่วมกัน ขอสิทธิ์ครั้งเดียว
       const stream = await getSharedCameraStream();
       if (cancelled) return;                       // ปิดหน้าไปก่อน — อย่าแตะกล้อง (สตรีมคงอยู่ให้ครั้งหน้า)
       if (!stream) { setErrKind(getCameraErrorKind()); setErr(t("เปิดกล้องไม่ได้ — พิมพ์รหัส QR ด้านล่างแทนได้", "Can't open camera — type the QR code below instead")); setCamOn(false); return; }
       streamRef.current = stream;
-      // ★ ตรวจว่ากล้องรองรับซูม (hardware zoom) ไหม — ถ้ารองรับให้โชว์แถบซูม
+      // hardware zoom — รองรับจึงโชว์แถบซูม
       const track = stream.getVideoTracks?.()[0] || null;
       trackRef.current = track;
       try {
@@ -4107,7 +4054,7 @@ export function CameraScan({ onDecoded, onManualEntry, onPickUnit, busy, onClose
           const cur = track.getSettings?.().zoom ?? caps.zoom.min;
           setZoom({ min: Number(caps.zoom.min), max: Number(caps.zoom.max), step: Number(caps.zoom.step) || 0.1, value: Number(cur) });
         } else { setZoom(null); }
-        // ★ เปิดโฟกัสอัตโนมัติต่อเนื่อง (ถ้ารองรับ) — ให้กล้องปรับโฟกัสเองตลอด (สำคัญเมื่อจิ้มโฟกัสไม่ได้)
+        // โฟกัสอัตโนมัติต่อเนื่อง (ถ้ารองรับ) สำคัญเมื่อจิ้มโฟกัสไม่ได้
         if (caps && Array.isArray(caps.focusMode) && caps.focusMode.includes("continuous")) {
           try { await track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }); } catch { /* ignore */ }
         }
@@ -4116,7 +4063,7 @@ export function CameraScan({ onDecoded, onManualEntry, onPickUnit, busy, onClose
       if (!v) return;                              // ไม่ stop สตรีม — เก็บไว้ใช้ครั้งหน้า
       v.srcObject = stream;
       try { await v.play(); } catch { /* ignore */ }
-      loop().catch(() => { /* ★ 2026-10-10 ตรวจรอบ 2: โหลดตัวอ่าน QR ไม่ขึ้น (เน็ตกระตุก) — ไม่ปล่อยเป็น error ลอย (ตัวกู้แอปจะล้างแคชทิ้ง) */ });
+      loop().catch(() => { /* โหลดตัวอ่าน QR ไม่ขึ้น — ไม่ปล่อยเป็น error ลอย (ตัวกู้แอปจะล้างแคชทิ้ง) */ });
     }
     // วาดกรอบขาวรอบ QR ที่เจอ (ตามพิกัดมุมจาก jsQR) — พิกัดตรงกับภาพกล้องเพราะ
     // overlay ใช้ object-fit: cover เหมือน <video> (ดู .stn-cam-overlay ใน CSS)
@@ -4147,7 +4094,7 @@ export function CameraScan({ onDecoded, onManualEntry, onPickUnit, busy, onClose
         if (!ok) { lastCodeRef.current = { code: data, at: Date.now() }; clearBox(); setTimeout(() => { doneRef.current = false; }, 1000); }
       }).catch(() => { lastCodeRef.current = { code: data, at: Date.now() }; clearBox(); setTimeout(() => { doneRef.current = false; }, 1000); });
     }
-    // ★ tick แบบ "reschedule เสมอ" — พอ doneRef กลับเป็น false (เคสไม่พบ) จะสแกนต่ออัตโนมัติ ไม่ค้าง
+    // tick reschedule เสมอ — doneRef กลับเป็น false (ไม่พบ) แล้วสแกนต่อเอง
     function makeTick(video, canvas, { drawsBox }) {
       const ctx = canvas.getContext("2d", { willReadFrequently: true });
       let last = 0, raf = 0, live = true;
@@ -4174,8 +4121,8 @@ export function CameraScan({ onDecoded, onManualEntry, onPickUnit, busy, onClose
     }
     let jsQRmod = null;
     async function loop() {
-      // โหลดตัวอ่านไม่ขึ้น (เน็ตกระตุก · dev server แคชเก่า 504) = กล้องเปิดได้แต่ไม่มีวันสแกนติด → ต้องบอกคนหน้าเครื่อง
-      //   เบราว์เซอร์จำว่า import ล้มแล้ว ลองซ้ำในหน้าเดิมไม่หาย → ให้โหลดหน้าใหม่ · เทส: test_70_cam_qr_reader
+      // โหลดตัวอ่านไม่ขึ้น (เน็ตกระตุก · dev cache 504) = กล้องเปิดแต่สแกนไม่ติด ต้องบอกคนหน้าเครื่อง
+      // เบราว์เซอร์จำว่า import ล้ม ลองซ้ำในหน้าเดิมไม่หาย → ให้โหลดหน้าใหม่ · เทส: test_70_cam_qr_reader
       let mod;
       try { mod = await import("jsqr"); } catch { if (!cancelled) setQrFail(true); return; }
       jsQRmod = mod.default || mod;
@@ -4189,7 +4136,7 @@ export function CameraScan({ onDecoded, onManualEntry, onPickUnit, busy, onClose
     const primaryAlive = () => { const p = trackRef.current; return !!p && p.readyState === "live" && !p.muted; };
     // ── เปิดกล้องหลัง "ทุกตัว" ที่อุปกรณ์เปิดพร้อมกันได้ แล้ว decode ขนานกัน (ตัวไหนชัดก่อนชนะ) ──
     async function startExtras() {
-      // ★ iOS/iPadOS เปิดกล้องได้ทีละตัว — เปิดตัวอื่นจะไปแย่งกล้องหลัก → จอดำ · ข้าม ใช้กล้องเดียว
+      // iOS/iPadOS เปิดกล้องได้ทีละตัว — เปิดตัวอื่นแย่งกล้องหลักจนจอดำ → ใช้กล้องเดียว
       const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent || "")
         || (navigator.platform === "MacIntel" && (navigator.maxTouchPoints || 0) > 1);
       if (isIOS) { setCamCount(1); return; }
@@ -4204,7 +4151,7 @@ export function CameraScan({ onDecoded, onManualEntry, onPickUnit, busy, onClose
           try {
             s = await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: c.deviceId } } });
           } catch { break; }                           // เปิดไม่ได้ = ไม่รองรับพร้อมกัน → หยุด
-          // ★ ถ้าเปิดตัวใหม่แล้วกล้องหลัก "ตาย/ดำ" → ทิ้งตัวใหม่ + หยุด (กันจอหลักดำ)
+          // เปิดตัวใหม่แล้วกล้องหลักตาย/ดำ → ทิ้งตัวใหม่แล้วหยุด
           if (cancelled || !primaryAlive()) { try { s.getTracks().forEach((t) => t.stop()); } catch { /* ignore */ } break; }
           const vid = document.createElement("video");
           vid.playsInline = true; vid.muted = true; vid.srcObject = s;
@@ -4232,10 +4179,8 @@ export function CameraScan({ onDecoded, onManualEntry, onPickUnit, busy, onClose
       const v = videoRef.current;
       if (v) { try { v.pause(); } catch { /* ignore */ } v.srcObject = null; }
       streamRef.current = null;
-      // ★ ปิดสตรีมจริง (ดับไฟกล้อง) "เฉพาะเมื่อเบราว์เซอร์จำสิทธิ์ได้" → กดสแกนชิ้นถัดไปไม่ถามซ้ำ
-      //   (Android/เดสก์ท็อป หรือ ติดตั้งเป็นแอป/PWA)
-      // ถ้าเป็นแท็บ Safari บน iOS ที่จำสิทธิ์ข้าม stop() ไม่ได้ → คงสตรีมไว้ กันเด้งขอสิทธิ์ซ้ำทุกชิ้น
-      //   (สตรีมจะถูกปิดจริงตอนออกจากระบบ ที่ cleanup ระดับ root)
+      // ปิดสตรีมจริง (ดับไฟกล้อง) เฉพาะเบราว์เซอร์ที่จำสิทธิ์ได้ (Android/เดสก์ท็อป/PWA)
+      // แท็บ Safari บน iOS จำสิทธิ์ข้าม stop() ไม่ได้ → คงสตรีมไว้ (ปิดจริงตอนออกจากระบบที่ cleanup ระดับ root)
       if (camPermissionPersists()) releaseSharedCamera();
     };
   }, [camOn]);
@@ -4304,9 +4249,8 @@ export function CameraScan({ onDecoded, onManualEntry, onPickUnit, busy, onClose
         <button type="button" className="stn-pill stn-cam-cancel" onClick={onClose}>{t("✕ ปิด / ยกเลิก", "✕ Close / Cancel")}</button>
       </div>
 
-      {/* เบอร์พาร์ทอยู่หลายโปรเจค → เลือก "โปรเจค" อย่างเดียว (ไม่ต้องเลือก release)
-          ★ โปรเจคที่ "ยังไม่ได้ทำขั้นตอนนี้" ขึ้นก่อน · ที่ทำแล้วอยู่ล่าง (ไว้แก้งานเสีย)
-          ★ โชว์ ความยาว ให้เทียบกับชิ้นจริง (เบอร์ซ้ำแต่คนละความยาว) */}
+      {/* เบอร์อยู่หลายโปรเจค → เลือกแค่โปรเจค · ที่ยังไม่ได้ทำขั้นตอนนี้ขึ้นก่อน (ที่ทำแล้วอยู่ล่าง ไว้แก้งานเสีย)
+          โชว์ความยาวให้เทียบกับชิ้นจริง (เบอร์ซ้ำแต่คนละความยาว) */}
       {pickList && pickList.length > 0 && (() => {
         const q = pickFilter.trim().toLowerCase();
         const filtered = q
@@ -4353,11 +4297,10 @@ export function CameraScan({ onDecoded, onManualEntry, onPickUnit, busy, onClose
   );
 }
 
-// ── แผงจัดการคิว "ซิงค์ไม่สำเร็จ" (rejected) — ดูรายการ + ลองใหม่ทั้งหมด / ล้างทิ้ง ──
-// ★ 2026-12-14 (#4): ชิ้นที่ชนกับเครื่องอื่นตอนซิงค์ — server ลงรายการให้ออฟฟิศแล้ว · ไม่มี "ลองใหม่" (ส่งซ้ำก็ชนเหมือนเดิม)
+// ชิ้นที่ชนกับเครื่องอื่นตอนซิงค์: server ลงรายการให้ออฟฟิศแล้ว · ไม่มี "ลองใหม่" (ส่งซ้ำก็ชนเหมือนเดิม)
 function ConflictPanel({ t, onClose, onAck }) {
   const items = listSyncConflicts();
-  // ★ 2026-12-15 (#5): รายการชนตอนสแกนจบงาน (ป้ายซ้ำ / เกินล็อต) ปนกับชนตอนแพ็กได้ — แยกข้อความตามชนิด
+  // รายการชนตอนสแกนจบงาน (ป้ายซ้ำ / เกินล็อต) ปนกับชนตอนแพ็กได้ — แยกข้อความตามชนิด
   const isScan = (c) => c.kind === "scan" || SCAN_REASONS.has(c.reason);
   const hasPack = items.some((c) => !isScan(c)), hasScan = items.some(isScan);
   const when = (ts) => { if (!ts) return ""; const d = new Date(ts); return isNaN(d.getTime()) ? "" : `${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
@@ -4399,7 +4342,7 @@ function RejectedPanel({ t, onClose, onRetry, onClear }) {
   const whatText = (it) => {
     const mw = it.machineWork;
     if (mw) return `${mw.p_qr || "-"}${mw.p_quantity ? ` × ${mw.p_quantity}` : ""}`;
-    // ★ งานประกอบ/แพ็ก (it.assembly) — เดิมตกไป it.qr = "-" (ไม่รู้ว่าเบอร์ไหนพัง) → โชว์เบอร์แม่ + จำนวนลูก
+    // งานประกอบ/แพ็กไม่มี it.qr → โชว์เบอร์แม่ + จำนวนลูก
     if (it.assembly) { const a = it.assembly; const n = (a.p_child_qrs || []).length; return `${a.p_parent_qr || "-"} · ${n} ${t("ชิ้น", "pcs")}`; }
     return it.qr || "-";
   };
@@ -4478,13 +4421,12 @@ function StationUpdateBanner() {
 //   ถ้าเป็น error จาก chunk ค้าง (deploy ใหม่ทับของเก่า) กู้เอง 1 ครั้ง (เหมือน auto-heal ใน main.jsx)
 function stnHardReload(auto = false) {
   const reload = () => { try { location.reload(); } catch { /* ignore */ } };
-  // ★ 2026-10-10 ตรวจรอบ 2: กู้อัตโนมัติ + มีชุดแอปครบในแคช (sw รุ่นใหม่) → แค่โหลดใหม่ ไม่ล้าง (กันหน้าเครื่องเปิดออฟไลน์ไม่ได้)
+  // กู้อัตโนมัติ + มีชุดแอปครบในแคช → แค่โหลดใหม่ ไม่ล้าง (กันหน้าเครื่องเปิดออฟไลน์ไม่ได้)
   if (auto && !(typeof navigator !== "undefined" && navigator.onLine === false) && window.caches && caches.match) {
     caches.match("/__mls-shell-meta").then((m) => { if (m) reload(); else stnHardReload(false); }, () => stnHardReload(false));
     return;
   }
-  // ★ ออฟไลน์: ห้ามล้างแคช/ถอน service worker (จะทำให้เปิดแอปไม่ได้เลยจนกว่าจะออนไลน์)
-  //   — โหลดใหม่จาก app shell ที่แคชไว้เฉยๆ · การล้างแคชช่วยได้เฉพาะตอนออนไลน์ (ดึงเวอร์ชันใหม่ได้)
+  // ออฟไลน์: ห้ามล้างแคช/ถอน service worker (จะเปิดแอปไม่ได้จนกว่าออนไลน์) — โหลดจาก app shell ที่แคช
   // เทส: test_63_src_sync (ข้อ 4)
   if (typeof navigator !== "undefined" && navigator.onLine === false) { reload(); return; }
   try {
@@ -4503,7 +4445,7 @@ class StationErrorBoundary extends Component {
     if (/#130|Loading chunk|ChunkLoadError|Importing a module script failed|Unable to preload CSS|dynamically imported/i.test(msg)) {
       let healed = false;
       try { healed = sessionStorage.getItem("mls-healed") === "1"; } catch { /* ignore */ }
-      // ★ ออฟไลน์: ไม่ auto-heal (โหลดใหม่ตอนออฟไลน์ไม่ช่วย + เสี่ยงวน) → โชว์การ์ด crash ให้เลือกเอง
+      // ออฟไลน์ไม่ auto-heal (โหลดใหม่ไม่ช่วย + เสี่ยงวน) → โชว์การ์ด crash ให้เลือกเอง
       if (!healed && !(typeof navigator !== "undefined" && navigator.onLine === false)) { try { sessionStorage.setItem("mls-healed", "1"); } catch { /* ignore */ } stnHardReload(true); }
     }
   }
@@ -4516,7 +4458,7 @@ class StationErrorBoundary extends Component {
           <div className="stn-crash-sub">งานที่บันทึกไปแล้วไม่หาย · กด “โหลดใหม่” เพื่อใช้งานต่อ — ถ้ายังไม่หาย แคปข้อความด้านล่างส่งแอดมิน</div>
           <pre className="stn-crash-pre">{String(this.state.err?.message || this.state.err)}{this.state.stack ? "\n\n" + this.state.stack.split("\n").slice(0, 6).join("\n") : ""}</pre>
           <div className="stn-crash-btns">
-            <button className="stn-crash-reload" onClick={() => stnHardReload(false)}>{/* ★ 2026-10-10 ตรวจรอบ 3: เดิมส่ง event เป็น auto=true → ไม่ล้างแคช */}โหลดใหม่ (ล้างแคช)</button>
+            <button className="stn-crash-reload" onClick={() => stnHardReload(false)}>{/* ส่ง false ไม่ใช่ event (จะกลายเป็น auto=true แล้วไม่ล้างแคช) */}โหลดใหม่ (ล้างแคช)</button>
             {this.props.onLogout ? <button className="stn-crash-logout" onClick={() => { try { this.props.onLogout(); } catch { stnHardReload(); } }}>ออกจากระบบ</button> : null}
           </div>
         </div>
@@ -4533,15 +4475,15 @@ export default function StationApp({ dept = "machine" } = {}) {
   const [leaving, setLeaving] = useState(false);   // กำลังออกไปหน้าแอดมิน (กันกดซ้ำ)
   const [notice, setNotice] = useState("");
   async function logout() {
-    // เตือนถ้ายังมีงานค้างซิงค์ (ไม่หาย — เก็บใน localStorage รอดข้ามล็อกอิน จะซิงค์เองรอบหน้า)
-    // ★ รอบ 11: ออนไลน์ → ลองส่งงานค้างก่อน · งานค้างผูกกับบัญชีนี้ (A1) · มีงานกำลังทำ (B22) → บอกด้วย
+    // เตือนถ้ามีงานค้างซิงค์ (เก็บใน localStorage รอดข้ามล็อกอิน) · ออนไลน์ลองส่งก่อน
+    // นับเฉพาะของบัญชีนี้ · มีงานกำลังทำ → บอกด้วย
     if (typeof navigator === "undefined" || navigator.onLine !== false) { try { await flushScanQueue(); } catch { /* ignore */ } }
     const pending = myQueueCount() + rejectedQueueCount();
     let running = false, runningCount = false;
     try {
       const d = JSON.parse(localStorage.getItem(draftKeyFor(user?.id)) || "null");
       running = !!(d && d.step && d.step !== "idle" && d.unit);
-      runningCount = running && d.mode === "count";   // ★ 2026-10-10 ตรวจรอบ 2: โหมดสแกนครั้งเดียวไม่มีนาฬิกา/ปุ่มยกเลิกงาน → ข้อความต่างกัน
+      runningCount = running && d.mode === "count";   // โหมดสแกนครั้งเดียวไม่มีนาฬิกา/ปุ่มยกเลิกงาน → ข้อความต่างกัน
     } catch { /* ignore */ }
     const parts = [];
     if (pending > 0) parts.push(t(`ยังมีงานค้างซิงค์ ${nc(pending)} ชิ้น — จะซิงค์อัตโนมัติเมื่อบัญชีนี้ล็อกอินอีกครั้ง (ข้อมูลไม่หาย)`, `${pending} job(s) still waiting to sync — they'll sync when this account logs in again`));
@@ -4550,15 +4492,15 @@ export default function StationApp({ dept = "machine" } = {}) {
       : t("มีงานที่กำลังทำอยู่ (ยังไม่กด OK) — เก็บไว้ให้บัญชีนี้ทำต่อ · เวลาเดินเครื่องยังนับต่อ ถ้าไม่ได้ทำต่อให้กดยกเลิกงานก่อนออก", "A job is in progress (OK not pressed) — kept for this account · its timer keeps running; cancel the job first if you won't continue"));
     const msg = parts.length ? parts.join("\n\n") + "\n\n" + t("ออกจากระบบและปิดแอป?", "Log out and close?") : t("ออกจากระบบและปิดแอป?", "Log out and close?");
     if (!(await askConfirm({ message: msg, tone: "warn", confirmText: "ออกจากระบบ", cancelText: "อยู่ต่อ" }))) return;   // แจ้งเตือนก่อนล็อกเอาต์
-    try { await clearActiveJobNow(); } catch { /* ignore */ }   // ★ ล้าง "กำลังทำงาน" ฝั่งออฟฟิศก่อน token หมด
+    try { await clearActiveJobNow(); } catch { /* ignore */ }   // ล้าง "กำลังทำงาน" ฝั่งออฟฟิศก่อน token หมด
     try { await logoutSession(); } catch { /* ignore */ }
     clearSession();
     try { if (document.fullscreenElement) document.exitFullscreen?.(); } catch { /* ignore */ }
     setUser(null);
     try { window.close(); } catch { /* ignore */ }   // พยายามปิดแอป/แท็บ (ได้ผลบน PWA/บางเบราว์เซอร์)
   }
-  // ถูกเตะออกเพราะบัญชีถูกใช้ล็อกอินที่เครื่องอื่น (1 บัญชี = 1 เครื่อง) — เด้งกลับหน้าล็อกอิน
-  // ★ รอบ 11 (L2): ออนไลน์จะถูกส่งไปหน้าเข้าสู่ระบบรวม (/) ทันที → ฝากข้อความไว้ให้หน้านั้นแสดง (เดิมไม่เคยเห็น)
+  // ถูกเตะเพราะบัญชีไปล็อกอินเครื่องอื่น (1 บัญชี = 1 เครื่อง)
+  // ออนไลน์จะถูกส่งไปหน้า / ทันที → ฝากข้อความไว้ให้หน้านั้นแสดง
   const passNotice = (msg) => { try { sessionStorage.setItem("mls-login-notice", msg); } catch { /* ignore */ } };
   function onKicked() {
     clearSession();
@@ -4579,12 +4521,10 @@ export default function StationApp({ dept = "machine" } = {}) {
   useEffect(() => { document.body.classList.add("stn-body"); return () => document.body.classList.remove("stn-body"); }, []);
   // เต็มจอเองตอนแตะครั้งแรก (สำหรับคนที่ล็อกอินค้างไว้ — ไม่มี gesture ตอนโหลด) · PWA จะเต็มจอเองอยู่แล้ว
   useEffect(() => armFullscreenOnFirstTap(), []);
-  // ล็อกอินรวมหน้าเดียว: ยังไม่ล็อกอิน + ออนไลน์ → ส่งไปหน้าเข้าสู่ระบบรวม (/) · ออฟไลน์ = ใช้หน้าล็อกอินสถานีเดิม (มี cache)
+  // ยังไม่ล็อกอิน + ออนไลน์ → หน้าเข้าสู่ระบบรวม (/) · ออฟไลน์ = หน้าล็อกอินสถานี (มี cache)
   const stnOnline = typeof navigator === "undefined" || navigator.onLine !== false;
-  // ★ ยามกันไฟล์วางสลับ: main.jsx ส่งมาที่ StationApp เฉพาะ path ของสถานี (/station, /assembly, …)
-  //   ถ้า StationApp ขึ้นที่ path อื่น (เช่น "/") = src/App.jsx บน GitHub ถูกวางเป็นโค้ด Station.jsx
-  //   → หน้าสำนักงาน/แอดมินหายไป + ปุ่ม "ไปหน้าแอดมิน" วนกลับมาจอนี้ + ไม่มี session = รีโหลดวนไม่หยุด
-  //   จึงหยุด redirect แล้วบอกวิธีแก้ตรง ๆ แทน
+  // ยามกันไฟล์วางสลับ: StationApp ต้องขึ้นเฉพาะ path สถานี · ขึ้นที่อื่น = src/App.jsx บน GitHub ถูกวางเป็นโค้ด Station.jsx
+  // จะรีโหลดวนไม่หยุด → หยุด redirect แล้วบอกวิธีแก้
   const onStationPath = (() => {
     try {
       const p = window.location.pathname.replace(/\/+$/, "").toLowerCase();
@@ -4620,11 +4560,8 @@ export default function StationApp({ dept = "machine" } = {}) {
       ? <LoginSplash text="กำลังไปหน้าเข้าสู่ระบบ…" />
       : <div className="stn-body" style={{ display: "flex", flexDirection: "column", minHeight: "100dvh" }}><StationLogin onLogin={(u) => { setNotice(""); setUser(u); }} notice={notice} dept={dept} /></div>;
   } else if (!user.machine) {
-    // ★ บัญชีไม่มีเครื่อง/สถานีประจำ → ไปหน้าแอดมิน (ตั้งค่า → พนักงาน) ได้เสมอ
-    //   · แอดมิน: ไปได้เลย (session เดิม) เปิดหน้า ตั้งค่า → พนักงาน ให้ทันที
-    //   · บัญชีอื่น (operator/office/…): ต้อง "ออกจากระบบจริง" (ฝั่ง server ด้วย) ก่อน แล้วล็อกอินใหม่ด้วยบัญชีแอดมิน
-    //     เดิมล้างแค่ในเครื่อง + เฉพาะ operator → บัญชี office ไปถึงหน้าสำนักงานแต่ไม่มีเมนูตั้งค่า (ไปหน้าแอดมินไม่ได้)
-    //     และ operator ค้าง "ใช้งานอยู่" ฝั่ง server ~3 นาที (ล็อกอินกลับบัญชีเดิมไม่ได้ชั่วคราว)
+    // บัญชีไม่มีเครื่อง/สถานี → ไปหน้าแอดมินได้เสมอ · แอดมินใช้ session เดิม
+    // บัญชีอื่น (operator/office/…) ต้องออกจากระบบฝั่ง server ก่อน — ล้างแค่ในเครื่อง operator จะค้าง "ใช้งานอยู่" ~3 นาที
     const isAdm = user.role === "admin";
     const goAdmin = async () => {
       if (leaving) return;

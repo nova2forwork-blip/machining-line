@@ -1,5 +1,3 @@
-// ══════════════════════════════════════════════════════════════════════════
-// ★ 2026-12-01 ผู้ใช้: "planning จะให้ทำงานผ่านแอปเลย … จะ export excel แทน" + เลือก "เหมือนไฟล์ planning เดิม"
 //   ไฟล์ Excel 1 ไฟล์ต่อ 1 Release หน้าตาตามไฟล์ planning เดิมบน Y:\<โปรเจค>\Release Production\Release P-xxx.xlsx:
 //     Unit            — PANEL | จำนวนแผงต่อแบบ
 //     <เลข Release>    — หัว PROJECT NAME / PROJECT CODE / RELEASE / Location/Zone
@@ -7,13 +5,12 @@
 //                        A = เส้นวัตถุดิบ ÷ L · B = ตัดได้กี่ชิ้นต่อเส้น · C = B × L · D = เศษต่อเส้น · USE = Sum ÷ B (จำนวนเส้น)
 //     Cutting · Material Ext. · Bending · Material Bending · Steel · Material Steel · SUB A'ssy (…) · Assembly · Glass · Fixing
 //                      — ใบปล่อยของแอป (lotSheetExport) ของทั้งใบ (ทุกแผง / ซับ / พาร์ทในใบ) ตั้งชื่อชีตแบบไฟล์เดิม
-// ══════════════════════════════════════════════════════════════════════════
 import { stockLen, sheetStockOf, addrKey, lotRows } from "./releaseCore.js";
 import { buildLotModel, buildLotWorkbook } from "./lotSheetExport.js";
 
 const r2 = (v) => (v == null || !Number.isFinite(Number(v)) ? "" : Math.round(Number(v) * 100) / 100);
 export const PLANNING_HEAD = ["Panel", "Description", "Quantity", "U.M.1", "Rev", "Code", "Description", "L", "H", "Material", "L", "Quantity", "Sum", "U.M.1", "A", "B", "C", "D", "USE", "Remarks"];
-// ชื่อชีตใบปล่อย (key ของใบในแอป) → ชื่อชีตในไฟล์ planning เดิม
+// key ของใบในแอป → ชื่อชีตในไฟล์ planning
 export const PLANNING_SHEET_NAMES = {
   CUTTING: "Cutting", MAT: "Material Ext.", BENDING: "Bending", "MAT-BENDING": "Material Bending", STEEL: "Steel", "MAT-STEEL": "Material Steel",
   "ยิง": "SUB A'ssy (ยิง)", "เชื่อม": "SUB A'ssy (เชื่อม)", "พับ": "SUB A'ssy (พับ)", "Site Item": "SUB A'ssy (Site Item)", panel: "Assembly", GLASS: "Glass", FIXING: "Fixing", OTHER: "Other",
@@ -40,7 +37,7 @@ export function planningRows(types, plan) {
   return out;
 }
 
-// ล็อตสมมติ = ทั้งใบ (ทุกที่อยู่ / ซับ / พาร์ทที่ยังไม่ยกเลิก) → ใช้ตัวสร้างใบปล่อยของแอปเดิม
+// ล็อตสมมติ = ทั้งใบ (ทุกที่อยู่ / ซับ / พาร์ทที่ยังไม่ยกเลิก)
 export function wholeReleaseLot(plan, need) {
   const addrs = new Set((plan.units || []).filter((u) => !(need.cancelledAddr || {})[addrKey(u.addr)]).map((u) => String(u.addr || "").trim().toUpperCase()).filter(Boolean));
   const live = (list) => new Map((list || []).filter((x) => !x.cancelled && Number(x.qty) > 0).map((x) => [x.code, x.qty]));

@@ -1,4 +1,4 @@
-// ══ Ctrl+Z / Ctrl+Y ทั้งแอป (2026-11-04 · ผู้ใช้: "ทุกอย่างให้สามารถ Ctrl+Z ย้อนกลับได้") ══
+// Ctrl+Z / Ctrl+Y ทั้งแอป
 //   ทะเบียนกลาง: ทุกจุดที่แก้ได้ลงทะเบียน "ตัวย้อน" ไว้ → กด Ctrl/Cmd+Z = ย้อนจุดที่แก้ล่าสุด
 //   Ctrl+Y หรือ Ctrl+Shift+Z = ทำซ้ำ (redo) · สูงสุด 100 ขั้นต่อจุด
 //   • กำลังพิมพ์ในช่องข้อความ → ปล่อยให้เบราว์เซอร์ย้อนตัวอักษรเอง (ออกจากช่องแล้วกด = ย้อนทั้งขั้น)
@@ -89,7 +89,7 @@ export function useUndoState(initial, { label = "", coalesceMs = 0 } = {}) {
     setState((prev) => {
       const next = typeof updater === "function" ? updater(prev) : updater;
       if (next === prev) return prev;
-      // ★ 2026-11-18 sim-test: ค่าเท่าเดิม (เปิดช่องแล้วกด Esc / พิมพ์ค่าเดิมซ้ำ → ได้ก้อนใหม่แต่เนื้อหาเดิม) ไม่นับเป็นขั้น — เดิม Ctrl+Z "กินครั้งเปล่า"
+      // ค่าเท่าเดิม (กด Esc / พิมพ์ค่าเดิม ได้ object ใหม่) ไม่นับเป็นขั้น กัน Ctrl+Z กินครั้งเปล่า
       if (sameValue(prev, next)) return prev;
       const now = Date.now();
       if (!(coalesceMs && now - h.current.last < coalesceMs && h.current.past.length)) h.current.past = [...h.current.past, prev].slice(-MAX);
@@ -107,14 +107,13 @@ export function useUndoState(initial, { label = "", coalesceMs = 0 } = {}) {
   return [state, set, reset];
 }
 
-// ── ประวัติของ "ค่าที่บันทึกอัตโนมัติ" (เช่นแผน Release) ──
+// ประวัติของ "ค่าที่บันทึกอัตโนมัติ" (เช่นแผน Release)
 //   ใช้: const hist = useUndoHistory(apply, label) · ก่อนเปลี่ยนเรียก hist.record(ค่าเดิม, ค่าใหม่)
 //   ย้อน = เรียก apply(ค่าเดิม) (ซึ่งบันทึกลงฐานข้อมูลให้ด้วย) · hist.reset() เมื่อค่าถูกแทนด้วยงานที่ย้อนไม่ได้ (ปล่อยล็อต / Modify)
-//   ★ 2026-11-12 ขั้นพิเศษ (เช่น บันทึกเป็น M): record(ค่าเดิม, ค่าใหม่, step) · step = { undo: async () => true/false, redo?: async () => true/false }
+//   ขั้นพิเศษ (เช่น บันทึกเป็น M): record(ค่าเดิม, ค่าใหม่, step) · step = { undo: async () => true/false, redo?: async () => true/false }
 //     ย้อนขั้นนี้ = เรียก step.undo() (ถามยืนยัน / ยกเลิกในฐานข้อมูลเอง · คืน false = ไม่ได้ย้อน → ขั้นยังอยู่) · ไม่มี step.redo = ทำซ้ำไม่ได้
 //     ขั้นพิเศษไม่รวมกับขั้นอื่น (coalesce) · ระหว่างกำลังย้อนขั้นพิเศษ กด Ctrl+Z/Y ซ้ำไม่มีผล
-// ★ 2026-11-12 เก็บประวัติไว้ข้ามการปิด/เปิดหน้า (ค้างจากรอบก่อน: Ctrl+Z หายหลังเข้าไปดูล็อต)
-//   หน้าใบหลักถูกปิดตอนเปิดหน้าล็อต → เดิมประวัติหายทั้งหมด · ตอนนี้ hist.keep(key, ค่าที่แสดงอยู่) ตอนออก
+// เก็บประวัติไว้ข้ามการปิด/เปิดหน้า: หน้าใบหลักถูกปิดตอนเปิดหน้าล็อต → hist.keep(key, ค่าที่แสดงอยู่) ตอนออก
 //   แล้ว hist.resume(key, ค่าที่โหลดมาใหม่) ตอนกลับ = ใช้ประวัติเดิมต่อ ถ้าค่าไม่เปลี่ยนระหว่างไม่อยู่ (เปลี่ยน เช่น ย้ายใบในหน้าล็อต → เริ่มใหม่ กันย้อนทับของใหม่)
 const kept = new Map();      // key → { H, v } · เก็บล่าสุด 10 อัน
 function stableJson(x) { return JSON.stringify(x, (k, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.keys(v).sort().reduce((o, kk) => { o[kk] = v[kk]; return o; }, {}) : v)); }
@@ -149,7 +148,7 @@ export function useUndoHistory(apply, label = "", coalesceMs = 1000) {
   useRegister(a);
   const record = useCallback((prev, next, step = null) => {
     touch(a);
-    if (!step && sameValue(prev, next)) return;   // ★ 2026-11-18 บันทึกค่าเท่าเดิม = ไม่นับเป็นขั้น
+    if (!step && sameValue(prev, next)) return;   // ค่าเท่าเดิมไม่นับเป็นขั้น
     const H = h.current; const now = Date.now(); const top = H.past[H.past.length - 1];
     if (step || !(coalesceMs && now - H.last < coalesceMs && top && !top.step)) H.past = [...H.past, step ? { v: prev, step } : { v: prev }].slice(-MAX);
     H.last = step ? 0 : now; H.future = []; H.cur = next;

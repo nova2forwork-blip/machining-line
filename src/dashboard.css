@@ -112,7 +112,6 @@ body.dash-body {
 .dash-feed-item .chip { background: var(--dash-line); color: var(--dash-ink); padding: .15vh .8vh; border-radius: 999px; font-weight: 600; }
 .dash-feed-item .st-fin { color: var(--dash-good); font-weight: 700; }
 .dash-feed-item .st-inp { color: var(--dash-warn); font-weight: 700; }
-/* ขั้นตอน (Cut/Drill...) ใช้สีเหลืองแบบเดียวกับสถานะเดิม · อยู่ตำแหน่งเดิม (ชิดซ้ายถัดจากชิปเครื่อง) */
 .dash-feed-item .op { color: var(--dash-warn); font-weight: 700; }
 .dash-feed-item .time { font-size: 1.3vh; color: var(--dash-muted); text-align: right; }
 .dash-empty { color: var(--dash-muted); font-size: 1.7vh; text-align: center; padding: 4vh 0; }
@@ -148,7 +147,7 @@ body.dash-body {
   .dash-main { grid-template-rows: auto auto; }
   .dash-machines { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); overflow: visible; }
 
-  /* พื้นฐานตัวอักษรเป็น px (เดิมอิง vh → บนจอเตี้ยจะเล็กมาก) */
+  /* ใช้ px ไม่อิง vh — จอเตี้ยตัวอักษรจะเล็กมาก */
   .dash-title { font-size: 22px; }
   .dash-title .sub { font-size: 11px; }
   .dash-clock { font-size: 20px; }
@@ -176,12 +175,12 @@ body.dash-body {
   .dash-kpi .val { font-size: max(24px, 5.2vh); }
 }
 
-/* ★ ตัวบอกข้อมูลค้าง/หลุด (แทนที่ LIVE หลอก) */
+/* ตัวบอกข้อมูลค้าง/หลุด */
 .dash-live.stale { color: #ffb020; }
 .dash-live.stale .dot { background: #ffb020; box-shadow: 0 0 0 .4vh rgba(255,176,32,.22); animation: none; }
 .dash-live-ago { font-size: .62em; font-weight: 500; letter-spacing: .04em; opacity: .75; }
 
-/* ── รอบ 12 (D): หลายเครื่อง — การ์ดเล็กลง + หมุนหน้า · กราฟรายชั่วโมงสูงอย่างน้อย 24vh (เดิมโดนการ์ดดันจนหาย) ── */
+/* หลายเครื่อง: การ์ดเล็กลง + หมุนหน้า · กราฟรายชั่วโมงสูงอย่างน้อย 24vh กันโดนการ์ดดันจนหาย */
 .dash-main { grid-template-rows: minmax(0, auto) minmax(24vh, 1fr); }
 .dash-machines.dense { grid-template-columns: repeat(auto-fill, minmax(14vh, 1fr)); gap: .9vh; }
 .dash-machines.dense .dash-mach { padding: 1vh 1.2vh; }
@@ -200,7 +199,6 @@ body.dash-body {
   .dash-idle-note { font-size: 11px; }
 }
 
-/* ── รอบ 13: สถานะสดบนการ์ดเครื่อง ─────────────────────────────────────── */
 .dash-st { display: flex; align-items: center; gap: .6vh; margin-top: .7vh; font-size: 1.35vh; font-weight: 700; min-width: 0; white-space: nowrap; }
 .dash-st .ic { flex-shrink: 0; font-size: 1.2vh; }
 .dash-st .lb { flex-shrink: 0; }
@@ -208,7 +206,7 @@ body.dash-body {
 .dash-st .dt { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; opacity: .9; }
 .dash-st .du { flex-shrink: 0; margin-left: auto; font-family: var(--font-mono, ui-monospace, monospace); font-weight: 600; opacity: .85; }
 .dash-st.st-running { color: var(--dash-green); }
-/* ★ 2026-10-10 ตรวจรอบ 3: เดิมใช้ชื่อ dashPulse ซ้ำกับวงแหวนจุด LIVE (ตัวหลังทับตัวแรก → วงแหวนไม่กระเพื่อม) → แยกชื่อ */
+/* ชื่อ keyframes แยกจาก dashPulse ของวงแหวนจุด LIVE (ชื่อซ้ำตัวหลังทับตัวแรก) */
 .dash-st.st-running .ic { animation: dashBlink 1.6s ease-in-out infinite; }
 .dash-st.st-stopped { color: #ff5b5b; }
 .dash-st.st-paused { color: #7fb4ff; }
@@ -223,7 +221,6 @@ body.dash-body {
 @media (max-width: 900px) { .dash-st { font-size: 12px; } .dash-machines.dense .dash-st { font-size: 11px; } }
 @media (prefers-reduced-motion: reduce) { .dash-st.st-running .ic, .dash-mach.st-stopped { animation: none; } }
 
-/* ── รอบ 16: แถบสายการผลิต = อนิเมชันเล็ก + สรุปสถานะ + เครื่องที่หยุด (เดิมสูง 15vh มีแต่ภาพ) ── */
 .dash-panel.dash-line { flex-direction: row; align-items: center; padding: .8vh 1.8vh; }
 .dash-line-anim { flex: 0 0 auto; height: 100%; aspect-ratio: 1200 / 190; max-width: 34%; opacity: .9; }
 .dash-line-anim.still { opacity: .45; filter: grayscale(.7); }

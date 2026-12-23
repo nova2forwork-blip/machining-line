@@ -132,7 +132,6 @@ const DICT = {
   "ป้ายรายชิ้น · รันเบอร์ 1 OF N (ชิ้นใหญ่)": "Per-piece · running 1 OF N (large)",
   "ป้ายรวมล็อต · 1 ใบต่อพาร์ท (ชิ้นเล็ก)": "Lot label · 1 per part (small)",
   "1 ป้าย/หน้า · เท่าจริง": "1 label/page · actual size", "หลายป้าย/แผ่น A4": "Many/sheet A4",
-  // ── 2026-10-09: เลือกชนิดป้ายแยกรายเบอร์ แบบ 2 ฝั่ง ──
   "แยกรายเบอร์ — แตะเบอร์เพื่อติ๊กเลือก (หลายเบอร์ได้) แล้วกด \"ย้ายที่เลือก\" · ลูกศร = ย้ายทันที": "Per part — tap parts to tick them (several at once), then press \"Move selected\" · arrow = move now",
   "ย้ายเบอร์นี้ไปฝั่ง ทั้งล็อต": "Move this part to Whole lot",
   "ค้นหาเบอร์ (ทั้ง 2 ฝั่ง)...": "Search part (both sides)…",
@@ -310,7 +309,6 @@ const DICT = {
   "ไม่พบ QR นี้ในระบบ": "This QR isn't in the system",
 
   "รุ่นของเว็บที่เปิดอยู่ (เปลี่ยนทุกครั้งที่ deploy)": "Web build in use (changes on every deploy)", "รุ่นของเว็บ": "Web build",
-  // ── รอบ 13 (2026-09-25): คำที่ยังตกหล่น — เก็บจากการไล่ทุกหน้า/ป็อปอัปในโหมด EN (บอทไล่หน้าจอ) ──
   "สลับภาษา / Switch language": "Switch language",
   "ตรวจงานประกอบ": "Assembly check",
   "เปลี่ยนรหัสผ่าน": "Change password",
@@ -367,20 +365,16 @@ const DICT = {
   "รายการซับ — เบอร์ลูกที่ใส่เข้าแต่ละเบอร์แม่": "Sub list — children fitted to each parent",
   "แต่ละเบอร์แม่มีเบอร์ลูกอะไร ยาวเท่าไร กี่ชิ้น — ใช้เช็คว่าประกอบถูกไหม": "What children each parent has, their length and count — to check the assembly",
   "ตรวจงานประกอบ / แพ็ก": "Assembly / packing check",
-  // ── รอบ 24: ใครใส่อะไร · แยกสเตชัน ──
   "ใครใส่อะไร · แยกสเตชัน": "Who put in what · by station",
   "สรุปรายสเตชัน (ใส่ − เอาออก)": "Summary by station (added − removed)",
   "สเตชัน": "Station", "ทำเบอร์แม่": "Parents made", "ลูกที่ใส่ (รวม)": "Children put in (total)", "บันทึก (ครั้ง)": "Saves",
   "ล่าสุด": "Latest", "เวลา": "Time", "คนบันทึก": "Recorded by", "เบอร์แม่": "Parent", "ลูกที่ใส่": "Children put in",
   "เอาออก": "Removed", "ใส่เพิ่มในชิ้นเดิม": "Added to existing pieces",
-  // ── รอบ 25: บั้ง ──
   "ของที่แพ็ก (รวม)": "Packed items (total)", "ของที่แพ็ก": "Packed items", "แพ็กเข้า": "Packed in", "ทำอะไร": "Action",
   "แผง/ชิ้นประกอบ 1 ชิ้นควรอยู่บั้งเดียว — ตรวจว่าสแกนผิดบั้งหรือป้ายซ้ำ": "A panel/assembled piece should be in one bunk only — check for a wrong bunk or a duplicate label",
   "อยู่ในบั้งอื่น": "Also in bunk",
   "เบอร์ชิ้น": "Part No.",
-  // ── รอบ 26: บั้งซ้อน ──
   "บั้งซ้อน": "Nested bunks", "บั้งนี้อยู่ในบั้ง": "This bunk is inside", "บั้งที่อยู่ข้างใน": "Bunks inside",
-  // ── รอบ 27: ของทุกชั้น ──
   "บั้งซ้อน · ของทุกชั้น": "Nested bunks · all levels", "อยู่ใน": "Inside", "บั้ง": "Bunk", "เปิด ›": "Open ›",
   "ของย่อยทุกชั้น": "Sub-items · all levels", "✓ ครบตามแผน": "✓ Matches plan", "⚠ มีของเกิน/ไม่อยู่ในแผน": "⚠ Extra / not in plan",
   "เปิดดูไม่ได้ (ไม่มี BOM)": "can't open (no BOM)",
@@ -538,10 +532,8 @@ const DICT = {
   "แบบ/ดรออิงไม่ชัด": "Drawing unclear",
   "งานยาก/ซับซ้อนกว่าปกติ": "Harder job than usual",
   "พักงาน": "Break",
-  // รอบ 16: ปุ่มรวมบนมือถือ / ตัวกรอง / ปุ่มในแถว
   "+ เพิ่ม / นำเข้า": "+ Add / Import", "+ เพิ่ม": "+ Add", "ตัวกรอง": "Filters",
   "ลบ Release Order นี้ทั้งชุด": "Delete this whole Release Order",
-  // รอบ 22: ติดกระจก
   "ติดกระจก (glazing)": "Glazing", "ติดกระจก": "Glazing", "หน้าติดกระจก (Glazing)": "Glazing page",
   "หน้าแผง": "Panel page", "หน้าประกอบ · ซับ": "Sub-assembly page", "หน้าแพ็กแผง": "Pack-panel page",
   "หน้าแพ็กไซต์ไอเทม": "Pack-site-item page", "หน้าแพ็ก · รวมทุกบั้ง": "Packing page (all bunks)",
@@ -553,17 +545,14 @@ const DICT = {
     "Part weight/length = the default · a release with its own weight uses that first (change it with ✎ Edit on the Release page)",
   "ตั้งเครื่อง/สถานี/ขั้นตอนประจำที่นี่ — หน้าสแกนจะใช้ค่านี้แทนการเลือกเอง": "Set the home machine/station/operation here — the scan screen uses it instead of asking",
   "* ถ้าไม่ตั้งเครื่อง/สถานี/ขั้นตอนประจำ พนักงานคนนี้จะสแกนงานไม่ได้": "* without a home machine/station/operation this employee can't scan work",
-  // ── 2026-10-09: ฟอร์มเบอร์ประกอบ + แผง — ตารางลูก ──
   "ลูก (Code)": "Child (Code)", "ต่อชุด *": "Per set *", "รวมทุกแม่": "Total (all parents)", "เพิ่มลูก": "Add child", "ลบลูก": "Remove child",
 };
 
 // ── กฎ regex สำหรับข้อความที่มีตัวเลข/ตัวแปรแทรก (node เดียว) ─────────────────
 const RULES = [
-  // ── 2026-10-09: ฟอร์มเบอร์ประกอบ — ชนิด #N (เดิมแปลแค่ #1) · ผลอ่านฟอร์ม BOM แผง ──
   [/^ชนิด #(\d+)$/, (m) => `Type #${m[1]}`],
   [/^วางข้อมูลได้: ฟอร์ม BOM แผง (\d+) แผง · ซับ (\d+) เบอร์ — ตรวจแล้วกดบันทึก$/, (m) => `Pasted: panel BOM — ${m[1]} panel(s) · ${m[2]} sub-assemblies — check, then save`],
   [/^อ่านไฟล์ได้: ฟอร์ม BOM แผง (\d+) แผง · ซับ (\d+) เบอร์ — ตรวจแล้วกดบันทึก$/, (m) => `File read: panel BOM — ${m[1]} panel(s) · ${m[2]} sub-assemblies — check, then save`],
-  // ── 2026-10-08: หน้าพิมพ์ QR ──
   [/^\(([\d,]+) เบอร์\)$/, (m) => `(${m[1]} parts)`],
   [/^เลือกแล้ว ([\d,]+) เบอร์$/, (m) => `${m[1]} selected`],
   [/^เลือกแล้ว ([\d,]+)$/, (m) => `${m[1]} selected`],
@@ -581,12 +570,9 @@ const RULES = [
   [/^([\d.]+ × [\d.]+) ซม\.(.*)$/, (m) => `${m[1]} cm${m[2]}`],
   [/^ป้ายรายชิ้น \(รันเบอร์\) — ทุกพาร์ทที่เลือก \(([\d,]+) พาร์ท\) จะได้ป้ายครบทุกชิ้น เลขวิ่ง 1 OF N แยกตามแต่ละพาร์ท$/, (m) => `Per-piece labels — every selected part (${m[1]} parts) gets one label per piece, numbered 1 OF N per part`],
   [/^ป้ายรวมล็อต — ([\d,]+) พาร์ท ได้ 1 ใบต่อพาร์ท \(สแกน 1 ครั้งแล้วกรอกจำนวน\)$/, (m) => `Lot labels — ${m[1]} parts, 1 label per part (scan once, then enter the quantity)`],
-  // ── 2026-10-08: บันทึกหัวเอกสารไม่ผ่าน แต่ Modify (ต่อใบ) บันทึกแล้ว ──
   [/^(.+) · \(Modify บันทึกแล้ว\)$/, (m) => `${DICT[m[1]] ?? m[1]} · (Modify saved)`],
-  // ── รอบ 22: "หน้าปลายทาง (URL)" ของสเตชัน · ผลเทียบงานประกอบ ──
   [/^(หน้า.+?) \((\/[\w-]+)\)$/, (m) => (DICT[m[1]] ? `${DICT[m[1]]} (${m[2]})` : null)],
   [/^ผลเทียบ — (.+)$/, (m) => `Comparison — ${m[1]}`],
-  // ── รอบ 24 ──
   [/^ทำ ([\d,]+) ชิ้น$/, (m) => `made ${m[1]}`],
   [/^\(บั้งนี้\) · ([\d,]+) รายการ$/, (m) => `(this bunk) · ${m[1]} items`],
   [/^([\d,]+) รายการ$/, (m) => `${m[1]} items`],
@@ -598,10 +584,8 @@ const RULES = [
   [/^ทุกครั้งที่บันทึก \(ใหม่ → เก่า\) · ([\d,]+) ครั้ง$/, (m) => `Every save (newest → oldest) · ${m[1]}`],
   [/^⚠ ชิ้นที่สแกนมาแต่ไม่อยู่ในแผน \(([\d,]+)\) — ตรวจว่าใส่ผิดเบอร์ไหม$/, (m) => `⚠ Scanned pieces not in the plan (${m[1]}) — check for wrong numbers`],
   [/^(.*?)(?: · )?ทั้งหมด ([\d,]+) (?:ชิ้น|pcs)$/, (m) => `${m[1] ? m[1] + " · " : ""}${m[2]} pcs in total`],
-  // ── รอบ 16 (หน้าต่างแก้ไขที่เปิดจากปุ่มในแถว) ──
   [/^แก้ไข Part (.+)$/, (m) => `Edit Part ${m[1]}`],
   [/^โปรเจค ([A-Za-z0-9][\w.\-/]*)$/, (m) => `Project ${m[1]}`],
-  // ── รอบ 13 ──
   [/^([\d.,]+)\s*วิ$/, (m) => `${m[1]} s`],
   [/^([\d,]+)\s*แถว$/, (m) => `${m[1]} rows`],
   [/^Release ทั้งหมด\s*\((.+)\)$/, (m) => `All releases (${m[1]})`],
@@ -641,8 +625,7 @@ const RULES = [
   [/^กำลังลบ\s+(\d+\/\d+)$/, (m) => `Deleting ${m[1]}`],
 ];
 
-// ★ 2026-10-26 พจนานุกรมเพิ่มจากโมดูลอื่น (เช่นหน้า Release โหลดตอนเปิดหน้า) — registerI18n({ dict, tpls })
-//   tpls = [[แม่แบบไทย, แม่แบบอังกฤษ]] ที่มี {1},{2}… = ค่าที่ใส่ตอนรัน (ตัวเลข/เบอร์/ข้อความ) → ค่าที่เป็นไทยแปลต่อให้
+// พจนานุกรมจากโมดูลอื่น: registerI18n({ dict, tpls }) · tpls = [[แม่แบบไทย, อังกฤษ]] มี {1}, {2}… = ค่าตอนรัน (ค่าที่เป็นไทยแปลต่อ)
 const EXTRA = {};       // ไทย → อังกฤษ (ไม่ทับ DICT เดิม)
 const XRULES = [];      // [regex, enTemplate] — ลองก่อนกฎทั่วไปของ RULES (เฉพาะเจาะจงกว่า)
 const escRe = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -704,7 +687,7 @@ function toEN1(trimmed, depth) {
   if (DICT[flat] != null) return DICT[flat];
   if (depth < 4) { const r = xrule(flat, depth, false); if (r != null) return r; }
   for (const [re, fn] of RULES) { const m = trimmed.match(re); if (m) return fn(m); }
-  // ★ ข้อความหลายท่อน "ก · ข — ค" → แปลทีละท่อน (ได้ครบทุกท่อนที่มีไทยเท่านั้น)
+  // ข้อความหลายท่อน "ก · ข — ค" → แปลทีละท่อน (ใช้ผลเมื่อท่อนที่มีไทยแปลได้ครบ)
   if (depth < 3 && /\s[·—|]\s/.test(flat)) {
     const bits = flat.split(/(\s[·—|]\s)/); let ok = true;
     const outB = bits.map((b, i) => { if (i % 2 || !THAI.test(b)) return b; const e = toEN(b.trim(), depth + 1); if (e == null) ok = false; return e ?? b; });
@@ -723,14 +706,13 @@ const origAttr = new Map();   // el -> { placeholder?, title? }
 const touched = new Set();    // node/el ที่แปลไปแล้ว (ไว้ restore ตอนกลับเป็นไทย)
 let observer = null;
 let busy = false;             // กัน observer วนซ้ำระหว่างที่เราแก้เอง
-// ★ 2026-10-10 ตรวจรอบ 3: ค่าที่ "เราเขียนลงไปเอง" ต่อ node/attr — ถ้าค่าปัจจุบันไม่ตรง = React เขียนข้อความใหม่ทับแล้ว
-//   → ต้นฉบับเดิมเก่าไปแล้ว (เดิม EN→TH เขียนต้นฉบับเก่าทับข้อความใหม่ของ React)
+// จำค่าที่เราเขียนลง node/attr: ค่าปัจจุบันไม่ตรง = React เขียนใหม่แล้ว ต้นฉบับเก่าใช้ไม่ได้ (ไม่งั้น EN→TH เขียนทับข้อความใหม่)
 const writtenText = new WeakMap();   // textNode -> ค่าที่เราเขียน
 const writtenAttr = new WeakMap();   // el -> { attr: ค่าที่เราเขียน }
-const ATTRS = ["placeholder", "title", "aria-label"];   // ★ รอบ 13: + aria-label (โปรแกรมอ่านหน้าจอ)
+const ATTRS = ["placeholder", "title", "aria-label"];   // aria-label สำหรับโปรแกรมอ่านหน้าจอ
 
 function translateTextNode(n) {
-  // ★ 2026-10-10 ตรวจรอบ 3: React เปลี่ยนข้อความหลังเราแปล → ทิ้งต้นฉบับเก่า (ค่าปัจจุบันคือของใหม่)
+  // React เปลี่ยนข้อความหลังเราแปล → ทิ้งต้นฉบับเก่า
   if (writtenText.has(n) && n.nodeValue !== writtenText.get(n)) {
     origText.delete(n); touched.delete(n); writtenText.delete(n);
   }
@@ -749,7 +731,7 @@ function translateAttrs(el) {
     const v = el.getAttribute(a);
     const cur = origAttr.get(el) || {};
     const wr = writtenAttr.get(el);
-    // ★ 2026-10-10 ตรวจรอบ 3: attr ถูกเขียนใหม่ (ไม่ใช่ค่าที่เราเขียน) → ต้นฉบับเดิมใช้ไม่ได้แล้ว
+    // attr ถูกเขียนใหม่ (ไม่ใช่ค่าที่เราเขียน) → ต้นฉบับเดิมใช้ไม่ได้แล้ว
     if (cur[a] != null && (!wr || v !== wr[a])) {
       delete cur[a]; if (wr) delete wr[a];
       if (!Object.keys(cur).length) { origAttr.delete(el); touched.delete(el); }
@@ -761,8 +743,8 @@ function translateAttrs(el) {
     const w2 = writtenAttr.get(el) || {}; w2[a] = en; writtenAttr.set(el, w2);
   }
 }
-// ★ 2026-10-10 ตรวจรอบ 3: ตัด node ที่หลุดจาก DOM แล้วออกจาก origText/origAttr/touched (เดิมค้างตลอด = หน่วยความจำรั่ว)
-//   เรียกทุกชุดของ observer แต่จำกัดไม่เกิน 1 ครั้ง/5 วิ (จอ TV นาฬิกาเดินทุกวินาที)
+// ตัด node ที่หลุด DOM ออกจาก origText/origAttr/touched (กันหน่วยความจำรั่ว)
+// จำกัดไม่เกิน 1 ครั้ง/5 วิ (จอ TV นาฬิกาเดินทุกวินาที)
 let lastPrune = 0;
 function pruneDetached(force) {
   const now = Date.now();
@@ -784,7 +766,7 @@ function walk(root) {
 }
 function restoreAll() {
   for (const node of touched) {
-    // ★ 2026-10-10 ตรวจรอบ 3: คืนต้นฉบับเฉพาะเมื่อค่าปัจจุบันยังเป็นค่าที่เราเขียน (React เขียนใหม่แล้ว = คงของ React)
+    // คืนต้นฉบับเฉพาะเมื่อค่าปัจจุบันยังเป็นค่าที่เราเขียน (React เขียนใหม่แล้ว = คงของ React)
     if (node.nodeType === 3) {
       if (origText.has(node) && node.nodeValue === writtenText.get(node)) node.nodeValue = origText.get(node);
       writtenText.delete(node);
@@ -811,7 +793,7 @@ function ensureObserver() {
     try {
       for (const m of muts) {
         if (m.type === "characterData") translateTextNode(m.target);
-        else if (m.type === "attributes") translateAttrs(m.target);   // ★ 2026-10-10 ตรวจรอบ 3: React เปลี่ยน title/placeholder ภายหลัง
+        else if (m.type === "attributes") translateAttrs(m.target);   // React เปลี่ยน title/placeholder ภายหลัง
         else m.addedNodes && m.addedNodes.forEach((nd) => walk(nd));
       }
       pruneDetached(false);
@@ -841,8 +823,7 @@ export function useLang() {
   useEffect(() => { listeners.add(setL); return () => listeners.delete(setL); }, []);
   return [l, setLang];
 }
-// ทดสอบใน node (ไม่มี DOM): แปลข้อความเดียว
-// ★ 2026-10-26 แปลข้อความเดี่ยวตามภาษาปัจจุบัน (ใช้กับไฟล์ Excel/สิ่งที่ไม่ได้อยู่บนจอ) — ไม่มีคำแปล = คืนของเดิม
+// แปลข้อความเดี่ยวตามภาษาปัจจุบัน (Excel/สิ่งที่ไม่อยู่บนจอ · ทดสอบใน node ได้) — ไม่มีคำแปล = คืนของเดิม
 export function translateText(t) {
   if (LANG !== "en" || t == null) return t;
   const s = String(t); if (!THAI.test(s)) return t;

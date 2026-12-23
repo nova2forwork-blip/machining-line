@@ -12,15 +12,14 @@ export const LABEL_PRESETS = [
   { value: "76x12", label: "7.6 × 1.2 ซม. (Part Label)", w: 76, h: 12 },
   { value: "60x10", label: "6 × 1 ซม.", w: 60, h: 10 },
   { value: "90x15", label: "9 × 1.5 ซม.", w: 90, h: 15 },
-  { value: "90x30", label: "9 × 3 ซม. (ป้ายแผง)", w: 90, h: 30 },   // ★ 2026-11-19 ป้ายแผงแบบของเราเอง: QR + ชื่อแผง · ADDR · โปรเจค
+  { value: "90x30", label: "9 × 3 ซม. (ป้ายแผง)", w: 90, h: 30 },   // ป้ายแผง: QR + ชื่อแผง · ADDR · โปรเจค
   { value: "75x40", label: "7.5 × 4 ซม. (ซับ · แผง · กระจก · บั้ง)", w: 75, h: 40 },
-  { value: "90x40", label: "9 × 4 ซม. (ป้ายบั้ง)", w: 90, h: 40 },   // ★ 2026-12-07 ป้ายบั้ง แบบ C: QR ใหญ่ · เลขบั้ง · ที่อยู่แผง A B C D · โปรเจค ชั้น ด้าน
+  { value: "90x40", label: "9 × 4 ซม. (ป้ายบั้ง)", w: 90, h: 40 },   // ป้ายบั้ง: QR ใหญ่ · เลขบั้ง · ที่อยู่แผง A B C D · โปรเจค ชั้น ด้าน
   { value: "custom", label: "กำหนดเอง (มม.)", w: null, h: null },
 ];
 
-// ★ 2026-12-07 ผู้ใช้ "แบบ C ออกแบบตำแหน่งใหม่ ให้เห็นชัด สแกนง่าย 9*4" — ข้อมูลป้ายบั้งจาก part_master ของบั้ง (kind = package)
-//   pkg_manifest = แผงในบั้ง [{ position, address_seq, unit_no, install_seq }] · pkg_meta = { bunk_no, level, elevation }
-//   ไม่มี level / elevation ในหัวบั้ง → เดาจากที่อยู่แผง (09-N-254 → L09 · NORTH) · คืน null ถ้าไม่ใช่บั้ง
+// จาก part_master ของบั้ง (kind = package): pkg_manifest = [{ position, address_seq, unit_no, install_seq }] · pkg_meta = { bunk_no, level, elevation }
+// ไม่มี level/elevation → เดาจากที่อยู่แผง (09-N-254 → L09 · NORTH) · ไม่ใช่บั้งคืน null
 const ELEV_FULL = { N: "NORTH", S: "SOUTH", E: "EAST", W: "WEST" };
 export function bunkLabelInfo(part = {}, proj = {}) {
   if (!part || part.kind !== "package") return null;
@@ -71,39 +70,36 @@ function collectQrSvg(unitId) {
   return el ? el.outerHTML : "";
 }
 
-// ★ 2026-10-12: แยกสร้าง HTML ออกมา (ใช้ทั้งพิมพ์จริง + ทำภาพตัวอย่าง) · getSvg(u) = SVG ของ QR
+// ใช้ทั้งพิมพ์จริง + ภาพตัวอย่าง · getSvg(u) = SVG ของ QR
 export function buildLabelsHtml(units, opts = {}, getSvg = (u) => collectQrSvg(u.id)) {
   const {
     widthMm = 76,
     heightMm = 12,
     mode = "sheet", // "sheet" (A4 grid) | "roll" (one label per page — thermal printers)
     title = "Part Labels",
-    showCode = false,   // ★ 2026-11-11 พิมพ์รหัส QR (ตัวอักษร) เป็นแถบเล็กใต้ป้าย — เดิมตัวเลือก "แสดงรหัสใต้ QR" มีผลแค่บนจอ
+    showCode = false,
   } = opts;
-  // มีแถบรหัส: เนื้อป้ายเดิมย่อเหลือ 84% ของความสูง (สัดส่วนเดิมทุกอย่าง) · อีก 16% ล่าง = บรรทัดรหัส · ขนาดป้ายรวมเท่าเดิม
+  // มีแถบรหัส: เนื้อป้ายย่อเหลือ 84% ของความสูง อีก 16% ล่าง = รหัส · ขนาดป้ายรวมเท่าเดิม
   const fullH = heightMm;
   const codeH = showCode ? fullH * 0.16 : 0;
   const bodyH = fullH - codeH;
 
-  // ขนาดสัมพัทธ์กับความสูงป้าย เพื่อให้ย่อ/ขยายป้ายแล้วสัดส่วนคงเดิม
-  // ★ 2026-11-18 sim-test SIM4: ป้ายเกือบจัตุรัส (เช่น กำหนดเอง 20 × 20 มม.) — QR เต็มความสูง = กว้างกว่าที่ว่างในป้าย (หักขอบซ้าย-ขวา 1.4 มม.) → ถูกตัดขอบ สแกนไม่ออก
-  //   ป้ายที่ไม่เหลือที่ให้ข้อความ (เหลือน้อยกว่า 8 มม.) = ป้าย "QR อย่างเดียว": QR ย่อให้พอดี เว้นขอบขาวรอบ 5% และอยู่กลางป้าย · ป้ายยาวตามปกติไม่เปลี่ยน
+  // ขนาดสัมพัทธ์กับความสูงป้าย · ป้ายเกือบจัตุรัส (เหลือที่ให้ข้อความ < 8 มม.) = QR อย่างเดียว
+  // ย่อ QR ให้พอดี เว้นขอบขาว 5% อยู่กลาง ไม่งั้น QR ถูกตัดขอบ สแกนไม่ออก
   const innerW = widthMm - 2.8;
   const qrOnly = innerW - bodyH < 8;
   const qrMm = (qrOnly ? Math.max(1, Math.min(bodyH, innerW) * 0.9) : bodyH).toFixed(2);
   const fSmall = (bodyH * 0.17).toFixed(2);
-  const fProj = (bodyH * 0.17 * 1.3).toFixed(2);   // ★ 2026-10-12: เลขโปรเจค / ชื่อโปรเจค ใหญ่ขึ้น 30% (มีที่ว่างเหลือ)
-  // ★ 2026-10-12: Part No. ใหญ่ขึ้น + ฐานตัวอักษรชิดขอบล่างของ QR (เดิม 0.27 × สูง ลอยกลาง)
-  //   สคริปต์ย่อทีละนิดถ้าเบอร์ยาวจนล้นช่อง (ไม่ตัด "…")
-  const fBig = (bodyH * 0.27 * 1.66).toFixed(2);   // ★ 2026-10-12: Part No. ใหญ่ขึ้น 66% จากเดิม (0.27 × สูง)
-  // ★ 2026-10-12: ฝั่งขวา (MDF / REL / 1 OF 6) ย่อลง 15% → Part No. ได้ที่กว้างขึ้น
+  const fProj = (bodyH * 0.17 * 1.3).toFixed(2);
+  // สคริปต์ย่อทีละนิดถ้าเบอร์ยาวจนล้นช่อง (ไม่ตัด "…")
+  const fBig = (bodyH * 0.27 * 1.66).toFixed(2);
+  // ฝั่งขวาตัวเล็กกว่า ให้ Part No. ได้ที่กว้าง
   const fMed = (bodyH * 0.23 * 0.85).toFixed(2);   // MDF NO. / REL NO.
   const fQty = fMed;
-  const rowMm = (Math.max(Number(fMed), Number(fProj)) * 1.2).toFixed(2);     // ★ ระยะบรรทัดของ 2 แถวบน (ซ้าย/ขวาเท่ากัน → ตรงระดับกัน)                                   // 1 OF 6 — ★ ขนาดเท่า MDF NO. (เดิมเล็กไป มองไม่เห็น)
+  const rowMm = (Math.max(Number(fMed), Number(fProj)) * 1.2).toFixed(2);     // ระยะบรรทัด 2 แถวบน ซ้าย/ขวาเท่ากันให้ตรงระดับกัน
 
-  // ป้ายแบบบล็อก แบบเดียวกันทุกแผนก (ซับ · แผง · กระจก · บั้ง) เมื่อป้ายสูงพอ · ป้ายเตี้ยกว่านี้ = แบบแถวเดิม
-  //   QR (ขอบขาว) │ เส้นตั้ง │ ชื่อตัวใหญ่ + ป้ายชนิด · ช่องข้อมูล (หัวเล็กเหนือค่า) + จำนวนชิดขวา · รหัส + ชื่อโปรเจคบรรทัดเดียว
-  //   ขาว-ดำล้วน (เครื่องพิมพ์ความร้อนพิมพ์สีเทาเป็นจุด) · ค่ายาว = ย่อตัวอักษร ไม่ตัด "…" · เทส: test_69_sub_label
+  // ป้ายแบบบล็อกทุกแผนกเมื่อป้ายสูงพอ (ป้ายเตี้ยกว่า = แบบแถว) · ขาว-ดำล้วน (เครื่องพิมพ์ความร้อนพิมพ์เทาเป็นจุด)
+  // ค่ายาว = ย่อตัวอักษร ไม่ตัด "…" · เทส: test_69_sub_label
   const blockOk = heightMm >= 20 && innerW - heightMm >= 25;
   // ป้ายแคบเทียบกับความสูง (7.5 × 4) → QR ไม่เกิน 27.5% ของความกว้าง · ตัวหนังสือคิดจากที่ว่างฝั่งข้อความ ไม่ใช่ความสูงป้าย
   const qrN = Math.min(heightMm * 0.8, innerW * 0.275);
@@ -157,12 +153,12 @@ export function buildLabelsHtml(units, opts = {}, getSvg = (u) => collectQrSvg(u
         <div class="vline"></div>
         <div class="col right">
           <div class="kv">${L.panelNo
-            /* ★ 2026-11-19 ป้ายกระจก: แบบแผง แทน MDF (ผู้ใช้: "ป้ายกระจก ADDR เอาออก" — ที่อยู่ยังผูกอยู่ใน QR ใช้ตรวจตอนสแกน) */
+            /* ป้ายกระจก: ไม่พิมพ์ ADDR — ที่อยู่ยังผูกใน QR ใช้ตรวจตอนสแกน */
             ? `
             <span class="k">PANEL</span><span class="v">${escapeHtml(L.panelNo)}</span>
             <span class="k">REL NO.</span><span class="v">${escapeHtml(L.relNo || "-")}</span>`
             : L.addr
-            /* ★ 2026-11-19 ป้ายแผง (รายใบ): ที่อยู่ของแผงใบนี้ แทนบรรทัด MDF (MDF ย้ายไปต่อท้ายรหัสโปรเจค) */
+            /* ป้ายแผง (รายใบ): ADDR แทนบรรทัด MDF (MDF ต่อท้ายรหัสโปรเจค) */
             ? `
             <span class="k">ADDR.</span><span class="v">${escapeHtml(L.addr)}</span>
             <span class="k">REL NO.</span><span class="v">${escapeHtml(L.relNo || "-")}</span>`
@@ -391,7 +387,7 @@ export function printLabels(units, opts = {}) {
   const html = buildLabelsHtml(units, opts, opts.getSvg);
   const w = opts.win && !opts.win.closed ? opts.win : window.open("", "_blank", "width=1000,height=700");
   if (!w) { alert("เบราว์เซอร์บล็อกหน้าต่างพิมพ์ — กรุณาอนุญาต popup แล้วลองใหม่"); return; }
-  // ★ 2026-12-10 หน้าต่างที่เปิดไว้ก่อน (มีข้อความ "กำลังเตรียมป้าย…") ต้องล้างก่อน — เดิมเขียนต่อท้าย = หน้าแรกเป็นข้อความนั้น + โครงหน้าเพี้ยน (พรีวิวช้า)
+  // หน้าต่างเปิดไว้ก่อนพร้อมข้อความ "กำลังเตรียมป้าย…" — ต้อง open() ล้าง ไม่งั้นเขียนต่อท้ายและโครงหน้าเพี้ยน
   w.document.open();
   w.document.write(html);
   w.document.close();

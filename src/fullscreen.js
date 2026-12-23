@@ -42,13 +42,8 @@ export function toggleFullscreen() {
   } catch { /* ignore */ }
 }
 
-// ── ขออนุญาตกล้อง "ครั้งเดียวตอนเปิดครั้งแรก" ────────────────────────────────
-// ปัญหาเดิม: ตัวจำอยู่ในหน่วยความจำ (รีเซ็ตทุกครั้งที่เปิดแอป) + บน iOS/Safari
-//   Permissions API ไม่รองรับ name:"camera" เลยตกไปเรียก getUserMedia ใหม่ทุกครั้ง
-//   → เด้งขออนุญาต "ทุกครั้งที่เปิดแอป"
-// แก้: จำถาวรใน localStorage ว่า "เคยถามไปแล้ว" → เปิดครั้งต่อๆ ไปจะไม่ขอตอนเปิดอีก
-//   (กล้องจะถูกขอเฉพาะ "ตอนกด SCAN จริง" เท่านั้น) ถ้าเบราว์เซอร์ยังจำสิทธิ์ได้ (https ทั่วไป)
-//   ตอนกด SCAN ก็จะไม่ถามซ้ำอยู่แล้ว
+// ขอสิทธิ์กล้องตอนเปิดแอปแค่ครั้งแรก จำใน localStorage: iOS/Safari ไม่รองรับ Permissions API "camera"
+// หลังจากนั้นขอเฉพาะตอนกด SCAN
 const CAM_ASKED_KEY = "mls-cam-asked";
 let _camWarmed = false;
 function camAsked() { try { return localStorage.getItem(CAM_ASKED_KEY) === "1"; } catch { return false; } }
@@ -65,17 +60,14 @@ export async function warmCameraPermission() {
       } catch { /* iOS/Safari ไม่รองรับ name:camera — ไปขอครั้งเดียวด้านล่าง */ }
     }
     if (!navigator.mediaDevices?.getUserMedia) return;
-    markCamAsked();   // ★ ทำเครื่องหมาย "ถามแล้ว" ก่อนขอ → ต่อให้ผู้ใช้กดปิด/ปฏิเสธ ก็ไม่ถามตอนเปิดอีก
+    markCamAsked();   // ทำเครื่องหมายก่อนขอ → กดปิด/ปฏิเสธก็ไม่ถามตอนเปิดอีก
     const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
     s.getTracks().forEach((t) => t.stop());                        // ปิดกล้องทันที เก็บแค่สิทธิ์
     _camWarmed = true;
   } catch { /* ผู้ใช้ปฏิเสธ/ไม่มีกล้อง — กล้องจะถูกขออีกทีตอนกด SCAN เท่านั้น */ }
 }
 
-// ── สตรีมกล้องถาวร: เปิดครั้งเดียว ใช้ซ้ำทุกครั้งที่กด SCAN ────────────────────
-// เดิม CameraScan เรียก getUserMedia + stop ทุกครั้งที่เปิด/ปิด → บางเครื่องเด้งขอสิทธิ์ซ้ำ
-//   และกล้องหน่วง (เปิดฮาร์ดแวร์ใหม่) ทุกครั้ง
-// แก้: เก็บสตรีมไว้ตัวเดียว เปิดครั้งแรกครั้งเดียว จากนั้นคืนตัวเดิมเสมอ — ปิดจริงตอนออกจากระบบ
+// สตรีมกล้องตัวเดียว ใช้ซ้ำ ปิดจริงตอนออกจากระบบ — เปิด/ปิดทุกครั้งบางเครื่องถามสิทธิ์ซ้ำและหน่วง
 let _sharedStream = null;
 let _acquiring = null;
 function _streamAlive(s) { return !!s && s.getVideoTracks?.().some((t) => t.readyState === "live"); }
@@ -110,7 +102,7 @@ async function _acquireRearStream() {
     try { _lastCamError = ""; return await navigator.mediaDevices.getUserMedia(c); }
     catch (e) {
       _lastCamError = e?.name || "Error";
-      // ★ ถูกปฏิเสธสิทธิ์ → ลอง constraint อื่นก็ไม่ช่วย (เบราว์เซอร์จำ "ไม่อนุญาต" ไว้) หยุดเลย
+      // ถูกปฏิเสธสิทธิ์ → ลอง constraint อื่นก็ไม่ช่วย หยุดเลย
       if (_lastCamError === "NotAllowedError" || _lastCamError === "SecurityError") break;
     }
   }
@@ -134,7 +126,6 @@ export function getCameraErrorKind() {
   }
 }
 
-// คืนสตรีมกล้องที่ใช้ร่วมกัน — ถ้ายังเปิดอยู่คืนตัวเดิม (ไม่เรียก getUserMedia ซ้ำ)
 export async function getSharedCameraStream() {
   if (_streamAlive(_sharedStream)) return _sharedStream;
   if (_acquiring) return _acquiring;                               // กันเรียกซ้อนตอนกำลังเปิด

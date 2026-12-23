@@ -1,6 +1,4 @@
-// ★ 2026-10-26 คำแปลอังกฤษของหน้า Release (หัวหน้าเป็นชาวต่างชาติ) — โหลดพร้อมหน้า Release แล้วลงทะเบียนเข้า i18n-dom
-//   dict = ข้อความไทยคงที่ → อังกฤษ · tpls = แม่แบบที่มีค่าตอนรัน {1},{2}… (แปลค่าที่เป็นไทยต่อให้)
-//   สร้างจากซอร์สของ src/release/* (ดึงข้อความไทยทุกจุด) + ชื่อใบงานจาก SHEETS · เพิ่ม/แก้คำได้ที่นี่
+// คำแปลอังกฤษของหน้า Release ลงทะเบียนเข้า i18n-dom · dict = ข้อความไทยคงที่ · tpls = แม่แบบที่มีค่าตอนรัน {1}, {2}… (ค่าที่เป็นไทยแปลต่อให้)
 import { registerI18n } from "../i18n-dom.js";
 import { SHEETS } from "./releaseCore.js";
 import "./i18n-release-more.js";
@@ -1466,7 +1464,6 @@ for (const s of SHEETS) {
 }
 Object.assign(SHEET_DICT, {"SUB พับ": "SUB Bending", "SUB เชื่อม": "SUB Welding", "SUB ยิง": "SUB Fastening", "SUB Site Item": "SUB Site Item", "ยิง": "Fastening"});
 
-// เก็บตก (ไล่ตรวจหน้าจอโหมด EN 2026-10-26)
 const FIX_DICT = {
   "ลาก PDF แบบใหม่มาวาง (ซับ / แผง / พาร์ท)": "Drop new drawing PDFs (sub / panel / part)",
   "ซับ/แผงที่มีในใบ = เทียบ BOM ให้เอง (จำนวนเพิ่ม-ลด · ยกเลิก · ลูกใหม่) · พาร์ท/ซับที่ยังไม่มี = เพิ่มเบอร์ใหม่ ลงข้อมูลให้ ใส่แค่จำนวน": "Subs/panels in this release are compared with the BOM (qty up/down · cancelled · new children) · parts/subs not yet here are added as new codes, pre-filled — just enter the qty",
@@ -1477,10 +1474,8 @@ const FIX_DICT = {
   "ปล่อยครบทุกใบแล้ว": "Every release is fully released",
   "หมวดย่อยวัสดุ": "Material subcategory", "วัตถุดิบงานตัด": "Cutting raw material",
   "จำนวนแผง Mockup แบบนี้ (ปล่อยเหมือนกัน ใช้ PDF ชุดเดียว · 1 QR ต่อแผง)": "How many mock-up panels of this type (released alike from one PDF set · one QR per panel)",
-  // ★ 2026-11-03 รุ่น (revision) ของเบอร์
   "ไม่ได้เพิ่ม — คลังมีรุ่นใหม่กว่าอยู่แล้ว เลือกรุ่นล่าสุดให้แทน": "Nothing added — the library already has a newer revision; the latest one was selected instead",
   "มีรุ่นใหม่กว่าของเบอร์นี้ — เวลาปล่อยงาน/แตกลูกซับ ระบบใช้รุ่นล่าสุด": "A newer revision of this code exists — releases and sub explosions use the latest one",
-  // ★ 2026-11-03 วาง PDF ซับ/พาร์ท ในขั้นเลือกซับ/พาร์ท
   "ลาก PDF แบบซับ / พาร์ท มาวาง หรือกดเพื่อเลือก": "Drop sub-assembly / part PDFs here, or click to choose",
   "ระบบอ่านแล้วลงคลังของโปรเจคให้ทันที พร้อมเลือกเบอร์นั้นให้ · หลายไฟล์พร้อมกันได้ · ไฟล์ชื่อซ้ำ = แทนที่ของเดิม": "Read and saved to the project library right away, and the codes are selected for you · several files at once · same file name replaces the old one",
   "บันทึกลงคลังของโปรเจค…": "Saving to the project library…",
@@ -1572,7 +1567,6 @@ const FIX_TPLS = [
 registerI18n({ dict: { ...DICT, ...FIX_DICT, ...SHEET_DICT }, tpls: [...FIX_TPLS, ...TPLS] });   // ชื่อใบงานจาก SHEETS ชนะ (ชื่อเดียวกับใบพิมพ์)
 export default true;
 
-// ★ 2026-11-10 คำใหม่ของรอบนี้ (หน้า Release แบบ B · Modify เทียบแบบ · ย้ายใบ/ยกเลิก · กล่องรับเอกสาร · BOM Excel)
 registerI18n({
   dict: {
     "📥 วางเอกสารที่นี่ — ใบ Modify · ใบปะหน้า Release · แบบ PDF · ฟอร์มบั้ง (กี่ไฟล์ก็ได้ · Excel หรือ PDF)": "📥 Drop documents here — Modify sheet · Release cover sheet · drawing PDFs · bunk forms (any number · Excel or PDF)",

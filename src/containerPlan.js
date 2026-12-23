@@ -1,17 +1,15 @@
-// ══════════════════════════════════════════════════════════════════════════
 // แผนลงตู้ (Container loading plan) — บั้งไหนลงตู้ไหน shipment ไหน
-//   ★ 2026-11-23 ผู้ใช้: "packing ลงแบบนี้ได้ไหม" (แบบลงตู้ PDF จาก CAD) → "ให้ลงได้ทั้ง pdf และ excel แล้วให้แก้ได้ด้วย"
+//   รับแบบลงตู้ PDF จาก CAD และ Excel
 //   อ่านได้ 2 ทาง แล้วให้ผู้ใช้ตรวจ / แก้ก่อนบันทึก (ตัวอ่านเป็นแค่ร่าง):
 //     PDF   แบบลงตู้จาก CAD — ป้าย "CNTR-013" + เลขบั้งรอบ ๆ + "SHIPMENT#06" ต่อหน้า
 //     Excel ไฟล์ Pack Unit — ชีต Data (คอลัมน์ Bunk # / CNTR # / Shipment #) · ชีต "L3 Ship#BB06" (หัว BUNK NO.) ได้ shipment แต่ไม่มีเลขตู้
 //   ฟังก์ชันในไฟล์นี้ไม่แตะ DOM / ฐานข้อมูล → ชุดทดสอบ (tests/js_bridge.mjs) เรียกตรง ๆ ได้
 //   แถวผลลัพธ์: { shipment, container_no, bunk_no, row_no, col_no, len_mm, w_mm }
-// ══════════════════════════════════════════════════════════════════════════
 
 const up = (s) => String(s == null ? "" : s).trim().toUpperCase();
 export const bunkKey = (s) => up(s).replace(/\s+/g, "");
-// เลขตู้: "cntr 13" / "CNTR-013" → "CNTR-013" (เลขอย่างน้อย 3 หลัก) · รูปแบบอื่น = ตัดช่องว่างหัวท้าย + ตัวพิมพ์ใหญ่
-// ★ 2026-12-01 ไฟล์ "Bunking & Container Plan" จริง (A10035) เขียน "CTNR. No.011" · "No.11" · "40' CTNR. NO.12" = ตู้เดียวกับ CNTR-011 / 011 / 012
+// "cntr 13" / "CNTR-013" / "CTNR. No.011" / "40' CTNR. NO.12" → "CNTR-013" (เลขอย่างน้อย 3 หลัก)
+// รูปแบบอื่น = ตัดช่องว่างหัวท้าย + ตัวพิมพ์ใหญ่
 export function normContainer(s) {
   const t = up(s); if (!t) return "";
   const m = /^(?:\d+'\s*(?:HC\s*)?)?(?:(?:CNTR|CTNR|CONTAINER|CON)\.?\s*(?:NO\.?)?|NO\.?)\s*[-#:]?\s*0*(\d+)$/.exec(t);
@@ -24,8 +22,7 @@ export function normShipment(s, prefix = "") {
   if (!m) return `#${t}`;
   return `#${m[1] || up(prefix)}${m[2].padStart(2, "0")}${m[3]}`;
 }
-// วันที่ของชิป (คอลัมน์ LOADING ในแผนส่งของ) → "YYYY-MM-DD" · อ่านไม่ออก = ""
-//   รับ: เลขวันที่ของ Excel (46178) · Date · "16 Jul 2026" · "5 Aug 26" · "14-Nov-26" · "2026-11-14" · "14/11/2026" (วัน/เดือน/ปี · ปี พ.ศ. แปลงเป็น ค.ศ.)
+// → "YYYY-MM-DD" · อ่านไม่ออก = "" · รับเลขวันที่ Excel, Date, "16 Jul 2026", "14-Nov-26", ISO, "14/11/2026" (วัน/เดือน/ปี · พ.ศ. แปลงเป็น ค.ศ.)
 const MONTHS = { JAN: 1, FEB: 2, MAR: 3, APR: 4, MAY: 5, JUN: 6, JUL: 7, AUG: 8, SEP: 9, OCT: 10, NOV: 11, DEC: 12 };
 export function parseLoadDate(v) {
   const iso = (y, m, d) => {
@@ -38,7 +35,7 @@ export function parseLoadDate(v) {
   if (v == null || v === "") return "";
   if (v instanceof Date) return isNaN(v) ? "" : iso(v.getFullYear(), v.getMonth() + 1, v.getDate());
   if (typeof v === "number" || /^\d{5}(\.\d+)?$/.test(String(v).trim())) {
-    const n = Math.floor(Number(v)); if (!(n >= 36526 && n <= 73415)) return "";   // 2000-01-01 … 2100-12-31
+    const n = Math.floor(Number(v)); if (!(n >= 36526 && n <= 73415)) return "";   // ช่วงเลขวันที่: ปี 2000–2100
     const t = new Date(Date.UTC(1899, 11, 30) + n * 86400000); return iso(t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate());
   }
   const s = up(v).replace(/\s+/g, " ");
@@ -63,8 +60,8 @@ export function parseContainerPage(items) {
   const nums = its.filter((i) => /^\d{3,5}$/.test(i.s)).map((i) => ({ ...i, n: Number(i.s) }));
   const warn = [];
   if (!cntr.length) return { rows: [], warn: bunks.length ? ["ไม่พบป้ายตู้ (CNTR-…) ในหน้านี้"] : [], sizes: {} };
-  // ★ 2026-12-07 ขนาดตู้: แบบเขียน "OP_L of Container = 531.5"" (ความยาวในตู้ หน่วยนิ้ว) ใต้ป้าย CNTR ของตู้นั้น ~60 pt
-  //   → ตู้ = ป้าย CNTR ที่อยู่เหนือขึ้นไปใกล้ที่สุด · 13500 มม. = 1X45' · 11980 = 1X40' · 5900 = 1X20'
+  // ขนาดตู้: "OP_L of Container = 531.5"" (นิ้ว) อยู่ใต้ป้าย CNTR ~60 pt → ตู้ = ป้าย CNTR เหนือขึ้นไปใกล้สุด
+  // 13500 มม. = 1X45' · 11980 = 1X40' · 5900 = 1X20'
   const sizes = {};
   for (const o of its) {
     const m = /OP_?L\s*of\s*Container\s*=\s*([\d.]+)\s*["”]?/i.exec(o.s); if (!m) continue;
@@ -99,8 +96,8 @@ export function parseContainerPage(items) {
   }
   return { rows, warn, sizes };
 }
-// ★ 2026-12-07 แยกชิปในแอปแล้ว (#BB05 → #BB05-1 / #BB05-2) แล้วนำเข้าแบบลงตู้ PDF ใหม่ที่ยังเขียน #BB05 → คงชิปย่อยไว้ (เดิมย้ายกลับ #BB05 ทั้งหมด)
-//   ชิปย่อย = ชิปเดิม + "-ตัวเลข" หรือ + ตัวอักษร 1 ตัว (#BB08A) · ไฟล์ระบุชิปย่อยเอง (#BB05-2) = ใช้ตามไฟล์
+// นำเข้าใหม่ที่ยังเขียน #BB05 → คงชิปย่อยที่แยกในแอปไว้ (ชิปเดิม + "-ตัวเลข" หรือตัวอักษร 1 ตัว เช่น #BB08A)
+// ไฟล์ระบุชิปย่อยเอง = ใช้ตามไฟล์
 export function keepSubShip(cur, incoming) {
   const c = String(cur || "").trim().toUpperCase(), i = String(incoming || "").trim().toUpperCase();
   if (!c || !i || c === i || !c.startsWith(i)) return incoming;
@@ -192,7 +189,7 @@ export function parseContainerSheets(sheets) {
     let hi = -1, cB = -1, cC = -1, cS = -1;
     for (let i = 0; i < Math.min(data.length, 40) && hi < 0; i++) {
       const r = data[i] || []; let b = -1, c = -1, s = -1;
-      // ★ 2026-12-01 Bunking & Container Plan: หัวเขียน "CTNR" (สลับตัว) — เดิมไม่รู้จัก = อ่านได้ 0 แถว
+      // บางไฟล์หัวเขียน "CTNR" (สลับตัว)
       for (let j = 0; j < r.length; j++) { const v = up(r[j]); if (b < 0 && /^BUNK\s*(#|NO\.?)$/.test(v)) b = j; if (c < 0 && /^(CNTR|CTNR|CONTAINER)\s*(#|NO\.?)?$/.test(v)) c = j; if (s < 0 && /^SHIP(MENT)?\s*(#|NO\.?)?$/.test(v)) s = j; }
       if (b >= 0 && c >= 0) { hi = i; cB = b; cC = c; cS = s; }
     }
@@ -225,9 +222,8 @@ export function parseContainerSheets(sheets) {
   return { rows, warn, sheets: info, dates, dateSheet };
 }
 
-// ── รวมของที่นำเข้าเข้ากับแผนที่มีอยู่ (เทียบด้วยเลขบั้ง) ──
-//   ช่องที่ของใหม่ "ว่าง" ไม่ทับของเดิม (นำเข้า Excel ที่ไม่มีเลขตู้ ต้องไม่ล้างเลขตู้ที่ได้จาก PDF)
-//   คืน { rows, added, changed, same } · แถวที่เปลี่ยนติด _dirty · แถวใหม่ไม่มี id
+// รวมของนำเข้าเข้าแผนเดิม (เทียบเลขบั้ง) · ช่องใหม่ที่ว่างไม่ทับของเดิม (Excel ไม่มีเลขตู้ต้องไม่ล้างของจาก PDF)
+// คืน { rows, added, changed, same } · แถวที่เปลี่ยนติด _dirty · แถวใหม่ไม่มี id
 const FIELDS = ["shipment", "container_no", "row_no", "col_no", "len_mm", "w_mm"];
 export function mergePlanRows(cur, incoming) {
   const rows = (cur || []).map((r) => ({ ...r })); const idx = new Map();
