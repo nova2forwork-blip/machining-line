@@ -19,7 +19,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import { batch3Replaced, b2AfterBatch3, sec2Replaced, checkAfterReplaced } from "./b3-replaced.mjs";
+import { batch3Replaced, b2AfterBatch3, sec2Replaced, batch4Replaced, checkAfterReplaced } from "./b3-replaced.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = path.join(ROOT, ".sim", "verify");
@@ -120,7 +120,7 @@ const STAGES = [
         fs.writeFileSync(path.join(OUT, "sql.log"), rows.join("\n") + "\n");
         // ★ 2026-12-15 (#5): แถวของชุด 2 ที่ชุด 3 แทนแล้ว (ประกาศ gone_fn ใน go-live-3-check) ไม่นับว่าไม่ตรง
         // sec2: ชื่อที่ sec2 แทนแล้วก็ยอม (ชนกับชุด 2 เฉพาะตัวที่ชุด 3 แทนอยู่แล้ว · test_62 pin)
-        const b2 = b2AfterBatch3(rows, [...batch3Replaced(ROOT), ...sec2Replaced(ROOT)]);
+        const b2 = b2AfterBatch3(rows, [...batch3Replaced(ROOT), ...sec2Replaced(ROOT), ...batch4Replaced(ROOT)]);
         const head = b2.ok ? "✓ " + b2.summary : (rows[0] || "");
         // ★ 2026-12-14 go-live-sec: ไฟล์แบบ PDF ต้องล็อกด้วยตั๋ว — ฐานในเครื่องต้องรัน go-live-sec.sql แล้วด้วย
         const sec = await db.query(fs.readFileSync(path.join(ROOT, "go-live-sec-check.sql"), "utf8"));
@@ -146,11 +146,19 @@ const STAGES = [
           const b3 = await db.query(fs.readFileSync(b3File, "utf8"));
           const b3Rows = (Array.isArray(b3) ? b3.at(-1) : b3).rows.map((x) => Object.values(x).filter(Boolean).join(" · "));
           fs.appendFileSync(path.join(OUT, "sql.log"), b3Rows.join("\n") + "\n");
-          const b3r = s2Txt ? checkAfterReplaced(b3Rows, sec2Replaced(ROOT), " sec2 ") : { ok: (b3Rows[0] || "").startsWith("✓"), summary: (b3Rows[0] || "?").replace(/^✓\s*/, ""), left: b3Rows.slice(1) };
+          const b3r = s2Txt ? checkAfterReplaced(b3Rows, [...sec2Replaced(ROOT), ...batch4Replaced(ROOT)], " sec2 / ชุด 4 ") : { ok: (b3Rows[0] || "").startsWith("✓"), summary: (b3Rows[0] || "?").replace(/^✓\s*/, ""), left: b3Rows.slice(1) };
           if (!b3r.ok) return { ok: false, summary: `go-live-3-check.sql ${b3Rows[0] || "?"} — ฐานในเครื่องยังไม่ได้รัน migration ชุด 3 ล่าสุด`, details: (b3r.left || []).slice(0, 8) };
           b3Txt = ` · go-live-3 ${b3r.summary}`;
         }
         b3Txt += s2Txt;
+        const b4File = path.join(ROOT, "go-live-4-check.sql");
+        if (fs.existsSync(b4File)) {
+          const b4 = await db.query(fs.readFileSync(b4File, "utf8"));
+          const b4Rows = (Array.isArray(b4) ? b4.at(-1) : b4).rows.map((x) => Object.values(x).filter(Boolean).join(" · "));
+          fs.appendFileSync(path.join(OUT, "sql.log"), b4Rows.join("\n") + "\n");
+          if (!(b4Rows[0] || "").startsWith("✓")) return { ok: false, summary: `go-live-4-check.sql ${b4Rows[0] || "?"} — ฐานในเครื่องยังไม่ได้รัน go-live-4.sql`, details: b4Rows.slice(1) };
+          b3Txt += ` · go-live-4 ${b4Rows[0].replace(/^✓\s*/, "")}`;
+        }
         // ★ 2026-12-14 api-check: ทุก .rpc / .from ในโค้ดตอนนี้ ต้องมีฟังก์ชัน / พารามิเตอร์ / ตาราง / คอลัมน์ในฐานในเครื่อง
         const ac = run("api-check", process.execPath, [path.join(ROOT, "scripts", "api-check.mjs"), "--json"], { timeoutMin: 3 });
         let api = null; try { api = JSON.parse(ac.stdout.trim().split("\n").pop()); } catch { /* อ่านผลไม่ได้ */ }

@@ -6,16 +6,17 @@ export const ROLE_LABELS = {
   admin: "ผู้ดูแลระบบ (Admin)",
   office: "พนักงานออฟฟิศ",
   operator: "พนักงานหน้าเครื่อง",
-  supervisor: "หัวหน้างาน (เดิม)",   // legacy — เผื่อมีข้อมูลเก่าจะได้ยังแสดง/ใช้สิทธิ์ได้
+  supervisor: "หัวหน้างาน",
 };
 
 // ─── Role helpers (ใช้กัน UI ตามสิทธิ์ — ดู RBAC ใน App.jsx) ──────────────────
 // admin    = ทำได้ทุกอย่าง (Setup พนักงาน/เครื่อง, จัดการ Release, ลบ)
 // office   = ลงข้อมูล/สร้างโปรเจค + สร้าง & แก้ไข Release + ดูรายงาน · แต่เข้า Setup ระบบไม่ได้
 // operator = ปล่อยงาน/สแกน/พิมพ์ป้าย/ดูรายงานเท่านั้น
-// (supervisor = role เดิม ยังให้สิทธิ์เท่า office เพื่อ backward-compat)
+// supervisor = สิทธิ์เท่า office + ล้างสแกนได้
 export function isAdmin(user)      { return user?.role === "admin"; }
 export function canManage(user)    { return user?.role === "admin" || user?.role === "office" || user?.role === "supervisor"; }
+export function canClearScans(user) { return user?.role === "admin" || user?.role === "supervisor"; }
 
 function mapLoginRow(row) {
   return {

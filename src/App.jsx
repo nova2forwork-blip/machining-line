@@ -17,18 +17,20 @@ import {
   saveReleaseLabelScopes,
   listDeadLetter, resolveDeadLetter, listPackConflicts, setBom, getBom, getBomHistory, setPkgManifest, bunkBoard, getShipmentDates, setShipmentDates, getContainerSizes, setContainerSizes, getShipmentSites, setShipmentSites, packingList, packingSave, createOperation, setOperationType,
   getAssemblyState, listAssemblyParents, getUnitsByIds, getAssemblyBatches, assemblyChildParents, assemblyParentsOf,
-  exportAllData, clearScansRelease, clearScansUnit, clearScansReleaseGroup,
+  exportAllData, clearScansRelease, clearScansUnit, clearScansReleaseGroup, scanClear, scanClearPreview,
   ensureDailyBackup, listBackups, snapshotAllProjects, restoreBackup, importBackup,
   importBackupExtra, getPartStationProgress,
   getStationStatusList, appBuildId, reportSummary, setMachineScanMode, prefetchAllScanModes, getMultiSessionIds, setEmployeeMultiSession,
 } from "./supabase.js";
 import { pagePeek, pagePut, pageMerge } from "./pageCache.js";
-import { ROLE_LABELS, getSession, setSession, clearSession, appLogin, isAdmin, canManage } from "./auth.js";
+import { ROLE_LABELS, getSession, setSession, clearSession, appLogin, isAdmin, canManage, canClearScans } from "./auth.js";
 import { enterFullscreen } from "./fullscreen.js";
 import { printLabels, LABEL_PRESETS, bunkLabelInfo, qrSvgMap } from "./labels.js";
 import { verifySummary, rowTone, rowMatches, chipSlice, treeNeedsCard, openMap, bomStatus, scanIntoLabel, lastAddedBy } from "./asmVerify.js";
 import { BS_STAGES, bsStageCounts, bsStageRows, isTbdBox, tbdBoxes, moveShipOptions, moveItemTo, tbdWarnText } from "./packingView.js";
 import { tsvToRows } from "./tsv.js";
+import { CLEAR_REASONS, clearReasonText, editScanText } from "./reasonText.js";
+import { newClientId } from "./offline.js";
 import { useUpdateReady, applyUpdate } from "./updatePrompt.js";
 import { useLang, getLang } from "./i18n-dom.js";
 import { Toaster } from "./Toaster.jsx";
@@ -10726,6 +10728,7 @@ function ReportPage({ goTo }) {
 
   // ── เลือกตารางก่อน export + สถานะระหว่างสร้างไฟล์ ──
   const [exportOpen, setExportOpen] = useState(false);
+  const [clearOpen, setClearOpen] = useState(false);
   const [cutBendOpen, setCutBendOpen] = useState(false);   // ★ 2026-12-02 Daily Cutting & Bending
   const [exporting, setExporting] = useState(false);
   const [exportErr, setExportErr] = useState("");
@@ -11014,6 +11017,11 @@ function ReportPage({ goTo }) {
             title="รายงานรายวันงานตัด / งานพับ ต่อ Release (แบบไฟล์ Machining / Bending Daily Report)">
             <Icon name="grid" size={15} /> Daily Cutting &amp; Bending
           </Btn>
+          {canClearScans(getSession()) && (
+            <Btn variant="ghost" onClick={() => setClearOpen(true)} data-testid="scan-clear-open">
+              <Icon name="trash" size={15} /> {lang === "en" ? "Clear one scan step" : "ล้างสแกนเฉพาะขั้นตอน"}
+            </Btn>
+          )}
           {deptFilter === "machine" && view === "overview" && (
             <Btn variant="accent" onClick={() => { setExportErr(""); setExportOpen(true); }} disabled={filteredLogs.length === 0}
               title="เลือกตารางแล้วดาวน์โหลดเป็นไฟล์ Excel">
@@ -11025,6 +11033,7 @@ function ReportPage({ goTo }) {
       {/* ★ 2026-12-15 (#5): งานสแกนจบที่ไม่ถูกนับตอนซิงค์ (ป้ายซ้ำ 2 เครื่อง / เกินล็อต) — ไม่มีรายการ = ไม่แสดง */}
       <PackConflictBar type="scan_conflict" L={(th, en) => (lang === "en" ? en : th)} />
 
+      {clearOpen && <ScanClearModal onClose={() => setClearOpen(false)} onCleared={() => setReloadTick((t) => t + 1)} />}
       {cutBendOpen && <WindowGuard name="หน้าต่างรายงานตัด / พับ" onClose={() => setCutBendOpen(false)}><CutBendModal projects={projects} allRels={allRels} ops={operations} initialProject={projectFilter} onClose={() => setCutBendOpen(false)} /></WindowGuard>}
       {exportOpen && (
         <Modal title="เลือกตารางที่จะดาวน์โหลด" sub="ติ๊กเฉพาะตารางที่ต้องการ แล้วดาวน์โหลดเป็นไฟล์ Excel (.xlsx)"
@@ -11345,6 +11354,7 @@ function MachineScanDetail({ machine, onBack, initialRange, backLabel }) {
   const [orderQty, setOrderQty] = useState({});            // จำนวนสั่ง ต่อ release_id (ไว้ดูสแปร์)
   const [editRow, setEditRow] = useState(null);            // แถว (scan) ที่กด Edit เพื่อแก้จำนวน/ลบ
   const [newQty, setNewQty] = useState(1);                 // จำนวนใหม่ในป็อปอัป (เพิ่ม/ลด/0=ลบ)
+  const [clr, setClr] = useState({ reason: "", note: "" });
   const [relInfo, setRelInfo] = useState({});              // release_id → { qty, length_mm, part_master_id, material, default_length_mm }
   const [matLenMap, setMatLenMap] = useState({});          // release_id → [material_length_mm ที่ใช้จริง]
   const [allOps, setAllOps] = useState([]);                // รายการขั้นตอนทั้งหมด (ไว้เลือก STEP)
@@ -11559,6 +11569,7 @@ function MachineScanDetail({ machine, onBack, initialRange, backLabel }) {
     // เก็บค่าเดิม ณ ตอนเปิดฟอร์ม ไว้เทียบตอนบันทึก (ไม่อ่าน relInfo ใหม่ตอนบันทึก)
     setEditRow({ ...g, _ri: { ...(ri0 || {}) }, _ml: [...(matLenMap[g.release_id] || [])], _oq: orderQty[g.release_id] });
     setNewQty(Math.max(0, Number(g.qty) || 0));
+    setClr({ reason: "", note: "" });
     const ri = ri0 || {};
     const ml = matLenMap[g.release_id] || [];
     const pl = ri.length_mm ?? ri.default_length_mm;
@@ -11647,74 +11658,82 @@ function MachineScanDetail({ machine, onBack, initialRange, backLabel }) {
     }
     if ((partNoChanged || matChanged) && !ri.part_master_id) { mlsToast("ไม่พบข้อมูลพาร์ทของล็อตนี้ — แก้ Part No./INV ไม่ได้ (โหลดหน้าใหม่แล้วลองอีกครั้ง)", "error"); return; }
 
+    if (isDelete) {
+      setBusy(true);
+      try {
+        // report_logs ไม่มีรหัสแถว → หาจากชิ้น + เครื่อง + เวลา (เกณฑ์ < 3 วิ เท่ากับ edit_scan)
+        const pv = await scanClearPreview({ partUnitId: g.part_unit_id });
+        const L = (th, en) => (lang === "en" ? en : th);
+        const row = (pv?.rows || []).filter((x) => x.machine === machine.code && Math.abs(new Date(x.at) - new Date(g.time)) < 3000).sort((x, y) => y.qty - x.qty)[0];
+        const no = !pv?.ok ? pv : pv.locked ? { reason: pv.locked } : !row ? { reason: "not_found" } : clearBlocked(row.check) ? row.check : null;
+        if (no) { mlsToast(L("ล้างไม่ได้: ", "Not cleared: ") + clearRefusal(no, L), "err"); return; }
+        const r = await runScanClear({ partUnitId: g.part_unit_id, recordId: row.id, label: `${g.part_no} · ${g.ops.map((o) => opLabel(o, lang)).join(" + ")} · ${fmtNum(cur)} ชิ้น`,
+          later: row.check?.reason ? row.check : null, ...clr });
+        if (r) { setEditRow(null); setReloadTick((t) => t + 1); }
+      } catch (e) { mlsToast("ไม่สำเร็จ: " + (e?.message || e), "err"); } finally { setBusy(false); }
+      return;
+    }
     const ok = await askConfirm({
-      message: isDelete
-        ? `ยืนยันลบสแกนนี้ทั้งแถว?\n${g.part_no} · ${fmtNum(cur)} ชิ้น → ชิ้นกลับเป็น "ยังไม่ทำ" (QR/ล็อตยังอยู่) · ลบแล้วกู้คืนไม่ได้`
-        : `ยืนยันบันทึกการแก้ไขแถวนี้?\n${g.part_no} · ${fmtDT(g.time)}`
+      message: `ยืนยันบันทึกการแก้ไขแถวนี้?\n${g.part_no} · ${fmtDT(g.time)}`
           + (scanChanged ? `\n· แก้ข้อมูลเฉพาะสแกนนี้` : "")
           + (lotChanged ? `\n\n⚠️ Part No. / Release / จำนวนสั่ง / INV / ความยาวพาร์ท มีผลกับ "ทุกสแกน" ของ Release/พาร์ทนี้ ไม่ใช่แค่แถวนี้` : ""),
-      tone: isDelete ? "danger" : "warn", confirmText: isDelete ? "ลบทั้งแถว" : "บันทึก", cancelText: "ยกเลิก",
+      tone: "warn", confirmText: "บันทึก", cancelText: "ยกเลิก",
     });
     if (!ok) return;
     setBusy(true);
     const doneSteps = [];   // ★ 2026-10-10 ตรวจรอบ 3: ทำทีละขั้น (ไม่มี transaction) → พลาดกลางทาง = บอกว่าอะไรบันทึกไปแล้ว
     try {
-      if (isDelete) {
-        await editScan(g.part_unit_id, g.time, { qty: 0, machineId });
-        auditRecord("delete_scan", "scan_data", g.release_id, { part_no: g.part_no, release_order: g.release_order, machine: mkey, at: g.time, qty: cur });   // ★ รอบ 12 (B14)
-      } else {
-        // ★ ตรวจรอบ 3: ระดับพาร์ท/ล็อต "ก่อน" รายสแกน — ที่พลาดบ่อยสุดคือ Part No. ชนเบอร์เดิม (unique) → พลาดก่อนแตะสแกน
-        // ── ระดับพาร์ท (part_master: Part No. + INV) — มีผลทุก Release ของพาร์ทนี้ ──
-        const pmPatch = {};
-        if (partNoChanged) {
-          pmPatch.part_no = nPartNo;
-          // ★ ตรวจรอบ 3: เปลี่ยนชื่อพาร์ทตามเฉพาะเมื่อชื่อเดิม = เบอร์เดิม (เดิมทับคำอธิบายจริงด้วยเบอร์)
-          if (!ri.part_name || ri.part_name === origPartNo) pmPatch.part_name = nPartNo;
-        }
-        if (matChanged) pmPatch.material = nMat || null;
-        if (Object.keys(pmPatch).length) { await updateRow("part_master", ri.part_master_id, pmPatch); if ("material" in pmPatch) { const { error: me } = await supabase.from("releases").update({ material: pmPatch.material }).eq("part_master_id", ri.part_master_id); if (me && !/material/i.test(me.message || "")) throw me; } /* ★ 2026-12-10 วัสดุเก็บที่แถวที่ปล่อยด้วย */ doneSteps.push(partNoChanged ? "Part No./INV" : "INV"); }
-        // ── ระดับ Release (release_order + ความยาวพาร์ท) ──
-        const relPatch = {};
-        if (roChanged) relPatch.release_order = nRO || null;
-        if (plChanged) relPatch.length_mm = (nPartLen === "" ? null : Number(nPartLen));
-        if (Object.keys(relPatch).length) { await updateRow("releases", g.release_id, relPatch); doneSteps.push(roChanged ? "เลข Release" : "ความยาวพาร์ท"); }
-        if (plChanged) { await updateRows("part_units", { release_id: g.release_id }, { length_mm: (nPartLen === "" ? null : Number(nPartLen)) }); doneSteps.push("ความยาว QR ในล็อต"); }
-        // ── รายสแกน (แถวนี้) — RPC เดียวครบ: จำนวน/น้ำหนัก/เวลา/สถานะ/วันเวลา/ขั้นตอน ──
-        if (scanChanged) {
-          await editScan(g.part_unit_id, g.time, {
-            qty: nq,
-            weight: wtChanged ? nWeight : null,           // null = คิดอัตโนมัติจากจำนวน
-            secs: runChanged ? nRunMin * 60 : null,
-            status: statusChanged ? nStatus : null,
-            recordedAt: dtChanged ? fromDTLocal(edForm.dt) : null,
-            opIds: opsChanged ? nOps : null,
-            matLen: mlChanged ? nMatLen : null,           // Mat. Length = เฉพาะสแกนนี้
-            slowReason: slowChanged ? nSlowReason : null, // รายงานการทำงาน = เฉพาะสแกนนี้ (null = ไม่แตะ · '' = ล้าง)
-            slowNote: slowChanged ? nSlowNote : null,
-            machineId,                                    // ★ ตรวจรอบ 3: แก้เฉพาะแถวของเครื่องนี้
-          });
-          doneSteps.push("ข้อมูลสแกน");
-        }
-        // ★ รอบ 12 (B14): บันทึกเป็น "แก้สแกน" พร้อมค่าก่อน/หลังของช่องที่แก้ (เดิมขึ้น "ล้างข้อมูลสแกน" ไม่มีรายละเอียด)
-        const before = {}, after = {};
-        const put = (k, a, b, on) => { if (on) { before[k] = a; after[k] = b; } };
-        put("qty", cur, nq, qtyChanged);
-        put("weight", origWeight, nWeight, wtChanged);
-        put("run_min", origRunMin, nRunMin, runChanged);
-        put("status", origStatus, nStatus, statusChanged);
-        put("time", origDT, edForm.dt, dtChanged);
-        put("ops", origOps.length, nOps.length, opsChanged);
-        put("mat_len", origMatLen, nMatLen, mlChanged);
-        put("slow", origSlowReason, nSlowReason, slowChanged);
-        put("part_no", origPartNo, nPartNo, partNoChanged);
-        put("release_order", origRO, nRO, roChanged);
-        put("inv", origMat, nMat, matChanged);
-        put("part_len", origPartLen, nPartLen, plChanged);
-        auditRecord("edit_scan", "scan_data", g.release_id, { part_no: g.part_no, release_order: g.release_order, machine: mkey, at: g.time, before, after });
+      // ระดับพาร์ท/ล็อต "ก่อน" รายสแกน — ที่พลาดบ่อยสุดคือ Part No. ชนเบอร์เดิม (unique) → พลาดก่อนแตะสแกน
+      // ── ระดับพาร์ท (part_master: Part No. + INV) — มีผลทุก Release ของพาร์ทนี้ ──
+      const pmPatch = {};
+      if (partNoChanged) {
+        pmPatch.part_no = nPartNo;
+        // เปลี่ยนชื่อพาร์ทตามเฉพาะเมื่อชื่อเดิม = เบอร์เดิม (เดิมทับคำอธิบายจริงด้วยเบอร์)
+        if (!ri.part_name || ri.part_name === origPartNo) pmPatch.part_name = nPartNo;
       }
+      if (matChanged) pmPatch.material = nMat || null;
+      if (Object.keys(pmPatch).length) { await updateRow("part_master", ri.part_master_id, pmPatch); if ("material" in pmPatch) { const { error: me } = await supabase.from("releases").update({ material: pmPatch.material }).eq("part_master_id", ri.part_master_id); if (me && !/material/i.test(me.message || "")) throw me; } /* วัสดุเก็บที่แถวที่ปล่อยด้วย */ doneSteps.push(partNoChanged ? "Part No./INV" : "INV"); }
+      // ── ระดับ Release (release_order + ความยาวพาร์ท) ──
+      const relPatch = {};
+      if (roChanged) relPatch.release_order = nRO || null;
+      if (plChanged) relPatch.length_mm = (nPartLen === "" ? null : Number(nPartLen));
+      if (Object.keys(relPatch).length) { await updateRow("releases", g.release_id, relPatch); doneSteps.push(roChanged ? "เลข Release" : "ความยาวพาร์ท"); }
+      if (plChanged) { await updateRows("part_units", { release_id: g.release_id }, { length_mm: (nPartLen === "" ? null : Number(nPartLen)) }); doneSteps.push("ความยาว QR ในล็อต"); }
+      // ── รายสแกน (แถวนี้) — RPC เดียวครบ: จำนวน/น้ำหนัก/เวลา/สถานะ/วันเวลา/ขั้นตอน ──
+      if (scanChanged) {
+        await editScan(g.part_unit_id, g.time, {
+          qty: nq,
+          weight: wtChanged ? nWeight : null,           // null = คิดอัตโนมัติจากจำนวน
+          secs: runChanged ? nRunMin * 60 : null,
+          status: statusChanged ? nStatus : null,
+          recordedAt: dtChanged ? fromDTLocal(edForm.dt) : null,
+          opIds: opsChanged ? nOps : null,
+          matLen: mlChanged ? nMatLen : null,           // Mat. Length = เฉพาะสแกนนี้
+          slowReason: slowChanged ? nSlowReason : null, // รายงานการทำงาน = เฉพาะสแกนนี้ (null = ไม่แตะ · '' = ล้าง)
+          slowNote: slowChanged ? nSlowNote : null,
+          machineId,                                    // แก้เฉพาะแถวของเครื่องนี้
+        });
+        doneSteps.push("ข้อมูลสแกน");
+      }
+      // บันทึกเป็น "แก้สแกน" พร้อมค่าก่อน/หลังของช่องที่แก้ (เดิมขึ้น "ล้างข้อมูลสแกน" ไม่มีรายละเอียด)
+      const before = {}, after = {};
+      const put = (k, a, b, on) => { if (on) { before[k] = a; after[k] = b; } };
+      put("qty", cur, nq, qtyChanged);
+      put("weight", origWeight, nWeight, wtChanged);
+      put("run_min", origRunMin, nRunMin, runChanged);
+      put("status", origStatus, nStatus, statusChanged);
+      put("time", origDT, edForm.dt, dtChanged);
+      put("ops", origOps.length, nOps.length, opsChanged);
+      put("mat_len", origMatLen, nMatLen, mlChanged);
+      put("slow", origSlowReason, nSlowReason, slowChanged);
+      put("part_no", origPartNo, nPartNo, partNoChanged);
+      put("release_order", origRO, nRO, roChanged);
+      put("inv", origMat, nMat, matChanged);
+      put("part_len", origPartLen, nPartLen, plChanged);
+      auditRecord("edit_scan", "scan_data", g.release_id, { part_no: g.part_no, release_order: g.release_order, machine: mkey, at: g.time, before, after });
       setEditRow(null);
       setReloadTick((t) => t + 1);
-      mlsToast(isDelete ? "ลบสแกนแล้ว" : "บันทึกการแก้ไขแล้ว", "ok");
+      mlsToast("บันทึกการแก้ไขแล้ว", "ok");
     } catch (e) {
       const em = String(e?.message || e);
       const dupNo = /duplicate key|unique/i.test(em) && partNoChanged;
@@ -11923,6 +11942,7 @@ function MachineScanDetail({ machine, onBack, initialRange, backLabel }) {
               : (lang === "en" ? "Leave weight blank to auto-compute from quantity" : "เว้นน้ำหนักว่างไว้ = คิดจากจำนวนอัตโนมัติ")}
           </div>
 
+          {nq === 0 && <ScanClearReason value={clr} onChange={setClr} />}
           {/* ระดับล็อต/พาร์ท — Part No. · Release · จำนวนสั่ง · INV · ความยาว · Mat. Length */}
           <div style={{ borderTop: "1px solid var(--border)", margin: "4px 0 10px" }} />
           <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 10, fontWeight: 700 }}>
@@ -11950,7 +11970,7 @@ function MachineScanDetail({ machine, onBack, initialRange, backLabel }) {
             ⚠️ {lang === "en" ? "These 5 fields change the whole Release/part (every scan), not just this row" : "5 ช่องนี้มีผลกับทั้ง Release/พาร์ท (ทุกสแกน) ไม่ใช่แค่แถวนี้"}
           </div>
 
-          <div className="modal-actions">
+          <div className="modal-actions" style={{ position: "sticky", bottom: 0, background: "var(--surface)", padding: "8px 0" }}>
             <Btn variant="ghost" onClick={() => setEditRow(null)} disabled={busy}>{lang === "en" ? "Cancel" : "ยกเลิก"}</Btn>
             <Btn onClick={doApply} disabled={busy}
               style={nq === 0 ? { background: "var(--danger-hi)", color: "#fff", border: "none" } : { background: "var(--accent)", color: "#fff", border: "none" }}>
@@ -14157,6 +14177,140 @@ function ActiveSessionsCard() {
   );
 }
 
+const clearBlocked = (ck) => !!ck?.reason && !(ck.reason === "has_later" && ck.can_include);
+const clearRefusal = (r, L) => editScanText({ ...r, later: (r?.later || []).map((o) => ({ ...o, op_name: opLabel(o.op_name || "-", getLang()) })) }, L);
+// ยืนยัน → ล้าง · มีขั้นหลัง = ถามอีกครั้งพร้อมรายชื่อ (ล้างทั้งช่วงหรือยกเลิก ไม่มีล้างเฉพาะตรงกลาง) · คืนผล หรือ null = ยังไม่ได้ล้าง
+async function runScanClear({ partUnitId, recordId, reason, note, label, later }) {
+  const L = (th, en) => (getLang() === "en" ? en : th);
+  if (!reason || (reason === "other" && !note.trim())) { mlsToast(clearRefusal({ reason: "reason_required" }, L), "warn"); return null; }
+  const ask = (r) => askConfirm({
+    message: L(`ยืนยันล้างสแกน?\n${label}`, `Clear this scan?\n${label}`)
+      + (r ? "\n\n⚠️ " + clearRefusal(r, L) + L("\nจะล้างขั้นตอนเหล่านี้ไปด้วยทั้งหมด", "\nThese steps will be cleared too") : "")
+      + L("\n\nQR ยังใช้สแกนใหม่ได้ · เก็บประวัติไว้ว่าใครล้าง เพราะอะไร", "\n\nThe QR can be scanned again · who cleared it and why is kept in history"),
+    tone: "danger", confirmText: L("ล้างสแกน", "Clear scan"), cancelText: L("ยกเลิก", "Cancel"),
+  });
+  if (!(await ask(later))) return null;
+  const args = { partUnitId, recordId, reason, note: note.trim(), clientId: newClientId() };
+  let r = await scanClear({ ...args, includeLater: !!later });
+  if (!later && r?.reason === "has_later" && r.can_include) {
+    if (!(await ask(r))) return null;
+    r = await scanClear({ ...args, includeLater: true });
+  }
+  if (!r?.ok) { mlsToast(L("ล้างไม่ได้: ", "Not cleared: ") + clearRefusal(r, L), "err"); return null; }
+  mlsToast(L(`ล้างสแกนแล้ว ${nc(r.removed)} รายการ`, `Cleared ${nc(r.removed)} record(s)`), "ok");
+  return r;
+}
+
+function ScanClearReason({ value, onChange }) {
+  const [lang] = useLang();
+  const L = (th, en) => (lang === "en" ? en : th);
+  return (
+    <div className="grid-2">
+      <Field label={L("เหตุผลที่ล้างสแกน (ต้องเลือก)", "Reason for clearing (required)")}>
+        <Select data-testid="scan-clear-reason" value={value.reason} onChange={(e) => onChange({ ...value, reason: e.target.value })}
+          placeholder={L("— เลือกเหตุผล —", "— pick a reason —")} options={CLEAR_REASONS.map(([k, th, en]) => ({ value: k, label: L(th, en) }))} />
+      </Field>
+      <Field label={value.reason === "other" ? L("รายละเอียด (ต้องพิมพ์)", "Note (required)") : L("รายละเอียด (ถ้ามี)", "Note (optional)")}>
+        <Input value={value.note} maxLength={500} onChange={(e) => onChange({ ...value, note: e.target.value })} />
+      </Field>
+    </div>
+  );
+}
+
+function ScanClearModal({ onClose, onCleared }) {
+  const [lang] = useLang();
+  const L = (th, en) => (lang === "en" ? en : th);
+  const [qr, setQr] = useState("");
+  const [res, setRes] = useState(null);
+  const [pick, setPick] = useState(null);
+  const [clr, setClr] = useState({ reason: "", note: "" });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+
+  async function load(q) {
+    if (!String(q.qr || q.partUnitId || "").trim()) return;
+    setBusy(true); setErr(""); setPick(null);
+    try {
+      const r = await scanClearPreview(q);
+      setRes(r?.ok ? r : null);
+      if (!r?.ok) setErr(r?.reason === "not_found" ? L("ไม่พบ QR นี้ในระบบ", "QR not found") : clearRefusal(r, L));
+    } catch (e) { setRes(null); setErr(L("โหลดไม่สำเร็จ: ", "Couldn't load: ") + (e?.message || e)); }
+    finally { setBusy(false); }
+  }
+  const blocked = (x) => !!res?.locked || clearBlocked(x.check);
+  const row = (res?.rows || []).find((x) => x.id === pick);
+  const together = (x) => [...new Set((res?.rows || []).filter((y) => y.op_name !== x.op_name && x.drop?.includes(y.id)).map((y) => opLabel(y.op_name || "-", lang)))].join(" · ");
+  async function doClear() {
+    if (!row) return;
+    setBusy(true);
+    try {
+      const r = await runScanClear({ partUnitId: res.unit.id, recordId: row.id, ...clr, later: row.check?.reason ? row.check : null,
+        label: `${res.unit.part_no} · ${opLabel(row.op_name || "-", lang)} · ${row.machine || "-"} · ${fmtDT(row.at)}${together(row) ? L(`\nสแกนรอบเดียวกัน ล้างไปด้วย: ${together(row)}`, `\nSame scan, also cleared: ${together(row)}`) : ""}` });
+      if (r) { setClr({ reason: "", note: "" }); onCleared?.(); await load({ partUnitId: res.unit.id }); }
+    } catch (e) { mlsToast(L("ล้างไม่สำเร็จ: ", "Failed: ") + (e?.message || e), "err"); }
+    finally { setBusy(false); }
+  }
+  const u = res?.unit;
+  const cols = [L("ขั้นตอน", "Step"), L("เครื่อง", "Machine"), L("ผู้ทำ", "By"), L("วัน · เวลา", "Date · time"), L("จำนวน", "Qty"), L("ล้างได้ไหม", "Can clear?")];
+  return (
+    <Modal wide locked={busy} onClose={onClose} title={L("ล้างสแกนเฉพาะขั้นตอน", "Clear one scan step")}
+      sub={L("หา QR → เลือกขั้นตอนที่สแกนผิด → เลือกเหตุผล", "Find the QR → pick the wrong step → pick a reason")}>
+      <form style={{ display: "flex", gap: 8, alignItems: "flex-end", marginBottom: 12 }} onSubmit={(e) => { e.preventDefault(); e.currentTarget.querySelector("input")?.select(); load({ qr: qr.trim() }); }}>
+        <div style={{ flex: 1 }}>
+          <Field label={L("รหัส QR ของชิ้นงาน", "QR code of the piece")}>
+            <Input autoFocus value={qr} onChange={(e) => setQr(e.target.value)} placeholder={L("ยิง / พิมพ์รหัส QR แล้วกด Enter", "Scan / type the QR, then Enter")} data-testid="scan-clear-qr" />
+          </Field>
+        </div>
+        <Btn type="submit" variant="accent" disabled={busy || !qr.trim()} style={{ marginBottom: 14 }}>{L("ค้นหา", "Find")}</Btn>
+      </form>
+      {err && <div role="alert" style={{ color: "var(--bad-fg)", fontWeight: 600, marginBottom: 12 }}>{err}</div>}
+      {u && (
+        <>
+          <div style={{ marginBottom: 10, lineHeight: 1.7 }}>
+            <b>{u.part_no}</b> · {u.release_order || "—"} · <span style={{ fontFamily: "var(--font-mono)" }}>{u.qr}</span>
+            {res.parents.length > 0 && <div style={{ color: "var(--warn-fg)" }}>{L("ใส่อยู่ใน: ", "Inside: ")}{res.parents.map((p) => p.bunk_no || p.part_no).join(" · ")}</div>}
+            {res.locked && <div style={{ color: "var(--bad-fg)", fontWeight: 600 }}>{clearRefusal({ reason: res.locked }, L)}</div>}
+          </div>
+          <div className="table-wrap">
+            <table className="data-table responsive-cards" data-testid="scan-clear-rows">
+              <thead><tr><th />{cols.map((h) => <th key={h}>{h}</th>)}</tr></thead>
+              <tbody>
+                {res.rows.length === 0 && <tr><td colSpan={7} style={{ textAlign: "center", color: "var(--muted)" }}>{L("ยังไม่มีสแกนของชิ้นนี้", "No scans for this piece")}</td></tr>}
+                {res.rows.map((x) => {
+                  const no = blocked(x);
+                  return (
+                    <tr key={x.id} className="release-row" onClick={no ? undefined : () => setPick(x.id)} style={{ cursor: no ? "default" : "pointer", background: pick === x.id ? "var(--surface-3)" : undefined }}>
+                      <td data-label=""><input type="radio" name="scan-clear" aria-label={opLabel(x.op_name || "-", lang)} checked={pick === x.id} disabled={no} onChange={() => setPick(x.id)} /></td>
+                      <td data-label={cols[0]}>{opLabel(x.op_name || "-", lang)}</td><td data-label={cols[1]}>{x.machine || "—"}</td><td data-label={cols[2]}>{x.employee || "—"}</td><td data-label={cols[3]}>{fmtDT(x.at)}</td><td data-label={cols[4]}>{x.qty > 0 ? fmtNum(x.qty) : "—"}</td>
+                      <td data-label={cols[5]} style={{ color: no ? "var(--bad-fg)" : x.check?.reason ? "var(--warn-fg)" : "var(--ok-fg)", whiteSpace: "normal" }}>
+                        <div>{res.locked ? "—" : !x.check?.reason ? L("ล้างได้", "Yes") : clearRefusal(x.check, L) + (no ? "" : L(" — จะล้างไปด้วย", " — will also be cleared"))}
+                        {!no && together(x) && <div style={{ color: "var(--warn-fg)" }}>{L("สแกนรอบเดียวกัน ล้างไปด้วย: ", "Same scan, also cleared: ")}{together(x)}</div>}</div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          {row && <div style={{ marginTop: 14 }}><ScanClearReason value={clr} onChange={setClr} /></div>}
+          {res.history.length > 0 && (
+            <div style={{ marginTop: 14, fontSize: 12.5, lineHeight: 1.7 }}>
+              <b>{L("ประวัติการล้าง / แก้", "Clear / edit history")}</b>
+              {res.history.map((h, i) => (
+                <div key={i}>{fmtDT(h.at)} · {h.actor || "—"} · {opLabel(h.op_name || "-", lang)} · {h.machine || "—"} · {L(`${fmtNum(h.qty)} ชิ้น`, `${fmtNum(h.qty)} pcs`)} · {clearReasonText(h.reason, L)}{h.note ? ` — ${h.note}` : ""}</div>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+      <div className="modal-actions">
+        <Btn variant="ghost" onClick={onClose} disabled={busy}>{L("ปิด", "Close")}</Btn>
+        <Btn variant="danger" onClick={doClear} disabled={busy || !row} data-testid="scan-clear-go">{L("ล้างสแกน", "Clear scan")}</Btn>
+      </div>
+    </Modal>
+  );
+}
+
 // ─── งานค้างซิงค์ราย "เครื่อง" (dead-letter) — ทำแล้วแต่เข้าระบบไม่ได้ (เฉพาะ Admin) ───
 const DL_REASONS = {
   not_found: "QR/ล็อตถูกลบหรือแก้",
@@ -14251,6 +14405,8 @@ const AUDIT_ACTIONS = {
   // ★ รอบ 12 (B14): ทุก action ที่แอปบันทึก มีชื่ออ่านรู้เรื่อง (เดิมหลายตัวโชว์รหัสดิบ)
   edit_scan:           { label: "แก้สแกน", tone: "warning" },
   delete_scan:         { label: "ลบสแกน", tone: "danger" },
+  clear_scan_step:     { label: "ล้างสแกนเฉพาะขั้นตอน", tone: "danger" },
+  remove_child:        { label: "เอาชิ้นส่วนออกจากงานประกอบ", tone: "warning" },
   employee_create:     { label: "เพิ่มพนักงาน", tone: "steel" },
   employee_update:     { label: "แก้พนักงาน", tone: "warning" },
   import_backup:       { label: "นำเข้าไฟล์สำรอง", tone: "warning" },
@@ -14307,6 +14463,8 @@ function auditDetailText(row) {
   if (d.mdf != null) parts.push(`Modify ${d.mdf}`);
   if (d.date) parts.push(`วันที่ ${d.date}`);
   if (d.machine) parts.push(`เครื่อง ${d.machine}`);
+  if (row.action === "remove_child" && d.parent) parts.push(`ออกจาก ${d.parent}`);
+  if (row.action === "clear_scan_step") parts.push(...(d.ops || []).filter(Boolean).map((o) => opLabel(o, getLang())), `เหตุผล: ${clearReasonText(d.reason, getLang() === "en" ? (th, en) => en : undefined)}`, ...(d.note ? [d.note] : []));
   return parts.join(" · ") || (row.entity_id ? `id ${String(row.entity_id).slice(0, 8)}` : "—");
 }
 
@@ -15892,7 +16050,7 @@ function EmployeeEditModal({ employee, departments, machines, operations, caps =
         <Field label="แผนก"><Select value={form.department_id} onChange={(e) => setForm({ ...form, department_id: e.target.value })}
           options={departments.map((d) => ({ value: d.id, label: d.name }))} /></Field>
         <Field label="สิทธิ์การใช้งาน"><Select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}
-          options={[{ value: "admin", label: "Admin" }, { value: "office", label: "พนักงานออฟฟิศ" }, { value: "operator", label: "พนักงานหน้าเครื่อง" }]} /></Field>
+          options={[{ value: "admin", label: "Admin" }, { value: "office", label: "พนักงานออฟฟิศ" }, { value: "supervisor", label: "หัวหน้างาน (ล้างสแกนได้)" }, { value: "operator", label: "พนักงานหน้าเครื่อง" }]} /></Field>
         <div />
         <Field label="เครื่อง/สถานีประจำ *"><Select value={form.machine_id} onChange={(e) => chooseMachine(e.target.value)}
           options={machines.map((m) => ({ value: m.id, label: `${m.code} — ${m.name}` }))} /></Field>
@@ -16097,7 +16255,7 @@ function EmployeeCrud() {
         <Field label="แผนก"><Select value={form.department_id} onChange={(e) => setForm({ ...form, department_id: e.target.value })}
           options={departments.map((d) => ({ value: d.id, label: d.name }))} /></Field>
         <Field label="สิทธิ์การใช้งาน"><Select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}
-          options={[{ value: "admin", label: "Admin" }, { value: "office", label: "พนักงานออฟฟิศ" }, { value: "operator", label: "พนักงานหน้าเครื่อง" }]} /></Field>
+          options={[{ value: "admin", label: "Admin" }, { value: "office", label: "พนักงานออฟฟิศ" }, { value: "supervisor", label: "หัวหน้างาน (ล้างสแกนได้)" }, { value: "operator", label: "พนักงานหน้าเครื่อง" }]} /></Field>
         <div />
         <Field label="เครื่อง/สถานีประจำ"><Select value={form.machine_id || ""} onChange={(e) => chooseMachine(e.target.value)}
           options={machines.map((m) => ({ value: m.id, label: `${m.code} — ${m.name}` }))} /></Field>

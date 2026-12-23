@@ -485,6 +485,7 @@ def test_s2_012_install_twice_rollback_twice_restores(db):
         assert _chk(c, CHECK)[0][0].startswith("✓ ครบ")
         c.execute(_body(ROLLBACK))
         c.execute(_body(ROLLBACK))
+        c.execute(_body("go-live-4-rollback.sql"))      # ตัวเช็กชุดก่อนนับตัวที่ชุด 4 แทนเป็น ✗ → ถอยชุด 4 ก่อนดูผลของ sec2 ล้วน
         g3, g2, sec = _chk(c, "go-live-3-check.sql"), _chk(c, "go-live-2-check.sql"), _chk(c, "go-live-sec-check.sql")
         left = one(c, """select count(*) from pg_proc where pronamespace = 'public'::regnamespace
                           and proname in ('_mls_queue_employee', '_mls_employee_disabled_cut')""")
@@ -529,13 +530,15 @@ def test_s2_014_older_checks_know_sec2(db):
     assert {n.split("(")[0] for n in s2 & g3} == SEC2_IN_G3 and len(s2 & g3) == 5
     assert s2 & g2 <= g3 and s2 & sec <= g3, (s2 & g2) - g3
     live = _chk(db, "go-live-3-check.sql")
-    assert live[0][0] == "✗ ได้ 55/60" and {r[-1] for r in live[1:]} == s2 & g3, live[:7]
+    b4 = _names(_read("go-live-4-check.sql"))
+    assert {n.split("(")[0] for n in b4 & g3} == {"edit_scan", "remove_assembly_child"} and not b4 & s2
+    assert live[0][0] == "✗ ได้ 53/60" and {r[-1] for r in live[1:]} == (s2 | b4) & g3, live[:9]
     vf, rh, rc, b2 = (_read(p) for p in ("scripts/verify.mjs", "scripts/rehearse.mjs", "deploy/local/restore-check.sh", "deploy/local/b2-check.sh"))
-    assert "go-live-sec2-check.sql" in vf and 'checkAfterReplaced(b3Rows, sec2Replaced(ROOT), " sec2 ")' in vf
-    assert 'b2AfterBatch3(rows, [...batch3Replaced(ROOT), ...sec2Replaced(ROOT)])' in vf
+    assert "go-live-sec2-check.sql" in vf and 'checkAfterReplaced(b3Rows, [...sec2Replaced(ROOT), ...batch4Replaced(ROOT)], " sec2 / ชุด 4 ")' in vf
+    assert 'b2AfterBatch3(rows, [...batch3Replaced(ROOT), ...sec2Replaced(ROOT), ...batch4Replaced(ROOT)])' in vf
     for sid in ('id: "sec2"', 'id: "sec2-rollback"', 'id: "sec2-session"', 'id: "web2-db4"'):
         assert sid in rh, sid
-    assert "go-live-sec2-check.sql" in rc and 'b3_after_sec2 "$O3" "$S2"' in rc and 'b2_after_b3 "$OUT" "$REPO/go-live-3-check.sql" "$S2"' in rc
+    assert "go-live-sec2-check.sql" in rc and 'b3_after_sec2 "$O3" "$S2" "$S4"' in rc and 'b2_after_b3 "$OUT" "$REPO/go-live-3-check.sql" "$S2" "$S4"' in rc
     bash = shutil.which("bash")
     if not bash:
         return
@@ -548,8 +551,11 @@ def test_s2_014_older_checks_know_sec2(db):
     assert run("b3_after_sec2", rows.replace("|", "\t"), str(ROOT / "ไม่มีไฟล์นี้.sql"))[0] == 1
     assert run("b3_after_sec2", rows.replace("55/60", "54/60"), str(ROOT / CHECK))[0] == 1
     assert run("b3_after_sec2", rows + "\n✗ เวอร์ชันเก่า\tfn\tedit_scan(p_token text)", str(ROOT / CHECK))[0] == 1
-    g2rows = "✗ ได้ 173/176\t\t\n" + "\n".join(f"✗ เวอร์ชันเก่า\tfn\t{n}" for n in sorted(r[-1] for r in _chk(db, "go-live-2-check.sql")[1:] if r[0].startswith("✗")))
-    assert run("b2_after_b3", g2rows, str(ROOT / "go-live-3-check.sql"), str(ROOT / CHECK)) == (0, "ครบ 173/176 + 3 ตัวที่ชุด 3 แทนแล้ว")
+    all4 = "✗ ได้ 53/60\t\t\n" + "\n".join(f"✗ เวอร์ชันเก่า\tfn\t{n}" for n in sorted((s2 | b4) & g3))
+    assert run("b3_after_sec2", all4, str(ROOT / CHECK), str(ROOT / "go-live-4-check.sql"))[0] == 0
+    assert run("b3_after_sec2", all4, str(ROOT / CHECK))[0] == 1
+    g2rows = "✗ ได้ 171/176\t\t\n" + "\n".join(f"✗ เวอร์ชันเก่า\tfn\t{n}" for n in sorted(r[-1] for r in _chk(db, "go-live-2-check.sql")[1:] if r[0].startswith("✗")))
+    assert run("b2_after_b3", g2rows, str(ROOT / "go-live-3-check.sql"), str(ROOT / CHECK), str(ROOT / "go-live-4-check.sql")) == (0, "ครบ 171/176 + 5 ตัวที่ชุด 3 แทนแล้ว")
 
 
 def test_s2_015_go_live_docs():

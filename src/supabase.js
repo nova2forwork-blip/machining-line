@@ -480,6 +480,20 @@ export async function clearScansUnit(partUnitId, { preview = false } = {}) {
   if (error) { console.warn("clearScansUnit error", error); flagAuth(error); throw error; }
   return data;
 }
+// ล้างสแกนเฉพาะขั้นตอน (admin / supervisor) — คืนผลดิบ { ok, reason, parents, later … } ให้หน้าจอถามต่อเอง
+export async function scanClearPreview({ qr = null, partUnitId = null }) {
+  const { data, error } = await supabase.rpc("scan_clear_preview", { p_token: authToken(), p_qr: qr, p_part_unit_id: partUnitId });
+  if (error) { console.warn("scan_clear_preview error", error); flagAuth(error); throw error; }
+  return data;
+}
+export async function scanClear({ partUnitId, recordId, reason, note, includeLater = false, clientId }) {
+  const { data, error } = await supabase.rpc("scan_clear", {
+    p_token: authToken(), p_part_unit_id: partUnitId, p_record_id: recordId, p_reason_code: reason, p_note: note || null,
+    p_include_later: includeLater, p_client_id: clientId || null,
+  });
+  if (error) { console.warn("scan_clear error", error); flagAuth(error); throw error; }
+  return data;
+}
 // ล้างสแกน "ทั้งชุด Release" — ทุก Part ใน (project + release_order) เดียวกัน
 export async function clearScansReleaseGroup(projectId, releaseOrder, { preview = false } = {}) {
   const { data, error } = await supabase.rpc("authz_clear_scans_release_group", { p_token: authToken(), p_project_id: projectId, p_release_order: releaseOrder ?? null, p_preview: preview });

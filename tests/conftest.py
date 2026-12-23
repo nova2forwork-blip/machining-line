@@ -112,7 +112,11 @@ def one(conn, sql, params=None):
 def sec2_md5():
     """{proname: md5} ของฟังก์ชันที่แพตช์ go-live-sec2.sql แทน (แถว fn ใน go-live-sec2-check.sql) · ไม่มีไฟล์ = {}
        ฐานในเครื่องขึ้น sec2 หลังชุด 3 แล้ว (verify ด่าน SQL บังคับ) → md5 ของชุด 3 ที่ sec2 แทน ต้องเทียบกับค่านี้แทน"""
-    f = ROOT / "go-live-sec2-check.sql"
+    return {**_fn_md5("go-live-sec2-check.sql"), **_fn_md5("go-live-4-check.sql")}
+
+
+def _fn_md5(name):
+    f = ROOT / name
     if not f.exists():
         return {}
     return {m.group(1): m.group(2) for m in re.finditer(r"\('fn', '([a-z_0-9]+)\([^']*\)', '([0-9a-f]{32})'\)", f.read_text(encoding="utf-8"))}

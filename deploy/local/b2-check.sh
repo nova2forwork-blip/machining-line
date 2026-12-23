@@ -34,15 +34,15 @@ after_replaced() {
   echo "ครบ $okn/$all + $n ตัวที่${label}แทนแล้ว"
 }
 
-# b2_after_b3 "<ผล go-live-2-check>" <go-live-3-check.sql> [go-live-sec2-check.sql]
+# b2_after_b3 "<ผล go-live-2-check>" <go-live-3-check.sql> [go-live-sec2-check.sql] [go-live-4-check.sql]
 #   sec2: ชื่อของ sec2 ที่ชนกับชุด 2 อยู่ในรายการของชุด 3 แล้ว (test_62 pin) → ข้อความ / จำนวนเดิม
 b2_after_b3() {
   [ -f "$2" ] || return 1
-  after_replaced "$1" "ชุด 3 " "$2" ${3:+"$3"}
+  after_replaced "$1" "ชุด 3 " "$2" ${3:+"$3"} ${4:+"$4"}
 }
 
-# b3_after_sec2 "<ผล go-live-3-check>" <go-live-sec2-check.sql>   (ผู้เรียกต้องตรวจ go-live-sec2-check ให้ ✓ ด้วย)
+# b3_after_sec2 "<ผล go-live-3-check>" <go-live-sec2-check.sql> [go-live-4-check.sql]   (ผู้เรียกต้องตรวจ go-live-sec2-check ให้ ✓ ด้วย)
 b3_after_sec2() {
   [ -f "$2" ] || return 1
-  after_replaced "$1" " sec2 " "$2"
+  after_replaced "$1" " sec2 " "$2" ${3:+"$3"}
 }

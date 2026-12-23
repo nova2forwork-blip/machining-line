@@ -77,6 +77,28 @@ export function reasonText(code, t, ctx) {
 // ★ 2026-12-15 ไฟล์ 44: เหตุผลที่ edit_scan คืน (แก้ / ลบสแกน ในตารางสแกนของเครื่อง หน้าออฟฟิศ) → ข้อความ
 //   หน้าออฟฟิศเรียกด้วย t ค่าตั้งต้น (= ไทย) แล้ว i18n-dom แปลเป็น EN (คำแปลอยู่ i18n-app.js) · เดิมขึ้นรหัสดิบ เช่น "ไม่สำเร็จ: bad_qty"
 //   pytest tests/test_58b_edit_scan_guard.py เช็กว่าทุกรหัสที่ edit_scan คืนมี TH / EN
+const holders = (d) => (d.parents || []).map((p) => p.bunk_no || p.part_no).join(" › ") || "-";
+const laterOps = (d) => (d.later || []).map((o) => o.op_name).join(" · ") || "-";
+
+// [รหัส, TH, EN] · รหัสต้องเท่ากับที่ scan_clear รับ — เทส: test_sc_023
+export const CLEAR_REASONS = [
+  ["wrong_machine", "สแกนผิดเครื่อง", "Wrong machine"],
+  ["wrong_step", "สแกนผิดขั้นตอน", "Wrong step"],
+  ["wrong_qty", "ใส่จำนวนผิด", "Wrong quantity"],
+  ["wrong_piece", "สแกนผิดชิ้น / ผิดป้าย", "Wrong piece / label"],
+  ["duplicate", "สแกนซ้ำ", "Scanned twice"],
+  ["other", "อื่นๆ (พิมพ์รายละเอียด)", "Other (add a note)"],
+];
+const AUTO_REASONS = [
+  ["legacy_web", "ลบจากหน้าเว็บรุ่นเก่า", "Deleted from an older web page"],
+  ["admin_tool", "ล้างทั้งชิ้น (แอดมิน)", "Whole piece cleared (admin)"],
+  ["edit_scan", "แก้จำนวน / ขั้นตอน", "Quantity / step edited"],
+];
+export function clearReasonText(code, t = (th) => th) {
+  const r = [...CLEAR_REASONS, ...AUTO_REASONS].find((x) => x[0] === code);
+  return r ? t(r[1], r[2]) : String(code || "-");
+}
+
 const EDIT = (t, d) => ({
   bad_qty: t("จำนวนต้องเป็น 0 ขึ้นไป", "quantity must be 0 or more"),
   bad_seconds: t("เวลาทำงานติดลบไม่ได้", "run time can't be negative"),
@@ -90,6 +112,10 @@ const EDIT = (t, d) => ({
   project_closed: t("โปรเจคปิดแล้ว — เปิดโปรเจคกลับก่อนจึงแก้สแกนได้", "project closed — reopen it before editing scans"),
   release_cancelled: t(`Part ถูกยกเลิกใน ${d.version || "Modify"} — แก้สแกนไม่ได้`, `part cancelled in ${d.version || "Modify"} — scans can't be edited`),
   forbidden: t("ไม่มีสิทธิ์แก้สแกน", "not allowed to edit scans"),
+  reason_required: t("เลือกเหตุผลก่อน (เลือก “อื่นๆ” ต้องพิมพ์รายละเอียด)", "pick a reason first (“Other” needs a note)"),
+  in_parent: t(`ใส่อยู่ใน ${holders(d)} — เอาออกจากชั้นนอกสุดก่อน แล้วค่อยล้าง / ลดจำนวน`, `already inside ${holders(d)} — remove it from the outermost one first, then clear or reduce the qty`),
+  has_children: t(`ยังมีชิ้นส่วนอยู่ข้างใน ${d.children ?? "-"} รายการ — เอาออกก่อน`, `still has ${d.children ?? "-"} item(s) inside — remove them first`),
+  has_later: t(`มีขั้นตอนหลังจากนี้แล้ว: ${laterOps(d)}`, `later steps already recorded: ${laterOps(d)}`),
   unauthorized: t("เซสชันหมดอายุ — ล็อกอินใหม่", "session expired — log in again"),
 });
 

@@ -337,6 +337,8 @@ def test_sd_016_rollback_file_restores_batch2(db):
     chk2 = open(os.path.join(ROOT, "go-live-2-check.sql"), encoding="utf-8").read()
     with psycopg.connect(DSN) as c:   # autocommit ปิด = ทั้งหมดอยู่ในทรานแซกชันเดียว
         c.execute("set local lock_timeout = '10s'")
+        if c.execute("select to_regproc('public.scan_clear')").fetchone()[0]:     # ชุด 4 ขึ้นแล้ว → ถอยก่อน (ลำดับถอยจริง)
+            c.execute(_rb("go-live-4-rollback.sql"))
         c.execute(body)
         rows = c.execute(chk2).fetchall()
         assert rows[0][0].startswith("✗ ได้ 174/176"), rows[0][0]

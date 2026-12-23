@@ -21,7 +21,7 @@ import uuid
 import psycopg
 import pytest
 
-from conftest import DSN, PREFIX, one, q
+from conftest import DSN, PREFIX, after_sec2, one, q
 
 pytestmark = pytest.mark.db
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -135,7 +135,7 @@ def test_es_002_not_increasing_always_passes(db, actors):
         assert w.edit(actors.tok["office"], n=7, w=1.5, ml=1200)["ok"] is True
         assert tuple(q(c, "select quantity, weight::float, material_length_mm::float from machine_records where id = %s", (rid,))[0]) == (7, 1.5, 1200)
         assert w.edit(actors.tok["office"], n=3)["ok"] is True and w.qty(rid) == 3
-        assert w.edit(actors.tok["office"], n=0)["mode"] == "delete"
+        assert w.edit(actors.tok["admin"], n=0)["mode"] == "delete"
         c.rollback()
 
 
@@ -153,7 +153,7 @@ def test_es_003_unit_label_zero_or_one(db, actors):
         old = w.rec(unit=1, qty=5)
         assert _reason(w.edit(actors.tok["office"], unit=1, n=2)) == "unit_qty"
         assert w.edit(actors.tok["office"], unit=1, n=1)["ok"] is True and w.qty(old) == 1
-        assert w.edit(actors.tok["office"], unit=0, n=0)["mode"] == "delete"
+        assert w.edit(actors.tok["admin"], unit=0, n=0)["mode"] == "delete"
         c.rollback()
 
 
@@ -376,7 +376,7 @@ def test_es_015_rereads_row_after_waiting(db, actors):
         w.rec(qty=2)
         first = psycopg.connect(DSN)
         first.execute("set lock_timeout = '10s'")
-        assert one(first, ES, {"tok": str(actors.tok["office"]), "u": w.u[0], "n": 0, "w": None, "ml": None, "ops": None, "m": w.m[0]})["mode"] == "delete"
+        assert one(first, ES, {"tok": str(actors.tok["admin"]), "u": w.u[0], "n": 0, "w": None, "ml": None, "ops": None, "m": w.m[0]})["mode"] == "delete"
         out = {}
 
         def second():
@@ -460,7 +460,7 @@ def test_es_011_signature_grants_md5(db):
                            has_function_privilege('anon', oid, 'execute'), has_function_privilege('authenticated', oid, 'execute')
                       from pg_proc where pronamespace = 'public'::regnamespace and proname = 'edit_scan'""")
     assert rows == [(SIG, True, ["search_path=public"], True, True)], rows
-    assert _md5(db) == _new_md5()
+    assert _md5(db) == after_sec2({"edit_scan": _new_md5()})["edit_scan"]
     for ref in (None, "go-live-sec-1"):
         src = _read("src/supabase.js") if ref is None else subprocess.run(["git", "show", f"{ref}:src/supabase.js"], cwd=ROOT,
                                                                            capture_output=True, text=True, encoding="utf-8").stdout
@@ -491,7 +491,7 @@ def test_es_012_rollback_rerun_restores_old(db):
         c.rollback()
     assert a == new and b == OLD, (a, b)
     assert old_r["reason"] == "unauthorized"          # ตัวเดิม: token ว่าง (ตรวจว่าเรียกได้จริง)
-    assert _md5(db) == new
+    assert _md5(db) == after_sec2({"edit_scan": new})["edit_scan"]
 
 
 def test_es_013_rollback_body_matches_production():

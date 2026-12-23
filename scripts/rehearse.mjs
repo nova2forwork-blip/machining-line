@@ -45,7 +45,7 @@ import path from "node:path";
 import readline from "node:readline";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import { batch3Replaced, b2AfterBatch3, sec2Replaced, checkAfterReplaced } from "./b3-replaced.mjs";
+import { batch3Replaced, b2AfterBatch3, sec2Replaced, batch4Replaced, checkAfterReplaced } from "./b3-replaced.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const argv = process.argv.slice(2);
@@ -537,16 +537,38 @@ const STAGES = [
       return { ok: !r.problems.length, summary: r.summary, details: r.problems.slice(0, 12) };
     } }] : []),
   ] : []),
+  ...(fs.existsSync(path.join(ROOT, "go-live-4.sql")) && fs.existsSync(path.join(ROOT, "go-live-sec2.sql")) ? [
+    { id: "b4", name: "รันชุด 4 (go-live-4.sql) 2 รอบ · ถอย 2 รอบ · ใส่กลับ + ตรวจทุกชุด", async run() {
+      const sPre = await snapshot(), fails = [];
+      const go = (f, what) => { const b = runBundle(f); if (!b.ok) fails.push(`${f} (${what})`, ...b.errors); };
+      go("go-live-4.sql", "รอบ 1"); go("go-live-4.sql", "รอบ 2");
+      go("go-live-4-rollback.sql", "รอบ 1"); go("go-live-4-rollback.sql", "รอบ 2");
+      const back = sec2Checks(), off = runCheck("go-live-4-check.sql");
+      go("go-live-4.sql", "ใส่กลับ");
+      const c = sec2Checks(batch4Replaced(ROOT)), b4 = runCheck("go-live-4-check.sql");
+      const ch = diffSnap(sPre, await snapshot()).filter((x) => !/public\.(sessions|audit_log|scan_archive)\b/.test(x));
+      await reloadRest();
+      return { ok: !fails.length && back.ok && !off.ok && c.ok && b4.ok && !ch.length,
+        summary: `go-live-4-check ${b4.head} · ${c.summary} · ถอยแล้ว: ${back.ok ? "กลับเป็นหลัง sec2 ครบ" : "ไม่ครบ"} · ${ch.length ? `แถวข้อมูลเปลี่ยน ${ch.length} ตาราง` : "แถวข้อมูลไม่เปลี่ยน"}`,
+        details: [...fails, ...back.bad, ...c.bad, ...b4.rows.filter((l) => l.includes("✗")), ...ch.slice(0, 5)] };
+    } },
+    { id: "web2-db5", name: `เว็บรุ่น ${W2 || "ปัจจุบัน"} กับฐานหลังชุด 4 (+ เขียนจริงแบบเว็บชุด 1)`, async run() {
+      const r = await webCheck(web2, W2);
+      const w = await writeSuite(160); const bad = w.filter((x) => !x.ok);
+      return { ok: !r.problems.length && !bad.length, summary: `${r.summary} · เขียนจริง ${w.length - bad.length}/${w.length} ข้อ`,
+        details: [...bad.map((x) => `✗ ${x.name}: ${x.extra}`), ...r.problems.slice(0, 12)] };
+    } },
+  ] : []),
 ];
 
 // sec2: ผลไฟล์ตรวจทุกชุดบนฐานหลัง sec2 (ชุด 2 / 3 ยอม ✗ เฉพาะตัวที่ชุดหลังประกาศว่าแทนแล้ว)
 function secSum() {
   return (q1(DB, fs.readFileSync(path.join(ROOT, "go-live-sec-check.sql"), "utf8")).split("\n").find((l) => l.startsWith("99|")) || "").split("|")[1] || "(ไม่มีผล)";
 }
-function sec2Checks() {
+function sec2Checks(later = []) {
   const c2 = runCheck("go-live-2-check.sql"), c3 = runCheck("go-live-3-check.sql"), s2 = runCheck("go-live-sec2-check.sql"), ca = runCheck("go-live-anon-check.sql");
-  const b2 = b2AfterBatch3(c2.all, [...batch3Replaced(ROOT), ...sec2Replaced(ROOT)]);
-  const b3 = checkAfterReplaced(c3.all, sec2Replaced(ROOT), " sec2 ");
+  const b2 = b2AfterBatch3(c2.all, [...batch3Replaced(ROOT), ...sec2Replaced(ROOT), ...later]);
+  const b3 = checkAfterReplaced(c3.all, [...sec2Replaced(ROOT), ...later], later.length ? " sec2 / ชุด 4 " : " sec2 ");
   const sec = secSum();
   return { ok: b2.ok && b3.ok && s2.ok && ca.ok && sec.startsWith("✓"),
     summary: `sec2-check ${s2.head} · go-live-3 ${b3.summary} · go-live-2 ${b2.summary} · sec ${sec} · anon ${ca.head}`,

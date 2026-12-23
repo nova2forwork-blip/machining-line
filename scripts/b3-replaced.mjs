@@ -21,6 +21,13 @@ export function sec2Replaced(root) {
   return [...fs.readFileSync(f, "utf8").matchAll(/\('(?:gone_fn|fn)',\s*'([^']+)'/g)].map((m) => m[1]);
 }
 
+// ฟังก์ชันที่ go-live-4.sql แทน (แถว fn ใน go-live-4-check.sql) — ไฟล์ตรวจของชุดก่อนยอม ✗ ได้เฉพาะชื่อเหล่านี้เพิ่ม
+export function batch4Replaced(root) {
+  const f = path.join(root, "go-live-4-check.sql");
+  if (!fs.existsSync(f)) return [];
+  return [...fs.readFileSync(f, "utf8").matchAll(/\('fn',\s*'([^']+)'/g)].map((m) => m[1]);
+}
+
 // rows = แถวผลของไฟล์ตรวจ (แถวแรก = สรุป "✓ ครบ N/N" / "✗ ได้ x/N") → ตัดแถว ✗ ที่ชุดหลังแทนแล้วออก
 export function checkAfterReplaced(rows, replaced, label) {
   const head = rows[0] || "";

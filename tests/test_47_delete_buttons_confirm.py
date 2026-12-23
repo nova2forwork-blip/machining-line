@@ -32,6 +32,7 @@ LABEL_RE = re.compile(DEL_RE.pattern + "|" + CLEAR_RE.pattern)
 # ปุ่มที่ผ่านได้โดยไม่มี askConfirm ในไฟล์เดียวกัน — key = (ไฟล์, onClick ตัดช่องว่าง) → (คำที่ต้องอยู่บนปุ่ม, เหตุผล)
 # เพิ่มที่นี่ได้เฉพาะปุ่มที่ "ไม่ลบข้อมูลจริง" หรือถามยืนยันที่อื่น (และมีเทสด้านล่างคุมไว้)
 ALLOW = {
+    ("src/App.jsx", "()=>setClearOpen(true)"): ("ล้างสแกนเฉพาะขั้นตอน", "เปิดหน้าต่างหา QR — ปุ่มล้างจริงถามยืนยันพร้อมชื่อใน runScanClear"),
     ("src/App.jsx", "()=>setEditing(r)"): ("กำลังลบ", "ปุ่ม 'แก้ไข' — คำว่าลบขึ้นเฉพาะตอนกำลังลบอยู่ (สถานะ)"),
     ("src/App.jsx", "onDelete"): ("ลบ Part นี้", "ReleaseEditModal ส่งต่อให้ handleDelete — ถามยืนยันพร้อมเลข Part (คุมใน test_delete_props_confirm)"),
     ("src/App.jsx", "doPreview"): ("ตรวจจำนวนก่อนลบ", "แค่นับจำนวนให้ดูก่อน ยังไม่ลบ"),
