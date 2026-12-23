@@ -81,11 +81,6 @@
 .rw-pill.panel { background: var(--rw-panel-bg); color: var(--rw-panel); }
 .rw-pill.sub { background: var(--rw-sub-bg); color: var(--rw-sub); }
 .rw-pill.part { background: var(--info-bg); color: var(--muted); }
-.rw-more { display: inline; }
-.rw-more > summary { display: inline-block; cursor: pointer; list-style: none; font-size: 12px; font-weight: 600; color: var(--accent-dk); padding: 1px 9px; border-radius: 99px; border: 1px dashed var(--border); }
-.rw-more > summary::-webkit-details-marker { display: none; }
-.rw-more[open] { display: block; margin-top: 6px; }
-.rw-more-body { margin-top: 6px; }
 
 /* ข้อความ */
 .rw-msg { border-radius: 12px; padding: 10px 13px; font-size: 13px; line-height: 1.55; margin-top: 10px; border: 1px solid; }
@@ -377,26 +372,6 @@
 .rt-head-mat b { font-size: 17px; color: var(--text); }
 .rt-head .rl-bar i { background: var(--rt-c); }
 .rt-head.part .rl-bar i { background: var(--accent); }
-.rt-head-kids { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
-.rt-head-kids em { font-style: normal; font-size: 10.5px; font-weight: 600; padding: 1px 7px; border-radius: 99px; background: var(--surface-3); color: var(--muted); white-space: nowrap; }
-.rt-head.on .rt-head-kids em { background: color-mix(in srgb, var(--rt-c) 12%, var(--surface)); color: var(--rt-c); }
-.rt-head.part.on .rt-head-kids em { color: var(--text); }
-
-.rt-subs { display: flex; flex-wrap: wrap; align-items: stretch; gap: 6px; margin-top: 14px; padding: 8px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--border-soft); }
-.rt-subs-lab { align-self: center; font-size: 12px; font-weight: 700; color: var(--muted); padding: 0 6px 0 4px; white-space: nowrap; }
-.rt-sub { display: flex; flex-direction: column; gap: 3px; min-width: 112px; padding: 7px 12px 8px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); font: inherit; color: inherit; cursor: pointer; text-align: left; }
-.rt-sub b { font-size: 12.5px; font-family: var(--font-display); font-weight: 600; white-space: nowrap; }
-.rt-sub small { font-size: 11px; color: var(--muted); white-space: nowrap; }
-.rt-sub .rl-bar { height: 4px; }
-.rt-sub:hover { border-color: var(--muted-2); }
-.rt-sub.on { border-color: var(--accent); background: var(--accent-tint); box-shadow: 0 0 0 3px var(--rw-ring); }
-.rt-sub.on b { color: var(--accent-dk); }
-.rt-subs.sub .rt-sub.on { border-color: var(--violet-line); background: var(--rw-sub-bg); box-shadow: 0 0 0 3px rgba(109,40,217,.12); }
-.rt-subs.sub .rt-sub.on b { color: var(--rw-sub); }
-.rt-subs.sub .rt-sub .rl-bar i { background: var(--rw-sub); }
-.rt-subs.mat .rt-sub.on { border-color: var(--rt-mat-bd); background: var(--rt-mat-bg); box-shadow: 0 0 0 3px rgba(240,160,32,.16); }
-.rt-subs.mat .rt-sub.on b { color: var(--rt-mat); }
-.rt-sub.empty { opacity: .55; }
 
 .rt-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-top: 14px; }
 .rt-title { display: flex; flex-direction: column; margin-right: auto; min-width: 0; }
@@ -424,7 +399,7 @@
 .rt-more { display: flex; justify-content: center; margin-top: 10px; }
 .rt-empty { padding: 18px; }
 
-@media (max-width: 560px) { .rt-heads { grid-template-columns: minmax(0, 1fr); } .rt-sub { min-width: 0; flex: 1 1 120px; } .rt-title { width: 100%; } }
+@media (max-width: 560px) { .rt-heads { grid-template-columns: minmax(0, 1fr); } .rt-title { width: 100%; } }
 
 /* ตัวสร้างล็อต: แท็บจัดกลุ่มตาม Total */
 .rl-tabs.grouped { align-items: stretch; gap: 14px; }
@@ -451,7 +426,6 @@
 .rt-pickbar .btn-ghost { color: #fff; border-color: rgba(255,255,255,.35); background: transparent; }
 .rt-table th input[type=checkbox], .rt-table td input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--accent-dk); }
 .rt-bomsel { max-width: 260px; padding: 7px 10px; font-size: 13px; }
-.rt-dest { width: 112px; padding: 4px 8px; font-size: 12.5px; }
 .rt-bulk { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
 .rt-bulk .select { padding: 4px 8px; font-size: 12.5px; width: auto; }
 .rt-bom tr.rt-b1 td { background: var(--surface-3); font-weight: 700; }
@@ -477,16 +451,11 @@
 .bm-bar .rw-search { flex: 1 1 220px; max-width: 320px; }
 .bm-views { margin: 0; margin-right: auto; border-bottom: 0; }
 .bm-views button:disabled { opacity: .4; cursor: not-allowed; }
-.bm-th { background: none; border: 0; padding: 0; font: inherit; color: inherit; font-weight: inherit; text-transform: inherit; letter-spacing: inherit; cursor: pointer; display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; }
-.bm-th i { font-style: normal; font-size: 9px; opacity: .45; }
-.bm-th.on i { opacity: 1; color: var(--accent-dk); }
-.bm-th.on { color: var(--accent-dk); }
 .bm-tree { display: flex; flex-direction: column; gap: 3px; margin-top: 6px; max-height: 640px; overflow: auto; padding-bottom: 4px; }
 .bm-tg { flex: 0 0 auto; width: 22px; height: 22px; border-radius: 6px; border: 0; background: rgba(0,0,0,.06); cursor: pointer; font-size: 12px; line-height: 1; }
 .bm-uses { display: flex; flex-wrap: wrap; gap: 4px; max-width: 360px; }
 .bm-note { margin-top: 12px; }
 @media (max-width: 960px) { .bm { grid-template-columns: minmax(0, 1fr); } }
-.rt-wlens { display: flex; flex-direction: column; gap: 2px; white-space: nowrap; }
 .rl-bomedit .rl-tools { padding: 10px 12px; flex-wrap: wrap; }
 .rl-bomfx { margin: 10px 12px; padding: 10px 12px; border: 1px solid var(--line, #d7e2de); border-radius: 8px; background: var(--surface-2); display: grid; gap: 4px; }
 .rl-tw .rl-dest { width: 104px; min-width: 0; padding-left: 8px; padding-right: 8px; }
@@ -737,9 +706,6 @@ mark.rl-hl { background: var(--warn); color: inherit; padding: 0 1px; border-rad
 .rt-matcur .rw-muted.small { white-space: normal; }
 .rt-matbtn { margin-left: 4px; font-size: 13px; opacity: .55; }
 tr:hover .rt-matbtn, .rt-matbtn:focus { opacity: 1; }
-.rt-matedit { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; min-width: 260px; }
-.rt-matedit .input { width: 120px; min-width: 0; }
-.rt-matedit .rw-num { width: 92px; }
 
 /* ★ ใบปะหน้า (Instruction) ในหน้าล็อต */
 .rl-inl-cover { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-end; background: var(--warn-bg); border: 1px solid var(--warn-line); border-radius: 12px; padding: 10px 12px; margin: 0 0 10px; }
@@ -1086,10 +1052,6 @@ tr:hover .rt-matbtn, .rt-matbtn:focus { opacity: 1; }
 .rt-floormx td:nth-child(2), .rt-floormx th:nth-child(2) { text-align: left; }
 
 /* ★ 2026-11-11 แก้ในตาราง (แบบ B) */
-.rt-edwrap { display: inline-flex; align-items: center; gap: 6px; justify-content: flex-end; }
-.rt-edin { width: 84px; text-align: right; font-weight: 700; }
-.rt-edin.chg { background: var(--info-bg); border-color: var(--info); box-shadow: 0 0 0 1px var(--info); }
-.rt-edin.bad { background: var(--bad-bg); border-color: var(--bad); }
 .rt-edbar { background: var(--info-fg); }
 
 /* ★ 2026-11-11 "ของในใบ" มุมมองใหม่ (แบบ B) */
@@ -1124,7 +1086,6 @@ tr.rl-ask > td { background: var(--warn-bg) !important; }
 /* ★ 2026-11-12 ตาราง BOM แบบชีต Excel */
 .rt-xl { border-collapse: collapse; width: 100%; font-size: 13px; color: var(--text); }
 .rt-xl th { position: sticky; top: 0; z-index: 2; background: var(--border-strong); color: var(--text); font-weight: 700; font-size: 12.5px; padding: 6px 8px; border: 1px solid var(--border-strong); text-align: center; white-space: nowrap; }
-.rt-xl th .bm-th { color: inherit; font-weight: 700; justify-content: center; }
 .rt-xl td { padding: 3px 8px; border: 1px solid var(--border); white-space: nowrap; height: 26px; vertical-align: middle; }
 .rt-xl td.r { text-align: right; } .rt-xl td.c { text-align: center; }
 .rt-xl td.pn { text-align: center; font-weight: 600; }
@@ -1164,7 +1125,6 @@ tr.rl-ask > td { background: var(--warn-bg) !important; }
 .rt .table-wrap table.data-table.rt-table th {
   background: var(--border-strong); color: var(--text); font-weight: 700; font-size: 12.5px; letter-spacing: 0; text-transform: none;
   padding: 6px 8px; border: 1px solid var(--border-strong); border-radius: 0; text-align: center; white-space: nowrap; }
-.rt .table-wrap table.data-table.rt-table th .bm-th { color: inherit; font-weight: 700; justify-content: center; }
 .rt .table-wrap table.data-table.rt-table td { border: 1px solid var(--border); padding: 3px 8px; font-size: 13px; vertical-align: middle; }
 .rt .table-wrap table.data-table.rt-table tbody tr { background: var(--surface); }
 .rt .table-wrap table.data-table.rt-table tbody tr:hover td { background: var(--info-bg); }
@@ -1360,8 +1320,6 @@ tr.rl-flash > td { animation: rl-flash 1.5s ease-out; }
 .bm-draft .bm-in.bad { border-color: var(--bad, #b42318); }
 
 /* ★ 2026-12-08 ประวัติ อัปเดต BOM (ไม่นับ M) */
-.rl-upds { margin-bottom: 14px; }
-.rl-upd-h { font-size: 13px; margin: 0 0 6px; color: var(--muted, #667); font-weight: 600; }
 .rl-upd-dwg { font-size: 12px; margin: 4px 0; display: flex; gap: 14px; flex-wrap: wrap; }
 
 /* ★ 2026-12-10 อุปกรณ์ที่จะมากับแผง / ซับที่ยังไม่ปล่อย (แทน ✓ ที่ดูเหมือนเบิกครบแล้ว) */
@@ -1374,8 +1332,6 @@ tr.rl-flash > td { animation: rl-flash 1.5s ease-out; }
 .rl-sok { color: var(--ok-fg, var(--good, inherit)); font-weight: 600; margin: -2px 0 8px; }
 
 /* ★ 2026-12-10 ใบของล็อต: บอกว่าของที่ปล่อยเพิ่มตาม Modify อยู่ใบ M-00x */
-.lp-ttl .lp-later { color: var(--warn-fg, var(--muted)); font-weight: 600; }
-.lp-ttl .lp-later .lp-btn.sm { min-height: 28px; padding: 2px 10px; font-size: 12px; margin-left: 6px; }
 /* ★ 2026-12-10 การ์ดล็อต: ป้าย M ล่าสุดข้างเลขล็อต (สีแดงเหมือน M บนหัวใบปล่อย) */
 .rl-slot-m { margin-left: 8px; margin-right: auto; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 700;
   color: var(--bad-fg); background: var(--bad-bg); border: 1px solid var(--bad-line); }
