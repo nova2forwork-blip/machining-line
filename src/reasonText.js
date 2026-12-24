@@ -77,6 +77,7 @@ export function reasonText(code, t, ctx) {
 // ★ 2026-12-15 ไฟล์ 44: เหตุผลที่ edit_scan คืน (แก้ / ลบสแกน ในตารางสแกนของเครื่อง หน้าออฟฟิศ) → ข้อความ
 //   หน้าออฟฟิศเรียกด้วย t ค่าตั้งต้น (= ไทย) แล้ว i18n-dom แปลเป็น EN (คำแปลอยู่ i18n-app.js) · เดิมขึ้นรหัสดิบ เช่น "ไม่สำเร็จ: bad_qty"
 //   pytest tests/test_58b_edit_scan_guard.py เช็กว่าทุกรหัสที่ edit_scan คืนมี TH / EN
+const lotHolders = (d) => [...new Set((d.parents || []).map((p) => (p.bunk_no ? `${p.part_no} (${p.bunk_no})` : p.part_no)))].join(", ") || "-";
 const holders = (d) => (d.parents || []).map((p) => p.bunk_no || p.part_no).join(" › ") || "-";
 const laterOps = (d) => (d.later || []).map((o) => o.op_name).join(" · ") || "-";
 
@@ -113,9 +114,13 @@ const EDIT = (t, d) => ({
   release_cancelled: t(`Part ถูกยกเลิกใน ${d.version || "Modify"} — แก้สแกนไม่ได้`, `part cancelled in ${d.version || "Modify"} — scans can't be edited`),
   forbidden: t("ไม่มีสิทธิ์แก้สแกน", "not allowed to edit scans"),
   reason_required: t("เลือกเหตุผลก่อน (เลือก “อื่นๆ” ต้องพิมพ์รายละเอียด)", "pick a reason first (“Other” needs a note)"),
-  in_parent: t(`ใส่อยู่ใน ${holders(d)} — เอาออกจากชั้นนอกสุดก่อน แล้วค่อยล้าง / ลดจำนวน`, `already inside ${holders(d)} — remove it from the outermost one first, then clear or reduce the qty`),
+  in_parent: d.lot ? t(`ล็อตนี้ใส่ใน ${lotHolders(d)} แล้ว ${d.used ?? "-"} ชิ้น แต่จะเหลือยอดสแกนแค่ ${d.left ?? "-"} ชิ้น — เอาชิ้นส่วนเกินออกก่อน แล้วค่อยล้าง / ลดจำนวน`,
+                         `${d.used ?? "-"} pcs of this lot are already inside ${lotHolders(d)}, but only ${d.left ?? "-"} pcs would stay scanned — take the extra out first`)
+    : t(`ใส่อยู่ใน ${holders(d)} — เอาออกจากชั้นนอกสุดก่อน แล้วค่อยล้าง / ลดจำนวน`, `already inside ${holders(d)} — remove it from the outermost one first, then clear or reduce the qty`),
   has_children: t(`ยังมีชิ้นส่วนอยู่ข้างใน ${d.children ?? "-"} รายการ — เอาออกก่อน`, `still has ${d.children ?? "-"} item(s) inside — remove them first`),
-  has_later: t(`มีขั้นตอนหลังจากนี้แล้ว: ${laterOps(d)}`, `later steps already recorded: ${laterOps(d)}`),
+  has_later: d.lot ? t(`ป้ายอื่นของล็อตนี้ทำขั้นตอนถัดไปแล้ว: ${laterOps(d)} — ให้ล้างจากป้ายใบที่สแกนขั้นตอนนั้นก่อน`,
+                         `other labels of this lot already have later steps: ${laterOps(d)} — clear those on the labels they were scanned on first`)
+    : t(`มีขั้นตอนหลังจากนี้แล้ว: ${laterOps(d)}`, `later steps already recorded: ${laterOps(d)}`),
   unauthorized: t("เซสชันหมดอายุ — ล็อกอินใหม่", "session expired — log in again"),
 });
 

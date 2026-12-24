@@ -11665,9 +11665,16 @@ function MachineScanDetail({ machine, onBack, initialRange, backLabel }) {
         const pv = await scanClearPreview({ partUnitId: g.part_unit_id });
         const L = (th, en) => (lang === "en" ? en : th);
         const row = (pv?.rows || []).filter((x) => x.machine === machine.code && Math.abs(new Date(x.at) - new Date(g.time)) < 3000).sort((x, y) => y.qty - x.qty)[0];
+        const gone = !row && (pv?.history || []).find((h) => h.why === "clear" && h.machine === machine.code && Math.abs(new Date(h.scanned_at) - new Date(g.time)) < 3000);
+        if (gone) {
+          const who = `${gone.actor || "—"} · ${fmtDT(gone.at)}`;
+          mlsToast(L(`สแกนนี้ถูกล้างไปแล้ว (${who}) — ไม่ต้องล้างซ้ำ`, `This scan was already cleared (${who}) — nothing more to do`), "ok");
+          setEditRow(null); setReloadTick((t) => t + 1); return;
+        }
         const no = !pv?.ok ? pv : pv.locked ? { reason: pv.locked } : !row ? { reason: "not_found" } : clearBlocked(row.check) ? row.check : null;
         if (no) { mlsToast(L("ล้างไม่ได้: ", "Not cleared: ") + clearRefusal(no, L), "err"); return; }
-        const r = await runScanClear({ partUnitId: g.part_unit_id, recordId: row.id, label: `${g.part_no} · ${g.ops.map((o) => opLabel(o, lang)).join(" + ")} · ${fmtNum(cur)} ชิ้น`,
+        const ops = [...new Set([...g.ops, ...pv.rows.filter((x) => row.drop?.includes(x.id)).map((x) => x.op_name || "-")])];
+        const r = await runScanClear({ partUnitId: g.part_unit_id, recordId: row.id, label: `${g.part_no} · ${ops.map((o) => opLabel(o, lang)).join(" + ")} · ${fmtNum(cur)} ชิ้น`,
           later: row.check?.reason ? row.check : null, ...clr });
         if (r) { setEditRow(null); setReloadTick((t) => t + 1); }
       } catch (e) { mlsToast("ไม่สำเร็จ: " + (e?.message || e), "err"); } finally { setBusy(false); }
@@ -14197,6 +14204,11 @@ async function runScanClear({ partUnitId, recordId, reason, note, label, later }
     r = await scanClear({ ...args, includeLater: true });
   }
   if (!r?.ok) { mlsToast(L("ล้างไม่ได้: ", "Not cleared: ") + clearRefusal(r, L), "err"); return null; }
+  if (r.already) {
+    const who = `${r.by || "—"} · ${fmtDT(r.at)}`;
+    mlsToast(L(`สแกนนี้ถูกล้างไปแล้ว (${who}) — ไม่ต้องล้างซ้ำ`, `This scan was already cleared (${who}) — nothing more to do`), "ok");
+    return r;
+  }
   mlsToast(L(`ล้างสแกนแล้ว ${nc(r.removed)} รายการ`, `Cleared ${nc(r.removed)} record(s)`), "ok");
   return r;
 }

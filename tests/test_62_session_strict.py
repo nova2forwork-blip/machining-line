@@ -554,8 +554,8 @@ def test_s2_014_older_checks_know_sec2(db):
     all4 = "✗ ได้ 53/60\t\t\n" + "\n".join(f"✗ เวอร์ชันเก่า\tfn\t{n}" for n in sorted((s2 | b4) & g3))
     assert run("b3_after_sec2", all4, str(ROOT / CHECK), str(ROOT / "go-live-4-check.sql"))[0] == 0
     assert run("b3_after_sec2", all4, str(ROOT / CHECK))[0] == 1
-    g2rows = "✗ ได้ 171/176\t\t\n" + "\n".join(f"✗ เวอร์ชันเก่า\tfn\t{n}" for n in sorted(r[-1] for r in _chk(db, "go-live-2-check.sql")[1:] if r[0].startswith("✗")))
-    assert run("b2_after_b3", g2rows, str(ROOT / "go-live-3-check.sql"), str(ROOT / CHECK), str(ROOT / "go-live-4-check.sql")) == (0, "ครบ 171/176 + 5 ตัวที่ชุด 3 แทนแล้ว")
+    g2rows = "✗ ได้ 170/176\t\t\n" + "\n".join(f"✗ เวอร์ชันเก่า\tfn\t{n}" for n in sorted(r[-1] for r in _chk(db, "go-live-2-check.sql")[1:] if r[0].startswith("✗")))
+    assert run("b2_after_b3", g2rows, str(ROOT / "go-live-3-check.sql"), str(ROOT / CHECK), str(ROOT / "go-live-4-check.sql")) == (0, "ครบ 170/176 + 6 ตัวที่ชุด 3 แทนแล้ว")
 
 
 def test_s2_015_go_live_docs():

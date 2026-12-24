@@ -32,6 +32,7 @@ import Icon from "./icons.jsx";
 import { useLang } from "./i18n-dom.js";
 import { useTheme } from "./theme.js";
 import "./i18n-app.js";   // ★ 2026-10-26 คำแปลอังกฤษ (หน้าเครื่องโหลดแยกจากแอปสำนักงาน)
+import { fillRoundIds } from "./roundId.js";
 import { newClientId, setCachedAsmState } from "./offline.js";   // UUID ปลอดภัย + แคชสถานะประกอบ/แพ็ก (offline)
 import { reasonText } from "./reasonText.js";
 import { asmProgress, defaultChildQty } from "./asmProgress.js";
@@ -1542,7 +1543,7 @@ Over the released quantity — you can still save (spare) · if this was a wrong
     if (!clientIdMapRef.current) clientIdMapRef.current = {};   // client_id แยกต่อขั้นตอน (คงเดิมตอน retry)
     // ★ สร้าง client_id ของ "ทุกขั้นตอน" ล่วงหน้า แล้วเซฟลง draft ก่อนยิง —
     //   ถ้ารีโหลด/แอปอัปเดตกลางการบันทึก (insert ติดแล้วแต่ตอบกลับหาย) แล้วกู้งานมากด OK ซ้ำ จะใช้ id เดิม → DB dedup ไม่บันทึกซ้ำ
-    for (const oid of opIds) { const k = String(oid); if (!clientIdMapRef.current[k]) clientIdMapRef.current[k] = newClientId(); }
+    clientIdMapRef.current = fillRoundIds(clientIdMapRef.current, opIds, newClientId);
     try { const raw = localStorage.getItem(DKEY); const d0 = raw ? JSON.parse(raw) : {}; d0.clientIdMap = clientIdMapRef.current; localStorage.setItem(DKEY, JSON.stringify(d0)); } catch { /* localStorage เต็ม/ปิด — ข้าม */ }
     try {
       // น้ำหนักต่อชิ้น (mirror ฝั่งเซิร์ฟเวอร์: unit.weight ?? part_master.unit_weight) → เก็บลงคิวไว้โชว์ยอดออฟไลน์

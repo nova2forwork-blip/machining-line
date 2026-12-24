@@ -223,11 +223,12 @@ def test_sc_009_later_steps_all_or_nothing(c, actors):
 
 @pytest.mark.boundary
 def test_sc_010_last_step_and_old_out_of_order_data(c, actors):
-    """ขั้นสุดท้ายล้างได้ตรงๆ · ข้อมูลเก่าที่ขั้นหลังมากกว่าขั้นก่อนอยู่แล้ว ไม่กันการล้าง"""
+    """ขั้นสุดท้ายล้างได้ตรงๆ · ข้อมูลเก่าที่ขั้นหลังมากกว่าขั้นก่อนอยู่แล้ว: ล้างบางส่วนได้ · ล้างจนไม่เหลือขั้นก่อน = เตือนการล้าง"""
     w = W(c, qty=9)
-    a, b = w.rec(op=0, qty=1, mins=60), w.rec(op=1, qty=4)
+    a, a2, b = w.rec(op=0, qty=1, mins=90), w.rec(op=0, qty=1, mins=60), w.rec(op=1, qty=4)
     assert w.clear(actors.tok["admin"], a)["ok"] is True
-    assert w.clear(actors.tok["admin"], b)["ok"] is True
+    assert w.clear(actors.tok["admin"], a2)["reason"] == "has_later"
+    assert w.clear(actors.tok["admin"], b)["ok"] is True and w.clear(actors.tok["admin"], a2)["ok"] is True
 
 
 @pytest.mark.negative
@@ -248,9 +249,8 @@ def test_sc_012_same_client_id_twice(c, actors):
     a, b = w.rec(mins=60), w.rec()
     cid = uuid.uuid4()
     assert w.clear(actors.tok["admin"], a, cid=cid)["removed"] == 1
-    assert w.clear(actors.tok["admin"], b, cid=cid) == {"ok": True, "deduped": True, "removed": 0}
+    assert w.clear(actors.tok["admin"], b, cid=cid) ["already"] is True
     assert w.left() == {b}
-    assert w.clear(actors.tok["admin"], a)["reason"] == "not_found"
 
 
 @pytest.mark.boundary
@@ -307,7 +307,7 @@ def test_sc_015_edit_scan_same_rules(c, actors):
     (a,) = w.arch()
     assert (a[0], a[2], a[3], a[7], a[6]["quantity"]) == (rid, 2, "edit_scan", "edit", 4)
     c.execute("delete from assembly_links where child_unit_id = %s", (w.u[0],))
-    assert ed(adm, 0) == {"ok": True, "mode": "delete", "removed": 1}
+    assert ed(adm, 0) ["removed"] == 1
     assert [x[3] for x in w.arch() if x[7] == "clear"] == ["legacy_web"]
 
 
@@ -512,23 +512,23 @@ def test_sc_021_table_closed_and_grants(db):
     assert one(db, "select count(*) from pg_policies where tablename = 'scan_archive'") == 0
     for role in ("anon", "authenticated"):
         assert one(db, "select has_table_privilege(%s, 'public.scan_archive', 'select, insert, update, delete')", (role,)) is False
-        for fn, want in (("scan_clear", True), ("scan_clear_preview", True), ("_scan_clear_core", False), ("_scan_guard", False), ("_scan_drop_ids", False), ("_scan_op_rank", False), ("_scan_archived_skip", False)):
+        for fn, want in (("scan_clear", True), ("scan_clear_preview", True), ("_scan_clear_core", False), ("_scan_guard", False), ("_scan_drop_ids", False), ("_scan_op_rank", False), ("_scan_archived_skip", False), ("_scan_rounds", False), ("_scan_round_id", False), ("_scan_status_fix", False), ("_scan_lock_ops", False), ("_asm_lot_hold", False), ("_scan_cleared_info", False)):
             assert one(db, "select has_function_privilege(%s, %s::regproc::oid, 'execute')", (role, f"public.{fn}")) is want, (role, fn)
 
 
 def test_sc_022_check_rollback_rerun(c, actors):
-    """ไฟล์ตรวจ ✓ · ถอย 2 รอบ → ฟังก์ชันเดิมทั้ง 5 ตรงกับชุดก่อน + ประวัติไม่หาย · ขึ้นซ้ำ → ✓ อีก"""
+    """ไฟล์ตรวจ ✓ · ถอย 2 รอบ → ฟังก์ชันเดิมทั้ง 6 ตรงกับชุดก่อน + ประวัติไม่หาย · ขึ้นซ้ำ → ✓ อีก"""
     chk = lambda: q(c, CHECK4.read_text(encoding="utf-8"))  # noqa: E731
     assert chk()[0][0].startswith("✓"), chk()
     w = W(c)
     w.clear(actors.tok["admin"], w.rec())
     c.execute(_body(ROLLBACK4)); c.execute(_body(ROLLBACK4))
     assert chk()[0][0].startswith("✗")
-    assert len(w.arch()) == 1 and one(c, "select to_regproc('public.scan_clear')") is None
+    assert len(w.arch()) == 1 and one(c, "select to_regproc('public.scan_clear')") is None and one(c, "select count(*) from pg_trigger where tgname = 'al_lot_hold'") == 0
     old = {}
     for f in ("go-live-2-check.sql", "go-live-3-check.sql"):
         old.update(re.findall(r"\('fn', '(\w+)\([^']*\)', '([0-9a-f]{32})'", (ROOT / f).read_text(encoding="utf-8")))
-    for fn in ("edit_scan", "_backup_project_tables", "_backup_extra_tables"):
+    for fn in ("edit_scan", "_backup_project_tables", "_backup_extra_tables", "restore_backup"):
         assert one(c, "select md5(replace(prosrc, chr(13), '')) from pg_proc where oid = %s::regproc", (f"public.{fn}",)) == old[fn], fn
     c.execute(_body(SQL4))
     assert chk()[0][0].startswith("✓"), chk()
@@ -540,7 +540,7 @@ def test_sc_023_reasons_match_web():
     codes = re.findall(r"'(\w+)'", re.search(r"p_reason_code, ''\) not in \(([^)]*)\)", sql).group(1))
     js = """import { CLEAR_REASONS, editScanText } from './src/reasonText.js';
 const e = (c) => ['in_parent','has_children','has_later','reason_required','not_found','forbidden','unauthorized','project_closed','release_cancelled'].map((r) =>
-  editScanText({ reason: r, version: 'M-1', parents: [{ part_no: 'S1' }], children: 2, later: [{ op_name: 'X' }] }, c));
+  editScanText({ reason: r, version: 'M-1', parents: [{ part_no: 'S1' }], children: 2, later: [{ op_name: 'X' }] }, c)).concat(['in_parent','has_later'].map((r) => editScanText({ reason: r, lot: true, used: 9, left: 0, parents: [{ part_no: 'S1' }], later: [{ op_name: 'X' }] }, c)));
 console.log(JSON.stringify({ r: CLEAR_REASONS, th: e((t) => t), en: e((t, n) => n) }));"""
     r = subprocess.run(["node", "--input-type=module", "-e", js], cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
     out = json.loads(r.stdout or "{}")
@@ -548,6 +548,361 @@ console.log(JSON.stringify({ r: CLEAR_REASONS, th: e((t) => t), en: e((t, n) => 
     th = re.compile("[\u0e00-\u0e7f]")
     assert all(th.search(t) for t in out["th"]) and not any(th.search(t) for t in out["en"])
     assert all(th.search(x[1]) and not th.search(x[2]) for x in out["r"])
+
+
+# ── รอบสแกนเดียวกัน (ขั้นที่ติ๊กร่วม) ──
+
+SCAN = ("select public.record_machine_work(p_token => %s, p_qr => %s, p_quantity => %s, p_material_length => null, p_process_seconds => 5, p_status => %s,"
+        " p_client_id => %s::uuid, p_recorded_at => now() - make_interval(secs => %s), p_operation_id => %s::uuid, p_queued => %s)")
+
+
+def _rnd():
+    """client_id 3 ตัวของรอบเดียวกัน แบบที่หน้าเครื่องสร้าง (src/roundId.js)"""
+    b = str(uuid.uuid4())
+    return [f"{b[:14]}8{b[15:34]}{i:02x}" for i in range(3)]
+
+
+class Floor(W):
+    """W + บัญชีหน้าเครื่อง 2 เครื่อง ยิงผ่าน record_machine_work ตัวจริง"""
+
+    def __init__(self, c, **k):
+        super().__init__(c, **k)
+        self.tok = []
+        for m in self.m:
+            e = one(c, "insert into employees(code, name, role, active, password_hash, machine_id, operation_id) values(%s, 'pytest', 'operator', true, 'x', %s, %s) returning id",
+                    (f"{PREFIX}SC-F{uuid.uuid4().hex[:6].upper()}", m, self.op[0]))
+            self.tok.append(str(one(c, "insert into sessions(employee_id, role) values(%s, 'operator') returning token", (e,))))
+
+    def scan(self, m, op, n, cid=None, ago=60, u=0, st="finished", queued=False, name="P"):
+        return one(self.c, SCAN, (self.tok[m], f"{self.code}-{name}{u + 1}", n, st, str(cid or uuid.uuid4()), ago, self.op[op], queued))
+
+    def rows(self):
+        """[(ขั้น, เครื่อง, จำนวน)] ทุกป้ายของพาร์ท P"""
+        return [tuple(r) for r in q(self.c, "select array_position(%s::uuid[], operation_id) - 1, array_position(%s::uuid[], machine_id) - 1, quantity from machine_records"
+                                            " where part_master_id = %s order by 1, 2, 3", (self.op, self.m, self.pm))]
+
+    def rid(self, m, op, unit=None):
+        return one(self.c, "select id from machine_records where part_unit_id = %s and machine_id = %s and operation_id = %s order by recorded_at limit 1",
+                   (unit or self.u[0], self.m[m], self.op[op]))
+
+
+OLD, NEW = pytest.param(False, id="old_client_id"), pytest.param(True, id="round_id")
+
+
+def _ids(new):
+    return _rnd() if new else [str(uuid.uuid4()) for _ in range(3)]
+
+
+@pytest.mark.regression
+@pytest.mark.parametrize("new", [OLD, NEW])
+@pytest.mark.parametrize("gap", [1, 20])
+def test_sc_031_never_touches_other_machine(c, actors, new, gap):
+    """ป้ายใบละชิ้น: M1 ติ๊ก A + B · M2 สแกน B ซ้ำ → ล้าง B ของ M2 แล้วงานของ M1 อยู่ครบทั้งสองขั้น"""
+    w = Floor(c, qty=1, scope="unit")
+    a, b, _ = _ids(new)
+    assert w.scan(0, 0, 1, a, ago=600)["ok"] and w.scan(0, 1, 0, b, ago=600 - gap)["ok"] and w.scan(1, 1, 1, ago=300)["ok"]
+    assert [x["drop"] for x in one(c, "select public.scan_clear_preview(%s::text, null, %s)", (str(actors.tok["admin"]), w.u[0]))["rows"] if x["qty"] == 1 and x["machine"].endswith("M2")] \
+        == [[str(w.rid(1, 1))]]
+    r = w.clear(actors.tok["admin"], w.rid(1, 1))
+    assert r["ok"] and r["removed"] == 1, r
+    assert w.rows() == [(0, 0, 1), (1, 0, 0)]
+
+
+@pytest.mark.regression
+@pytest.mark.parametrize("new,gap", [(False, 1), (False, 20), (False, 55), (True, 1), (True, 20), (True, 900)])
+def test_sc_032_slow_co_tick_goes_with_its_round(c, actors, new, gap):
+    """เน็ตช้า ขั้นร่วมห่างจากขั้นหลัก → ล้างแล้วไม่เหลือขั้นร่วมกำพร้า · สแกน B ใหม่ที่เครื่องอื่น In Process → Finished ปิดงานได้"""
+    w = Floor(c, qty=1, scope="unit")
+    a, b, _ = _ids(new)
+    assert w.scan(0, 0, 1, a, ago=2000)["ok"] and w.scan(0, 1, 0, b, ago=2000 - gap)["ok"]
+    r = w.clear(actors.tok["admin"], w.rid(0, 0))
+    assert r["ok"] and r["removed"] == 2 and w.rows() == [], r
+    assert w.scan(1, 1, 1, ago=100, st="inprocess")["ok"] is True
+    assert w.scan(1, 1, 1, ago=50)["ok"] is True
+
+
+@pytest.mark.regression
+@pytest.mark.parametrize("new", [OLD, NEW])
+def test_sc_033_co_tick_still_in_queue(c, actors, new):
+    """ขั้นหลักเข้าฐานแล้ว ขั้นร่วมยังค้างคิว → หัวหน้าล้าง → ขั้นร่วมที่ส่งตามมาไม่ถูกบันทึก · รอบใหม่ติ๊กสองขั้นบันทึกได้ครบ"""
+    w = Floor(c, qty=1, scope="unit")
+    a, b, _ = _ids(new)
+    w.scan(0, 0, 1, a, ago=600)
+    assert w.clear(actors.tok["admin"], w.rid(0, 0))["ok"] is True
+    r = w.scan(0, 1, 0, b, ago=595, queued=True)
+    assert r["ok"] and r["deduped"] and w.rows() == [], r
+    a, b, _ = _ids(new)
+    assert w.scan(0, 0, 1, a, ago=590)["ok"] and w.scan(0, 1, 0, b, ago=589)["ok"]
+    assert w.rows() == [(0, 0, 1), (1, 0, 0)]
+
+
+@pytest.mark.boundary
+def test_sc_034_rounds_with_same_time_stay_apart(c, actors):
+    """คิวเก่าซิงค์รวดเดียว (เวลาเครื่องเพี้ยน → ฐานใช้เวลาเดียวกัน): มีรหัสรอบ = ล้างรอบเดียว อีกรอบอยู่ครบ"""
+    w = Floor(c, qty=9)
+    r1, r2 = _rnd(), _rnd()
+    for r, n in ((r1, 2), (r2, 3)):
+        assert w.scan(0, 0, n, r[0])["ok"] and w.scan(0, 1, 0, r[1])["ok"]
+    rid = one(c, "select id from machine_records where client_id = %s", (r1[0],))
+    assert w.clear(actors.tok["admin"], rid)["removed"] == 2
+    assert w.rows() == [(0, 0, 3), (1, 0, 0)]
+
+
+@pytest.mark.boundary
+def test_sc_035_closing_row_is_not_a_co_tick(c, actors):
+    """แถวเก่า: B In Process (นับ 1) → ทำ A → ปิดงาน B (นับ 0) ใน 60 วิ · ล้าง A แล้วแถวปิดงานของ B ยังอยู่"""
+    w = Floor(c, qty=9)
+    assert w.scan(0, 1, 1, ago=300, st="inprocess")["ok"] and w.scan(0, 0, 1, ago=100)["ok"]
+    b = w.rec(op=1, qty=0)
+    c.execute("update machine_records set recorded_at = now() - interval '70 seconds' where id = %s", (b,))
+    a = w.rid(0, 0)
+    pv = one(c, "select public.scan_clear_preview(%s::text, null, %s)", (str(actors.tok["admin"]), w.u[0]))
+    assert [x["drop"] for x in pv["rows"] if x["id"] == str(a)] == [[str(a)]]
+
+
+# ── ป้ายรุ่นเก่า / ป้ายรวมล็อต: ตรวจทั้งล็อต ──
+
+@pytest.mark.regression
+@pytest.mark.parametrize("scope", [None, "lot"])
+def test_sc_036_lot_parts_used_by_other_labels(c, actors, scope):
+    """สั่ง 10 · สแกนใบแรก 10 ชิ้น · ประกอบด้วยใบที่ 2–10 → ล้าง / ลดยอดใบแรกต่ำกว่า 9 ไม่ได้ บอกว่าอยู่ในไหน · เอาออกครบแล้วล้างได้"""
+    w = Floor(c, qty=10, scope=scope, units=10)
+    w.scan(0, 0, 10)
+    for u in w.u[1:]:
+        w.link(w.s, u)
+    rid = w.rid(0, 0)
+    r = w.clear(actors.tok["admin"], rid)
+    assert (r["ok"], r["reason"], r["lot"], r["used"], r["left"], r["parents"][0]["part_no"]) == (False, "in_parent", True, 9, 0, f"{w.code}-S"), r
+    ed = lambda n: one(c, EDIT, (str(actors.tok["office"]), w.u[0], n, None, w.m[0]))  # noqa: E731
+    assert ed(8)["reason"] == "in_parent" and ed(9)["ok"] is True
+    c.execute("delete from assembly_links where child_unit_id = any(%s)", (w.u,))
+    assert w.clear(actors.tok["admin"], rid)["ok"] is True
+
+
+@pytest.mark.regression
+def test_sc_037_lot_later_step_on_other_label(c, actors):
+    """ป้ายเก่า: ตัดสแกนที่ใบ 1 · เจาะสแกนที่ใบ 2 → ล้างตัดไม่ได้ (ขั้นหลังอยู่ใบอื่น ล้างไปด้วยจากใบนี้ไม่ได้) · ล้างเจาะก่อนแล้วผ่าน"""
+    w = Floor(c, qty=10, scope=None, units=2)
+    w.scan(0, 0, 10, ago=600); w.scan(1, 1, 4, u=1, ago=300)
+    r = w.clear(actors.tok["admin"], w.rid(0, 0), later=True)
+    assert (r["reason"], r["lot"], r["can_include"], [x["qty"] for x in r["later"]]) == ("has_later", True, False, [4]), r
+    assert w.clear(actors.tok["admin"], w.rid(1, 1, w.u[1]), unit=w.u[1])["ok"] is True
+    assert w.clear(actors.tok["admin"], w.rid(0, 0))["ok"] is True
+
+
+@pytest.mark.boundary
+def test_sc_038_lot_wrong_extra_step_can_be_cleared(c, actors):
+    """ล็อตตัดครบ 10 ใส่ซับไป 9 · เผลอสแกนเจาะ 1 ชิ้น → ล้างเจาะได้ (ยอดตัดยังพอกับที่ใช้) · ลดตัดเหลือ 9 ก็ยังได้"""
+    w = Floor(c, qty=10, scope=None, units=10)
+    w.scan(0, 0, 9, ago=600); w.scan(0, 0, 1, ago=500); w.scan(1, 1, 1, ago=300)
+    for u in w.u[1:]:
+        w.link(w.s, u)
+    assert w.clear(actors.tok["admin"], w.rid(1, 1))["ok"] is True
+    rid = one(c, "select id from machine_records where part_unit_id = %s and quantity = 1", (w.u[0],))
+    assert w.clear(actors.tok["admin"], rid)["ok"] is True and w.rows() == [(0, 0, 9)]
+
+
+@pytest.mark.regression
+@pytest.mark.parametrize("scope,n,extra", [("unit", 1, 1), ("lot", 5, 3), (None, 5, 3)])
+def test_sc_039_first_step_gone_but_later_remains(c, actors, scope, n, extra):
+    """M1 ติ๊ก A + B · M2 ทำ B เพิ่ม → ล้างรอบของ M1 จะเหลือ B โดยไม่มี A = เตือน · ยอมล้างไปด้วยกันได้"""
+    w = Floor(c, qty=n + extra if scope != "unit" else 1, scope=scope)
+    a, b, _ = _rnd()
+    w.scan(0, 0, n, a, ago=600); w.scan(0, 1, 0, b, ago=599); assert w.scan(1, 1, extra, ago=300)["ok"]
+    r = w.clear(actors.tok["admin"], w.rid(0, 0))
+    assert (r["ok"], r["reason"], r["can_include"]) == (False, "has_later", True), r
+    assert len(w.rows()) == 3
+    assert w.clear(actors.tok["admin"], w.rid(0, 0), later=True)["ok"] is True and w.rows() == []
+
+
+# ── ล้าง / เอาออกแล้วไม่กลับมา ──
+
+@pytest.mark.regression
+@pytest.mark.parametrize("ids", ["round", "none"])
+def test_sc_040_merge_restore_skips_cleared(c, actors, ids):
+    """สำรอง → ล้าง → สแกนใหม่ → "กู้เฉพาะที่หายไป": แถวที่ล้างไม่กลับมา ยอดยังเป็น 1 · แถวที่หายจริงกลับมา (รวมแถวเก่าที่ไม่มี client_id)"""
+    w = Floor(c, qty=1, scope="unit", units=2)
+    a, b, _ = _rnd()
+    w.scan(0, 0, 1, a, ago=600); w.scan(0, 1, 0, b, ago=599); w.scan(0, 0, 1, u=1, ago=500)
+    if ids == "none":
+        c.execute("update machine_records set client_id = null where part_master_id = %s", (w.pm,))
+    bid = one(c, "select public._mls_snapshot_project_core(%s, 'manual')", (w.pid,))
+    assert w.clear(actors.tok["admin"], w.rid(0, 0))["removed"] == 2
+    assert w.scan(1, 0, 1, ago=100)["ok"] is True
+    c.execute("delete from machine_records where part_unit_id = %s", (w.u[1],))
+    assert one(c, "select public.restore_backup(%s::text, %s, 'merge')", (str(actors.tok["admin"]), bid))["ok"] is True
+    assert q(c, "select part_unit_id, machine_id, quantity from machine_records where part_master_id = %s order by machine_id = %s", (w.pm, w.m[1])) \
+        == [(w.u[1], w.m[0], 1), (w.u[0], w.m[1], 1)]
+
+
+@pytest.mark.boundary
+def test_sc_041_replace_restore_then_lost_then_merge(c, actors):
+    """ย้อนทั้งโปรเจคเอาแถวที่ล้างกลับมา = ไม่ถือว่าล้างแล้ว → ถ้าหายทีหลัง "กู้เฉพาะที่หายไป" เอากลับได้ และล้างใหม่ได้"""
+    w = W(c, qty=1, scope="unit")
+    rid, adm = w.rec(), str(actors.tok["admin"])
+    bid = one(c, "select public._mls_snapshot_project_core(%s, 'manual')", (w.pid,))
+    res = lambda m: one(c, "select public.restore_backup(%s::text, %s, %s)", (adm, bid, m))  # noqa: E731
+    w.clear(adm, rid)
+    assert res("replace")["ok"] and w.left() == {rid}
+    c.execute("delete from machine_records where id = %s", (rid,))
+    assert res("merge")["ok"] and w.left() == {rid}
+    assert w.clear(adm, rid)["removed"] == 1 and res("merge")["ok"] and w.left() == set()
+
+
+@pytest.mark.regression
+@pytest.mark.parametrize("new", [OLD, NEW])
+def test_sc_042_edit_removed_step_not_back_from_queue(c, actors, new):
+    """แก้ A + B เหลือ A → คิวส่ง B ตัวเดิมซ้ำ = ไม่กลับมา · แก้กลับเป็น A + B ได้ แล้วคิวส่งซ้ำก็ไม่เพิ่มแถว"""
+    w = Floor(c, qty=1, scope="unit")
+    a, b, _ = _ids(new)
+    w.scan(0, 0, 1, a, ago=600); w.scan(0, 1, 0, b, ago=580 if new else 599)
+    ed = lambda ops: one(c, EDIT, (str(actors.tok["office"]), w.u[0], 1, [w.op[i] for i in ops], w.m[0]))  # noqa: E731
+    again = lambda: (w.scan(0, 0, 1, a, ago=600, queued=True), w.scan(0, 1, 0, b, ago=599, queued=True))  # noqa: E731
+    assert ed([0])["ok"] and w.rows() == [(0, 0, 1)]
+    assert all(r["ok"] and r["deduped"] for r in again()) and w.rows() == [(0, 0, 1)]
+    assert ed([0, 1])["ok"] and w.rows() == [(0, 0, 1), (1, 0, 0)]
+    again()
+    assert w.rows() == [(0, 0, 1), (1, 0, 0)]
+    assert ed([1, 0])["ok"] and w.rows() == [(0, 0, 0), (1, 0, 1)]
+    again()
+    assert w.rows() == [(0, 0, 0), (1, 0, 1)]
+    assert w.clear(actors.tok["admin"], w.rid(0, 1))["ok"] and w.rows() == []
+
+
+@pytest.mark.regression
+def test_sc_043_clear_again_after_timeout(c, actors):
+    """ฐานล้างแล้วแต่คำตอบหาย → กดล้างซ้ำ (clientId ใหม่) = บอกว่าล้างไปแล้ว ใคร เมื่อไร · ทาง edit_scan จำนวน 0 เหมือนกัน · แถวที่ไม่เคยมี = not_found"""
+    w = W(c, qty=9)
+    adm = str(actors.tok["admin"])
+    rid = w.rec(qty=2)
+    at = one(c, "select recorded_at from machine_records where id = %s", (rid,))
+    first = w.clear(adm, rid)
+    r = w.clear(adm, rid)
+    assert (r["ok"], r["already"], r["removed"], r["cleared"], r["action_id"]) == (True, True, 0, 1, first["action_id"]) and r["by"] and r["at"]
+    e = lambda t: one(c, "select public.edit_scan(%s::text, %s, %s, 0, p_machine_id => %s)", (t, w.u[0], at, w.m[0]))  # noqa: E731
+    assert (e(adm)["already"], e(adm)["mode"]) == (True, "delete") and e(str(actors.tok["office"]))["reason"] == "not_found"
+    assert len(w.arch()) == 1 and w.clear(adm, uuid.uuid4())["reason"] == "not_found"
+
+
+def test_sc_044_round_ids_from_station():
+    """หน้าเครื่อง: ทุกขั้นของรอบเดียวกัน 34 ตัวแรกเหมือนกัน เป็น v8 ไม่ซ้ำ · กดซ้ำได้ชุดเดิม · เพิ่มขั้นได้เลขถัดไป · งานค้างจากเว็บรุ่นก่อนใช้แบบเดิมทั้งรอบ"""
+    js = """import { fillRoundIds } from './src/roundId.js'; import { randomUUID } from 'node:crypto';
+const a = fillRoundIds({}, ['x', 'y'], randomUUID), b = fillRoundIds(a, ['x', 'y', 'z'], randomUUID), o = fillRoundIds({ x: randomUUID() }, ['x', 'y'], randomUUID);
+console.log(JSON.stringify([a, b, fillRoundIds(null, ['x'], randomUUID), o]));"""
+    r = subprocess.run(["node", "--input-type=module", "-e", js], cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
+    a, b, other, old = json.loads(r.stdout or "[]") or pytest.fail(r.stderr)
+    assert {k: b[k] for k in a} == a and len(set(b.values())) == 3 and len({v[:34] for v in b.values()}) == 1
+    assert all(str(uuid.UUID(v)) == v and v[14] == "8" for v in b.values()) and other["x"][:34] != a["x"][:34]
+    assert old["y"][14] == "4" and "fillRoundIds(clientIdMapRef.current, opIds" in (ROOT / "src/Station.jsx").read_text(encoding="utf-8")
+
+
+# ── สถานะ / ติดกระจก / ถอย ──
+
+@pytest.mark.regression
+def test_sc_045_sub_with_its_own_cut_goes_back(c, actors):
+    """ซับมีงานตัดของตัวเอง (Finished) + ประกอบ → ล้างขั้นประกอบ = released · ล้างงานตัดก่อน ซับที่ประกอบแล้วยัง finished"""
+    w = W(c, qty=9)
+    adm = actors.tok["admin"]
+    cut, asm = w.rec(unit=w.s, op=0, mins=60), w.rec(unit=w.s, op=2)
+    assert w.clear(adm, asm, unit=w.s)["ok"] is True
+    assert w.left(w.s) == {cut} and w.status(w.s) == "released"
+    c.execute("delete from machine_records where id = %s", (cut,))
+    w.rec(unit=w.s, op=2, mins=60)
+    wrong = w.rec(unit=w.s, op=3)
+    assert w.clear(adm, wrong, unit=w.s)["ok"] is True and w.status(w.s) == "finished"
+
+
+@pytest.mark.regression
+def test_sc_046_glazing_round_cannot_be_moved(c, actors):
+    """รอบติดกระจกที่กระจกยังอยู่ข้างใน: ย้ายไปขั้นอื่นไม่ได้ เหมือนล้างไม่ได้ · แก้โดยขั้นเดิมยังอยู่ = ได้ · เอากระจกออกแล้วย้ายได้"""
+    w = W(c)
+    c.execute("update operations set op_type = 'glazing' where id = %s", (w.op[2],))
+    rid = w.rec(unit=w.s, op=2)
+    b = one(c, "insert into assembly_batches(client_id, parent_unit_id, kind, parent_qty) values(gen_random_uuid(), %s, 'add', 1) returning id", (w.s,))
+    c.execute("insert into assembly_batch_items(batch_id, child_unit_id, child_part_no, qty) values(%s, %s, 'X', 1)", (b, w.u[0]))
+    c.execute("update machine_records set client_id = %s where id = %s", (b, rid))
+    w.link(w.s, w.u[0])
+    ed = lambda n, ops: one(c, EDIT, (str(actors.tok["admin"]), w.s, n, ops, w.m[0]))  # noqa: E731
+    assert ed(0, None)["reason"] == "has_children" and ed(1, [w.op[0]])["reason"] == "has_children"
+    assert ed(1, [w.op[2], w.op[1]])["ok"] is True
+    assert ed(1, [w.op[1], w.op[0]])["reason"] == "has_children"
+    c.execute("delete from assembly_links where parent_unit_id = %s", (w.s,))
+    assert ed(1, [w.op[0]])["ok"] is True
+
+
+@pytest.mark.regression
+def test_sc_047_rollback_keeps_cleared_scans_out(c, actors):
+    """ล้าง → ถอยชุด 4 → คิวส่งซ้ำ (แถวเดิม + ขั้นร่วมที่ค้างคิว) = ไม่กลับมา · สแกนใหม่หลังถอยบันทึกได้ · ไฟล์ถอยเขียนข้อจำกัดไว้"""
+    w = Floor(c, qty=1, scope="unit")
+    a, b, _ = _rnd()
+    w.scan(0, 0, 1, a, ago=600)
+    w.clear(actors.tok["admin"], w.rid(0, 0))
+    c.execute(_body(ROLLBACK4))
+    assert w.scan(0, 0, 1, a, ago=600, queued=True)["ok"] and w.scan(0, 1, 0, b, ago=599, queued=True)["ok"] and w.rows() == []
+    assert w.scan(1, 0, 1, ago=100)["ok"] is True and w.rows() == [(0, 1, 1)]
+    head = ROLLBACK4.read_text(encoding="utf-8")[:2000]
+    assert "mr_archived" in head and "กู้เฉพาะที่หายไป" in head
+
+
+@pytest.mark.boundary
+def test_sc_048_other_label_assembled_while_clearing(db, actors):
+    """ป้ายเก่า: หน้าเครื่องกำลังใส่ป้ายใบที่ 2 ของล็อตในซับ (ยังไม่ commit) → ล้างสแกนใบแรกรอ แล้วเห็นว่าถูกใช้แล้ว = ปฏิเสธ"""
+    w = W(db, qty=2, scope=None, units=2)
+    hold = psycopg.connect(DSN)
+    try:
+        rid = w.rec(qty=2)
+        hold.execute("insert into assembly_links(parent_unit_id, child_unit_id, qty) values(%s, %s, 1)", (w.s, w.u[1]))
+        out = {}
+        th = threading.Thread(target=_run, args=("select public.scan_clear(%s::text, %s, %s, 'wrong_step')", (str(actors.tok["admin"]), w.u[0], rid), out, "r"))
+        th.start()
+        time.sleep(0.8)
+        assert th.is_alive(), "ต้องรอการใส่ลูกของล็อตเดียวกัน"
+        hold.commit()
+        th.join(15)
+        assert isinstance(out["r"], dict) and out["r"].get("reason") == "in_parent" and out["r"]["lot"] is True, out
+        assert w.left() == {rid}
+    finally:
+        hold.close()
+        _drop(db, w)
+
+
+@pytest.mark.regression
+def test_sc_049_whole_label_tool_checks_the_lot(c, actors):
+    """เครื่องมือล้างสแกนทั้งใบ (แอดมิน): ใบอื่นของล็อตใส่ซับ / ทำขั้นหลังไปแล้ว → ล้างไม่ได้ ทั้งตอนดูก่อนและตอนลบ"""
+    w = Floor(c, qty=10, scope=None, units=2)
+    w.scan(0, 0, 10, ago=600)
+    whole = "select public.authz_clear_scans_unit(%s::text, %s, %s)"
+    adm = str(actors.tok["admin"])
+
+    def refused(word):
+        for pv in (True, False):
+            with pytest.raises(psycopg.errors.RaiseException, match=word), c.transaction():
+                c.execute(whole, (adm, w.u[0], pv))
+    w.link(w.s, w.u[1])
+    refused("ประกอบไปแล้ว 1 ชิ้น")
+    c.execute("delete from assembly_links where child_unit_id = %s", (w.u[1],))
+    w.scan(1, 1, 4, u=1, ago=300)
+    refused("ขั้นตอนถัดไป")
+    assert one(c, whole, (adm, w.u[1], False))["machine_records"] == 1 and one(c, whole, (adm, w.u[0], False))["machine_records"] == 1
+
+
+@pytest.mark.boundary
+def test_sc_050_same_round_resaved_with_right_step(c, actors):
+    """บันทึกติดแต่คำตอบหาย → หัวหน้าล้าง (ผิดขั้น) → พนักงานเลือกขั้นที่ถูกในงานเดิม (รหัสรอบเดิม เลขใหม่) = บันทึกได้ รวมขั้นที่ติ๊กร่วม"""
+    w = Floor(c, qty=1, scope="unit")
+    a, b, d = _rnd()
+    w.scan(0, 0, 1, a, ago=600)
+    w.clear(actors.tok["admin"], w.rid(0, 0))
+    assert w.scan(0, 1, 1, b, ago=100)["ok"] and w.scan(0, 2, 0, d, ago=99)["ok"]
+    assert w.rows() == [(1, 0, 1), (2, 0, 0)]
+
+
+def test_sc_051_reruns_over_earlier_draft(c):
+    """ฐานทดสอบที่เคยรันรุ่นก่อนของไฟล์นี้ (ตารางประวัติยังไม่มีคอลัมน์ gone) → รันซ้ำได้ ไฟล์ตรวจ ✓"""
+    c.execute("alter table scan_archive drop column gone cascade")
+    c.execute("create index scan_archive_client on scan_archive ((row_data->>'client_id'))")
+    c.execute(_body(SQL4))
+    assert q(c, CHECK4.read_text(encoding="utf-8"))[0][0].startswith("✓")
 
 
 def test_sc_024_no_leftovers(db):

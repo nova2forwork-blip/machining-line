@@ -1,6 +1,9 @@
--- ถอยชุด 4 (go-live-4.sql) — คืนฟังก์ชันเดิม 5 ตัว + ลบฟังก์ชันใหม่ · ทรานแซกชันเดียว · รันซ้ำได้
+-- ถอยชุด 4 (go-live-4.sql) — คืนฟังก์ชันเดิม 6 ตัว + ลบฟังก์ชันใหม่ · ทรานแซกชันเดียว · รันซ้ำได้
 --   ตาราง scan_archive (หลักฐานว่าใครล้างอะไร) ไม่ลบ · หลังถอย ตารางนี้จะไม่อยู่ในการสำรองของแอป
---   สแกนที่ล้างไปแล้วไม่กลับมา · ต้องถอยไฟล์นี้ก่อนถอย sec2 / ชุด 3
+--   ตัวกันสแกนที่ล้างแล้วกลับมา (trigger mr_archived) ตั้งใจคงไว้: คิวค้างในแท็บเล็ตที่ส่งหลังถอย จะไม่ทำให้สแกนที่ล้างแล้วคืนชีพ
+--   ข้อจำกัดหลังถอย: (1) "กู้เฉพาะที่หายไป" กลับเป็นตัวเดิม → เอาสแกนที่ล้างแล้วกลับมาได้ อย่ากดจนกว่าจะขึ้นชุด 4 ใหม่
+--                    (2) สแกนที่ลบด้วยเว็บเดิมหลังถอย ไม่มีประวัติ → คิวส่งซ้ำกลับมาได้ (เหมือนก่อนมีชุด 4)
+--   ต้องถอยไฟล์นี้ก่อนถอย sec2 / ชุด 3
 begin;
 
 CREATE OR REPLACE FUNCTION public.edit_scan(p_token text, p_part_unit_id uuid, p_scanned_at timestamp with time zone, p_new_qty integer, p_weight numeric DEFAULT NULL::numeric, p_process_seconds integer DEFAULT NULL::integer, p_status text DEFAULT NULL::text, p_recorded_at timestamp with time zone DEFAULT NULL::timestamp with time zone, p_operation_ids uuid[] DEFAULT NULL::uuid[], p_material_length_mm numeric DEFAULT NULL::numeric, p_slow_reason text DEFAULT NULL::text, p_slow_note text DEFAULT NULL::text, p_machine_id uuid DEFAULT NULL::uuid)
@@ -267,14 +270,121 @@ begin
   return jsonb_build_object('ok', true, 'deleted', true, 'machine_records', v_mr, 'scan_logs', v_sl);
 end $function$;
 
+CREATE OR REPLACE FUNCTION public.restore_backup(p_token text, p_backup_id uuid, p_mode text DEFAULT 'merge'::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+ SET statement_timeout TO '60s'
+AS $function$
+declare
+  v_data jsonb; v_pid uuid; v_parts uuid[]; v_rels uuid[]; v_units uuid[];
+  tb record; v_extra jsonb := '{}'::jsonb; v_has boolean; v_bad text; v_first text;
+  -- ตารางที่หายไปกับการลบ Part / QR (ลบตรง หรือ ON DELETE CASCADE จาก part_units)
+  v_lost text[] := array['bom_components', 'assembly_links', 'assembly_batches', 'assembly_batch_items', 'packing_photos'];
+begin
+  perform public._mls_require_admin(p_token);
+  if p_mode not in ('merge','replace') then raise exception 'bad mode'; end if;
+
+  select data into v_data from public.project_backups where id = p_backup_id;
+  if v_data is null then raise exception 'backup not found'; end if;
+
+  v_pid := (v_data->'projects'->0->>'id')::uuid;
+  if v_pid is null then raise exception 'snapshot has no project'; end if;
+
+  -- คืนล็อตเดิมที่มีประวัติ Modify ได้ (rel_reuse_guard ห้ามเฉพาะการปล่อยใหม่ด้วยเลขเก่า)
+  perform set_config('mls.allow_lot_reuse', 'on', true);
+
+  if p_mode = 'replace' then
+    -- เก็บชุด id ของโปรเจคนี้ให้ครบ (ครอบทั้งลิงก์ทาง part_master_id และ release_id)
+    -- เพื่อลบให้ปลอดภัยกับ foreign key — ลบลูกก่อนแม่
+    select array_agg(id) into v_parts from public.part_master where project_id = v_pid;
+    select array_agg(id) into v_rels  from public.releases   where part_master_id = any(v_parts);
+    select array_agg(id) into v_units from public.part_units where part_master_id = any(v_parts) or release_id = any(v_rels);
+    v_parts := coalesce(v_parts, '{}'); v_rels := coalesce(v_rels, '{}'); v_units := coalesce(v_units, '{}');
+
+    -- จุดกู้คืนรุ่นก่อน 2026-12-14 ไม่มี BOM / งานประกอบ / รูปแพ็ค → ตารางเหล่านี้หายไปกับการลบ Part / QR
+    --   (ลบตรง หรือ ON DELETE CASCADE) และคืนไม่ได้ → ไม่ยอมย้อนทั้งโปรเจค ถ้าโปรเจคมีข้อมูลในตารางนั้น
+    for tb in select x.t, x.scope from public._backup_project_tables() x where x.t = any(v_lost) loop
+      if to_regclass('public.' || tb.t) is null or (v_data ? tb.t) then continue; end if;
+      execute format('select exists (select 1 from public.%I where %s)', tb.t, tb.scope) into v_has using v_pid, v_parts, v_units, '{}'::uuid[];
+      if v_has then
+        raise exception 'old_backup_no_bom: จุดกู้คืนนี้ทำก่อนระบบเก็บ BOM / งานประกอบ (%) — ย้อนทั้งโปรเจคไม่ได้ (ข้อมูลส่วนนี้จะหาย) ให้ใช้ "กู้เฉพาะที่หายไป" หรือเลือกจุดกู้คืนที่ใหม่กว่า', tb.t;
+      end if;
+    end loop;
+
+    -- ตารางเสริมที่จุดกู้คืนมี = ลบของโปรเจคก่อน แล้วคืนจากจุดกู้คืน (ลูกก่อนแม่ = ไล่รายการจากท้าย)
+    for tb in select x.t, x.scope from public._backup_project_tables() with ordinality x(t, scope, del, o) where x.del order by o desc loop
+      if to_regclass('public.' || tb.t) is null or not (v_data ? tb.t) then continue; end if;
+      execute format('delete from public.%I where %s', tb.t, tb.scope) using v_pid, v_parts, v_units, '{}'::uuid[];
+    end loop;
+
+    delete from public.scan_logs       where part_unit_id = any(v_units);
+    delete from public.machine_records where part_master_id = any(v_parts) or release_id = any(v_rels) or part_unit_id = any(v_units);
+    delete from public.part_units      where id = any(v_units);
+    delete from public.releases        where id = any(v_rels);
+    delete from public.part_master     where id = any(v_parts);
+  end if;
+
+  -- กัน FK (23503): ถ้า employee ที่ถูกอ้าง (released_by/employee_id) ถูกลบถาวรไปแล้ว
+  -- สร้างพนักงานตัวแทน (ล็อก) ให้ก่อน เพื่อให้ re-insert ไม่ล้มทั้ง transaction
+  insert into public.employees (id, code, name, role, password_hash, active)
+  select refs.eid, 'IMPORT-' || left(refs.eid::text, 8),
+         'พนักงานที่นำเข้า (' || left(refs.eid::text, 8) || ')', 'operator', '!', false
+  from (
+    select (r->>'released_by')::uuid as eid from jsonb_array_elements(coalesce(v_data->'releases','[]')) r where (r->>'released_by') is not null
+    union
+    select (r->>'employee_id')::uuid       from jsonb_array_elements(coalesce(v_data->'scan_logs','[]')) r where (r->>'employee_id') is not null
+    union
+    select (r->>'employee_id')::uuid       from jsonb_array_elements(coalesce(v_data->'machine_records','[]')) r where (r->>'employee_id') is not null
+  ) refs
+  where refs.eid is not null and not exists (select 1 from public.employees e where e.id = refs.eid)
+  on conflict do nothing;
+
+  -- ใช้ bare "on conflict do nothing" (ไม่ระบุ (id)) เพื่อครอบ unique index รอง
+  -- ด้วย เช่น scan_logs(part_unit_id,operation_id) และ machine_records(client_id)
+  -- ไม่งั้นแถวที่ id ไม่ชนแต่ค่า unique รองชน จะโยน 23505 แล้ว rollback ทั้ง transaction
+  insert into public.projects        select * from jsonb_populate_recordset(null::public.projects,        v_data->'projects')        on conflict do nothing;
+  insert into public.part_master     select * from jsonb_populate_recordset(null::public.part_master,     v_data->'part_master')     on conflict do nothing;
+  insert into public.releases        select * from jsonb_populate_recordset(null::public.releases,        v_data->'releases')        on conflict do nothing;
+  insert into public.part_units      select * from jsonb_populate_recordset(null::public.part_units,      v_data->'part_units')      on conflict do nothing;
+  insert into public.scan_logs       select * from jsonb_populate_recordset(null::public.scan_logs,       v_data->'scan_logs')       on conflict do nothing;
+  insert into public.machine_records select * from jsonb_populate_recordset(null::public.machine_records, v_data->'machine_records') on conflict do nothing;
+
+  -- ★ 2026-12-14 ตารางเสริม: ทีละแถว — แถวที่ชน FK (เช่น พนักงานที่ถูกลบถาวร) ข้ามและนับไว้ ไม่ล้มทั้งงาน
+  for tb in select x.t from public._backup_project_tables() x loop
+    if to_regclass('public.' || tb.t) is null or jsonb_typeof(v_data->tb.t) <> 'array' then continue; end if;
+    v_extra := v_extra || jsonb_build_object(tb.t, public._backup_insert_rows(tb.t, v_data->tb.t));
+  end loop;
+
+  -- ย้อนทั้งโปรเจค: ตารางที่ถูกลบไปก่อน (ลบตรง / cascade) ต้องคืนได้ครบ ไม่อย่างนั้นแถวนั้นหายถาวร
+  --   → ยกเลิกทั้งงาน (ไม่มีอะไรเปลี่ยน) ให้ใช้ "กู้เฉพาะที่หายไป" แทน · แบบเติม: แถวที่คืนไม่ได้แค่นับไว้
+  if p_mode = 'replace' then
+    select x.t, v_extra->x.t->>'error' into v_bad, v_first
+      from public._backup_project_tables() x
+     where (x.del or x.t = any(v_lost)) and coalesce((v_extra->x.t->>'failed')::int, 0) > 0
+     limit 1;
+    if v_bad is not null then
+      raise exception 'restore_incomplete: ย้อนทั้งโปรเจคไม่สำเร็จ — คืน % ไม่ครบ (%) · ไม่มีอะไรเปลี่ยน ให้ใช้ "กู้เฉพาะที่หายไป"', v_bad, v_first;
+    end if;
+  end if;
+
+  return jsonb_build_object('ok', true, 'mode', p_mode, 'project_id', v_pid, 'extra', v_extra);
+end $function$;
+
 drop function if exists public.scan_clear(text, uuid, uuid, text, text, boolean, uuid);
 drop function if exists public.scan_clear_preview(text, text, uuid);
 drop function if exists public._scan_clear_core(public.employees, uuid, uuid, text, text, boolean, uuid);
-drop trigger if exists mr_archived on public.machine_records;
-drop function if exists public._scan_archived_skip();
 drop function if exists public._scan_guard(uuid, uuid[], uuid, integer, uuid[]);
 drop function if exists public._scan_drop_ids(uuid, uuid);
 drop function if exists public._scan_op_rank(uuid);
+drop function if exists public._scan_rounds(uuid[]);
+drop function if exists public._scan_round_id(uuid);
+drop function if exists public._scan_status_fix(uuid, boolean);
+drop function if exists public._scan_lock_ops(uuid, uuid[]);
+drop trigger if exists al_lot_hold on public.assembly_links;
+drop function if exists public._asm_lot_hold();
+drop function if exists public._scan_cleared_info(uuid, uuid, uuid);
 
 commit;
 notify pgrst, 'reload schema';
