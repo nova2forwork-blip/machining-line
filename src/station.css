@@ -6,8 +6,8 @@
    machine, landscape orientation.
    ═══════════════════════════════════════════════════════════════ */
 :root {
-  /* ★ 2026-12-09 ธีมสลับได้ (ปุ่มข้างปุ่มภาษา · theme.js) — ตัวแปรหน้าเครื่องชี้ไปตัวแปรธีมกลางใน styles.css
-     soft = คราม/พาสเทล (ค่าเริ่มต้น) · night = โหมดมืด · หน้าแผนก ประกอบ/แพ็ก/ติดกระจก ตามธีมด้วย (สีประจำแผนก --dp*) */
+  /* ตัวแปรหน้าเครื่องชี้ไปตัวแปรธีมกลางใน styles.css · soft (ค่าเริ่มต้น) / night
+     หน้าแผนกตามธีมด้วย (สีประจำแผนก --dp*) */
   --st-ink: var(--text);
   --st-line: var(--border);
   --st-line-soft: var(--border-soft);
@@ -15,7 +15,7 @@
   --st-panel: var(--surface-2);
   --st-muted: var(--muted);
   --st-bg: var(--bg);
-  /* --st-red = สีเน้น (ชื่อเดิม) ใช้กับ live/ปุ่ม/ไฮไลต์ทั้งหมด */
+  /* --st-red = สีเน้น ใช้กับ live/ปุ่ม/ไฮไลต์ทั้งหมด */
   --st-red: var(--accent);
   --st-red-dk: var(--accent-dk);
   --st-red-hi: var(--accent-hi);
@@ -54,7 +54,7 @@
   width: 100%; max-width: 380px; padding: 32px 28px;
   box-shadow: 0 24px 54px -18px rgba(40,60,120,.28);
 }
-.stn-login-brand { display: flex; align-items: flex-end; gap: 8px; margin: 0 0 16px; }   /* ★ 2026-10-15 Artclad */
+.stn-login-brand { display: flex; align-items: flex-end; gap: 8px; margin: 0 0 16px; }
 .stn-login-brand img { height: 46px; width: auto; display: block; }
 .stn-login-brand span { font-size: 11px; font-weight: 700; letter-spacing: .28em; text-transform: uppercase; color: var(--st-muted); padding-bottom: 3px; }
 .stn-login h1 { font-size: 20px; font-weight: 700; margin: 0 0 2px; }
@@ -110,10 +110,10 @@ html, body, #root { max-width: 100%; overflow-x: clip; }
   html, body { overflow: hidden; }
   .stn-shell {
     position: fixed; top: 0; left: 0;
-    /* dvh/dvw = ขนาดจอจริง (หักแถบ URL) → หมุนแล้วขอบไม่โดนแถบบราวเซอร์ตัด (เดิม 100vh/100vw ล้น) */
+    /* dvh/dvw = ขนาดจอจริง (หักแถบ URL) → หมุนแล้วขอบไม่โดนแถบเบราว์เซอร์ตัด */
     width: 100vh; height: 100vw;
     width: 100dvh; height: 100dvw;
-    max-width: none; max-height: none;   /* ★ รอบ 15: .stn-shell ปกติจำกัด max-width 100vw → หมุนแล้วเหลือแค่สี่เหลี่ยมจัตุรัส (จอล่างดำ · คอลัมน์ขวาหาย) */
+    max-width: none; max-height: none;   /* .stn-shell จำกัด max-width 100vw — ต้องปลดตอนหมุนจอ ไม่งั้นเหลือแค่สี่เหลี่ยมจัตุรัส */
     transform-origin: top left;
     transform: rotate(90deg) translateY(-100%);
     -webkit-transform-origin: top left;
@@ -192,7 +192,7 @@ html, body, #root { max-width: 100%; overflow-x: clip; }
   .stn-table table.stn-rec th { font-size: 8.5px; letter-spacing: 0; padding: 0.4vh 0.4vh; }
   .stn-table table.stn-rec td { font-size: 9.5px; padding: 0.4vh 0.5vh; }
   .stn-hint { font-size: 1.8vh; }
-  /* ★ จำกัดความสูงตารางด้านบน → เหลือที่ให้ขั้นตอนจำนวน/OK ด้านล่างพอดี ไม่ต้องเลื่อน */
+  /* จำกัดความสูงตารางบน → ขั้นตอนจำนวน/OK ด้านล่างพอดีจอ ไม่ต้องเลื่อน */
   .stn-table { max-height: 30vh; }
   /* ── ขั้นตอน "เลือกจำนวน/สถานะ/OK" — ย่อจัดเต็มให้ครบในจอเดียว ── */
   .stn-work-area { padding: 0.6vh; }   /* คง overflow-y:auto จาก base ไว้เป็นตาข่ายกันเหนียว (ปกติย่อจนพอดี ไม่ต้องเลื่อน) */
@@ -249,8 +249,7 @@ html, body, #root { max-width: 100%; overflow-x: clip; }
 /* ── Records table ───────────────────────────────────────────── */
 .stn-table { border-bottom: 2px solid var(--st-line); overflow: auto; min-width: 0; max-width: 100%; }
 table.stn-rec { border-collapse: collapse; width: 100%; font-family: var(--font-body); font-size: 12.5px; white-space: nowrap; }
-/* มือถือ: แสดงทุกคอลัมน์เหมือนบนคอม — ตารางเลื่อนแนวนอนได้ใน .stn-table (overflow:auto)
-   (เดิมซ่อนคอลัมน์รองบนจอเล็ก แต่ผู้ใช้ต้องการให้เหมือนคอมทุกคอลัมน์) */
+/* มือถือแสดงทุกคอลัมน์เหมือนบนคอม — ตารางเลื่อนแนวนอนใน .stn-table */
 table.stn-rec th {
   font-family: var(--font-body); font-weight: 600; font-size: 10.5px; color: var(--text);
   text-align: center; padding: 4px 5px; border-bottom: 1.5px solid var(--st-line);
@@ -258,8 +257,7 @@ table.stn-rec th {
 }
 table.stn-rec td { padding: 3px 6px; text-align: center; border-bottom: 1px solid var(--border-soft); color: var(--text); }
 table.stn-rec td.l { text-align: left; }
-/* ★ รอบ 15: ตารางงานล่าสุดตัวใหญ่ขึ้นบนจอที่กว้างพอ (ยังแสดงครบทุกคอลัมน์ — ผู้ใช้ต้องการให้เหมือนคอม)
-   จอแคบกว่า 1200 px คงขนาดเดิม (ไม่ให้ต้องเลื่อนซ้ายขวามากขึ้น) */
+/* จอกว้าง ≥ 1200 px ตารางงานล่าสุดตัวใหญ่ขึ้น · แคบกว่านั้นคงขนาด (ไม่ให้เลื่อนซ้ายขวามากขึ้น) */
 @media (min-width: 1200px) and (orientation: landscape) and (min-height: 601px) {
   table.stn-rec { font-size: 13.5px; }
   table.stn-rec th { font-size: 11.5px; padding: 4px 4px; }
@@ -308,7 +306,7 @@ table.stn-rec tr.stn-new td { color: var(--st-red); font-weight: 600; background
 .stn-mat.live { border-color: var(--st-red); } .stn-mat.live input { color: var(--st-red); }
 .stn-mat input:disabled { color: var(--muted-2); }
 
-/* ★ 2026-10-09: โหมดสแกนครั้งเดียว (ไม่จับเวลา) — ยอด "เสร็จวันนี้" แทนนาฬิกา/ความยาว/ปุ่มเริ่ม */
+/* โหมดสแกนครั้งเดียว (ไม่จับเวลา): ยอด "เสร็จวันนี้" แทนนาฬิกา/ความยาว/ปุ่มเริ่ม */
 .stn-quick-today { border: 1px solid var(--st-line); border-radius: 14px; padding: 12px 14px; background: var(--st-paper);
   box-shadow: var(--st-shadow); text-align: right; }
 .stn-quick-today .lbl { font-size: 11px; letter-spacing: .04em; color: var(--text); text-transform: uppercase; }
@@ -335,7 +333,7 @@ table.stn-rec tr.stn-new td { color: var(--st-red); font-weight: 600; background
 .stn-scan-cell .qty b { font-family: var(--font-body); font-size: 14px; color: var(--st-ink); }
 .stn-scan-cell.armed { border-color: var(--st-red); color: var(--st-red); }
 .stn-scan-cell.armed .qty b { color: var(--st-red); }
-/* ★ รอบ 15: ปุ่ม "ขั้นถัดไป" = สีทึบ + เรืองแสงเบาๆ (เริ่ม → สแกน → OK) */
+/* ปุ่ม "ขั้นถัดไป" = สีทึบ + เรืองแสง (เริ่ม → สแกน → OK) */
 .stn-ctl-btn.next, .stn-ctl-btn.stn-scan-cell.next {
   background: var(--st-red); border-color: var(--st-red); color: var(--accent-ink);
   animation: stnNextGlow 2s ease-in-out infinite;
@@ -479,9 +477,9 @@ table.stn-rec tr.stn-new td { color: var(--st-red); font-weight: 600; background
 @keyframes stnpop { from { opacity: 0; transform: translateX(-50%) scale(.9); } to { opacity: 1; transform: translateX(-50%) scale(1); } }
 /* แถบเตือน "ซิงค์ไม่สำเร็จถาวร" (QR ถูกลบ/แก้ฝั่งออฟฟิศ) — แตะเพื่อลองใหม่ */
 .stn-rejected { position: fixed; top: 44px; right: 16px; max-width: 60vw; font-family: var(--font-body); font-size: 12px; font-weight: 600; color: var(--on-strong); background: var(--st-alert); border-radius: 12px; padding: 6px 12px; z-index: 31; cursor: pointer; box-shadow: 0 8px 18px -8px rgba(200,40,40,.6); }
-.stn-conflict { min-height: 44px; font-size: 15px; }   /* ★ 2026-12-14 ชนกับเครื่องอื่น (#4) · แตะง่ายด้วยถุงมือ */
+.stn-conflict { min-height: 44px; font-size: 15px; }   /* ชนกับเครื่องอื่น · แตะง่ายด้วยถุงมือ */
 .stn-rejected:active { transform: scale(.98); }
-.stn-rejected { border: none; font-family: var(--font-body); }   /* reset ปุ่มให้เหมือนชิปเดิม */
+.stn-rejected { border: none; font-family: var(--font-body); }   /* reset ปุ่มให้หน้าตาเป็นชิป */
 
 /* ── แถบสถานะเน็ต (ออฟไลน์ / กำลังซิงค์) ── อยู่ในโฟลว์บนสุด โชว์เฉพาะตอนจำเป็น (ปกติซ่อน ไม่กินที่) */
 .stn-netbar {
@@ -632,7 +630,7 @@ table.stn-rec tr.stn-new td { color: var(--st-red); font-weight: 600; background
 }
 .stn-oppick-btn:active { transform: scale(.96); }
 .stn-oppick-btn.sel { background: #14e39a; border-color: #14e39a; color: #06251a; }
-/* ★ 2026-11-17 (SIM4 F4): ปุ่มขั้นตอนสูงอย่างน้อย 44px (กดด้วยนิ้ว / ถุงมือ) · บอกชัดว่าจะบันทึกเป็นขั้นไหน */
+/* ปุ่มขั้นตอนสูง ≥ 44px (กดด้วยนิ้ว / ถุงมือ) */
 .stn-oppick-btn { min-height: 48px; }
 .stn-oppick-btn:not(.sel) { opacity: .75; border-style: dashed; }
 .stn-oppick-now { color: #cdd9e5; font-size: 14px; margin-left: 6px; }
@@ -645,7 +643,7 @@ table.stn-rec tr.stn-new td { color: var(--st-red); font-weight: 600; background
   appearance: none; border: 1.5px solid var(--st-line); background: var(--st-panel); color: var(--st-ink);
   font-size: 13px; font-weight: 800; padding: 5px 12px; border-radius: 8px;
   cursor: pointer; font-family: inherit; line-height: 1; letter-spacing: .03em;
-  position: relative;   /* ★ 2026-12-14 ให้พื้นที่แตะ ::after อิงปุ่มตัวเอง — เดิมอิงแถบ .stn-tools ทั้งแถบ → กด "ไทย" แล้วไปโดน "โหมดมืด" (look วัดพื้นที่แตะทับ) */
+  position: relative;   /* ให้พื้นที่แตะ ::after อิงปุ่มตัวเอง ไม่ใช่ทั้งแถบ .stn-tools (ไม่งั้นพื้นที่แตะทับปุ่มข้าง) */
 }
 .stn-lang:active { transform: scale(.95); }
 /* บนจอเครื่อง วางมุมบนซ้ายของเซลล์รหัสเครื่อง (มุมขวามีปุ่ม "เต็มจอ" อยู่แล้ว)
@@ -737,7 +735,7 @@ table.stn-rec tr.stn-new td { color: var(--st-red); font-weight: 600; background
    และแยกหน้าตาออกจากหน้าเครื่อง (machine) ที่เป็นธีมขาว/น้ำเงิน
    ─ ประกอบ = เขียว · แพ็ก = น้ำเงิน
    ═══════════════════════════════════════════════════════════════ */
-/* ★ 2026-12-09 หน้าแผนกตามธีม Soft / Night — สีประจำแผนกเป็นตัวแปร --dp* (ประกอบ เขียว · แพ็ก น้ำเงิน · ติดกระจก ฟ้าอมเขียว)
+/* หน้าแผนกตามธีม Soft / Night: สีประจำแผนกเป็น --dp* (ประกอบ เขียว · แพ็ก น้ำเงิน · ติดกระจก ฟ้าอมเขียว)
    พื้น/ตัวอักษร/เส้น ใช้ตัวแปรธีมกลาง (styles.css) */
 .stn-asm-shell, .stn-login[class*="dept-"] {
   --dp: #16b877; --dp-dk: #0e9d63; --dp-ink: #06251a; --dp-fg: #0a7a4d;
@@ -822,18 +820,15 @@ table.stn-rec tr.stn-new td { color: var(--st-red); font-weight: 600; background
 }
 
 /* ═══ Polish (round 7) — สีตามแผนก + touch target + คอนทราสต์ ═══════════════ */
-/* op-picker: ปุ่มที่เลือกใช้สีประจำแผนก — machine/packing = น้ำเงิน · assembly = เขียว (เดิมเขียวชนธีมขาว/น้ำเงิน) */
+/* op-picker: ปุ่มที่เลือกใช้สีประจำแผนก */
 .stn-oppick-btn.sel { background: var(--st-red); border-color: var(--st-red); color: #fff; }
 .stn-asm-shell.dept-assembly .stn-oppick-btn.sel { background: var(--dp); border-color: var(--dp-line); color: var(--dp-ink); }
 .stn-asm-shell.dept-packing  .stn-oppick-btn.sel { background: var(--dp); border-color: var(--dp); color: var(--dp-ink); }
-/* แถบซิงค์: สีตามแผนกบนหน้าประกอบ/แพ็ก (เดิมน้ำเงินสีเครื่องไปโผล่บนพื้นเขียว/น้ำเงิน) */
+/* แถบซิงค์ใช้สีตามแผนกบนหน้าประกอบ/แพ็ก */
 .stn-asm-shell.dept-assembly .stn-netbar.syncing { background: var(--dp-dk); }
 .stn-asm-shell.dept-packing  .stn-netbar.syncing { background: var(--dp); }
 
-/* ═══════════════════════════════════════════════════════════════
-   หน้าประกอบ (โหมดเต็ม) — ตารางชิ้นงาน (ซ้าย) + ผังแผง/ผังกล่องอัตโนมัติ (ขวา)
-   แตะชิ้น → ผังไฮไลต์ตำแหน่ง · ธีมเขียวเข้ากับหน้าประกอบเดิม
-   ═══════════════════════════════════════════════════════════════ */
+/* หน้าประกอบ (โหมดเต็ม): ตารางชิ้นงาน (ซ้าย) + ผังแผง/ผังกล่อง (ขวา) · แตะชิ้น → ผังไฮไลต์ตำแหน่ง */
 .stn-asm.stn-asm-ws { overflow: hidden; height: 100%; padding: 10px; }
 .stn-asm-main > .stn-asm.stn-asm-ws { max-width: 1220px; }
 .asw { height: 100%; display: flex; flex-direction: column; gap: 10px; min-height: 0;
@@ -862,7 +857,7 @@ table.asw-tab thead th { text-align: left; font-size: var(--st-fs-label); letter
 table.asw-tab td { padding: 7px 10px; border-bottom: 1px solid var(--border); color: var(--text); vertical-align: middle; }
 .asw-r { cursor: pointer; } .asw-r:last-child td { border-bottom: none; }
 .asw-r.done { background: color-mix(in srgb, var(--dp) 7%, transparent); } .asw-r.partial { background: color-mix(in srgb, var(--warn) 6%, transparent); }
-.asw-r.conflict, .asw-r.conflict.partial { background: color-mix(in srgb, var(--st-alert) 16%, transparent); box-shadow: inset 3px 0 0 var(--st-alert); }   /* ★ 2026-12-14 ชิ้นที่ชน (#4) */
+.asw-r.conflict, .asw-r.conflict.partial { background: color-mix(in srgb, var(--st-alert) 16%, transparent); box-shadow: inset 3px 0 0 var(--st-alert); }   /* ชิ้นที่ชน */
 .asw-conf { font-size: 12px; font-weight: 600; color: var(--st-alert); white-space: normal; margin-top: 2px; }
 .asw-r.hl { background: color-mix(in srgb, var(--warn) 13%, transparent) !important; box-shadow: inset 3px 0 0 var(--hl); }
 .asw-tab .c-n { width: 34px; } .asw-tab .nb { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; background: var(--dp-bg); border: 1px solid var(--border); font-family: var(--font-body); font-size: var(--st-fs-label); font-weight: 700; color: var(--muted); }
@@ -1053,7 +1048,6 @@ table.asw-tab th.c-len, table.asw-tab th.c-qty, table.asw-tab th.c-prog { text-a
 .stn-dr-time { flex-shrink: 0; font-family: var(--font-body); font-size: 1.3vh; color: var(--st-muted); }
 @media (max-width: 640px) { .stn-daily-reports { display: none; } }  /* จอเล็ก/มือถือ: ซ่อน (พื้นที่ไม่พอ) */
 
-/* ── รอบ 11 (2026-09-25) ───────────────────────────────────────────────── */
 /* B25: toast ข้อความยาว (เตือนผิดเบอร์/Modify/ขั้นตอนร่วม) ตัดบรรทัดได้ ไม่ล้นจนอ่านไม่ออก */
 .stn-toast { white-space: normal; max-width: calc(100% - 24px); width: max-content; text-align: center; line-height: 1.4; overflow-wrap: anywhere; }
 /* A3: ขั้นตอนหลัก (รับจำนวน/เวลา) มีดาว + กรอบเด่น · B21: ล็อกปุ่มขั้นตอนระหว่างทำงาน */
@@ -1063,12 +1057,11 @@ table.asw-tab th.c-len, table.asw-tab th.c-qty, table.asw-tab th.c-prog { text-a
 /* L4: ป้ายลูกที่สแกนแล้ว (แพ็ก) แตะง่ายขึ้นสำหรับถุงมือ */
 .asw-chip { font-size: 13px; padding: 7px 12px; min-height: 36px; display: inline-flex; align-items: center; }
 
-/* ── รอบ 12 (D): เอาชิปออกพลาด → ปุ่มเอาคืน 6 วิ ── */
+/* เอาชิปออกพลาด → ปุ่มเอาคืน 6 วิ */
 .asw-undo { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
   background: var(--warn-bg); border: 1px solid var(--warn-line); color: var(--warn-fg); border-radius: 10px; padding: 8px 12px; font-size: 13px; margin-bottom: 8px; }
-.asw-undo button { background: var(--warn); color: var(--warn-fg); border: 0; border-radius: 8px; font-weight: 800; font-size: 14px; padding: 8px 14px; min-height: 40px; cursor: pointer; }
+.asw-undo button { background: var(--warn); color: var(--on-warn); border: 0; border-radius: 8px; font-weight: 800; font-size: 14px; padding: 8px 14px; min-height: 40px; cursor: pointer; }
 
-/* ── รอบ 13 (2026-09-25) ───────────────────────────────────────────────── */
 /* ป็อปอัปแจ้งปัญหา: ปุ่ม "พักงาน" + สลับ "รอบนี้ช้า ↔ เครื่องหยุดกลางงาน" */
 .stn-rep-modes { display: flex; gap: 1.2vh; margin: 1.4vh 0 .2vh; flex-wrap: wrap; }
 .stn-rep-modes:empty { display: none; }
@@ -1097,7 +1090,7 @@ table.asw-tab th.c-len, table.asw-tab th.c-qty, table.asw-tab th.c-prog { text-a
 .stn-dayop em { font-style: normal; color: var(--warn-fg); font-size: 1.35vh; }
 .stn-build { margin-left: 8px; font-size: 10px; opacity: .55; }
 
-/* ═══ รอบ 16: กลางจอ — ตอนว่าง = ขั้นตอนเป็นลำดับตัวใหญ่ · ตอนกำลังทำ = ป้ายชิ้นงานใหญ่ + แถบความคืบหน้า ═══ */
+/* กลางจอ: ว่าง = ลำดับขั้นตอนตัวใหญ่ · กำลังทำ = ป้ายชิ้นงานใหญ่ + แถบความคืบหน้า */
 .stn-idle { width: 100%; max-width: 440px; text-align: left; }
 .stn-idle-title { font-size: 20px; font-weight: 700; color: var(--st-ink); margin-bottom: 12px; text-align: center; }
 .stn-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
@@ -1176,30 +1169,26 @@ table.asw-tab th.c-len, table.asw-tab th.c-qty, table.asw-tab th.c-prog { text-a
 @media (orientation: landscape) and (min-height: 601px) {
   .stn-code { padding-top: 42px; }
 }
-/* ── รอบ 22: สเตชันติดกระจก (Glazing) — ธีมฟ้าอมเขียว แยกจากประกอบ/แพ็ก ── */
+/* สเตชันติดกระจก (Glazing) */
 .stn-login.dept-glazing { border-top: 3px solid var(--dp); }
 .stn-asm-badge.dept-glazing { color: var(--dp-ink); background: var(--dp); }
 .stn-asm-shell.dept-glazing .stn-oppick-btn.sel { background: var(--dp); border-color: var(--dp); color: var(--dp-ink); }
 .stn-asm-shell.dept-glazing .stn-netbar.syncing { background: var(--dp-dk); }
 
-/* ★ 2026-10-26: แจ้งว่าถูกเด้งมาจากหน้าแผนกอื่น (?from=) */
+/* แจ้งว่าถูกเด้งมาจากหน้าแผนกอื่น (?from=) */
 .stn-moved { position: fixed; left: 50%; transform: translateX(-50%); bottom: 16px; z-index: 60; width: min(640px, calc(100vw - 32px)); display: flex; gap: 10px; align-items: flex-start; background: var(--warn-bg); color: var(--warn-fg); border: 1px solid var(--warn-line); border-radius: 14px; padding: 12px 14px; box-shadow: 0 12px 28px -12px rgba(0,0,0,.35); font-family: var(--font-body); }
 .stn-moved .stn-ico { flex: none; margin-top: 2px; color: var(--warn-fg); }
 .stn-moved-tx { display: flex; flex-direction: column; gap: 3px; font-size: 13px; line-height: 1.45; flex: 1; }
 .stn-moved-tx b { font-size: 14px; color: var(--warn-fg); }
 .stn-moved-x { flex: none; border: none; background: transparent; font-size: 22px; line-height: 1; color: var(--warn-fg); cursor: pointer; padding: 0 4px; }
-/* ★ 2026-11-17 (SIM4 F8): ไว้ด้านบน (ไม่บังปุ่มบันทึกด้านล่าง) · ปุ่มปิด 44px */
+/* ไว้ด้านบน ไม่บังปุ่มบันทึกด้านล่าง · ปุ่มปิด 44px */
 .stn-moved { bottom: auto; top: 12px; }
 .stn-moved-x { min-width: 44px; min-height: 44px; font-size: 26px; }
-/* ★ 2026-11-17 (SIM4 F9) ปุ่ม "ใช้เครื่องนี้แทน" ที่หน้าล็อกอินเครื่อง */
+/* ปุ่ม "ใช้เครื่องนี้แทน" ที่หน้าล็อกอินเครื่อง */
 .stn-takeover { display: block; width: 100%; min-height: 48px; margin: 10px 0 0; border-radius: 12px; border: 2px solid var(--warn); background: transparent; color: var(--warn); font: inherit; font-size: 16px; font-weight: 800; cursor: pointer; }
 
-/* ═══════════════════════════════════════════════════════════════════════
-   ★ 2026-11-18 sim-test SIM4: ปุ่มรองบนหน้าเครื่องเล็กกว่า 44 px (ใส่ถุงมือ / นิ้วกดพลาด)
-   ขยาย "พื้นที่แตะ" ให้ถึง 44 px โดยไม่เปลี่ยนขนาดที่เห็น (หน้าเครื่องจัดวางแน่น — ขยายตัวปุ่มจริงจะดันเลขเครื่อง / ตาราง)
-   · ปุ่มมุมบน (ภาษา · เต็มจอ · ออก): ขยายลงล่างเป็นหลัก ไม่ล้นขอบบนของช่อง
-   · ปุ่มในแถว (ย้อนกลับ · เปลี่ยนเบอร์ · ตัวกรอง): ขยายบน-ล่าง ไม่ขยายข้าง (กันทับปุ่มข้าง ๆ)
-   ═══════════════════════════════════════════════════════════════════════ */
+/* ปุ่มรองบนหน้าเครื่องเล็กกว่า 44px: ขยายเฉพาะพื้นที่แตะ ไม่ขยายตัวปุ่ม (หน้าจัดแน่น จะดันเลขเครื่อง / ตาราง)
+   ปุ่มมุมบน ขยายลงล่างเป็นหลัก · ปุ่มในแถว ขยายบน-ล่าง ไม่ขยายข้าง (กันทับปุ่มข้าง ๆ) */
 .stn-asm-topbar .stn-logout, .asw-change, .asw-pick-chip, .stn-asm-tools .stn-lang { position: relative; }
 .stn-asm-tools .stn-theme { padding: 7px 11px; }
 .stn-lang::after, .stn-code .stn-logout::after, .stn-asm-topbar .stn-logout::after, .asw-change::after, .asw-pick-chip::after {
@@ -1209,12 +1198,11 @@ table.asw-tab th.c-len, table.asw-tab th.c-qty, table.asw-tab th.c-prog { text-a
 .stn-code .stn-toplogout::after { left: -6px; right: -6px; }
 /* ปุ่มปิด ✕ ของกล่องบนหน้าเครื่อง: อย่างน้อย 44 × 44 */
 .stn-rep-close, .stn-rej-x, .stn-moved-x, .stn-cam-close { min-width: 44px; min-height: 44px; }
-/* ช่องความยาววัสดุ: ทั้งกรอบเป็นพื้นที่แตะ (เดิมแตะได้เฉพาะตัวช่องสูง 22 px) */
+/* ช่องความยาววัสดุ: ทั้งกรอบเป็นพื้นที่แตะ */
 label.stn-mat { display: block; cursor: text; }
 
-/* ★ 2026-12-03 ผู้ใช้: "ตอนกล้องขึ้นมา ปุ่มมันตกจอ" — แท็บเล็ตแนวนอนจอสูงกว่า 600 (1024×768 · 1280×800) ไม่เข้ากฎย่อกล้องด้านบน
-   → กล้องสี่เหลี่ยมจัตุรัสสูง 74vh (485 px ที่ 768) ดันแถว "พิมพ์ QR / ตกลง" + "✕ ปิด / ยกเลิก" ลงใต้ขอบจอ
-   → กล้องสูงตามที่เหลือของจอ (จอ − หัวหน้า / ตาราง ~360 px) · ช่องพิมพ์ QR กับปุ่มปิดอยู่แถวเดียวกัน */
+/* แท็บเล็ตแนวนอนจอสูง > 600 (1024×768 · 1280×800): กล้องสูงตามที่เหลือของจอ (จอ − หัว / ตาราง ~360px)
+   ไม่งั้นปุ่มใต้กล้องตกจอ · ช่องพิมพ์ QR กับปุ่มปิดอยู่แถวเดียวกัน */
 @media (orientation: landscape) and (min-height: 601px) {
   .stn-work-area .stn-cam { aspect-ratio: auto; max-height: none; height: calc(100vh - 360px); height: calc(100dvh - 360px); min-height: 240px; width: min(96%, 720px); }
   .stn-work-area .stn-cam-wrap { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px 12px; }
@@ -1223,10 +1211,8 @@ label.stn-mat { display: block; cursor: text; }
   .stn-work-area .stn-cam-wrap > .stn-cam-cancel-row { flex: 0 0 auto; margin-top: 0; }
 }
 
-/* ★ 2026-12-03 ผู้ใช้: "หน้าเครื่อง ทั้งหมด จัดแถบนี้ให้สวย" — คอลัมน์ปุ่มขวา (แท็บเล็ตแนวนอน / คอม จอสูงกว่า 600)
-   เดิม space-evenly กระจายการ์ดเต็มความสูง → ช่องว่างใหญ่ไม่เท่ากัน ดูหลวม
-   ใหม่: บน = ยอด/นาฬิกา + ปุ่มหลัก ระยะเท่ากัน · ปุ่มสแกนใหญ่ขึ้น · ข้อความชิดซ้ายเหมือนกันทุกปุ่ม · "แจ้งปัญหา" ลงล่างติดปุ่มออก
-   (มือถือ / จอเตี้ย / แนวตั้งหมุนจอ ใช้กฎเดิมด้านบน) */
+/* คอลัมน์ปุ่มขวา (แนวนอน จอสูง > 600): การ์ดเรียงชิดบน ระยะเท่ากัน · "แจ้งปัญหา" ลงล่างติดปุ่มออก
+   มือถือ / จอเตี้ย / แนวตั้งหมุนจอ ใช้กฎด้านบน */
 @media (orientation: landscape) and (min-height: 601px) {
   .stn-ctl-main { justify-content: flex-start; gap: 14px; }
   .stn-ctl-main > .stn-quick-today { text-align: left; padding: 14px 16px; }
@@ -1241,10 +1227,7 @@ label.stn-mat { display: block; cursor: text; }
   .stn-ctl-main > .stn-ctl-btn:not(.stn-scan-cell) > span:first-child { font-size: 17px; font-weight: 700; }
 }
 
-/* ═══════════════════════════════════════════════════════════════════════
-   ★ 2026-12-09 ธีม Soft / Night (ภาพตัวอย่าง 2 + 3) — หน้าเครื่องจักรเป็นการ์ดแยก มีช่องไฟ มุมมน
-   ปุ่ม/ช่อง/ข้อมูลเหมือนเดิมทุกตัว · ปุ่มยังใหญ่ ≥ 44 px · หน้าแผนกมืด (.stn-asm-shell) ไม่เปลี่ยน
-   ═══════════════════════════════════════════════════════════════════════ */
+/* ธีม Soft / Night: หน้าเครื่องจักรเป็นการ์ดแยก · ปุ่ม ≥ 44px · หน้าแผนกมืด (.stn-asm-shell) ไม่เปลี่ยน */
 @media (orientation: portrait) and (max-width: 1024px), (orientation: landscape) and (max-height: 600px) { :root { --st-gap: 6px; --st-radius: 12px; } }
 .stn-theme { display: inline-flex; align-items: center; justify-content: center; padding: 5px 9px; }
 .stn-theme svg { stroke: currentColor; }

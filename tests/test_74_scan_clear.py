@@ -905,6 +905,38 @@ def test_sc_051_reruns_over_earlier_draft(c):
     assert q(c, CHECK4.read_text(encoding="utf-8"))[0][0].startswith("✓")
 
 
+@pytest.mark.boundary
+def test_sc_052_fast_old_rounds_stay_apart(c, actors):
+    """แถวเก่าไม่มีรหัสรอบ: 2 รอบใน 1 นาทีบนป้าย + เครื่องเดียวกัน → ล้างรอบแรก รอบสองอยู่ครบ · รอบที่มียอดของตัวเองไม่ถูกกวาดรวมแม้คนละขั้น"""
+    w = Floor(c, qty=20)
+    w.scan(0, 0, 3, ago=50); w.scan(0, 1, 0, ago=49)
+    w.scan(0, 0, 2, ago=20); w.scan(0, 1, 0, ago=19)
+    first = one(c, "select id from machine_records where part_unit_id = %s and quantity = 3", (w.u[0],))
+    r = w.clear(actors.tok["admin"], first)
+    assert r["ok"] and r["removed"] == 2 and w.rows() == [(0, 0, 2), (1, 0, 0)], r
+    w.scan(0, 2, 1, ago=10); w.scan(0, 3, 1, ago=5)
+    mid = w.rid(0, 2)
+    pv = one(c, "select public.scan_clear_preview(%s::text, null, %s)", (str(actors.tok["admin"]), w.u[0]))
+    assert [x["drop"] for x in pv["rows"] if x["id"] == str(mid)] == [[str(mid)]]
+    main = w.rid(0, 0)
+    drop = next(x["drop"] for x in pv["rows"] if x["id"] == str(main))
+    assert set(drop) == {str(main), str(w.rid(0, 1))}
+
+
+def test_sc_053_orange_button_readable():
+    """ปุ่มยืนยันสีส้ม: ตัวหนังสือบนพื้นส้ม ≥ 4.5:1 ทั้งธีมสว่างและมืด"""
+    css = (ROOT / "src/styles.css").read_text(encoding="utf-8")
+    warns, on = re.findall(r"(?m)^  --warn: (#[0-9a-f]{6});", css), re.findall(r"(?m)^  --on-warn: (#[0-9a-f]{6});", css)
+
+    def lum(h):
+        v = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+        return sum(k * (x / 12.92 if x <= .03928 else ((x + .055) / 1.055) ** 2.4) for k, x in zip((.2126, .7152, .0722), v))
+    assert len(warns) == 2 and len(on) == 1
+    assert all((lum(b) + .05) / (lum(on[0]) + .05) >= 4.5 for b in warns), warns
+    for f in ("src/styles.css", "src/station.css"):
+        assert not re.search(r"background: var\(--warn\); color: var\(--warn-fg\)", (ROOT / f).read_text(encoding="utf-8")), f
+
+
 def test_sc_024_no_leftovers(db):
     like = f"{PREFIX}SC-%"
     for t, col in (("projects", "code"), ("machines", "code"), ("operations", "name"), ("employees", "code"), ("scan_archive", "qr_code")):

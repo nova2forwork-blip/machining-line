@@ -1,5 +1,4 @@
-// ═════════════════════════════════════════════════════════════════════════════
-// ★ 2026-12-02 ผู้ใช้ "ต่อเลย" (หลัง Daily Cutting & Bending): Build Sheet + Production Status ของแผง จากการสแกน QR
+// Build Sheet + Production Status ของแผง จากการสแกน QR
 //   ไฟล์ต้นแบบบนไดร์ฟ Y: (A10035 Sample):
 //   - 00. Weekly Report to ENCLOS\<วันที่>\Build Sheet Report\(BLDG B) Build Sheet Report.xlsx — 1 ชีตต่อชั้น (L01 …)
 //       Address # │ Unit # │ Floor │ Elevation │ Bunk # │ Bunk Position │ Install Sequence │ Unit QTY │ Unit Assembly (Date)
@@ -10,7 +9,6 @@
 //     ประกอบเสร็จ / ติดกระจก = บันทึกจบงานของ QR แผง (op_type panel / glazing) · ลงบั้ง = ลิงก์แผง → บั้ง (report_assembly)
 //     บั้ง / ตำแหน่ง / ลำดับ ตามแผน = pkg_manifest ของบั้ง (bunk_board) · Shipment / Load Date = แผนลงตู้ + วันโหลดของชิป
 //   ไฟล์นี้คำนวณล้วน (ไม่เรียกฐานข้อมูล / DOM) → ทดสอบใน tests/ ได้
-// ═════════════════════════════════════════════════════════════════════════════
 import { NC, addrsFromNote, normFloor, findKey } from "./releaseCore.js";
 
 const AK = (a) => String(a || "").trim().toUpperCase().replace(/\s+/g, "");
@@ -23,8 +21,7 @@ export function addrInfo(addr) {
   const elev = floor && p[1] && /^[A-Z]{1,2}$/.test(p[1]) ? p[1] : "";
   return { floor, elev };
 }
-// ชั้นแสดงผล 2 หลัก (ชื่อชีต L01 แบบไฟล์เดิม)
-// ★ 2026-12-04 ด้านแบบไฟล์จริง: E → EAST (ด้านอื่นเช่น LO คงเดิม)
+// ด้านเขียนเต็มแบบไฟล์จริง: E → EAST (ด้านอื่นเช่น LO คงเดิม)
 const ELEV_NAME = { N: "NORTH", S: "SOUTH", E: "EAST", W: "WEST" };
 const ELEV_CODE = { NORTH: "N", SOUTH: "S", EAST: "E", WEST: "W" };
 export const elevCode = (e) => { const s = String(e || "").trim().toUpperCase(); return ELEV_CODE[s] || s; };
@@ -33,8 +30,7 @@ export const fl2 = (f) => String(f || "").replace(/^L(\d)$/, "L0$1");
 const flNum = (f) => { const m = /^L(\d+)$/.exec(String(f || "")); return m ? Number(m[1]) : 1e6; };
 export const floorCmp = (a, b) => flNum(a) - flNum(b) || String(a).localeCompare(String(b));
 
-// ★ 2026-12-04 ผู้ใช้: Build Sheet เรียงตาม Bunk # (A→Z) แล้ว Bunk Position (A→Z) แบบไฟล์จริง
-//   แผงที่ยังไม่มีบั้ง ไปท้ายสุด เรียงตามชั้น → ที่อยู่
+// เรียงตาม Bunk # แล้ว Bunk Position แบบไฟล์จริง · แผงไม่มีบั้งไปท้าย เรียงชั้น → ที่อยู่
 const nat = (a, b) => String(a || "").localeCompare(String(b || ""), "en", { numeric: true, sensitivity: "base" });
 export function buildRowCmp(a, b) {
   const ab = !!a.bunk, bb = !!b.bunk;
@@ -50,10 +46,8 @@ export function buildSheetGaps(rows = []) {
   return g;
 }
 
-// ★ 2026-12-04 ผู้ใช้ "ตำแหน่ง แผง ABCD": แผงที่ยังไม่มีบั้งจริง → จัดบั้ง / ตำแหน่ง / ลำดับติดตั้งให้อัตโนมัติ ตามกฎของ Build Sheet จริง
-//   (A10035 BLDG B ชั้น L09: ลำดับติดตั้ง = ด้าน N → E → S → W → อื่นๆ (LO …) · ในด้านเรียงเลขที่อยู่ · บั้งละ 4 แผง ตำแหน่ง A B C D
-//    BB-L09-C01 = 09-N-254 A · 255 B · 256 C · 257 D … ตรงไฟล์จริง C01–C18 ทุกแผง · ช่วงท้ายด้าน W ไฟล์จริงใช้บั้งอีกขนาด (W01…) เดาไม่ได้)
-//   ชื่อบั้งอัตโนมัติ = "L09-C01" (ไม่มีตัวนำหน้าอาคารแบบ BB-) · แต่ละชั้นแยกกัน · ที่อยู่ที่อ่านด้านไม่ได้ ไปท้ายชั้น
+// แผงไม่มีบั้งจริง → จัดอัตโนมัติ: ลำดับติดตั้ง N → E → S → W → อื่น ในด้านเรียงเลขที่อยู่ · บั้งละ 4 (A B C D)
+// ชื่อ "L09-C01" (ไม่มี BB-) แยกชั้น · ที่อยู่อ่านด้านไม่ได้ไปท้ายชั้น
 export const BUNK_SIZE = 4;
 const ELEV_ORDER = { N: 0, E: 1, S: 2, W: 3 };
 const addrNo = (a) => { const m = /(\d+)[A-Z]*$/i.exec(String(a || "")); return m ? Number(m[1]) : 1e9; };
@@ -75,7 +69,7 @@ export function autoBunks(rows = [], size = BUNK_SIZE) {
   return rows;
 }
 
-// ★ 2026-12-07 ผู้ใช้ "Build Sheet ให้ลงไฟล์ excel ให้ดูข้อมูลตามนี้": นำเข้าไฟล์ Build Sheet จริง (บั้ง / ตำแหน่ง / ลำดับติดตั้ง / หมายเหตุ)
+// นำเข้าไฟล์ Build Sheet จริง (บั้ง / ตำแหน่ง / ลำดับติดตั้ง / หมายเหตุ)
 //   รองรับ 2 แบบบนไดร์ฟ Y: — BLDG B: Address # │ Unit # │ Floor │ Elevation │ Bunk # │ Bunk Position │ Install Sequence │ … │ Comment / Unique Unit ID
 //   · Tower 1 รุ่นเก่า: Unit # │ Address # │ Elevation │ Floor │ Bunk # │ Bunk Position │ QA/QC # … (จับคอลัมน์ตามชื่อหัว ไม่ใช่ตำแหน่ง)
 //   หัวกระดาษ: แถว 2 "BLDG B - Build Sheet" · แถว 3 วันที่ + Rev "R2" · ชีตซ้ำ (เช่น "L25 (2)") ที่อยู่ซ้ำ = ใช้ชีตแรก
@@ -109,8 +103,8 @@ export function parseBuildSheet(sheets = []) {
   return { rows: out, sheets: info, title, rev, dup, skipped };
 }
 
-// plans = ใบหลักของโปรเจค (units) · releases = แถว Release ของโปรเจค (getReleasesFull) · units = QR แผง [{ id, release_id, unit_no }]
-// logs = report_logs · ops = operations [{ name, op_type }] · links = report_assembly · bunks = bunk_board · shipDates = { "#BB04": "2026-10-29" }
+// plans = ใบหลัก (units) · releases = getReleasesFull · units = QR แผง [{ id, release_id, unit_no }]
+// logs = report_logs · ops = [{ name, op_type }] · links = report_assembly · bunks = bunk_board · shipDates = { "#BB04": "YYYY-MM-DD" }
 export function buildSheetModel({ plans = [], releases = [], units = [], logs = [], ops = [], links = [], bunks = [], shipDates = {}, today = "", project = {}, sheet = null, packing = [] } = {}) {
   const opType = new Map((ops || []).map((o) => [String(o.name || "").trim(), String(o.op_type || "").toLowerCase()]));
   const rows = new Map();   // AK(addr) → แถว
@@ -159,7 +153,7 @@ export function buildSheetModel({ plans = [], releases = [], units = [], logs = 
     const sh = x.bunk ? shipOfBunk.get(NC(x.bunk)) : ""; if (sh) { x.shipment = sh; x.load = (shipDates || {})[sh] || ""; x.shipped = !!(x.load && x.bunked && x.bunked <= x.load && (!today || x.load <= today)); }   // ลงบั้งหลังวันโหลด = ไม่ได้ไปกับชิปนั้น
     if (!x.floor) x.floor = addrInfo(x.addr).floor; x.elev = addrInfo(x.addr).elev;
   }
-  // 5b) ★ 2026-12-07 ตารางแพ็กกิ้งที่บันทึกแล้ว (กล่องบั้งแผง: รายการ = ที่อยู่ + ตำแหน่ง) — ชนะไฟล์ที่นำเข้า / จัดอัตโนมัติ
+  // 5b) ตารางแพ็กกิ้งที่บันทึกแล้วชนะไฟล์ที่นำเข้า / จัดอัตโนมัติ
   for (const b of packing || []) {
     if (!b || !b.box_no) continue;
     for (const it of b.items || []) {
@@ -174,7 +168,7 @@ export function buildSheetModel({ plans = [], releases = [], units = [], logs = 
     const had = rows.has(AK(e.addr)); const x = get(e.addr, e.unit);
     if (!had) { x.sheetOnly = true; x.floor = addrInfo(x.addr).floor; x.elev = addrInfo(x.addr).elev; }
     if (e.comment) x.comment = e.comment;
-    // ★ 2026-12-07 ทดลองลงข้อมูลจริง: บั้งล็อบบี้ "02-LO-248" เดิมได้ด้าน "LO" (เดาจากที่อยู่) แต่ไฟล์บอก Elevation = NORTH → ใช้ค่าในไฟล์
+    // Elevation ในไฟล์ชนะการเดาจากที่อยู่ (บั้งล็อบบี้ "02-LO-248" เดาได้ "LO" แต่จริงคือ NORTH)
     if (e.elev) x.elev = elevCode(e.elev);
     if (!x.bunk && e.bunk) {
       x.bunk = e.bunk; x.pos = e.pos || ""; x.fromSheet = true; if (e.seq != null) x.seq = e.seq;
@@ -182,19 +176,18 @@ export function buildSheetModel({ plans = [], releases = [], units = [], logs = 
     } else if ((x.seq == null || x.seq === "") && e.seq != null) x.seq = e.seq;
   }
   const live = [...rows.values()].filter((x) => !x.cancelled);
-  // ★ 2026-12-07 ผู้ใช้ "ทำไมไม่มีขนาด" (ตารางแพ็กกิ้ง) → ขนาดแผง กว้าง × สูง (มม.) จาก BOM แผงของใบหลัก (UNIT DIM ในแบบ / ปุ่ม "หาขนาดแผง")
+  // ขนาดแผง กว้าง × สูง (มม.) จาก BOM แผงของใบหลัก (ตารางแพ็กกิ้งใช้)
   const sizes = {};
   for (const p of plans || []) { if (!p || p.status === "cancelled") continue; for (const [c, v] of Object.entries((p.bom && p.bom.panels) || {})) if (v && Number(v.w) > 0 && Number(v.h) > 0 && !sizes[c]) sizes[c] = { w: Number(v.w), h: Number(v.h) }; }
   const noSize = new Set();
   for (const x of live) { const k = x.unit ? findKey(sizes, x.unit) : null; if (k) { x.w = sizes[k].w; x.h = sizes[k].h; } else if (x.unit) noSize.add(x.unit); }
   autoBunks(live);
   const list = live.sort(buildRowCmp);
-  // ต่อชั้น (Production Status) — ★ 2026-12-02 ผู้ใช้ "ทำไมไม่เหมือนเดิม": Bal to … ทุกช่อง = ยอดต้องผลิต (Qty of Unit Req) − ยอดของขั้นนั้น
-  //   ตามไฟล์จริง Production Status Report Tower 2 L5: Req 123 · Ass'd 117 / Bal 6 · Glazed 117 / Bal 6 · Packed 117 / Bal 6 · Shipped 64 / Bal 59 (เดิมคิดเป็นขั้นก่อนหน้า − ขั้นนี้ ผิด)
+  // ต่อชั้น: Bal to … ทุกช่อง = Qty of Unit Req − ยอดของขั้นนั้น (ไม่ใช่ขั้นก่อนหน้า − ขั้นนี้) ตามไฟล์จริง
   const fm = new Map();
   for (const x of list) {
     const f = x.floor || "-"; const e = fm.get(f) || fm.set(f, { floor: f, ros: new Set(), units: new Set(), req: 0, rel: 0, asm: 0, glz: 0, pack: 0, ship: 0 }).get(f);
-    // ★ 2026-12-02 ผู้ใช้ "เบอร์ไม่มี": ชั้นที่ยังไม่ปล่อย ช่อง Release ว่าง → ใช้เลขใบหลัก (แบบไฟล์เดิม เลข Release ขึ้นตั้งแต่ยังไม่ปล่อย)
+    // ชั้นที่ยังไม่ปล่อย → ใช้เลขใบหลักเป็น Release
     if (x.ro || x.planRo) e.ros.add(x.ro || x.planRo); if (x.unit) e.units.add(x.unit.replace(/[-\s]*\d.*$/, "") || x.unit);   // "UA0123" → UA · "PUA-1001" → PUA
     e.req += 1; if (x.released) e.rel += 1; if (x.asm) e.asm += 1; if (x.glz) e.glz += 1; if (x.bunked) e.pack += 1; if (x.shipped) e.ship += 1;
   }
@@ -231,7 +224,7 @@ export function buildBuildSheetWorkbook(ExcelJS, model) {
     const xs = byFloor.get(f);
     w.getCell("A1").value = model.project.name || model.project.code; w.getCell("A1").font = bold;
     w.getCell("A2").value = "Build Sheet"; w.getCell("A2").font = bold; w.getCell("C2").value = dmy(model.today);
-    // แถว 2: ยอดของแต่ละคอลัมน์วันที่ (แบบไฟล์เดิม: จำนวนแผง · ประกอบ · กระจก · ลงบั้ง · โหลด)
+    // แถว 2: ยอดของแต่ละคอลัมน์วันที่ (จำนวนแผง · ประกอบ · กระจก · ลงบั้ง · โหลด)
     w.getRow(2).getCell(8).value = xs.length; w.getRow(2).getCell(9).value = xs.filter((x) => x.asm).length; w.getRow(2).getCell(10).value = xs.filter((x) => x.glz).length;
     w.getRow(2).getCell(11).value = xs.filter((x) => x.bunked).length; w.getRow(2).getCell(12).value = xs.filter((x) => x.shipped).length;
     w.getRow(4).values = cols; head(w.getRow(4));

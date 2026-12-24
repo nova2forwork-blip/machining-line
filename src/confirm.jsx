@@ -19,9 +19,8 @@ let _pending = null;
 let _guard = null;
 export const confirmGuardOpen = () => !!_guard;
 
-// เรียกจากที่ไหนก็ได้ (ไม่ต้องส่ง props) — คืน Promise<boolean>
-//   ★ รอบ 14: ส่ง choices: [{ value, label, tone?, primary? }] = ปุ่มหลายทางเลือก → คืน value ที่กด (ยกเลิก/Esc/คลิกนอกกรอบ = null)
-//     Enter = ปุ่มที่ primary (ไม่มี = ปุ่มสุดท้าย) · cancelText = ปุ่มยกเลิก (ใส่ false = ไม่มีปุ่มยกเลิก)
+// คืน Promise<boolean> · choices: [{ value, label, tone?, primary? }] = หลายทางเลือก คืน value ที่กด (ยกเลิก/Esc/คลิกนอกกรอบ = null)
+// Enter = ปุ่ม primary (ไม่มี = ปุ่มสุดท้าย) · cancelText = false คือไม่มีปุ่มยกเลิก
 export function askChoice(opts = {}) { return askConfirm({ ...opts, choices: opts.choices || [] }); }
 export function askConfirm(opts = {}) {
   return new Promise((resolve) => {
@@ -93,10 +92,9 @@ export function ConfirmHost() {
       if (g) { guardKey(e, g); return; }
       if (e.key === "Escape") { e.preventDefault(); done(no()); }
       else if (e.key === "Enter") {
-        // ★ 2026-10-10 ตรวจรอบ 3: Enter ค้าง (repeat จากปุ่มที่เปิดการ์ดนี้) = ไม่ยืนยัน · โฟกัสอยู่ที่ปุ่มในการ์ด (เช่น ยกเลิก)
-        //   → ปล่อยให้ปุ่มนั้นคลิกเอง (เดิม Enter บนปุ่มยกเลิก = ยืนยัน)
+        // Enter ค้าง (repeat จากปุ่มที่เปิดการ์ด) = ไม่ยืนยัน · โฟกัสอยู่ที่ปุ่มในการ์ด (เช่น ยกเลิก) → ปล่อยให้ปุ่มนั้นคลิกเอง
         if (e.repeat) { e.preventDefault(); return; }
-        // ★ 2026-11-12 การ์ดที่เปิดจากการกด Enter (เช่น ช่องวัสดุ) — Enter ตัวเดียวกันยังเดินมาถึงตัวฟังนี้ (React flush effect ทันที) = เคยยืนยันเองทันที
+        // การ์ดที่เปิดจากการกด Enter: Enter ตัวเดียวกันยังมาถึงตัวฟังนี้ (React flush effect ทันที) จะยืนยันเอง
         if (e.timeStamp && e.timeStamp <= openedAt.current + 1) { e.preventDefault(); return; }
         const t = e.target;
         if (t && t.closest && t.closest(".mls-confirm-card button")) return;
@@ -142,7 +140,7 @@ export function ConfirmHost() {
           </div>
         ) : (
         <div className="mls-confirm-actions">
-          {/* ★ 2026-11-12 focusCancel = เรื่องที่ย้อนกลับยาก (เช่น ย้อน M) → โฟกัสปุ่มยกเลิก · Enter ทันที = ไม่ทำ */}
+          {/* focusCancel = เรื่องที่ย้อนกลับยาก (เช่น ย้อน M) → โฟกัสปุ่มยกเลิก · Enter ทันที = ไม่ทำ */}
           <button type="button" className="mls-confirm-btn cancel" onClick={() => done(false)} autoFocus={!!o.focusCancel}>
             {o.cancelText || "ยกเลิก"}
           </button>
@@ -156,14 +154,11 @@ export function ConfirmHost() {
   );
 }
 
-
-// ═══════════════════════════════════════════════════════════════════════════
-// ★ รอบ 14: ช่องกรอกตัวเลขที่ใส่ "," หลักพันให้เอง (ใช้ร่วมกัน App + Station)
+// ช่องกรอกตัวเลขที่ใส่ "," หลักพันให้เอง (ใช้ร่วมกัน App + Station)
 //   พิมพ์ 5400 → เห็น 5,400 ทันที (เคอร์เซอร์ไม่กระโดด) · ค่าที่ส่งให้ onChange = ไม่มีคอมมา ("5400")
 //   ข้อความที่ไม่ใช่ตัวเลข (non-strict) แสดงตามที่พิมพ์ เพื่อให้ตัวตรวจในฟอร์มไฮไลต์แดงเอง
 //   strict = รับเฉพาะตัวเลข (แทน type="number" ที่ใส่คอมมาไม่ได้) · allowNeg = ให้พิมพ์ติดลบได้
 //   onChange ได้ event-like { target: { value } } — โค้ดเดิมที่ใช้ e.target.value ใช้ต่อได้เลย
-// ═══════════════════════════════════════════════════════════════════════════
 // ตัวเลขสำหรับแสดงผล: ใส่ , หลักพัน (1500 → "1,500") · ข้อความที่ไม่ใช่ตัวเลข / มีเลข 0 นำหน้า ("007") คืนตามเดิม · null → ""
 export function nc(v, maxFrac = 2) {
   if (typeof v === "number") return Number.isFinite(v) ? v.toLocaleString("en-US", { maximumFractionDigits: maxFrac }) : String(v);

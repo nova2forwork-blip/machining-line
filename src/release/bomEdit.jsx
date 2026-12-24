@@ -1,6 +1,4 @@
-// ══════════════════════════════════════════════════════════════════════════
-// ★ 2026-11-12 ผู้ใช้: "ทุกตาราง ให้แก้ได้เหมือนตารางเต็ม · ให้เลือก save เป็น M หรือไม่ก็ได้ · Ctrl+Z ได้ไม่ว่าจะ save หรือยัง"
-//   ตัวแก้กลางของกล่อง "ของในใบ" (BOM · Total Part · Total Sub · ASSEMBLY · Total Mat) — ใช้ชุดเดียว แถบล่างเดียว
+// ตัวแก้กลางของกล่อง "ของในใบ" (BOM · Total Part · Total Sub · ASSEMBLY · Total Mat) — ใช้ชุดเดียว แถบล่างเดียว
 //   คลิกช่อง → พิมพ์ → Enter · ที่แก้ค้างนับรวมที่แถบล่าง → [บันทึก (ไม่นับ Modify)] หรือ [บันทึกเป็น M-00x]
 //   Ctrl+Z / Ctrl+Y: ที่ยังไม่บันทึก = ย้อนทีละช่อง · บันทึกแบบไม่นับ M แล้ว = ย้อนการบันทึก (ประวัติแผนของหน้า)
 //     บันทึกเป็น M แล้ว = Ctrl+Z ถามก่อนแล้วย้อน M (ยกเลิก M ในล็อตที่โดนแก้ด้วย) — src/release/modUndo.js
@@ -9,7 +7,6 @@
 //     d l f m rev h ml um pd = ข้อมูลของเบอร์ (มีผลทุกที่ที่ใช้เบอร์นั้น) · pd = รายละเอียดแบบแผง
 //     tq = จำนวนต้องใช้ทั้งใบ (พาร์ท/ซับ) · rc = เปลี่ยนเบอร์ทุกบรรทัดที่ใช้เบอร์นี้
 //     ua / uu = ที่อยู่ / แบบแผง ของแผงที่ยังไม่ปล่อย · mml = ความยาวเส้นของวัตถุดิบ (ทุกพาร์ทที่ใช้ INV นั้น)
-// ══════════════════════════════════════════════════════════════════════════
 import { useEffect, useMemo, useState } from "react";
 import { NC, nf, nlen, findKey, addrKey, needOf, nextModNo, modVer, explodeLines, fullRenSet, applyFullRen } from "./releaseCore.js";
 import { askConfirm } from "../confirm.jsx";
@@ -30,7 +27,7 @@ export function useBomEdit({ plan, rel = null, onSaveDirect = null, onModify = n
   const [S, setS, resetHist] = useUndoState(EMPTY, { label: "แก้ตาราง" });
   const [cur, setCur] = useState(null);
   const [busy, setBusy] = useState(false);
-  // ★ 2026-12-15 #3 ปุ่ม "ย้อน" ของแถวใหม่ที่ลบ: ผูกกับตารางนี้ของใบนี้ — บันทึก / ล้างที่แก้ / เปลี่ยนใบ / ปิดหน้า = ปิดข้อความ ย้อนไม่ได้แล้ว
+  // ปุ่ม "ย้อน" ของแถวใหม่ที่ลบผูกกับตารางนี้ของใบนี้ — บันทึก/ล้าง/เปลี่ยนใบ/ปิดหน้า = ปิดข้อความ ย้อนไม่ได้
   const [tblId] = useState(() => Math.random().toString(36).slice(2, 8));
   const undoKey = `bom:${plan?.id || ""}:${tblId}`;
   useEffect(() => () => cancelUndo(undoKey), [undoKey]);
@@ -40,8 +37,8 @@ export function useBomEdit({ plan, rel = null, onSaveDirect = null, onModify = n
   const okey = (r) => (r.own ? `${r.own.scope}|${r.own.owner}|${r.own.oi}` : "");
   const akey = (r, f) => (f === "pd" ? `panel|${NC(r.unit)}` : `${r.kind === "sub" ? "sub" : "part"}|${NC(r.code)}`);
   const tkey = (r) => `${r.kind === "sub" ? "sub" : "part"}|${r.code}`;
-  // ★ 2026-12-03 บรรทัดของซับที่มีแต่ใน full (สกรู / ยาง / กระจก จากแบบในคลัง — ไม่อยู่ใน BOM ระบบ) · ลำดับ = ลำดับใน explodeLines (items ก่อน แล้วตามด้วยบรรทัดจาก full)
-  //   ตอนบันทึก: ย้ายบรรทัดนั้นเข้า items ก่อน (ยอดไม่เปลี่ยน — บรรทัดใน items ชนะ full อยู่แล้ว) แล้วค่อยแก้จำนวน / เบอร์
+  // บรรทัดของซับที่มีแต่ใน full (ไม่อยู่ใน BOM) ลำดับ = ตาม explodeLines (items ก่อน แล้ว full)
+  // ตอนบันทึกย้ายเข้า items ก่อน (ยอดไม่เปลี่ยน items ชนะ full) แล้วค่อยแก้จำนวน/เบอร์
   const isFx = (scope, owner, idx) => { if (scope !== "sub") return false; const o = plan.bom.subs[owner]; return !!o && Number(idx) >= (o.items || []).length; };
   const fxLine = (owner, idx) => explodeLines(plan.bom.subs[owner] || {})[Number(idx)] || null;
   const ownItem = (k) => { const [sc, ow, oi] = k.split("|"); if (isFx(sc, ow, oi)) return fxLine(ow, oi); const col = sc === "panel" ? plan.bom.panels : plan.bom.subs; const o = col[ow]; return o && o.items ? o.items[Number(oi)] : null; };
@@ -60,7 +57,7 @@ export function useBomEdit({ plan, rel = null, onSaveDirect = null, onModify = n
     if (f === "mml") return S.m[r.inv || "—"]?.to;
     return S.a[akey(r, f)]?.[AF[f]];
   };
-  // ★ 2026-11-12 S8: มีเพดาน + ไม่ปัดเงียบ · เลขไทย (๑๒๓) ใช้ได้ · ค่าผิด = บอกเหตุผล (bad) และไม่ล้างที่แก้ค้างไว้ก่อนหน้า
+  // มีเพดาน + ไม่ปัดเงียบ · ใช้เลขไทยได้ · ค่าผิด = บอกเหตุผล (bad) และไม่ล้างที่แก้ค้างไว้
   const LIM = { q: 100000, tq: 10000000, l: 30000, h: 30000, ml: 30000, mml: 30000 };
   const thaiNum = (t) => t.replace(/[๐-๙]/g, (d) => String("๐๑๒๓๔๕๖๗๘๙".indexOf(d)));
   const bad = (f, raw) => { const t = thaiNum(String(raw ?? "").trim()); if (!NUMF.has(f) || t === "") return "";
@@ -86,13 +83,12 @@ export function useBomEdit({ plan, rel = null, onSaveDirect = null, onModify = n
     else { const nx = { ...(sec[k] || {}) }; if (v === undefined) delete nx[fk]; else nx[fk] = v; if (Object.keys(nx).length) sec[k] = nx; else delete sec[k]; }
     return { ...s, [part]: sec };
   });
-  // ★ 2026-12-04 ผู้ใช้: "ให้คลิกขวา เพิ่มแถว ได้ไหม" (ตาราง BOM) — แถวลูกใหม่ในแผง / ซับ พิมพ์ในตารางได้เลย
-  //   anchor = แถวที่คลิกขวา (โชว์แถวใหม่ต่อจากแถวนั้น) · บันทึกไม่นับ M = เพิ่มเข้า BOM ตรง ๆ · บันทึกเป็น M = ส่งไปหน้า Modify (เพิ่มลูกใน BOM)
+  // แถวลูกใหม่ในแผง/ซับ · anchor = แถวที่คลิกขวา (โชว์ต่อจากแถวนั้น)
+  // บันทึกไม่นับ M = เพิ่มเข้า BOM ตรง ๆ · เป็น M = ส่งไปหน้า Modify
   const nid = () => "n" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const addDraft = (d) => { const id = nid(); put("n", id, null, { kind: "part", code: "", q: "", d: "", ...d, id }); return id; };
   const setDraft = (id, patch) => setS((s) => (s.n[id] ? { ...s, n: { ...s.n, [id]: { ...s.n[id], ...patch } } } : s));
-  // ★ 2026-12-15 #3 (ผู้ใช้อนุมัติ): × ลบแถวใหม่ทันที (ยังไม่บันทึก · กดบ่อย) + ข้อความ "ย้อน" 8 วิ → ใส่กลับตำแหน่งเดิม
-  //   ใส่กลับครั้งเดียว (มี id นี้แล้ว = ไม่ใส่ซ้ำ) · ตำแหน่ง clamp ตามแถวที่เหลือ · Ctrl+Z ยังใช้ได้เหมือนเดิม
+  // × ลบแถวใหม่ทันที + ข้อความ "ย้อน" 8 วิ ใส่กลับตำแหน่งเดิม ครั้งเดียว (มี id แล้วไม่ใส่ซ้ำ · ตำแหน่ง clamp)
   const delDraft = (id) => {
     const n0 = S.n || {}; const d = n0[id]; const near = nearOf(Object.keys(n0), Object.keys(n0).indexOf(id));
     put("n", id, null, undefined);
@@ -103,8 +99,7 @@ export function useBomEdit({ plan, rel = null, onSaveDirect = null, onModify = n
     });
   };
   const drafts = Object.values(S.n || {});
-  // ★ 2026-12-04 ผู้ใช้: "ตารางซับ กับพาร์ท ด้วย" — แถวเบอร์ใหม่ของใบ (top) จากตาราง Total Part / Total Sub
-  //   บันทึกไม่นับ M = เพิ่มเข้า plan.extra (แบบเดียวกับปุ่ม "เพิ่มรายการ") · บันทึกเป็น M = ส่งไปแท็บเพิ่มเบอร์ของหน้า Modify
+  // แถวเบอร์ใหม่ระดับใบ (top) จาก Total Part / Total Sub · ไม่นับ M = เข้า plan.extra · เป็น M = แท็บเพิ่มเบอร์ของ Modify
   const numOf = (v) => Number(thaiNum(String(v ?? "")).replace(/,/g, ""));
   const hasTop = drafts.some((d) => d.top);
   const haveCodes = useMemo(() => { if (!hasTop) return null; const n = needOf(plan); const m = new Map();
@@ -143,7 +138,7 @@ export function useBomEdit({ plan, rel = null, onSaveDirect = null, onModify = n
     if (r.cx) return false;
     if (ITEM_F.has(f)) return !!r.own;
     if (f === "tq") return (r.kind === "part" || r.kind === "sub") && r.qr !== false;
-    // ★ 2026-11-17 ผู้ใช้: "เบอร์ไม่สามารถแก้ได้หรอ" → เบอร์ที่ปล่อยตรง ๆ (ไม่ได้เป็นลูกใน BOM) ก็แก้ได้ — บันทึกเป็น M: ยกเลิกเบอร์เดิม + เพิ่มเบอร์ใหม่ (จำนวน / ยาว / วัสดุ เดิม)
+    // เบอร์ที่ปล่อยตรง ๆ (ไม่เป็นลูกใน BOM) ก็แก้ได้ — บันทึกเป็น M: ยกเลิกเบอร์เดิม + เพิ่มเบอร์ใหม่ (จำนวน/ยาว/วัสดุเดิม)
     if (f === "rc") return (r.kind === "part" || r.kind === "sub") && r.qr !== false;
     if (f === "m" || f === "h" || f === "ml") return r.kind === "part";
     if (f === "um") return r.kind === "hw";
@@ -210,8 +205,8 @@ export function useBomEdit({ plan, rel = null, onSaveDirect = null, onModify = n
       const pk = owner + "|" + idx; if (promoted.has(pk)) return promoted.get(pk);
       const src = fxLine(owner, idx); if (!src) return null; const it = [src[0], src[1], src[2]]; o.items.push(it); promoted.set(pk, it); return it; };
     const setCode = (scope, owner, idx, from, to) => { const o = own(scope, owner); const it = itemAt(scope, owner, idx); if (!it) return;
-      // ซับ: เปลี่ยนเบอร์ในบรรทัดจากแบบ (full) ด้วย — เบอร์เดิมไม่โผล่กลับมาเป็นบรรทัดแยก (BOM / ใบเบิก) · จดไว้ใน fullRen → "อัปเดต BOM จากคลัง" ทีหลังยังเป็นเบอร์ใหม่
-      // ★ 2026-12-08 แผงก็จดไว้ (o.fullRen) — วางแบบใน Modify จะได้รู้ว่าเบอร์ตามแบบถูกเปลี่ยนชื่อในใบแล้ว ไม่ขึ้นเป็น "ลูกถูกเอาออก + ลูกใหม่"
+      // ซับ: เปลี่ยนเบอร์ในบรรทัดจาก full ด้วย กันเบอร์เก่าโผล่เป็นบรรทัดแยก · จด fullRen (แผงด้วย)
+      // ให้ "อัปเดต BOM จากคลัง" และการวางแบบใน Modify รู้ว่าเป็นการเปลี่ยนชื่อ
       if (scope === "panel") { o.fullRen = fullRenSet(o.fullRen, from, to); if (!Object.keys(o.fullRen).length) delete o.fullRen; }
       if (scope === "sub") { o.fullRen = fullRenSet(o.fullRen, from, to); if (!Object.keys(o.fullRen).length) delete o.fullRen; if ((o.full || []).some((f) => NC(f[1]) === NC(from))) o.full = applyFullRen(o.full, { [NC(from)]: to }); }
       if (it[0] === "sub") { if (!findKey(bom.subs, to)) { errs.push(`${to}: ยังไม่มี BOM ของซับนี้ในใบ — เปลี่ยนเป็นซับใหม่ทำผ่าน ✎ Modify (เพิ่มเบอร์ / วางแบบ)`); return; } }
@@ -283,7 +278,7 @@ export function useBomEdit({ plan, rel = null, onSaveDirect = null, onModify = n
     // ไม่มีในใบ Modify → บันทึกตรงก่อน: รายละเอียด / FINISH / Rev / H / ความยาวเส้น / U.M. / รายละเอียดแผง / แผง (ที่อยู่ · แบบ)
     const direct = list.filter((e) => e.unit || e.ex || (e.attr && !((e.f === "m" && e.kd === "part") || (e.f === "l" && !e.hw && e.kd !== "panel"))));
     const rest = list.filter((e) => !direct.includes(e));
-    // บรรทัดของซับที่มีแต่ใน full → ย้ายเข้า BOM ระบบก่อน (ยอดเท่าเดิม) ใบ Modify จะได้ชี้บรรทัดได้ (ยกเลิก / แทนที่ / จำนวนใหม่ มีประวัติ M ตามปกติ)
+    // บรรทัดที่มีแต่ใน full → ย้ายเข้า BOM ก่อน ให้ใบ Modify ชี้บรรทัดได้ (มีประวัติ M ตามปกติ)
     const fxE = rest.filter((e) => e.scope && isFx(e.scope, e.owner, e.idx));
     if (fxE.length && !onSaveDirect) { await askConfirm({ title: "บันทึกเป็น M ไม่ได้", message: `${[...new Set(fxE.map((e) => e.code))].join(", ")} มาจากแบบของซับในคลัง (ยังไม่อยู่ใน BOM ระบบ) — ต้องมีสิทธิ์บันทึกตรงก่อน`, tone: "warn", confirmText: "ตกลง", cancelText: "ปิด" }); return; }
     if (direct.length) {
@@ -304,7 +299,7 @@ export function useBomEdit({ plan, rel = null, onSaveDirect = null, onModify = n
       if (onSaveDirect) { setBusy(true); try { await onSaveDirect(np); } finally { setBusy(false); } }
     }
     const chg = {}, bchg = {}, matChg = []; const adds = []; const badds = [];
-    // เปลี่ยนเบอร์ของเบอร์ที่ปล่อยตรง ๆ → ยกเลิกเบอร์เดิม + เพิ่มเบอร์ใหม่ (ค่าเดิม) · เบอร์ใหม่ซ้ำกับที่มีในใบ = ไม่ให้
+    // เปลี่ยนเบอร์ที่ปล่อยตรง ๆ = ยกเลิกเดิม + เพิ่มใหม่ · เบอร์ใหม่ซ้ำกับที่มีในใบ = ไม่ให้
     const nd = rest.some((e) => e.rc && !e.occ.length) ? needOf(plan) : null;
     if (nd) {
       const dup = rest.filter((e) => e.rc && !e.occ.length && [...nd.parts, ...nd.subs].some((x) => NC(x.code).replace(/\s+/g, "") === NC(e.to).replace(/\s+/g, "") && !x.cancelled));
@@ -334,7 +329,7 @@ export function useBomEdit({ plan, rel = null, onSaveDirect = null, onModify = n
     const firstB = Object.keys(bchg)[0] || (badds[0] ? `${badds[0].scope}|${badds[0].owner}` : null);
     onModify({ chg, bchg, matChg, ...(adds.length ? { adds } : {}), ...(badds.length ? { badds } : {}), ...(firstB ? { bscope: firstB.split("|")[0], bowner: firstB.split("|")[1] } : {}) });
   }
-  // ★ 2026-11-12 R8: มีที่แก้ค้าง (ยังไม่กดบันทึก) แล้วรีเฟรช / ปิดแท็บ → เบราว์เซอร์ถามก่อน (เดิมหายเงียบ)
+  // มีที่แก้ค้างแล้วรีเฟรช/ปิดแท็บ → เบราว์เซอร์ถามก่อน
   const dirty = list.length > 0 || nBad > 0;
   useEffect(() => {
     if (!dirty) return undefined;

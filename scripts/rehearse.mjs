@@ -45,7 +45,7 @@ import path from "node:path";
 import readline from "node:readline";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import { batch3Replaced, b2AfterBatch3, sec2Replaced, batch4Replaced, checkAfterReplaced } from "./b3-replaced.mjs";
+import { batch3Replaced, b2AfterBatch3, sec2Replaced, batch4Replaced, batch4Created, checkAfterReplaced } from "./b3-replaced.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const argv = process.argv.slice(2);
@@ -444,7 +444,7 @@ const STAGES = [
       return { ok: !r.problems.length, summary: r.summary, details: r.problems.slice(0, 12) };
     } },
     ...(W2 ? [{ id: "web3-db3", name: "เว็บรุ่นปัจจุบัน (ชุด 3) กับฐานหลังชุด 3", async run() {
-      const r = await webCheck(headWeb(), "");
+      const r = await webCheck(headWeb(), "", batch4Created(ROOT));
       return { ok: !r.problems.length, summary: r.summary, details: r.problems.slice(0, 12) };
     } }] : []),
   ] : []),
@@ -533,7 +533,7 @@ const STAGES = [
         details: [...bad.map((x) => `✗ ${x.name}: ${x.extra}`), ...r.problems.slice(0, 12)] };
     } },
     ...(W2 ? [{ id: "web3-db4", name: "เว็บรุ่นปัจจุบันกับฐานหลัง sec2", async run() {
-      const r = await webCheck(headWeb(), "");
+      const r = await webCheck(headWeb(), "", batch4Created(ROOT));
       return { ok: !r.problems.length, summary: r.summary, details: r.problems.slice(0, 12) };
     } }] : []),
   ] : []),
@@ -558,6 +558,10 @@ const STAGES = [
       return { ok: !r.problems.length && !bad.length, summary: `${r.summary} · เขียนจริง ${w.length - bad.length}/${w.length} ข้อ`,
         details: [...bad.map((x) => `✗ ${x.name}: ${x.extra}`), ...r.problems.slice(0, 12)] };
     } },
+    ...(W2 ? [{ id: "web3-db5", name: "เว็บรุ่นปัจจุบันกับฐานหลังชุด 4", async run() {
+      const r = await webCheck(headWeb(), "");
+      return { ok: !r.problems.length, summary: r.summary, details: r.problems.slice(0, 12) };
+    } }] : []),
   ] : []),
 ];
 
@@ -578,14 +582,16 @@ let webHead = null;
 function headWeb() { return webHead || (webHead = buildWeb("head", ROOT)); }
 
 // เปิดหน้าเว็บทุกเมนู + api-check ของโค้ดรุ่นนั้น (ใช้ร่วมกับขั้นชุด 3)
-async function webCheck(web, ref) {
+// later = ฟังก์ชันของชุดที่ยังไม่ได้รันในขั้นนี้ (SQL ขึ้นก่อนเว็บ) → rpc ที่ยังไม่มีให้แสดงเป็นข้อมูล ไม่ตก · ขั้น web3-db5 ตรวจแบบไม่ยอม
+async function webCheck(web, ref, later = []) {
   const s = await smoke(web);
   const p = smokeProblems(s);
   const ac = sh(process.execPath, [path.join(ROOT, "scripts", "api-check.mjs"), `--db=${DB}`, "--json", ...(ref ? [`--ref=${ref}`] : [])]);
   let api = null; try { api = JSON.parse(ac.out.trim().split("\n").pop()); } catch { /* อ่านผลไม่ได้ */ }
   if (!api) p.push("api-check รันไม่ได้: " + (ac.err || ac.out).trim().split("\n")[0]);
-  else p.push(...api.bad.map((b) => "api-check: " + b));
-  const apiTxt = api ? ` · api-check rpc ${api.rpcCalls} จุด / from ${api.tableCalls} จุด ไม่ตรง ${api.bad.length}` : "";
+  const wait = api ? api.bad.filter((b) => { const m = b.match(/ rpc (\w+): ไม่มีฟังก์ชันนี้ในฐาน$/); return m && later.includes(m[1]); }) : [];
+  if (api) p.push(...api.bad.filter((b) => !wait.includes(b)).map((b) => "api-check: " + b));
+  const apiTxt = api ? ` · api-check rpc ${api.rpcCalls} จุด / from ${api.tableCalls} จุด ไม่ตรง ${api.bad.length - wait.length}${wait.length ? ` · รอชุดถัดไป ${wait.length}` : ""}` : "";
   return { problems: p, summary: (p.length ? `พบปัญหา ${p.length} จุด` : `เปิด ${s.visited.length} หน้า · API ปกติ ${s.okCalls} ครั้ง · ไม่มีปัญหา`) + apiTxt };
 }
 

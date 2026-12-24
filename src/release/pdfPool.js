@@ -1,5 +1,5 @@
-// ★ 2026-12-04 กลุ่ม Web Worker อ่าน PDF พร้อมกันหลายไฟล์ (จำนวน = แกน CPU − 1 · สูงสุด 12)
-//   readInPool(ArrayBuffer, ชื่อไฟล์) → [doc, …] (ไฟล์หลายหน้า = หลายแบบ) · worker ใช้ไม่ได้ (เบราว์เซอร์เก่า / โหลดไม่ขึ้น) → reject "NO_WORKER" ให้ผู้เรียกอ่านบนหน้าหลักแทน
+// กลุ่ม Web Worker อ่าน PDF พร้อมกัน (แกน CPU − 1 · สูงสุด 12) · readInPool(ArrayBuffer, ชื่อไฟล์) → [doc, …] (หลายหน้า = หลายแบบ)
+// worker ใช้ไม่ได้ → reject "NO_WORKER" ให้ผู้เรียกอ่านบนหน้าหลักแทน
 const MAX = Math.max(1, Math.min((globalThis.__pdfPoolMax || 12), ((typeof navigator !== "undefined" && navigator.hardwareConcurrency) || 4) - 1));
 let workers = null; let broken = false; let seq = 0; let idleT = null;
 const waiting = new Map();   // id → { resolve, reject }

@@ -49,7 +49,7 @@ export function asmProgress({ bom = [], installed = [], session = [], pack = fal
   const left = counted.reduce((s, r) => s + r.left, 0);
   const shortParts = counted.filter((r) => r.left > 0).length;
   const over = rows.reduce((s, r) => s + r.over, 0);
-  // ของนอกรายการโชว์แยกแถว แต่ไม่ทำให้ "ไม่ครบ" — คำเตือนก่อนบันทึกเดิมก็ไม่นับ (บั้งที่รายการยังไม่ตรงของจริงใส่ได้ตามปกติ)
+  // ของนอกรายการโชว์แยกแถวแต่ไม่ทำให้ "ไม่ครบ" (บั้งที่รายการยังไม่ตรงของจริงใส่ได้ตามปกติ)
   const extraQty = extra.reduce((s, x) => s + x.have, 0);
   const state = !rows.length ? "nobom" : left > 0 ? "short" : over > 0 ? "over" : "complete";
   return { sets, rows, extra, extraQty, need, have, left, shortParts, over, state, complete: state === "complete", hasBom: rows.length > 0 };

@@ -1,6 +1,5 @@
-// ★ 2026-12-01 ขนาดแผง (กว้าง × สูง) ของ Release ที่บันทึกไปแล้ว — ใบที่สร้างก่อนมีตัวอ่าน "UNIT DIM" ยังไม่มีขนาด → ตร.ม. ในหน้า กำลังการผลิต ไม่นับ
-//   กด → เลือกโฟลเดอร์ของโปรเจคในแชร์ไดร์ฟ (เหมือน "หาแบบที่ขาด") → ไล่แบบแผงที่ชื่อตรงกับแบบแผงในใบ → อ่าน UNIT DIM → โชว์ให้ตรวจ → ใช้ = เก็บใน BOM แผงของใบนี้
-//   ไม่แตะจำนวน / ล็อต / QR · ไม่มีการเขียนอะไรลงไดร์ฟ
+// หาขนาดแผง (UNIT DIM) จากแบบในแชร์ไดร์ฟ ให้ใบที่ยังไม่มีขนาด (ตร.ม. หน้า กำลังการผลิต ไม่นับ) → เก็บใน BOM แผง
+// ไม่แตะจำนวน / ล็อต / QR · ไม่เขียนอะไรลงไดร์ฟ
 import { useState } from "react";
 import { nf, findKey, readPdfFilesBy, dwgRev, isOldDwgPath, dwgFileBase, dwgNameMatches, dwgSig, pickDwg } from "./releaseCore.js";
 
@@ -30,7 +29,6 @@ export default function PanelSizeFinder({ plan, onPlanChange, projectCode }) {
     const files = [];
     const walk = async (d, prefix) => { for await (const [name, h] of d.entries()) { if (isOldDwgPath(name)) continue; if (h.kind === "directory") await walk(h, prefix + name + "/"); else if (/\.pdf$/i.test(name)) files.push({ name, path: prefix + name, h }); } };
     try { await walk(root, ""); } catch (e) { setSt({ s: "err", msg: "อ่านโฟลเดอร์ไม่ได้: " + (e?.message || e) }); return; }
-    // ★ 2026-12-04 ผู้ใช้: "เร็วขึ้น 10 เท่า" — อ่านไฟล์ที่ชื่อตรงของทุกแผงพร้อมกันทีเดียว (เดิมอ่านทีละไฟล์) · ผลเหมือนเดิม
     const byPath = new Map();
     { const todo = [...new Map(missing.flatMap((code) => files.filter((f) => dwgNameMatches(f.name, code))).map((f) => [f.path, f])).values()];
       const got = await Promise.all(todo.map(async (f) => { try { return await f.h.getFile(); } catch { return null; } }));

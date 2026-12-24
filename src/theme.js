@@ -1,6 +1,5 @@
-// ★ 2026-12-09 ธีมสลับได้ 2 แบบ — soft (ธีม 3 คราม/พาสเทล · ค่าเริ่มต้น) / night (ธีม 2 โหมดมืด)
-//   จำต่อเครื่องใน localStorage "mls-theme" · ตั้ง <html data-theme="…"> ก่อน React วาด (กันจอกะพริบ)
-//   สีจริงอยู่ใน styles.css (:root / :root[data-theme="night"]) และ station.css
+// ธีม soft (ค่าเริ่มต้น) / night จำต่อเครื่องใน localStorage "mls-theme" · ตั้ง <html data-theme> ก่อน React วาด กันจอกะพริบ
+// สีจริงอยู่ใน styles.css (:root / :root[data-theme="night"]) และ station.css
 import { useEffect, useState } from "react";
 
 const KEY = "mls-theme";
@@ -17,8 +16,6 @@ export function applyTheme() {
     if (meta) meta.setAttribute("content", THEME === "night" ? "#0b0e13" : "#eceffa");
   } catch { /* ignore */ }
 }
-
-export function getTheme() { return THEME; }
 
 export function setTheme(t) {
   if (!THEMES.includes(t) || t === THEME) return;

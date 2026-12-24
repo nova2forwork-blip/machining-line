@@ -1,9 +1,5 @@
-// ══════════════════════════════════════════════════════════════════════════
-// ปล่อยงานแบบใหม่ (2026-10-13) — แกนข้อมูล (ไม่มี UI / ไม่แตะฐานข้อมูล)
-//   ① สร้าง Release  ② ลง Address & Unit  ③ อัพ PDF แผง/ซับ/พาร์ท → สร้าง BOM  ④ บันทึก
-//   ระบบนับแผงต่อแบบ · แตก BOM ทั้งใบ · เทียบ PDF กับ BOM เดิมในระบบ แล้วเตือนค่าที่ไม่ตรง/ผิด
-// รูปแบบรายการใน BOM: [kind, code, qty, rev?, chg?]   kind = "sub" | "part" | "hw"   chg "ยกเลิก" = ข้าม
-// ══════════════════════════════════════════════════════════════════════════
+// แกนข้อมูลปล่อยงาน (ไม่มี UI / ไม่แตะฐานข้อมูล): นับแผงต่อแบบ · แตก BOM ทั้งใบ · เทียบ PDF กับ BOM ในระบบ
+// รายการใน BOM: [kind, code, qty, rev?, chg?] · kind = "sub" | "part" | "hw" · chg "ยกเลิก" = ข้าม
 
 export const KERF = 5;
 export const NC = (s) => String(s || "").trim().toUpperCase().replace(/\s+/g, " ");
@@ -12,10 +8,10 @@ export const near = (a, b, t = 0.01) => a != null && b != null && Math.abs(a - b
 export const fnum = (v) => { const n = parseFloat(v); return isNaN(n) ? null : n; };
 export const isStar = (code) => /\*$/.test(String(code || "").trim());
 const clone = (o) => JSON.parse(JSON.stringify(o || {}));
-// ★ 2026-11-30 ไม่เจอตรงตัว → ลองตัวอักษรท้ายเบอร์ที่เขียนติด / เว้นวรรค: "AP2-416A" (BOM ของซับ SAAP2-098) = "AP2-416 A" (แบบพาร์ท) · ไม่แตะเบอร์ที่มีดาว (Site Item)
+// ไม่เจอตรงตัว → ลองตัวอักษรท้ายเบอร์ที่เขียนติด/เว้นวรรค ("AP2-416A" = "AP2-416 A") · ไม่แตะเบอร์มีดาว (Site Item)
 const gluedAlt = (n) => { let m = /^(.*\d)([A-Z])$/.exec(n); if (m) return `${m[1]} ${m[2]}`; m = /^(.*\d) ([A-Z])$/.exec(n); return m ? m[1] + m[2] : null; };
-// ★ 2026-11-30 คลังมีเบอร์คู่ "AP2-416A" (สร้างจาก BOM ซับ · ยังไม่มีวัสดุ) กับ "AP2-416 A" (จากแบบพาร์ท · มี INV / แผ่นคลี่) → เติมช่องที่ว่างของแต่ละตัวจากอีกตัว
-//   (ไม่ทับค่าที่มีอยู่แล้ว) · แก้ parts ในที่ · คืน { pairs: คู่ที่เจอ, parts }
+// เบอร์คู่เขียนติด/เว้นวรรค (จาก BOM ซับ vs จากแบบพาร์ท) เติมช่องว่างจากกันและกัน ไม่ทับค่าที่มี
+// แก้ parts ในที่ · คืน { pairs: คู่ที่เจอ, parts }
 export function mergeGluedTwins(parts) {
   const out = []; if (!parts) return { pairs: out, parts };
   const byNC = new Map(Object.keys(parts).map((k) => [NC(k), k]));
@@ -27,9 +23,8 @@ export function mergeGluedTwins(parts) {
   }
   return { pairs: out, parts };
 }
-// ★ 2026-12-02 เล่นซ้ำ Release จริง A10035: เบอร์มีดาว (Site Item / ส่งไซต์ "CA06-001 A*" · ซับ "SAVE01-083*") = ชิ้นเดียวกับเบอร์ไม่มีดาว แต่ถูกเก็บเป็นอีกเบอร์
-//   (สร้างจากบรรทัดใน BOM แผง — มีแค่ชื่อ / ยาว) → ไม่มี INV / แผ่นคลี่ / BOM ซับ ทั้งที่เบอร์ไม่มีดาวมีครบจากแบบ → ตรวจก่อนปล่อยหยุด (cutNoInv / subNoBom) ปล่อยแผงไม่ได้
-//   → เติมช่องที่ว่างของเบอร์มีดาวจากเบอร์ไม่มีดาว (ไม่ทับค่าที่มีอยู่ เช่นความยาวในบรรทัดของแผง) · ซับมีดาวที่ไม่มีลูก = ใช้ลูกของซับไม่มีดาว · แก้ในที่ · คืน bom เดิม
+// เบอร์มีดาว (Site Item) = ชิ้นเดียวกับเบอร์ไม่มีดาว แต่สร้างจากบรรทัด BOM จึงไม่มี INV / แผ่นคลี่ / BOM ซับ → ติดตรวจก่อนปล่อย (cutNoInv / subNoBom)
+// → เติมช่องว่าง/ลูกจากเบอร์ไม่มีดาว ไม่ทับค่าที่มี · แก้ในที่ · คืน bom เดิม
 export function fillStarFromBase(bom) {
   if (!bom) return bom;
   const base = (k) => String(k).replace(/\*$/, "").trim();
@@ -46,16 +41,14 @@ export function fillStarFromBase(bom) {
   return bom;
 }
 export const findKey = (obj, c) => { if (!obj || !c) return null; if (obj[c]) return c; const n = NC(c); const keys = Object.keys(obj); const k = keys.find((x) => NC(x) === n); if (k) return k; const alt = gluedAlt(n); return alt ? keys.find((x) => NC(x) === alt) || null : null; };
-// ★ 2026-11-03 รุ่น (revision) ของเบอร์: "HZ02-025 A" = เบอร์ HZ02-025 รุ่น A · ผู้ใช้: "ถ้ามีตัวชื่อเหมือนกันอยู่ ให้เลือกตัวที่ revise ล่าสุด"
-//   baseOf = เบอร์ไม่รวมตัวรุ่น/ดาว · revRank = A=1 … Z=26 (ไม่มี = 0) · findLatest = คีย์ของเบอร์เดียวกันที่รุ่นสูงสุด (รุ่นเท่ากัน = ตัวที่ตรงตัวสะกด)
+// "HZ02-025 A" = เบอร์ HZ02-025 รุ่น A · baseOf = เบอร์ไม่รวมตัวรุ่น/ดาว · revRank = A=1 … Z=26 (ไม่มี = 0)
 const REV_RE = /^(.*?)\s+([A-Z])(\*?)$/;
 export const baseOf = (c) => { const n = NC(c).replace(/\*$/, ""); const m = REV_RE.exec(n); return m ? m[1] : n; };
 // Rev ของแบบ: ช่อง REV. ของแถวในตาราง (ถ้าไม่ใช่ "-") → ไม่มี = ช่อง REV. ในกรอบชื่อแบบ · "" = ยังไม่มี Rev
 export const dwgRev = (d) => { const t = (d && d.title) || {}; const c = (v) => { const x = String(v ?? "").trim().toUpperCase(); return x && x !== "-" && x !== "—" ? x : ""; }; return c(t["REV."]) || c(t.SHEET_REV); };
 export const revLetter = (c) => { const m = REV_RE.exec(NC(c).replace(/\*$/, "")); return m ? m[2] : ""; };
-// ★ 2026-11-17 ผู้ใช้ยืนยัน: ตัวอักษรท้ายเบอร์ ("MFA183-5001 A") เป็น "ส่วนของเบอร์" ไม่ใช่ Rev — A กับ B คือคนละชิ้น · Rev จริงอยู่ที่ช่อง REV. ในแบบ
-//   เดิม (2026-11-03) ถือว่าเป็น Rev: มี "X B" แล้ว = ซ่อน / ไม่รับ "X A" และ BOM ที่เขียน "X A" ถูกเปลี่ยนไปปล่อย "X B" → ผิดเมื่อ A กับ B เป็นคนละชิ้น
-//   ตอนนี้: findLatest = เบอร์ตรงตัวเท่านั้น · ยกเว้นเบอร์ที่เขียนมา "ไม่มีตัวอักษรท้าย" (ใบปะหน้าเขียน "MFA183-5001") และในชุดนั้นมีเบอร์ฐานนี้ตัวเดียว → ใช้ตัวนั้น
+// ตัวอักษรท้ายเบอร์ ("MFA183-5001 A") เป็นส่วนของเบอร์ ไม่ใช่ Rev (Rev จริงอยู่ช่อง REV. ในแบบ) → findLatest = เบอร์ตรงตัว
+// ยกเว้นเขียนมาไม่มีตัวอักษรท้าย และเบอร์ฐานนี้มีตัวเดียว → ใช้ตัวนั้น
 export function findLatest(obj, c) {
   if (!obj || !c) return null;
   const exact = findKey(obj, c); if (exact) return exact;
@@ -64,12 +57,11 @@ export function findLatest(obj, c) {
   return fam.length === 1 ? fam[0] : null;
 }
 // รุ่นที่ใหม่กว่า "ของเบอร์เดียวกัน" ที่มีอยู่แล้ว (ไว้เตือน/ข้ามไฟล์รุ่นเก่า) → คีย์ หรือ null
-export const newerRevOf = (_obj, _c) => null;   // ★ 2026-11-17 ตัวอักษรท้ายเบอร์ไม่ใช่ Rev → ไม่มี "รุ่นใหม่กว่า" ของเบอร์อื่น (ไฟล์ที่วางไม่ถูกข้าม / ไม่ถูกสลับเบอร์)
+export const newerRevOf = (_obj, _c) => null;   // ตัวอักษรท้ายเบอร์ไม่ใช่ Rev → ไม่มี "รุ่นใหม่กว่า" ของเบอร์อื่น (ไฟล์ที่วางไม่ถูกข้าม/สลับเบอร์)
 export const nf = (n, d = 0) => Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
 export const nlen = (n) => (n == null || n === "" ? "" : Number(n).toLocaleString("en-US", { maximumFractionDigits: 2 }));
 
 // ── Category ตามกติกาเบอร์ (ตรงไฟล์ Excel จริง 1,042/1,042) ──
-export const CATS = ["MACHINING PART", "BENDING PART", "STEEL PART", "SUB-ASSEMBLY PART", "SUB-ASSEMBLY BY ENCLOS", "GLASS", "FASTENER & GASKET", "VENT"];
 export const QR_CATS = new Set(["MACHINING PART", "BENDING PART", "STEEL PART", "SITE ITEM"]);   // พาร์ทที่ผลิตเอง = มี QR (Site Item = ชิ้นที่มี * ส่งไปไซต์ แต่ยังผลิตเอง)
 export const PROCS = ["พับ", "เชื่อม", "ยิง", "Site Item"];   // ลำดับแสดงผล: พับ · เชื่อม · ยิง · Site Item
 // หมวดอัตโนมัติ (ปุ่ม Auto): เบอร์ที่มี * = SITE ITEM · ที่เหลือตามรหัสเบอร์ (ruleCatBase)
@@ -77,9 +69,8 @@ export function ruleCat(code, kind, inv = "") {
   if (kind !== "sub" && kind !== "enclos" && isStar(code)) return "SITE ITEM";
   return ruleCatBase(code, kind, inv);
 }
-// ★ 2026-12-11 ผู้ใช้: "ดูที่หมวดหมู่ในใบ Take Off" — INV บอกว่าวัสดุอยู่ Take Off หมวดไหน (PRJ-TW-INV-K01 = Galvanized · D = Alum Panel · ST = Steel)
-//   เบอร์ FS… ที่เป็น galvanized backpan (INV KA / KB / KD) = แผ่นพับ → งานพับ (ไม่ใช่งานเหล็ก) · INV แผ่นอลู D… = งานพับ · INV ST / FS = งานเหล็ก
-//   ไม่มี INV / INV กลุ่มอื่น (extrusion AL / E / S …) → ใช้กฎเบอร์ตามเดิม
+// หมวด Take Off จาก INV (PRJ-TW-INV-K01 = Galvanized · D = Alum Panel · ST = Steel) ใช้แยกหมวดงาน
+// FS… ที่ INV KA/KB/KD (galvanized backpan) หรือ D… = งานพับ · ST / FS = งานเหล็ก · ไม่มี INV / กลุ่มอื่น (AL / E / S …) = กฎเบอร์
 export const invGroup = (inv) => { const v = NC(inv || ""); const m = /-([A-Z]+)\d/.exec(v) || /^([A-Z]+)\d/.exec(v); return m ? m[1] : ""; };
 export function invCat(inv) {
   const g = invGroup(inv); if (!g) return null;
@@ -87,8 +78,7 @@ export function invCat(inv) {
   if (g === "ST" || g === "FS") return "STEEL PART";
   return null;
 }
-// ★ 2026-12-11 ผู้ใช้: "งานพับ ทำไมมาอยู่ machine" (MFA183-5001 A = ช่องพับ AA5052 แต่ขึ้น MACHINING PART)
-//   บางโปรเจคเติม "M" หน้าเบอร์ทั้งโปรเจค (MAL / MAT / MFA / MSAAT …) → ตัด M ออกก่อนดูหมวด เมื่อที่เหลือเป็นหมวดพับ / เหล็ก / ซับ
+// บางโปรเจคเติม "M" หน้าเบอร์ทั้งโปรเจค (MAL / MFA / MSAAT …) → ตัดก่อนดูหมวด เมื่อที่เหลือเป็นหมวดพับ/เหล็ก/ซับ ไม่งั้นงานพับไปอยู่ MACHINING
 export const stripPrjM = (c) => (/^M(SF|AP|SP|FA|FS|SAAL|SAAP|SASF)/.test(c) ? c.slice(1) : c);
 export function ruleCatBase(code, kind, inv = "") {
   const c = stripPrjM(NC(code));
@@ -113,11 +103,8 @@ export function ruleProc(code) {
   return "ยิง";
 }
 export const procList = (v) => String(v || "").split(/\s*,\s*/).filter(Boolean);
-// แถวใน BOM ของ PDF → ชนิด
-// ★ 2026-12-10 ผู้ใช้: "สกรูมันไม่ไปอยู่ในหมวด Fastener" (A10042-US M-008: 402W / 403N / A26 ลูกใหม่ของซับจากแบบ → ลงเป็นพาร์ท = MACHINING PART)
-// ชนิดของลูกใหม่ที่อ่านจากตาราง BOM ในแบบ (แถวในตารางไม่บอกชนิด):
-//   1) ชนิดที่รู้อยู่แล้ว — ใบนี้ / ใบอื่นของโปรเจคเดียวกัน (bom.parts[code].k) · 2) เบอร์ซับ (SA… / มีในซับ) · 3) คำอธิบายเป็นสกรู / น็อต / แหวน / ยาง ฯลฯ และไม่มีความยาว = อุปกรณ์
-//   ไม่เข้าข้อไหน = "" (ให้ผู้เรียกใช้ค่าเดิม = พาร์ท)
+// ชนิดของลูกใหม่จากตาราง BOM ในแบบ (แถวไม่บอกชนิด) ไล่ตาม: ชนิดที่รู้แล้วในโปรเจค (bom.parts[code].k) → เบอร์ซับ → คำอธิบายเป็นสกรู/ยาง ฯลฯ และไม่มีความยาว = อุปกรณ์
+// ไม่เข้าข้อไหน = "" (ผู้เรียกใช้ค่าเดิม = พาร์ท)
 export const HW_DESC = /\b(SCREWS?|NUTS?|WASHERS?|BOLTS?|RIVETS?|ANCHORS? BOLTS?|GASKETS?|TAPES?|SEALANT|SILICONE|SETTING BLOCKS?|INSERTS?|STUDS?|PINS?)\b/i;
 export function childKindOf(row, plans = []) {
   if (!row || !row.code) return "";
@@ -134,8 +121,8 @@ export function childKindOf(row, plans = []) {
   if (HW_DESC.test(String(row.desc || row.d || "")) && !(L > 0)) return "hw";
   return "";
 }
-// ★ 2026-12-10 ผู้ใช้: "ถ้ามีปัญหาอยู่ผิดที่อีก ให้ย้ายได้" — อุปกรณ์ (hw) ที่อ่านผิด → ย้ายกลับเป็นพาร์ทผลิตเองได้ (เดิมย้ายหมวดได้แค่พาร์ท → FASTENER)
-// เปลี่ยนชนิดเบอร์ใน BOM ของใบ: bom.parts[code].k + ลูกในแผง / ซับ (items / full) · คืน bom ใหม่ (ไม่แก้ของเดิม) · ไม่มีอะไรเปลี่ยน = bom เดิม
+// ย้ายชนิดเบอร์ได้ทั้งสองทาง (อุปกรณ์ที่อ่านผิด ↔ พาร์ท): bom.parts[code].k + ลูกในแผง/ซับ (items / full)
+// คืน bom ใหม่ (ไม่แก้ของเดิม) · ไม่มีอะไรเปลี่ยน = bom เดิม
 export function setPartKind(bom, codes, kind) {
   if (!bom || !codes || !codes.length || (kind !== "hw" && kind !== "part")) return bom;
   const want = new Set(codes.map((c) => NC(c))); let changed = false;
@@ -154,12 +141,10 @@ export function guessKind(row) {
   return "part";
 }
 
-// ══ อ่าน PDF แบบ shop drawing (text PDF — ไม่ใช่สแกน) ด้วยตำแหน่งคำ ══
-//   แผง: ตาราง "UAxxxx BILL OF MATERIALS" · ซับ: หัวกระดาษ + BOM · พาร์ท: หัวกระดาษ PART NO./LENGTH/INV.CODE/DEVELOP
-// นิ้วแบบเศษส่วน → มม. (ปัด 0.1) · ไม่ใช่รูปแบบนิ้ว = null (ตัวเลขธรรมดาถือเป็นมม. ตามเดิม)
+// อ่าน text PDF (ไม่ใช่สแกน) ด้วยตำแหน่งคำ · inchToMm: นิ้วเศษส่วน → มม. (ปัด 0.1) · ไม่ใช่รูปแบบนิ้ว = null (ตัวเลขธรรมดาถือเป็นมม.)
 export function inchToMm(v) {
   const t = String(v ?? "").trim().replace(/[″”]/g, '"').replace(/[′’]/g, "'"); if (!t) return null;
-  // ฟุต-นิ้ว: 16'-2" · 7'-11 1/2" · 8'-0" · 3'-5 1/2"  (★ 2026-11-10 แบบซับ US)
+  // ฟุต-นิ้ว: 16'-2" · 7'-11 1/2" · 8'-0" · 3'-5 1/2" (แบบซับ US)
   const ft = /^(\d+)'\s*-?\s*(?:(\d+)(?:\s+(\d+)\/(\d+))?|(\d+)\/(\d+))?\s*"?$/.exec(t);
   if (ft) { const inch = (+ft[2] || 0) + (ft[3] ? +ft[3] / +ft[4] : 0) + (ft[5] ? +ft[5] / +ft[6] : 0); return Math.round((+ft[1] * 12 + inch) * 25.4 * 10) / 10; }
   const m = /^(?:(\d+(?:\.\d+)?)(?:\s+|\s*-\s*))?(\d+)\s*\/\s*(\d+)\s*"?$/.exec(t) || (/^(\d+(?:\.\d+)?)\s*"$/.exec(t) ? [null, t.replace(/"/, ""), "0", "1"] : null);
@@ -167,18 +152,15 @@ export function inchToMm(v) {
   const whole = m[1] ? parseFloat(m[1]) : 0, num = +m[2], den = +m[3]; if (!den) return null;
   return Math.round((whole + num / den) * 25.4 * 10) / 10;
 }
-// ★ 2026-11-11 ความยาวน่าสงสัย: ตัวอ่านรุ่นก่อน 10/11/2569 อ่านความยาวแบบฟุต-นิ้ว (3'-5 1/2") ได้แค่เลขฟุตตัวหน้า → เก็บเป็น 3 มม.
-//   ค่าที่เป็นจำนวนเต็ม 1–40 จึงน่าจะเป็น "จำนวนฟุต" ไม่ใช่มม. (ชิ้นงานจริงสั้นขนาดนี้และลงตัวพอดีมีน้อย) — ให้คนตรวจ ไม่แก้เอง
-// ★ 2026-12-04 ผู้ใช้: "ต่อเลย" (ตรวจ 8 เบอร์กับแบบจริง = ชิ้นสั้นจริงทุกเบอร์) — เบอร์ที่คลังมีแบบที่เก็บ "หลัง" แก้ตัวอ่านฟุต-นิ้ว
-//   (e.at ≥ 11/11/2569) = ความยาวมาจากตัวอ่านใหม่แล้ว → ไม่ต้องเตือนในคลัง / หน้า Release (ตอนอัปแบบยังเตือนให้ดูทีละไฟล์เหมือนเดิม)
+// ความยาวจำนวนเต็ม 1–40 น่าสงสัยว่าเป็นเลขฟุตที่อ่านมาเป็นมม. (จาก 3'-5 1/2") → ให้คนตรวจ ไม่แก้เอง
+// แบบที่เก็บตั้งแต่ FT_FIX_AT (อ่านฟุต-นิ้วถูกแล้ว) ไม่ต้องเตือนในคลัง / หน้า Release · ตอนอัปแบบยังเตือน
 const FT_FIX_AT = Date.parse("2026-11-11T00:00:00+07:00");
 export const lenFromNewReader = (e) => { const t = e && e.path && e.at ? Date.parse(e.at) : NaN; return Number.isFinite(t) && t >= FT_FIX_AT; };
-// ★ 2026-12-04 ผู้ใช้: "ต่อเลย" — เบอร์ที่ไม่มีแบบให้ตัวอ่านเทียบ (แบบ AU / ไม่มีไฟล์) → คนเปิดแบบดูแล้วกด "ยืนยันความยาว"
-//   เก็บในแถว LIB: lenOk = { เบอร์: ความยาวที่ยืนยัน } · ความยาวเปลี่ยนภายหลัง = ยืนยันเดิมไม่นับ (เตือนใหม่)
+// เบอร์ไม่มีแบบให้เทียบ (แบบ AU / ไม่มีไฟล์) คนกด "ยืนยันความยาว" ได้ → LIB.lenOk = { เบอร์: ความยาว } · ความยาวเปลี่ยน = เตือนใหม่
 export const lenConfirmed = (lenOk, code, l) => { if (!lenOk) return false; const k = Object.keys(lenOk).find((x) => NC(x) === NC(code)); return k != null && Number(lenOk[k]) === Number(l); };
 export const suspectLen = (l) => { const n = Number(l); return Number.isFinite(n) && n >= 1 && n <= 40 && Math.abs(n - Math.round(n)) < 1e-9; };
-// ★ 2026-11-11 แถวที่ปล่อยแล้วซึ่งยังเก็บความยาว / วัสดุ "ค่าเดิม" ไม่ตรงกับใบหลัก (หลัง Modify / เปลี่ยนวัสดุ / แก้ความยาวที่อ่านผิด)
-//   คืน [{ id, lot, code, kind, qty, len:{from,to}|null, mat:{from,to}|null, toLen, toInv }] — พาร์ท: ความยาว + วัสดุ · ซับ: ความยาว
+// แถวที่ปล่อยแล้วยังเก็บความยาว/วัสดุไม่ตรงใบหลัก · คืน [{ id, lot, code, kind, qty, len:{from,to}|null, mat:{from,to}|null, toLen, toInv }]
+// พาร์ท: ความยาว + วัสดุ · ซับ: ความยาว
 export function staleReleasedRows(need, lots) {
   const eq = (a, b) => String(a || "").trim().toUpperCase() === String(b || "").trim().toUpperCase();
   const pBy = new Map(need.parts.map((x) => [NC(x.code), x])), sBy = new Map(need.subs.map((x) => [NC(x.code), x]));
@@ -197,10 +179,8 @@ export function staleReleasedRows(need, lots) {
   }
   return out;
 }
-// ★ 2026-12-01 ผู้ใช้: "เอามาจาก แบบ" — ขนาดแผง (กว้าง × สูง) จากแบบแผง → คิดตารางเมตรงานประกอบ / แพ็ก (หน้า กำลังการผลิต)
-//   แบบ US (A10035): "UNIT DIM. WIDTH = 3'-0 5/8"" · "UNIT DIM. HEIGHT= 10'-3"" (มีคำบอกกว้าง / สูง)
-//   แบบ A10036: "UNIT DIM= [1676.4]" (มม. ในวงเล็บ · ไม่บอกกว้าง / สูง) → ข้อความแนวนอน = กว้าง · แนวตั้ง = สูง
-//   ค่าเดียวกันหลายจุด / หลายค่า = เอาค่ามากสุด (ขนาดรวมของแผง) · แบบที่ไม่มีป้าย UNIT DIM (AU / VMU) = ไม่มีขนาด
+// ขนาดแผง (กว้าง × สูง) จาก UNIT DIM ในแบบ → ตร.ม. ประกอบ/แพ็ก · US: ฟุต-นิ้ว มีคำบอก WIDTH / HEIGHT · A10036: "[มม.]" แนวนอน = กว้าง แนวตั้ง = สูง
+// หลายค่า = เอาค่ามากสุด (ขนาดรวม) · AU / VMU ไม่มีป้าย = ไม่มีขนาด
 export function unitDimMm(v) {
   const t = String(v ?? "").trim(); if (!t) return null;
   const br = /\[\s*(\d+(?:\.\d+)?)\s*\]/.exec(t); if (br) return Number(br[1]);
@@ -218,8 +198,7 @@ export function unitDimsOf(items) {
   }
   return w.length || h.length ? { w: w.length ? Math.max(...w) : null, h: h.length ? Math.max(...h) : null } : null;
 }
-// ★ 2026-12-04 ผู้ใช้: "อ่าน pdf ได้ทุกไฟล์ ไม่ว่าจะมีกี่แบบกี่หน้า ใน 1 ไฟล์" — ตัวอ่านแยกเป็นรายหน้า (readShopPage)
-//   readShopPdf = หน้าแรก (เหมือนเดิม · ชุดทดสอบ reader-check ใช้ตัวนี้) · readShopPdfAll = ทุกหน้า → แบบละรายการ (ดู mergePdfPages)
+// readShopPdf = หน้าแรก (ชุดทดสอบ reader-check ใช้) · readShopPdfAll = ทุกหน้า แบบละรายการ (ดู mergePdfPages)
 const PDF_OPTS = { isEvalSupported: false, disableFontFace: true, useSystemFonts: false, stopAtErrors: false };
 export async function readShopPdf(pdfjsLib, data, fileName) {
   const doc = await pdfjsLib.getDocument({ data, ...PDF_OPTS }).promise;
@@ -238,13 +217,8 @@ export async function readShopPdfAll(pdfjsLib, data, fileName) {
     return mergePdfPages(pages, n);
   } finally { try { doc.destroy(); } catch { /* ignore */ } }
 }
-// หลายหน้าในไฟล์เดียว → แบบละรายการ:
-//   · หน้าที่ไม่มีหัวกระดาษ/ตาราง (ปก · หมายเหตุ · รูปอย่างเดียว) = ข้าม
-//   · หน้าที่มีตารางแต่ไม่มีเบอร์ (ตาราง BOM ต่อจากหน้าก่อน) = รวมเข้ากับแบบหน้าก่อน
-//   · เบอร์เดียวกันหลายหน้า (SHEET 1 OF 2 · 2 OF 2) = แบบเดียว · ตารางลูกต่อกัน (หน้าซ้ำทั้งตาราง = ไม่นับซ้ำ)
-//   ไม่มีหน้าไหนอ่านได้เลย = คืนหน้าแรกแบบเดิม (ให้หน้าจอเตือน "อ่านไม่ได้" เหมือนไฟล์หน้าเดียว)
-// แบบที่ตรงกับรายการในคลัง จากผลอ่านไฟล์ที่เก็บไว้ (ไฟล์หลายหน้า = หลายแบบ)
-//   เบอร์ตรง → ใช้ · ไม่ตรง: ไฟล์หน้าเดียว = แบบเดียวในไฟล์ (เหมือนเดิม) · ไฟล์หลายหน้า = แบบที่อยู่หน้าเดียวกับที่จำไว้ (ห้ามเดาแบบแรกของไฟล์)
+// หลายหน้า → แบบละรายการ: หน้าไม่มีหัว/ตาราง = ข้าม · ตารางไม่มีเบอร์ = รวมกับหน้าก่อน · เบอร์เดียวกัน (SHEET 1/2 OF 2) = แบบเดียว ไม่นับหน้าซ้ำ · ไม่มีหน้าไหนอ่านได้ = คืนหน้าแรก
+// docOfFile: เบอร์ตรง → ใช้ · ไม่ตรง: ไฟล์หน้าเดียว = แบบนั้น · หลายหน้า = แบบบนหน้าที่จำไว้ (ไม่เดาแบบแรกของไฟล์)
 export function docOfFile(docs, code, page, kind) {
   const all = docs || []; const L = kind ? all.filter((y) => y.kind === kind) : all;
   const hit = L.find((y) => NC(y.code) === NC(code)); if (hit) return hit;
@@ -283,12 +257,12 @@ export function mergePdfPages(pages, nPages) {
   for (const d of out) { delete d._nameCode; if (d.pages && d.pages.length < 2) delete d.pages; }
   return out;
 }
-// ตราพิมพ์ของ CAD ในแบบ: "<ผู้พิมพ์> - <ด/ว/ปปปป> <ชม:นาที> <AM|PM>" → ข้อความเดิม (ตัดช่องว่างซ้ำ) · ไม่เจอ = ""
+// ตราพิมพ์ของ CAD: "<ผู้พิมพ์> - <ด/ว/ปปปป> <ชม:นาที> <AM|PM>" → ข้อความเดิม (ตัดช่องว่างซ้ำ) · ไม่เจอ = ""
 export function plotStampOf(texts) {
   for (const t of texts || []) { const m = /([A-Za-z][\w.]*)\s+-\s+(\d{1,2}\/\d{1,2}\/\d{4})\s+(\d{1,2}:\d{2})\s*([AP]M)\b/i.exec(String(t || "")); if (m) return `${m[1]} - ${m[2]} ${m[3]} ${m[4].toUpperCase()}`; }
   return "";
 }
-// ★ 2026-12-09 เส้นแนวนอน (พิกัดเดียวกับ words) จากคำสั่งวาดของหน้า — ใช้หาแถวที่ถูกขีดฆ่าในตาราง BILL OF EXTRUSION
+// เส้นแนวนอนของหน้า (พิกัดเดียวกับ words) ใช้หาแถวที่ถูกขีดฆ่าในตาราง BILL OF EXTRUSION
 async function hLinesOf(pdfjsLib, page, vp) {
   const ol = await page.getOperatorList(); const O = pdfjsLib.OPS, U = pdfjsLib.Util;
   let ctm = [1, 0, 0, 1, 0, 0]; const st = []; const out = [];
@@ -317,10 +291,8 @@ async function hLinesOf(pdfjsLib, page, vp) {
 }
 async function readShopPage(pdfjsLib, doc, pageNo, fileName) {
   const page = await doc.getPage(pageNo);
-  // ★ 2026-12-08 ผู้ใช้ (A10042 MTG01-5001 ที่พิมพ์ย่อเป็น A3 · 1191×842 ตัวหนังสือ ~5.7 แทน ~12.6): ระยะห่างที่ใช้แยกคอลัมน์ / แถว ตั้งไว้ตามขนาดตัวหนังสือปกติ
-  //   แบบที่พิมพ์ย่อ → ความยาวอ่านได้ครึ่งเดียว (16'-2" → "16") · แถวสกรู 202SD / 250SD หาย
-  //   → ตัวหนังสือส่วนใหญ่ (ค่ากลาง) เล็กกว่า 7 = แบบพิมพ์ย่อ → ขยายให้ค่ากลางเป็น ~12.6 ก่อนอ่าน (ค่าในแบบเป็นตัวหนังสือ — ขยายแล้วค่าไม่เปลี่ยน)
-  //   (แบบซับขนาดปกติ 1224×792 ตัวหนังสือ ~9.4 · แบบแผงเต็ม 2592×1728 ~12.6 → ไม่ขยาย)
+  // ระยะแยกคอลัมน์/แถวตั้งตามตัวหนังสือปกติ: แบบพิมพ์ย่อ (ค่ากลาง < 7) ต้องขยายให้ค่ากลาง ~12.6 ก่อนอ่าน ไม่งั้นความยาว/แถวสกรูหาย
+  // แบบซับปกติ ~9.4 · แผงเต็ม ~12.6 ไม่ขยาย
   const vp1 = page.getViewport({ scale: 1 });
   const tc = await page.getTextContent();
   const med = (() => { const z = tc.items.filter((it) => it.str && it.str.trim()).map((it) => { const t = pdfjsLib.Util.transform(vp1.transform, it.transform); return Math.hypot(t[2], t[3]); }).sort((a, b) => a - b); return z.length >= 20 ? z[z.length >> 1] : 0; })();
@@ -329,8 +301,8 @@ async function readShopPage(pdfjsLib, doc, pageNo, fileName) {
   const vp = hasBill ? page.getViewport({ scale: 12.6 / med }) : vp1;
   try { page.cleanup(); } catch { /* ignore */ }
   const words = [];
-  const rawItems = [];   // ★ 2026-12-01 ข้อความทั้งก้อน + มุม (ขนาดแผง UNIT DIM)
-  const noteItems = [];  // ★ 2026-12-07 ข้อความทั้งก้อน + ตำแหน่ง — หาโน้ตในแบบ (ทำสี / ของสำรอง) ตอนจบ (ดู noteBlocks / attachNotes)
+  const rawItems = [];   // ข้อความทั้งก้อน + มุม (ขนาดแผง UNIT DIM)
+  const noteItems = [];  // ข้อความทั้งก้อน + ตำแหน่ง ไว้หาโน้ตในแบบตอนจบ (noteBlocks / attachNotes)
   for (const it of tc.items) {
     const s = it.str; if (!s || !s.trim()) continue;
     if (/UNIT\s*DIM/i.test(s)) rawItems.push({ str: s, angle: Math.round((Math.atan2(it.transform[1], it.transform[0]) * 180) / Math.PI) });
@@ -347,22 +319,21 @@ async function readShopPage(pdfjsLib, doc, pageNo, fileName) {
   }
   const num = (v) => { const n = parseFloat(String(v).replace(/,/g, "")); return isNaN(n) ? null : n; };
   const out = { file: fileName, title: {}, bom: [], warn_read: [] };
-  // ★ 2026-12-08 ผู้ใช้: Modify ต้องรู้ว่าใช้แบบชุดไหน → เก็บตราพิมพ์ของ CAD ("naluban.h - 11/11/2026 2:43 PM") = ใคร / วันเวลาที่พิมพ์แบบ (แยกชุด 11.11 กับ 11.23 ได้ แม้ชื่อไฟล์เหมือนกัน)
+  // เก็บตราพิมพ์ CAD (ใคร / เวลาพิมพ์) ให้ Modify แยกชุดแบบได้แม้ชื่อไฟล์เหมือนกัน
   { const pm = plotStampOf(noteItems.map((x) => x.s)); if (pm) out.plot = pm; }
   { const ud = unitDimsOf(rawItems); if (ud) { if (ud.w) out.title.UNIT_W = ud.w; if (ud.h) out.title.UNIT_H = ud.h; } }
-  // ★ 2026-11-05 หัวกระดาษอีกแบบ (งาน US): "INV. CODE" มีเว้นวรรค → รวมเป็นคำเดียว · "PART NO." / "M.D." แยกคำก็รวมเหมือนกัน
+  // หัวกระดาษ US: "INV. CODE" มีเว้นวรรค → รวมเป็นคำเดียว · "PART NO." / "M.D." ที่แยกคำก็รวมเหมือนกัน
   for (let i = 0; i < words.length; i++) {
     const w = words[i]; if (!/^INV\.?$/i.test(w.text)) continue;
     const j = words.findIndex((x) => x !== w && /^CODE:?$/i.test(x.text) && Math.abs(x.top - w.top) < 2 && x.x0 >= w.x1 - 1 && x.x0 - w.x1 < 12);
     if (j >= 0) { words[i] = { ...w, text: "INV.CODE", x1: words[j].x1 }; words.splice(j, 1); if (j < i) i--; }
   }
-  // ★ 2026-11-10 แบบ "ตารางเบอร์หลายตัวในแผ่นเดียว" (CA01-001 A…AP) มีหัว PART NO./INV.CODE 3 ชุดเรียงกัน → ยึดชุดซ้ายสุด-บนสุดเป็นหลัก
+  // แบบเบอร์หลายตัวในแผ่นเดียวมีหัว PART NO./INV.CODE หลายชุด → ยึดชุดซ้ายสุด-บนสุด
   const invAll = words.filter((w) => /^INV\.?CODE$/i.test(w.text)).sort((a, b) => (Math.abs(a.top - b.top) < 2 ? a.x0 - b.x0 : a.top - b.top));
   const inv = invAll[0] || null;
-  // ★ 2026-11-10 หัวกระดาษแบบซับ US (ไม่มี INV. CODE): "PART NO. | REV. | LENGTH | HEIGHT | NOTE | A | M.D." มุมบนซ้าย — A = ความยาวเป็นมม. (LENGTH เป็นฟุต-นิ้ว)
+  // หัวแบบซับ US (ไม่มี INV. CODE): PART NO. | REV. | LENGTH | HEIGHT | NOTE | A | M.D. มุมบนซ้าย · A = ความยาวมม. (LENGTH เป็นฟุต-นิ้ว)
   const usHdr0 = !inv ? (() => { const a = words.find((w) => w.text === "A" && w.top < vp.height * 0.2 && words.some((x) => /^M\.D\.$/i.test(x.text) && Math.abs(x.top - w.top) < 2 && x.x0 > w.x1) && words.some((x) => x.text === "LENGTH" && Math.abs(x.top - w.top) < 2 && x.x1 < w.x0)); return a || null; })() : null;
-  // ★ 2026-11-24 ผู้ใช้: "มีหลายแบบที่อ่านไม่ได้" — หัวกระดาษแบบสั้น "PART NO. | REV. | LENGTH | HEIGHT (WIDTH) | A" ไม่มีทั้ง M.D. และ INV.CODE (SP05-001 · SAST02-5001)
-  //   → ยึดป้ายขวาสุดของแถวหัว (นับเฉพาะป้ายที่เรียงติดกัน ไม่ข้ามไปถึงหัวตาราง BOM ด้านขวา) แล้วอ่านค่าใต้ป้ายแบบเดียวกับหัว US
+  // หัวสั้น PART NO. | REV. | LENGTH | HEIGHT (WIDTH) | A ไม่มี M.D. / INV.CODE → ยึดป้ายขวาสุดที่เรียงติดกันในแถวหัว (ไม่ข้ามไปหัวตาราง BOM)
   const shortHdr = !inv && !usHdr0 ? (() => {
     const pn = words.find((w) => w.text === "PART" && w.top < vp.height * 0.2 && w.x0 < vp.width * 0.25 && words.some((x) => x.text === "NO." && Math.abs(x.top - w.top) < 2 && x.x0 > w.x0 && x.x0 - w.x1 < 8));
     if (!pn) return null;
@@ -374,8 +345,7 @@ async function readShopPage(pdfjsLib, doc, pageNo, fileName) {
   const usHdr = usHdr0 || shortHdr;
   const anchor = inv || usHdr;
   if (anchor) {
-    // ★ 2026-11-30 แบบที่พิมพ์ย่อสเกล (AL04-1008…1012: ตัวหนังสือหัวกระดาษ 3.2 pt แทน 6.68) แถวค่าห่างหัวแค่ ~6 pt → ระยะคงที่ (8–26 pt) ไม่เจอค่าเลย
-    //   → ระยะทั้งหมดของหัวกระดาษคูณ sc ตามขนาดตัวหนังสือ · แบบขนาดปกติหรือใหญ่กว่า sc = 1 (ค่าเดิมทุกอย่าง)
+    // แบบพิมพ์ย่อ (หัวกระดาษ 3.2 pt แทน 6.68) ระยะคงที่หาค่าไม่เจอ → คูณระยะด้วย sc ตามขนาดตัวหนังสือ (ปกติ/ใหญ่กว่า sc = 1)
     const sc = Math.min(1, anchor.size / 6.68);
     const labs = words.filter((w) => Math.abs(w.top - anchor.top) < 2 && (w.x0 <= anchor.x1 + 1 || (usHdr && /^M\.D\.$/i.test(w.text))) && !/BILL/i.test(w.text) && !/BILL OF MATERIALS/i.test(w.text)).sort((a, b) => a.x0 - b.x0);
     const cols = [];
@@ -385,7 +355,7 @@ async function readShopPage(pdfjsLib, doc, pageNo, fileName) {
       const m = []; for (const w of [...vals].sort((a, b) => a.top - b.top || a.x0 - b.x0)) { const L = m[m.length - 1]; if (L && Math.abs(L.top - w.top) < 3 && w.x0 - L.x1 < 6) { L.text += " " + w.text; L.x1 = w.x1; } else m.push({ ...w }); }
       vals = m;
     }
-    // ค่าแต่ละคำ → คอลัมน์ที่ใกล้ที่สุด (เดิม: ทุกคอลัมน์ในระยะ 30 → คอลัมน์แคบที่ติดกันแย่งคำกัน เช่น "2" ของ 2 15/16 ไปโผล่ที่ REV.)
+    // ค่าแต่ละคำ → คอลัมน์ที่ใกล้สุดคอลัมน์เดียว ไม่งั้นคอลัมน์แคบติดกันแย่งคำ (เช่น "2" ของ 2 15/16 ไปโผล่ที่ REV.)
     const mids = cols.map(([, a, b]) => (a + b) / 2);
     const pick = cols.map(() => []);
     // หัวแบบ US: แบ่งคอลัมน์ด้วยเส้นกึ่งกลางระหว่างป้าย (ช่อง NOTE กว้าง ค่า "SHIP LOOSE" เริ่มซ้ายกว่าป้ายมาก)
@@ -403,25 +373,21 @@ async function readShopPage(pdfjsLib, doc, pageNo, fileName) {
       if (firstR.x0 - lastL.x1 < 6 && L.length === 1 && /^\d+$/.test(lastL.text) && /^\d+\/\d+"?$/.test(firstR.text)) { R.push(lastL); pick[i] = []; }
     }
     cols.forEach(([lab], i) => { out.title[lab] = pick[i].sort((p, q) => p.x0 - q.x0).map((v) => v.text).join(" ") || null; });
-    // ★ 2026-11-30 ช่อง PART NO.: เลขรอบแก้ไขในสามเหลี่ยม ("1") / ป้าย PART NO. ที่ทับช่อง ไม่ใช่ส่วนของเบอร์ — "AN04-003 1 A" → "AN04-003 A" · "SAAN04-002 1" → "SAAN04-002"
-    //   (เจอจากเทียบกับเบอร์ในกรอบชื่อแบบ TB_PART ทั้ง 4,433 แบบ)
+    // PART NO.: เลขรอบแก้ไขในสามเหลี่ยม / ป้าย PART NO. ที่ทับช่อง ไม่ใช่ส่วนของเบอร์ ("AN04-003 1 A" → "AN04-003 A")
     if (out.title["PART NO."]) { const tk = out.title["PART NO."].split(/\s+/); const kept = tk.filter((t, j) => !(j > 0 && /^\d$/.test(t)) && !/^(PART|NO\.?)$/i.test(t)); if (kept.length && kept.length < tk.length) out.title["PART NO."] = kept.join(" "); }
     if (out.title["INV. CODE"] != null && out.title["INV.CODE"] == null) out.title["INV.CODE"] = out.title["INV. CODE"];
-    // ★ 2026-11-30 หัวกระดาษ "PART NUMBER | DIM.A | DIM.B | DIM.C | INV. CODE" (AN01-5001): หัวสองชั้น ป้าย DIM.A อยู่สูงกว่า แถวล่างแยก (mm) / (in)
-    //   → ไม่มีช่อง LENGTH = ใช้ค่าใต้ "(mm)" ของ DIM.A ในแถวเดียวกับเบอร์
+    // หัว DIM.A | DIM.B | DIM.C สองชั้น แยก (mm)/(in) · ไม่มีช่อง LENGTH = ใช้ค่าใต้ "(mm)" ของ DIM.A แถวเดียวกับเบอร์
     let dimA = null;
     { const pi = cols.findIndex((c) => c[0] === "PART NO."); const pv = pi >= 0 ? pick[pi][0] : null;
       const da = pv && out.title.LENGTH == null ? words.find((w) => /^DIM\.?A$/i.test(w.text) && Math.abs(w.top - anchor.top) < 12 * sc && w.x0 < anchor.x0) : null;
       const mm = da ? words.filter((w) => /^\(mm\)$/i.test(w.text) && w.top > da.top && w.top - da.top < 16 * sc && Math.abs((w.x0 + w.x1) / 2 - (da.x0 + da.x1) / 2) < 45 * sc).sort((a, b) => Math.abs((a.x0 + a.x1) / 2 - (da.x0 + da.x1) / 2) - Math.abs((b.x0 + b.x1) / 2 - (da.x0 + da.x1) / 2))[0] : null;
       const v = mm ? words.find((w) => Math.abs(w.top - pv.top) < 3 && Math.abs((w.x0 + w.x1) / 2 - (mm.x0 + mm.x1) / 2) < 15 * sc && /^\d[\d.,]*$/.test(w.text)) : null;
       if (v) { out.title.LENGTH = v.text; dimA = v.text; } }
-    // ความยาว/สูงเป็นนิ้วแบบเศษส่วน (2 15/16 · 3/4" · 2-15/16") → แปลงเป็นมม. (เก็บค่าเดิมไว้ใน *_IN)
+    // ความยาว/สูงนิ้วเศษส่วน (2 15/16 · 3/4" · 2-15/16") → มม. (เก็บค่าเดิมใน *_IN)
     const normTitle = (t) => {
       for (const k of ["LENGTH", "HEIGHT", "M.D."]) { const mm = inchToMm(t[k]); if (mm != null) { t[k + "_IN"] = t[k]; t[k] = String(mm); } }
-      // ช่อง "A" = ความยาวตัดเป็นมม. (ตรงกับ LENGTH ที่แปลงจากนิ้ว เช่น 16'-2" = 4927.6) → ใช้ค่านี้เป็นหลักเมื่อมี
-      // ★ 2026-11-11 ผู้ใช้: "ถ้ามี 2 อันแบบนี้ ให้ดู A · อันเดียว ให้ดู LENGTH" — "แบบนี้" = LENGTH เป็นนิ้ว + ช่อง A เป็นมม.ของความยาวเดียวกัน
-      //   ใช้ A เมื่อ (1) LENGTH เป็นนิ้ว และ (2) A ห่างจากค่าที่แปลงจากนิ้วไม่เกิน 1 มม. (นิ้วในแบบปัดทีละ 1/16" = ±0.8 มม.)
-      //   ไม่เข้าเงื่อนไข = ใช้ LENGTH: แบบบางชุดมีช่อง A/B/C/D เป็นระยะอื่น (BL01-001: LENGTH 1363.66 · A 44.45 = ระยะรู ไม่ใช่ความยาว)
+      // ใช้ช่อง A (มม.) เป็นความยาวเมื่อ LENGTH เป็นนิ้วและ A ต่างจากค่าแปลงไม่เกิน 1 มม. (นิ้วปัดทีละ 1/16" = ±0.8 มม.)
+      // ไม่งั้นใช้ LENGTH: บางชุด A เป็นระยะอื่น (BL01-001: LENGTH 1363.66 · A 44.45 = ระยะรู)
       { const a = num(t.A), li = t.LENGTH_IN ? num(t.LENGTH) : null;
         if (a != null && a > 0 && li != null && Math.abs(a - li) <= 1) { t.LENGTH = String(a); t.LENGTH_SRC = "A"; }
         else if (t.LENGTH != null && t.LENGTH !== "") t.LENGTH_SRC = "LENGTH"; }
@@ -429,8 +395,7 @@ async function readShopPage(pdfjsLib, doc, pageNo, fileName) {
     };
     normTitle(out.title);
     if (dimA != null && out.title.LENGTH === dimA) out.title.LENGTH_SRC = "DIM.A";
-    // ★ 2026-11-10 ตารางเบอร์หลายตัวในแผ่นเดียว: ใต้หัว PART NO./REV./LENGTH/…/INV.CODE มีหลายแถว (และอาจมีหัวซ้ำ 2-3 ชุดเรียงข้างกัน)
-    //   เช่น CA01-001_A.pdf = CA01-001 A, B, C … AP คนละความยาว → out.family = [title ของแต่ละเบอร์] (readPdfFiles แตกเป็นคนละรายการ)
+    // ตารางเบอร์หลายตัวในแผ่นเดียว (อาจมีหัวซ้ำ 2-3 ชุดข้างกัน) เช่น CA01-001 A…AP คนละความยาว → out.family = [title ต่อเบอร์] (readPdfFiles แตกเป็นคนละรายการ)
     if (inv && !usHdr) {
       const fam = [];
       const blocks = invAll.filter((a) => Math.abs(a.top - inv.top) < 2);
@@ -449,14 +414,12 @@ async function readShopPage(pdfjsLib, doc, pageNo, fileName) {
           const t = {}; const mids = bc.map(([, p, q]) => (p + q) / 2);
           for (const v of r.w) { const cx = (v.x0 + v.x1) / 2; let bi2 = -1, bd = 1e9; mids.forEach((m, i) => { const [, p, q] = bc[i]; const d = cx >= p - 3 && cx <= q + 3 ? 0 : Math.abs(cx - m); if (d < bd) { bd = d; bi2 = i; } }); if (bi2 >= 0 && bd < 30 * sc) t[bc[bi2][0]] = (t[bc[bi2][0]] ? t[bc[bi2][0]] + " " : "") + v.text; }
           if (!/[A-Z]{1,}\d+-?\d*/i.test(t["PART NO."] || "")) break;
-          // ★ 2026-11-28 บรรทัดหมายเหตุใต้ตาราง ("ใช้เบอร์ HZ02-001 V มาแก้ไขเป็นเบอร์ HZ02-021 A" ในแบบ HZ02-021) เคยถูกอ่านเป็นเบอร์ที่ 2 (ไม่มีความยาว / INV)
-          //   → แถวเบอร์จริง: ช่อง PART NO. ขึ้นต้นด้วยเบอร์ · บรรทัดเดียวกันไม่มีภาษาไทย (ตัวไทยพิมพ์ใหญ่กว่า ไม่อยู่ใน below — ดูจากทุกคำ) · ไม่มีเบอร์โผล่ในช่องอื่น
+          // กันบรรทัดหมายเหตุใต้ตารางถูกอ่านเป็นเบอร์: แถวเบอร์จริง PART NO. ขึ้นต้นด้วยเบอร์ · ไม่มีภาษาไทยในบรรทัด (ดูจากทุกคำ) · ไม่มีเบอร์ในช่องอื่น
           const lineW = words.filter((w) => Math.abs(w.top - r.top) < 6 * sc && w.x0 >= bx0 && w.x0 <= bx1);
           if (lineW.some((v) => /[฀-๿]/.test(v.text)) || !/^[A-Z]{1,}\d+-?\d*/i.test(t["PART NO."])
             || bc.some(([lab]) => lab !== "PART NO." && /(^|\s)[A-Z]{2,}\d+-\d+/i.test(t[lab] || ""))) break;
           bc.forEach(([lab]) => { if (t[lab] == null) t[lab] = null; });
-          // ★ 2026-11-24 ผู้ใช้: "แบบที่มีหลาย part อ่านได้ครบไหม" — คอลัมน์ DEVELOP SIZE อยู่ขวาของ INV.CODE (นอกช่วงที่อ่าน) → ทุกเบอร์ได้ค่ารวมมั่วๆ ("77.1 77.1 x x x 866.78 917.58")
-          //   → อ่าน DEVELOP SIZE ของแถวตัวเอง (งานพับ: ขนาดแผ่นคลี่ของแต่ละเบอร์ไม่เท่ากัน)
+          // DEVELOP SIZE อยู่ขวาของ INV.CODE (นอกช่วงที่อ่าน) และแต่ละเบอร์ไม่เท่ากัน → อ่านจากแถวตัวเอง
           if (dvb) { const dz = words.filter((w) => Math.abs(w.top - r.top) < 3 && w.x0 >= dvb.x0 - 20 && w.x0 < dvb.x0 + 90).sort((p, q) => p.x0 - q.x0).map((w) => w.text).join(" ").replace(/(^|\s)[xX](\s+[xX])+(?=\s|$)/g, "$1x"); if (dz) t.DEVELOP = dz; }   // "x x" = ตัว x พิมพ์ซ้ำ (ตัวหนา)
           fam.push(normTitle(t)); prevTop = r.top;
         }
@@ -464,14 +427,13 @@ async function readShopPage(pdfjsLib, doc, pageNo, fileName) {
       if (fam.length > 1) out.family = fam;
     }
     const dv = words.find((w) => w.text === "DEVELOP");
-    if (dv) {   // ★ 2026-11-24 เฉพาะแถวแรกใต้หัว (แผ่นหลายเบอร์: เดิมกวาดสองแถวมารวมกัน) · ยึดบรรทัดของตัวเลขตัวแรก · ทิ้งเครื่องหมายรอบแก้ไข ("1") / ข้อความมิติที่ทับช่อง
+    if (dv) {   // เฉพาะแถวแรกใต้หัว · ยึดบรรทัดของตัวเลขตัวแรก · ทิ้งเครื่องหมายรอบแก้ไข / ข้อความมิติที่ทับช่อง
       const dw = words.filter((w) => w.top - dv.top > 8 && w.top - dv.top < 26 && w.x0 >= dv.x0 - 20 && w.x0 < dv.x0 + 90);
       const isN = (w) => /^\d[\d.,]+$/.test(w.text); const n0 = dw.filter(isN).sort((a, b) => a.top - b.top)[0];
       out.title.DEVELOP = n0 ? dw.filter((w) => Math.abs(w.top - n0.top) < 3.5 && (isN(w) || /^x$/i.test(w.text))).sort((a, b) => a.x0 - b.x0).map((w) => w.text).join(" ").replace(/(^|\s)[xX](\s+[xX])+(?=\s|$)/g, "$1x") : dw.sort((a, b) => a.x0 - b.x0).map((w) => w.text).join(" ");
     }
   }
-  // ★ 2026-10-16: ชื่อชิ้นงาน (DESCRIPTION ในกรอบหัวกระดาษมุมล่างขวา — ใต้ป้าย "DESCRIPTION") → title.DESC ใช้เป็นชื่อพาร์ท/ซับ
-  //   เอาเฉพาะป้ายที่อยู่ครึ่งล่างของหน้า (ป้าย DESCRIPTION ของตาราง BOM แผง/ซับอยู่ด้านบน — ไม่เอา)
+  // DESCRIPTION ในกรอบหัวกระดาษ → title.DESC (ชื่อพาร์ท/ซับ) · เอาเฉพาะป้ายครึ่งล่างของหน้า (ป้ายด้านบนเป็นของตาราง BOM)
   {
     const labs = words.filter((w) => w.text.toUpperCase() === "DESCRIPTION" && w.top > vp.height * 0.7 && w.x0 > vp.width * 0.7).sort((a, b) => a.top - b.top);
     const lb = labs[0];
@@ -490,7 +452,7 @@ async function readShopPage(pdfjsLib, doc, pageNo, fileName) {
     for (const x of line) { if (stop.includes(x.text) || x.x0 - (res.length ? res[res.length - 1].x1 : w.x1) > 60) break; res.push(x); }
     return res.map((x) => x.text).join(" ") || null;
   };
-  // ★ 2026-11-10 โปรเจคของแบบ (ใช้เลือกโปรเจคให้เองตอนเก็บเข้าคลังจากกล่องรับเอกสาร): "PROJECT NO.: A10042-US" · "PROJECT: SAMPLE PLAZA" · path "...\\A10035-US Sample Plaza\\..."
+  // โปรเจคของแบบ (กล่องรับเอกสารใช้เลือกโปรเจคให้เอง): "PROJECT NO.: …" · "PROJECT: …" · path
   {
     const pn = words.find((w) => /^PROJECT$/i.test(w.text) && words.some((x) => /^NO\.?:?$/i.test(x.text) && Math.abs(x.top - w.top) < 2 && x.x0 - w.x1 < 8));
     if (pn) { const no = words.find((x) => /^NO\.?:?$/i.test(x.text) && Math.abs(x.top - pn.top) < 2 && x.x0 > pn.x0); const v = words.filter((x) => Math.abs(x.top - pn.top) < 3 && x.x0 > (no || pn).x1 && x.x0 - (no || pn).x1 < 80).sort((a, b) => a.x0 - b.x0)[0]; if (v && /[A-Z0-9]/i.test(v.text)) out.title.PROJECT_NO = v.text.replace(/[:,]$/, ""); }
@@ -498,8 +460,7 @@ async function readShopPage(pdfjsLib, doc, pageNo, fileName) {
     if (pj) out.title.PROJECT = rightOf(pj.text, ["PROJECT", "STOCK", "FINISH:"]) || null;
     { const m = words.map((w) => w.text).join(" ").match(/\b([A-Z]\d{4,6}-[A-Z]{2})\b/); if (m) out.title.PROJECT_CODE = m[1]; }   // รหัสโปรเจคของเรา (A10035-US) จาก path/ที่ไหนก็ได้ในแบบ — PROJECT NO. บางแบบเป็นเลขของลูกค้า (372-0082)
   }
-  // ★ 2026-11-17 ผู้ใช้: "สองอันนี้ แบบเป็น rev. A แล้ว" — Rev ของแบบอยู่ที่ช่อง REV. ในกรอบชื่อแบบมุมล่างขวา (ใต้ป้าย "REV." ข้าง PART NO.)
-  //   ช่อง REV. ของตารางด้านบนมักเป็น "-" แม้แบบจะแก้เป็น Rev A แล้ว → เก็บเป็น title.SHEET_REV ("-" = ยังไม่มี Rev)
+  // Rev ของแบบ = ช่อง REV. ในกรอบชื่อแบบมุมล่างขวา → title.SHEET_REV ("-" = ยังไม่มี) · ช่อง REV. ของตารางบนมักเป็น "-" แม้แก้แล้ว
   {
     const labs = words.filter((w) => /^REV\.?$/i.test(w.text) && w.top > vp.height * 0.8 && w.x0 > vp.width * 0.8).sort((a, b) => b.x0 - a.x0 || b.top - a.top);
     const lb = labs[0];
@@ -509,8 +470,8 @@ async function readShopPage(pdfjsLib, doc, pageNo, fileName) {
       if (v) out.title.SHEET_REV = v.text.toUpperCase();
     }
   }
-  // ★ 2026-12-11 Ver. ของแบบ → title.SHEET_VER — ไว้เทียบกับ Ver. ที่ใบปะ Modify ระบุ (แบบพิมพ์ใหม่บางครั้งเปลี่ยนแค่ Ver. ไม่เปลี่ยน REV.)
-  //   ตารางประวัติแก้ไขมุมล่างขวา: หัว REV. | VER. | DATE | DWN BY · แถวอยู่เหนือหัว (แถวล่าสุดบนสุด) → เอา Ver. สูงสุดในคอลัมน์ VER.
+  // Ver. → title.SHEET_VER ไว้เทียบกับใบปะ Modify (พิมพ์ใหม่อาจเปลี่ยนแค่ Ver.)
+  // ตารางประวัติแก้ไขมุมล่างขวา REV. | VER. | DATE | DWN BY แถวอยู่เหนือหัว → เอา Ver. สูงสุด
   {
     const lb = words.filter((w) => /^VER\.?$/i.test(w.text) && w.top > vp.height * 0.7 && w.x0 > vp.width * 0.55).sort((a, b) => b.top - a.top)[0];
     if (lb) {
@@ -519,9 +480,7 @@ async function readShopPage(pdfjsLib, doc, pageNo, fileName) {
       if (vs.length) out.title.SHEET_VER = String(Math.max(...vs));
     }
   }
-  // ★ 2026-12-09 ผู้ใช้ (A10042 M-007 · MTG01-5001): แบบ MARKING ไม่มีช่อง REV. ในกรอบชื่อแบบ — Rev อยู่ในตารางประวัติแก้ไข "REV. # | DATE | DRAWN BY"
-  //   (แถว 0 / 1 / 2 + วันที่ · แบบพิมพ์หมุนข้าง ตัวหนังสือแนวตั้ง) → เดิมอ่านเป็น "-" ทุก Rev → แบบ REV 2 ถูกบันทึกเป็น "อัปเดต" แทน M ใหม่
-  //   → หาป้าย "REV. #" แล้วอ่านเลขในแถวที่มีวันที่ (ทิศเดียวกับป้าย) · เอา Rev สูงสุด
+  // แบบ MARKING ไม่มีช่อง REV. ในกรอบชื่อแบบ: Rev อยู่ในตารางประวัติ "REV. # | DATE | DRAWN BY" (อาจพิมพ์แนวตั้ง) → เอา Rev สูงสุดของแถวที่มีวันที่
   if (!dwgRev(out)) {
     const pos = (it) => { const m = pdfjsLib.Util.transform(vp.transform, it.transform); const s = Math.hypot(m[0], m[1]) || 1, u = Math.hypot(m[2], m[3]) || 1; return { x: m[4], y: m[5], dx: m[0] / s, dy: m[1] / s, ux: m[2] / u, uy: m[3] / u, size: u, s: String(it.str || "").trim() }; };
     const hd = tc.items.filter((it) => /^REV\.?\s*#$/i.test(String(it.str || "").trim())).map(pos)[0];
@@ -537,7 +496,7 @@ async function readShopPage(pdfjsLib, doc, pageNo, fileName) {
       if (best && best !== "0") out.title.SHEET_REV = best;
     }
   }
-  // ★ 2026-11-30 เบอร์ในกรอบชื่อแบบ (มุมล่างขวา ใต้ป้าย "PART NO.") → title.TB_PART — ไว้เทียบกับเบอร์ในตารางด้านบน (AL04-1008-01 ในตาราง vs AL04-1008 ในกรอบ = ให้ตรวจ)
+  // เบอร์ในกรอบชื่อแบบ → title.TB_PART ไว้เทียบกับเบอร์ในตารางบน (ไม่ตรง เช่น AL04-1008-01 vs AL04-1008 = ให้ตรวจ)
   {
     const lbs = words.filter((w) => w.text === "PART" && w.top > vp.height * 0.75 && w.x0 > vp.width * 0.6 && words.some((x) => /^NO\.?$/i.test(x.text) && Math.abs(x.top - w.top) < 2 && x.x0 > w.x0 && x.x0 - w.x1 < 8)).sort((a, b) => b.top - a.top || b.x0 - a.x0);
     for (const lb of lbs) {
@@ -556,14 +515,14 @@ async function readShopPage(pdfjsLib, doc, pageNo, fileName) {
   for (const it of words.filter((w) => w.text === "ITEM")) {
     const hdr = words.filter((w) => Math.abs(w.top - it.top) < 2 && w.x0 >= it.x0 - 2).sort((a, b) => a.x0 - b.x0);
     const names = hdr.map((w) => w.text);
-    const usBom = !names.includes("NUMBER") && names.includes("PART") && names.includes("NO.");   // ★ 2026-11-10 ตาราง BOM แบบ US: ITEM | PART NO. | QTY. | LENGTH | DESCRIPTION | NOTE
+    const usBom = !names.includes("NUMBER") && names.includes("PART") && names.includes("NO.");   // ตาราง BOM แบบ US: ITEM | PART NO. | QTY. | LENGTH | DESCRIPTION | NOTE
     if ((!names.includes("NUMBER") && !usBom) || !names.includes("QTY.")) continue;
     const cut = hdr.find((w) => w.text === "ITEM" && w.x0 > it.x0 + 5);
     const xmax = cut ? cut.x0 - 2 : Math.max(...hdr.map((w) => w.x1)) + 25;
     const hx = {}; for (const w of hdr) if (w.x0 < xmax && hx[w.text] == null) hx[w.text] = [w.x0, w.x1];
     const numx = {}; for (const k of ["QTY.", "LENGTH", "HEIGHT", "FINISH"]) if (hx[k]) numx[k] = hx[k];
-    if (!numx.LENGTH && hx["DIM.A"]) numx.LENGTH = hx["DIM.A"];   // ★ 2026-11-24 แบบซับ SAAN06 บางชุดใช้หัวคอลัมน์ "DIM.A" แทน LENGTH
-    // ★ 2026-12-01 แบบแผง A10036 (UA-2036): "QTY. | DIM.A | DIM.B | FINISH" — เดิมไม่รู้จัก DIM.B → ค่าสูงไปรวมกับ Finish ("773.11 F6") · แผ่น / กระจก / ยางเสียขนาดด้านที่ 2
+    if (!numx.LENGTH && hx["DIM.A"]) numx.LENGTH = hx["DIM.A"];   // แบบซับบางชุดใช้หัว "DIM.A" แทน LENGTH
+    // แบบแผง "QTY. | DIM.A | DIM.B | FINISH": DIM.B = ความสูง ไม่งั้นค่าไปรวมกับ Finish
     if (!numx.HEIGHT && hx["DIM.B"]) numx.HEIGHT = hx["DIM.B"];
     if (!numx["QTY."]) continue;
     const qx0 = numx["QTY."][0] - 22;
@@ -571,11 +530,10 @@ async function readShopPage(pdfjsLib, doc, pageNo, fileName) {
     const lastNumX1 = Math.max(...Object.values(numx).map((c) => c[1]));
     const descX = usBom && hx["DESCRIPTION"] ? Math.min(hx["DESCRIPTION"][0] - 14, lastNumX1 + 18) : null;
     const noteX = usBom && hx["NOTE"] ? (hx["NOTE"][0] + hx["DESCRIPTION"]?.[1] || hx["NOTE"][0] * 2) / 2 : null;
-    const cells = words.filter((w) => w.x0 >= it.x0 - 4 && w.x0 < xmax && w.top > it.top + 3 && Math.abs(w.size - it.size) < 1.2);   // ★ 2026-11-24 แบบซับ SAAN06 / SAVE01: หัวตาราง + เลข ITEM 7.58 pt แต่เบอร์ / จำนวน 6.68 pt (ต่าง 0.9) → เดิม 0.7 ตัดเบอร์ทิ้ง = "อ่านเบอร์ไม่ได้"   // QTY บางแบบพิมพ์ใหญ่กว่าคอลัมน์อื่นนิดหน่อย (7.01 vs 6.68) — เดิม 0.3 ทำให้จำนวนหาย
+    const cells = words.filter((w) => w.x0 >= it.x0 - 4 && w.x0 < xmax && w.top > it.top + 3 && Math.abs(w.size - it.size) < 1.2);   // ขนาดตัวหนังสือเบอร์/จำนวนต่างจากหัว ITEM ได้ (7.58 vs 6.68) จึงเผื่อ 1.2
     const colof = (w) => { const cx = (w.x0 + w.x1) / 2; let best = null; for (const k in numx) { const [a, b] = numx[k]; const d = a - 3 <= cx && cx <= b + 3 ? 0 : Math.min(Math.abs(cx - a), Math.abs(cx - b)); if (!best || d < best[0]) best = [d, k]; } return best[1]; };
     let last = null;
-    // ★ 2026-11-24 ตารางจบแล้ว = หยุดอ่าน: เลขบอลลูน / ข้อความมิติในรูปใต้ตาราง (เช่น "4 SPACE @590" · "9" "3" "2") ที่อยู่แนวเดียวกับคอลัมน์ ITEM
-    //   เคยถูกอ่านเป็นแถว → "แถว 4 SPACE: ไม่มีจำนวน" · แถวของตารางเรียงติดกัน (~12.7 pt) → เว้นเกิน 32 pt จากแถว ITEM ล่าสุด (หรือจากหัวตาราง) = ไม่ใช่ตารางแล้ว
+    // ตารางจบแล้วหยุดอ่าน (บอลลูน / มิติในรูปใต้ตารางจะถูกอ่านเป็นแถว): เว้นเกิน 32 pt จากแถว ITEM ล่าสุด (แถวปกติ ~12.7 pt)
     let lastItemY = it.top;
     for (const { ws, y } of rowsByY(cells)) {
       if (y - lastItemY > 32) break;
@@ -604,7 +562,7 @@ async function readShopPage(pdfjsLib, doc, pageNo, fileName) {
       if (usBom && noteW.length) row.note = noteW.join(" ");
       if (usBom && rest.length && !descW.length) row.desc = rest.join(" ");
       if (L.length && /^(MM|M|PCS)\.?$/i.test(L[0])) { row.qty_unit = L[0].replace(".", "").toLowerCase(); row.len = L.length > 1 ? lenOf(L.slice(1)) : null; }
-      // ★ 2026-11-24 เครื่องหมายรอบแก้ไข (สามเหลี่ยม "A" / "B") ที่วางทับแถวว่างของตาราง ไม่ใช่เบอร์ — แถวที่มีแต่ตัวอักษร 1–2 ตัว ไม่มีจำนวน / ความยาว = ข้าม
+      // เครื่องหมายรอบแก้ไขที่ทับแถวว่างไม่ใช่เบอร์: มีแต่ตัวอักษร 1–2 ตัว ไม่มีจำนวน/ความยาว = ข้าม
       if (/^[A-Z]{1,2}$/.test(code) && row.qty == null && row.len == null && !row.desc) continue;
       if (!code && [...q, ...L, ...H, ...F].every((x) => /^[A-Z]{1,2}$/.test(x))) continue;
       if (!code) out.warn_read.push(`แถว ${row.item}: อ่านเบอร์ไม่ได้`);
@@ -612,11 +570,8 @@ async function readShopPage(pdfjsLib, doc, pageNo, fileName) {
       out.bom.push(row); last = row;
     }
   }
-  // ★ 2026-11-09 แบบ "Site Item + อุปกรณ์" ของ Release (เช่น MTG01-001 แบบ mock-up): ไม่มี BILL OF MATERIALS แต่มี
-  //   "BILL SITE ITEM" (ITEM / UNIT_NAME / LENGTH / HEIGHT / COUNT) = พาร์ทส่งไซต์ (มี QR) ·
-  //   "FASTENER COMPONENT LIST" (PART No. / DESCRIPTION / DIM.A / QTY / TOTAL QTY. / REMARK) = สกรู/ยาง (ไม่มี QR · ใบเบิก) ·
-  //   "BILL OF UNITS" (ITEM / UNIT_NAME / WIDTH / HEIGHT / COUNT) = แผงที่แบบนี้คลุม (ดูเฉย ๆ)
-  //   → kind "loose" · วางใน Modify ของ Release แล้วเพิ่มเป็นเบอร์ของใบ (จำนวนตามตาราง ไม่คูณแผง)
+  // แบบ Site Item (เช่น MTG01-001) ไม่มี BOM: "BILL SITE ITEM" = พาร์ทส่งไซต์ (มี QR) · "FASTENER COMPONENT LIST" = สกรู/ยาง (ไม่มี QR · ใบเบิก)
+  // "BILL OF UNITS" = แผงที่แบบคลุม (ดูเฉยๆ) → kind "loose" · Modify เพิ่มเป็นเบอร์ของใบ จำนวนตามตาราง ไม่คูณแผง
   const lineOf = (w, dy = 2) => words.filter((x) => Math.abs(x.top - w.top) < dy);
   const readCountTable = (hdrRe) => {
     const cands = words.filter((w) => /^UNIT_NAME$/i.test(w.text) && lineOf(w).some((x) => /^COUNT$/i.test(x.text)));
@@ -647,7 +602,7 @@ async function readShopPage(pdfjsLib, doc, pageNo, fileName) {
     return null;
   };
   let site = readCountTable(/BILL\s+SITE\s+ITEM/);
-  // ★ 2026-11-10 ตาราง Site Item แบบอื่น ๆ (เช่น MTG01-5001 "BILL OF EXTRUSION") — ไม่ผูกชื่อตาราง / คำหัวคอลัมน์ / ลำดับคอลัมน์:
+  // ตาราง Site Item แบบอื่น ๆ (เช่น MTG01-5001 "BILL OF EXTRUSION") — ไม่ผูกชื่อตาราง / คำหัวคอลัมน์ / ลำดับคอลัมน์:
   //   หาแถวหัวที่มี [เบอร์] + [จำนวน] และ [ความยาว] หรือ [รายละเอียด] · คำที่รับ (ไม่สนตัวพิมพ์ · มี/ไม่มีจุด):
   //   เบอร์ = PART NUMBER / PART NO. / PART # / ITEM NO. / ITEM CODE / MARK NO. / CODE / P/N / PART · จำนวน = QTY / QUANTITY / Q'TY / COUNT / PCS / TOTAL QTY
   //   ความยาว = LENGTH / CUT LENGTH / LEN / LG · รายละเอียด = DESCRIPTION / DESC / DETAIL(S) / NAME / ITEM NAME · หมายเหตุ = REMARK(S) / NOTE(S) / COMMENT
@@ -684,8 +639,7 @@ async function readShopPage(pdfjsLib, doc, pageNo, fileName) {
       const xEnd = cols[cols.length - 1].x1 + 260, hTop = cols[0].top, hSize = cols.find((c) => c.k === "qty").size;
       const cells = words.filter((w) => w.top > hTop + 5 && w.x0 >= cols[0].start && w.x0 < xEnd && Math.abs(w.size - hSize) < 1.2);
       const siteX = [], hwX = []; let prev = hTop;
-      // ★ 2026-12-09 ผู้ใช้ (A10042 M-007 · MTG01-5001 REV 2): แถวที่ถูกขีดฆ่าในตาราง (เส้นลากทับทั้งแถว = เอาออกจากแบบ เช่น MAL531-5001 A เลิกส่งไซต์)
-      //   เดิมอ่านเป็นแถวปกติ → Modify ไม่เห็นว่าลูกถูกเอาออก (ยอดเกิน) → หาเส้นแนวนอนที่ลากผ่านกลางตัวหนังสือเกินครึ่งแถว แล้วข้ามแถวนั้น
+      // แถวที่ถูกขีดฆ่า (เส้นผ่านกลางตัวหนังสือเกินครึ่งแถว) = เอาออกจากแบบ → ข้าม ไม่งั้น Modify ยอดเกิน
       const segs = await hLinesOf(pdfjsLib, page, vp).catch(() => []);
       const struckX = [];
       for (const { y, ws } of rowsByY(cells)) {
@@ -754,7 +708,7 @@ async function readShopPage(pdfjsLib, doc, pageNo, fileName) {
     attachNotes(out, noteBlocks(noteItems));
     return out;
   }
-  // ★ 2026-11-24 ตารางลูกแบบไม่มีคอลัมน์ ITEM: "PARTNUMBER | QTY. | DESCRIPTION" (แบบซับเหล็ก SAST02-5001) — แถวเรียงติดกันใต้หัว
+  // ตารางลูกไม่มีคอลัมน์ ITEM: "PARTNUMBER | QTY. | DESCRIPTION" (แบบซับเหล็ก) แถวเรียงติดกันใต้หัว
   if (!out.bom.length) {
     const ph = words.find((w) => /^PARTNUMBER$/i.test(w.text) && words.some((x) => x.text === "QTY." && Math.abs(x.top - w.top) < 3 && x.x0 > w.x1));
     if (ph) {
@@ -772,8 +726,8 @@ async function readShopPage(pdfjsLib, doc, pageNo, fileName) {
       }
     }
   }
-  // ★ 2026-11-24 หัวกระดาษแบบเก่า (Enclos · FA01-5001 / AL05-500x / EP0902-500x …): ไม่มีช่อง PART NO. / LENGTH / INV.CODE
-  //   เบอร์อยู่ใต้ป้าย "Sheet No." · ชื่ออยู่ใต้ "Drawing Title" · ช่องติ๊ก "Part" / "Sub Assembly" (X) บอกชนิด · ในไฟล์ไม่มีความยาว / INV → ต้องกรอกเอง
+  // หัวกระดาษเก่า (Enclos) ไม่มี PART NO. / LENGTH / INV.CODE: เบอร์ใต้ "Sheet No." · ชื่อใต้ "Drawing Title" · ช่องติ๊ก Part / Sub Assembly บอกชนิด
+  // ไม่มีความยาว / INV ต้องกรอกเอง
   let oldKind = null;
   if (!inv && !usHdr && !out.bom.length) {
     const sh = words.find((w) => /^Sheet$/i.test(w.text) && words.some((x) => /^No\.?:?$/i.test(x.text) && Math.abs(x.top - w.top) < 2 && x.x0 > w.x0 && x.x0 - w.x1 < 8));
@@ -791,17 +745,16 @@ async function readShopPage(pdfjsLib, doc, pageNo, fileName) {
   out.code = (out.title["PART NO."] || out.title.BOM_OF || String(fileName).replace(/^.*?_?([A-Z]{2,}[\w-]*)\.pdf$/i, "$1")).trim();
   if (!out.title["PART NO."] && !out.title.BOM_OF) out._nameCode = true;
   if (out.kind === "panel" && out.title.BOM_OF) out.code = out.title.BOM_OF;
-  // ★ 2026-12-01 replay A10036: เบอร์ลงท้าย "-" (ช่อง Rev ว่างในกรอบชื่อแบบ เช่น "PUA-101-") = เบอร์เดียวกับ "PUA-101" ในใบ Release → ตัดขีดท้ายทิ้ง
+  // เบอร์ลงท้าย "-" (ช่อง Rev ว่าง เช่น "PUA-101-") = "PUA-101"
   out.code = out.code.replace(/[-_\s]+$/, "");
-  // ★ 2026-12-01 แบบแผงเขียนเบอร์พ่วง Rev ("UA2092_A BILL OF MATERIALS" · Rev A) → เบอร์จริง = UA2092 (เดิมหาแบบ / ขนาดแผงไม่เจอ)
+  // แบบแผงเขียนเบอร์พ่วง Rev ("UA2092_A" · Rev A) → เบอร์จริง = UA2092
   { const rv = dwgRev(out); const m = /^(.+?)_([A-Z]{1,2})$/.exec(out.code); if (rv && m && m[2] === rv) { out.code = m[1]; if (out.title.BOM_OF) out.title.BOM_OF = out.title.BOM_OF.replace(/_[A-Z]{1,2}$/, ""); } }
-  if (!words.length) out.noText = true;   // ★ 2026-12-04 ไฟล์สแกน (ภาพล้วน ไม่มีตัวอักษร) — บอกผู้ใช้ให้ชัด ไม่ใช่แค่ "อ่านไม่ออก"
+  if (!words.length) out.noText = true;   // ไฟล์สแกน (ภาพล้วน ไม่มีตัวอักษร) — บอกผู้ใช้ให้ชัด
   attachNotes(out, noteBlocks(noteItems));
   return out;
 }
-// ★ 2026-12-07 ผู้ใช้ (A10042 MTG01-5001): แบบมีโน้ต "+12 X 202SD (PAINT HEADS COLOUR F1B)" · "QUANTITY 8 REQUEST 4 SPARES TOTAL OF 12 X MAL132-5001 A"
-//   แอปไม่ได้เก็บ → ตอนนี้เก็บข้อความที่มีคำ PAINT / SPARE / REQUEST / COLOUR และพูดถึงเบอร์ใน BOM (ลูก / Site Item / Hardware)
-//   out.notes = { "202SD": "+12 X 202SD (PAINT HEADS COLOUR F1B)" } → ตารางเทียบ Modify เติมช่องหมายเหตุให้ (แก้ได้)
+// โน้ตในแบบที่มี PAINT / SPARE / REQUEST / COLOUR และพูดถึงเบอร์ใน BOM → out.notes = { "202SD": "+12 X 202SD (PAINT HEADS COLOUR F1B)" }
+// ตารางเทียบ Modify เติมช่องหมายเหตุให้ (แก้ได้)
 const NOTE_RE = /\b(PAINT(ED)?|SPARES?|REQUEST(ED)?|COLOU?R)\b/i;
 // โน้ตที่ขึ้นบรรทัดใหม่ (แบบพาร์ท MAL132-5001: "QUANTITY 8 REQUEST 4 SPARES TOTAL OF" / "12 X MAL132-5001 A +12 X 202SD (PAINT" / "HEADS COLOUR F1B)")
 //   → รวมบรรทัดที่ขนาดตัวอักษรเท่ากัน ห่างกันไม่เกิน ~1.7 บรรทัด และซ้อนกันแนวนอน ต่อขึ้น-ลงจากบรรทัดที่มีคำ PAINT / SPARE …
@@ -819,9 +772,8 @@ export function noteBlocks(items) {
   return blocks;
 }
 const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-// ★ 2026-12-07 (ต่อ) · ช่อง NOTE ของแถวในตาราง BOM ที่เป็นเรื่องทำสี / ของสำรอง (MSAAT550-5004: 250SD "PAINT HEAD F1B") → out.notes ของเบอร์นั้นด้วย
-//   · โน้ตที่ไม่พูดถึงเบอร์ไหน ("NOTE : PAINT ALL AROUND" · "PAINT AFTER FABRICATION (PAF)") → out.noteGen (แสดงตอนอ่านแบบ ไม่ผูกกับแถว)
-//     ไม่เอา: ประวัติแก้แบบ ("Revised finish colour.") · ค่าเดียวกับช่อง FINISH · ข้อความในช่อง NOTE ของตาราง (อยู่กับแถวแล้ว)
+// ช่อง NOTE ของแถว BOM เรื่องทำสี/สำรอง → out.notes ด้วย · โน้ตไม่พูดถึงเบอร์ → out.noteGen (ไม่ผูกแถว)
+// noteGen ไม่เอา: ประวัติแก้แบบ · ค่าเดียวกับช่อง FINISH · ข้อความในช่อง NOTE ของตาราง
 export function attachNotes(out, items) {
   const rows = [...(out.bom || []), ...(out.site || []), ...(out.hw || [])];
   const codes = [...new Set([...rows, { code: out.code }, { code: out.title?.["PART NO."] }].map((r) => NC(r.code)).filter((c) => c.length >= 3))]
@@ -848,8 +800,7 @@ export function attachNotes(out, items) {
   return out;
 }
 
-// ★ 2026-12-07 ข้อความ "โน้ตในแบบ X: …" ของแบบที่อ่าน (1 บรรทัดต่อแบบ · หลายเบอร์โน้ตเดียวกัน = รวม) — ใช้ทั้งหน้า Modify และหน้าปล่อยงาน
-//   skip = เบอร์ที่แสดงโน้ตที่อื่นแล้ว (แถวในตารางเทียบของ Modify)
+// "โน้ตในแบบ X: …" 1 บรรทัดต่อแบบ (หลายเบอร์โน้ตเดียวกัน = รวม) · skip = เบอร์ที่แสดงโน้ตที่อื่นแล้ว
 export function drawingNoteLines(docs, skip) {
   const out = [];
   for (const d of docs || []) {
@@ -876,7 +827,7 @@ export function loadPdfJs() {
   })().catch((e) => { _pdfjs = null; throw e; });
   return _pdfjs;
 }
-// ══ ★ 2026-12-01 ผู้ใช้: "ทำ CSV ต่อเลย" — BOM จากไฟล์ CSV ที่ CAD export ไว้ข้างแบบ ══
+// BOM จากไฟล์ CSV ที่ CAD export ไว้ข้างแบบ
 //   แบบแผง AU (FT01-…) ตาราง BOM เป็นเส้นวาด อ่านจาก PDF ไม่ได้ / แบบพาร์ทมีแต่ DWG → แต่มี CSV ตารางเดียวกัน:
 //     AU แผง:  "ITEM","PART NUMBER","DESCRIPTION","QYT/UNIT","DIM.A","DIM.B"              (Assembly Drawing\Excel\FT01-01.csv)
 //     AU ซับ:  ["ASSEMBLE ON PART"] + ("ITEM","PART NUMBER","QTY","DIM.A","DIM.B") × 2-3 ชุดเรียงข้างกัน
@@ -948,10 +899,8 @@ export function readBomCsv(text, fileName) {
   out.kind = subHint ? "sub" : hasDesc || /^[MVP]?UA/.test(code) ? "panel" : "sub";
   return out;
 }
-// ★ 2026-12-01 ค่าที่ถือเป็นรหัสวัตถุดิบ (INV) — ใช้ตอนวางรายการ Code | INV จาก Excel ที่หน้า ซับ / พาร์ท ของโปรเจค
-//   ไม่เอา: SUB · OFF / OFFCUT · ข้อความ (ยาง / สกรูเขียนคำอธิบาย) · ค่าที่ไม่มีตัวเลข
-// วางจาก Excel: แต่ละบรรทัด = เบอร์ (คอลัมน์แรก) + INV (คอลัมน์ท้ายสุดที่เป็นรหัสวัตถุดิบ) · เทียบกับพาร์ทในคลัง (ไม่สนช่องว่าง)
-//   คืน { set: { code(ตามคลัง): inv }, miss: [เบอร์ที่ไม่มีในคลัง], bad: [เบอร์ที่หา INV ในบรรทัดไม่ได้] }
+// วาง Code | INV จาก Excel: เบอร์ = คอลัมน์แรก · INV = คอลัมน์ท้ายสุดที่เป็นรหัสวัตถุดิบ (ไม่เอา SUB/OFF/OFFCUT/ข้อความ/ค่าไม่มีตัวเลข)
+// คืน { set: { code(ตามคลัง): inv }, miss: [เบอร์ที่ไม่มีในคลัง], bad: [เบอร์ที่หา INV ในบรรทัดไม่ได้] } · เทียบเบอร์ไม่สนช่องว่าง
 export function pasteInvRows(text, libParts) {
   const idx = new Map(Object.keys(libParts || {}).map((c) => [NC(c).replace(/\*$/, "").replace(/\s+/g, ""), c]));
   const out = { set: {}, miss: [], bad: [] };
@@ -970,9 +919,8 @@ export const invLike = (v) => { const t = String(v ?? "").trim(); return t.lengt
 export async function readPdfFiles(files, onEach) { return (await readPdfFilesBy(files, onEach)).flat(); }
 // เหมือน readPdfFiles แต่คืนผลแยกตามไฟล์ที่ส่งมา ([[doc…] ของไฟล์ 1, [doc…] ของไฟล์ 2, …]) — ใช้ตอนต้องรู้ว่าแบบมาจากไฟล์ไหน (หาแบบในแชร์ไดร์ฟ)
 export async function readPdfFilesBy(files, onEach) {
-  // ★ 2026-12-04 ผู้ใช้: "เร็วขึ้น 10 เท่า · อ่านได้ทุกไฟล์ ไม่ว่ากี่แบบกี่หน้า" — อ่านพร้อมกันหลายไฟล์ใน Web Worker (pdfPool.js)
-  //   + ทุกหน้าของไฟล์ (readShopPdfAll) + จำผลอ่านตามเนื้อไฟล์ (readCache.js) · worker ใช้ไม่ได้ = อ่านบนหน้าหลักแบบเดิม (ผลเหมือนกัน)
-  //   ลำดับผลลัพธ์ = ลำดับไฟล์ที่ส่งมา
+  // อ่านหลายไฟล์พร้อมกันใน Web Worker (pdfPool.js) + จำผลตามเนื้อไฟล์ (readCache.js) · worker ใช้ไม่ได้ = อ่านบนหน้าหลัก
+  // ลำดับผลลัพธ์ = ลำดับไฟล์ที่ส่งมา
   let pool = null, rc = null;
   try { pool = await import("./pdfPool.js"); } catch { pool = null; }
   try { rc = await import("./readCache.js"); } catch { rc = null; }
@@ -994,8 +942,7 @@ export async function readPdfFilesBy(files, onEach) {
       return [{ file: f.name, kind: "unknown", code: f.name.replace(/\.pdf$/i, ""), title: {}, bom: [], warn_read: [`เปิดไฟล์ไม่ได้: ${e?.message || e}`], src: "upload" }];
     }
     const res = []; const multi = docs.length > 1;
-    // ★ 2026-12-04 ไฟล์หลายหน้า = หลายแบบ → เก็บไฟล์เดียว (famOf = ชื่อไฟล์ + รหัสเนื้อไฟล์ · กันไฟล์ชื่อซ้ำทับกัน) แต่ละแบบจำเลขหน้า (page) ไว้เปิดตรงหน้านั้น
-    //   (เดิมถ้าเก็บทีละเบอร์ = ไฟล์ทั้งก้อนซ้ำ N ชุด และเปิดดูแบบไหนก็เจอหน้า 1)
+    // ไฟล์หลายหน้า = หลายแบบ → เก็บไฟล์เดียว (famOf = ชื่อไฟล์ + รหัสเนื้อไฟล์ กันชื่อซ้ำทับกัน) แต่ละแบบจำ page ไว้เปิดตรงหน้า
     let multiOf = null;
     if (multi) { let h = ""; try { const dg = new Uint8Array(await crypto.subtle.digest("SHA-256", await f.arrayBuffer())); for (const b of dg.slice(0, 4)) h += b.toString(16).padStart(2, "0"); } catch { h = String(f.size); } multiOf = `${f.name.replace(/\.pdf$/i, "")}~${h}`; }
     for (const d0 of docs) {
@@ -1020,19 +967,19 @@ export async function readPdfFilesBy(files, onEach) {
   return slots;
 }
 
-// ══ สร้าง BOM ที่ใช้จริง: (BOM เดิมในระบบ ถ้าเปิด) + ทับด้วย PDF · ยกเว้นจุดที่เลือก "ใช้ค่าเดิม" ══
+// สร้าง BOM ที่ใช้จริง: (BOM เดิมในระบบ ถ้าเปิด) + ทับด้วย PDF · ยกเว้นจุดที่เลือก "ใช้ค่าเดิม"
 //   lib = { panels:{code:{d,items}}, subs:{code:{d,l,f,lvl,items}}, parts:{code:{d,l,h,f,m,k,u,...}} }
 //   ack = { "<file>|<key>": "pdf" | "lib" | "ok" }
-// ★ 2026-11-18 ผู้ใช้: "MTG01-5001 รายการลูกอยู่ใน BILL OF EXTRUSION" — แบบ MARKING / แบบ Site Item (kind "loose": ตารางเบอร์ + จำนวน SHIP LOOSE
+// แบบ MARKING / แบบ Site Item (kind "loose": ตารางเบอร์ + จำนวน SHIP LOOSE
 //   + รายการสกรู) ที่ "ถูกใช้เป็นแบบแผงในตาราง Address & Unit" → ถือเป็นแบบแผง: ลูกของแผง = เบอร์ในตารางนั้น (ซับ / พาร์ท) + อุปกรณ์
-//   (เดิม: แผงไม่มี BOM → ได้ QR แค่ตัวแผง ตรวจประกอบไม่ได้) · แบบ loose ที่ไม่ได้เป็นแบบของแผงใด = เหมือนเดิม (ใช้เพิ่มรายการที่หน้า Modify)
-// ★ 2026-11-18 ผู้ใช้ยืนยัน: QTY ใน BILL OF EXTRUSION = ต่อ 1 แผง → ยอดปล่อย = QTY × จำนวนแผงที่ใช้แบบนี้ (QTY 12 ลง 2 แผง = 24)
+//  · แบบ loose ที่ไม่ได้เป็นแบบของแผงใด = เหมือนเดิม (ใช้เพิ่มรายการที่หน้า Modify)
+// QTY ใน BILL OF EXTRUSION = ต่อ 1 แผง → ยอดปล่อย = QTY × จำนวนแผงที่ใช้แบบนี้ (QTY 12 ลง 2 แผง = 24)
 export function markingAsPanel(pdfs, unitCodes, lib = null) {
   if (!unitCodes || !unitCodes.size) return pdfs;
   const isSub = (c) => /^M?SA/i.test(NC(c)) || !!(lib && findKey(lib.subs || {}, c));
   let changed = false;
   const out = (pdfs || []).map((d) => {
-    if (d && d.csv && d.kind === "sub" && unitCodes.has(NC(d.code))) { changed = true; return { ...d, kind: "panel" }; }   // ★ 2026-12-01 BOM จาก CSV ของแผง
+    if (d && d.csv && d.kind === "sub" && unitCodes.has(NC(d.code))) { changed = true; return { ...d, kind: "panel" }; }   // BOM จาก CSV ของแผง
     if (!d || d.kind !== "loose" || !unitCodes.has(NC(d.code))) return d;
     changed = true;
     const bom = [
@@ -1065,9 +1012,9 @@ export function buildBom({ lib, pdfs, ack, useLib }) {
           const pk = findKey(PARTS, b.code);
           const p = pk ? PARTS[pk] : (PARTS[b.code] = { d: b.desc, l: null, h: null, f: "", m: "", k });
           if (!p.d) p.d = b.desc;
-          if (b.len != null && !kept(d, "l:" + c) && !(pk && p.lp && p.l != null && ack[d.file + "|l:" + c] !== "pdf")) p.l = b.len;   // ★ 2026-11-24 พาร์ทมีแบบของตัวเองในคลัง = ไม่ให้ตารางในแบบแผง / ซับทับความยาว (เว้นแต่เลือกตาม PDF)
+          if (b.len != null && !kept(d, "l:" + c) && !(pk && p.lp && p.l != null && ack[d.file + "|l:" + c] !== "pdf")) p.l = b.len;   // พาร์ทมีแบบของตัวเองในคลัง = ตารางในแบบแผง/ซับไม่ทับความยาว (เว้นแต่เลือกตาม PDF)
           if (b.ht != null && !kept(d, "h:" + c)) p.h = b.ht;
-          if (b.fin && !kept(d, "f:" + c) && !p.ff) p.f = b.fin;   // ★ 2026-12-01 ผู้ใช้: สีอ่านจาก "FINISH:" ในหัวกระดาษแบบพาร์ท (p.ff) ไม่ใช่ช่อง FINISH ในตารางของแผง / ซับ
+          if (b.fin && !kept(d, "f:" + c) && !p.ff) p.f = b.fin;   // สีจาก "FINISH:" ในหัวกระดาษแบบพาร์ท (p.ff) มาก่อนช่อง FINISH ในตารางแผง/ซับ
           if (k === "hw") { p.k = "hw"; p.u = b.qty_unit === "pcs" ? "pcs." : "m."; if (b.qty_unit === "mm") p.mm = 1; }
         }
         let q = b.qty || 0;
@@ -1077,10 +1024,10 @@ export function buildBom({ lib, pdfs, ack, useLib }) {
       }
       if (lh) for (const it of lh.items) { const c = NC(it[1]); if ((it[4] || "") === "ยกเลิก") continue; if (!d.bom.some((b) => NC(b.code) === c) && kept(d, "gone:" + c) && !items.some((i) => NC(i[1]) === c)) items.push([it[0], it[1], it[2]]); }
       if (d.kind === "panel") { const pk = findKey(PANELS, d.code) || d.code; const o = PANELS[pk] || {}; const tw = fnum(d.title && d.title.UNIT_W), th = fnum(d.title && d.title.UNIT_H);
-        PANELS[pk] = { d: o.d || "", items, pdf: d.file, ...(tw || o.w ? { w: tw || o.w } : {}), ...(th || o.h ? { h: th || o.h } : {}) }; }   // ★ 2026-12-01 ขนาดแผง (ตร.ม.)
+        PANELS[pk] = { d: o.d || "", items, pdf: d.file, ...(tw || o.w ? { w: tw || o.w } : {}), ...(th || o.h ? { h: th || o.h } : {}) }; }   // ขนาดแผง (ตร.ม.)
       else { const sk = findKey(SUBS, d.code) || d.code; const old = SUBS[sk] || {}; const Ln = fnum(d.title.LENGTH); SUBS[sk] = { d: old.d || d.title.DESC || "", l: kept(d, "subL") ? old.l : (Ln ?? old.l), f: old.f || "", lvl: old.lvl || 1, items, pdf: d.file }; }
     } else if (d.kind === "part") {
-      if (newerRevOf(PARTS, d.code)) continue;   // ★ 2026-11-03 มีรุ่นใหม่กว่าของเบอร์นี้อยู่แล้ว → ไม่เอาแบบรุ่นเก่าทับ
+      if (newerRevOf(PARTS, d.code)) continue;   // มีรุ่นใหม่กว่าของเบอร์นี้อยู่แล้ว → ไม่เอาแบบรุ่นเก่าทับ
       const t = d.title; const pk = findKey(PARTS, d.code) || d.code; const p = PARTS[pk] = PARTS[pk] || { d: "", k: "part" };
       const set = (lab, fn) => { if (!kept(d, lab)) fn(); };
       const Ln = fnum(t.LENGTH), H = fnum(t.HEIGHT), inv = (t["INV.CODE"] || "").trim();
@@ -1092,11 +1039,10 @@ export function buildBom({ lib, pdfs, ack, useLib }) {
       p.md = fnum(t["M.D."]); p.pdf = d.file; p.mat = t.MATERIAL || ""; p.rev = dwgRev(d) || p.rev;
     }
   }
-  fillStarFromBase({ subs: SUBS, parts: PARTS });   // ★ 2026-12-02 เบอร์มีดาว (Site Item) ได้ INV / แผ่นคลี่ / BOM ซับจากเบอร์ไม่มีดาว
+  fillStarFromBase({ subs: SUBS, parts: PARTS });   // เบอร์มีดาว (Site Item) ได้ INV / แผ่นคลี่ / BOM ซับจากเบอร์ไม่มีดาว
   return { panels: PANELS, subs: SUBS, parts: PARTS };
 }
 
-// ══ ตรวจ 1 ไฟล์: เทียบ BOM เดิม + ความถูกต้องในแบบ ══
 export function checkPdf(d, { lib, ack }) {
   const L = lib || { panels: {}, subs: {}, parts: {} };
   const kept = (key) => ack[d.file + "|" + key] === "lib";
@@ -1123,7 +1069,7 @@ export function checkPdf(d, { lib, ack }) {
     for (const [lab, pv, sv, show] of F) {
       if (!show) continue;
       let ok = null;
-      // BOM เดิมไม่มีค่าช่องนี้ (เช่นในระบบยังไม่เก็บ Finish/สูง) = ไม่เทียบ · เทียบเฉพาะเมื่อมีค่าทั้งสองฝั่ง
+      // เทียบเฉพาะเมื่อมีค่าทั้งสองฝั่ง (ระบบอาจยังไม่เก็บ Finish/สูง)
       if (lp && sv != null && sv !== "") ok = typeof pv === "number" || typeof sv === "number" ? (pv == null ? false : near(pv, Number(sv), 0.02)) : String(pv || "") === String(sv || "");
       rows.push({ field: lab, pv, sv, ok, used: kept(lab) ? "lib" : "pdf" });
       if (ok === false) add("bad", `${lab}: PDF ${pv ?? "—"} ≠ BOM เดิม ${sv ?? "—"}`, lab, { choice: true, code: d.code });
@@ -1132,7 +1078,7 @@ export function checkPdf(d, { lib, ack }) {
     rows.push({ field: "MATERIAL", pv: t.MATERIAL || "", sv: null, ok: null });
     if (t.NOTE && t.NOTE !== "-") rows.push({ field: "NOTE", pv: t.NOTE, sv: null, ok: null });
     for (const k of ["LENGTH", "HEIGHT"]) if (t[k + "_IN"]) add("info", `${k} ในแบบเป็นนิ้ว ${t[k + "_IN"]}" → ใช้ ${t[k]} มม.${k === "LENGTH" && t.A && /^[\d.]+$/.test(t.A) ? ` (ช่อง A ในแบบ = ${t.A})` : ""}`, "inch:" + k);
-    if (md != null && Ln != null && md < Ln) add("info", `ในแบบ: M.D. ${md} สั้นกว่า LENGTH ${Ln} (ปกติของชิ้นตัดเฉียง — แบบจริง 313 ไฟล์เป็นแบบนี้)`, "md");   // ★ 2026-11-30 เดิม "bad" = ต้องตัดสินทุกไฟล์ทั้งที่ปกติ
+    if (md != null && Ln != null && md < Ln) add("info", `ในแบบ: M.D. ${md} สั้นกว่า LENGTH ${Ln} (ปกติของชิ้นตัดเฉียง — แบบจริง 313 ไฟล์เป็นแบบนี้)`, "md");
     if (t.STOCK && !/^(N\/A|-)$/.test(t.STOCK) && inv && inv !== "-" && !inv.startsWith(t.STOCK)) add("warn", `ในแบบเอง: STOCK NO. ${t.STOCK} ไม่ตรงกับ INV.CODE ${inv}`, "stock");
     if (!lp) add("info", `${d.code} ใหม่ — ยังไม่มีใน BOM เดิม ใช้ค่าจาก PDF`, "new");
     if (!inv || inv === "-") add("warn", "ในแบบเอง: ไม่มี INV.CODE (ไม่รู้วัตถุดิบ)", "noinv");
@@ -1151,11 +1097,11 @@ export function checkPdf(d, { lib, ack }) {
     const r = { item: b.item, code: p ? b.code : s.code, desc: b.desc || (ref && ref.d) || "", qp: p ? p.q : null, qs: s ? s.q : null, unit: b.qty_unit || "", lp: b.len ?? null, ls: ref ? ref.l ?? null : null, hp: b.ht ?? null, hs: ref ? ref.h ?? null : null, fp: b.fin || "", fs: ref ? ref.f || "" : "", k: p ? guessKind(b) : s.t, bad: {} };
     rows.push(r);
     if (!lh) {
-      // ★ 2026-11-24 แผง / ซับใหม่ แต่ลูกเป็นเบอร์ที่มีในคลังอยู่แล้ว → ความยาวไม่ตรงต้องบอก (เดิมข้ามทั้งหมดเพราะ "ยังไม่มี BOM เดิม")
+      // แผง/ซับใหม่แต่ลูกเป็นเบอร์ที่มีในคลังแล้ว → ความยาวไม่ตรงก็ต้องเตือน แม้ยังไม่มี BOM เดิม
       if (ref && r.lp != null && r.ls && !near(r.lp, r.ls, 0.02)) { r.bad.l = 1; add(ref.lp ? "warn" : "bad", ref.lp ? `${r.code}: ความยาวในตารางของแบบนี้ ${r.lp} ≠ แบบของเบอร์นั้นเอง ${r.ls} → ใช้ ${r.ls} (ตามแบบพาร์ท) เว้นแต่เลือกตาม PDF นี้` : `${r.code}: ความยาว PDF ${r.lp} ≠ ในคลัง ${r.ls}`, "l:" + c, { choice: true, code: r.code }); }
       continue;
     }
-    // ★ 2026-12-01 replay: BOM เดิมของแผงในคลังเก็บแค่ซับ / พาร์ท (อุปกรณ์ · ยาง · สกรู · กระจก ไม่ได้เก็บเป็นลูก) → อัพแบบแผงเดิมซ้ำ ทุกบรรทัดอุปกรณ์ขึ้น "ไม่มีใน BOM เดิม" ให้ตัดสิน (FT01-01-01: 105 จุด)
+    // คลังไม่เก็บอุปกรณ์/ยาง/สกรู/กระจกเป็นลูกของแผง → บรรทัดเหล่านี้ไม่มีใน BOM เดิมเป็นปกติ แจ้งแค่ info
     if (!s && d.kind === "panel" && (r.k === "hw" || /^GL/.test(c))) { add("info", `${r.code}: ${r.k === "hw" ? "อุปกรณ์" : "กระจก"} — BOM เดิมของแผงไม่ได้เก็บบรรทัดนี้ ใช้ตามแบบ`, "missHw:" + c); continue; }
     if (!s) { r.bad.miss = "lib"; add("bad", `${r.code}: มีใน PDF (จำนวน ${r.qp}) แต่ไม่มีใน BOM เดิม`, "miss:" + c, { choice: true, libLabel: "ไม่เอาบรรทัดนี้", code: r.code }); continue; }
     if (!p) { r.bad.miss = "pdf"; add("bad", `${r.code}: มีใน BOM เดิม (จำนวน ${r.qs}) แต่ไม่มีใน PDF`, "gone:" + c, { choice: true, pdfLabel: "ตัดออก (ตาม PDF)", libLabel: "เก็บไว้ (ตามเดิม)", code: r.code }); continue; }
@@ -1164,9 +1110,7 @@ export function checkPdf(d, { lib, ack }) {
       r.bad.q = round ? "round" : "bad";
       add(round ? "info" : "bad", `${r.code}: จำนวน PDF ${r.qp} ${round ? "≈" : "≠"} BOM เดิม ${r.qs}${round ? " " + r.unit + " (ปัดเศษ)" : ""}`, "q:" + c, { choice: !round, code: r.code });
     }
-    // ★ 2026-12-10 ทดสอบจริง P-005 (ผู้ใช้: "เคยแก้ไปแล้ว"): กฎ "ตารางในแบบแผง ≠ แบบของเบอร์นั้นเอง → ใช้แบบพาร์ท" (บรรทัดบน) มีแค่ตอนแผงใหม่
-    //   แผงที่มี BOM เดิม ยังถาม "PDF ≠ BOM เดิม" เฉยๆ → เลือกตาม PDF แล้วได้ MAL132 74.6 (นิ้ว 2 15/16 ในตารางแผง) แทน 75 (ช่อง A ในแบบ MAL132 เอง)
-    //   → ค่าเดิมมาจากแบบของเบอร์นั้นเอง (lp) = ใช้กฎเดียวกัน: ตามแบบพาร์ท เว้นแต่เลือกตาม PDF
+    // ค่าเดิมมาจากแบบของเบอร์นั้นเอง (lp) = ใช้ค่าแบบพาร์ทเหนือตารางในแบบแผง เว้นแต่เลือกตาม PDF (เหมือนแผงใหม่)
     if (r.lp != null && r.ls && !near(r.lp, r.ls, 0.02)) { r.bad.l = 1; const own = ref && ref.lp; add(own ? "warn" : "bad", own ? `${r.code}: ความยาวในตารางของแบบนี้ ${r.lp} ≠ แบบของเบอร์นั้นเอง ${r.ls} → ใช้ ${r.ls} (ตามแบบพาร์ท) เว้นแต่เลือกตาม PDF นี้` : `${r.code}: ความยาว PDF ${r.lp} ≠ BOM เดิม ${r.ls}`, "l:" + c, { choice: true, code: r.code }); }
     if (r.hp != null && r.hs != null && !near(r.hp, r.hs, 0.02)) { r.bad.h = 1; add("bad", `${r.code}: สูง PDF ${r.hp} ≠ BOM เดิม ${r.hs}`, "h:" + c, { choice: true, code: r.code }); }
     if (r.fp && r.fs && r.fp !== r.fs) { r.bad.f = 1; add("bad", `${r.code}: Finish PDF ${r.fp} ≠ BOM เดิม ${r.fs}`, "f:" + c, { choice: true, code: r.code }); }
@@ -1216,9 +1160,8 @@ export function countUnits(units, bom) {
   for (const u of units) { const k = String(u.unit || "").trim(); if (k) m.set(k, (m.get(k) || 0) + 1); }
   return [...m.entries()].sort((a, b) => ncmp(a[0], b[0])).map(([unit, qty]) => ({ unit, qty, has: !!(bom.panels[findKey(bom.panels, unit)] || null) }));
 }
-// picks = โหมด "เฉพาะซับ/พาร์ท" (ไม่มีแผง): [{ code, kind:"sub"|"part", qty }] — ซับที่เลือกแตกลูกลงไปทุกชั้นเหมือนซับใต้แผง
-// ★ 2026-10-26 บรรทัดของซับที่ explode ใช้: BOM ระบบ (items) + บรรทัดจาก PDF ที่มีแต่ใน full และเป็นของไม่มี QR
-//   (สกรู/ยาง = hw · กระจก GL…) → Total Mat. (FIXING / GLASS) ครบ · พาร์ท QR / ซับ ที่มีแต่ใน full ไม่เอา (ยอดผลิตยึด BOM ระบบ)
+// picks = โหมดเฉพาะซับ/พาร์ท [{code,kind:"sub"|"part",qty}] · ซับแตกลูกทุกชั้น
+// จาก full เอาเฉพาะของไม่มี QR (สกรู/ยาง=hw · กระจก GL) ให้ Total Mat. ครบ — ยอดผลิตยึด BOM ระบบ
 export function explodeLines(sub) {
   const its = sub.items || [];
   if (!sub.full || !sub.full.length) return its;
@@ -1239,7 +1182,7 @@ export function explode(units, bom, picks = null) {
         const sk = findKey(bom.subs, code);
         if (sk && !seen.has(sk)) walk(explodeLines(bom.subs[sk]), n, depth + 1, "sub", new Set([...seen, sk]));
       } else {
-        const key = findLatest(bom.parts, code) || code;   // ★ 2026-11-03 BOM เขียนรุ่นเก่า แต่คลังมีรุ่นใหม่กว่า → ปล่อยรุ่นล่าสุด
+        const key = findLatest(bom.parts, code) || code;   // BOM เขียนรุ่นเก่า แต่คลังมีรุ่นใหม่กว่า → ปล่อยรุ่นล่าสุด
         const p = parts.get(key) || { code: key, qty: 0, loose: 0, kind: t };
         p.qty += n; if (parentKind === "panel") p.loose += n; parts.set(key, p);
       }
@@ -1259,7 +1202,7 @@ export function explode(units, bom, picks = null) {
   }
   return { subs, parts };
 }
-// Description ที่คนกรอก + วัสดุตามแบบ (ช่องแยก) → เก็บบรรทัดเดียวใน Description · ตัดของเดิมก่อนต่อท้ายเสมอ บันทึกซ้ำกี่รอบก็ไม่เบิ้ล · เทส: test_72_add_item
+// Description + วัสดุตามแบบ เก็บบรรทัดเดียว · ตัดของเดิมก่อนต่อท้ายเสมอ บันทึกซ้ำกี่รอบก็ไม่เบิ้ล · เทส: test_72_add_item
 const DM_RE = /\s*(?:·\s*)?วัสดุตามแบบ:.*$/su;
 export const descWithDm = (d, dm) => { const base = String(d || "").trim(), m = String(dm || "").trim(); if (!m) return base; const b = base.replace(DM_RE, "").trim(); return b ? `${b} · วัสดุตามแบบ: ${m}` : `วัสดุตามแบบ: ${m}`; };
 // ชื่อชั่วคราวในใบปะหน้า (SEE DRAWING …) = ไม่ใช่เบอร์จริง → ให้คนกรอกเบอร์เอง
@@ -1292,10 +1235,9 @@ export function coverage(units, bom, pdfs, catOf) {
     }
   };
   for (const p of panels) { const pk = findKey(bom.panels, p.code); if (pk) walk(bom.panels[pk].items, p.code); }
-  // ★ 2026-12-03 ทดสอบบนจอ (P-005): ซับที่ลงที่หน้า "ซับ / พาร์ท ของโปรเจค" มี BOM ใน full (LIB.subItems) · items ว่าง (ยังไม่มี bom_components)
-  //   เดิมดูแค่ items → ขึ้น "ขาด / ยังไม่มีแบบ" ทั้งที่มีแบบแล้ว (พาร์ทในซับเข้าใบครบ) → ใช้ subLines (items + full) เหมือนที่อื่น
+  // ใช้ subLines (items + full): ซับจากหน้า ซับ / พาร์ท ของโปรเจค มี BOM แค่ใน full (items ว่าง) ดูแค่ items จะขึ้นว่ายังไม่มีแบบ
   const subL = [...subs].map(([c, from]) => { const s = bom.subs[findKey(bom.subs, c)]; return { code: c, from, src: pdfOf("sub", c) ? "pdf" : s && subLines(s).length ? "lib" : "none" }; });
-  const partL = [...parts].map(([c, from]) => { const p = bom.parts[findKey(bom.parts, c)]; return { code: c, from, src: pdfOf("part", c) ? "pdf" : p && (p.m || p.binv || p.bm || p.lp) ? "lib" : "none" }; });   // ★ 2026-11-24 lp = มีแบบ PDF ของเบอร์นี้ในคลังของโปรเจคแล้ว (อัพไว้ก่อน / ทีหลังก็นับ)
+  const partL = [...parts].map(([c, from]) => { const p = bom.parts[findKey(bom.parts, c)]; return { code: c, from, src: pdfOf("part", c) ? "pdf" : p && (p.m || p.binv || p.bm || p.lp) ? "lib" : "none" }; });   // lp = มีแบบ PDF ของเบอร์นี้ในคลังของโปรเจคแล้ว (อัพก่อน/หลังก็นับ)
   const need = new Set([...panels.map((x) => NC(x.code)), ...subL.map((x) => NC(x.code)), ...partL.map((x) => NC(x.code))]);
   const orphan = pdfs.filter((d) => d.kind !== "unknown" && !need.has(NC(d.code)));
   return { panels, subs: subL, parts: partL, orphan };
@@ -1305,8 +1247,7 @@ export function coverage(units, bom, pdfs, catOf) {
 export const coverageTest = (units, bom, pdfs) => coverage(units, bom, pdfs, (code, k) => ruleCat(code, k));
 // ══ ตรวจ Address & Unit ══
 export const UNIT_RE = /^UA\d{4}[A-Z]?$/i;
-// ★ Mockup (PMU / VMU / EMU): แผงไม่มีที่อยู่ติดตั้ง → ติดแท็ก mock ได้ ไม่ต้องกรอก Address
-//   ระบบออกที่อยู่สมมติ MOCK-EMU-1, MOCK-EMU-2… ให้ (ใช้เป็นกุญแจ QR/ล็อต/ยกเลิก เหมือนที่อยู่จริง · ไม่ซ้ำกับ Release อื่น)
+// Mockup (PMU/VMU/EMU) ไม่ต้องกรอก Address → ออกที่อยู่สมมติ MOCK-EMU-1, -2… ไม่ซ้ำกับ Release อื่น (ใช้เป็นกุญแจ QR/ล็อต/ยกเลิก)
 export const MOCK_RE = /^(PMU|VMU|EMU)(?![A-Z0-9])/i;
 export const MOCK_ADDR_RE = /^(MOCK[\s-]?UP|MOCK|MU|PMU|VMU|EMU)$/i;
 export const mockType = (unit) => (String(unit || "").trim().toUpperCase().match(MOCK_RE) || [])[1] || "";
@@ -1330,8 +1271,7 @@ export function normMockUnits(units, usedAddr) {
     return a === u.addr && mock === u.mock ? u : { ...u, addr: a, ...(mock !== undefined ? { mock } : {}) };
   });
 }
-// ★ 2026-11-03 แผง Mockup ใส่ "จำนวน" ได้ (PMU/VMU ปล่อยเหมือนกันหลายแผง ใช้ PDF ชุดเดียว) — แถวดิบ 1 แถว qty N
-//   → กางเป็น N แผง (1 QR ต่อแผง) ก่อนใช้ทุกที่ปลายทาง · ที่อยู่สมมติ MOCK-xxx-n ออกใหม่ตามลำดับหลังกาง
+// แผง Mockup ใส่จำนวนได้: แถวดิบ 1 แถว qty N → กางเป็น N แผง (1 QR ต่อแผง) ก่อนใช้ทุกที่ปลายทาง · MOCK-xxx-n ออกตามลำดับหลังกาง
 export const mockQty = (u) => (u && u.mock ? Math.max(1, Math.min(999, Math.round(Number(u.qty) || 1))) : 1);
 export function expandUnits(units, usedAddr) {
   if (!units.some((u) => u.mock && mockQty(u) > 1)) return units;
@@ -1339,8 +1279,7 @@ export function expandUnits(units, usedAddr) {
   for (const u of units) { const n = mockQty(u); if (n === 1) out.push(u); else for (let i = 0; i < n; i++) out.push({ ...u, addr: "", qty: undefined, _of: u }); }
   return normMockUnits(out, usedAddr);
 }
-// ★ 2026-11-04 "เบอร์นี้ใช้ในอะไร / มาจากแผงไหน" — ไล่ขึ้นจาก BOM ของแผน: พาร์ท → ซับ (ทุกชั้น) → แผง
-//   คืน fn(code) → { subs:[…], panels:[…] } (ตัดบรรทัด "ยกเลิก" · กันวนซ้ำ) · ใช้ที่หน้าล็อตที่ปล่อยแล้ว
+// ไล่ขึ้นจาก BOM ของแผน: พาร์ท → ซับ (ทุกชั้น) → แผง · คืน fn(code) → { subs, panels } (ตัดบรรทัด "ยกเลิก" · กันวนซ้ำ)
 export function originIndex(bom) {
   const par = new Map();
   const add = (child, parent) => { const k = NC(child); if (!par.has(k)) par.set(k, []); par.get(k).push(parent); };
@@ -1363,9 +1302,7 @@ export function unitIssues(units, usedAddr) {
     if (!un || (!a && !mk)) { is.push(["bad", "ข้อมูลไม่ครบ"]); nInc++; }
     if (a && seen.get(a).length > 1) { is.push(["bad", `ซ้ำ (แถว ${seen.get(a).map((x) => x + 1).join(", ")})`]); nDup++; }
     if (a && usedAddr && usedAddr.has(a)) { is.push(["bad", `อยู่ใน ${usedAddr.get(a)} แล้ว`]); nUsed++; }
-    // ★ 2026-12-01 replay ใบจริง: แผงมีหลายรูปแบบ (MUA-601 · PUA-101 · AMU-201 · FT01-01-01 · FT06-015KP · CW-VMU-001) — เดิมเตือนทุกแบบที่ไม่ใช่ UA#### (AU ทั้งใบขึ้นเตือน)
-    //   เตือนเฉพาะที่น่าจะพิมพ์ผิด: ขึ้นต้น UA แต่ไม่ครบรูปแบบ (UA12O1 · UA123) / มีตัว O ปนในตัวเลข / ไม่มีตัวเลขเลย
-    // UA-2001 (มีขีด · A10036) = ปกติเหมือน UA2001
+    // เบอร์แผงมีหลายรูปแบบ (MUA-601 · FT01-01-01 · CW-VMU-001 · UA-2001) → เตือนเฉพาะที่น่าจะพิมพ์ผิด: UA ไม่ครบรูปแบบ / ตัว O ปนตัวเลข / ไม่มีตัวเลข
     const oddUnit = (x) => (/^UA/i.test(x) && !UNIT_RE.test(x.replace(/^UA-/i, "UA"))) || /\dO|O\d/i.test(x.replace(/^[A-Z]+/i, "")) || !/\d/.test(x);
     if (un && oddUnit(un) && !mk && !mockType(un)) { is.push(["warn", /O/i.test(un.slice(2)) ? "รูปแบบแปลก (ตัว O หรือ 0?)" : "รูปแบบแปลก"]); nOdd++; }
     if (is.length) row[i] = is;
@@ -1376,10 +1313,10 @@ export function unitIssues(units, usedAddr) {
   if (nOdd) warn.push(`Unit รูปแบบแปลก ${nOdd} แถว`);
   return { row, block, warn };
 }
-// ★ 2026-11-11 ชั้นของแผง (plan.units[].floor) — แยกตารางตามชั้นเหมือนแท็บ L13 / L14 / LOB ใน Excel
+// ชั้นของแผง (plan.units[].floor) — ใช้แยกตารางตามชั้นเหมือนแท็บใน Excel
 export const FLOOR_RE = /^(?:[A-Z]{0,3}[-\s]?\d{1,3}[A-Z]?|LOB|LOBBY|ROOF|RF|GF?|MZ|PODIUM)$/i;
-export const floorKey = (u) => normFloor((u && u.floor) || "");   // ★ S6: "14" กับ "L14" = ชั้นเดียวกัน
-// ★ 2026-11-12 S6: ชั้นเขียนได้หลายแบบ → ตัวเดียวกัน: "1" / "01" / "L1" / "L01" / "ชั้น 1" / "Floor 1" / "Level 1" / "LV1" = "L1" · อื่น ๆ (B1 · LOB · ROOF) = ตัวพิมพ์ใหญ่ตามเดิม
+export const floorKey = (u) => normFloor((u && u.floor) || "");   // "14" กับ "L14" = ชั้นเดียวกัน
+// "1"/"01"/"L01"/"ชั้น 1"/"Floor 1"/"Level 1"/"LV1" = "L1" · อื่นๆ (B1 · LOB · ROOF) = ตัวพิมพ์ใหญ่ตามเดิม
 export function normFloor(v) {
   const t = String(v ?? "").trim().toUpperCase().replace(/\s+/g, " "); if (!t) return "";
   const m = /^(?:ชั้น|ชั้นที่|FLOOR|FLR|LEVEL|LVL|LV|L)?\s*-?\s*0*(\d{1,3})$/.exec(t);
@@ -1406,15 +1343,15 @@ export function parseUnitsPaste(text) {
     const score = (i) => sample.filter((r) => unitLike(r[i])).length;
     const w = Math.max(...cells.map((r) => r.length));
     let best = 0; for (let i = 1; i < w; i++) if (score(i) > score(best)) best = i;
-    // ★ 2026-11-12 ผู้ใช้: "Address ขึ้นก่อน" → ดูไม่ออกว่าคอลัมน์ไหนเป็น Unit = ถือว่าเรียง Address | Unit (เดิม Unit | Address)
+    // ดูไม่ออกว่าคอลัมน์ไหนเป็น Unit → ถือว่าเรียง Address | Unit
     if (score(best) === 0 && w > 1) best = 1;
     ui = best; ai = ui === 0 ? 1 : 0;
-    // ★ 2026-11-18 sim-test S10: วางแถวเดียว (ไม่มีหัวตาราง) ที่ Unit ไม่ใช่รูป UAxxxx (เช่น A-101 | MTG01-5001) เดิมถูกถือเป็นหัวตาราง → "ไม่พบข้อมูล"
+    // วางแถวเดียวไม่มีหัวตาราง ที่ Unit ไม่ใช่รูป UAxxxx (เช่น A-101 | MTG01-5001) ต้องไม่ถูกถือเป็นหัวตาราง
     if (sample.length > 1 && !unitLike(cells[0][ui]) && score(ui) >= Math.min(2, sample.length - 1)) start = 1;
   }
-  // ★ 2026-11-11 คอลัมน์ "ชั้น" (ไม่บังคับ): หัวตาราง ชั้น/Floor/Level หรือคอลัมน์ที่ 3 ที่หน้าตาเป็นชั้น (L13 · B1 · LOB · 14)
+  // คอลัมน์ชั้น (ไม่บังคับ): หัว ชั้น/Floor/Level หรือคอลัมน์ที่ 3 ที่หน้าตาเป็นชั้น (L13 · B1 · LOB · 14)
   let fi = h.findIndex((c) => /ชั้น|floor|level|^lv/.test(c)); if (!(hu >= 0 && ha >= 0)) fi = -1;
-  // ★ 2026-11-12 S6: ไม่มีหัว + คอลัมน์ชั้นเป็นตัวเลขล้วน (1 2 3) หรือ "ชั้น 2" = ใช้เป็นชั้นด้วย (เดิมต้องมีตัวอักษร → ชั้นหายเงียบ)
+  // ไม่มีหัว + คอลัมน์ชั้นเป็นตัวเลขล้วนหรือ "ชั้น 2" = ใช้เป็นชั้นด้วย ไม่งั้นชั้นหายเงียบ
   const w0 = Math.max(...cells.map((r) => r.length)); const extra = [];
   if (fi < 0) { for (let i = 0; i < w0; i++) { if (i === ui || i === ai) continue; const vals = cells.slice(start).map((r) => (r[i] || "").trim()).filter(Boolean); if (vals.length && vals.every(floorLike)) { fi = i; break; } } }
   for (let i = 0; i < w0; i++) { if (i === ui || i === ai || i === fi) continue; if (cells.slice(start).some((r) => (r[i] || "").trim())) extra.push(i + 1); }
@@ -1424,15 +1361,13 @@ export function parseUnitsPaste(text) {
     const floor = fi >= 0 ? normFloor(r[fi]) : "";
     if (!unit && !addr) { skipped++; continue; }
     if (floor && !(mockType(unit) && /^\d{1,3}$/.test(addr))) { rows.push({ unit, addr, floor }); continue; }
-    if (mockType(unit) && /^\d{1,3}$/.test(addr) && Number(addr) >= 1) { rows.push({ unit, addr: "", mock: true, qty: Number(addr) }); continue; }   // ★ "PMU-01 | 4" = Mockup 4 แผง
+    if (mockType(unit) && /^\d{1,3}$/.test(addr) && Number(addr) >= 1) { rows.push({ unit, addr: "", mock: true, qty: Number(addr) }); continue; }   // "PMU-01 | 4" = Mockup 4 แผง
     rows.push({ unit, addr });
   }
   return { rows, skipped, extraCols: extra };   // extraCols = คอลัมน์ (เริ่ม 1) ที่ไม่รู้ว่าเป็นอะไร → ไม่ได้ใช้ (บอกผู้ใช้)
 }
-// ★ 2026-10-16: นำเข้า Unit | Address จากไฟล์ PDF (ตารางแบบ text ไม่ใช่สแกน) → ข้อความแท็บคั่น ส่งต่อ parseUnitsPaste
-//   จัดแถวตามตำแหน่งแนวตั้ง · แถวที่มี token รูปแบบ UAxxxx = Unit, token ที่เหลือตัวแรกที่หน้าตาเป็นที่อยู่ (มีเลข/ขีด) = Address
-// ★ 2026-12-01 replay A10036: ใบ "PANEL MARKING" ไม่มีจำนวน — แผงอยู่ในแบบรูปด้าน (TG100…): ที่อยู่ "02-SOUTH-008" อยู่เหนือแบบแผง "UA-2003"
-//   ws = [{ t, x, y }] (y บนลงล่าง) → [{ unit, addr }] จับคู่ที่อยู่กับเบอร์แผงที่อยู่ใต้ลงมาใกล้สุด (คอลัมน์เดียวกัน)
+// Unit | Address จาก PDF แบบ text (ไม่ใช่สแกน) → ข้อความแท็บคั่น ส่งต่อ parseUnitsPaste
+// ใบ PANEL MARKING ไม่มีจำนวน: ที่อยู่อยู่เหนือเบอร์แผงในแบบรูปด้าน · ws=[{t,x,y}] (y บนลงล่าง) → [{unit,addr}] จับคู่ในคอลัมน์เดียวกันที่ใกล้สุด
 export const ELEV_ADDR_RE = /^[A-Z]?\d{1,2}-(?:N|S|E|W|NORTH|SOUTH|EAST|WEST|[A-Z]{1,6})-\d{2,4}[A-Z]?$/i;
 export const ELEV_UNIT_RE = /^[A-Z]{1,4}-?\d{3,5}[A-Z]?$/i;
 export function elevationUnits(ws) {
@@ -1561,9 +1496,9 @@ export function projectContext(releases, projectCode) {
 // เลข Release: P-ตัวเลข (+ "(…)" ต่อท้ายได้) · เทียบซ้ำแบบเลขเดียวกัน P-9 = P-09 = P-009 (กติกาเดียวกับ releaseOrderKey ใน supabase.js)
 export const RELEASE_ORDER_RE = /^P-\d+(\s*\(.*\))?$/i;
 export function normalizeRO(raw) {
-  let s = String(raw || "").replace(/[‐-―−]/g, "-").trim().toUpperCase();   // ★ 2026-12-10 ขีดยาว (– จาก Word / Excel) = ขีดธรรมดา
+  let s = String(raw || "").replace(/[‐-―−]/g, "-").trim().toUpperCase();   // ขีดยาว (– จาก Word/Excel) = ขีดธรรมดา
   if (!s) return "";
-  // ★ 2026-12-11 ใบ Modify จริงเขียน "PRJ01- P-005" / "PRJ01-US P-005" (รหัสโปรเจคนำหน้า) → เดิมจับใบไม่เจอ "ไม่พบ Release" · ตัดรหัสโปรเจคออก
+  // ใบ Modify อาจเขียนรหัสโปรเจคนำหน้า ("PRJ01- P-005" / "PRJ01-US P-005") → ตัดออก ไม่งั้นหา Release ไม่เจอ
   { const pm = s.match(/^[A-Z]{1,4}\d{2,}(?:-[A-Z]{1,3})?\s*-?\s*(P\s*-?\s*\d+[\s\S]*)$/); if (pm) s = pm[1].trim(); }
   if (/^\d+$/.test(s)) return `P-${s.padStart(3, "0")}`;
   const m = s.match(/^P\s*-?\s*0*(\d+)(\s*\(.*\))?$/);
@@ -1576,13 +1511,11 @@ export function roKey(raw) {
   return m ? `P-${Number(m[1])}${m[2] ? "." + Number(m[2]) : ""}${m[3] ? m[3].replace(/\s+/g, "") : ""}` : s.replace(/\s+/g, "");
 }
 
-// ══════════════════════════════════════════════════════════════════════════
 // ปล่อยเป็นล็อต (P-142.1 / .2 / …) — office เลือกเองว่าจะปล่อยอะไร ไปทำที่ไหน
 //   ล็อต = releases.release_order = "P-142.1" (ตารางเดิม) · แผน Release (P-142) เก็บ ที่อยู่ + BOM + งาน/ปลายทาง
-// ══════════════════════════════════════════════════════════════════════════
 // ใบงาน (ปลายทาง) ที่ office ส่งของไปทำ — ตามชีตในไฟล์จริง (Book1: MACHINING PART · BENDING · STEEL · SUB A'ssy (พับ/เชื่อม/Site Item/ยิง))
 //   label = หัวใบสั่งผลิต (เก็บในหมายเหตุ release "ใบ: …" — อย่าเปลี่ยน) · tab = ชื่อชีตใน Excel
-// ★ 2026-10-26 ชื่อเดียวกันทุกที่ (การ์ด/แท็บในแอป · ชื่อชีต Excel · หัวใบที่พิมพ์ · ชิปเลือกใบ): label = tab = ชื่อหมวดพาร์ท
+// ชื่อเดียวกันทุกที่ (การ์ด/แท็บในแอป · ชื่อชีต Excel · หัวใบที่พิมพ์ · ชิปเลือกใบ): label = tab = ชื่อหมวดพาร์ท
 //   aka = ชื่อเดิมที่เคยเขียนลงหมายเหตุ "ใบ: …" ของล็อตที่ปล่อยไปแล้ว → ยังอ่านได้ (sheetKeyOf)
 export const SHEETS = [
   { k: "CUTTING", kind: "part", label: "MACHINING PART", tab: "MACHINING PART", th: "งานตัด / เจาะ / บาก", en: "MACHINING PART", thEn: "Cutting / drilling / notching" },
@@ -1594,7 +1527,7 @@ export const SHEETS = [
   { k: "Site Item", kind: "sub", label: "SUB-ASSEMBLY (Site Item)", tab: "SUB-ASSEMBLY (Site Item)", th: "ซับส่งไซต์ · Loose Parts (เบอร์ *)", aka: ["SUB-ASSEMBLY (Loose Parts)", "SUB A'ssy (Site Item)"], en: "SUB-ASSEMBLY (Site Item)", thEn: "Site items · loose parts (codes with *)" },
   { k: "panel", kind: "panel", label: "ASSEMBLY (แผง)", tab: "ASSEMBLY (แผง)", th: "ประกอบแผง · 1 QR ต่อที่อยู่", en: "ASSEMBLY (Panels)", thEn: "Panel assembly · 1 QR per address" },
 ];
-// ชื่อใบ (จากหมายเหตุ "ใบ: …" ของแถวที่ปล่อย) → key ของใบ · รับทั้ง key / ชื่อปัจจุบัน / ชื่อเดิม (aka) · ไม่รู้จัก = คืนชื่อเดิม
+// ชื่อใบจากหมายเหตุ "ใบ: …" → key · รับทั้ง key / ชื่อปัจจุบัน / aka · ไม่รู้จัก = คืนชื่อเดิม
 export function sheetKeyOf(name) {
   const n = NC(name); const s = SHEETS.find((x) => NC(x.k) === n || NC(x.label) === n || NC(x.tab) === n || (x.aka || []).some((a) => NC(a) === n));
   return s ? s.k : name;
@@ -1611,7 +1544,7 @@ export const ruleDest = (cat, code = "", inv = "") => { const c = !PART_CATS.inc
 //   Part / Sub = ของที่ปล่อยเป็นล็อต (มี QR) · Mat. = ใบเบิกวัสดุ (ไม่มี QR — วัตถุดิบงานตัด / กระจก / สกรู-ยาง)
 export const MAT_SHEETS = [
   { k: "MAT", tab: "วัตถุดิบงานตัด", label: "MATERIAL LIST FOR CUTTING", th: "เส้นวัตถุดิบของพาร์ท CUTTING (คำนวณจากความยาว)" },
-  { k: "SHEET", tab: "วัตถุดิบงานพับ (แผ่น)", label: "SHEET MATERIAL", th: "แผ่นวัตถุดิบของพาร์ทที่มี DEVELOP SIZE (จัดแผ่นคลี่ลงแผ่น)" },   // ★ 2026-11-30
+  { k: "SHEET", tab: "วัตถุดิบงานพับ (แผ่น)", label: "SHEET MATERIAL", th: "แผ่นวัตถุดิบของพาร์ทที่มี DEVELOP SIZE (จัดแผ่นคลี่ลงแผ่น)" },
   { k: "GLASS", tab: "GLASS", label: "GLASS", th: "รายการวัสดุกระจก" },
   { k: "FIXING", tab: "FIXING", label: "ACCESSORIES", th: "FASTENER, GASKET & SILICONE" },
   { k: "OTHER", tab: "อื่นๆ", label: "OTHER", th: "VENT / ENCLOS / อื่นๆ ที่ไม่มี QR" },
@@ -1630,7 +1563,7 @@ export const TOTALS = [
 ];
 // ความยาวเส้นวัตถุดิบ: จาก BOM (ml) → จากรหัส INV (3 หลักก่อนตัวอักษรท้าย ×10 เช่น 23HZ02600C = 6,000 · 23BL01327B+C = 3,270) → 6,000
 export const STOCK_DEFAULT = 6000;
-// ★ 2026-11-18 ทะเบียน "ความยาว/เส้น" จากหน้า บันทึก Material ต่อโปรเจค (โหลดโดย matLens.js) — ใช้เมื่อพาร์ทไม่ได้ระบุความยาวเส้นเองในใบ
+// ทะเบียนความยาว/เส้น จากหน้า บันทึก Material (โหลดโดย matLens.js) — ใช้เมื่อพาร์ทไม่ได้ระบุความยาวเส้นในใบ
 const MATLEN = new Map();   // projectId → Map(INV → มม.)
 const invKeyOf = (v) => String(v || "").trim().toUpperCase().replace(/\s+/g, "");
 export function setMatLens(projectId, map) { MATLEN.set(String(projectId || ""), map || new Map()); }
@@ -1684,10 +1617,8 @@ export function cutMaterials(parts) {
   }
   return out.sort((a, b) => (a.inv ? 0 : 1) - (b.inv ? 0 : 1) || ncmp(a.inv, b.inv));
 }
-// ══ วัตถุดิบงานพับ (แผ่น) ══
-// ★ 2026-11-30 ผู้ใช้: "part ที่มีความกว้าง ความสูง แล้วค่า DEVELOP SIZE ได้เก็บค่าไหม" → "แสดง + คำนวณแผ่น"
-//   พาร์ทที่มี DEVELOP SIZE (แผ่นคลี่ bw × bh จากแบบ) → จัดลงแผ่นวัตถุดิบตามรหัส INV (หมุนชิ้นได้ · เว้นรอยตัด KERF ระหว่างชิ้น)
-//   ขนาดแผ่น: หน้า บันทึก Material (กว้าง/แผ่น + ความยาว) > อ่านจากรหัส INV 6 หลักท้าย (DA122350 = 1220 × 3500 · KA122480 = 1220 × 4800)
+// พาร์ทที่มี DEVELOP SIZE (แผ่นคลี่ bw × bh) → จัดลงแผ่นตามรหัส INV (หมุนได้ · เว้น KERF)
+// ขนาดแผ่น: หน้า บันทึก Material > 6 หลักท้ายรหัส INV (DA122350 = 1220 × 3500 · KA122480 = 1220 × 4800)
 const MATSHEET = new Map();   // projectId → Map(INV → { w, l })  (โหลดโดย matLens.js)
 export function setMatSheets(projectId, map) { MATSHEET.set(String(projectId || ""), map || new Map()); }
 export function sheetSizeOf(inv, projectId = null) {
@@ -1702,8 +1633,7 @@ export function sheetSizeOf(inv, projectId = null) {
   if (fromCode) return { w: Math.min(...fromCode), l: Math.max(...fromCode), src: "code" };
   return null;
 }
-// ★ 2026-11-30 วัตถุดิบแผ่น (ไม่ใช่เส้น): พาร์ทมี DEVELOP SIZE หรือรหัส INV บอกขนาดแผ่นได้ (DA122350 · KA122480 · A10041-DA122366)
-//   → ไม่ต้องจัดลงเส้น / ไม่มี Stock L (เดิมหน้า BOM อ่าน "2350" ท้ายรหัสเป็นความยาวเส้น แล้วคิดเศษ / เส้นใหม่ให้งานแผ่น)
+// วัตถุดิบแผ่น: พาร์ทมี DEVELOP SIZE หรือ INV บอกขนาดแผ่น → ไม่จัดลงเส้น/ไม่มี Stock L (กันอ่าน "2350" ท้ายรหัสเป็นความยาวเส้น)
 export function sheetStockOf(inv, bw = null, projectId = null) {
   const s = inv ? sheetSizeOf(inv, projectId) : null;
   if (s) return s;
@@ -1778,11 +1708,8 @@ export function sheetMaterials(parts, projectId = null) {
   }
   return out.sort((a, b) => (a.inv ? 0 : 1) - (b.inv ? 0 : 1) || ncmp(a.inv, b.inv));
 }
-// ★ วัสดุของ 1 ล็อต (ใบเบิก · ไม่มี QR) — คิดจากของที่ปล่อยในล็อตนี้เท่านั้น
-//   วัตถุดิบงานตัด = พาร์ทใบ CUTTING ในล็อต (จัดลงเส้นเหมือน Total Mat.)
-//   GLASS / FIXING / OTHER = ลูกตรงใน BOM ของ "แผง" และ "ซับ" ที่ปล่อยในล็อต × จำนวนที่ปล่อย
-//     (ลูกตรงเท่านั้น — ซับลูก/ซับหลานถูกปล่อยเป็นแถวของมันเอง จึงไม่นับซ้ำ)
-//   sheetsOf(row) = ใบงานของแถว (เหมือนหน้าล็อต) · แถวที่ยกเลิก (mod_cancelled_at) ไม่นับ
+// ใบเบิก (ไม่มี QR) คิดจากของในล็อตนี้: ตัด = พาร์ทใบ CUTTING (จัดลงเส้นเหมือน Total Mat.) · GLASS/FIXING/OTHER = ลูกตรงของแผง/ซับ × จำนวน
+// ลูกตรงเท่านั้น (ซับลูกปล่อยเป็นแถวของมันเอง กันนับซ้ำ) · แถว mod_cancelled_at ไม่นับ
 export function lotMaterials(plan, need, rows, sheetsOf, lotNo = null) {
   const bom = plan.bom || {};
   const live = (rows || []).filter((r) => !r.mod_cancelled_at && Number(r.qty) > 0);
@@ -1823,7 +1750,7 @@ export function lotMaterials(plan, need, rows, sheetsOf, lotNo = null) {
     if (r.kind === "panel") { const pk = findKey(bom.panels, r.code); if (pk) add(bom.panels[pk].items, Number(r.qty)); }
     else if (r.kind === "subassembly") { const sk = findKey(bom.subs, r.code); if (sk) add(subLines(bom.subs[sk]), Number(r.qty)); }
   }
-  // ★ 2026-11-09 อุปกรณ์ที่เลือกเบิกในล็อตนี้เอง (ไม่มี QR · plan.lotHw[ล็อต].items) — เช่น สกรู/ยางของ Site Item จากแบบ mock-up
+  // อุปกรณ์ที่เลือกเบิกในล็อตนี้เอง (ไม่มี QR · plan.lotHw[ล็อต].items) เช่น สกรู/ยางของ Site Item จากแบบ mock-up
   for (const it of lotHwItems(plan, lotNo)) {
     const base = pick.FIXING.get(NC(it.code)); const code = base ? base.code : String(it.code).trim().toUpperCase();
     const cur = acc.FIXING.get(code) || { ...(base || { code, d: it.d || "", l: null, h: null, f: "", u: it.u || "pcs.", mm: false }), qty: 0 };
@@ -1841,7 +1768,7 @@ export function normalizeLotNo(raw) {
   const m = s.match(/^(.*?)\.(\d+)$/);
   return m ? `${normalizeRO(m[1])}.${parseInt(m[2], 10)}` : normalizeRO(s);
 }
-// ★ 2026-12-10 skip = เลขล็อตที่ห้ามใช้ (เคยมีประวัติ Modify ของใบที่ลบไปแล้ว — ดู oldModLots ใน releaseApi)
+// skip = เลขล็อตที่ใช้ซ้ำไม่ได้ (มีประวัติ Modify ของใบที่ลบแล้ว — ดู oldModLots ใน releaseApi)
 export function nextLotNo(planRo, lots, skip = null) {
   const base = normalizeRO(planRo).replace(/\s*\(.*\)$/, "");
   const bad = new Set([...(skip || [])].map((x) => normalizeRO(x)));
@@ -1855,9 +1782,8 @@ export function firstLotNo(planRo, lots, skip = null) {
   if (lots.length) return nextLotNo(planRo, lots, skip);
   return [...(skip || [])].some((x) => normalizeRO(x) === plain) ? nextLotNo(planRo, lots, skip) : plain;
 }
-// ของที่ปล่อยไปแล้วของแผนนี้ (จากรายการ releases) → ยอดต่อเบอร์ · ที่อยู่แผงที่ปล่อยแล้ว · รายการล็อต
-// ★ 2026-11-09 อุปกรณ์ (ไม่มี QR) ที่เบิกเป็นล็อต — plan.lotHw = { [เลขล็อต]: { date, by, items: [{ code, qty, u?, d? }] } }
-//   ล็อตที่มีแต่อุปกรณ์ (ไม่มีแถวใน releases) ก็เป็นล็อตได้ (เลขล็อตถูกจอง · มีใบเบิก ACCESSORIES ของตัวเอง)
+// จากรายการ releases ของแผน → ยอดต่อเบอร์ · ที่อยู่ที่ปล่อยแล้ว · รายการล็อต
+// plan.lotHw = {[ล็อต]:{date,by,items:[{code,qty,u?,d?}]}} · ล็อตที่มีแต่อุปกรณ์ (ไม่มีแถว releases) ก็จองเลขล็อตและมีใบเบิกของตัวเอง
 const lotHwKey = (plan, lotNo) => Object.keys(plan.lotHw || {}).find((k) => roKey(k) === roKey(lotNo));
 export function lotHwItems(plan, lotNo) { if (!lotNo) return []; const k = lotHwKey(plan, lotNo); return (k && plan.lotHw[k] && plan.lotHw[k].items) || []; }
 // ยอดอุปกรณ์ที่เบิกไปแล้วทั้ง Release (ติดแผง/ซับที่ปล่อย + ที่เลือกเบิกเอง) → Map(NC(code) → { qty, lots: [เลขล็อต] })
@@ -1865,7 +1791,7 @@ export function hwIssuedOf(plan, need, rel) {
   const m = new Map();
   for (const L of rel.lots) {
     const lm = lotMaterials(plan, need, L.rows, () => [], L.no);
-    for (const x of [...(lm.hw || []), ...(lm.glass || []), ...(lm.other || [])]) { const k = NC(x.code); const e = m.get(k) || { qty: 0, lots: [] }; e.qty += Number(x.qty) || 0; if (!e.lots.includes(L.no)) e.lots.push(L.no); m.set(k, e); }   // ★ 2026-11-18 + กระจก / อื่นๆ (เดิมนับเฉพาะ FIXING → ช่อง "ปล่อยแล้ว" ของกระจกว่าง)
+    for (const x of [...(lm.hw || []), ...(lm.glass || []), ...(lm.other || [])]) { const k = NC(x.code); const e = m.get(k) || { qty: 0, lots: [] }; e.qty += Number(x.qty) || 0; if (!e.lots.includes(L.no)) e.lots.push(L.no); m.set(k, e); }   // รวมกระจก/อื่นๆ ด้วย ไม่ใช่เฉพาะ FIXING
   }
   return m;
 }
@@ -1873,10 +1799,10 @@ export function releasedOf(releases, plan) {
   const lots = new Map(); const byCode = new Map(); const addrLot = new Map(); const other = new Map();
   for (const r of releases || []) {
     if (plan.projectCode && r.part_master?.projects?.code && r.part_master.projects.code !== plan.projectCode) continue;
-    // ★ 2026-12-08 ผู้ใช้ "QR บั้งไม่นับรวม" — ใบ QR บั้ง (สร้างที่ Packing List) ได้เลขล็อตของแผง แต่ไม่ใช่ของที่ปล่อยผลิต → ไม่นับในล็อต / ยอดพาร์ท
+    // ใบ QR บั้ง (จาก Packing List) ได้เลขล็อตของแผง แต่ไม่ใช่ของที่ปล่อยผลิต → ไม่นับในล็อต/ยอดพาร์ท
     if (r.part_master?.kind === "package") continue;
     const no = String(r.release_order || "").trim();
-    const gq = glassOfNote(r.note);   // ★ 2026-11-19 แถว QR กระจกของแผง — ไม่ใช่พาร์ทที่ต้องผลิต (ไม่นับยอด / ไม่เป็น "ปล่อยไว้ในใบอื่น")
+    const gq = glassOfNote(r.note);   // แถว QR กระจกของแผง ไม่ใช่พาร์ทที่ต้องผลิต (ไม่นับยอด / ไม่เป็น "ปล่อยไว้ในใบอื่น")
     if (gq) {
       if (inPlan(no, plan.ro)) {
         const L = lots.get(no) || { no, date: r.release_date, rows: [], panels: 0, subs: 0, parts: 0, qty: 0 };
@@ -1916,8 +1842,7 @@ export function releasedOf(releases, plan) {
   }
   return { lots: [...lots.values()].sort((a, b) => lotOf(a.no) - lotOf(b.no)), byCode, addrLot, other };
 }
-// ★ 2026-11-18 sim-test: Site Item ที่เพิ่มจากแบบ mock-up (plan.extra) ไม่มี INV ในใบ → Total Mat. ขึ้น "ไม่มี INV" ทั้งที่ตอนปล่อยล็อตใส่วัสดุไว้แล้ว
-//   พาร์ทที่ใบไม่รู้ INV → ใช้วัสดุของแถวที่ปล่อยแล้วของเบอร์นั้นในใบนี้ (ล็อตล่าสุดที่มีค่า · ไม่นับแถวที่ยกเลิก) · invSrc = "released" ไว้บอกที่มา
+// พาร์ทที่ใบไม่รู้ INV (เช่น Site Item ใน plan.extra) → ใช้วัสดุของแถวที่ปล่อยแล้ว (ล็อตล่าสุด ไม่นับยกเลิก) · invSrc = "released"
 export function fillInvFromReleased(need, rel, plan = null) {
   const mat = new Map();
   for (const L of (rel && rel.lots) || []) for (const r of L.rows || []) { const m = String(r.material || "").trim().toUpperCase(); if (r.kind === "part" && !r.mod_cancelled_at && m && m !== "-") mat.set(NC(r.code), m); }
@@ -1934,21 +1859,19 @@ export function fillInvFromReleased(need, rel, plan = null) {
 export function otherOf(rel, code) {
   const e = rel && rel.other && rel.other.get(NC(code)); return e && e.qty > 0 ? e : null;
 }
-// ★ 2026-12-03 ผู้ใช้: "พาร์ทใช้ เบอร์ที่ปล่อยมาแล้ว มันควรจะไม่เหลือสิ" — ยอด "เหลือ N รายการ" ของใบ (รายการ Release / การ์ดใบงาน)
+// ยอด "เหลือ N รายการ" ของใบ (รายการ Release / การ์ดใบงาน)
 //   คิดแบบเดียวกับแผงข้างในหน้าใบงาน: ไม่นับที่ยกเลิก · หักที่ปล่อยในใบนี้ + ที่ปล่อยไว้แล้วในใบอื่น (ใช้ของ P-xxx)
-// ★ 2026-12-03 ผู้ใช้: "อันนี้คือมาร์กกิ้ง ไม่จำเป็นต้องปล่อย" — แผงที่แบบเป็น MARKING DRAWING (plan.pdfs[].marking · เช่น MTG01-5001)
+// แผงที่แบบเป็น MARKING DRAWING (plan.pdfs[].marking · เช่น MTG01-5001)
 //   ไม่นับเป็นแผงที่ต้องปล่อย (ยอด "เหลือ" / สถานะใบนี้) · ซับ / พาร์ทของแบบนั้นยังนับตามปกติ · จะปล่อยแผงก็ยังทำได้
-// ★ 2026-12-03 ผู้ใช้: "ให้เลือกเองได้ไหม ว่าอันไหน marking แผง" — plan.markOv = { แบบแผง: true | false } (ติ๊กในแท็บ ASSEMBLY (แผง)) ทับค่าจากแบบ
+// plan.markOv = { แบบแผง: true | false } (ติ๊กในแท็บ ASSEMBLY (แผง)) ทับค่าจากแบบ
 export const markingCodesOf = (plan) => {
   const s = new Set((plan && plan.pdfs || []).filter((d) => d && d.marking && d.code).map((d) => NC(d.code)));
   for (const [c, v] of Object.entries((plan && plan.markOv) || {})) { if (v) s.add(NC(c)); else s.delete(NC(c)); }
   return s;
 };
 
-// ★ 2026-12-10 SIM1 (ย้ายจาก ReleaseLots 2026-12-14 ให้ pytest ทดสอบการคำนวณได้จริง): อุปกรณ์ที่จะมากับแผง / ซับที่ยังไม่ปล่อย
-//   เดิมเบิกอุปกรณ์ "เหลือ" ไปก่อน แล้วค่อยปล่อยแผง → สกรูของแผงถูกเบิกซ้ำ (ใบมี 31 · ปล่อยแล้ว 42)
-//   คืน Map(รหัส NC → จำนวน) · .src = Map(รหัส → [{ kind, code, qty, n }]) = มากับแผง / ซับไหน (หน้าล็อตโชว์แทน ✓)
-//   แผง: ไม่นับที่อยู่ที่ยกเลิก / แผง marking / ที่อยู่ที่ปล่อยแล้ว · ซับ: ยอดที่ยังไม่ปล่อย (หักที่ปล่อยในใบนี้ + ใบอื่น)
+// อุปกรณ์ที่จะมากับแผง/ซับที่ยังไม่ปล่อย (กันเบิกล่วงหน้าแล้วถูกเบิกซ้ำ) · คืน Map(รหัส NC→จำนวน) + .src = Map(รหัส→[{kind,code,qty,n}])
+// แผง: ไม่นับที่อยู่ที่ยกเลิก/marking/ปล่อยแล้ว · ซับ: ยอดที่ยังไม่ปล่อย (หักใบนี้ + ใบอื่น)
 export function pendingLotHw(plan, need, rel) {
   const rows = [];
   const mk = markingCodesOf(plan); const pq = new Map();
@@ -1977,9 +1900,8 @@ export function planLeftOf(plan, releases, need0 = null) {
   const left = need.parts.filter(open).length + need.subs.filter(open).length + (live.length - addr);
   return { need, rel, addr, units: live.length, left };
 }
-// ★ 2026-12-03 ผู้ใช้: ใบ Modify อ้างถึงหลายใบ ("In Reference to … A10042- P-002,P-004,P-005 ,M-001") — วางครั้งเดียวที่หน้าปล่อยงาน
-//   แอปแยกเบอร์ตามใบที่ปล่อย QR ไว้ แล้วให้กดยืนยัน → เปิด Modify ทีละใบเฉพาะเบอร์ของใบนั้น (เลข M เดียวกัน)
-// เลขใบที่อ้างถึง → { ps: ["P-002", …] (ใบปล่อยงาน), ms: ["M-001", …] (ใบ Modify เดิม — ดูอย่างเดียว) }
+// ใบ Modify อ้างหลายใบ → แยกเบอร์ตามใบที่ปล่อย QR ไว้ ยืนยันแล้วเปิด Modify ทีละใบ (เลข M เดียวกัน)
+// คืน { ps: ["P-002",…] ใบปล่อยงาน, ms: ["M-001",…] ใบ Modify เดิม (ดูอย่างเดียว) }
 export function modRefsOf(raw) {
   const ps = [], ms = [];
   for (const m of String(raw || "").toUpperCase().matchAll(/(?:^|[^A-Z0-9])([PM])\s*-\s*0*(\d+)/g)) {
@@ -1990,7 +1912,7 @@ export function modRefsOf(raw) {
 // แยกรายการในใบ Modify ไปตามใบ: ① ใบที่ปล่อย QR ของเบอร์นั้นไว้ (released: Map baseOf(code) → Set ของเลขใบ เช่น "P-2")
 //   ② ยังไม่เคยปล่อย = ใบแรก (เลขน้อยสุด) ที่ BOM มีเบอร์นั้น · ③ ไม่เจอในใบที่อ้างถึงเลย = none (ให้ผู้ใช้เลือกเอง)
 //   คืน { groups: [{ plan, items }] (เรียงตามเลขใบ), none: [items] }
-// ★ 2026-12-11 ผู้ใช้: "เวลา Modify ลิ้งค์ part ด้วย บางทีใบปะ reference ใส่ไม่ครบทุก P" (M-006 / M-007 / M-008 อ้างแค่ P-005 แต่ MAL132 / MAL531 ทำที่ P-002)
+// (M-006 / M-007 / M-008 อ้างแค่ P-005 แต่ MAL132 / MAL531 ทำที่ P-002)
 //   plans = ทุกใบของโปรเจค (ไม่ใช่แค่ใบที่อ้างถึง) · refs = เลขใบที่ใบปะหน้าอ้างถึง (Set ของ roKey)
 //   1) ปล่อย QR แล้ว → ใบที่ปล่อยจริง  2) ยังไม่ปล่อย → ใบที่อ้างถึงที่ BOM ใช้  3) ไม่มี → ใบไหนก็ได้ที่ BOM ใช้
 //   แถวที่ไปใบที่ใบปะหน้าไม่ได้อ้าง → it.xref = true (หน้าจอบอกให้เห็น)
@@ -2022,10 +1944,8 @@ export function splitModify(items, plans, released = null, refs = null) {
     if (!p) { none.push(it); continue; }
     const mark = (x, row) => (refs && !isRef(x) ? { ...row, xref: true } : row);
     put(p, mark(p, it));
-    // ★ 2026-12-10 ทดสอบจริง M-005 (อ้างถึง P-002, P-004, P-005): MAL132 Rev B (สี F1 → F1B) ไปแค่ P-002 ที่ปล่อยก่อน
-    //   แต่ P-005 ก็ใช้ MAL132 (ปล่อยในล็อต P-005 4 ชิ้น) → ใบ P-005 ยังขึ้นสี F1 · แถวที่ไม่มีจำนวน (แก้แบบ / Rev / สี) = แบบเดียวกันทั้งโปรเจค
-    //   → ส่งให้ทุกใบที่อ้างถึงและ BOM ใช้เบอร์นั้น · แถวที่มีจำนวน ยังไปใบเดียว (กันนับซ้ำ)
-    //   (ใบที่ใบปะหน้าไม่ได้อ้าง: ไปเฉพาะเมื่อปล่อยเบอร์นั้นจริง — ไม่กระจายไปทุกใบที่ BOM มี)
+    // แถวไม่มีจำนวน (แก้แบบ/Rev/สี) มีผลทั้งโปรเจค → ส่งทุกใบที่อ้างถึงและ BOM ใช้ (ใบที่ไม่ได้อ้าง: เฉพาะที่ปล่อยเบอร์นั้นจริง)
+    // แถวมีจำนวนไปใบเดียว กันนับซ้ำ
     if (!(Number(it.qty) > 0)) for (const x of cands) if (x !== p && inBom(x, key) && (isRef(x) || (rs && rs.has(baseRo(x))))) put(x, mark(x, it));
   }
   return { groups: cands.filter((p) => by.has(p.id)).map((p) => by.get(p.id)), none };
@@ -2072,13 +1992,12 @@ export function makeCatOf(bom, catOv = {}, plan = null) {
   const invOf = (code) => { const p = bom.parts[findKey(bom.parts, code)] || {}; return p.binv || p.m || ""; };
   return (code, kind) => catOv[code] || ruleCat(code, kindOf(code, kind), invOf(code));
 }
-// ★ 2026-12-02 ผู้ใช้: "part แยกพับ กับ machine ได้เองได้ไหม หลังเห็นข้อมูลแล้ว แต่ยังให้แก้ได้เหมือนเดิม"
-//   กติกาตัวหน้าเบอร์ถูก 99.5% (เทียบรายงานทำมือ A10035 3,125 เบอร์) · ที่ผิดคือเบอร์ที่คนย้ายเอง (เช่น MI03-300 ตะแกรงกันนก → พับ)
+// กติกาตัวหน้าเบอร์ถูก 99.5% (เทียบรายงานทำมือ A10035 3,125 เบอร์) · ที่ผิดคือเบอร์ที่คนย้ายเอง (เช่น MI03-300 ตะแกรงกันนก → พับ)
 //   → ย้ายหมวดในใบไหน จำไว้ที่คลังของโปรเจค (แถว LIB catOv) · Release ใบต่อไปของโปรเจคได้หมวดนั้นเอง · ยังแก้ได้เหมือนเดิม
 //   oldOv / newOv = catOv ของใบก่อน / หลังแก้ · libOv = catOv ในคลัง · คืน catOv ใหม่ของคลัง (null = ไม่ต้องบันทึก)
 //   เรียนเฉพาะหมวดมาตรฐาน (หมวดที่ตั้งเองในโหมด Setting ไม่ใช่ของทั้งโปรเจค) · noDrop = ไม่ลบของในคลัง (ใบใหม่จากหน้าปล่อยงาน)
-// ★ 2026-12-10 ผู้ใช้: "ทำให้จำด้วยเลย" — ย้ายเบอร์ อุปกรณ์ ↔ พาร์ท ในใบ → จำในคลังของโปรเจค (แถว LIB: kinds + ลูกของซับ subItems) ให้ใบต่อไปได้ชนิดที่ย้ายแล้ว
-//   kindsOf(bom) = { เบอร์: "hw" | "part" } ของใบ · learnKindPatch(เดิม, ใหม่, lib) = { kinds, subItems } ใหม่ของคลัง · ไม่มีอะไรเปลี่ยน = null
+// ย้ายเบอร์ อุปกรณ์ ↔ พาร์ท ในใบ → จำในคลังของโปรเจค (แถว LIB: kinds + ลูกของซับ subItems) ให้ใบต่อไปได้ชนิดที่ย้ายแล้ว
+//   kindsOf(bom) = { เบอร์: "hw" | "part" } ของใบ · learnKindPatch = { kinds, subItems } ใหม่ของคลัง · ไม่มีอะไรเปลี่ยน = null
 export function kindsOf(bom) { const out = {}; for (const [c, p] of Object.entries((bom && bom.parts) || {})) out[c] = p && p.k === "hw" ? "hw" : "part"; return out; }
 export function learnKindPatch(oldKinds = {}, newKinds = {}, lib = {}) {
   const moved = Object.entries(newKinds || {}).filter(([c, k]) => (oldKinds || {})[c] && oldKinds[c] !== k);
@@ -2095,9 +2014,8 @@ export function learnCatPatch(oldOv = {}, newOv = {}, libOv = {}, { noDrop = fal
   if (!noDrop) for (const [c, v] of Object.entries(o)) { if (c in n || out[c] !== v) continue; delete out[c]; changed = true; }   // คืนตามกติกาเบอร์ในใบ = ลบที่เคยจำ (ถ้ายังเป็นค่าเดียวกัน)
   return changed ? out : null;
 }
-// ยอดที่ต้องปล่อยทั้งใบของแผน + ใบงานต่อเบอร์
-//   + Modify ของ Release: plan.adj { code:{qty,ver} } · plan.cancel { code: ver } · plan.cancelAddr { addr: ver } · plan.extra [เบอร์เพิ่ม]
-//   แถวที่ถูกแก้: orig = ยอดเดิม (โชว์ขีดฆ่า) · modVer = M ล่าสุดที่แก้ · cancelled = ยกเลิกใน M ไหน · added = เพิ่มใน M ไหน
+// ยอดที่ต้องปล่อยทั้งใบ + ใบงานต่อเบอร์ · รวม Modify: plan.adj{code:{qty,ver}} · cancel{code:ver} · cancelAddr{addr:ver} · extra[เบอร์เพิ่ม]
+// แถวที่ถูกแก้: orig=ยอดเดิม · modVer=M ล่าสุด · cancelled/added = M ที่ยกเลิก/เพิ่ม
 export const addrKey = (a) => String(a || "").trim().toUpperCase();
 export function needOf(plan) {
   const catOf = makeCatOf(plan.bom, plan.catOv || {}, plan);
@@ -2110,13 +2028,13 @@ export function needOf(plan) {
   for (const x of plan.extra || []) {
     if (x.kind === "sub") { if (!p.subs.some((s) => NC(s.code) === NC(x.code))) p.subs.push({ code: x.code, qty: x.qty, depth: 1, d: x.d || "", l: x.l ?? null, hasBom: false, added: addTag(x), oref: x.ref || null }); }
     else if (x.kind === "hw") {
-      // ★ 2026-11-09 อุปกรณ์เพิ่ม (สกรู/ยาง · ไม่มี QR · ใบเบิก) — เบอร์เดิมมีอยู่แล้ว (จาก BOM แผง) → บวกจำนวนเพิ่ม
+      // อุปกรณ์เพิ่ม (ไม่มี QR · ใบเบิก): เบอร์มีอยู่แล้วจาก BOM แผง → บวกจำนวนเพิ่ม
       const ex = p.hw.find((h) => NC(h.code) === NC(x.code));
       if (ex) { ex.qty += Number(x.qty) || 0; ex.added = ex.added || addTag(x); ex.extraQty = (ex.extraQty || 0) + (Number(x.qty) || 0); }
       else p.hw.push({ code: x.code, qty: Number(x.qty) || 0, cat: "FASTENER & GASKET", base: "FASTENER & GASKET", k: "hw", d: x.d || "", l: x.l ?? null, h: null, f: "", inv: x.inv || "", ml: null, u: x.u || "pcs.", mm: false, rev: "", added: addTag(x), oref: x.ref || null });
     }
     else if (!p.parts.some((s) => NC(s.code) === NC(x.code))) p.parts.push({ code: x.code, qty: x.qty, cat: x.cat || ruleCat(x.code, "part", x.inv), base: x.cat && PART_CATS.includes(x.cat) ? x.cat : ruleCat(x.code, "part", x.inv), k: "part", d: x.d || "", l: x.l ?? null, h: null, f: "", inv: x.inv || ((plan.bom.parts || {})[findKey(plan.bom.parts, x.code)] || {}).binv || ((plan.bom.parts || {})[findKey(plan.bom.parts, x.code)] || {}).m || "", u: "", mm: false, rev: "", bw: ((plan.bom.parts || {})[findKey(plan.bom.parts, x.code)] || {}).bw ?? null, bh: ((plan.bom.parts || {})[findKey(plan.bom.parts, x.code)] || {}).bh ?? null, added: addTag(x), oref: x.ref || null });
-    else partMerge.push(x);   // ★ 2026-11-09 เบอร์มีอยู่แล้ว (เช่น อยู่ใน BOM แผง) → บวกจำนวนเพิ่ม (เช่น Site Item ส่งไซต์เพิ่มจากแบบ mock-up) — ใส่หลังปรับ adj/cancel
+    else partMerge.push(x);   // เบอร์มีอยู่แล้ว → บวกจำนวนเพิ่ม (เช่น Site Item ส่งไซต์เพิ่ม) — ใส่หลังปรับ adj/cancel
   }
   const adj = plan.adj || {}, cancel = plan.cancel || {};
   // ยอดเดิมก่อน Modify (ก่อนยกเลิกที่อยู่ด้วย) — ใช้โชว์ขีดฆ่า
@@ -2145,20 +2063,19 @@ export function needOf(plan) {
   p.parts.forEach((x) => { x.dest = (plan.destOv || {})[x.code] || (plan.extra || []).find((e) => e.code === x.code)?.dest || ruleDest(x.cat, x.code, x.inv); });
   p.cancelledAddr = cAddr;
   applyMatOv(p, plan);
-  // ★ 2026-11-10 ความยาวที่ Modify เปลี่ยนตามแบบ (plan.lenOv) — ล็อตถัดไปใช้ค่าใหม่ · lOrig = ค่าเดิม (โชว์ขีดฆ่า)
+  // ความยาวที่ Modify เปลี่ยนตามแบบ (plan.lenOv) — ล็อตถัดไปใช้ค่าใหม่ · lOrig = ค่าเดิม (โชว์ขีดฆ่า)
   for (const r of [...p.parts, ...p.subs]) { const o = (plan.lenOv || {})[r.code]; if (o && Number(o.to) > 0) { r.lOrig = r.l; r.l = Number(o.to); r.lenVer = o.ver; } }
-  // ★ 2026-12-10 ทดสอบจริง M-005: สีที่ Modify เปลี่ยนตามแบบ (F1 → F1B) เดิมลงแค่คลังโปรเจค → ใบ P-002 (BOM เก็บสีตอนสร้างใบ) ช่อง REMARK ยังขึ้น F1 · plan.finOv = สีใหม่ของใบนี้
-  //   ใบที่บันทึกก่อนมี finOv → อ่านจากประวัติ Modify (สี / วัสดุที่มีสี) ตามลำดับ
+  // plan.finOv = สีใหม่ตาม Modify ของใบนี้ (BOM เก็บสีตอนสร้างใบ) · ใบเก่าไม่มี finOv → อ่านจากประวัติ Modify ตามลำดับ
   const finOv = plan.finOv || (() => { const o = {}; for (const m of plan.mods || []) for (const it of m.items || []) { const to = it.type === "fin" ? it.after : it.type === "mat" ? it.fin : ""; if (String(to || "").trim()) o[it.code] = { to: String(to).trim().toUpperCase(), ver: m.ver }; } return o; })();
   for (const r of [...p.parts, ...p.subs]) { const o = finOv[r.code]; if (o && String(o.to || "").trim()) { r.fOrig = r.f; r.f = String(o.to).trim(); r.finVer = o.ver; } }
   return p;
 }
-// ★ 2026-11-04 เปลี่ยนวัสดุ (วัสดุตามแบบไม่มี / หมด → ใช้ตัวอื่น) — เก็บกับแผน · ใบปล่อย / Total / วัสดุของล็อต ใช้ค่าใหม่
+// เปลี่ยนวัสดุ (วัสดุตามแบบไม่มี / หมด → ใช้ตัวอื่น) — เก็บกับแผน · ใบปล่อย / Total / วัสดุของล็อต ใช้ค่าใหม่
 //   plan.matOv[เบอร์พาร์ท]   = { to: INV ใหม่, ml?: ความยาวเส้น, r?: เหตุผล, at, by }   (พาร์ทงานตัด → วัตถุดิบ INV)
 //   plan.matSwap[เบอร์วัสดุ] = { to: เบอร์ใหม่, d?: รายละเอียดใหม่, r?, at, by }        (GLASS / ACCESSORIES / อื่นๆ → ใช้เบอร์อื่นแทน)
-// ★ 2026-12-03 ผู้ใช้: "material ให้เอาตัวล่าสุด … ทำไมขึ้นของเก่า ทั้งที่แบบเป็น rev A" — Modify ของใบอื่นในโปรเจคเดียวกัน
+// Modify ของใบอื่นในโปรเจคเดียวกัน
 //   (เช่น M-001 ของ P-002 เปลี่ยน MAL132-5001 A → A10031-AL39700D) = แบบเปลี่ยน → ใบอื่นที่ใช้เบอร์นั้น (P-005) ใช้วัสดุใหม่ด้วย
-//   ★ ผู้ใช้: "เอา m 001 ออก" — M ของใบอื่นไม่ขึ้นป้าย M ที่ช่องวัสดุ (r ขึ้นต้น "จากใบ P-002:" ไม่ใช่ "Modify") · ดูที่มาได้ที่คำอธิบาย
+//   M ของใบอื่นไม่ขึ้นป้าย M ที่ช่องวัสดุ (r ขึ้นต้น "จากใบ P-002:" ไม่ใช่ "Modify") · ดูที่มาได้ที่คำอธิบาย
 //   plan._projMat[เบอร์] = matOv ล่าสุดจาก Modify ของใบอื่น (ไม่บันทึกลงใบ — planRpc ตัดออก) · ของใบนี้เองใหม่กว่า = ใช้ของใบนี้
 export function attachProjMat(plans) {
   const byProj = new Map();
@@ -2221,12 +2138,12 @@ export function knownInvs(plan, need) {
   for (const r of need?.parts || []) { if (r.inv) s.add(r.inv); if (r.invOrig) s.add(r.invOrig); }
   return [...s].filter(Boolean).sort(ncmp);
 }
-// ══ Modify ══
+// Modify
 //   changes: [{ kind:"part"|"sub", code, type:"qty"|"cancel", qty }] (qty = ยอดต้องใช้ใหม่ทั้งใบ)
 //   ของที่ปล่อยไปแล้วเกินยอดใหม่ → ลด/ยกเลิกในล็อต (ล็อตล่าสุดก่อน) ด้วย Modify เดิมของระบบ (apply_release_modify)
 //     กติกาเดียวกับ DB: ลดได้ไม่ต่ำกว่าที่ทำแล้ว · ลดได้ไม่เกิน QR ที่ยังไม่ใช้ · ลดจนเหลือ 0 = ยกเลิกเบอร์ในล็อตนั้น
 //   limits: Map(release_id → { produced, free_qr, cancelled }) จาก get_release_modify_info
-// ★ 2026-12-02 ใบที่บันทึกไว้ก่อนแก้บั๊ก DIM.B (หัว "QTY. | DIM.A | DIM.B | FINISH" — A10036 แผง, A10035 PMU):
+// ใบที่บันทึกไว้ก่อนแก้บั๊ก DIM.B (หัว "QTY. | DIM.A | DIM.B | FINISH" — A10036 แผง, A10035 PMU):
 //   ค่าสูงไปรวมในช่อง Finish ("1020.76 F2" / "5136.7" ล้วน) และไม่มีค่าสูง → แยกกลับ h = ตัวเลข · f = รหัสสีที่เหลือ
 //   แก้เฉพาะเมื่อ h ว่าง · ตัวเลข ≥ 20 (เป็นขนาด ไม่ใช่ "2 COAT") · ที่เหลือเป็นคำเดียว (F2 / F-81 / PT-02 / MILL) · Finish จากหัวกระดาษแบบพาร์ท (ff) ไม่แตะ
 //   ทำตอนโหลดใบ (listPlans) → ใบเก่าทุกใบ (รวมบนเว็บจริง) ถูกเองโดยไม่ต้องรัน migration · บันทึกใบครั้งถัดไปค่าที่ถูกก็ถูกเก็บ
@@ -2242,7 +2159,7 @@ export function healDimB(bom) {
   return bom;
 }
 
-// ★ 2026-12-01 preferLot = ล็อตที่เปิด Modify มาจากหน้าล็อต / ใบปล่อย → ลดจากล็อตนั้นก่อน (แล้วค่อยล็อตล่าสุด)
+// preferLot = ล็อตที่เปิด Modify มา → ลดจากล็อตนั้นก่อน แล้วค่อยล็อตล่าสุด
 export function modifyOps(need, rel, changes, limits = new Map(), preferLot = null) {
   const items = [], errors = []; const lotOps = new Map();
   const push = (lot, op) => (lotOps.get(lot) || lotOps.set(lot, []).get(lot)).push(op);
@@ -2274,10 +2191,8 @@ export function modifyOps(need, rel, changes, limits = new Map(), preferLot = nu
   }
   return { items, lotOps, errors };
 }
-// ══ สรุปก่อนบันทึก Modify ══
-// ★ 2026-11-30 ผู้ใช้: ข้อ 5 — เห็นก่อน-หลังทุกเบอร์ในตารางเดียว + ผลต่อล็อตที่ปล่อยไปแล้ว ก่อนกดยืนยัน
-//   items = mod.items (ที่จะบันทึก) · opsItems = modifyOps().items (มี lots: [{lot, before, after, cancel}]) · rel = releasedOf()
-//   คืน [{ code, kind, what, before, after, released, impact, lvl ("bad" = ตัด / ยกเลิก QR ในล็อต · "warn" = ล็อตที่ปล่อยแล้วยังเป็นค่าเดิม · ""), derived }]
+// items=mod.items · opsItems=modifyOps().items (lots:[{lot,before,after,cancel}]) · rel=releasedOf()
+// คืน [{code,kind,what,before,after,released,impact,lvl("bad"=ตัด/ยกเลิก QR ในล็อต · "warn"=ล็อตที่ปล่อยยังเป็นค่าเดิม · ""),derived}]
 export function modReviewRows(items, opsItems = [], rel = null) {
   const KIND = { part: "พาร์ท", sub: "ซับ", panel: "แผง", hw: "อุปกรณ์" };
   const relQty = (code) => { const e = rel && rel.byCode ? rel.byCode.get(NC(code)) : null; return e ? Number(e.qty) || 0 : 0; };
@@ -2324,17 +2239,16 @@ export function applyModToPlan(plan, mod) {
     else if (it.type === "add") p.extra.push({ kind: it.kind, code: it.code, qty: it.after, d: it.d || "", l: it.l ?? null, inv: it.inv || "", dest: it.dest, mod: mod.ver, ...(it.cat ? { cat: it.cat } : {}), ...(it.u ? { u: it.u } : {}), ...(it.src ? { src: it.src } : {}) });
     else if (it.type === "addr") p.cancelAddr[addrKey(it.code)] = mod.ver;
     else if (it.type === "fin" && String(it.after || "").trim()) p.finOv = { ...(p.finOv || {}), [it.code]: { to: String(it.after).trim().toUpperCase(), ver: mod.ver } };
-    else if (it.type === "len" && Number(it.after) > 0) p.lenOv = { ...(p.lenOv || {}), [it.code]: { to: Number(it.after), ver: mod.ver, file: it.file || "" } };   // ★ 2026-11-10 ความยาวใหม่ตามแบบ (Modify)
-    else if (it.type === "mat" && String(it.after || "").trim()) { const cur = (p.matOv || {})[it.code]; const prev = cur ? (/^Modify /.test(String(cur.r || "")) ? cur.prev : cur) : undefined; p.matOv = { ...(p.matOv || {}), [it.code]: { to: String(it.after).trim().toUpperCase(), r: `Modify ${mod.ver}${it.file ? ` · แบบ ${it.file}` : ""}`, at: mod.at, by: mod.by, ...(prev ? { prev } : {}) } }; }   // prev = ค่าที่ตั้งเองก่อน Modify (แก้ M เอาออก → คืนค่านี้)   // ★ 2026-11-10 เปลี่ยนวัสดุผ่าน Modify (แบบ Rev ใหม่ INV ต่างจากเดิม)
+    else if (it.type === "len" && Number(it.after) > 0) p.lenOv = { ...(p.lenOv || {}), [it.code]: { to: Number(it.after), ver: mod.ver, file: it.file || "" } };   // ความยาวใหม่ตามแบบ (Modify)
+    else if (it.type === "mat" && String(it.after || "").trim()) { const cur = (p.matOv || {})[it.code]; const prev = cur ? (/^Modify /.test(String(cur.r || "")) ? cur.prev : cur) : undefined; p.matOv = { ...(p.matOv || {}), [it.code]: { to: String(it.after).trim().toUpperCase(), r: `Modify ${mod.ver}${it.file ? ` · แบบ ${it.file}` : ""}`, at: mod.at, by: mod.by, ...(prev ? { prev } : {}) } }; }   // prev = ค่าที่ตั้งเองก่อน Modify (เอา M ออก → คืนค่านี้)
     if (it.type === "mat" && String(it.fin || "").trim()) p.finOv = { ...(p.finOv || {}), [it.code]: { to: String(it.fin).trim().toUpperCase(), ver: mod.ver } };
     if (it.type === "add" && it.kind === "sub" && it.procs) p.procOv = { ...(p.procOv || {}), [it.code]: it.procs };
   }
   return p;
 }
 
-// ★ 2026-11-10 แก้ Modify ที่บันทึกไปแล้ว (บันทึกผิด): คำนวณผลของ Modify ทุกครั้งใหม่จากฐานที่ไม่มีผล Modify
-//   ล้าง adj / cancel / cancelAddr / extra ที่มาจาก Modify / matOv-lenOv ที่มาจาก Modify แล้ว replay mods (ไม่แตะ BOM ลูก — bomEdits อยู่ใน BOM แล้ว)
-//   mods = รายการ Modify ใหม่ทั้งชุด (แก้แล้ว) · คืนแผนใหม่
+// แก้ Modify ที่บันทึกแล้ว: ล้าง adj/cancel/cancelAddr/extra/matOv/lenOv ที่มาจาก Modify แล้ว replay mods ใหม่ทั้งชุด
+// ไม่แตะ BOM ลูก (bomEdits อยู่ใน BOM แล้ว) · คืนแผนใหม่
 export function replayMods(plan, mods) {
   const fromMod = (o) => /^Modify /.test(String(o?.r || "")) || !!o?.ver;
   const keep = (ov) => Object.fromEntries(Object.entries(ov || {}).map(([k, o]) => [k, fromMod(o) ? o.prev : o]).filter(([, o]) => o && !fromMod(o)));
@@ -2343,11 +2257,11 @@ export function replayMods(plan, mods) {
   return { ...p, bom: plan.bom, bomEdits: plan.bomEdits };
 }
 
-// ══ Modify BOM ลูก (ซับ / แผง) ══
+// Modify BOM ลูก (ซับ / แผง)
 //   edit = { scope:"sub"|"panel", owner, idx, type:"qty"|"cancel"|"replace"|"add", kind?:"sub"|"part", code (ลูกเดิม), qty?, newCode?, d? }
 //   ลูกในรายการ BOM = [type, code, qty, ?, "ยกเลิก"?, ver, qtyเดิม, แทนด้วย, "add"?] — แก้แบบต่อท้าย (ไม่ลบ) เพื่อโชว์ประวัติ
 //   แก้ BOM ของแผงแบบไหน = มีผลกับแผงทุกใบของแบบนั้น · แก้ซับ = มีผลกับทุกที่ที่ใช้ซับนั้น
-// ★ 2026-12-08 ผู้ใช้ (A10042 P-005 M-006): "MAL531-5001 A ทำไมไม่มี Material" — พาร์ทใหม่ที่ Modify เพิ่มจากตารางในแบบแผงมีแค่เบอร์/จำนวน/คำอธิบาย
+// พาร์ทใหม่ที่ Modify เพิ่มจากตารางในแบบแผงมีแค่เบอร์/จำนวน/คำอธิบาย
 //   → ตอนบันทึก Modify แนบข้อมูลจากคลัง (e.lib) มากับ edit · สร้างแถวพาร์ทใหม่ = เติมช่องที่ว่างจากคลัง (ไม่ทับค่าที่มี)
 export const LIB_FILL_KEYS = ["d", "m", "l", "h", "f", "bm", "bw", "bh", "binv", "u", "mm"];
 export function libFillOf(lp) { if (!lp) return null; const o = {}; for (const k of LIB_FILL_KEYS) { const v = lp[k]; if (v != null && v !== "") o[k] = v; } return Object.keys(o).length ? o : null; }
@@ -2362,13 +2276,12 @@ export function applyBomEdits(bom, edits, ver = "") {
     return col[k];
   };
   for (const e of edits || []) {
-    // ★ 2026-12-08 ผู้ใช้ (A10042 P-005 M-006): ซับใหม่ที่ Modify เพิ่มเข้าแผง (MSAAT550-5003) ยังไม่มีแถวใน BOM ซับ → ใส่ลูกให้ไม่ได้ (ยอดพาร์ทลูกขาด)
-    //   → ลูกที่เพิ่มเข้า "ซับ" ที่ยังไม่มีแถว = สร้างแถวซับว่างให้ก่อน แล้วค่อยเพิ่มลูก
+    // ลูกที่เพิ่มเข้าซับที่ยังไม่มีแถว (ซับใหม่จาก Modify) → สร้างแถวซับว่างก่อน ไม่งั้นยอดพาร์ทลูกขาด
     if (e.type === "add" && e.scope === "sub" && !findKey(out.subs, e.owner)) { out.subs[e.owner] = { d: e.ownerD || "", l: e.ownerL ?? null, f: "", lvl: 1, items: [] }; done.add("sub" + e.owner); }
     const o = own(e.scope, e.owner); if (!o) continue;
     const it = o.items[e.idx];
     if (e.type === "add") {
-      // ★ 2026-11-18 ลูกใหม่ที่เป็นอุปกรณ์ (สกรู / ยาง จากแบบ MARKING) = hw ไม่มี QR — เดิมทุกอย่างที่ไม่ใช่ซับถูกเพิ่มเป็นพาร์ท (ได้ QR)
+      // ลูกใหม่ที่เป็นอุปกรณ์ (สกรู/ยางจากแบบ MARKING) = hw ไม่มี QR
       const kind = e.kind === "sub" ? "sub" : e.kind === "hw" ? "hw" : "part";
       o.items.push([kind, e.code, Number(e.qty) || 0, "", "", ver, null, undefined, "add"]);
       if (kind !== "sub" && !findKey(out.parts, e.code)) out.parts[e.code] = withLib(kind === "hw" ? { k: "hw", d: e.d || "", u: e.u || "pcs." } : { k: "part", d: e.d || "" }, e.lib);
@@ -2387,8 +2300,8 @@ export function applyBomEdits(bom, edits, ver = "") {
   }
   return out;
 }
-// ★ 2026-12-08 ผู้ใช้ (A10042 P-005 MTG01-5001): "เป็นการอัพเดท ไม่ใช่ modify" — แบบพิมพ์ใหม่ที่ REV. เท่าเดิม (OLD 23/10 → 6/11 ยัง REV. -)
-//   แก้ BOM ลูกเป็น "ของใบเอง" (ไม่มีเลข M · ไม่มีเครื่องหมายแก้) · ไม่ลบแถว (index ของ M เก่าใน bomEdits ยังชี้ถูก) — เอาออก = ยกเลิกไม่มีเลข M
+// แบบพิมพ์ใหม่ REV. เท่าเดิม = อัพเดท ไม่ใช่ Modify: แก้ BOM ลูกโดยไม่มีเลข M/เครื่องหมายแก้
+// ไม่ลบแถว (index ใน bomEdits ของ M เก่ายังชี้ถูก) — เอาออก = ยกเลิกไม่มีเลข M
 export function applyBomUpdate(bom, edits) {
   const out = { ...bom, panels: { ...bom.panels }, subs: { ...bom.subs }, parts: { ...bom.parts } };
   const done = new Set();
@@ -2424,8 +2337,7 @@ export function planDwgRev(plan, code) {
   for (const m of (plan && plan.mods) || []) {
     for (const f of m.files || []) for (const d of f.dwg || []) if (NC(d.code) === NC(code)) take(d.rev);
     for (const it of (m.sheet && m.sheet.items) || []) if (NC(it.code) === NC(code) || baseOf(it.code) === baseOf(code)) take(it.rev);
-    // ★ 2026-12-10 ทดสอบจริง M-005: MAL132 / MAL530 Rev B · MAT551 Rev A อยู่ใน "เบอร์ของใบอื่น" (ปล่อยที่ P-002 / P-004) แต่ใบนี้ก็ใช้
-    //   หน้าจอขึ้น B (แบบในคลัง) แต่ใบปล่อยช่อง REV ว่าง → นับ Rev ของ others ด้วย (แบบเดียวกันทั้งโปรเจค)
+    // นับ Rev ของ others (เบอร์ของใบอื่น) ด้วย — แบบเดียวกันทั้งโปรเจค ไม่งั้นช่อง REV ในใบปล่อยว่าง
     for (const it of (m.sheet && m.sheet.others) || []) if (NC(it.code) === NC(code) || baseOf(it.code) === baseOf(code)) take(it.rev);
   }
   return best;
@@ -2454,15 +2366,13 @@ export function bomEditEffects(plan, edits) {
   return { changes, adds, after };
 }
 
-// ══ ดึง BOM จาก Release อื่นของโปรเจคเดียวกัน ══
-//   ปล่อยแผง/ซับบางส่วนโดยยังไม่มี BOM → พอ Release อื่นมี BOM ของเบอร์นั้น ดึงมาเติมให้เองเฉพาะที่ยังว่าง (ไม่ทับของเดิม)
+// ดึง BOM จาก Release อื่นของโปรเจคเดียวกัน เติมเฉพาะแผง/ซับที่ยังว่าง (ไม่ทับของเดิม)
 const hasItems = (e) => !!(e && e.items && e.items.some((it) => (it[4] || "") !== "ยกเลิก"));
 export function bomGaps(plan) {
   const need = needOf(plan);
   const panels = [...new Set((plan.units || []).filter((u) => !(plan.cancelAddr || {})[addrKey(u.addr)]).map((u) => String(u.unit || "").trim()).filter(Boolean))]
     .filter((u) => !hasItems(plan.bom.panels[findKey(plan.bom.panels, u)]));
-  // ★ 2026-12-08 ผู้ใช้ "นับซับที่ยังไม่มี BOM ให้ถูก": ซับที่ในแบบมีแต่อุปกรณ์ (สกรู / พุก — ไม่มีพาร์ทที่มี QR) เดิมนับเป็น "ยังไม่มี BOM"
-  //   หน้า Release ขึ้น ซับ 3 เบอร์ แต่ตอนปล่อยล็อต (lotReadiness) ขึ้น 1 เบอร์ → ใช้กติกาเดียวกับ lotReadiness (subLines: items + บรรทัดจากแบบ)
+  // ใช้กติกาเดียวกับ lotReadiness (subLines: items + บรรทัดจากแบบ): ซับที่มีแต่อุปกรณ์ไม่ถือว่ายังไม่มี BOM
   const subs = need.subs.filter((s) => !s.cancelled && !s.added && !subLines(plan.bom.subs[findKey(plan.bom.subs, s.code)]).length).map((s) => s.code);
   return { panels, subs };
 }
@@ -2491,7 +2401,7 @@ export function pullBomFromPlans(plan, others) {
   return { plan: filled.length ? { ...plan, bom, bomFrom: { ...(plan.bomFrom || {}), ...Object.fromEntries(filled.map((f) => [f.code, f.from])) } } : plan, filled };
 }
 export const modVer = (n) => "M-" + String(n).padStart(3, "0");
-// ★ 2026-11-12 M ที่ย้อน (Ctrl+Z) แล้ว ไม่ใช้เลขซ้ำ — นับ modUndone ด้วย (เดิมย้อน M ที่ไม่แตะล็อตแล้ว M ถัดไปได้เลขเดิม ประวัติ "ย้อนแล้ว" ชนเลข)
+// M ที่ย้อน (Ctrl+Z) แล้วไม่ใช้เลขซ้ำ — นับ modUndone ด้วย ไม่งั้นชนเลขในประวัติ
 export function nextModNo(plan, dbNext = 0) { return Math.max(dbNext || 0, ...[...(plan.mods || []), ...(plan.modUndone || [])].map((m) => (Number(m.no) || 0) + 1), 1); }
 // ล็อตนี้ถูก Modify อะไรบ้าง (จากประวัติในแผน) → Map code → { orig, cur, ver, cancel }
 export function lotModMap(plan, lotNo) {
@@ -2515,9 +2425,8 @@ export function trimBom(bom, need) {
     parts: keep(bom.parts, [...need.parts, ...need.glass, ...need.hw, ...need.other].map((p) => p.code).concat(fullCodes)),
   };
 }
-// ลูกของซับ "ครบทุกบรรทัด" สำหรับแสดง/ใบเบิก (2026-10-26):
-//   items = BOM ในระบบ (มีแต่ซับ/พาร์ทที่มี QR · มีผล Modify) · full = ทุกบรรทัดจาก PDF ซับ (รวมสกรู/ยาง/กระจก ที่ไม่มี QR)
-//   เรียงตาม PDF (full) · เบอร์ที่อยู่ใน items ใช้จำนวน/สถานะจาก items · บรรทัดที่มีแต่ใน full ต่อท้ายตามลำดับ · ยกเลิก = ไม่เอา
+// ลูกซับครบทุกบรรทัด (แสดง/ใบเบิก): items = BOM ระบบ (ซับ/พาร์ทมี QR · มีผล Modify) · full = ทุกบรรทัดจาก PDF (รวมของไม่มี QR)
+// เรียงตาม PDF · เบอร์ใน items ใช้จำนวน/สถานะจาก items · ยกเลิก = ไม่เอา
 export function subLines(sub) {
   if (!sub) return [];
   const its = sub.items || []; const byCode = new Map(its.map((i) => [NC(i[1]), i]));
@@ -2536,11 +2445,10 @@ export function lineUom(t, d, q) {
   if ((d && d.k === "hw") || t === "hw") return (d && d.u) || (Number.isInteger(Number(q)) ? "pcs." : "mm.");
   return "pcs.";
 }
-// ★ 2026-10-26 อัปเดต BOM ของ Release จากคลังโปรเจค (ปุ่ม "อัปเดต BOM จากคลัง") — เติมอย่างเดียว ไม่แตะจำนวน/Modify:
+// อัปเดต BOM ของ Release จากคลังโปรเจค (ปุ่ม "อัปเดต BOM จากคลัง") — เติมอย่างเดียว ไม่แตะจำนวน/Modify:
 //   • ซับ: ตั้ง full (ทุกบรรทัดจาก PDF) ตามคลัง · ซับที่ยังไม่มีลูก (items ว่าง) → ใช้ลูกจากคลัง · ซับลูกที่ยังไม่มีในแผน → เพิ่มจากคลัง
 //   • พาร์ท: เบอร์ที่ถูกอ้างแต่ยังไม่มี record → เพิ่มจากคลัง · record ที่ไม่มีรายละเอียด/หน่วย → เติม
 //   คืน { plan, changes:{ full:[ซับ], filled:[ซับ], addedSubs:[ซับ], parts:[พาร์ท] }, n }
-// ★ 2026-12-03 ผู้ใช้: "อัปเดต BOM จากคลัง แล้วเบอร์ที่เปลี่ยน (บันทึกตรง) ควรเป็นแบบที่แก้แล้ว"
 //   sub.fullRen = { [เบอร์เดิมตามแบบ (NC)]: เบอร์ใหม่ } — จดตอนเปลี่ยนเบอร์ในตาราง BOM · ใช้กับ full ที่มาจากคลังทุกครั้ง
 export function fullRenSet(ren, from, to) {
   const out = {}; const f = NC(from);
@@ -2589,18 +2497,18 @@ export function refreshBomFromLib(plan, lib) {
     if (lp.k === "hw" && cur.k !== "hw") { nx.k = "hw"; mod = true; }
     if (lp.u && !cur.u) { nx.u = lp.u; mod = true; }
     if (lp.mm && !cur.mm) { nx.mm = lp.mm; mod = true; }
-    // ★ 2026-11-11 ช่องที่ใบนี้ไม่มีแต่คลังมี (INV / ความยาว / สูง / Finish / วัสดุแผ่น) → เติม (ไม่ทับค่าที่มีอยู่)
+    // ช่องที่ใบนี้ไม่มีแต่คลังมี (INV/ความยาว/สูง/Finish/แผ่น) → เติม ไม่ทับค่าที่มี
     for (const k of ["m", "l", "h", "f", "bm", "bw", "bh", "binv"]) { const v = lp[k]; if (v != null && v !== "" && (cur[k] == null || cur[k] === "")) { nx[k] = v; mod = true; } }
     if (mod) { parts[pk] = nx; ch.parts.push(pk); }
   }
   const n = ch.full.length + ch.filled.length + ch.addedSubs.length + ch.parts.length;
   return { plan: n ? { ...plan, bom: { ...bom, subs, parts }, bomRefreshedAt: new Date().toISOString() } : plan, changes: ch, n };
 }
-// ★ 2026-11-19 ผู้ใช้: "QR code กระจก ต้องมี เบอร์กระจก เบอร์แผง และชื่อและรหัสโปรเจค" · เลือก 1 QR ต่อแผ่น · เบอร์แผง = แบบแผง + ที่อยู่
+// เลือก 1 QR ต่อแผ่น · เบอร์แผง = แบบแผง + ที่อยู่
 //   ปล่อยแผง (ที่อยู่) ในล็อตไหน → ล็อตนั้นออก QR ให้กระจกทุกแผ่นของแผงนั้นด้วย: 1 แถวปล่อยต่อ (เบอร์กระจก · ที่อยู่แผง) จำนวน = กระจกเบอร์นั้นต่อ 1 แผง
 //   หมายเหตุของแถว "ใบ: GLASS · กระจกของแผง: UA1001 @ 25-E-301" = ป้ายรู้ว่าเป็นกระจกของแผงไหน (ฐานข้อมูลไม่ต้องมีช่องใหม่)
 //   แถวกระจกไม่นับเป็นพาร์ทของล็อต (releasedOf แยกไว้ที่ lot.glassQr) · ใบเบิก GLASS คิดจากแผงที่ปล่อยเหมือนเดิม
-// ★ 2026-11-19 ผู้ใช้: "ผูกทีละใบ" — QR แผงใบที่ n ของแถวปล่อย = ที่อยู่ลำดับที่ n ในหมายเหตุ "ที่อยู่: a, b, c" ของแถวนั้น
+// QR แผงใบที่ n ของแถวปล่อย = ที่อยู่ลำดับที่ n ในหมายเหตุ "ที่อยู่: a, b, c" ของแถวนั้น
 //   (แถวแผง 1 แถว = แบบแผงเดียว หลายที่อยู่ · QR ออกเรียง 1..N ตามจำนวน) · ใช้ได้กับแผงที่ปล่อยไปแล้วด้วย ไม่ต้องแก้ฐานข้อมูล
 //   ลำดับเกินจำนวนที่อยู่ / ไม่มีที่อยู่ในหมายเหตุ = "" (ไม่เดา)
 export function unitAddrOf(note, unitNo) {
@@ -2638,8 +2546,8 @@ export function glassQrRows(plan, need, rows) {
 }
 // แถวที่จะส่งให้ create_release_batch ของ 1 ล็อต
 //   sel = { addrs:Set, subs:Map(code→qty), parts:Map(code→qty) } · หมายเหตุ "ใบ: …" = ใบงานที่ส่งไป (ดูย้อนหลังได้)
-// ══ หาแบบที่ขาดจากโฟลเดอร์โปรเจค (แชร์ไดร์ฟ Z:\Design\Project\<รหัส ชื่อ>) ══
-// ★ 2026-11-30 ผู้ใช้: "ตัวช่วยหาแบบที่ขาด pdf ที่ใช้จริงอยู่ในแชร์ไดร์ฟ แยกเป็นโปรเจค" · เลือกโฟลเดอร์เองตอนสร้าง Release ใหม่
+//  หาแบบที่ขาดจากโฟลเดอร์โปรเจค (แชร์ไดร์ฟ Z:\Design\Project\<รหัส ชื่อ>)
+// เลือกโฟลเดอร์เองตอนสร้าง Release ใหม่
 //   ไฟล์เบอร์เดียวกันมีหลายที่ (For Design… / Assembly Drawing\7. For Plangrid / 0. OLD …) → ข้ามโฟลเดอร์ OLD · อ่านเบอร์ + Rev ในไฟล์
 //   เอา Rev สูงสุด → Rev เท่ากัน = ไฟล์ที่แก้ล่าสุด · ค่าในไฟล์ (ยาว / INV / แผ่นคลี่ / BOM) ไม่ตรงกัน = ให้ผู้ใช้เลือกเอง
 // โฟลเดอร์ / ไฟล์ที่ชื่อมีคำว่า OLD เป็นคำ ("0. OLD", "01_Old", "SAHZ03-002_OLD.1-Fab.pdf") = รุ่นเก่า ไม่ใช้
@@ -2648,7 +2556,7 @@ export const isOldDwgPath = (p) => String(p || "").split(/[\/]/).some((seg) => /
 export function dwgFileBase(name) {
   let n = String(name || "").replace(/\.(pdf|csv)$/i, "").trim();
   n = n.replace(/[-_\s]*fab$/i, "").replace(/[-_\s]+$/, "");
-  // ★ 2026-12-01 replay โปรเจคจริง: ชื่อไฟล์ลงท้าย " Rev.A" / "_Rev.A" / " REV.D" / " Rev A" (A10040 · A10041) → Rev = tag
+  // ชื่อไฟล์ลงท้าย " Rev.A"/"_Rev.A"/" REV.D"/" Rev A" → Rev = tag
   const r = /^(.*?)[-_\s]+REV\.?\s*([A-Z]{1,2}|\d{1,2})$/i.exec(n);
   if (r && r[1]) return { base: NC(r[1].replace(/[-_\s]+$/, "")), tag: r[2].toUpperCase() };
   const m = /^(.*?)_([A-Z]{1,2}|\d{1,2})$/i.exec(n);
@@ -2657,10 +2565,10 @@ export function dwgFileBase(name) {
 // ลำดับ Rev: ว่าง / "-" = 0 · A=1 … Z=26 · AA=27 … · ตัวเลข = ตามค่า
 export const revOrder = (r) => { const x = String(r ?? "").trim().toUpperCase(); if (!x || x === "-" || x === "—") return 0; if (/^\d+$/.test(x)) return Number(x); if (!/^[A-Z]{1,3}$/.test(x)) return 0; let v = 0; for (const ch of x) v = v * 26 + (ch.charCodeAt(0) - 64); return v; };
 const cleanRevTxt = (r) => { const x = String(r ?? "").trim().toUpperCase(); return x && x !== "-" && x !== "—" ? x : "—"; };
-// ไฟล์นี้น่าจะเป็นแบบของเบอร์ want ไหม (จากชื่อไฟล์) · want ไม่มีตัวอักษรท้าย = เทียบฐาน
-// ★ เบอร์ที่เขียนติดกัน "AP2-416A" (ใน BOM ของซับ) = "AP2-416 A" ในแบบ → ลองฐานที่ตัดตัวอักษรท้ายด้วย (ไฟล์ชื่อ AP2-416.pdf)
+// ชื่อไฟล์น่าจะเป็นแบบของ want ไหม · want ไม่มีตัวอักษรท้าย = เทียบฐาน
+// เบอร์เขียนติดกัน "AP2-416A" ใน BOM ซับ = "AP2-416 A" ในแบบ → ลองฐานที่ตัดตัวอักษรท้ายด้วย (ไฟล์ AP2-416.pdf)
 const glued = (w) => { const m = /^(.*\d)([A-Z])$/.exec(NC(w).replace(/\*$/, "")); return m ? m[1] : null; };
-// ★ 2026-12-01 replay โปรเจคจริง: เบอร์ชิ้น "HZ20-502-01" (ท้าย -01 · -02 …) อยู่ในแบบชื่อ HZ20-502.pdf (ในแบบเขียน PART NO. HZ20-502-01) → ลองฐานที่ตัด -0N ด้วย
+// เบอร์ชิ้น "HZ20-502-01" อยู่ในแบบชื่อ HZ20-502.pdf → ลองฐานที่ตัด -0N ด้วย
 const pieceBase = (w) => { const m = /^(.*\d[A-Z]{0,3})-\d{2}$/.exec(NC(w).replace(/\*$/, "")); return m ? m[1] : null; };
 export const dwgNameMatches = (fileName, want) => { const b = dwgFileBase(fileName).base; return !!b && (b === NC(want).replace(/\*$/, "") || b === baseOf(want) || b === glued(want) || b === pieceBase(want)); };
 // เบอร์ในแบบตรงกับเบอร์ที่ต้องการไหม: ตรงตัว · หรือ want ไม่มีตัวอักษรท้าย แล้วในแบบเป็น "<want> A"
@@ -2676,7 +2584,7 @@ export function dwgSig(d) {
 export function pickDwg(want, cands) {
   let ok = (cands || []).filter((c) => dwgCodeMatches(c.code, want));
   const isCsv = (c) => /\.csv$/i.test(String(c.path || ""));
-  if (ok.some((c) => !isCsv(c))) ok = ok.filter((c) => !isCsv(c));   // ★ 2026-12-01 มีแบบ PDF แล้ว = ไม่ใช้ BOM จาก CSV (CSV ไม่มีหัวกระดาษ)
+  if (ok.some((c) => !isCsv(c))) ok = ok.filter((c) => !isCsv(c));   // มีแบบ PDF แล้ว = ไม่ใช้ BOM จาก CSV (CSV ไม่มีหัวกระดาษ)
   const wrong = (cands || []).filter((c) => !ok.includes(c) && !(isCsv(c) && dwgCodeMatches(c.code, want)));
   ok.sort((a, b) => revOrder(b.rev) - revOrder(a.rev) || revOrder(b.tag) - revOrder(a.tag) || (Number(b.mtime) || 0) - (Number(a.mtime) || 0) || (a.path < b.path ? -1 : 1));
   const best = ok[0] || null;
@@ -2684,15 +2592,12 @@ export function pickDwg(want, cands) {
   const conflict = new Set(top.map((c) => c.sig)).size > 1;
   return { best, ok, wrong, conflict, top };
 }
-// เบอร์ลูกในแบบซับที่ยังไม่มีในคลัง (ไว้หาต่อเป็นรอบถัดไป) — เฉพาะเบอร์รูปแบบพาร์ท/ซับ (มี "-ตัวเลข") ไม่เอาสกรู / ยาง (HS104 · 401EF)
-// ★ เทียบเบอร์กับรายการไฟล์แบบในคลัง: ไม่สนช่องว่าง / ดาว (Site Item) — "AP2-416A" = "AP2-416 A" · "CA06-001 A*" = "CA06-001 A"
+// เบอร์ลูกในแบบซับที่ยังไม่มีในคลัง — เฉพาะรูปแบบพาร์ท/ซับ (มี "-ตัวเลข") ไม่เอาสกรู/ยาง
+// dwgKey ไม่สนช่องว่าง/ดาว (Site Item): "CA06-001 A*" = "CA06-001 A"
 export const dwgKey = (c) => NC(c).replace(/\*$/, "").replace(/\s+/g, "");
 export const dwgChildCodes = (d) => [...new Set((d && d.bom || []).map((r) => String(r.code || "").trim()).filter((c) => /^[A-Z]{1,6}\d*[A-Z]?\d*-\d/i.test(c)))];
-// ══ ไฟล์แบบตาม Rev / ตามเวลา ══
-// ★ 2026-11-30 ผู้ใช้: "แก้เลย" (อัพแบบ Rev ใหม่ทับไฟล์ Rev เก่า → ใบ / ล็อตเก่าเปิดเจอ Rev ใหม่)
-//   คลังเก็บไฟล์แยกตาม Rev + ประวัติ (pdfHist) · แต่ละรายการมี at (เวลาเก็บ) และ ro (ใบที่ Modify แล้วเก็บไฟล์นี้)
-//   เปิดแบบจากล็อต = ไฟล์ล่าสุด ณ วันที่ปล่อยล็อต · จากหน้า Release = ณ เวลาที่สร้างใบ / Modify ล่าสุด + ไฟล์ที่ใบนี้เก็บเอง
-//   entries = [{ code, path, rev, at?, ro? }] (ทั้งตัวปัจจุบันและประวัติ) · ไม่มี at (เก็บก่อนมีระบบนี้) = ถือว่าเก่าสุด
+// คลังเก็บไฟล์แยกตาม Rev + ประวัติ (pdfHist): เปิดจากล็อต = ไฟล์ล่าสุด ณ วันปล่อย · จากหน้า Release = ณ เวลาสร้างใบ/Modify ล่าสุด + ไฟล์ที่ใบนี้เก็บ
+// entries=[{code,path,rev,at?,ro?}] · ไม่มี at (ข้อมูลเก่า) = ถือว่าเก่าสุด
 const tAt = (e) => (e && e.at ? Date.parse(e.at) || 0 : 0);
 export function dwgAsOf(entries, code, asOf = null, ro = null) {
   const k = dwgKey(code);
@@ -2709,11 +2614,8 @@ export function planDwgAsOf(plan) {
   const ts = [plan && plan.createdAt, ...((plan && plan.mods) || []).map((m) => m && m.at)].map((x) => (x ? Date.parse(x) : NaN)).filter(Number.isFinite);
   return ts.length ? Math.max(...ts) : null;
 }
-// เวลาปล่อยล็อต (releases.release_date เป็นวันที่) → สิ้นวันนั้น
-// ★ 2026-12-04 ผู้ใช้: "ข้อ 2" ตรวจก่อนปล่อย — เบอร์ที่คลังมีแบบ Rev ใหม่กว่าแบบที่ใบนี้ใช้อยู่
-//   ปล่อยล็อตวันนี้ → หน้าเครื่องเปิดแบบ ณ วันปล่อย = Rev ใหม่ · แต่ความยาว / วัสดุ / BOM ในใบยังเป็นของ Rev เดิม
-//   entries = รายการจาก libPdfsWithFallback({ hist: true }) (ของตึกนี้ก่อน · ของตึกอื่นมี from)
-//   คืน [{ code, used, latest, ro }] · Rev ที่ไม่รู้ (null — ไฟล์เก็บก่อนมีระบบ Rev) = ไม่ตัดสิน
+// คลังมีแบบ Rev ใหม่กว่าที่ใบใช้ → ล็อตวันนี้เปิดแบบใหม่ แต่ความยาว/วัสดุ/BOM ในใบยังเป็น Rev เดิม
+// entries=libPdfsWithFallback({hist:true}) · คืน [{code,used,latest,ro}] · Rev ไม่รู้ (null) = ไม่ตัดสิน
 export function dwgNewerThanPlan(plan, entries, codes) {
   const asOf = planDwgAsOf(plan);
   const all = (entries || []).filter((e) => e && e.path);
@@ -2732,10 +2634,8 @@ export function dwgNewerThanPlan(plan, entries, codes) {
 export const lotDwgAsOf = (releaseDate) => { const t = Date.parse(String(releaseDate || "").slice(0, 10) + "T23:59:59"); return Number.isFinite(t) ? t : null; };
 // ชื่อไฟล์ในคลัง: <เบอร์>.pdf · มี Rev = <เบอร์>_rev<Rev>.pdf (Rev ใหม่ไม่ทับไฟล์ Rev เก่า)
 export const libPdfName = (code, rev) => { const s = (x) => String(x || "").trim().replace(/[^A-Za-z0-9._-]+/g, "_").slice(0, 120) || "x"; const r = String(rev || "").trim().toUpperCase(); return `${s(code)}${r && r !== "-" ? "_rev" + s(r) : ""}.pdf`; };
-// รวมรายการไฟล์ของคลัง: ตัวใหม่แทนตัวเดิมของเบอร์เดียวกัน · ตัวเดิมที่เป็นไฟล์อื่น (Rev อื่น) ย้ายไปประวัติ (pdfHist) ไม่ทิ้ง
-// ★ 2026-12-04 ผู้ใช้: "ลงแบบ แล้ว rev ไม่เปลี่ยนเป็นแบบใหม่" (A10042 M-005: แบบเป็นสแกน อ่านไม่ได้ · MAL132-5001 Rev.B เป็นของใบ P-002)
-//   Rev ตามใบ Modify (กระดาษที่ออกแบบสั่ง) ของทุกใบในโปรเจค → Map(เบอร์ → { rev, ver, ro, at, other })
-//   ใบล่าสุด (เวลา Modify) ชนะ · other = เบอร์อยู่ในใบ Modify แต่เป็นของใบอื่นที่ยังไม่ได้ Modify ตาม
+// รวมไฟล์คลัง: ตัวใหม่แทนเบอร์เดียวกัน · ไฟล์อื่น (Rev อื่น) ย้ายไป pdfHist ไม่ทิ้ง
+// Rev ตามใบ Modify ของทุกใบในโปรเจค → Map(เบอร์→{rev,ver,ro,at,other}) · ใบล่าสุดชนะ · other = เป็นของใบอื่นที่ยังไม่ได้ Modify ตาม
 const revKey = (v) => { const t = String(v ?? "").trim().toUpperCase(); return t && t !== "-" && t !== "—" ? t : ""; };
 export const revNewer = (a, b) => revOrder(a) > revOrder(b);   // a ใหม่กว่า b ? ("" < A < B … < Z < AA · ตัวเลขเทียบเป็นตัวเลข)
 export function modSheetRevs(plans) {
@@ -2743,7 +2643,7 @@ export function modSheetRevs(plans) {
   // ใบ Modify เดียวกัน: รายการของใบเจ้าของ ชนะแถว "ใบอื่น" เสมอ (ไม่ว่าบันทึกใบไหนก่อน — เช่น Modify P-002 แล้วค่อย P-004 ซึ่งมีเบอร์ของ P-002 ติดมาเป็นแถวใบอื่น)
   const wins = (n, o) => (n.ver && n.ver === o.ver && n.other !== o.other) ? !n.other : n.at >= o.at;
   const put = (code, rev, ver, ro, at, other) => { const k = NC(code), r = revKey(rev); if (!k || !r) return; const o = m.get(k); const n = { rev: r, ver, ro, at, other }; if (!o || wins(n, o)) m.set(k, n); };
-  for (const p of plans || []) for (const md of (p && p.status !== "cancelled" && p.mods) || []) {   // ★ 2026-12-10 ใบที่ลบแล้วไม่นับ (A10042: M-008 ของ P-005 ที่ลบไป ทำ MAL531 ขึ้น Rev B ทั้งที่ใบ M-005 = A)
+  for (const p of plans || []) for (const md of (p && p.status !== "cancelled" && p.mods) || []) {   // ใบที่ลบแล้วไม่นับ
     const sh = md && md.sheet; if (!sh) continue; const at = Date.parse(md.at || "") || 0; const ver = sh.mVer || md.ver || "";
     for (const it of sh.items || []) put(it.code, it.rev, ver, p.ro, at, false);
     for (const it of sh.others || []) put(it.code, it.rev, ver, it.ro || "", at - 1, true);   // ใบอื่น: แพ้ Modify ของใบนั้นที่เวลาเดียวกัน
@@ -2752,7 +2652,7 @@ export function modSheetRevs(plans) {
 }
 // เบอร์ในใบ ("MAL132-5001 A") ↔ เบอร์ในใบ Modify (มักไม่มีตัวอักษรท้าย "MAL132-5001") — ตัวอักษรท้ายเป็นส่วนของเบอร์ จึงลองตัดออกเมื่อไม่ตรงตัว
 export function sheetRevOf(map, code) { if (!map || !map.size) return null; const k = NC(code); return map.get(k) || map.get(k.replace(/\s+[A-Z]$/, "")) || null; }
-// ★ 2026-12-08 ไฟล์ที่ถูกทับ (แบบพิมพ์ใหม่ REV. เดิม · ชื่อไฟล์เดียวกัน) ถูกสำเนาไว้ที่ path ใหม่ → รายการคลังเดิมชี้ไปสำเนา แล้ว mergeLibPdfs ย้ายไปประวัติ
+// ไฟล์ที่ถูกทับ (ชื่อเดิม REV. เดิม) ถูกสำเนาไป path ใหม่ → ชี้รายการเดิมไปสำเนา แล้ว mergeLibPdfs ย้ายไปประวัติ
 export const libHistPath = (path, at) => { const t = String(at || new Date().toISOString()).replace(/[^0-9]/g, "").slice(0, 14) || "0"; return String(path).replace(/(\.pdf)?$/i, `@${t}.pdf`); };
 export function remapLibPaths(lib, moves) {
   if (!lib || !moves || !moves.size) return lib;
@@ -2761,7 +2661,7 @@ export function remapLibPaths(lib, moves) {
 }
 export function mergeLibPdfs(old, out) {
   const same = (a, b) => NC(a.code) === NC(b.code) && a.kind === b.kind;
-  // ★ 2026-12-04 รอบเดียวกันมีเบอร์ซ้ำ (เช่น ไฟล์หลายหน้าถูกส่งซ้ำ) → เก็บรายการเดียว (ตัวหลังสุด)
+  // รอบเดียวกันมีเบอร์ซ้ำ (เช่น ไฟล์หลายหน้าถูกส่งซ้ำ) → เก็บตัวหลังสุด
   { const m = new Map(); for (const n of out || []) m.set(n.kind + "|" + NC(n.code), n); out = [...m.values()]; }
   const replaced = ((old && old.pdfs) || []).filter((d) => out.some((n) => same(n, d)));
   const curPaths = new Set(out.map((n) => n.path).filter(Boolean));
@@ -2770,9 +2670,7 @@ export function mergeLibPdfs(old, out) {
   for (const d of hist) { if (!d || !d.path || curPaths.has(d.path) || seen.has(d.path + "|" + NC(d.code))) continue; seen.add(d.path + "|" + NC(d.code)); pdfHist.push(d); }
   return { pdfs: [...((old && old.pdfs) || []).filter((d) => !out.some((n) => same(n, d))), ...out], pdfHist };
 }
-// ══ ตรวจแบบที่อัพ (ก่อนเก็บเข้าคลัง) ══
-// ★ 2026-11-30 ผู้ใช้: ข้อ 3 "ลง pdf ถูกต้องแม่นยำ" — ไฮไลต์ค่าที่น่าสงสัยในแบบซับ / พาร์ทแต่ละไฟล์ ก่อนบันทึก (หน้า ซับ / พาร์ท ของโปรเจค · ตัวช่วยหาแบบ)
-//   คืน [{ lvl: "bad" | "warn", msg }] · bad = อ่านเบอร์ไม่ได้ (ใช้ไม่ได้) · warn = ตรวจก่อนใช้
+// ตรวจแบบซับ/พาร์ทก่อนเก็บเข้าคลัง · คืน [{lvl,msg}] · bad = อ่านเบอร์ไม่ได้ (ใช้ไม่ได้) · warn = ตรวจก่อนใช้
 export function pdfDocWarnings(d, projectId = null) {
   const out = []; if (!d) return out;
   const t = d.title || {}; const num = (v) => { const n = parseFloat(String(v ?? "").replace(/,/g, "")); return Number.isFinite(n) ? n : null; };
@@ -2789,8 +2687,7 @@ export function pdfDocWarnings(d, projectId = null) {
     if (L == null && !dm) out.push({ lvl: "warn", msg: t.OLD_FORM ? "แบบฟอร์มเก่า (Enclos) ไม่มีความยาวในไฟล์ — ต้องกรอกความยาวเอง" : "ไม่มีความยาวในแบบ — ต้องกรอกเอง" });
     else if (L != null && suspectLen(L)) out.push({ lvl: "warn", msg: `ความยาว ${L} น่าสงสัย (เลขจำนวนเต็มน้อย ๆ อาจเป็นจำนวนฟุตที่อ่านผิด) — เทียบกับแบบ` });
     if (!inv || inv === "-") out.push({ lvl: "warn", msg: t.OLD_FORM ? "แบบฟอร์มเก่าไม่มี INV ในไฟล์ — ต้องใส่รหัสวัตถุดิบเอง" : "ไม่มีรหัสวัตถุดิบ (INV.CODE) — ต้องใส่เอง" });
-    // ★ 2026-12-01 replay A10035 เทียบไฟล์ planning บน Y: — INV ของพาร์ทอะลูมิเนียมรีดขึ้นต้นด้วยแม่พิมพ์เดียวกับเบอร์ (HZ01-030 → 23HZ01600A+B)
-    //   927 เบอร์ ไม่ตรงแค่ 7 (HZ01-030 B ใช้ 23HA01… · HZ04-078 A ใช้ 23HZ01… · VE02-029 A ใช้ 23VE01…) และ planning ยืนยันว่าเป็นแบบพิมพ์ผิด
+    // INV พาร์ทอะลูมิเนียมรีดขึ้นต้นด้วยแม่พิมพ์เดียวกับเบอร์ (HZ01-030 → 23HZ01600A+B) · ไม่ตรง = น่าจะแบบพิมพ์ผิด
     const pdie = /^([A-Z]{2,3}\d{2})-/.exec(NC(d.code || "")), idie = /^\d{2}([A-Z]{2,3}\d{2})\d{3}/.exec(inv.toUpperCase());
     if (pdie && idie && pdie[1] !== idie[1]) out.push({ lvl: "warn", msg: `INV ${inv} เป็นแม่พิมพ์ ${idie[1]} แต่เบอร์เป็น ${pdie[1]} — ตรวจรหัสวัตถุดิบในแบบ` });
     if (dm && inv && inv !== "-") { const s = sheetSizeOf(inv, projectId); const a = +dm[1], b = +dm[2]; if (s && !((a <= s.w && b <= s.l) || (b <= s.w && a <= s.l))) out.push({ lvl: "warn", msg: `แผ่นคลี่ ${a} × ${b} ใหญ่กว่าแผ่นวัตถุดิบ ${inv} (${s.w} × ${s.l}) — ตรวจ INV / แบบ` }); }
@@ -2812,18 +2709,15 @@ export function pdfBatchWarnings(docs) {
   }
   return out;
 }
-// ══ ตรวจความพร้อมก่อนปล่อยล็อต ══
-// ★ 2026-11-30 ผู้ใช้: "ข้อ 1" — ก่อนกดปล่อย บอกสิ่งที่ยังไม่พร้อม · เรื่องที่ทำให้นับของ / วัตถุดิบผิด = หยุดไว้ก่อน
-//   stop = ปล่อยไม่ได้จนกว่าจะแก้ หรือผู้ใช้ติ๊ก "ตรวจแล้ว ปล่อยทั้งที่ยังไม่ครบ" · warn = ควรดู (ถามยืนยันตอนกดปล่อย)
-//   ขอบเขต = ของในล็อตนี้: ที่อยู่ (แผง) ที่เลือก + ซับ/พาร์ทที่เลือก + ซับทุกชั้นที่อยู่ในแผง/ซับเหล่านั้น
-//   sel = { addrs: Set, subs: Map(code→qty), parts: Map(code→qty) } (เหมือน lotRows) · pdfCodes = Set(NC เบอร์ที่มีไฟล์แบบในคลัง) — null = ไม่ตรวจเรื่องไฟล์
+// ตรวจก่อนปล่อยล็อต: stop = ปล่อยไม่ได้จนแก้หรือติ๊กยืนยัน · warn = ถามยืนยันตอนกดปล่อย · ขอบเขต = แผง/ซับ/พาร์ทที่เลือก + ซับทุกชั้นข้างใน
+// sel={addrs:Set,subs:Map(code→qty),parts:Map} · pdfCodes=Set(NC) เบอร์ที่มีไฟล์แบบ (null = ไม่ตรวจไฟล์)
 export function lotReadiness(plan, need, sel, { pdfCodes = null, projectId = null, dwgs = null } = {}) {
   const bom = plan.bom || {}; const out = [];
   const list = (a, n = 6) => a.slice(0, n).join(", ") + (a.length > n ? ` … (+${a.length - n})` : "");
   const selSubs = new Map([...(sel.subs || new Map())].filter(([, q]) => q > 0));
   const pq = new Map(); for (const u of plan.units || []) { const a = String(u.addr || "").trim().toUpperCase(); if (sel.addrs && sel.addrs.has(a)) pq.set(u.unit, (pq.get(u.unit) || 0) + 1); }
   const ex = explodeFrom(bom, pq, selSubs);
-  // 0) ★ 2026-12-01 replay A10044 P-004: แผงที่ยังไม่มี BOM (ไม่มีแบบแผง / แบบอ่านไม่ได้) → ปล่อยได้แค่ QR แผง ไม่มีซับ / พาร์ทให้ผลิต · เดิมไม่เตือนอะไรเลย
+  // 0) แผงไม่มี BOM → ปล่อยได้แค่ QR แผง ไม่มีซับ/พาร์ทให้ผลิต จึงต้องหยุดเตือน
   const noPanelBom = [...pq.keys()].filter((u) => { const pk = findKey(bom.panels || {}, u); return !pk || !subLines(bom.panels[pk]).length; }).sort(ncmp);
   if (noPanelBom.length) out.push({ lvl: "stop", key: "panelNoBom", codes: noPanelBom, msg: `แผง ${noPanelBom.length} แบบยังไม่มี BOM (ไม่มีแบบแผง / อ่านแบบไม่ได้) — ล็อตนี้จะได้แค่ QR แผง ไม่มีซับ / พาร์ทให้ผลิต: ${list(noPanelBom)} · อัพแบบแผงที่หน้า Release นี้ (เพิ่มรายการ) หรือแก้ BOM แผง` });
   // 1) ซับที่ยังไม่มี BOM → ไม่รู้ว่ามีพาร์ทอะไรข้างใน: พาร์ทลูกไม่ถูกนับ / ไม่ถูกดึงมาปล่อย / ตรวจประกอบไม่ได้
@@ -2849,7 +2743,7 @@ export function lotReadiness(plan, need, sel, { pdfCodes = null, projectId = nul
     const noPdf = [...new Set(qr)].filter((c) => !pdfCodes.has(dwgKey(c))).sort(ncmp);
     if (noPdf.length) out.push({ lvl: "warn", key: "noPdf", codes: noPdf, msg: `${noPdf.length} เบอร์ในล็อตนี้ยังไม่มีไฟล์แบบ PDF ในคลัง (หน้าเครื่องเปิดดูแบบไม่ได้): ${list(noPdf)}` });
   }
-  // 5) ★ 2026-12-04 คลังมีแบบ Rev ใหม่กว่าที่ใบนี้ใช้ (อัพมากับใบอื่น / Modify ใบอื่น) → หน้าเครื่องเห็นแบบใหม่ แต่ค่าในใบเป็นของ Rev เดิม
+  // 5) คลังมีแบบ Rev ใหม่กว่าที่ใบนี้ใช้ → หน้าเครื่องเห็นแบบใหม่ แต่ค่าในใบเป็น Rev เดิม
   if (dwgs) {
     const qr = [...lotParts.map((p) => p.code), ...selSubs.keys()];
     const newer = dwgNewerThanPlan(plan, dwgs, qr);
@@ -2868,19 +2762,17 @@ export function lotRows(plan, need, sel, note = "") {
   return rows;
 }
 
-// ── M ของล็อต (ย้ายมาจาก lotSheetExport.js 2026-12-10) ─────────────────────────
 export function lotModsAfter(plan, lot) {
   const ms = plan.mods || []; if (!ms.length) return [];
   const ts = (lot.rows || []).map((r) => Date.parse(r.at || "") || 0).filter(Boolean);
-  const relAt = ts.length ? Math.min(...ts) :   // ★ ปล่อยครั้งแรกของล็อต (ของที่ M เพิ่มเข้าล็อตเดิมทีหลัง ไม่ทำให้ M หายจากหัวใบ)
+  const relAt = ts.length ? Math.min(...ts) :   // ใช้การปล่อยครั้งแรกของล็อต (ของที่ M เพิ่มเข้าล็อตทีหลังไม่ทำให้ M หายจากหัวใบ)
     (Date.parse(`${String(lot.date || "").slice(0, 10)}T23:59:59`) || 0);
   return ms.filter((m) => (Date.parse(m.at || "") || Date.parse(`${String(m.date || "").slice(0, 10)}T12:00:00`) || 0) > relAt);
 }
 // แก้ BOM ลูก: นับเมื่อแผง / ซับเจ้าของอยู่ในล็อตนี้ (หรือเป็นแผง marking ที่อุปกรณ์ออกเบิกแยก) — ไม่ใช่แค่รหัสอุปกรณ์ตรงกัน
 export const touchesM = (m, set, own) => (m.items || []).some((it) => !it.derived && set.has(NC(it.code)))
   || (m.bomEdits || []).some((e) => own.has(NC(e.owner)) && (set.has(NC(e.code)) || set.has(NC(e.newCode)) || set.has(NC(e.owner))));
-// ★ 2026-12-10 ผู้ใช้: การ์ดล็อต "เพิ่ม M-008 ข้างๆ ด้วย" → M ล่าสุดที่แก้ของในล็อตนี้ (กติกาเดียวกับหัวใบ P-005 (M-008))
-// ★ 2026-12-11 ผู้ใช้: "แยกสี M ได้ไหม จะได้ดูง่าย" → คลาสสีตามเลข M (M-001 = mt1 … วนทุก 8) · ใช้คู่กับ .m-tag
+// M ล่าสุดที่แก้ของในล็อตนี้ (กติกาเดียวกับหัวใบ เช่น P-005 (M-008)) · mToneClass: สีตามเลข M (mt1… วนทุก 8) ใช้คู่กับ .m-tag
 export const mToneClass = (ver) => { const n = Number((/(\d+)\s*$/.exec(String(ver || "")) || [])[1]); return n > 0 ? `m-tag mt${((n - 1) % 8) + 1}` : "m-tag"; };
 export function lotLastMod(plan, lot) {
   const after = lotModsAfter(plan, lot); if (!after.length) return "";

@@ -1,6 +1,6 @@
 /* ══ ปล่อยงานใหม่ (Release wizard) — ใช้ token ของแอป (styles.css) · คลาสขึ้นต้น rw- ══ */
 .rw {
-  /* ★ 2026-12-09 ชี้ไปตัวแปรธีม (styles.css) */
+  /* ชี้ไปตัวแปรธีม (styles.css) */
   --rw-warn: var(--warn-fg); --rw-warn-bg: var(--warn-bg); --rw-warn-bd: var(--warn-line);
   --rw-bad: var(--bad-fg); --rw-bad-bg: var(--bad-bg); --rw-bad-bd: var(--bad-line);
   --rw-info: var(--info-fg); --rw-info-bg: var(--info-bg); --rw-info-bd: var(--info-line);
@@ -13,7 +13,7 @@
 .rw-head { margin-bottom: 14px; align-items: flex-end; }
 .rw-crumb { font-size: 12.5px; color: var(--muted); margin-bottom: 4px; display: flex; gap: 6px; align-items: center; }
 .rw-crumb span { color: var(--muted-2); }
-/* ★ 2026-12-11 ผู้ใช้: "ปุ่มย้อนกลับมันเล็กไป" → ปุ่มกลับเต็มขนาด (≥ 36px) มีลูกศร · หัวทาง (breadcrumb) ยังอยู่ */
+/* ปุ่มกลับขนาดเต็ม (≥ 36px) กดง่าย */
 .rw-crumb { font-size: 13px; margin-bottom: 8px; gap: 8px; }
 .rw-head-right { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .rw-saved { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--muted); }
@@ -81,11 +81,6 @@
 .rw-pill.panel { background: var(--rw-panel-bg); color: var(--rw-panel); }
 .rw-pill.sub { background: var(--rw-sub-bg); color: var(--rw-sub); }
 .rw-pill.part { background: var(--info-bg); color: var(--muted); }
-.rw-more { display: inline; }
-.rw-more > summary { display: inline-block; cursor: pointer; list-style: none; font-size: 12px; font-weight: 600; color: var(--accent-dk); padding: 1px 9px; border-radius: 99px; border: 1px dashed var(--border); }
-.rw-more > summary::-webkit-details-marker { display: none; }
-.rw-more[open] { display: block; margin-top: 6px; }
-.rw-more-body { margin-top: 6px; }
 
 /* ข้อความ */
 .rw-msg { border-radius: 12px; padding: 10px 13px; font-size: 13px; line-height: 1.55; margin-top: 10px; border: 1px solid; }
@@ -319,9 +314,8 @@
 .rl-tw .rw-procs { flex-wrap: nowrap; }
 .rl-tw { width: auto; }
 .rl-tw table.data-table { min-width: 760px; }
-/* ══ Modify: ค่าเดิมขีดฆ่า → ค่าใหม่ · เบอร์ยกเลิกขีดฆ่า ══ */
 .rw-pill.mod { background: var(--violet-bg); color: var(--violet); border-color: var(--violet-line); }
-/* ★ 2026-12-08 ผู้ใช้ "ดูไม่ออกว่า 8 หรือ 0" — เส้นขีดฆ่าแนวนอนทับเอวของเลข 8 พอดี → ใช้เส้นทแยงบาง (ตัวเลขยังอ่านออก · ยังเห็นว่าเป็นค่าเดิมที่ถูกแทน) */
+/* เส้นขีดฆ่าแนวนอนทับเอวเลข 8 จนดูเป็น 0 → ใช้เส้นทแยงบาง */
 .rl-old { text-decoration: none; color: var(--muted); font-weight: 500; padding: 0 2px;
   background: linear-gradient(to top right, transparent calc(50% - 0.5px), rgba(192, 38, 48, .5) calc(50% - 0.5px), rgba(192, 38, 48, .5) calc(50% + 0.5px), transparent calc(50% + 0.5px)); }
 .rl-new { color: var(--violet); font-weight: 700; }
@@ -377,26 +371,6 @@
 .rt-head-mat b { font-size: 17px; color: var(--text); }
 .rt-head .rl-bar i { background: var(--rt-c); }
 .rt-head.part .rl-bar i { background: var(--accent); }
-.rt-head-kids { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
-.rt-head-kids em { font-style: normal; font-size: 10.5px; font-weight: 600; padding: 1px 7px; border-radius: 99px; background: var(--surface-3); color: var(--muted); white-space: nowrap; }
-.rt-head.on .rt-head-kids em { background: color-mix(in srgb, var(--rt-c) 12%, var(--surface)); color: var(--rt-c); }
-.rt-head.part.on .rt-head-kids em { color: var(--text); }
-
-.rt-subs { display: flex; flex-wrap: wrap; align-items: stretch; gap: 6px; margin-top: 14px; padding: 8px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--border-soft); }
-.rt-subs-lab { align-self: center; font-size: 12px; font-weight: 700; color: var(--muted); padding: 0 6px 0 4px; white-space: nowrap; }
-.rt-sub { display: flex; flex-direction: column; gap: 3px; min-width: 112px; padding: 7px 12px 8px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); font: inherit; color: inherit; cursor: pointer; text-align: left; }
-.rt-sub b { font-size: 12.5px; font-family: var(--font-display); font-weight: 600; white-space: nowrap; }
-.rt-sub small { font-size: 11px; color: var(--muted); white-space: nowrap; }
-.rt-sub .rl-bar { height: 4px; }
-.rt-sub:hover { border-color: var(--muted-2); }
-.rt-sub.on { border-color: var(--accent); background: var(--accent-tint); box-shadow: 0 0 0 3px var(--rw-ring); }
-.rt-sub.on b { color: var(--accent-dk); }
-.rt-subs.sub .rt-sub.on { border-color: var(--violet-line); background: var(--rw-sub-bg); box-shadow: 0 0 0 3px rgba(109,40,217,.12); }
-.rt-subs.sub .rt-sub.on b { color: var(--rw-sub); }
-.rt-subs.sub .rt-sub .rl-bar i { background: var(--rw-sub); }
-.rt-subs.mat .rt-sub.on { border-color: var(--rt-mat-bd); background: var(--rt-mat-bg); box-shadow: 0 0 0 3px rgba(240,160,32,.16); }
-.rt-subs.mat .rt-sub.on b { color: var(--rt-mat); }
-.rt-sub.empty { opacity: .55; }
 
 .rt-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-top: 14px; }
 .rt-title { display: flex; flex-direction: column; margin-right: auto; min-width: 0; }
@@ -424,7 +398,7 @@
 .rt-more { display: flex; justify-content: center; margin-top: 10px; }
 .rt-empty { padding: 18px; }
 
-@media (max-width: 560px) { .rt-heads { grid-template-columns: minmax(0, 1fr); } .rt-sub { min-width: 0; flex: 1 1 120px; } .rt-title { width: 100%; } }
+@media (max-width: 560px) { .rt-heads { grid-template-columns: minmax(0, 1fr); } .rt-title { width: 100%; } }
 
 /* ตัวสร้างล็อต: แท็บจัดกลุ่มตาม Total */
 .rl-tabs.grouped { align-items: stretch; gap: 14px; }
@@ -451,7 +425,6 @@
 .rt-pickbar .btn-ghost { color: #fff; border-color: rgba(255,255,255,.35); background: transparent; }
 .rt-table th input[type=checkbox], .rt-table td input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--accent-dk); }
 .rt-bomsel { max-width: 260px; padding: 7px 10px; font-size: 13px; }
-.rt-dest { width: 112px; padding: 4px 8px; font-size: 12.5px; }
 .rt-bulk { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
 .rt-bulk .select { padding: 4px 8px; font-size: 12.5px; width: auto; }
 .rt-bom tr.rt-b1 td { background: var(--surface-3); font-weight: 700; }
@@ -477,16 +450,11 @@
 .bm-bar .rw-search { flex: 1 1 220px; max-width: 320px; }
 .bm-views { margin: 0; margin-right: auto; border-bottom: 0; }
 .bm-views button:disabled { opacity: .4; cursor: not-allowed; }
-.bm-th { background: none; border: 0; padding: 0; font: inherit; color: inherit; font-weight: inherit; text-transform: inherit; letter-spacing: inherit; cursor: pointer; display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; }
-.bm-th i { font-style: normal; font-size: 9px; opacity: .45; }
-.bm-th.on i { opacity: 1; color: var(--accent-dk); }
-.bm-th.on { color: var(--accent-dk); }
 .bm-tree { display: flex; flex-direction: column; gap: 3px; margin-top: 6px; max-height: 640px; overflow: auto; padding-bottom: 4px; }
 .bm-tg { flex: 0 0 auto; width: 22px; height: 22px; border-radius: 6px; border: 0; background: rgba(0,0,0,.06); cursor: pointer; font-size: 12px; line-height: 1; }
 .bm-uses { display: flex; flex-wrap: wrap; gap: 4px; max-width: 360px; }
 .bm-note { margin-top: 12px; }
 @media (max-width: 960px) { .bm { grid-template-columns: minmax(0, 1fr); } }
-.rt-wlens { display: flex; flex-direction: column; gap: 2px; white-space: nowrap; }
 .rl-bomedit .rl-tools { padding: 10px 12px; flex-wrap: wrap; }
 .rl-bomfx { margin: 10px 12px; padding: 10px 12px; border: 1px solid var(--line, #d7e2de); border-radius: 8px; background: var(--surface-2); display: grid; gap: 4px; }
 .rl-tw .rl-dest { width: 104px; min-width: 0; padding-left: 8px; padding-right: 8px; }
@@ -587,7 +555,7 @@ tr.rw-miss-row.focus>td:first-child{box-shadow:inset 4px 0 0 var(--warn),inset 0
 .rt-usedcell{min-width:150px;max-width:260px}
 
 /* ตัวอย่างใบปล่อย (PDF) */
-.lp-back{position:fixed;inset:0;z-index:1200;display:flex;flex-direction:column;background:var(--bg)}   /* ★ 2026-12-10 ใช้สีพื้น / ตัวอักษรของธีม (เดิมพื้น = --info-fg สีตัวอักษร → โหมดมืดกลายเป็นแถบฟ้าอ่อน ตัวหนังสือจาง) */
+.lp-back{position:fixed;inset:0;z-index:1200;display:flex;flex-direction:column;background:var(--bg)}   /* ใช้สีพื้น/ตัวอักษรของธีม ให้โหมดมืดอ่านได้ */
 .lp-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:10px 16px;background:var(--surface);border-bottom:1px solid var(--border);color:var(--text)}
 .lp-ttl{display:flex;flex-direction:column;line-height:1.25;margin-right:auto}.lp-ttl b{font-size:15px}.lp-ttl span{font-size:12px;color:var(--muted)}
 .lp-act{display:flex;gap:8px;flex-wrap:wrap}
@@ -597,7 +565,6 @@ tr.rw-miss-row.focus>td:first-child{box-shadow:inset 4px 0 0 var(--warn),inset 0
 .lp-hint{flex-basis:100%;font-size:12px;color:var(--muted)}.lp-hint b{color:var(--text)}.lp-err{color:var(--bad)}
 .lp-frame{flex:1;width:100%;border:0;background:var(--surface-3)}
 
-/* ══ 2026-10-26 การ์ดล็อตที่ขยาย: แถบใบปล่อยเต็มแถว + การ์ดต่อใบงาน (แถบสีตามประเภท) ══ */
 .rl-lot-body { display: block; padding: 14px; background: var(--surface-2); border-top: 1px solid var(--border-soft); }
 .rl-lot-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 14px; margin-bottom: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
 .rl-lot-bar-txt { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
@@ -651,7 +618,6 @@ tr.rw-miss-row.focus>td:first-child{box-shadow:inset 4px 0 0 var(--warn),inset 0
 .rl-qrbtn:hover { background: var(--surface-2); }
 @media (max-width: 640px) { .rl-lot-bar-btns { width: 100%; } .rl-lot-bar-btns .btn { flex: 1 1 auto; justify-content: center; } }
 .rl-lot-bar-txt { flex: 1 1 280px; }
-/* ★ ค้นหาในล็อต + ความคืบหน้าต่อล็อต (2026-10-26) */
 .rl-lot-search { display: flex; align-items: center; gap: 6px; flex: 1 1 240px; max-width: 360px; padding: 0 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--muted); }
 .rl-lot-search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--rw-ring, rgba(16,185,129,.2)); }
 .rl-lot-search .input { border: 0; box-shadow: none; background: transparent; padding: 7px 0; min-width: 0; flex: 1; outline: none; }
@@ -686,14 +652,11 @@ mark.rl-hl { background: var(--warn); color: inherit; padding: 0 1px; border-rad
 .rl-iss.diff { border-color: var(--warn); background: var(--warn-bg); font-weight: 600; }
 .rl-iss-r { width: 170px; padding: 4px 8px; }
 
-/* ★ 2026-11-03 กล่องวาง PDF ในขั้นเลือกซับ/พาร์ท (เตี้ยกว่าของแผง) */
 .rw-drop.rw-drop-sm { padding: 12px 16px; margin-bottom: 10px; }
 
-/* ★ 2026-11-03 จำนวนแผง Mockup ในช่อง Address */
 .rw-mock-qty { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; font-weight: 600; }
 .rw-mock-qty .input { width: 62px; padding: 2px 6px; height: 26px; text-align: center; }
 
-/* ★ 2026-11-04 ใบปล่อยของล็อต ดู/แก้ในหน้าล็อต */
 .rl-inl { margin-bottom: 16px; }
 .rl-inl-h { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 10px; }
 .rl-inl-h b { font-size: 15px; }
@@ -732,22 +695,16 @@ mark.rl-hl { background: var(--warn); color: inherit; padding: 0 1px; border-rad
 .rl-kidsbtn { margin-left: 6px; padding: 3px 10px; font-size: 12px; }
 .rl-needqty td { background: var(--warn-bg); }
 
-/* ★ เปลี่ยนวัสดุ */
 .rt-matcur { white-space: nowrap; }
 .rt-matcur .rw-muted.small { white-space: normal; }
 .rt-matbtn { margin-left: 4px; font-size: 13px; opacity: .55; }
 tr:hover .rt-matbtn, .rt-matbtn:focus { opacity: 1; }
-.rt-matedit { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; min-width: 260px; }
-.rt-matedit .input { width: 120px; min-width: 0; }
-.rt-matedit .rw-num { width: 92px; }
 
-/* ★ ใบปะหน้า (Instruction) ในหน้าล็อต */
 .rl-inl-cover { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-end; background: var(--warn-bg); border: 1px solid var(--warn-line); border-radius: 12px; padding: 10px 12px; margin: 0 0 10px; }
 .rl-inl-cover > b { flex-basis: 100%; font-size: 13px; }
 .rl-inl-cover label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted, #6b7280); }
 .rl-inl-cover .input { padding: 6px 8px; font-size: 13px; width: 150px; }
 
-/* ★ 2026-11-10 ใบปะหน้า Release (FM(DE)-03) */
 .rw-order { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; background: var(--surface-2, #f6f8f7); }
 .rw-order-h { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; }
 .rw-order-h > b { font-size: 13.5px; }
@@ -760,9 +717,8 @@ tr:hover .rt-matbtn, .rt-matbtn:focus { opacity: 1; }
 .rw-order-tbl td, .rw-order-tbl th { padding: 5px 8px; font-size: 12.5px; }
 .rw-order-tbl .rl-errrow td { background: var(--bad-bg); }
 .rl-kid-warn { margin: 6px 0 0; padding-left: 20px; display: grid; gap: 3px; }
-.rw-order-tbl .rl-otherrow td { background: var(--surface-2, #f3f4f6); }   /* ★ 2026-12-03 เบอร์ของใบอื่น (ใบ Modify หลายใบ) */
+.rw-order-tbl .rl-otherrow td { background: var(--surface-2, #f3f4f6); }   /* เบอร์ของใบอื่น (ใบ Modify หลายใบ) */
 
-/* ★ 2026-11-10 กล่องรับเอกสาร */
 .rw-inbox { padding: 12px 14px; }
 .rw-inbox .rw-drop { margin: 0; }
 .rw-inbox-jobs { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
@@ -772,7 +728,6 @@ tr:hover .rt-matbtn, .rt-matbtn:focus { opacity: 1; }
 .rw-inbox-job-b { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0; align-items: center; }
 .rw-inbox-job-a { display: flex; gap: 8px; flex-wrap: wrap; }
 
-/* ★ 2026-11-10 ปุ่ม "ย้ายใบ / ยกเลิก" บนแถบล็อต + แผงแก้ล็อต */
 .rl-lot-hw { display: flex; align-items: center; }
 .rl-lot-hw > .rl-lot-h { flex: 1; min-width: 0; }
 .rl-lot-fix { margin-right: 10px; white-space: nowrap; flex-shrink: 0; }
@@ -795,7 +750,6 @@ tr:hover .rt-matbtn, .rt-matbtn:focus { opacity: 1; }
 .rl-cmp-chg td:first-child { box-shadow: inset 3px 0 0 var(--violet-line); }
 .rl-cmp-bad td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
 
-/* ★ 2026-11-10 หน้าใบหลักแบบ B: ตารางซ้าย + แถบสถานะขวา (ติดจอ) */
 .rl-split { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 18px; align-items: start; }
 .rl-main { min-width: 0; display: flex; flex-direction: column; gap: 18px; }
 .rl-main > .card { margin: 0; }
@@ -848,17 +802,14 @@ tr:hover .rt-matbtn, .rt-matbtn:focus { opacity: 1; }
 .rl-side { gap: 12px; }
 .rl-side-hidebtn { align-self: stretch; height: 38px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); font: inherit; font-size: 13px; font-weight: 600; color: var(--text); cursor: pointer; }
 .rl-side-hidebtn:hover { border-color: var(--accent); color: var(--accent-dk); }
-/* ★ 2026-11-10 รายการแบบแผง (BOM) แคบลง · พับได้ */
 .bm { grid-template-columns: 172px minmax(0, 1fr); gap: 12px; }
 .bm.list-off { grid-template-columns: minmax(0, 1fr); }
 .bm-pick { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 13px; color: var(--muted); }
 .bm-pick label { display: flex; align-items: center; gap: 6px; }
 .bm-pick .select { min-width: 240px; }
-/* ★ 2026-11-10 Modify: 2 ช่อง ① ใบปะหน้า ② แบบ (เหมือนตอนสร้าง Release) */
 
 .rl-step-drop { margin: 0 !important; }
 .rl-drawer > .rw-order-check { margin-left: 22px !important; margin-right: 22px !important; }
-/* ★ 2026-11-10 Modify: ตาราง "เทียบกับแบบที่วาง" */
 .rl-found { margin: 0 22px 10px; border: 1px solid var(--violet-line); background: var(--violet-bg); border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
 .rl-found-h { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
 .rl-found-h .rw-link { margin-left: auto; }
@@ -867,19 +818,17 @@ tr:hover .rt-matbtn, .rt-matbtn:focus { opacity: 1; }
 .rl-dr-top { flex: 0 1 auto; max-height: 46vh; overflow: auto; min-height: 0; padding: 0 22px; }
 .rl-dr-top > .rw-order-check, .rl-dr-top > .rl-found, .rl-dr-top > .rw-msg { margin-left: 0 !important; margin-right: 0 !important; }
 .bm-xls { margin-left: auto; white-space: nowrap; }
-/* ★ 2026-11-10 ผู้ใช้: ให้เห็นชัดว่าแถวแยกกันตรงไหน — เส้นคั่นแถวเข้มขึ้น + สลับสีแถวจาง ๆ (หน้า Release / BOM / ล็อต) */
+/* เส้นคั่นแถวเข้ม + สลับสีแถวจาง ให้เห็นชัดว่าแถวแยกตรงไหน */
 .rw .data-table.rw-table tbody td, .rl-sc-table tbody td, .rl-cmp-t tbody td { border-bottom: 1px solid var(--border); }
 :where(.rw .data-table.rw-table, .rl-sc-table) tbody tr:where(:nth-child(even)) { background: var(--surface-2); }   /* :where = ไม่ทับสีแถวที่เลือก/ยกเลิก */
 :where(.rw .data-table.rw-table, .rl-sc-table) tbody tr:where(:hover) { background: var(--surface-3); }
 .rw .data-table.rw-table tbody tr.rt-subrow td { border-top: 2px solid var(--border-strong); }
-/* ★ 2026-11-10 กดที่เลข M เพื่อดูก่อน/หลัง · แก้ M */
 .rl-mlink { background: none; border: 0; padding: 0; font: inherit; font-weight: 700; color: var(--violet); cursor: pointer; }
 .rl-mlink:hover { text-decoration: underline; }
 .rl-mlink.big { background: var(--violet-bg); border: 1px solid var(--violet-line); border-radius: 99px; padding: 3px 12px; font-size: 13px; }
 .rl-mlink.big.on { background: var(--violet); color: var(--on-strong); border-color: var(--violet); }
 .rl-mod-editbtn { margin-left: auto; }
 .rl-newtag { font-size: 10.5px; font-weight: 700; color: var(--ok-fg); background: var(--ok-bg); border-radius: 99px; padding: 1px 7px; }
-/* ★ 2026-11-10 ตัวแก้ M (ออกแบบใหม่) */
 .rl-mod-h { align-items: center; }
 .rl-mod-reason { display: block; font-size: 12.5px; color: var(--muted); margin: 4px 0 2px; }
 .rl-me { margin-top: 10px; border: 1px solid var(--violet-line); border-radius: 14px; background: var(--surface); overflow: hidden; }
@@ -930,7 +879,6 @@ tr:hover .rt-matbtn, .rt-matbtn:focus { opacity: 1; }
 .rl-me-t tr.adding td { vertical-align: top; }
 .rl-me-t tr.adding td.r, .rl-me-t tr.adding td.c.rw-muted { padding-top: 18px !important; }
 .rl-me-in { max-width: 200px; }
-/* ★ 2026-11-10 Modify: ช่องวางเดียว (ใบปะหน้า + แบบ) */
 .rl-1drop { display: flex; flex-direction: column; gap: 8px; margin: 0 0 10px; }
 .rl-1drop-st { display: flex; flex-wrap: wrap; gap: 8px; }
 .rl-1drop-chip { font-size: 12.5px; padding: 5px 11px; border-radius: 99px; border: 1px solid var(--border); background: var(--surface); display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
@@ -944,7 +892,6 @@ tr:hover .rt-matbtn, .rt-matbtn:focus { opacity: 1; }
 .rt-made i b { display: block; height: 6px; background: var(--warn); }
 .rt-made.full { color: var(--accent-dk); font-weight: 600; } .rt-made.full i b { background: var(--accent); }
 .rl-sstat-made { border-top: 1px dashed var(--border); padding-top: 10px; } .rl-sstat-made .rl-bar i { background: var(--warn); }
-/* ★ 2026-11-11 ปุ่ม + ป็อปอัพความคืบหน้าทั้ง Release */
 .rl-progbtn { height: 40px; border: 1px solid var(--accent); border-radius: 11px; background: var(--surface); color: var(--accent-dk); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
 .rl-progbtn:hover { background: var(--accent-tint); }
 .rl-pop { position: fixed; z-index: 71; top: 4vh; left: 50%; transform: translateX(-50%); width: min(1180px, calc(100vw - 32px)); max-height: 92vh; background: var(--bg, #eef3f1); border-radius: 20px; box-shadow: var(--shadow-pop, 0 20px 60px rgba(0,0,0,.3)); display: flex; flex-direction: column; overflow: hidden; }
@@ -983,7 +930,7 @@ tr:hover .rt-matbtn, .rt-matbtn:focus { opacity: 1; }
 .rl-pop-h .rl-pop-max { margin-left: auto; font-size: 15px; } .rl-pop-h .rl-pop-max + .rl-x { margin-left: 0; }
 .rl-pop::after { content: ""; position: absolute; right: 3px; bottom: 3px; width: 12px; height: 12px; border-right: 2px solid var(--muted-2); border-bottom: 2px solid var(--muted-2); border-radius: 0 0 6px 0; pointer-events: none; opacity: .7; }
 .rl-pop.big::after { display: none; }
-/* ★ 2026-11-11 ตาราง Total สูงตามจอ (เดิมตายตัว 560px — จอใหญ่เหลือที่ว่างข้างล่าง) */
+/* ตาราง Total สูงตามจอ อย่างน้อย 560px */
 .rt-tw { max-height: max(560px, calc(100vh - 230px)); }
 .rl-pop { resize: none; }
 .rl-pop-rz { position: absolute; z-index: 3; touch-action: none; }
@@ -991,7 +938,6 @@ tr:hover .rt-matbtn, .rt-matbtn:focus { opacity: 1; }
 .rl-pop-rz.s { left: 14px; right: 14px; bottom: 0; height: 8px; cursor: ns-resize; }
 .rl-pop-rz.sw, .rl-pop-rz.se { bottom: 0; width: 16px; height: 16px; } .rl-pop-rz.sw { left: 0; cursor: nesw-resize; } .rl-pop-rz.se { right: 0; cursor: nwse-resize; }
 .rl-pop-rz:hover { background: color-mix(in srgb, var(--accent) 35%, transparent); }
-/* ★ 2026-11-11 "ใช้ในแผง": โชว์แผงแรก + จำนวนที่เหลือ · ชี้แล้วเห็นทั้งหมด */
 .rt-usedin { position: relative; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .rt-usedmore { color: var(--accent-dk); font-weight: 600; font-size: 12px; }
 .rt-usedpop { display: none; position: absolute; left: 0; top: calc(100% + 4px); z-index: 20; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.14); padding: 8px; gap: 6px; flex-wrap: wrap; width: max-content; max-width: 360px; white-space: normal; }
@@ -1000,18 +946,16 @@ tr:hover .rt-matbtn, .rt-matbtn:focus { opacity: 1; }
 .rt-totop { position: absolute; right: 26px; bottom: 26px; z-index: 6; height: 36px; width: 36px; padding: 0; border-radius: 99px; border: 1px solid var(--border); background: var(--surface); box-shadow: 0 6px 16px rgba(0,0,0,.14); font: inherit; font-size: 16px; font-weight: 600; color: var(--text); cursor: pointer; }
 .rt-totop:hover { border-color: var(--accent); color: var(--accent-dk); }
 
-/* ★ 2026-11-11 ป้าย M-001 กดได้ (เปิดประวัติ Modify) */
 .rl-modtag { cursor: pointer; font-family: inherit; }
 .rl-modtag:hover, .rl-modtag:focus-visible { filter: brightness(.95); text-decoration: underline; outline: none; }
 
-/* ★ 2026-11-11 ป็อป "ใช้ในแผง": บรรทัดละแผง + รายละเอียด (แทน tooltip ของเบราว์เซอร์ที่ซ้อนทับ) */
+/* ป็อป "ใช้ในแผง" ทำเอง เพราะ tooltip ของเบราว์เซอร์ซ้อนทับ */
 .rt-usedin:hover .rt-usedpop, .rt-usedin:focus-within .rt-usedpop { flex-direction: column; flex-wrap: nowrap; max-width: 460px; }
 .rt-usedline { display: flex; align-items: center; gap: 8px; white-space: nowrap; font-weight: 400; }
 
 .rl-lottag { cursor: pointer; font-family: inherit; }
 .rl-lottag:hover, .rl-lottag:focus-visible { filter: brightness(.95); text-decoration: underline; outline: none; }
 
-/* ★ 2026-11-11 ผู้ใช้: "ทำให้สวย" — แถบหมวดย่อย: Auto/Setting = สวิตช์สองฝั่ง · หมวด = เม็ดกลม + ตัวเลขในวง */
 .rt-mode { gap: 10px; padding: 9px 12px; background: var(--surface); }
 .rt-mode-seg { display: inline-flex; padding: 3px; border-radius: 999px; background: var(--surface-3); border: 1px solid var(--border); }
 .rt-mode-seg .rt-mode-btn { border: 0; background: transparent; color: var(--muted); padding: 4px 14px; font-size: 12.5px; font-weight: 700; border-radius: 999px; transition: background .12s, color .12s, box-shadow .12s; }
@@ -1028,10 +972,8 @@ tr:hover .rt-matbtn, .rt-matbtn:focus { opacity: 1; }
 .rt-grp-chip.tab.uncat > small { background: var(--warn-bg); color: var(--warn-fg); }
 .rt-grp-chip.tab.uncat.on > small { background: rgba(255,255,255,.25); color: var(--on-strong); }
 
-/* ★ 2026-11-11 กดแถวดูความคืบหน้า */
 .rl-rowmsg { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 90; background: #1f2937; color: #fff; padding: 9px 16px; border-radius: 999px; font-size: 13px; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
 .rt-allparts tbody tr[title]:hover > td, .rt-t tbody tr[title]:hover > td { box-shadow: inset 0 0 0 9999px rgba(26,154,108,.05); }
-/* ★ 2026-11-11 ผู้ใช้: "เพิ่มกรอบให้ใหญ่ขึ้นอีก" — เม็ดหมวด + สวิตช์ Auto/Setting สูงขึ้น ตัวใหญ่ขึ้น */
 .rt-grp-chip.tab { padding: 6px 8px 6px 16px; gap: 9px; font-size: 13.5px; min-height: 36px; }
 .rt-grp-chip.tab > b, .rt-grp-chip.tab .rt-grp-name { font-size: 13.5px; }
 .rt-grp-chip.tab > small { min-width: 26px; padding: 2px 9px; font-size: 12px; }
@@ -1039,7 +981,6 @@ tr:hover .rt-matbtn, .rt-matbtn:focus { opacity: 1; }
 .rt-mode-seg .rt-mode-btn { padding: 6px 18px; font-size: 13.5px; }
 .rt-mode-sep { height: 28px; }
 
-/* ★ 2026-11-11 ประวัติ Modify = ป็อปอัพกลางจอ (เดิมลิ้นชักขวา) + ตารางทุกเบอร์ ไฮไลต์แถวที่แก้ */
 .rl-drawer.rl-modsdr { top: 5vh; bottom: auto; left: 0; right: 0; margin: 0 auto; width: min(1240px, calc(100vw - 32px)); max-height: 90vh; border: 0; border-radius: 20px; overflow: hidden; animation: none; box-shadow: 0 20px 60px rgba(0,0,0,.3); }
 @media (max-width: 900px) { .rl-drawer.rl-modsdr { top: 0; width: 100vw; max-height: 100vh; border-radius: 0; } }
 .rl-modsdr .rl-dr-title { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; text-align: left; flex: 1; }
@@ -1059,17 +1000,14 @@ tr:hover .rt-matbtn, .rt-matbtn:focus { opacity: 1; }
 .rl-cmp-full tbody tr.rl-cmp-hit.bad td:first-child { box-shadow: inset 4px 0 0 var(--bad); }
 .rl-cmp-sub { margin: 14px 0 4px; font-size: 12.5px; font-weight: 700; color: var(--muted); }
 
-/* ★ 2026-11-11 การ์ดล็อตในแถบขวา: กดตรงไหนในกรอบก็เปิดล็อต */
 .rl-slot.click { cursor: pointer; transition: border-color .12s, background .12s; }
 .rl-slot.click:hover { border-color: var(--accent); background: var(--accent-tint); }
 .rl-cmp-bar > span > b { font-weight: 600; }
 
-/* ★ 2026-11-11 คำเตือนในกล่องสถานะ: ความยาวน่าสงสัย / แถวที่ปล่อยแล้วยังเป็นค่าเดิม */
 .rl-snote-act { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 5px; }
 .rl-snote-act .rw-link { font-weight: 700; }
 .rl-snote-list { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 6px; font-size: 12px; max-height: 120px; overflow: auto; }
 
-/* ★ 2026-11-11 แท็บชั้น (L13 / L14 / LOB แบบแท็บชีตใน Excel) */
 .rt-floors { display: flex; align-items: flex-end; gap: 4px; flex-wrap: wrap; padding: 8px 12px 0; border-bottom: 2px solid var(--ok); background: var(--surface-3); }
 .rt-floors .rt-mode-lab { padding-bottom: 8px; }
 .rt-floors > .rw-muted { padding: 0 6px 8px; }
@@ -1085,16 +1023,8 @@ tr:hover .rt-matbtn, .rt-matbtn:focus { opacity: 1; }
 .rt-floormx td, .rt-floormx th { text-align: right; }
 .rt-floormx td:nth-child(2), .rt-floormx th:nth-child(2) { text-align: left; }
 
-/* ★ 2026-11-11 แก้ในตาราง (แบบ B) */
-.rt-edwrap { display: inline-flex; align-items: center; gap: 6px; justify-content: flex-end; }
-.rt-edin { width: 84px; text-align: right; font-weight: 700; }
-.rt-edin.chg { background: var(--info-bg); border-color: var(--info); box-shadow: 0 0 0 1px var(--info); }
-.rt-edin.bad { background: var(--bad-bg); border-color: var(--bad); }
 .rt-edbar { background: var(--info-fg); }
 
-/* ★ 2026-11-11 "ของในใบ" มุมมองใหม่ (แบบ B) */
-
-/* ★ 2026-11-11 Modify จากแบบ: ถามทีละจุด ใช้ตามแบบ / คงเดิม */
 .rl-dec { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--surface); }
 .rl-dec button { font: inherit; font-size: 12.5px; font-weight: 700; padding: 6px 10px; min-height: 32px; border: 0; background: var(--surface); color: var(--text); cursor: pointer; white-space: nowrap; }
 .rl-dec button + button { border-left: 1px solid var(--border); }
@@ -1105,7 +1035,6 @@ tr:hover .rt-matbtn, .rt-matbtn:focus { opacity: 1; }
 tr.rl-ask > td { background: var(--warn-bg) !important; }
 .rl-found-h { flex-wrap: wrap; gap: 8px; }
 
-/* ★ 2026-11-12 แก้จำนวนต่อชุดในตาราง BOM */
 .bm-qbtn { font: inherit; border: 0; background: transparent; color: inherit; padding: 2px 6px; margin: -2px -6px; border-radius: 6px; cursor: cell; text-align: right; }
 .bm-qbtn:hover { box-shadow: inset 0 0 0 2px var(--info-line); }
 .bm-qbtn.ed { background: var(--info-bg); box-shadow: inset 0 0 0 2px var(--info); font-weight: 700; }
@@ -1121,10 +1050,8 @@ tr.rl-ask > td { background: var(--warn-bg) !important; }
 .bm-in:not(.num) { text-align: left; min-width: 120px !important; }
 .rl-desc .bm-qbtn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
 
-/* ★ 2026-11-12 ตาราง BOM แบบชีต Excel */
 .rt-xl { border-collapse: collapse; width: 100%; font-size: 13px; color: var(--text); }
 .rt-xl th { position: sticky; top: 0; z-index: 2; background: var(--border-strong); color: var(--text); font-weight: 700; font-size: 12.5px; padding: 6px 8px; border: 1px solid var(--border-strong); text-align: center; white-space: nowrap; }
-.rt-xl th .bm-th { color: inherit; font-weight: 700; justify-content: center; }
 .rt-xl td { padding: 3px 8px; border: 1px solid var(--border); white-space: nowrap; height: 26px; vertical-align: middle; }
 .rt-xl td.r { text-align: right; } .rt-xl td.c { text-align: center; }
 .rt-xl td.pn { text-align: center; font-weight: 600; }
@@ -1158,13 +1085,11 @@ tr.rl-ask > td { background: var(--warn-bg) !important; }
 .rt-xl .xl-fresh { color: var(--text); }
 .rt-xl .xl-fresh small, .rt-xl td .rt-waste small { color: var(--muted); font-weight: 500; font-size: 11px; }
 
-/* ★ 2026-11-12 ผู้ใช้: "ตารางทั้งหมดใน BOM · Part · Sub · Assembly · Mat ให้เหมือนตารางเต็ม แต่คอลัมน์ยังเหมือนเดิม"
-   → หน้าตาแบบชีต Excel: หัวตารางพื้นเทา · เส้นตารางทุกช่อง · แถวเตี้ย · ไม่มีแถวสลับสี (คอลัมน์ / การทำงานเดิมทุกอย่าง) */
+/* ตารางใน BOM · Part · Sub · Assembly · Mat หน้าตาแบบชีต Excel */
 .rt .table-wrap table.data-table.rt-table { border-collapse: collapse; font-size: 13px; }
 .rt .table-wrap table.data-table.rt-table th {
   background: var(--border-strong); color: var(--text); font-weight: 700; font-size: 12.5px; letter-spacing: 0; text-transform: none;
   padding: 6px 8px; border: 1px solid var(--border-strong); border-radius: 0; text-align: center; white-space: nowrap; }
-.rt .table-wrap table.data-table.rt-table th .bm-th { color: inherit; font-weight: 700; justify-content: center; }
 .rt .table-wrap table.data-table.rt-table td { border: 1px solid var(--border); padding: 3px 8px; font-size: 13px; vertical-align: middle; }
 .rt .table-wrap table.data-table.rt-table tbody tr { background: var(--surface); }
 .rt .table-wrap table.data-table.rt-table tbody tr:hover td { background: var(--info-bg); }
@@ -1186,7 +1111,6 @@ tr.rl-ask > td { background: var(--warn-bg) !important; }
 .bm-treet td .pill, .bm-treet td [class*="pill"] { vertical-align: middle; }
 .bm-treet td.code { white-space: nowrap; }
 
-/* ★ 2026-11-12 ผู้ใช้: "ทำตารางให้สวยแบบนี้" (ภาพ Total Part) → ทุกตารางในของในใบ: แถวโปร่ง · เส้นเทาอ่อน · เบอร์ตัวหนา · รายละเอียดตัวเล็กสีเทา · ตัวเลขสีเทา · MATERIAL ตัวหนา */
 .rt-xl td, .rt .table-wrap table.data-table.rt-table td { padding: 12px 12px; height: 46px; border-color: var(--border); }
 .rt-xl th, .rt .table-wrap table.data-table.rt-table th { padding: 9px 12px; border-color: var(--border-strong); background: var(--surface-3); }
 .rt-xl td.mono, .rt-xl td.code { font-family: inherit; font-size: 13.5px; }
@@ -1203,7 +1127,6 @@ tr.rl-ask > td { background: var(--warn-bg) !important; }
 .rt-xl tr.xl-pgap td { height: auto; padding: 6px 12px; }
 .bm-treet td.code { padding-top: 8px; padding-bottom: 8px; }
 
-/* ★ 2026-11-12 BOM: เลือกแบบแผงด้วยช่องพิมพ์/ดรอป · ตารางเต็มความกว้าง */
 .bm.list-off { grid-template-columns: minmax(0, 1fr); }
 .bm-pick { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 10px; }
 .bm-pick label { font-weight: 700; font-size: 13px; }
@@ -1213,7 +1136,7 @@ tr.rl-ask > td { background: var(--warn-bg) !important; }
 .rt .rt-table td:has(.bm-qbtn.ed) { background: var(--info-bg) !important; box-shadow: inset 0 0 0 2px var(--info); }
 .rt .rt-table .bm-qbtn:hover { box-shadow: none; }
 
-/* ★ 2026-11-12 ผู้ใช้: "ตารางสูงไป ย่อลงอีก" → แถวเตี้ยลงทุกตารางในของในใบ (ดรอปดาวน์ / ช่องกรอก / แถบผลิตในแถวเล็กลงด้วย) */
+/* แถวเตี้ยทุกตารางในของในใบ */
 .rt-xl td, .rt .table-wrap table.data-table.rt-table td { padding: 5px 10px; height: 34px; }
 .rt-xl th, .rt .table-wrap table.data-table.rt-table th { padding: 6px 10px; }
 .rt .rt-table td .select, .rt .rt-table td select.select, .rt .rt-table td .rw-cellsel { height: 28px; min-height: 28px; padding-top: 2px; padding-bottom: 2px; font-size: 12.5px; }
@@ -1232,11 +1155,10 @@ tr.rl-ask > td { background: var(--warn-bg) !important; }
 .rt .rt-table td:has(.rt-matcur.can):hover { box-shadow: inset 0 0 0 2px var(--info-line); }
 .rt .rt-table td.rt-progcell:hover { background: var(--surface-3) !important; box-shadow: inset 0 0 0 2px var(--ok); }
 
-/* ★ 2026-11-12 XTable: ย้ายคอลัมน์ (ลาก ⠿) · เรียง (กดหัว) */
 table.xt th { user-select: none; }
 table.xt th[draggable="true"] { cursor: grab; }
 table.xt .xt-h { display: inline-flex; align-items: center; gap: 4px; justify-content: center; }
-table.xt .xt-grip { color: var(--muted-2); font-size: 11px; cursor: grab; opacity: 0; transition: opacity .12s; }   /* ★ 2026-12-04 โชว์เฉพาะตอนชี้หัวตาราง */
+table.xt .xt-grip { color: var(--muted-2); font-size: 11px; cursor: grab; opacity: 0; transition: opacity .12s; }   /* โชว์เฉพาะตอนชี้หัวตาราง */
 table.xt th:hover .xt-grip { opacity: .85; }
 table.xt .xt-sort:not(.on) i { opacity: 0; transition: opacity .12s; }
 table.xt th:hover .xt-sort i { opacity: 1; }
@@ -1248,9 +1170,9 @@ table.xt .xt-sort.on i { color: var(--ok-fg); }
 table.xt th.xt-over { box-shadow: inset 3px 0 0 var(--ok); background: var(--ok-bg) !important; }
 table.xt th.xt-drag { opacity: .45; }
 table.xt .xt-reset { margin-left: 6px; font-size: 12px; border: 1px solid var(--border-strong); background: var(--surface); border-radius: 6px; padding: 0 6px; cursor: pointer; }
-/* ★ 2026-11-12 ผู้ใช้: "ตอนแก้ ตารางขยับ" → ช่องพิมพ์ลอยทับเต็มช่องเดิม ไม่เปลี่ยนความกว้าง/สูงของแถว */
+/* ช่องพิมพ์ลอยทับช่องเดิม ตารางจะได้ไม่ขยับตอนแก้ */
 .rt .rt-table td .rt-cselhold { display: block; }
-/* ★ 2026-11-17 Total Part ที่จอ 1440 + แถบข้างเปิด: DESCRIPTION แคบลง (2 บรรทัด) ให้ "เหลือ" + "ปล่อยแล้ว" อยู่ในจอโดยไม่ต้องเลื่อน */
+/* จอ 1440 + แถบข้างเปิด: DESCRIPTION แคบลง ให้ "เหลือ" + "ปล่อยแล้ว" อยู่ในจอโดยไม่ต้องเลื่อน */
 .rt-allparts td.rl-desc { max-width: 128px; }
 .rt-allparts th.rt-donecol, .rt-allparts th.rt-donecol * { white-space: normal; line-height: 1.25; }
 .rt-allparts th.rt-donecol { width: 96px; max-width: 96px; }
@@ -1258,7 +1180,6 @@ table.xt .xt-reset { margin-left: 6px; font-size: 12px; border: 1px solid var(--
 .rt-allparts td.rl-desc .bm-qbtn, .rt-allparts td.rl-desc span { white-space: normal; overflow-wrap: anywhere; text-align: left; }
 @media (min-width: 1700px) { .rt-allparts td.rl-desc { max-width: 230px; } }
 
-/* ★ 2026-11-17 Modify: สิ่งที่เหลือก่อนบันทึก (กดแล้วพาไปจุดนั้น) + ช่องจำนวนในตารางเทียบ */
 .rl-todo { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; font-size: 12.5px; }
 .rl-todo-i { border: 1px solid var(--warn-line); background: var(--warn-bg); color: var(--text); border-radius: 999px; padding: 3px 10px; font: inherit; font-size: 12.5px; line-height: 1.35; text-align: left; }
 .rl-todo-i.go { cursor: pointer; font-weight: 600; }
@@ -1269,7 +1190,6 @@ table.xt .xt-reset { margin-left: 6px; font-size: 12px; border: 1px solid var(--
 @keyframes rl-flash { 0%, 60% { box-shadow: inset 0 0 0 2px var(--warn); } 100% { box-shadow: inset 0 0 0 2px transparent; } }
 tr.rl-flash > td { animation: rl-flash 1.5s ease-out; }
 
-/* ★ 2026-11-17 กล่องเปลี่ยนวัสดุ (ลอยใต้ช่อง MATERIAL) */
 .rt-matpop { position: fixed; z-index: 90; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow-pop); padding: 12px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; white-space: normal; text-align: left; cursor: default; }
 .rt-matpop-h { display: flex; align-items: center; gap: 6px; font-size: 14px; }
 .rt-matpop-h .rl-x { margin-left: auto; }
@@ -1292,8 +1212,8 @@ tr.rl-flash > td { animation: rl-flash 1.5s ease-out; }
 .rt-matval.rl-new { color: var(--violet); }
 .rw-pick-chip.panel { background: var(--info-bg); border-color: var(--info-line); }
 
-/* ★ 2026-11-17 ผู้ใช้: "เวลาแก้ไม่ใช้ช่องเกินตาราง และตารางไม่ขยับด้วย"
-   ตอนเปิดแก้: ตัวจองพื้นที่ (.bm-ghost) ใช้คลาสเดียวกับปุ่มเดิม (.bm-qbtn) + ตัวห่อ display: contents → ช่อง / แถว / ตารางขนาดเท่าเดิมเป๊ะ · ช่องพิมพ์ลอยทับพอดีช่อง (ไม่ล้นไปช่องข้าง ๆ) */
+/* ตอนแก้ตารางไม่ขยับ: .bm-ghost ใช้คลาสเดียวกับ .bm-qbtn + ตัวห่อ display: contents จองขนาดเท่าเดิม
+   ช่องพิมพ์ลอยทับพอดีช่อง ไม่ล้นไปช่องข้าง ๆ */
 .bm-qbtn { display: inline-block; }
 .bm-ghost.bm-qbtn { visibility: hidden; cursor: default; pointer-events: none; }
 .rt-xl td:has(.bm-edhold), .rt-table td:has(.bm-edhold) { position: relative; }
@@ -1302,7 +1222,7 @@ tr.rl-flash > td { animation: rl-flash 1.5s ease-out; }
 .rt-rev { font-weight: 700; color: var(--bad-fg); text-align: center; }
 .rt-revbtn { border: 0; background: none; font: inherit; font-weight: 700; color: var(--bad-fg); cursor: pointer; padding: 2px 10px; border-radius: 6px; text-decoration: underline dotted; text-underline-offset: 3px; }
 .rt-revbtn:hover, .rt-revbtn:focus-visible { background: var(--bad-bg); text-decoration: underline; }
-.rt-revbtn-warn { background: var(--warn-bg); color: var(--warn-fg); }   /* ★ 2026-12-04 Rev ตามใบ Modify ใหม่กว่าแบบในคลัง */
+.rt-revbtn-warn { background: var(--warn-bg); color: var(--warn-fg); }   /* Rev ตามใบ Modify ใหม่กว่าแบบในคลัง */
 .rt-bombtn { border: 0; background: none; padding: 0; font: inherit; cursor: pointer; border-radius: 999px; }
 .rt-bombtn:hover .rw-pill, .rt-bombtn:focus-visible .rw-pill { text-decoration: underline; filter: brightness(.95); }
 .rl-pp-lotcell { white-space: nowrap; }
@@ -1310,38 +1230,34 @@ tr.rl-flash > td { animation: rl-flash 1.5s ease-out; }
 .rl-pp-sec { margin-top: 14px; padding: 14px 16px; background: var(--surface); border-radius: 16px; }
 .rl-pp-sec > h3 { margin: 0 0 10px; font-size: 14px; font-weight: 700; }
 .rl-pp-sec .pp-embed .modal-actions { margin-top: 12px; }
-/* ★ 2026-11-18 ผู้ใช้: "ปล่อยหลายรีลีสแล้ว ทำไมไม่มีตาราง" — มุมมองเบอร์เดียว: ส่วนรายละเอียดต่อล็อตดันตารางจนหด → ห้ามหด ให้เลื่อนทั้งหน้าต่างแทน */
+/* ห้ามหด ให้เลื่อนทั้งหน้าต่าง ไม่งั้นรายละเอียดต่อล็อตดันตารางจนหด */
 .rl-pop-body.one > * { flex-shrink: 0; }
 .rl-pp-tw.in { padding: 0; border-radius: 0; margin-bottom: 12px; }
-/* ★ 2026-11-18 ผู้ใช้: "ตารางปล่อยงาน มันตกขอบ" — แถบใบงานในกล่องปล่อยล็อตยาวเกินจอ (ต้องเลื่อนข้าง · แท็บ ASSEMBLY ถูกตัด) → ขึ้นบรรทัดใหม่แทน */
+/* แถบใบงานยาวเกินจอ → ขึ้นบรรทัดใหม่แทนเลื่อนข้าง */
 .rl-tabs.grouped { flex-wrap: wrap; overflow-x: visible; row-gap: 8px; }
 .rl-tabs.grouped .rl-tabgrp-row { flex-wrap: wrap; }
 .rl-tabs.grouped .rl-tabgrp { max-width: 100%; }
-/* ★ 2026-11-18 sim-test (เล็กน้อย): กล่อง Modify ที่จอ 1440×900 เนื้อหาส่วนบนถูกบีบ → ให้สูงขึ้น · ป้าย "ตามใบ Modify" ไม่ทับปุ่ม · ข้อความยาวไม่ล้นจอ */
+/* จอ 1440×900: ส่วนบนกล่อง Modify ไม่ถูกบีบ · ป้ายไม่ทับปุ่ม · ข้อความยาวไม่ล้นจอ */
 .rl-dr-top { max-height: 58vh; }
 .rl-dec-note { margin-left: 6px; white-space: nowrap; font-size: 11.5px; }
 .rl-dr-foot .btn, .rt-matpop-f .btn { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rl-sum { overflow-wrap: anywhere; }
 
-/* ★ 2026-11-24 ตรวจก่อนบันทึก: รายชื่อเบอร์ที่ยังขาด (เช่น ยังไม่มี PDF) ใต้ข้อความสรุป */
 .rw-chk-items { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .rw-chk-item { display: inline-flex; align-items: baseline; gap: 4px; padding: 2px 9px; border-radius: 999px; background: var(--surface, #fff); border: 1px solid var(--rw-warn-bd, #e9c46a); font-size: 12px; color: var(--text, #10201a); }
 .rw-chk-item small { color: var(--muted); font-size: 11px; }
 .rw-chk-item b { font-weight: 700; color: var(--text, #10201a) !important; font-family: var(--font-mono, ui-monospace, monospace) !important; }
 
-/* ★ 2026-11-30 หาแบบที่ขาดจากโฟลเดอร์โปรเจค (DwgFinder) */
 .rw-dwgfind { margin: 10px 0; padding: 10px 12px; border: 1px dashed var(--border, #d6dde3); border-radius: 10px; background: var(--surface-2, #f7f9fa); display: grid; gap: 8px; }
 .rw-dwgfind-h { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .rw-dwgfind-b { display: grid; gap: 8px; }
 .rw-dwgfind-f { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 
-/* ★ 2026-11-30 คำเตือนแบบที่อัพ (ProjectLib / DwgFinder) */
 .rw-pdfwarn ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; }
 .rw-pdfwarn summary { cursor: pointer; }
 .rw-dwgwarn { margin-top: 4px; font-size: 12px; display: grid; gap: 2px; }
 .rw-warntext { color: var(--warning, #b45309); }
 
-/* ★ 2026-11-30 สรุปก่อนบันทึก Modify (ตารางก่อน-หลัง + ผลต่อล็อต) */
 .rl-review-back { position: fixed; inset: 0; z-index: 1200; background: rgba(15, 23, 42, .45); display: grid; place-items: center; padding: 16px; }
 .rl-review { width: min(1100px, 100%); max-height: 92vh; overflow: auto; background: var(--surface, #fff); border-radius: 12px; padding: 16px; display: grid; gap: 10px; box-shadow: 0 20px 60px rgba(0,0,0,.25); }
 .rl-review-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px; font-size: 16px; }
@@ -1351,7 +1267,6 @@ tr.rl-flash > td { animation: rl-flash 1.5s ease-out; }
 .rl-review-bad td { background: var(--bad-bg); }
 .rl-review-warn td { background: var(--warn-bg); }
 .dt-menu .mi.rl-mi-danger { color: var(--bad, #b42318); }
-/* ★ 2026-12-04 แถวลูกใหม่ (คลิกขวา → เพิ่มลูก) ในตาราง BOM */
 .bm-draftrow > td { background: color-mix(in srgb, var(--accent, #1f9d6b) 8%, transparent); }
 .bm-draft-code { display: inline-flex; align-items: center; gap: 4px; }
 .bm-draft-code .select { width: auto; min-width: 74px; padding: 2px 4px; }
@@ -1359,27 +1274,19 @@ tr.rl-flash > td { animation: rl-flash 1.5s ease-out; }
 .bm-draft .bm-in.num { min-width: 70px; width: 80px; text-align: right; }
 .bm-draft .bm-in.bad { border-color: var(--bad, #b42318); }
 
-/* ★ 2026-12-08 ประวัติ อัปเดต BOM (ไม่นับ M) */
-.rl-upds { margin-bottom: 14px; }
-.rl-upd-h { font-size: 13px; margin: 0 0 6px; color: var(--muted, #667); font-weight: 600; }
+/* ประวัติ อัปเดต BOM (ไม่นับ M) */
 .rl-upd-dwg { font-size: 12px; margin: 4px 0; display: flex; gap: 14px; flex-wrap: wrap; }
 
-/* ★ 2026-12-10 อุปกรณ์ที่จะมากับแผง / ซับที่ยังไม่ปล่อย (แทน ✓ ที่ดูเหมือนเบิกครบแล้ว) */
+/* อุปกรณ์ที่จะมากับแผง/ซับที่ยังไม่ปล่อย (ไม่ใช้ ✓ เพราะดูเหมือนเบิกครบแล้ว) */
 .rl-hw-coming { font-size: 12px; font-weight: 600; color: var(--info-fg); white-space: nowrap; cursor: help; }
 .rl-hw-comingbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: space-between; margin: 0 0 8px; padding: 8px 12px; border: 1px solid var(--info-line); border-radius: 8px; background: var(--info-bg); color: var(--info-fg); font-size: 13px; line-height: 1.5; }
 .rl-hw-comingbar .btn { min-height: 32px; }
 .rl-typo { color: var(--warn-fg, var(--bad-fg)); font-weight: 600; }
 
-/* ★ 2026-12-10 "ครบตามใบปะหน้า" = บรรทัดเล็กในกล่องสถานะ (เดิมเป็นแถบเต็มจอ) */
 .rl-sok { color: var(--ok-fg, var(--good, inherit)); font-weight: 600; margin: -2px 0 8px; }
 
-/* ★ 2026-12-10 ใบของล็อต: บอกว่าของที่ปล่อยเพิ่มตาม Modify อยู่ใบ M-00x */
-.lp-ttl .lp-later { color: var(--warn-fg, var(--muted)); font-weight: 600; }
-.lp-ttl .lp-later .lp-btn.sm { min-height: 28px; padding: 2px 10px; font-size: 12px; margin-left: 6px; }
-/* ★ 2026-12-10 การ์ดล็อต: ป้าย M ล่าสุดข้างเลขล็อต (สีแดงเหมือน M บนหัวใบปล่อย) */
 .rl-slot-m { margin-left: 8px; margin-right: auto; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 700;
   color: var(--bad-fg); background: var(--bad-bg); border: 1px solid var(--bad-line); }
-/* ★ 2026-12-11 หน้าตัวอย่างใบปล่อย: ปุ่มเลือก ปล่อยครั้งแรก / M-xxx / รวมทั้งหมด · คำอธิบายสั้น */
 .lp-view .lp-chip{font-size:13.5px;font-weight:700;padding:7px 14px;min-height:36px}
 .lp-view .lp-chip.on.part{color:var(--text);background:var(--surface-2);border-color:var(--warn);box-shadow:0 0 0 2px var(--warn)}
 .lp-chip.lp-mchip{opacity:.55}

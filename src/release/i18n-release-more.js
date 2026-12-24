@@ -1,5 +1,4 @@
-// ★ 2026-11-18 คำแปลอังกฤษที่ยังขาดของหน้า Release — เก็บจากการไล่เปิดหน้าจอในโหมด EN (ข้อความ + คำอธิบายตอนชี้ที่ยังเป็นไทย)
-//   ส่วนใหญ่เป็นคำอธิบายหัวตาราง (tip) และข้อความที่เพิ่มในเดือน 11/2026 · โหลดต่อจาก i18n-release.js (คำที่มีอยู่แล้วไม่ถูกทับ)
+// คำแปลเสริมของหน้า Release · โหลดต่อจาก i18n-release.js (คำที่มีอยู่แล้วไม่ถูกทับ)
 import { registerI18n } from "../i18n-dom.js";
 
 const DICT = {
@@ -21,7 +20,6 @@ const DICT = {
   "ตรวจว่าวางแบบถูกครั้ง และแบบซับกับแบบพาร์ทตรงกัน — เตือนเท่านั้น ไม่บล็อกการบันทึก": "Check the drawings are from the right Modify and the sub and part drawings agree — warning only, saving is not blocked",
   "Ver. ในกรอบชื่อแบบที่วาง ไม่ตรงกับ Ver. ที่ใบ Modify ระบุ — ตรวจว่าใช้ไฟล์แบบถูกครั้งหรือไม่": "The Ver. in the dropped drawing's title block differs from the Ver. on the Modify sheet — check the right drawing file was used",
   "Ver. ในกรอบชื่อแบบ ไม่ตรงกับ Ver. ที่ใบ Modify ระบุ — อาจเป็นแบบของ Modify ครั้งถัดไป": "The drawing's Ver. differs from the Ver. on the Modify sheet — it may be the next Modify's drawing",
-  // ★ 2026-12-11 หน้าตัวอย่างใบปล่อย: เลือกใบ ครั้งแรก / M / รวม
   "พิมพ์ใบ:": "Print:",
   "← กลับ": "← Back",
   "กลับไปหน้าใบปล่อยของล็อตที่เปิดอยู่ก่อนหน้า": "Back to the lot release sheet you had open",
@@ -39,8 +37,6 @@ const DICT = {
   "Excel ไฟล์ละใบปล่อย (P)": "Excel, one file per release (P)",
   "ใบปะหน้าไม่ได้อ้าง · ทำที่ใบนี้จริง": "Not referenced on the cover · actually made on this release",
   "ใบปะหน้าไม่ได้อ้างถึงใบนี้ แต่เบอร์เหล่านี้ปล่อย / ทำที่ใบนี้จริง → ลิงก์มาให้ (เปลี่ยนได้โดยเปิดใบอื่นเอง)": "The cover sheet does not reference this release, but these codes were released / made here → linked here (open another release yourself to change)",
-  "รวมทุกเบอร์ที่ปล่อยในล็อตนี้ตั้งแต่ครั้งแรก (รวมที่ปล่อยเพิ่มตาม Modify)": "Every code released in this lot since the first release (incl. items added by a Modify)",
-  "กลับเป็นใบปล่อยครั้งแรก": "Back to the first release sheet",
   "ดูรวมทุกเบอร์ที่ปล่อย": "Show every code released",
   "ใบปล่อย M-000 (ต้นฉบับ)": "Release sheet M-000 (original)",
   "ใบปล่อยทั้งใบตอนปล่อยครั้งแรก — ก่อนทุก Modify (จำนวน / Rev / สี / BOM ลูก ตามเดิม) · PDF / Excel": "The whole release sheet as first released — before every Modify (original qty / Rev / finish / child BOM) · PDF / Excel",
@@ -50,7 +46,6 @@ const DICT = {
   "📄 เพิ่ม / แทนที่แบบ (PDF)": "📄 Add / replace drawings (PDF)",
   "✓ ดูแบบ": "✓ View",
   "▴ ย่อ": "▴ Collapse",
-  "เพิ่มแถว": "Add row",
   "แก้จำนวนต่อชุด": "Edit qty / set",
   "ยกเลิกลูกนี้ (เปิด ✎ Modify)": "Cancel this child (opens ✎ Modify)",
   "เบอร์ *": "Code *",
@@ -68,7 +63,6 @@ const DICT = {
   "ทั้งใบ *": "Total *",
   "ยาว": "Length",
   "ใส่จำนวนทั้งใบ": "enter total qty",
-  "จำนวนต้องเป็นจำนวนเต็ม": "qty must be a whole number",
   "ความยาวไม่ถูกต้อง": "invalid length",
   "ซ้ำกับแถวใหม่อีกแถว": "duplicates another new row",
   "มีในใบแล้ว — แก้จำนวนทั้งใบของแถวนั้นแทน": "already in this release — edit that row's total qty instead",
@@ -112,7 +106,6 @@ const DICT = {
   "กรอกที่ “บันทึก Material”": "Fill it in at “Materials”",
   "อัปเดตความยาว · วัสดุ · น้ำหนัก ของแถวที่ปล่อยแล้วให้ตรงใบหลัก": "Update length · material · weight of released rows to match the main sheet",
   "น้ำหนัก/ชิ้นของวัตถุดิบเหล่านี้เป็น 0 จนกว่าจะกรอก Weight/M · กรอกแล้วกลับมากด อัปเดต": "Weight per piece of these materials stays 0 until Weight/M is filled in · then come back and press Update",
-  "รหัสยังไม่มี Weight/M:": "Codes with no Weight/M yet:",
   "กรอก Weight/M ที่เมนู “บันทึก Material” แล้วกลับมากด “อัปเดต … น้ำหนัก” ที่นี่ · รายงานน้ำหนักจะเป็น 0 จนกว่าจะเติม": "Enter Weight/M in the “Material” menu, then come back and press “Update … weight” here · weight reports stay 0 until it is filled in",
   "คลิกช่องในตารางเพื่อแก้ (เบอร์ · รายละเอียด · ยาว · จำนวน": "Click a cell in the table to edit (code · description · length · quantity",
   "คลิกช่องเพื่อแก้:": "Click a cell to edit:",
@@ -221,7 +214,6 @@ const DICT = {
   "✓ = แบบแผงนี้มี BOM ในใบแล้ว (ปล่อยได้)": "✓ = this panel type has a BOM in the release (ready to release)",
   "✓ = แบบแผงนี้มี BOM ในใบแล้ว · \"ไม่มี BOM\" = ยังไม่ได้อัพแบบแผง": "✓ = this panel type has a BOM in the release · \"No BOM\" = the panel drawing is not uploaded yet",
   "ชิ้นเหล่านี้ตัดจากอะไร — ป้ายแดง \"เศษ ×n\" = n ชิ้นตัดจากเศษของเส้นอื่น · ป้ายเทา \"เส้นใหม่ ×n\" = ต้องเบิกเส้นเต็ม n เส้น · นับไล่ตามลำดับแผง (ประมาณการ) — จำนวนเส้นที่ต้องเบิกจริงดูที่ Total Mat. ช่อง ACTUAL ISSUE ซึ่งจัดชิ้นลงเส้นใหม่ทั้งใบ อาจได้น้อยกว่า": "What these pieces are cut from — red \"offcut ×n\" = n pieces cut from another bar's offcut · grey \"new bar ×n\" = n full bars to issue · counted panel by panel (an estimate) — for the bars actually issued see ACTUAL ISSUE in Total Mat., which repacks the whole release and may need fewer",
-  // ── ★ 2026-11-30 วัตถุดิบงานพับ (แผ่น) · DEVELOP SIZE ──
   "วัตถุดิบงานพับ (แผ่น)": "Bending sheet material",
   "แผ่นวัตถุดิบของพาร์ทที่มี DEVELOP SIZE (จัดแผ่นคลี่ลงแผ่น)": "Sheet stock for parts with a DEVELOP SIZE (flat blanks nested on sheets)",
   "จากหน้า บันทึก Material": "from the Material page",
@@ -241,9 +233,7 @@ const DICT = {
   "ความสูง / ความกว้างของชิ้น (มม.) จากแบบ": "Piece height / width (mm) from the drawing",
   "ขนาดแผ่นคลี่ (กว้าง × ยาว) จากแบบ — ใช้คำนวณแผ่นวัตถุดิบที่ Total Mat. › วัตถุดิบงานพับ (แผ่น)": "Flat-blank size (width × length) from the drawing — used for the sheet calculation in Total Mat. › Bending sheet material",
   "ขนาดแผ่นคลี่ (กว้าง × ยาว) จากแบบของพาร์ทงานแผ่น — ใช้คำนวณแผ่นวัตถุดิบที่ Total Mat. › วัตถุดิบงานพับ (แผ่น)": "Flat-blank size (width × length) from the sheet-part drawing — used for the sheet calculation in Total Mat. › Bending sheet material",
-  "บันทึก Material": "Material page",
   "แผ่นวัตถุดิบ": "sheets",
-  // ── ★ 2026-11-30 สรุปก่อนบันทึก Modify ──
   "ผลต่อล็อตที่ปล่อยแล้ว": "Effect on released lots",
   "จำนวนทั้งใบ": "Total qty", "ยกเลิกที่อยู่แผง": "Cancel panel address",
   "ปล่อยในล็อตถัดไป": "Released in the next lot", "ที่อยู่นี้ยังไม่ได้ปล่อย": "This address isn't released yet", "เปลี่ยนล็อตที่ปล่อยแล้วเป็นค่าใหม่ด้วย": "Also change released lots to the new value", "— ติ๊กเมื่อของในล็อตนั้นยังไม่ได้ตัด / ผลิต (น้ำหนักคิดใหม่ให้) · ไม่ติ๊ก = ล็อตที่ปล่อยแล้วคงค่าเดิม (ทำทีหลังได้ที่ปุ่ม \"อัปเดต ›\" หน้าล็อต)": "— tick when that lot is not cut / made yet (weight is recalculated) · unticked = released lots keep the old value (can be done later with \"Update ›\" on the lot page)", "ล็อตถัดไปใช้ค่าใหม่": "Next lots use the new value",
@@ -252,7 +242,6 @@ const DICT = {
   "ไม่มีความยาวในแบบ — ต้องกรอกเอง": "No length in the drawing — enter it yourself",
   "ไม่มีรหัสวัตถุดิบ (INV.CODE) — ต้องใส่เอง": "No material code (INV.CODE) — enter it yourself",
   "อ่านเบอร์ในแบบไม่ได้ (ไม่มีข้อความ PART NO. ในไฟล์ — หัวกระดาษอาจเป็นเส้นวาด) — กรอกเอง": "Can't read the part number (no PART NO. text in the file — the title block may be drawn as lines) — enter it yourself",
-  // ── ★ 2026-11-30 หาแบบที่ขาดจากโฟลเดอร์โปรเจค (DwgFinder) ──
   "📂 หาแบบที่ขาดจากโฟลเดอร์โปรเจค": "📂 Find missing drawings in the project folder",
   "เลือกโฟลเดอร์ของโปรเจค (เช่น Z:\\Design\\Project\\A10035-US …) · ไม่เขียนอะไรลงไดร์ฟ · ข้ามโฟลเดอร์ OLD · ไฟล์ซ้ำเลือก Rev ล่าสุด": "Pick the project folder (e.g. Z:\\Design\\Project\\A10035-US …) · nothing is written to the drive · OLD folders are skipped · duplicates: latest Rev wins",
   "เบราว์เซอร์นี้เลือกโฟลเดอร์ไม่ได้ — ใช้ Chrome หรือ Edge": "This browser can't pick folders — use Chrome or Edge",
@@ -309,7 +298,6 @@ const TPLS = [
   ["✓ เก็บแบบ {1} ไฟล์เข้า \"ซับ / พาร์ท ของโปรเจค\" แล้ว — เช็กลิสต์ด้านล่างอัปเดตแล้ว", "✓ Saved {1} drawing(s) to \"Project subs / parts\" — the checklist below is updated"],
   ["ลูกของ {1}", "child of {1}"],
   ["{1} ไฟล์ ⓘ", "{1} file(s) ⓘ"],
-  // ★ 2026-11-30 ตรวจความพร้อมก่อนปล่อยล็อต (lotReadiness)
   ["{1}: อุปกรณ์ — BOM เดิมของแผงไม่ได้เก็บบรรทัดนี้ ใช้ตามแบบ", "{1}: hardware — the panel BOM in the library does not keep this line; using the drawing"],
   ["{1}: กระจก — BOM เดิมของแผงไม่ได้เก็บบรรทัดนี้ ใช้ตามแบบ", "{1}: glass — the panel BOM in the library does not keep this line; using the drawing"],
   ["อ่านแบบ: ไม่พบหัวตาราง ITEM / PART NUMBER ในไฟล์ CSV", "Reading: no ITEM / PART NUMBER table header in the CSV file"],
@@ -433,7 +421,6 @@ TPLS.push(
   ["พิมพ์ใบปล่อย {1} ของทุกใบที่ {2} แก้ในครั้งเดียว: {3} · PDF / Excel", "Print the {1} sheets of every release {2} changed at once: {3} · PDF / Excel"],
   ["ใบแทนใบเดิม — เฉพาะใบที่ {1} แก้ (ตัด / ซับ / อุปกรณ์ …) ทั้งใบหลัง {2} · REV ใบละครั้งที่ออกใหม่ · ใบเบิกวัสดุ = เฉพาะของที่ทำเพิ่ม · หัวใบ {3} ({4}) · PDF / Excel", "Replaces the old sheet — only the sheets {1} changed (cutting / sub / accessories …), whole sheet after {2} · REV per sheet = times re-issued · material issue = only what has to be made · header {3} ({4}) · PDF / Excel"],
   ["ของที่ปล่อยเพิ่มในล็อตนี้ทีหลังตาม Modify {1} รายการ ไม่อยู่ในใบนี้ — พิมพ์จาก \"ใบปล่อย M-00x\" ในประวัติ Modify", "{1} items released into this lot later by a Modify are not on this sheet — print them from \"Release sheet M-00x\" in the Modify history"],
-  // ★ 2026-12-10 ลบแล้วลงใหม่ด้วยไฟล์จริง
   ["วันที่ในใบ {1} มาก่อน {2} (ใบที่อ้างถึง) — น่าจะพิมพ์ วัน/เดือน สลับ → ใช้ {3} (แก้ได้ที่ช่องวันที่)", "Date on the sheet {1} is earlier than {2} (the referenced sheet) — day/month probably swapped → using {3} (editable in the date field)"],
   ["สี {1} → {2}", "Finish {1} → {2}"],
   ["ในใบพิมพ์ผิด? = {1}", "Typo on the sheet? = {1}"],
@@ -449,7 +436,6 @@ TPLS.push(
   ["แก้ BOM ลูก {1}", "Child BOM edits {1}"],
   ["เปลี่ยนตามแบบ {1}", "Per drawing {1}"],
   ["เลขในใบปะหน้าเป็น {1} แต่ช่อง Release เป็น {2} — ตรวจด้วย", "The number on the cover sheet is {1} but the Release field is {2} — please check"],
-  // ★ 2026-12-11 Ver. แบบไม่ตรงใบ Modify
   ["⚠ Ver. แบบไม่ตรงใบ {1} รายการ — อาจวางแบบของ Modify ครั้งถัดไป", "⚠ Drawing Ver. differs from the sheet on {1} items — this may be the next Modify's drawing"],
   ["⚠ ใบระบุ Ver.{1} · แบบที่วาง Ver.{2}", "⚠ Sheet says Ver.{1} · dropped drawing is Ver.{2}"],
   ["⚠ แบบที่วางเป็น Ver.{1}", "⚠ dropped drawing is Ver.{1}"],
@@ -460,7 +446,6 @@ TPLS.push(
   ["⚠ Ver. ของแบบไม่ตรงกับใบ {1} รายการ — ตรวจว่าวางไฟล์แบบถูกครั้งหรือไม่ (แบบที่ใหม่กว่าจะพาของ Modify ครั้งถัดไปมาด้วย)", "⚠ Drawing Ver. differs from the sheet on {1} items — check the right drawing files were dropped (a newer drawing brings the next Modify's changes along)"]
 );
 
-// ★ 2026-12-15 #3 ลบทันที + "ย้อน" (src/undoToast.js) · การ์ดยืนยันลบหมวด
 Object.assign(DICT, {
   "ย้อนไม่สำเร็จ": "Undo failed",
   "ลบหมวด": "Delete category",

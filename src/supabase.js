@@ -6,9 +6,8 @@ import {
 } from "./offline.js";
 import { editScanText } from "./reasonText.js";
 
-// ── ใส่ค่าจาก Supabase Project Settings → API ────────────────────────────────
-// ★ 2026-10-15: "same-origin" = เรียก API ผ่านที่อยู่เดียวกับหน้าเว็บ (ใช้ตอนทดลองบนคอม: vite dev proxy ส่งต่อไป Supabase ในเครื่อง
-//   → แท็บเล็ตในวง LAN เปิด http://<IP คอม>:5173 ได้ โดยเปิดพอร์ตเดียว) · ตัวจริงบน Vercel ยังเป็น URL เต็มเหมือนเดิม
+// "same-origin" = เรียก API ผ่านที่อยู่เดียวกับหน้าเว็บ (vite dev proxy → Supabase ในเครื่อง · แท็บเล็ตใน LAN เปิดพอร์ตเดียว)
+// บน Vercel ใช้ URL เต็ม
 const RAW_SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || "";
 const SUPABASE_URL  = RAW_SUPABASE_URL === "same-origin" && typeof window !== "undefined" ? window.location.origin : RAW_SUPABASE_URL;
 const SUPABASE_ANON = import.meta.env.VITE_SUPABASE_ANON_KEY || "";
@@ -22,9 +21,8 @@ if (!SUPABASE_URL || !SUPABASE_ANON) {
   );
 }
 
-// ★ รอบ 11 (B17): ทุกคำขอมี timeout — Wi-Fi ขึ้นแต่เน็ตค้าง (half-open) เดิมรอเป็นนาที ปุ่ม OK หมุนค้าง
-//   คิวซิงค์ค้างทั้งเครื่อง · ครบเวลา = ยกเลิกคำขอ → supabase-js คืน error "AbortError" → isNetworkErr = เน็ตสะดุด
-//   (หน้าเครื่องเก็บเข้าคิว · client_id กันบันทึกซ้ำถ้าจริงๆ แล้ว server รับไปแล้ว)
+// ทุกคำขอมี timeout — Wi-Fi half-open จะรอเป็นนาที คิวซิงค์ค้างทั้งเครื่อง
+// ครบเวลา = "AbortError" → isNetworkErr = เน็ตสะดุด (เข้าคิว · client_id กันบันทึกซ้ำถ้า server รับแล้ว)
 const FETCH_TIMEOUT_MS = 20000;          // REST / RPC
 const FETCH_TIMEOUT_UPLOAD_MS = 90000;   // อัปโหลดรูป (Storage)
 function fetchWithTimeout(input, init = {}) {
@@ -46,10 +44,9 @@ function fetchWithTimeout(input, init = {}) {
   return pdf ? withStorageTicket(init).then(go) : go(init);
 }
 
-// ★ 2026-12-14 go-live-sec: ไฟล์แบบ (bucket release-pdfs) ดู / อัปโหลด / ลบ ได้เฉพาะคนที่ล็อกอิน
-//   ขอ "ตั๋ว" ด้วย token (RPC release_pdf_ticket · อายุ 20 นาที) แล้วต่อท้าย X-Client-Info ทุกคำขอ Storage
-//   ("… mls-ticket=<ตั๋ว>") — policy ใน go-live-sec.sql อ่านจาก header นี้ · ใช้ X-Client-Info เพราะ supabase-js
-//   ส่งอยู่แล้วทุกคำขอ (ผ่าน CORS ของ Supabase Cloud แน่นอน) · ไม่มี token / ฐานยังไม่มี RPC = ส่งแบบเดิม
+// go-live-sec: ไฟล์แบบ (bucket release-pdfs) ใช้ได้เฉพาะคนล็อกอิน: ขอตั๋วด้วย token (RPC release_pdf_ticket อายุ 20 นาที)
+// ต่อท้าย X-Client-Info ("… mls-ticket=<ตั๋ว>") ที่ policy ใน go-live-sec.sql อ่าน (supabase-js ส่งอยู่แล้ว ผ่าน CORS)
+// ไม่มี token / ฐานยังไม่มี RPC = ส่งไม่มีตั๋ว
 const PDF_TICKET_MARGIN_MS = 3 * 60 * 1000;
 let _pdfTk = null, _pdfTkFor = null, _pdfTkMissing = false, _pdfTkWait = null;
 async function storageTicket() {
@@ -84,12 +81,10 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON, { global: { fe
 function authToken() {
   try {
     const raw = localStorage.getItem("mls-session") || sessionStorage.getItem("mls-session");
-    // ★ คืนเฉพาะเมื่อ "เจอ token จริง" — ถ้า blob ใน storage ไม่มี token ให้ตกไป cookie/in-memory
-    //   (เดิม return ...||null ทันที → getSession เห็น user จาก cookie แต่ authToken คืน null = เด้งออก)
+    // คืนเฉพาะเมื่อเจอ token จริง · ไม่มีให้ตกไป cookie/in-memory (ไม่งั้น getSession เห็น user แต่ authToken null = เด้งออก)
     if (raw) { const tk = JSON.parse(raw)?.token; if (tk) return tk; }
   } catch { /* storage ถูกบล็อก (iPad private/kiosk/Block-All-Cookies) → ไป fallback */ }
-  // ★ cookie (คีย์ "mls_session" — ตรงกับ auth.js) : iPad/Safari ที่บล็อก localStorage/sessionStorage
-  //   ต้องอ่านชั้นนี้ด้วย ไม่งั้น getSession เห็น user (จาก cookie) แต่ authToken หา token ไม่เจอ → ยืนยันตัวตนพัง เด้งออก
+  // cookie "mls_session" (ตรงกับ auth.js): iPad/Safari ที่บล็อก localStorage/sessionStorage ต้องอ่านชั้นนี้ ไม่งั้นเด้งออก
   try {
     const m = (typeof document !== "undefined" ? (document.cookie || "") : "").match(/(?:^|; )mls_session=([^;]*)/);
     if (m) { const raw = decodeURIComponent(m[1]); if (raw) return JSON.parse(raw)?.token || null; }
@@ -135,11 +130,10 @@ function flagAuth(error) {
 // (anon ถูกเพิกถอนสิทธิ์ INSERT/UPDATE/DELETE ตรงในตารางแล้ว)
 
 const ID_TABLES = new Set(["projects", "part_master", "releases", "part_units", "machines", "operations", "employees", "materials", "machine_records", "scan_logs", "departments"]);
-// ★ รอบ 12 (B29): ตารางที่ไม่มีคอลัมน์ id — เรียงด้วยคีย์หลัก
+// ตารางที่ไม่มีคอลัมน์ id — เรียงด้วยคีย์หลัก
 const KEY_ORDER = { machine_operations: ["machine_id", "operation_id"] };
-// ★ 2026-12-04 ผู้ใช้: "เวลาโหลด release มันนาน" — เดิมโหลดทีละหน้า (part_master 15 หน้า + releases 11 หน้า ต่อคิวกัน)
-//   → หน้าแรกขอจำนวนแถวมาด้วย (count) แล้วโหลดหน้าที่เหลือพร้อมกันทีละ 4 หน้า · ต่อกันตามลำดับเดิม
-//   mk(withCount) = query ที่ยังไม่ใส่ range · หน้าสุดท้ายเต็ม (มีแถวเพิ่มระหว่างโหลด) = โหลดต่อทีละหน้าเหมือนเดิม
+// หน้าแรกขอ count แล้วโหลดหน้าที่เหลือพร้อมกันทีละ 4 ต่อกันตามลำดับ · mk(withCount) = query ที่ยังไม่ใส่ range
+// หน้าสุดท้ายเต็ม (มีแถวเพิ่มระหว่างโหลด) = โหลดต่อทีละหน้า
 export async function fetchAllPages(mk, { pageSize = 1000, par = 4 } = {}) {
   const r0 = await mk(true).range(0, pageSize - 1);
   if (r0.error) throw r0.error;
@@ -173,9 +167,9 @@ export async function listRows(table, { order, ascending = true, filters, strict
     let q = supabase.from(table).select("*", withCount ? { count: "exact" } : undefined);
     if (filters) { for (const [col, val] of Object.entries(filters)) q = q.eq(col, val); }
     if (order) q = q.order(order, { ascending });
-    // ★ รอบ 11: เรียงด้วยค่าที่ซ้ำได้ (part_no / release_date) + แบ่งหน้า OFFSET = แถวซ้ำ/หายเงียบๆ → ต่อท้ายด้วย id
+    // เรียงด้วยค่าที่ซ้ำได้ + แบ่งหน้า OFFSET = แถวซ้ำ/หายเงียบ → ต่อท้ายด้วย id
     if (order && order !== "id" && ID_TABLES.has(table)) q = q.order("id", { ascending: true });
-    // ★ รอบ 12 (B29): ไม่ระบุลำดับ + แบ่งหน้า OFFSET = ลำดับไม่แน่นอน → แถวซ้ำ/หายเงียบๆ (เช่นไฟล์สำรอง JSON) → เรียงด้วยคีย์เสมอ
+    // แบ่งหน้า OFFSET โดยไม่เรียง = แถวซ้ำ/หายเงียบ (เช่นไฟล์สำรอง JSON) → เรียงด้วยคีย์เสมอ
     if (!order) {
       if (ID_TABLES.has(table)) q = q.order("id", { ascending: true });
       else if (KEY_ORDER[table]) for (const c of KEY_ORDER[table]) q = q.order(c, { ascending: true });
@@ -186,11 +180,8 @@ export async function listRows(table, { order, ascending = true, filters, strict
   catch (error) { console.warn("listRows error", table, error); if (strict) throw error; return []; }
 }
 
-// ★ 2026-09-30: หา Part ในโปรเจคด้วยเบอร์ — ไม่สนตัวพิมพ์เล็ก/ใหญ่ + ช่องว่างหัวท้าย
-//   กติกาเดียวกับ create_release_batch (lower(trim(part_no))) และ unique index part_master_project_partno_uniq
-//   (เดิมหาแบบตรงตัว: "sa-001" หา "SA-001" ไม่เจอ → สร้างเบอร์ซ้ำ หรือ "ไม่พบเบอร์แม่หลังสร้าง")
-//   ilike ใช้ดึงตัวเลือกมาก่อน (_ % * เป็น wildcard ได้) แล้วเทียบตรงๆ อีกชั้นในนี้ · เจอหลายตัว = เลือกตัวที่ตรงตัวพิมพ์ก่อน
-// ★ 2026-10-10 ตรวจรอบ 3: ilike ใช้แค่ดึงตัวเลือก (_ % เป็น wildcard → "A_1" ดึง "AB1" มาด้วย) → เทียบเบอร์ตรงๆ อีกชั้น
+// หา Part ด้วยเบอร์ ไม่สนตัวพิมพ์/ช่องว่างหัวท้าย — กติกาเดียวกับ create_release_batch (lower(trim(part_no))) และ index part_master_project_partno_uniq
+// ilike แค่ดึงตัวเลือก (_ % เป็น wildcard "A_1" ได้ "AB1") แล้วเทียบตรงอีกชั้น · เจอหลายตัว = ตัวพิมพ์ตรงก่อน
 function samePartNo(a, b) { return String(a ?? "").trim().toLowerCase() === String(b ?? "").trim().toLowerCase(); }
 export async function findPartByNo(projectId, partNo) {
   const key = String(partNo ?? "").trim();
@@ -286,8 +277,8 @@ export async function updateReleaseHeader({ releaseIds, releaseOrder, releaseDat
   return data || { ok: false, reason: "unknown" };
 }
 
-// ★ รอบ 11 (A6): MDF NO. เก็บ "ต่อ Release" (releases.mdf_no) — ไม่ลามไปใบอื่นที่ใช้เบอร์เดียวกัน
-//   คืน { ok, releases } · ยังไม่ได้รัน migration-audit-round11.sql → { ok:false, missing:true } (ให้ผู้เรียกใช้วิธีเดิม)
+// MDF NO. เก็บต่อ Release (releases.mdf_no) ไม่ลามไปใบอื่นที่ใช้เบอร์เดียวกัน
+// คืน { ok, releases } · ยังไม่รัน migration-audit-round11.sql → { ok:false, missing:true } (ผู้เรียกใช้วิธีเดิม)
 export async function setReleaseMdf(releaseIds, mdfNo) {
   const ids = (releaseIds || []).filter(Boolean);
   if (!ids.length) return { ok: true, releases: 0 };
@@ -306,7 +297,7 @@ export function releaseMdf(release, partMaster) {
   return pm?.mdf_no ?? null;
 }
 
-// ★ รอบ 11 (B2): แก้ข้อมูลเบอร์ (ชื่อ · INV · น้ำหนัก/ชิ้น · ความยาว/ชิ้น) — RPC เฉพาะ · ยังไม่ติดตั้ง = ใช้ updateRow แบบเดิม
+// แก้ข้อมูลเบอร์ (ชื่อ · INV · น้ำหนัก · ความยาว/ชิ้น) ผ่าน RPC · ยังไม่ติดตั้ง = updateRow
 export async function updatePartMaster(id, { part_name, material, unit_weight, default_length_mm }) {
   const { data, error } = await supabase.rpc("part_master_update", {
     p_token: authToken(), p_id: id, p_part_name: part_name ?? null, p_material: material ?? null,
@@ -320,8 +311,8 @@ export async function updatePartMaster(id, { part_name, material, unit_weight, d
   return data || { ok: true };
 }
 
-// ★ รอบ 11 (B2): เติมน้ำหนักย้อนหลังให้สแกนที่บันทึกตอน "ยังไม่มีน้ำหนักต่อชิ้น" (เก็บเป็น 0)
-//   releaseIds = null → ทั้งหมด · onlyMissing=false (ต้องส่ง releaseIds) → คิดใหม่ทุกแถวของ Release นั้น · dryRun = นับอย่างเดียว
+// เติมน้ำหนักย้อนหลังให้สแกนที่บันทึกตอนยังไม่มีน้ำหนักต่อชิ้น (เป็น 0) · releaseIds = null → ทั้งหมด
+// onlyMissing=false (ต้องส่ง releaseIds) → คิดใหม่ทุกแถวของ Release · dryRun = นับอย่างเดียว
 export async function recalcRecordWeights({ releaseIds = null, onlyMissing = true, dryRun = false } = {}) {
   const { data, error } = await supabase.rpc("recalc_record_weights", {
     p_token: authToken(), p_release_ids: releaseIds && releaseIds.length ? releaseIds : null,
@@ -352,8 +343,7 @@ export async function listAuditLog({ limit = 200, before = null } = {}) {
   return data || [];
 }
 
-// เปลี่ยนรหัสผ่านของตัวเอง (ผู้ใช้คนไหนก็ได้ที่ล็อกอินอยู่) — ต้องกรอกรหัสเดิมถูก
-//   คืน { ok:true } · { ok:false, reason:'wrong_old'|'too_short' }
+// ต้องกรอกรหัสเดิมถูก · คืน { ok:true } · { ok:false, reason:'wrong_old'|'too_short' }
 export async function changeMyPassword(oldPw, newPw) {
   const { data, error } = await supabase.rpc("change_my_password", { p_token: authToken(), p_old: oldPw, p_new: newPw });
   if (error) { console.warn("change_my_password error", error); flagAuth(error); throw error; }
@@ -400,11 +390,10 @@ export async function setMachineOps(machineId, operationIds) {
   return data || { ok: false, reason: "error" };
 }
 
-// ── ★ 2026-10-09: รูปแบบการสแกนหน้าเครื่อง (machines.scan_mode · migration-scan-mode.sql) ──
-//   'timed' (ค่าเริ่มต้น) = สแกน 2 ครั้ง + จับเวลา · 'count' = สแกนครั้งเดียวตอนทำเสร็จ ไม่จับเวลา (นับชิ้นอย่างเดียว)
-//   หน้าเครื่องอ่านค่าตอนเข้า + จำไว้ในเครื่อง (ออฟไลน์ใช้ค่าล่าสุด) · ยังไม่รัน SQL = คอลัมน์ไม่มี → 'timed' (ทำงานแบบเดิม)
+// รูปแบบการสแกน (machines.scan_mode · migration-scan-mode.sql): 'timed' (ค่าเริ่ม) = สแกน 2 ครั้ง + จับเวลา · 'count' = สแกนครั้งเดียว
+// หน้าเครื่องจำค่าไว้ใช้ออฟไลน์ · ยังไม่รัน SQL (ไม่มีคอลัมน์) → 'timed'
 const SCAN_MODE_KEY = (id) => "mls-scan-mode:" + (id || "x");
-const SCAN_MODES_ALL_KEY = "mls-scan-modes";   // ★ 2026-10-10: จำโหมดของ "ทุกเครื่อง" { machineId: mode } — ดึงครั้งเดียวได้ทั้งหมด
+const SCAN_MODES_ALL_KEY = "mls-scan-modes";   // โหมดของทุกเครื่อง { machineId: mode } ดึงครั้งเดียว
 function _readAllModes() { try { return JSON.parse(localStorage.getItem(SCAN_MODES_ALL_KEY) || "{}") || {}; } catch { return {}; } }
 export function cachedMachineScanMode(machineId) {
   try {
@@ -454,8 +443,8 @@ export async function setMachineScanMode(machineId, mode) {
   return data || { ok: false, reason: "error" };
 }
 
-// ── ★ 2026-10-10: บัญชีที่ "ล็อกอินได้หลายเครื่องพร้อมกัน" (employees.multi_session · migration-multi-session.sql) ──
-//   คืน { ok, ids:Set } · ยังไม่รัน SQL = { ok:false, missing:true }
+// บัญชีที่ล็อกอินหลายเครื่องพร้อมกันได้ (employees.multi_session · migration-multi-session.sql)
+// คืน { ok, ids:Set } · ยังไม่รัน SQL = { ok:false, missing:true }
 export async function getMultiSessionIds() {
   try {
     const { data, error } = await supabase.rpc("authz_list_multi_session", { p_token: authToken() });
@@ -503,9 +492,8 @@ export async function clearScansReleaseGroup(projectId, releaseOrder, { preview 
 
 const UNIT_SELECT = "*, part_master(*, projects(code, name, status)), release:releases(*)";
 
-// หา part_unit จาก QR code ที่สแกนได้ (ใช้บ่อยในหน้าสแกน)
-// ออนไลน์ = ถามฐานข้อมูล + เก็บลงแคชไว้ใช้ออฟไลน์ · ออฟไลน์/เน็ตมีปัญหา = อ่านจากแคช
-// ★ 2026-12-03 ค้นครั้งล่าสุดใช้แคช (ออฟไลน์ / ต่อเซิร์ฟเวอร์ไม่ได้) → หน้าเครื่องบอก "ไม่มีข้อมูลในเครื่อง" แทน "ไม่พบในระบบ"
+// หา part_unit จาก QR · ออนไลน์ = ถาม DB + เก็บแคช · ออฟไลน์/เน็ตมีปัญหา = อ่านแคช
+// lastQrLookupOffline() ให้หน้าเครื่องบอก "ไม่มีข้อมูลในเครื่อง" แทน "ไม่พบในระบบ"
 let _lastQrFromCache = false;
 export const lastQrLookupOffline = () => _lastQrFromCache;
 export async function findUnitByQr(qrCode) {
@@ -524,7 +512,7 @@ export async function findUnitByQr(qrCode) {
     return (await getCachedUnitAny(qr)) || null;          // เน็ตสะดุด → ลองแคช
   }
   if (data) cacheUnit(data);                              // เก็บไว้ใช้ตอนเน็ตหลุด
-  else uncacheUnit(qr);                                   // ★ Modify: QR ถูกยกเลิก/ลบแล้ว → เอาออกจากแคช (ออฟไลน์จะไม่สแกนผ่าน)
+  else uncacheUnit(qr);                                   // Modify: QR ถูกยกเลิก/ลบแล้ว → เอาออกจากแคช (ออฟไลน์จะไม่สแกนผ่าน)
   return data;
 }
 
@@ -568,7 +556,7 @@ export async function revertReleaseModify({ projectId, releaseOrder, mode, versi
   }
   return data || { ok: false, reason: "error" };
 }
-// แก้วันที่ของ M (target "modify") หรือวันที่ยกเลิก (target "revert") — admin · เก็บประวัติ เดิม → ใหม่
+// target "modify" = วันที่ของ M · "revert" = วันที่ยกเลิก · admin · เก็บประวัติ เดิม → ใหม่
 export async function setReleaseModDate({ modId, target = "modify", date, note = "" }) {
   const { data, error } = await supabase.rpc("set_release_mod_date", {
     p_token: authToken(), p_mod_id: modId, p_target: target, p_date: date, p_note: note || null,
@@ -592,64 +580,9 @@ export async function lookupCancelledQr(qr) {
   } catch { return null; }
 }
 
-// หาชิ้นงานจาก "เบอร์พาร์ท" (แทนการสแกน QR — เผื่อ QR เสีย/พิมพ์เอง)
-// ★ สำคัญ: พาร์ทเดียวอาจมีหลาย release → ถ้าเลือก release มั่ว "เลขรัน (PROCESS/BALANCE)"
-//   จะแยกคนละชุดกับตอนสแกน QR (ที่ได้ release เจาะจงจากตัว QR) → ยอดไม่ตรงกัน
-//   แก้: เลือก "release ที่กำลังทำอยู่" = release ที่มี machine_record ล่าสุดของพาร์ทนี้
-//   → พิมพ์เบอร์พาร์ทแล้วไปนับต่อกับชุดเดียวกับที่สแกน (เลขรันตรงกัน)
-// ทำเป็นขั้น ๆ (เลี่ยง embedded-filter ของ PostgREST ที่ไม่เสถียร):
-export async function findUnitByPartNo(partNo) {
-  const p = String(partNo || "").trim();
-  if (!p) return null;
-  if (typeof navigator !== "undefined" && navigator.onLine === false) return null;  // ต้องมีเน็ต
-  // 1) หาพาร์ทที่ part_no ตรง (ไม่สนตัวพิมพ์เล็ก-ใหญ่/ช่องว่างหัวท้าย)
-  // ★ 2026-10-10 ตรวจรอบ 3: ilike (_ % เป็น wildcard) → เทียบเบอร์ตรงอีกชั้น (ไม่สนตัวพิมพ์) แบบ findPartByNo
-  const { data: pms, error: e1 } = await supabase
-    .from("part_master").select("id, part_no").ilike("part_no", p);
-  if (e1) { console.warn("findUnitByPartNo (part_master) error", e1); return null; }
-  const ids = (pms || []).filter((x) => samePartNo(x.part_no, p)).map((x) => x.id).filter(Boolean);
-  if (!ids.length) return null;                            // ไม่มีพาร์ทเบอร์นี้ในระบบ
-
-  // 2) หา "release ที่กำลังทำอยู่" = release ที่เพิ่งมี machine_record ล่าสุดของพาร์ทนี้
-  //    (จับให้ตรงกับชุดที่สแกน QR อยู่ → เลขรันไม่แตกเป็นคนละชุด)
-  let activeReleaseId = null;
-  const { data: recent } = await supabase
-    .from("machine_records").select("release_id")
-    .in("part_master_id", ids)
-    .not("release_id", "is", null)
-    .order("recorded_at", { ascending: false })
-    .limit(1);
-  if (recent && recent[0]) activeReleaseId = recent[0].release_id;
-
-  // 3) เอา unit สักตัวของ release ที่กำลังทำ (ยังไม่เคยทำ → activeReleaseId=null ค่อย fallback)
-  let u = null;
-  if (activeReleaseId) {
-    const { data } = await supabase
-      .from("part_units").select(UNIT_SELECT)
-      .eq("release_id", activeReleaseId).in("part_master_id", ids)
-      .order("unit_no", { ascending: true }).limit(1);
-    u = (data && data[0]) || null;
-  }
-  // fallback: ยังไม่เคยทำพาร์ทนี้ (ไม่มี record) → เอา unit แรกที่ผูก release แล้ว
-  if (!u) {
-    const { data, error } = await supabase
-      .from("part_units").select(UNIT_SELECT)
-      .in("part_master_id", ids)
-      .order("release_id", { ascending: true, nullsFirst: false })
-      .order("unit_no", { ascending: true }).limit(1);
-    if (error) { console.warn("findUnitByPartNo error", error); return null; }
-    u = (data && data[0]) || null;
-  }
-  if (u) cacheUnit(u);
-  return u;
-}
-
-// พิมพ์เบอร์พาร์ท → คืน "ตัวเลือกระดับโปรเจค" (part_no ไม่ซ้ำในโปรเจคเดียว = 1 โปรเจค 1 part_master)
-// ★ ผู้ใช้เลือกแค่ "โปรเจค" พอ (ไม่ต้องเลือก release) — ระบบ resolve unit ให้เอง
-//   • done = ขั้นตอนนี้ (operation) "เคยทำ" ของโปรเจคนี้ไปกี่ครั้ง → เรียงโปรเจคที่ยังไม่เคยทำขึ้นก่อน
-//     (โปรเจคที่ทำแล้วยังเลือกได้ ไว้แก้งานเสีย)
-//   • unit ตัวแทน = ชิ้นของ "release ที่ยังทำอยู่" (record ล่าสุดของขั้นตอนนี้) ไม่งั้นชิ้นแรกของโปรเจค
-// คืน [{ pmId, code, name, partName, length, doneCount, unit }] เรียงยังไม่เคยทำก่อน · [] ถ้าไม่พบ/ออฟไลน์
+// ผู้ใช้เลือกแค่โปรเจค ระบบ resolve unit เอง · คืน [{ pmId, code, name, partName, length, doneCount, unit }] เรียงยังไม่เคยทำก่อน · [] ถ้าไม่พบ/ออฟไลน์
+// done = จำนวนครั้งที่ขั้นตอนนี้เคยทำในโปรเจค (ที่ทำแล้วยังเลือกได้ ไว้แก้งานเสีย)
+// unit ตัวแทน = ชิ้นของ release ที่ยังทำอยู่ (record ล่าสุดของขั้นตอน) ไม่งั้นชิ้นแรกของโปรเจค
 export async function findManualPartOptions(partNo, operationId = null) {
   const p = String(partNo || "").trim();
   if (!p) return [];
@@ -657,7 +590,7 @@ export async function findManualPartOptions(partNo, operationId = null) {
   // 1) part_master (1 ต่อ 1 โปรเจค) ที่ part_no ตรง
   const { data: pms, error: e1 } = await supabase
     .from("part_master").select("id, part_no, part_name, default_length_mm, projects(code, name, status)")
-    .ilike("part_no", p);   // ★ 2026-10-10 ตรวจรอบ 3: ilike แค่ดึงตัวเลือก (_ % เป็น wildcard) → เทียบตรงข้างล่าง
+    .ilike("part_no", p);   // ilike แค่ดึงตัวเลือก (_ % เป็น wildcard) → เทียบตรงข้างล่าง
   if (e1) { console.warn("findManualPartOptions (part_master) error", e1); return []; }
   // ตัดโปรเจคที่ "ปิดแล้ว" ออก — บันทึกไม่ได้อยู่แล้ว ไม่ต้องให้เลือก (ถ้าต้องแก้งาน ให้แอดมินเปิดโปรเจคก่อน)
   const masters = (pms || []).filter((m) => samePartNo(m.part_no, p) && m.projects?.status !== "closed");
@@ -702,13 +635,12 @@ export async function findManualPartOptions(partNo, operationId = null) {
 // โหลดชิ้นงานล่วงหน้ามาเก็บในเครื่อง (เรียกตอนออนไลน์) เพื่อให้สแกนออฟไลน์เจอข้อมูล
 // จำกัดจำนวนไว้กันหน่วง — ดึงล็อตล่าสุดก่อน (โอกาสถูกสแกนสูงสุด)
 let _prefetchingUnits = false;
-// ★ รอบ 11 (B27): โหลดล่วงหน้าไม่เกิน 1 ครั้ง / 20 นาที ต่อเครื่อง (เดิมทุกครั้งที่เปิดหน้า + ทุกครั้งที่เน็ตกลับ
-//   → เน็ตในโรงงานกระพริบทีเดียว 50 แท็บเล็ตยิงพร้อมกัน ~200 คำขอหนัก) · force = บังคับโหลด
+// โหลดล่วงหน้าไม่เกิน 1 ครั้ง / 20 นาทีต่อเครื่อง — ไม่งั้นเน็ตกระพริบทีเดียวทุกแท็บเล็ตยิงคำขอหนักพร้อมกัน · force = บังคับโหลด
 const PREFETCH_AT_KEY = "mls-prefetch-units-at";
 const PREFETCH_EVERY_MS = 20 * 60 * 1000;
 export async function prefetchUnitsForOffline(limit = 4000, { force = false } = {}) {
   if (typeof navigator !== "undefined" && navigator.onLine === false) return 0;
-  if (_prefetchingUnits) return 0;                 // ★ กันรันซ้อน (mount + online event + เน็ตกระพริบ) = โหลดซ้ำหลายพันแถวโดยเปล่าประโยชน์
+  if (_prefetchingUnits) return 0;                 // กันรันซ้อน (mount + online event) โหลดหลายพันแถวซ้ำ
   if (!force) {
     try { const at = Number(localStorage.getItem(PREFETCH_AT_KEY)) || 0; if (Date.now() - at < PREFETCH_EVERY_MS) return 0; } catch { /* ignore */ }
   }
@@ -728,8 +660,7 @@ export async function prefetchUnitsForOffline(limit = 4000, { force = false } = 
       if (data.length < pageSize) break;
       from += pageSize;
     }
-    // ★ 2026-12-03 แม่แบบต่อแถว Release (1 ก้อน / แถว · ไม่ใช่ทุก QR) → สแกนออฟไลน์เจอทุกป้ายของงานที่ปล่อยใน 400 วัน
-    //   (เดิมเจอแค่ 4,000 QR ล่าสุด · งานที่ปล่อยนานกว่านั้นขึ้น "ไม่พบเบอร์พาร์ท") · ไม่เอาโปรเจคที่ปิดแล้ว / แถวที่ยกเลิก
+    // แม่แบบ 1 ก้อนต่อแถว Release (ไม่ใช่ทุก QR) → สแกนออฟไลน์เจอทุกป้ายของงานที่ปล่อยใน 400 วัน · ไม่เอาโปรเจคปิด / แถวยกเลิก
     try {
       const since = new Date(Date.now() - 400 * 86400000).toISOString();
       const PM = "id, project_id, part_no, part_name, material, unit_weight, routing, created_at, default_length_mm, mdf_no, rev, inventory_code, kind, projects(code, name, status)";
@@ -743,7 +674,7 @@ export async function prefetchUnitsForOffline(limit = 4000, { force = false } = 
         if (data.length < 1000) break;
       }
     } catch (e) { console.warn("prefetch release templates", e); }
-    // ★ Modify: QR ที่ถูกยกเลิก (ลดจำนวน/ยกเลิก Part) → ลบออกจากแคช กันเครื่องออฟไลน์สแกนผ่าน
+    // Modify: QR ที่ถูกยกเลิก → ลบจากแคช กันเครื่องออฟไลน์สแกนผ่าน
     try {
       const { data: gone, error: gErr } = await supabase.rpc("list_cancelled_qr", { p_limit: 5000 });
       if (!gErr && Array.isArray(gone) && gone.length) await uncacheUnitsBulk(gone);
@@ -761,19 +692,19 @@ export async function getReleaseProgress(releaseId, operationId = null) {
   // นับ "แยกตามขั้นตอน (operation) ของเครื่องนี้" — เครื่องตัด/เจาะ/บาก มีตัวนับของตัวเอง
   // ยึดตามเครื่องจักรเป็นหลัก: เจาะไปกี่ชิ้น OF จำนวนสั่ง โดยไม่รวมยอดของขั้นตอนอื่น
   const key = releaseId + (operationId ? "|" + operationId : "");
-  // ★ นับงานค้างคิว "เฉพาะขั้นตอนนี้" (กันเครื่องหลายขั้นตอนนับข้ามกันตอนออฟไลน์)
+  // นับงานค้างคิวเฉพาะขั้นตอนนี้ (กันเครื่องหลายขั้นตอนนับข้ามกันตอนออฟไลน์)
   const queued = queuedQtyForRelease(releaseId, operationId);
   if (typeof navigator !== "undefined" && navigator.onLine === false) {
     return (await getCachedProgress(key)) + queued;
   }
-  // ★ รอบ 11 (B24): รวมยอดฝั่ง server ครั้งเดียว (station_progress) — ไม่ต้องโหลดทุกแถวมารวม
+  // รวมยอดฝั่ง server ครั้งเดียว (station_progress) ไม่ต้องโหลดทุกแถว
   const sp = await stationProgressRpc({ releaseId, operationId });
   if (sp.ok) {
     setCachedProgress(key, sp.done);
     return sp.done + queued;
   }
   if (sp.error) return (await getCachedProgress(key)) + queued;
-  // ยังไม่ได้รัน migration-audit-round11.sql → แบบเดิม (แบ่งหน้า + เรียงด้วย id กันแถวซ้ำ/หาย)
+  // ยังไม่รัน migration-audit-round11.sql → แบ่งหน้า + เรียงด้วย id กันแถวซ้ำ/หาย
   let done = 0; const pageSize = 1000; let from = 0;
   for (;;) {
     let q = supabase.from("machine_records").select("quantity").eq("release_id", releaseId);
@@ -792,7 +723,7 @@ export async function getReleaseProgress(releaseId, operationId = null) {
   return done + queued;
 }
 
-// station_progress RPC (รอบ 11) — { ok, done, unitOpCount, lock } · ยังไม่ติดตั้ง = { ok:false, missing:true } · พลาด = { ok:false, error }
+// station_progress RPC → { ok, done, unitOpCount, lock } · ยังไม่ติดตั้ง = { ok:false, missing:true } · พลาด = { ok:false, error }
 let _spMissing = false;
 async function stationProgressRpc({ releaseId, operationId, machineId = null, partUnitId = null, sinceIso = null }) {
   if (_spMissing) return { ok: false, missing: true };
@@ -810,14 +741,13 @@ async function stationProgressRpc({ releaseId, operationId, machineId = null, pa
     done: Number(data?.done) || 0,
     unitOpCount: Number(data?.unit_op_count) || 0,
     lock: { finishedExists: !!data?.finished_exists, inProcessExists: !!data?.inprocess_exists },
-    // ★ 2026-12-15 (#5): ใครบันทึกป้ายนี้ขั้นตอนนี้เป็นคนแรก (ไม่มี = null) + ชนิดป้าย (unit / lot / null = ป้ายเก่า) · ฐานก่อนชุด 3 = null ทั้งคู่
+    // holder = ใครบันทึกป้ายนี้ขั้นตอนนี้คนแรก (ไม่มี = null) · scope = unit / lot / null (ป้ายเก่า) · ฐานก่อนชุด 3 = null ทั้งคู่
     holder: data?.unit_holder || null,
     scope: data?.label_scope || null,
   };
 }
 
-// ข้อมูลตอนสแกนหน้าเครื่อง (เลขวิ่ง + เตือน rework + ล็อกสถานะ) ในคำขอเดียว — เดิมยิง 3 คำขอต่อกัน
-//   คืน { done (รวมงานค้างคิวแล้ว), dup, lock } · ออฟไลน์/พลาด = ใช้ snapshot + ไม่ล็อก (fail-open เหมือนเดิม)
+// ข้อมูลตอนสแกนในคำขอเดียว คืน { done (รวมคิวแล้ว), dup, lock } · ออฟไลน์/พลาด = snapshot + ไม่ล็อก (fail-open)
 export async function getStationScanInfo({ releaseId, operationId, machineId, partUnitId, sinceIso }) {
   const none = { finishedExists: false, inProcessExists: false };
   if (!releaseId || !operationId) return { done: null, dup: 0, lock: none };
@@ -830,7 +760,7 @@ export async function getStationScanInfo({ releaseId, operationId, machineId, pa
     setCachedProgress(key, sp.done);
     return { done: sp.done + queued, dup: sp.unitOpCount, lock: machineId ? sp.lock : none, holder: sp.holder, scope: sp.scope };
   }
-  // ยังไม่ติดตั้ง/พลาด → วิธีเดิม แต่ยิงพร้อมกัน
+  // ยังไม่ติดตั้ง/พลาด → แยกคำขอ แต่ยิงพร้อมกัน
   const [done, dup, lock] = await Promise.all([
     getReleaseProgress(releaseId, operationId),
     partUnitId ? countUnitOpRecords(partUnitId, operationId) : Promise.resolve(0),
@@ -838,7 +768,6 @@ export async function getStationScanInfo({ releaseId, operationId, machineId, pa
   ]);
   return { done, dup, lock };
 }
-
 
 // นับว่าชิ้นนี้ (part_unit) เคยถูกบันทึก "ขั้นตอนนี้" ไปแล้วกี่ครั้ง — ใช้เตือน rework ตอนสแกน
 // คืน 0 เมื่อไม่มี/ออฟไลน์/ผิดพลาด (ไม่บล็อกการทำงาน — แค่ข้อมูลเสริมสำหรับเตือน)
@@ -882,7 +811,6 @@ export async function getScanStatusLock(releaseId, operationId, machineId, since
   } catch (e) { console.warn("getScanStatusLock exception", e); return none; }
 }
 
-
 // ลบทั้งโปรเจค พร้อม Part Master / Release / QR / ประวัติสแกนทั้งหมดที่อยู่ใต้โปรเจคนั้น
 // (ลบจากลูกไปหาแม่ตามลำดับ FK: scan_logs → part_units → releases → part_master → projects)
 // Caller ต้องแจ้งเตือนผู้ใช้ก่อนเสมอ — ฟังก์ชันนี้ไม่เช็คว่ามีการสแกนไปแล้วหรือยัง
@@ -894,7 +822,7 @@ export async function deleteProjectCascade(projectId) {
 
 // ใช้ประเมินก่อนลบ/แก้ไขโปรเจค — บอกว่าใต้โปรเจคนี้มี Part/Release/QR ที่สแกนแล้วกี่ชิ้น
 export async function getProjectImpact(projectId) {
-  // ★ รอบ 11: RPC เดียว รวม "งานหน้าเครื่อง" ด้วย (ไม่มี RPC = วิธีเดิม · stationRecords = null ไม่ทราบ)
+  // RPC เดียว รวมงานหน้าเครื่องด้วย · ไม่มี RPC = นับเอง และ stationRecords = null (ไม่ทราบ)
   {
     const { data, error } = await supabase.rpc("project_delete_impact", { p_project_id: projectId });
     if (!error && data) {
@@ -910,18 +838,15 @@ export async function getProjectImpact(projectId) {
       e.code = "impact_unknown"; throw e;
     }
   }
-  // นับทุกอย่างด้วย count query (head:true) + inner join → ไม่ดึงแถว ไม่ติดเพดาน 1000
-  //   เดิม: select id ของ part/release มานับ (partIds/releaseIds) → PostgREST ตัดที่ 1000 แถวเงียบ ๆ
-  //         → โปรเจกต์ใหญ่ (>1000 part เช่น 840→โตขึ้น) แสดง "ผลกระทบตอนลบ" ต่ำกว่าจริง → ด่านยืนยันลบ (พิมพ์รหัส) อ่อนลง
-  //   ใหม่: นับตรงจาก project_id (part_master) และผ่าน part_master!inner (releases/part_units) → เลขจริงเสมอ ไม่ว่าโปรเจกต์ใหญ่แค่ไหน
+  // นับด้วย count query (head:true) + inner join ไม่ดึง id มานับ — PostgREST ตัดที่ 1000 แถวเงียบ ๆ
+  // ยอดต่ำกว่าจริงทำให้ด่านยืนยันลบ (พิมพ์รหัส) อ่อนลง
   const [pc, rc, uc, sc] = await Promise.all([
     supabase.from("part_master").select("id", { count: "exact", head: true }).eq("project_id", projectId),
     supabase.from("releases").select("id, part_master!inner(project_id)", { count: "exact", head: true }).eq("part_master.project_id", projectId),
     supabase.from("part_units").select("id, part_master!inner(project_id)", { count: "exact", head: true }).eq("part_master.project_id", projectId),
     supabase.from("part_units").select("id, part_master!inner(project_id)", { count: "exact", head: true }).eq("part_master.project_id", projectId).neq("status", "released"),
   ]);
-  // ★ รอบ 11 (A8): อ่านพลาด (เน็ต/5xx/timeout) ห้ามถือว่า "0" — เดิมทำให้ด่านยืนยันลบ (พิมพ์รหัส) หายไป
-  //   แล้วลบประวัติสแกนทิ้งได้ด้วยคลิกเดียว → โยน error ให้หน้าจอหยุดการลบ
+  // อ่านพลาด (เน็ต/5xx/timeout) ห้ามถือว่า 0 — ด่านยืนยันลบจะหายและประวัติสแกนถูกลบได้ → throw
   // เทส: test_63_src_sync (ข้อ 6)
   const bad = [pc, rc, uc, sc].find((x) => x.error || x.count == null);
   if (bad) {
@@ -947,21 +872,18 @@ export async function countReleaseStationRecords(releaseId) {
   if (error || count == null) { console.warn("countReleaseStationRecords error", error); throw (error || new Error("count_failed")); }
   return count;
 }
-// ★ 2026-12-04 ผู้ใช้: "ปรับความเร็วขึ้นอีก 10 เท่า" — หลายหน้าโหลด Release ทุกโปรเจค (~9,000 แถว · ~7 MB) แล้วกรองเหลือโปรเจคเดียว
-//   → กรองที่ฐานข้อมูล: { projectId } = เฉพาะโปรเจคนั้น · { releaseOrder } = เฉพาะเลขใบ · { ids } = เฉพาะแถวที่ระบุ
+// กรองที่ฐานข้อมูล (โหลดทุกโปรเจคหนักมาก): { projectId } · { releaseOrder } = เฉพาะเลขใบ · { ids } = เฉพาะแถว
 export async function getReleasesFull(opts = {}) {
   const { projectId = null, releaseOrder = null, ids = null } = opts || {};
-  // ★ page 1000 กัน PostgREST ตัดที่ 1000 แถวเงียบ ๆ — ที่ 10 ปี releases เกิน 1000 แล้ว
-  //   (ถ้าไม่ page ตัวเลือก "ล้างข้อมูลสแกน" จะขาดโปรเจค/Release เก่าไป)
-  // ★ 2026-10-10 ตรวจรอบ 3: หน้าไหนโหลดพลาด = โยน error (เดิม break คืนรายการไม่ครบเงียบๆ → ตัวเลือก/ยอดขาดหายโดยไม่รู้ตัว)
-  // ★ 2026-12-04 โหลดหลายหน้าพร้อมกัน (fetchAllPages)
+  // แบ่งหน้า 1000 กัน PostgREST ตัดเงียบ ๆ (releases เกิน 1000 ได้)
+  // หน้าไหนโหลดพลาด = โยน error ไม่คืนรายการไม่ครบ
   const mk = (withCount) => supabase
     .from("releases")
     .select(`*, part_master${projectId ? "!inner" : ""}(part_no, part_name, kind, routing, project_id, material, projects(code, name, status)), employee:employees(name)`, withCount ? { count: "exact" } : undefined)
     .match(projectId ? { "part_master.project_id": projectId } : {})
     .match(releaseOrder ? { release_order: releaseOrder } : {})
     .order("release_date", { ascending: false })
-    .order("id", { ascending: true });   // ★ 2026-10-10 ตรวจรอบ 3: release_date ซ้ำได้ + แบ่งหน้า OFFSET = แถวซ้ำ/หายเงียบๆ → ต่อท้ายด้วย id
+    .order("id", { ascending: true });   // release_date ซ้ำได้ + แบ่งหน้า OFFSET = แถวซ้ำ/หาย → ต่อท้ายด้วย id
   try {
     if (ids) {   // ตาม id: ทีละ 150 (URL ไม่ยาวเกิน)
       const u = [...new Set(ids)]; let out = [];
@@ -1011,8 +933,8 @@ export async function getReleaseMachineProgress(releaseId) {
   return Array.isArray(arr) ? arr : [];
 }
 
-// ★ 2026-11-11 ชนิดป้าย QR ต่อ Release (unit = รายชิ้น 1 OF N · lot = รวมล็อต) — บันทึกตอนกดพิมพ์ (migration-label-scope.sql)
-//   scopes = { <release_id>: "unit" | "lot" } · ยังไม่ได้รัน SQL → { ok:false, reason:"not_installed" } (แอปจำในเครื่องนี้แทน)
+// ชนิดป้าย QR ต่อ Release บันทึกตอนพิมพ์ (migration-label-scope.sql) · scopes = { <release_id>: "unit" | "lot" }
+// ยังไม่รัน SQL → { ok:false, reason:"not_installed" } (แอปจำในเครื่องแทน)
 let _labelScopeMissing = false;
 export async function saveReleaseLabelScopes(scopes) {
   const keys = Object.keys(scopes || {});
@@ -1059,8 +981,6 @@ export async function setReleaseMaterialLength(releaseId, length) {
   return data || { ok: true };
 }
 
-
-
 // แก้ "1 การสแกน" ครบทุกช่องรายสแกน (แอดมิน) — จำนวน/น้ำหนัก/เวลา/สถานะ/วันเวลา/ขั้นตอน · ดู migration-edit-scan.sql
 // qty=0 → ลบทั้งสแกน · weight=null → คิดอัตโนมัติจากจำนวน · ช่องอื่น null = ไม่แก้
 export async function editScan(partUnitId, scannedAt, opts = {}) {
@@ -1079,11 +999,11 @@ export async function editScan(partUnitId, scannedAt, opts = {}) {
     p_slow_reason: slowReason == null ? null : String(slowReason),   // null = ไม่แตะ · '' = ล้าง
     p_slow_note: slowNote == null ? null : String(slowNote),
   };
-  // ★ 2026-10-10 ตรวจรอบ 3: ระบุเครื่อง (migration-edit-scan-machine.sql) — ยังไม่ได้รัน SQL = ส่งแบบเดิม
+  // ยังไม่ได้รัน migration-edit-scan-machine.sql (ไม่มี p_machine_id) = ส่งแบบไม่ระบุเครื่อง
   let { data, error } = await supabase.rpc("edit_scan", machineId ? { ...args, p_machine_id: machineId } : args);
   if (error && machineId && isMissingFnErr(error)) ({ data, error } = await supabase.rpc("edit_scan", args));
   if (error) { console.warn("edit_scan error", error); flagAuth(error); throw error; }
-  if (data && data.ok === false) throw new Error(editScanText(data));   // ★ ไฟล์ 44: ข้อความ TH (i18n แปล EN) แทนรหัสดิบ
+  if (data && data.ok === false) throw new Error(editScanText(data));
   return data || { ok: true };
 }
 
@@ -1108,23 +1028,20 @@ export async function machineReportSummary(since) {
   return data || { ok: true, downtime: [], slow: [] };
 }
 
-// ════════════════════════════════════════════════════════════════════════════
-// ★ รอบ 13: แจ้งหยุด / พร้อมทำงาน / เหตุผลรอบช้า — "ทำตอนออฟไลน์ได้"
-//   ทุกเรื่องเข้าคิวในเครื่องก่อน (เวลาที่กดจริง + client_id) แล้วส่งตามลำดับ (หยุด → พร้อม ไม่สลับกัน)
-//   ส่งซ้ำ (ตอบกลับหาย) = server คืนผลเดิม ไม่สร้างซ้ำ · ดู migration-round13.sql
-//   ev = { kind: 'stop'|'ready'|'slow', machine_id, reason, note, op_id, rec_id, rec_client, at, qid, owner, ts, attempts }
-// ════════════════════════════════════════════════════════════════════════════
+// แจ้งหยุด / พร้อมทำงาน / เหตุผลรอบช้า ทำออฟไลน์ได้: เข้าคิวในเครื่องก่อน (เวลาที่กดจริง + client_id) แล้วส่งตามลำดับ (หยุด → พร้อม ไม่สลับกัน)
+// ส่งซ้ำ (ตอบกลับหาย) = server คืนผลเดิม ไม่สร้างซ้ำ · ดู migration-round13.sql
+// ev = { kind: 'stop'|'ready'|'slow', machine_id, reason, note, op_id, rec_id, rec_client, at, qid, owner, ts, attempts }
 const EV_Q_KEY = "mls-stn-events";
 const evListeners = new Set();
 let _evMem = null;   // สำรองเมื่อ localStorage ใช้ไม่ได้
-// ★ 2026-10-10 ตรวจรอบ 3: เขียน localStorage ไม่ได้ (เต็ม) → ในหน่วยความจำใหม่กว่า · เดิมอ่านกลับได้รายการเก่าในที่เก็บ = เรื่องใหม่หายเงียบ
-//   (อ่านจากที่เก็บตามปกติเมื่อเขียนได้ — ให้แท็บอื่นเห็นรายการเดียวกัน)
+// เขียน localStorage ไม่ได้ (เต็ม) = ของในหน่วยความจำใหม่กว่า ไม่งั้นอ่านได้รายการเก่าแล้วเรื่องใหม่หายเงียบ
+// เขียนได้ = อ่านจากที่เก็บตามปกติ ให้แท็บอื่นเห็นรายการเดียวกัน
 let _evMemDirty = false;
 function evRead() {
   if (_evMemDirty && _evMem) return _evMem;
   try { const raw = localStorage.getItem(EV_Q_KEY); if (raw) return JSON.parse(raw) || []; return _evMem || []; } catch { return _evMem || []; }
 }
-// คืน true = เก็บลงเครื่องได้ (★ 2026-10-10 ตรวจรอบ 3)
+// คืน true = เก็บลงเครื่องได้
 function evWrite(a) {
   _evMem = a;
   let ok = true;
@@ -1189,7 +1106,7 @@ async function _flushStationEvents() {
       } catch (e) { error = e; }
       if (error) {
         if (isAuthError(error)) { authExpired = true; break; }
-        if (isTransportErr(error)) break;                                  // เน็ตสะดุด → หยุดรอบนี้ (คงลำดับ) ลองใหม่รอบหน้า · ★ 2026-10-10 ตรวจรอบ 3: error ที่มี SQLSTATE นับเป็นครั้งที่ลอง (ไม่ค้างตลอดไป)
+        if (isTransportErr(error)) break;                                  // เน็ตสะดุด → หยุดรอบนี้ (คงลำดับ) · error ที่มี SQLSTATE นับเป็นครั้งที่ลอง ไม่ค้างตลอดไป
         const at = (Number(it.attempts) || 0) + 1;
         if (at >= 20) { done.add(it.qid); _evResults.set(it.qid, { ok: false, reason: "retry_exhausted" }); }
         else { bumped.set(it.qid, at); blockedMachines.add(it.machine_id); }
@@ -1225,8 +1142,8 @@ export async function sendStationEvent(ev) {
   if (_evFlushP) await _evFlushP;          // มีรอบส่งค้างอยู่ (ไม่รวมเรื่องนี้) → รอจบแล้วส่งรอบใหม่
   await flushStationEvents();
   if (evRead().some((x) => x.qid === it.qid)) {
-    // ★ 2026-10-10 ตรวจรอบ 3: เก็บลงเครื่องไม่ได้ + ส่งไม่ผ่าน → แจ้งว่าไม่สำเร็จ (เดิมคืน ok:true แต่เรื่องหายเมื่อรีโหลด)
-    //   เอาออกจากคิวในหน่วยความจำด้วย — กันส่งทีหลังซ้ำกับที่ผู้ใช้กดใหม่
+    // เก็บลงเครื่องไม่ได้ + ส่งไม่ผ่าน → แจ้งว่าไม่สำเร็จ ไม่งั้นเรื่องหายเมื่อรีโหลด
+    // เอาออกจากคิวในหน่วยความจำด้วย กันส่งทีหลังซ้ำกับที่ผู้ใช้กดใหม่
     if (!persisted) {
       evWrite(evRead().filter((x) => x.qid !== it.qid));
       return { ok: false, reason: "storage_full", message: "ที่เก็บข้อมูลเต็ม — บันทึกไม่สำเร็จ" };
@@ -1247,8 +1164,7 @@ if (typeof window !== "undefined") {
   setInterval(() => { if (evRead().length) flushStationEvents(); }, 20000);
 }
 
-// ── สถานะหน้าเครื่อง (heartbeat รอบ 13) ─────────────────────────────────────────
-// รุ่นของแอป = ชื่อไฟล์ JS หลักที่โหลดอยู่ (เปลี่ยนทุกครั้งที่ deploy) → ออฟฟิศเห็นว่าแท็บเล็ตไหนยังรันโค้ดเก่า
+// รุ่นของแอป = ชื่อไฟล์ JS หลักที่โหลดอยู่ (เปลี่ยนทุก deploy) → ออฟฟิศเห็นว่าแท็บเล็ตไหนยังรันโค้ดเก่า
 export function appBuildId() {
   try {
     const s = [...document.querySelectorAll("script[src]")].map((x) => x.getAttribute("src") || "").find((src) => /assets\/index-[\w-]+\.js/.test(src));
@@ -1365,14 +1281,14 @@ export async function reportSummary({ from, to, bucket = "none", group = "none",
   return data || { ok: false, reason: "error" };
 }
 
-// ★ 2026-12-01 ตร.ม. งานประกอบแผง / แพ็ก ต่อวัน (ขนาดแผงจากแบบ) · ดู migration-capacity-backlog-2026-12-01.sql
+// ดู migration-capacity-backlog (ขนาดแผงมาจากแบบ)
 export async function capacityArea({ from, to, filters = {} }) {
   const clean = {}; Object.entries(filters || {}).forEach(([k, v]) => { if (v != null && v !== "") clean[k] = v; });
   const { data, error } = await supabase.rpc("capacity_area", { p_token: authToken(), p_from: from, p_to: to, p_filters: clean });
   if (error) { if (isMissingFnErr(error)) return { ok: false, reason: "missing" }; flagAuth(error); return { ok: false, reason: error.message }; }
   return data || { ok: false, reason: "error" };
 }
-// ★ 2026-12-01 งานค้างต่อแผนก (ปล่อยแล้ว − สแกนทำแล้ว) · ดู migration-capacity-backlog-2026-12-01.sql
+// งานค้างต่อแผนก = ปล่อยแล้ว − สแกนทำแล้ว · ดู migration-capacity-backlog
 export async function capacityBacklog(filters = {}) {
   const clean = {}; Object.entries(filters || {}).forEach(([k, v]) => { if (v != null && v !== "") clean[k] = v; });
   const { data, error } = await supabase.rpc("capacity_backlog", { p_token: authToken(), p_filters: clean });
@@ -1418,7 +1334,7 @@ export async function setReleaseMachineDone(releaseId, machineId, target) {
   });
   if (error) { console.warn("set_release_machine_done error", error); flagAuth(error); throw error; }
   if (data && data.ok === false) {
-    const e = new Error(data.message || data.reason || "failed");   // ★ รอบ 11: lot_partial มีข้อความอธิบาย
+    const e = new Error(data.message || data.reason || "failed");
     e.code = data.reason; e.data = data;
     throw e;
   }
@@ -1433,9 +1349,8 @@ export async function getProjectStationProgress() {
   return data || {};
 }
 
-// ดึงรายชื่อพนักงานแบบเลือกคอลัมน์ชัดเจน (ไม่รวม password_hash)
-// จำเป็น เพราะ migration เพิกถอนสิทธิ์อ่านคอลัมน์ password_hash แล้ว — select * จะ error
-// ★ รอบ 12 (C1): อ่านผ่าน employees_list (ต้องล็อกอิน) — ไฟล์ lockdown ปิดรหัสพนักงานจาก anon · ยังไม่ติดตั้ง = อ่านตารางตรงแบบเดิม
+// เลือกคอลัมน์ชัดเจน: สิทธิ์อ่าน password_hash ถูกเพิกถอน select * จะ error
+// อ่านผ่าน employees_list (ต้องล็อกอิน) · ยังไม่ติดตั้ง = อ่านตารางตรง
 let _empListMissing = false;
 export async function getEmployees() {
   if (!_empListMissing) {
@@ -1453,7 +1368,6 @@ export async function getEmployees() {
 }
 
 // ── RPC wrappers (atomic operations ฝั่ง DB — ดู migration-fixes.sql) ─────────
-
 
 // ── Offline scan queue (localStorage) — โหมดหน้าเครื่องกันสแกนหายเมื่อเน็ตสะดุด ────
 const SCAN_Q_KEY = "mls-scan-queue";
@@ -1473,14 +1387,13 @@ function qWrite(a) {
   }
 }
 export function onScanQueue(cb) { scanQListeners.add(cb); return () => scanQListeners.delete(cb); }
-// รวมจำนวนชิ้นที่ค้างคิว (ยังไม่ซิงค์) ของ release หนึ่ง — ใช้ทำ running number ให้ตรงตอนออฟไลน์
-// ★ แยกตาม "ขั้นตอน (operation)" ด้วย — กันเครื่องหลายขั้นตอนที่สลับงานบน release เดียวกัน
-//   ตอนออฟไลน์ แล้วยอดคืบหน้าของแต่ละขั้นตอนนับข้ามกันจนเกินจริง
+// ใช้ทำ running number ให้ตรงตอนออฟไลน์ · แยกตามขั้นตอน (operation) ด้วย
+// กันเครื่องหลายขั้นตอนที่สลับงานบน release เดียวกันนับยอดข้ามกันจนเกินจริง
 function queuedQtyForRelease(releaseId, operationId = null) {
   if (!releaseId) return 0;
   return qRead().reduce((s, it) => {
     if (it.release_id !== releaseId) return s;
-    if (_syncedQids.has(it.qid)) return s;   // ★ รอบ 11: ส่งขึ้น server แล้ว (ยังไม่ได้ลบออกจากที่เก็บ) → นับใน DB แล้ว ไม่นับซ้ำ
+    if (_syncedQids.has(it.qid)) return s;   // server รับแล้ว (ยังไม่ได้ลบจากที่เก็บ) → นับใน DB แล้ว ไม่นับซ้ำ
     // ถ้าระบุขั้นตอน → นับเฉพาะงานค้างของขั้นตอนนั้น (machineWork ที่ p_operation_id ตรง)
     if (operationId && it.machineWork && it.machineWork.p_operation_id !== operationId) return s;
     return s + (Number(it.machineWork?.p_quantity) || 0);
@@ -1493,9 +1406,8 @@ function isNetworkErr(error) {
   const msg = `${error?.message || ""} ${error?.details || ""} ${error?.hint || ""}`;
   return /abort|failed to fetch|network ?error|load failed|timed? ?out|fetch|connection|econn|socket|unavailable|temporar|overload|too many request|rate limit|bad gateway|gateway time|internal server|server error/i.test(msg);
 }
-// ★ 2026-10-10 ตรวจรอบ 3: แยก "ส่งไม่ถึง server" (เน็ต/timeout/abort/502-504) ออกจาก "server รับแล้วแต่ error"
-//   error ที่มี SQLSTATE (เช่น 57014 statement timeout) = server ประมวลผลแล้ว → นับเป็นครั้งที่ลอง (เดิมเข้า regex เน็ตสะดุด
-//   → ไม่นับเพดานเลย ค้างหัวคิวตลอดไป) · ใช้เฉพาะตอนซิงค์คิว (isNetworkErr เดิมยังใช้ตัดสินใจ "เข้าคิว" ตอนบันทึกสด)
+// แยก "ส่งไม่ถึง server" (เน็ต/timeout/abort/502-504) จาก error ที่มี SQLSTATE (server ประมวลผลแล้ว → นับเป็นครั้งที่ลอง กันค้างหัวคิวตลอดไป)
+// ใช้เฉพาะตอนซิงค์คิว · ตอนบันทึกสดยังตัดสินใจ "เข้าคิว" ด้วย isNetworkErr
 function hasSqlState(error) {
   const c = String((error && error.code) || "");
   return /^[0-9A-Z]{5}$/.test(c) && !/^08/.test(c);   // 08xxx = connection exception (ถือเป็นเน็ต)
@@ -1509,11 +1421,8 @@ function isTransportErr(error) {
   if (hasSqlState(error)) return false;
   return isNetworkErr(error);
 }
-// ★ V7: ตรวจว่า error = "ยังไม่มี RPC record_scan_by_qr_idem" (ยังไม่ได้รัน migration) → fallback ใช้ตัวเดิม
-//   กัน deploy ผิดลำดับ (วางไฟล์ก่อนรัน SQL) แล้วสแกนออฟฟิศพัง
-// ★ 2026-10-10 ตรวจรอบ 3: แคบลง — เดิมจับ "does not exist" ทุกแบบ (relation/column ไม่มี ในฟังก์ชันที่มีอยู่จริง)
-//   = เข้าใจผิดว่ายังไม่ได้รัน SQL · ตอนนี้: PGRST202 / "could not find the function" / 42883 "function … does not exist"
-//   fnName (ไม่บังคับ) = ต้องเอ่ยชื่อฟังก์ชันนั้นด้วย (กัน 42883 ของฟังก์ชันอื่นที่ถูกเรียกข้างใน)
+// error = "ยังไม่มี RPC" (ยังไม่ได้รัน migration) → fallback ใช้ตัวเดิม · จับแค่ PGRST202 / "could not find the function" / 42883 "function … does not exist"
+// ("does not exist" แบบอื่นอาจเป็น relation/column) · fnName (ไม่บังคับ) = ต้องเอ่ยชื่อนั้น กัน 42883 ของฟังก์ชันที่ถูกเรียกข้างใน
 function isMissingFnErr(error, fnName) {
   if (!error) return false;
   const code = String(error.code || "");
@@ -1534,7 +1443,7 @@ function isMissingFnSure(error, fnName) {
 const REJECT_Q_KEY = "mls-scan-rejected";
 const rejectListeners = new Set();
 function rjRead() { try { return JSON.parse(localStorage.getItem(REJECT_Q_KEY)) || []; } catch { return []; } }
-// ★ รอบ 11 (B28): เขียนไม่ได้ (ที่เก็บเต็ม) → คืน false (เดิม throw แล้วงานหายจากทั้ง 2 คิว)
+// เขียนไม่ได้ (ที่เก็บเต็ม) → คืน false · ถ้า throw งานจะหายจากทั้ง 2 คิว
 function rjWrite(a) {
   try { localStorage.setItem(REJECT_Q_KEY, JSON.stringify(a)); }
   catch (e) {
@@ -1563,8 +1472,8 @@ export function onRejectedQueue(cb) { rejectListeners.add(cb); return () => reje
 export function listRejected() { return rjRead(); }
 // เอากลับเข้าคิวลองซิงค์ใหม่ (เช่นหลังออฟฟิศกู้ล็อตคืน)
 let _retryAfterFlush = false;
-// ★ 2026-10-10 ตรวจรอบ 3: หลายแท็บ — ซิงค์คิว / ย้าย rejected กลับคิว ผ่าน Web Lock เดียวกัน (ไม่ทับกันข้ามแท็บ)
-//   เบราว์เซอร์ไม่มี navigator.locks = ทำแบบเดิม (กันได้เฉพาะในแท็บเดียว)
+// หลายแท็บ: ซิงค์คิว / ย้าย rejected กลับคิว ใช้ Web Lock เดียวกัน ไม่ทับกัน
+// เบราว์เซอร์ไม่มี navigator.locks = กันได้เฉพาะในแท็บเดียว
 const SCAN_Q_LOCK = "mls-scan-queue";
 function hasLocks() { try { return typeof navigator !== "undefined" && !!navigator.locks && typeof navigator.locks.request === "function"; } catch { return false; } }
 export function retryRejected() {
@@ -1573,23 +1482,21 @@ export function retryRejected() {
   catch (e) { console.warn("retryRejected lock", e); _retryRejected(); }
 }
 function _retryRejected() {
-  // ★ 2026-10-10: กำลังซิงค์อยู่ = รอให้จบรอบก่อน — ไม่งั้นงานที่รอบนี้เพิ่งย้ายไป rejected (qid อยู่ใน done)
-  //   ถูกย้ายกลับคิวหลัก แล้ว commit() ของรอบซิงค์ลบทิ้งตาม qid → หายจากทั้ง 2 คิว
+  // กำลังซิงค์ = รอให้จบรอบก่อน ไม่งั้นงานที่เพิ่งย้ายไป rejected (qid อยู่ใน done)
+  // ถูกย้ายกลับคิวหลัก แล้ว commit() ลบทิ้งตาม qid → หายจากทั้ง 2 คิว
   if (_flushing) { _retryAfterFlush = true; return; }
   const rj = rjRead(); if (!rj.length) return;
   const q = qRead();
-  // ★ ตัด attempts ออกด้วย — ไม่งั้น item ที่เคยพลาด 11 ครั้งจะชน MAX_ATTEMPTS ทันทีที่ retry (ลองใหม่ไม่ได้จริง)
+  // ตัด attempts ออก ไม่งั้น item ที่เคยพลาดหลายครั้งชน MAX_ATTEMPTS ทันทีที่ retry
   for (const it of rj) { const { reason, rejectedAt, attempts, ...orig } = it; q.push(orig); }
-  // ★ กันข้อมูลหายตอนที่เก็บเต็ม: ถ้าเขียนคิวหลักไม่สำเร็จ ห้ามล้างคิว rejected ทิ้ง (เดิมล้างทันที = งานที่ทำจริงหาย)
+  // ที่เก็บเต็ม: เขียนคิวหลักไม่สำเร็จ = คงคิว rejected ไว้ ไม่งั้นงานที่ทำจริงหาย
   if (!qWrite(q)) { try { window.dispatchEvent(new CustomEvent("mls-storage-full")); } catch (_) { /* ignore */ } return; }
   rjWrite([]); flushScanQueue();
 }
 export function clearRejected() { rjWrite([]); }
 
-// ── เจ้าของงานในคิว (รอบ 11 · A1) ─────────────────────────────────────────────
-//   ทุกงานที่เข้าคิวติดป้าย owner (พนักงาน + เครื่อง) · ตอนซิงค์ส่งเฉพาะงานของ "คนที่ล็อกอินอยู่"
-//   (เดิมส่งด้วย token ของใครก็ได้ที่ล็อกอินทีหลัง → งานของ CT-001 ไปลงชื่อ/เครื่อง CT-002 · หรือออฟฟิศเปิดหน้าแล้วโดน reject)
-//   งานเก่าที่ไม่มีป้าย (ก่อนอัปเดต) = ส่งแบบเดิม
+// งานในคิวติดป้าย owner (พนักงาน + เครื่อง) · ซิงค์เฉพาะของคนที่ล็อกอินอยู่ กันงานไปลงชื่อ/เครื่องคนอื่น
+// งานเก่าที่ไม่มีป้าย = ส่งได้เลย
 function ownedByMe(it, me) {
   if (!it || !it.owner || !it.owner.emp) return true;
   return !!me && it.owner.emp === me.id;
@@ -1608,9 +1515,8 @@ export function queueForeignOwners() {
 }
 export function myQueueCount() { const me = sessionUser(); return qRead().filter((it) => ownedByMe(it, me)).length; }
 
-// ── ชิ้นที่ชนกับเครื่องอื่นตอนซิงค์ (#4 แพ็กตาม qty · 2026-12-14) ──
-//   server ลงรายการให้ออฟฟิศเองแล้ว (sync_dead_letter) — ที่เครื่องเก็บไว้แค่ให้พนักงานเห็นว่ามีอะไรชน จนกว่าจะแตะรับทราบ
-//   ไม่อยู่ในคิว / ไม่อยู่ใน "ซิงค์ไม่สำเร็จ" → ไม่มีปุ่มลองใหม่ (ส่งซ้ำก็ชนเหมือนเดิม)
+// ชิ้นที่ชนกับเครื่องอื่นตอนซิงค์: server ลงรายการให้ออฟฟิศแล้ว (sync_dead_letter) ที่เครื่องเก็บไว้ให้พนักงานเห็นจนกว่าจะรับทราบ
+// ไม่อยู่ในคิว / "ซิงค์ไม่สำเร็จ" → ไม่มีปุ่มลองใหม่ (ส่งซ้ำก็ชนเหมือนเดิม)
 const CONFLICT_KEY = "mls-sync-conflicts";
 const conflictListeners = new Set();
 function cfRead() { try { return JSON.parse(localStorage.getItem(CONFLICT_KEY)) || []; } catch { return []; } }
@@ -1624,7 +1530,7 @@ function noteSyncConflicts(item, data) {
     const key = `${item.qid}:${c.qr}`;
     if (a.some((x) => x.key === key)) continue;
     const h = (c.holders || [])[0] || null;
-    // ★ 2026-12-15 (#5): ชนตอนสแกนจบงาน (kind scan) มี จำนวน / ยอดทำแล้ว / จำนวนสั่ง / สถานะของเครื่องที่ทำไปก่อน
+    // ชนตอนสแกนจบงาน (kind scan) มี จำนวน / ยอดทำแล้ว / จำนวนสั่ง / สถานะของเครื่องที่ทำไปก่อน
     a.push({ key, qr: c.qr, part_no: c.part_no || null, reason: c.reason, box: data.box || null, remain: c.remain ?? null,
              kind: item.machineWork ? "scan" : "pack", qty: c.qty ?? null, done: c.done ?? null, total: c.total ?? null,
              holder: h ? { box: h.box ?? null, machine: h.machine, at: h.at, qty: h.qty ?? null, status: h.status ?? null } : null, at: Date.now() });
@@ -1642,13 +1548,12 @@ export async function reportDeadLetter(items) {
   if (!list.length) return;
   const payload = list.map((it) => {
     const mw = it.machineWork, asm = it.assembly;
-    // ★ V5: งานประกอบ/แพ็ก (asm) เดิมส่ง qr=null detail=null → office ไม่รู้ว่าเบอร์ไหนพัง
-    //   คงค่า kind เดิม {machine_work|qr} (กันชน CHECK constraint) · ใส่เบอร์แม่ที่ช่อง qr + รายละเอียดลง detail (jsonb)
+    // งานประกอบ/แพ็ก (asm): ใส่เบอร์แม่ที่ช่อง qr + รายละเอียดใน detail (jsonb) ให้ออฟฟิศรู้ว่าเบอร์ไหนพัง
+    // kind คงแค่ {machine_work|qr} (กันชน CHECK constraint)
     return {
       qid: it.qid,
       kind: mw ? "machine_work" : "qr",
-      // ★ 2026-11-19 sim-test SIM4 รอบ 2: งานหน้าเครื่อง (machine_work) เดิมส่ง qr = null → ออฟฟิศเห็นแค่ "ซิงค์ไม่สำเร็จ 1" ไม่รู้ว่าชิ้นไหน
-      //   QR ขึ้นต้นด้วยเบอร์ชิ้น (เบอร์-รหัสล็อต-ลำดับ) จึงตามงานได้แม้ QR ถูกยกเลิก / ลบไปแล้ว
+      // machine_work ส่ง qr ด้วย: QR ขึ้นต้นด้วยเบอร์ชิ้น (เบอร์-รหัสล็อต-ลำดับ) ตามงานได้แม้ QR ถูกยกเลิก / ลบไปแล้ว
       qr: mw ? (mw.p_qr || it.qr || null) : (it.qr || asm?.p_parent_qr || null),
       detail: mw
         ? { release_id: mw.p_release_id || it.release_id || null, operation_id: mw.p_operation_id, quantity: mw.p_quantity, qr: mw.p_qr || null, status: mw.p_status || null, material_length: mw.p_material_length ?? null, recorded_at: mw.p_recorded_at || null }
@@ -1659,11 +1564,11 @@ export async function reportDeadLetter(items) {
       client_ts: String(it.rejectedAt || it.ts || Date.now()),
     };
   });
-  // ★ รอบ 12 (D): เดิมพลาดแล้วเงียบ → office ไม่เห็นงานค้างของเครื่องนี้จนกว่าจะเปิดหน้าใหม่ · ตอนนี้ลองใหม่เองอีกครั้ง (server กันซ้ำด้วย qid)
+  // ส่งพลาดให้ลองใหม่เองอีกครั้ง ไม่งั้นออฟฟิศไม่เห็นงานค้างจนกว่าจะเปิดหน้าใหม่ (server กันซ้ำด้วย qid)
   let ok = false;
   try {
     const { error } = await supabase.rpc("report_dead_letter", { p_token: authToken(), p_items: payload });
-    if (error) console.warn("reportDeadLetter failed:", error.message || error);   // ★ supabase-js คืน error (ไม่ throw)
+    if (error) console.warn("reportDeadLetter failed:", error.message || error);   // supabase-js คืน error (ไม่ throw)
     else ok = true;
   } catch (e) { console.warn("reportDeadLetter failed:", e?.message || e); }
   if (!ok && typeof window !== "undefined" && !_dlRetry) {
@@ -1678,8 +1583,8 @@ export async function listDeadLetter(includeResolved = false) {
   if (error) { console.warn("authz_list_dead_letter error", error); flagAuth(error); throw error; }
   return data || [];
 }
-// ★ 2026-12-14 (#4): ชิ้นที่ชนตอนซิงค์ (แพ็กใส่บั้ง) ที่ยังไม่จัดการ — ออฟฟิศ (ไม่ต้อง Admin) เห็นบนหน้า Packing
-// ★ 2026-12-15 (#5): type = 'pack_conflict' (แพ็ก · ค่าเริ่ม) / 'scan_conflict' (สแกนจบงานซ้ำ) · ฐานเก่าไม่มี p_type = ได้เฉพาะแพ็ก
+// type = 'pack_conflict' (แพ็กใส่บั้ง · ค่าเริ่ม) / 'scan_conflict' (สแกนจบงานซ้ำ) · ฐานเก่าไม่มี p_type = ได้เฉพาะแพ็ก
+// ออฟฟิศไม่ต้องเป็น Admin
 export async function listPackConflicts(type) {
   const args = { p_token: authToken() };
   if (type && type !== "pack_conflict") args.p_type = type;
@@ -1693,11 +1598,8 @@ export async function resolveDeadLetter(id) {
   if (error) { console.warn("authz_resolve_dead_letter error", error); flagAuth(error); throw error; }
 }
 
-// ── BOM (ประกอบ/แพ็ก) — กำหนด/อ่าน รายการลูกของเบอร์แม่ ─────────────────────
-// components = [{ child_pm_id, qty }] · แทนที่ทั้งชุด · ลูกต้องอยู่โปรเจคเดียวกัน (DB บังคับ)
-// ★ 2026-12-15 #2: source = มาจากหน้าไหน (part_master / bunk_import / release / plan / library) → ฐานเก็บประวัติก่อน → หลัง
-//   ฐานก่อนชุด 3 (ไม่มี p_source) → ส่งแบบเดิม
-export const BOM_SOURCES = ["part_master", "bunk_import", "release", "plan", "library"];
+// components = [{ child_pm_id, qty }] แทนที่ทั้งชุด · ลูกต้องอยู่โปรเจคเดียวกัน (DB บังคับ)
+// source = หน้าที่มา (part_master / bunk_import / release / plan / library) ให้ฐานเก็บประวัติ · ฐานก่อนชุด 3 ไม่มี p_source
 export async function setBom(parentPmId, components, source) {
   const args = { p_token: authToken(), p_parent_pm_id: parentPmId, p_components: components };
   let { data, error } = await supabase.rpc("authz_set_bom", { ...args, p_source: source || null });
@@ -1705,9 +1607,8 @@ export async function setBom(parentPmId, components, source) {
   if (error) { console.warn("authz_set_bom error", error); flagAuth(error); throw error; }
   return data || { ok: false, reason: "unknown" };
 }
-// ★ 2026-12-15 #2: ประวัติแก้ BOM ของเบอร์แม่ — ทีละ limit ครั้งที่บันทึก · before = เวลาของครั้งเก่าสุดที่ได้ไปแล้ว
-//   { ok, more, rows: [{ save_id, at, change: add|remove|qty, child_part_no, qty_before, qty_after, source, actor_code, actor_name }] }
-//   ฐานก่อนชุด 3 = { ok:false, missing:true }
+// ทีละ limit ครั้งที่บันทึก · before = เวลาของครั้งเก่าสุดที่ได้แล้ว · ฐานก่อนชุด 3 = { ok:false, missing:true }
+// { ok, more, rows: [{ save_id, at, change: add|remove|qty, child_part_no, qty_before, qty_after, source, actor_code, actor_name }] }
 export async function getBomHistory(parentPmId, { limit = 30, before = null } = {}) {
   const { data, error } = await supabase.rpc("authz_bom_history", { p_token: authToken(), p_parent_pm_id: parentPmId, p_limit: limit, p_before: before });
   if (error) {
@@ -1716,8 +1617,7 @@ export async function getBomHistory(parentPmId, { limit = 30, before = null } = 
   }
   return data || { ok: false, rows: [] };
 }
-// ★ 2026-10-10 ตรวจรอบ 3: { strict:true } = อ่านไม่ได้ให้โยน error (หน้าแก้ BOM — เดิมได้ [] แล้วกดบันทึกทับ BOM จริงเป็นว่าง)
-//   ค่าเริ่มต้นเหมือนเดิม (คืน [])
+// strict:true = อ่านไม่ได้ให้โยน error (หน้าแก้ BOM: ถ้าได้ [] แล้วกดบันทึกจะทับ BOM จริงเป็นว่าง) · ค่าเริ่มต้นคืน []
 export async function getBom(parentPmId, { strict = false } = {}) {
   const { data, error } = await supabase.rpc("get_bom", { p_parent_pm_id: parentPmId });
   if (error) { console.warn("get_bom error", error); if (strict) { flagAuth(error); throw error; } return []; }
@@ -1748,16 +1648,16 @@ function queueAssembly(p) {
     p_parent_qr: p.parentQr, p_child_qrs: p.childQrs,
     p_operation_id: p.operationId ?? null, p_client_id: p.clientId, p_recorded_at: p.recordedAt ?? null,
     p_parent_qty: p.parentQty ?? 1,   // จำนวนที่จะทำ (ซับ) → machine_record.quantity ฝั่ง server
-  }, qid: p.clientId, ts: Date.now(), owner: p.owner || queueOwner() });   // ★ 2026-10-10 ตรวจรอบ 3: เจ้าของที่จำไว้ก่อนยิง
+  }, qid: p.clientId, ts: Date.now(), owner: p.owner || queueOwner() });
   if (!qWrite(a)) return { ok: false, reason: "storage_full", message: "ที่เก็บข้อมูลเต็ม — บันทึกไม่สำเร็จ" };
   return { ok: true, queued: true };
 }
 
 // บันทึกการประกอบจากหน้าเครื่อง — คืนผลตรวจครบตาม BOM · เน็ตหลุด/สะดุด = เก็บเข้าคิวซิงค์ทีหลัง
 export async function recordAssembly({ parentQr, childQrs, operationId, clientId, recordedAt, parentQty }, { allowQueue = true } = {}) {
-  // childQrs รับได้ทั้ง ["qr",...] (เดิม) และ [{qr,qty},...] (ใหม่ — นับจำนวนรวม) · parentQty = จำนวนที่จะทำของเบอร์แม่
+  // childQrs รับได้ทั้ง ["qr",...] และ [{qr,qty},...] (นับจำนวนรวม) · parentQty = จำนวนที่จะทำของเบอร์แม่
   const p = { parentQr, childQrs, operationId, clientId: clientId ?? newClientId(), recordedAt: recordedAt ?? new Date().toISOString(), parentQty: Math.max(1, Math.floor(Number(parentQty) || 1)),
-    owner: queueOwner() };   // ★ 2026-10-10 ตรวจรอบ 3: จำเจ้าของก่อนยิงคำขอ
+    owner: queueOwner() };   // จำเจ้าของก่อนยิงคำขอ
   if (allowQueue && typeof navigator !== "undefined" && navigator.onLine === false) return queueAssembly(p);
   const { data, error } = await supabase.rpc("record_assembly", {
     p_token: authToken(), p_parent_qr: p.parentQr, p_child_qrs: p.childQrs,
@@ -1770,10 +1670,9 @@ export async function recordAssembly({ parentQr, childQrs, operationId, clientId
   return data || { ok: false, reason: "error" };
 }
 
-// ── ★ รอบ 24: ประกอบเป็น "รอบ" (record_assembly_batch) ─────────────────────────────
-//   ทุกรอบ: จำนวนเบอร์แม่ (บวกยอดผลิต · 0 = ใส่ของเพิ่มในชิ้นเดิม) + ลูกพร้อมจำนวน (QR เดิมใส่ซ้ำได้ → บวกจำนวน)
-//   + เก็บว่าสเตชัน/ใคร/เมื่อไร · ยังไม่รัน migration-round24 → ตกไปใช้ record_assembly เดิม (ผลมี legacy:true)
-//   สถานะ "server มีฟังก์ชันไหม" จำไว้ในเครื่อง (ใช้ตอนออฟไลน์) · ออนไลน์ตรวจใหม่ทุกครั้งที่เปิดหน้า
+// ประกอบเป็น "รอบ": จำนวนเบอร์แม่ (บวกยอดผลิต · 0 = ใส่ของเพิ่มในชิ้นเดิม) + ลูกพร้อมจำนวน (QR เดิมใส่ซ้ำ = บวกจำนวน)
+// ยังไม่รัน migration-round24 → ใช้ record_assembly (ผลมี legacy:true)
+// สถานะ "server มีฟังก์ชันไหม" จำในเครื่องไว้ใช้ตอนออฟไลน์ · ออนไลน์ตรวจใหม่ทุกครั้งที่เปิดหน้า
 const ASM_BATCH_KEY = "mls-asm-batch";
 let _rabState = null;          // true = มี · false = ยังไม่มี · null = ยังไม่รู้
 let _rabMissingNow = false;    // หน้านี้เพิ่งเจอว่าไม่มี → ไม่ลองซ้ำจนกว่าจะเปิดหน้าใหม่
@@ -1782,14 +1681,14 @@ function rabRead() {
   try { const v = localStorage.getItem(ASM_BATCH_KEY); if (v === "1") _rabState = true; else if (v === "0") _rabState = false; } catch { /* ignore */ }
   return _rabState;
 }
-// ★ 2026-10-10 ตรวจรอบ 3: persist=false → จำแค่ในหน้านี้ (error กำกวม ห้ามจำ "ไม่มี" ถาวรในเครื่อง — เดิมจำถาวรจนกว่าออนไลน์เจอ ok)
+// persist=false → จำแค่ในหน้านี้ (error กำกวม ไม่จำ "ไม่มี" ถาวรในเครื่อง)
 function rabSet(v, persist = true) {
   _rabState = !!v; if (!v) _rabMissingNow = true;
   if (!persist) return;
   try { localStorage.setItem(ASM_BATCH_KEY, v ? "1" : "0"); } catch { /* ignore */ }
 }
 export function assemblyBatchSupported() { return rabRead() === true && !_rabMissingNow; }
-// ★ รอบ 25: server รองรับ "บั้ง" ในรอบบันทึกไหม (get_assembly_batches คืน caps: ['package']) — จำไว้ใช้ตอนออฟไลน์
+// server รองรับ "บั้ง" ในรอบบันทึกไหม (get_assembly_batches คืน caps: ['package']) จำไว้ใช้ตอนออฟไลน์
 const ASM_PACK_KEY = "mls-asm-batch-pack";
 let _rapState = null;
 function rapSet(v) { _rapState = !!v; try { localStorage.setItem(ASM_PACK_KEY, v ? "1" : "0"); } catch { /* ignore */ } }
@@ -1798,7 +1697,7 @@ export function assemblyPackSupported() {
   if (_rapState === null) { try { _rapState = localStorage.getItem(ASM_PACK_KEY) === "1"; } catch { _rapState = false; } }
   return !!_rapState;
 }
-// ★ รอบ 26: server รองรับ "บั้งซ้อนบั้ง" ไหม (caps: 'nested')
+// server รองรับ "บั้งซ้อนบั้ง" ไหม (caps: 'nested')
 const ASM_NEST_KEY = "mls-asm-batch-nest";
 let _rnsState = null;
 function rnsSet(v) { _rnsState = !!v; try { localStorage.setItem(ASM_NEST_KEY, v ? "1" : "0"); } catch { /* ignore */ } }
@@ -1806,11 +1705,11 @@ function rnsSet(v) { _rnsState = !!v; try { localStorage.setItem(ASM_NEST_KEY, v
 function queueAssemblyBatch(p) {
   const a = qRead();
   a.push({ assembly: {
-    batch: true,   // ★ flush → record_assembly_batch (ไม่มี = record_assembly เดิม)
+    batch: true,
     p_parent_qr: p.parentQr, p_child_qrs: p.children,
     p_operation_id: p.operationId ?? null, p_client_id: p.clientId, p_recorded_at: p.recordedAt ?? null,
     p_parent_qty: p.parentQty,
-  }, qid: p.clientId, ts: Date.now(), owner: p.owner || queueOwner() });   // ★ 2026-10-10 ตรวจรอบ 3: เจ้าของที่จำไว้ก่อนยิง
+  }, qid: p.clientId, ts: Date.now(), owner: p.owner || queueOwner() });
   if (!qWrite(a)) return { ok: false, reason: "storage_full", message: "ที่เก็บข้อมูลเต็ม — บันทึกไม่สำเร็จ" };
   return { ok: true, queued: true };
 }
@@ -1821,7 +1720,7 @@ export async function recordAssemblyBatch({ parentQr, children, parentQty, opera
     parentQr, children: (children || []).map((c) => ({ qr: c.qr, qty: Math.max(1, Math.floor(Number(c.qty) || 1)) })),
     parentQty: Math.max(0, Math.floor(Number(parentQty) || 0)), operationId: operationId ?? null,
     clientId: clientId ?? newClientId(), recordedAt: recordedAt ?? new Date().toISOString(),
-    owner: queueOwner(),   // ★ 2026-10-10 ตรวจรอบ 3: จำเจ้าของก่อนยิงคำขอ
+    owner: queueOwner(),   // จำเจ้าของก่อนยิงคำขอ
   };
   const legacy = async () => {
     const r = await recordAssembly({ parentQr: p.parentQr, childQrs: p.children, operationId: p.operationId, clientId: p.clientId,
@@ -1835,7 +1734,7 @@ export async function recordAssemblyBatch({ parentQr, children, parentQty, opera
     p_operation_id: p.operationId, p_client_id: p.clientId, p_recorded_at: p.recordedAt,
   });
   if (error) {
-    if (isMissingFnErr(error, "record_assembly_batch")) { rabSet(false, isMissingFnSure(error, "record_assembly_batch")); return legacy(); }   // ★ 2026-10-10 ตรวจรอบ 3
+    if (isMissingFnErr(error, "record_assembly_batch")) { rabSet(false, isMissingFnSure(error, "record_assembly_batch")); return legacy(); }
     if (allowQueue && isNetworkErr(error)) return queueAssemblyBatch(p);
     console.warn("record_assembly_batch error", error); flagAuth(error); throw error;
   }
@@ -1843,20 +1742,20 @@ export async function recordAssemblyBatch({ parentQr, children, parentQty, opera
   return data || { ok: false, reason: "error" };
 }
 
-// ประวัติรายรอบของเบอร์แม่ + ยอดประกอบ/ติดกระจกรวม · null = ยังไม่รัน SQL รอบ 24 หรือออฟไลน์
+// null = ยังไม่รัน SQL รอบ 24 หรือออฟไลน์
 export async function getAssemblyBatches(parentQr) {
   if (_rabMissingNow) return null;
   if (typeof navigator !== "undefined" && navigator.onLine === false) return null;
   const { data, error } = await supabase.rpc("get_assembly_batches", { p_parent_qr: parentQr });
   if (error) {
-    if (isMissingFnErr(error, "get_assembly_batches")) { rabSet(false, isMissingFnSure(error, "get_assembly_batches")); return null; }   // ★ 2026-10-10 ตรวจรอบ 3
+    if (isMissingFnErr(error, "get_assembly_batches")) { rabSet(false, isMissingFnSure(error, "get_assembly_batches")); return null; }
     console.warn("get_assembly_batches error", error); return null;
   }
   if (data && data.ok) { rabSet(true); rapSet(Array.isArray(data.caps) && data.caps.includes("package")); rnsSet(Array.isArray(data.caps) && data.caps.includes("nested")); }
   return data || null;
 }
 
-// ★ รอบ 28: เบอร์นี้อยู่ในอะไรบ้าง (ทุกชนิด: ซับ/แผง/บั้ง) — หน้าหลังบ้านไล่ขึ้น · ยังไม่รัน SQL รอบ 28 = null (ใช้ assemblyChildParents แทน)
+// อยู่ในอะไรบ้างทุกชนิด (ซับ/แผง/บั้ง) · ยังไม่รัน SQL รอบ 28 = null (ใช้ assemblyChildParents แทน)
 let _apoMissing = false;
 export async function assemblyParentsOf(childQr) {
   if (_apoMissing || !childQr) return null;
@@ -1868,7 +1767,7 @@ export async function assemblyParentsOf(childQr) {
   } catch { return null; }
 }
 
-// ★ รอบ 25: ชิ้นนี้อยู่ในบั้งไหนแล้วบ้าง (หน้าแพ็กแผงเตือนก่อนใส่) · ออฟไลน์ / ยังไม่รัน SQL = null (ไม่เตือน)
+// ออฟไลน์ / ยังไม่รัน SQL = null (หน้าแพ็กแผงไม่เตือน)
 let _acpMissing = false;
 export async function assemblyChildParents(childQr) {
   if (_acpMissing || !childQr) return null;
@@ -1888,11 +1787,10 @@ export async function logAssemblyRemoval({ parentUnitId, childUnitId, qty, opera
       p_token: authToken(), p_parent_unit_id: parentUnitId, p_child_unit_id: childUnitId,
       p_qty: qty ?? null, p_operation_id: operationId ?? null,
     });
-    if (error) { if (isMissingFnErr(error, "assembly_log_removal")) rabSet(false, isMissingFnSure(error, "assembly_log_removal")); return null; }   // ★ 2026-10-10 ตรวจรอบ 3
+    if (error) { if (isMissingFnErr(error, "assembly_log_removal")) rabSet(false, isMissingFnSure(error, "assembly_log_removal")); return null; }
     return data;
   } catch { return null; }
 }
-
 
 // เอาลูกที่ติดตั้งแล้วออกจากเบอร์แม่ (ไว้ "แก้" งานที่เสร็จแล้ว) — ต้องออนไลน์ (ลบทันที ไม่เข้าคิว)
 export async function removeAssemblyChild(parentUnitId, childUnitId) {
@@ -1930,12 +1828,12 @@ export async function getAssemblyState(parentQr) {
 let _prefetchingAsm = false;
 export async function prefetchAssemblyForOffline(limit = 120, dept) {
   if (typeof navigator !== "undefined" && navigator.onLine === false) return 0;
-  if (_prefetchingAsm) return 0;                   // ★ กันรันซ้อน (mount + online event + เน็ตกระพริบ) = ยิง RPC ซ้ำเป็นชุด
+  if (_prefetchingAsm) return 0;                   // กันรันซ้อน (mount + online event + เน็ตกระพริบ) = ยิง RPC ซ้ำเป็นชุด
   _prefetchingAsm = true;
   try {
     let parents = [];
     try {
-      // ★ รอบ 22: สเตชันติดกระจก = แคชหน้าต่าง/แผงที่ "ประกอบเสร็จ" (รอติดกระจกก่อน) · สเตชันอื่นเหมือนเดิม
+      // สเตชันติดกระจกแคชหน้าต่าง/แผงที่ประกอบเสร็จ (รอติดกระจกก่อน)
       const lists = dept === "glazing"
         ? [((await listGlazingParents()) || []).filter((p) => !p.glazed)]
         : await Promise.all([listAssemblyParents("assembly"), listAssemblyParents("panel"), listAssemblyParents("packing")]);
@@ -1943,7 +1841,7 @@ export async function prefetchAssemblyForOffline(limit = 120, dept) {
       lists.flat().forEach((p) => { if (p && p.qr_code && !seen.has(p.qr_code)) { seen.add(p.qr_code); parents.push(p.qr_code); } });
     } catch { return 0; }
     parents = parents.slice(0, limit);
-    // ★ ขนานแบบจำกัด concurrency (เดิม sequential ทีละตัว = ช้ามาก ~120 round-trip/เครื่อง + burst ตอนหลายเครื่อง reconnect พร้อมกัน)
+    // ขนานแบบจำกัด concurrency: ทีละตัวช้ามาก (~120 round-trip/เครื่อง) และหลายเครื่อง reconnect พร้อมกันจะ burst
     let n = 0, idx = 0;
     const CONC = 4;
     const worker = async () => {
@@ -1992,8 +1890,7 @@ export async function getUnitsByIds(ids) {
   return m;
 }
 
-// ★ รอบ 22: รายการหน้าต่าง/แผง "ที่ประกอบเสร็จแล้ว" ให้สเตชันติดกระจกเลือก (รอติดกระจกขึ้นก่อน)
-//   ยังไม่รัน migration-round22-glazing.sql → คืน null (หน้าสเตชันเหลือสแกน QR อย่างเดียว ไม่พัง)
+// ยังไม่รัน migration-round22-glazing.sql → คืน null (หน้าสเตชันเหลือสแกน QR อย่างเดียว ไม่พัง)
 let _lgpMissing = false;
 export async function listGlazingParents(limit = 500) {
   if (_lgpMissing) return null;
@@ -2011,7 +1908,7 @@ export async function listGlazingParents(limit = 500) {
 // รายการ "เบอร์แม่" ที่ยังประกอบไม่เสร็จ (ให้เลือกในหน้าประกอบ/แพ็ก แทนการสแกนอย่างเดียว)
 // assembly = แผง + ซับ · packing = บั้ง(package) · ตัดโปรเจคที่ปิด · อ่านตรง (anon SELECT)
 let _lapMissing = false;
-let _laoMissing = false;   // ★ รอบ 23: list_assembly_open ยังไม่ติดตั้ง
+let _laoMissing = false;   // list_assembly_open ยังไม่ติดตั้ง
 export async function listAssemblyParents(dept) {
   // แยกชนิดตามสเตชัน: แพ็ก/แพ็กแผง/แพ็กไซต์→package · แผง→panel · ประกอบ(ซับ)→subassembly · อื่น ๆ→ทั้ง panel+sub
   const packDepts = ["packing", "packpanel", "packsite"];
@@ -2020,9 +1917,8 @@ export async function listAssemblyParents(dept) {
     : dept === "assembly" ? ["subassembly"]
     : ["panel", "subassembly"];
   const wantPack = dept === "packpanel" ? "panel" : dept === "packsite" ? "site" : null;   // แพ็กแผง/ไซต์ = เฉพาะบั้งที่ติดป้ายตรงกัน (legacy packing = ทุกบั้ง)
-  // ★ รอบ 23: ซับ/แผง = รายการรวม "ที่เคยบันทึกแล้ว" ด้วย (กลับมาใส่เพิ่มได้ · ไม่ปิดงาน) + จำนวนรายการที่ใส่ไปแล้ว
-  //   ต้องรัน migration-round22-glazing.sql (list_assembly_open) · ยังไม่รัน = ใช้รายการเดิม (เฉพาะที่ยังไม่เคยบันทึก)
-  //   ★ รอบ 25: สเตชันแพ็กก็ใช้รายการนี้ (ไม่ปิดบั้ง) — เฉพาะเมื่อ server เป็นรุ่นที่คืน pack_type (รัน migration-round25-packing.sql แล้ว)
+  // ซับ/แผง รวมที่เคยบันทึกแล้วด้วย (กลับมาใส่เพิ่มได้ · ไม่ปิดงาน) · ไม่มี list_assembly_open (migration-round22-glazing.sql) = เฉพาะที่ยังไม่เคยบันทึก
+  // สเตชันแพ็กใช้รายการนี้ด้วย (ไม่ปิดบั้ง) เฉพาะ server ที่คืน pack_type (migration-round25-packing.sql)
   const isPackList = packDepts.includes(dept);
   if ((dept === "assembly" || dept === "panel" || isPackList) && !_laoMissing) {
     const { data: d3, error: e3 } = await supabase.rpc("list_assembly_open", { p_kinds: kinds, p_limit: 2000 });
@@ -2038,8 +1934,7 @@ export async function listAssemblyParents(dept) {
     }
     if (e3) { if (isMissingFnErr(e3)) _laoMissing = true; else { console.warn("list_assembly_open error", e3); } }
   }
-  // ★ รอบ 12 (B39): คัดฝั่ง server (ตัดโปรเจคปิด/ชนิดบั้ง/เสร็จแล้ว ก่อนจำกัดจำนวน · งานกำลังทำ + ใบใหม่ขึ้นก่อน)
-  //   เดิมดึง 600 แถวแรกแบบไม่เรียงแล้วค่อยกรอง → ปีหลังๆ เบอร์แม่ของโปรเจคที่เปิดอยู่หายจากตัวเลือก
+  // คัดฝั่ง server (ตัดโปรเจคปิด/ชนิดบั้ง/เสร็จแล้ว) ก่อนจำกัดจำนวน · กรองฝั่งเครื่องหลังจำกัดจะทำให้เบอร์แม่ของโปรเจคเปิดหายจากตัวเลือก
   if (!_lapMissing) {
     const { data: d2, error: e2 } = await supabase.rpc("list_assembly_parents", { p_kinds: kinds, p_pack_type: wantPack, p_limit: 2000 });
     if (!e2) {
@@ -2085,21 +1980,10 @@ export async function setPkgManifest(pmId, manifest, meta) {
   return data || { ok: false, reason: "error" };
 }
 
-// ── แผนลงตู้ (container loading plan) — ต้องรัน migration-container-plan-2026-11-23.sql ──
-//   อ่าน: [{ id, shipment, container_no, bunk_no, row_no, col_no, len_mm, w_mm, note, bunk: { units, packed, qr, status } | null }]
+// ฐานที่ยังไม่ได้รัน migration ของตู้ / แพ็กกิ้ง / จัดบั้ง → คืน not_installed แทน error
 const cpMissing = (e) => !!e && (e.code === "PGRST202" || e.code === "42883" || /could not find the function|does not exist/i.test(String(e.message || "")));
-export async function listContainerPlan(projectId) {
-  const { data, error } = await supabase.rpc("container_plan_list", { p_token: authToken(), p_project_id: projectId });
-  if (error) { if (cpMissing(error)) return { ok: false, reason: "not_installed", rows: [] }; flagAuth(error); throw error; }
-  return { ok: true, rows: Array.isArray(data) ? data : [] };
-}
-export async function saveContainerPlan(projectId, rows, deleteIds = []) {
-  const { data, error } = await supabase.rpc("container_plan_save", { p_token: authToken(), p_project_id: projectId, p_rows: rows || [], p_delete: deleteIds || [] });
-  if (error) { if (cpMissing(error)) return { ok: false, reason: "not_installed" }; flagAuth(error); throw error; }
-  return data || { ok: false, reason: "error" };
-}
 
-// ── ตารางแพ็กกิ้ง (ลงแพ็กกิ้ง) — ต้องรัน migration-packing-table-2026-11-23.sql ──
+// ต้องรัน migration-packing-table
 export async function packingList(projectId) {
   const { data, error } = await supabase.rpc("packing_list", { p_token: authToken(), p_project_id: projectId });
   if (error) { if (cpMissing(error)) return { ok: false, reason: "not_installed", boxes: [] }; flagAuth(error); throw error; }
@@ -2111,7 +1995,7 @@ export async function packingSave(projectId, boxes, deleteIds, mode, reason, cha
   return data || { ok: false, reason: "error" };
 }
 
-// วันที่ของแต่ละชิป → { "#BB06": "2026-11-14" } · ยังไม่ติดตั้ง = {}
+// คืนวันที่ของแต่ละชิป { "#BB06": "ปปปป-ดด-วว" } · ยังไม่ติดตั้ง = {}
 export async function getShipmentDates(projectId) {
   const { data, error } = await supabase.rpc("shipment_dates_get", { p_token: authToken(), p_project_id: projectId });
   if (error) { if (cpMissing(error)) return {}; flagAuth(error); throw error; }
@@ -2123,7 +2007,7 @@ export async function setShipmentDates(projectId, dates) {
   return data || { ok: false, reason: "error" };
 }
 
-// ขนาดตู้ของแต่ละตู้ → { "CNTR-004": "1X45'" } · ยังไม่ได้รัน migration-container-size-2026-12-07.sql = {}
+// คืนขนาดตู้ { "CNTR-004": "1X45'" } · ยังไม่ได้รัน migration-container-size = {}
 export async function getContainerSizes(projectId) {
   const { data, error } = await supabase.rpc("container_sizes_get", { p_token: authToken(), p_project_id: projectId });
   if (error) { if (cpMissing(error)) return {}; flagAuth(error); throw error; }
@@ -2134,7 +2018,7 @@ export async function setContainerSizes(projectId, sizes) {
   if (error) { if (cpMissing(error)) return { ok: false, reason: "not_installed" }; flagAuth(error); throw error; }
   return data || { ok: false, reason: "error" };
 }
-// ★ 2026-12-07 ที่โหลดของแต่ละชิป ("Total – Loading at Artclad / Wangnoi") — migration-container-size-2026-12-07.sql
+// ที่โหลดของแต่ละชิป ("Total – Loading at Artclad / Wangnoi") · migration-container-size
 export async function getShipmentSites(projectId) {
   const { data, error } = await supabase.rpc("shipment_sites_get", { p_token: authToken(), p_project_id: projectId });
   if (error) { if (cpMissing(error)) return {}; flagAuth(error); throw error; }
@@ -2146,26 +2030,18 @@ export async function setShipmentSites(projectId, sites) {
   return data || { ok: false, reason: "error" };
 }
 
-// ── จัดบั้ง (ออฟฟิศ): บั้งทั้งหมดของโปรเจค + ย้ายแผงข้ามบั้ง — ต้องรัน migration-bunk-edit-2026-11-23.sql ──
+// ต้องรัน migration-bunk-edit
 export async function bunkBoard(projectId) {
   const { data, error } = await supabase.rpc("bunk_board", { p_token: authToken(), p_project_id: projectId });
   if (error) { if (cpMissing(error)) return { ok: false, reason: "not_installed", bunks: [] }; flagAuth(error); throw error; }
   return { ok: true, bunks: Array.isArray(data) ? data : [] };
 }
-export async function bunkMoveUnits(projectId, fromPmId, toPmId, moves) {
-  const { data, error } = await supabase.rpc("bunk_move_units", { p_token: authToken(), p_project_id: projectId, p_from: fromPmId, p_to: toPmId, p_moves: moves || [] });
-  if (error) { if (cpMissing(error)) return { ok: false, reason: "not_installed" }; flagAuth(error); throw error; }
-  return data || { ok: false, reason: "error" };
-}
-
-// ── รูปตอนแพ็ก (packing photos) — อัปขึ้น Storage แล้วผูก path กับเบอร์แพ็ก ──────
-// อัปโหลด 1 รูป (blob) → คืน path ในบัคเก็ต 'packing-photos'
-// ★ รอบ 12 (C4): ขอ "ตั๋ว" ก่อนอัป (ต้องล็อกอิน) → อัปไปที่ <ตั๋ว>/ชื่อไฟล์ · ไฟล์ lockdown บังคับให้ต้องมีตั๋ว
-//   ยังไม่ติดตั้ง = อัปแบบเดิม (ไม่มีโฟลเดอร์)
+// อัป 1 รูป (blob) → คืน path ในบัคเก็ต 'packing-photos'
+// ขอ "ตั๋ว" ก่อน (ต้องล็อกอิน) → อัปที่ <ตั๋ว>/ชื่อไฟล์ (ไฟล์ lockdown บังคับ) · ยังไม่ติดตั้ง = อัปแบบไม่มีโฟลเดอร์
 let _upTk = null, _upTkMissing = false;
 async function packingUploadTicket() {
   if (_upTkMissing) return null;
-  // ★ 2026-12-16 ไฟล์ 47: ตั๋วผูกกับ session → จำแยกตาม token (เปลี่ยนคน / ล็อกอินใหม่ = ขอตั๋วใหม่)
+  // ตั๋วผูกกับ session → จำแยกตาม token (เปลี่ยนคน / ล็อกอินใหม่ = ขอตั๋วใหม่)
   const tk = authToken();
   if (_upTk && _upTk.tk === tk && _upTk.exp - Date.now() > 90 * 1000) return _upTk.id;
   const { data, error } = await supabase.rpc("packing_upload_ticket", { p_token: tk });
@@ -2192,19 +2068,16 @@ export async function recordPackingPhotos(parentQr, paths) {
   return data || { ok: false };
 }
 
-
 // พยายามส่งคิวที่ค้างขึ้น server (เรียกตอนเน็ตกลับ/เป็นระยะ)
 // ⚠️ ปลอดภัยต่อการเรียกซ้อน: มี guard กันรันพร้อมกัน + เอาออกจากคิวตาม "qid" (ไม่ทับของ
 //    ที่ถูก enqueue ระหว่างซิงค์) — กันงานออฟไลน์หายจากการเขียนทับคิว
-// ★ รอบ 11:
 //   • A1  ส่งเฉพาะงานของคนที่ล็อกอินอยู่ (owner) ด้วย token ของคนนั้น · ไม่มี token = ไม่ยิงเลย
-//   • B18 เอาออกจากคิว "ทีละรายการ" ที่ส่งสำเร็จ (รวมเขียนทุก 10 รายการ + ระหว่างนั้นไม่นับซ้ำด้วย _syncedQids)
-//         เดิมเก็บไว้จนจบรอบ → ระหว่างซิงค์ 200 รายการ เลขวิ่ง/ปลดล็อก Finished นับซ้ำ · ปิดแท็บกลางทาง = ส่งซ้ำทั้งหมด
+//   • B18 เอาออกจากคิว "ทีละรายการ" ที่ส่งสำเร็จ (รวมเขียนทุก 10 รายการ + ระหว่างนั้นไม่นับซ้ำด้วย _syncedQids) · ปิดแท็บกลางทางไม่ส่งซ้ำทั้งหมด
 //   • B28 ย้ายไป rejected "ก่อน" แล้วค่อยลบจากคิวหลัก (ที่เก็บเต็ม = คงไว้ในคิวหลัก ไม่หาย)
-//   • หยุดรอบทันทีเมื่อ token หมดอายุ / เน็ตหลุด / server สะดุดติดกัน 2 รายการ (เดิมยิงครบทุกรายการทุก 15 วิ)
+//   • หยุดรอบทันทีเมื่อ token หมดอายุ / เน็ตหลุด / server สะดุดติดกัน 2 รายการ
 let _flushing = false;
 const _syncedQids = new Set();   // qid ที่ server รับแล้ว แต่ยังไม่ได้ลบออกจากที่เก็บ (ไม่นับซ้ำในยอดค้าง)
-let _flushLockWait = false;      // ★ 2026-10-10 ตรวจรอบ 3: รอ Web Lock อยู่ (เรียกซ้อนในแท็บเดียว = ไม่ต่อคิวเพิ่ม)
+let _flushLockWait = false;      // รอ Web Lock อยู่ (เรียกซ้อนในแท็บเดียว = ไม่ต่อคิวเพิ่ม)
 export async function flushScanQueue() {
   if (_flushing || _flushLockWait) return;
   if (!hasLocks()) return _flushScanQueue();
@@ -2233,9 +2106,9 @@ async function _flushScanQueue() {
   const bumped = new Map();        // qid -> จำนวนครั้งที่ลองแล้วพลาด (error ที่ไม่ใช่เน็ต)
   let newRejects = 0;
   let authExpired = false;
-  let syncedMw = 0;                // ★ 2026-10-14: จำนวนงานหน้าเครื่องที่ซิงค์สำเร็จรอบนี้ → แจ้งหน้าเครื่องให้โหลดตารางใหม่
+  let syncedMw = 0;                // งานหน้าเครื่องที่ซิงค์สำเร็จรอบนี้ → แจ้งหน้าเครื่องให้โหลดตารางใหม่
   const MAX_ATTEMPTS = 12;        // ~3 นาที (flush ทุก 15 วิ) ก่อนยอมแพ้ → ย้ายไป rejected (H3)
-  const MAX_ATTEMPTS_SERVER = 40;  // ★ 2026-10-10 ตรวจรอบ 3: server สะดุดชั่วคราว (มี SQLSTATE เช่น statement timeout) → ให้เวลานานกว่า (~10 นาที)
+  const MAX_ATTEMPTS_SERVER = 40;  // server สะดุดชั่วคราว (มี SQLSTATE เช่น statement timeout) → ให้เวลานานกว่า (~10 นาที)
   const commit = () => {           // เขียนคิวใหม่: ลบที่เสร็จ + อัปเดตจำนวนครั้งที่พลาด (อ่านคิวล่าสุดก่อนเสมอ)
     if (!done.size && !bumped.size) return;
     const cur = qRead();
@@ -2253,14 +2126,14 @@ async function _flushScanQueue() {
       let data, error;
       try {
         if (item.assembly && item.assembly.batch) {
-          // ★ รอบ 24: รอบประกอบ (จำนวนเบอร์แม่ + ลูก) · server ยังไม่มีฟังก์ชัน = ส่งแบบเดิม
+          // server ยังไม่มีฟังก์ชันรอบประกอบ = ส่งแบบ record_assembly
           const a = item.assembly;
           const args = {
             p_token: tok, p_parent_qr: a.p_parent_qr, p_parent_qty: Math.max(0, Number(a.p_parent_qty) || 0), p_children: a.p_child_qrs || [],
             p_operation_id: a.p_operation_id ?? null, p_client_id: a.p_client_id ?? item.qid, p_recorded_at: a.p_recorded_at ?? null,
           };
-          // ★ 2026-12-14 (#4 แพ็กตาม qty): ซิงค์จากคิว = p_partial → ชิ้นที่ชนกับเครื่องอื่น server ลงรายการให้ออฟฟิศเอง
-          //   บันทึกชิ้นที่เหลือ · เซิร์ฟเวอร์ที่ยังไม่มีพารามิเตอร์นี้ (ก่อน go-live-3) = ส่งแบบเดิม
+          // p_partial: ชิ้นที่ชนกับเครื่องอื่น server ลงรายการให้ออฟฟิศ แล้วบันทึกชิ้นที่เหลือ
+          // server ก่อน go-live-3 ไม่มีพารามิเตอร์นี้ = ส่งโดยไม่ใส่
           ({ data, error } = await supabase.rpc("record_assembly_batch", { ...args, p_partial: true }));
           if (error && isMissingFnErr(error)) ({ data, error } = await supabase.rpc("record_assembly_batch", args));
           if (error && isMissingFnErr(error)) {
@@ -2272,13 +2145,13 @@ async function _flushScanQueue() {
         } else if (item.assembly) {
           ({ data, error } = await supabase.rpc("record_assembly", { ...item.assembly, p_token: tok }));
         } else if (item.machineWork) {
-          // ★ 2026-12-15 (#5 กันสแกนซ้ำ): ซิงค์จากคิว = p_queued → ป้ายที่เครื่องอื่นจบไปแล้ว / เกินล็อต server ลงรายการให้ออฟฟิศเอง
-          //   (ตอบ reported = เอาออกจากคิว ไม่ค้าง) · ฐานที่ยังไม่มีพารามิเตอร์นี้ (ก่อน go-live-3 / ถอย rollback-scan-dup) = ส่งแบบเดิม
+          // p_queued: ป้ายที่เครื่องอื่นจบแล้ว / เกินล็อต server ลงรายการให้ออฟฟิศ (ตอบ reported = เอาออกจากคิว)
+          // ฐานที่ไม่มีพารามิเตอร์นี้ (ก่อน go-live-3 / ถอย rollback-scan-dup) = ส่งโดยไม่ใส่
           const mwArgs = { ...item.machineWork, p_token: tok };
           ({ data, error } = await supabase.rpc("record_machine_work", { ...mwArgs, p_queued: true }));
           if (error && isMissingFnErr(error)) ({ data, error } = await supabase.rpc("record_machine_work", mwArgs));
         } else {
-          // ★ V7: ผ่านตัวห่อ idem (p_client_id = qid เดิมของ item) → commit-แล้ว-response-หาย ลองซ้ำไม่บันทึกซ้ำ
+          // ผ่านตัวห่อ idem (p_client_id = qid) → commit แล้ว response หาย ลองซ้ำไม่บันทึกซ้ำ
           ({ data, error } = await supabase.rpc("record_scan_by_qr_idem", { p_token: tok, p_qr: item.qr, p_client_id: item.qid }));
           if (error && isMissingFnErr(error)) ({ data, error } = await supabase.rpc("record_scan_by_qr", { p_token: tok, p_qr: item.qr }));
         }
@@ -2286,7 +2159,7 @@ async function _flushScanQueue() {
       if (error) {
         if (isAuthError(error)) { authExpired = true; break; }          // token หมดอายุ → หยุด รอล็อกอินใหม่ (งานคงอยู่)
         if (typeof navigator !== "undefined" && navigator.onLine === false) break;
-        // ★ 2026-10-10 ตรวจรอบ 3: ส่งไม่ถึง server → หยุดรอบนี้ทันที (คงลำดับ · เดิม continue = รายการหลังถูกส่งก่อนรายการแรก)
+        // ส่งไม่ถึง server → หยุดรอบทันที คงลำดับ (continue จะส่งรายการหลังก่อนรายการแรก)
         if (isTransportErr(error)) break;
         const at = (Number(item.attempts) || 0) + 1;
         const cap = isNetworkErr(error) ? MAX_ATTEMPTS_SERVER : MAX_ATTEMPTS;   // มี SQLSTATE แต่ดูเป็นชั่วคราว (timeout/overload)
@@ -2297,29 +2170,27 @@ async function _flushScanQueue() {
       if (data && Array.isArray(data.conflicts) && data.reported) noteSyncConflicts(item, data);
       if (data && data.ok === false) {
         if (data.reason === "unauthorized") { authExpired = true; break; }
-        // ★ 2026-12-14 (#4): ชนกับเครื่องอื่นทั้งรอบ · server ลงรายการให้ออฟฟิศแล้ว → เอาออกจากคิวเลย (ไม่ค้าง ไม่วนส่งซ้ำ ไม่เข้า "ซิงค์ไม่สำเร็จ")
+        // ชนทั้งรอบ: server ลงรายการให้ออฟฟิศแล้ว → เอาออกจากคิวเลย ไม่เข้า "ซิงค์ไม่สำเร็จ"
         if (data.reported) { done.add(item.qid); continue; }
         toRejected(item, data.reason);             // ลบ/แก้ฝั่งออฟฟิศ → rejected (ทั้ง machine/office)
       } else {
-        // ★ 2026-10-14: ใส่แถวที่ซิงค์แล้วเข้า snapshot ตารางก่อน แล้วค่อยเอาออกจากคิว → ตารางหน้าเครื่องไม่หายระหว่างรอ machine_day
+        // ใส่แถวเข้า snapshot ก่อนเอาออกจากคิว → ตารางหน้าเครื่องไม่หายระหว่างรอ machine_day
         if (item.machineWork) { await mergeSyncedIntoSnapshot([syncedRowFor(item, data)]); syncedMw++; bumpCachedProgress(item.release_id, item.machineWork.p_operation_id, countedQty(data, item.machineWork.p_quantity)); }
         done.add(item.qid); _syncedQids.add(item.qid);   // ok / deduped = สำเร็จ
       }
       if (done.size >= 10) { try { commit(); } catch (e) { console.warn("flush commit failed", e); } }
     }
   } finally {
-    _flushing = false;                             // ★ ปลดล็อกก่อนเสมอ — กันค้างถาวรถ้าเขียน localStorage พลาด (B4)
+    _flushing = false;                             // ปลดล็อกก่อนเสมอ กันค้างถาวรถ้าเขียน localStorage พลาด
     try { commit(); } catch (e) { console.warn("flush finalize failed", e); }
     if (_retryAfterFlush) { _retryAfterFlush = false; setTimeout(() => { try { retryRejected(); } catch (_) { /* ignore */ } }, 0); }
     if (newRejects) { try { reportDeadLetter(); } catch (_) { /* ignore */ } }
     if (authExpired && typeof window !== "undefined") {
       try { window.dispatchEvent(new Event("mls-session-expired")); } catch (_) { /* ignore */ }
     }
-    // ★ 2026-10-14: ซิงค์งานหน้าเครื่องขึ้นแล้ว → หน้าเครื่องโหลดตารางจาก server ทันที (เดิมรอรอบ 45 วิ)
     if (syncedMw > 0 && typeof window !== "undefined") {
       try { window.dispatchEvent(new CustomEvent("mls-queue-synced", { detail: { machineWork: syncedMw } })); } catch (_) { /* ignore */ }
     }
-    // ★ รอบ 13: งานซิงค์แล้ว → ส่งเหตุผลรอบช้า/แจ้งหยุดที่รออยู่ต่อทันที
     if (!authExpired && evRead().length) setTimeout(() => { flushStationEvents(); }, 300);
   }
 }
@@ -2338,7 +2209,7 @@ if (typeof window !== "undefined") {
 const AJ_KEY = "mls-active-job";
 let _ajMem = null;             // สำรองเมื่อ localStorage ใช้ไม่ได้
 let _ajBusy = false, _ajAgain = false, _ajTimer = null, _ajMissing = false;
-// ★ 2026-10-10 ตรวจรอบ 3: เขียน localStorage ไม่ได้ → ใช้ค่าในหน่วยความจำ (เดิมอ่านได้สถานะเก่าในที่เก็บ) · ajWrite คืน true/false
+// เขียน localStorage ไม่ได้ → ใช้ค่าในหน่วยความจำ (ในที่เก็บเป็นสถานะเก่า) · ajWrite คืน true/false
 let _ajMemDirty = false;
 function ajRead() {
   if (_ajMemDirty) return _ajMem;
@@ -2353,14 +2224,14 @@ function ajWrite(v) {
 function ajKey(job) {
   if (!job || !job.releaseId) return "";
   const t = job.startedAt ? new Date(job.startedAt).getTime() : 0;
-  // ไม่รวมป้าย (partUnitId) — รอบ 2 / กู้งานหลังรีโหลด ป้ายอาจเปลี่ยน แต่ยังเป็นงานเดิม (release + ขั้นตอน + เวลาเริ่ม)
+  // ไม่รวมป้าย (partUnitId): กู้งานหลังรีโหลด ป้ายอาจเปลี่ยน แต่ยังเป็นงานเดิม (release + ขั้นตอน + เวลาเริ่ม)
   return [job.releaseId, (job.operationIds || []).filter(Boolean).join(","), t].join("|");
 }
 export function reportActiveJob(job) {
   const key = ajKey(job);
   const cur = ajRead();
   if (cur && cur.key === key) { if (!cur.sent) scheduleActiveJobFlush(); return; }
-  // sentKey = สถานะล่าสุดที่เซิร์ฟเวอร์รู้แล้ว → เปลี่ยนไปแล้วเปลี่ยนกลับ (เช่นรีโหลด: ล้าง → กู้งานเดิม) ไม่ต้องส่งซ้ำ
+  // sentKey = สถานะล่าสุดที่เซิร์ฟเวอร์รู้แล้ว → เปลี่ยนแล้วเปลี่ยนกลับ (เช่นรีโหลด: ล้าง → กู้งานเดิม) ไม่ต้องส่งซ้ำ
   const sentKey = cur ? (cur.sent ? cur.key : cur.sentKey) : undefined;
   const same = sentKey !== undefined && sentKey === key;
   ajWrite({ key, job: key ? {
@@ -2455,16 +2326,15 @@ export async function getMaterials(projectId = null) {
   return { ok: true, project: data?.project || [], center: data?.center || [], counts: data?.counts || {} };
 }
 const matTxt = (v) => (v == null ? null : String(v).trim() === "" ? null : String(v).trim());
-// เพิ่ม (id=null · projectId=null = Center Stock) / แก้ (id) 1 รายการ → { ok, row } | { ok:false, reason }
-//   ★ รอบ 14: desc (Description) — undefined = ไม่แตะค่าเดิม · "" = ล้าง · DB ยังไม่รัน migration-round14.sql → บันทึกแบบเดิม (ไม่มี desc) + descMissing
-//   ★ 2026-11-30: wid (กว้าง/แผ่น · วัสดุแผ่นงานพับ) — undefined = ไม่แตะค่าเดิม · "" = ล้าง · DB ยังไม่รัน migration-sheet-width-2026-11-30.sql → บันทึกแบบเดิม + widMissing
+// id=null = เพิ่ม · projectId=null = Center Stock · คืน { ok, row } | { ok:false, reason } · desc / wid: undefined = ไม่แตะ, "" = ล้าง
+// DB ยังไม่รัน migration-round14.sql = บันทึกไม่มี desc + descMissing · ไม่รัน migration-sheet-width = + widMissing
 export async function saveMaterial({ id = null, projectId = null, inv, wpm, len, qty, note, desc, wid, paint, wpm2 }) {
   const base = {
     p_token: authToken(), p_id: id || null, p_project_id: projectId || null, p_inv: String(inv || "").trim(),
     p_wpm: matTxt(wpm), p_len: matTxt(len), p_qty: matTxt(qty), p_note: matTxt(note),
   };
-  // ★ 2026-12-01 พื้นที่พ่นสี (ตร.ม./ม.) — undefined = ไม่แตะ · ยังไม่รัน migration-material-paint-2026-12-01.sql → บันทึกแบบเดิม
-  // ★ 2026-12-01 กก./ตร.ม. (วัสดุแผ่น) — undefined = ไม่แตะ · p_paint null = ไม่แตะ
+  // พื้นที่พ่นสี (ตร.ม./ม.) และ กก./ตร.ม. (วัสดุแผ่น): undefined = ไม่แตะ · p_paint null = ไม่แตะ
+  // ยังไม่รัน migration-material-paint → บันทึกโดยไม่มีช่องนี้
   if (wpm2 !== undefined && !_matWpm2Missing && !_matWidMissing && !_matDescMissing) {
     const { data, error } = await supabase.rpc("material_save", { ...base, p_desc: desc === undefined ? null : String(desc ?? "").trim(), p_width: wid === undefined ? null : String(wid ?? "").trim(), p_paint: paint === undefined ? null : String(paint ?? "").trim(), p_wpm2: String(wpm2 ?? "").trim() });
     if (!(error && isMissingFnErr(error))) return matRes(data, error, "material_save");
@@ -2521,15 +2391,13 @@ export async function addMaterialsFromRelease(projectId, releaseOrder, items) {
   });
   return matRes(data, error, "materials_add_from_release");
 }
-// ดึง INV จาก Release เดิมของโปรเจค · dryRun=true นับอย่างเดียว → { ok, count, items:[{inv, wpm, parts}], added }
-// ★ 2026-12-01 น้ำหนักเพิ่มทีหลัง: Weight/M ที่กรอก / นำเข้าทีหลัง → น้ำหนัก/ชิ้นของ Release ที่ปล่อยแล้ว (แถว Release · QR ทุกชิ้น · Part) ที่ยังเป็น 0
-//   dryRun = นับอย่างเดียว → { ok, releases, units, parts, missing_inv } · ยังไม่รัน migration-material-paint-2026-12-01.sql = { ok:false, reason:"not_installed" }
+// dryRun = นับอย่างเดียว · คืน { ok, releases, units, parts, missing_inv } · เติมน้ำหนัก/ชิ้นเฉพาะ Release/QR/Part ที่ยังเป็น 0
+// ยังไม่รัน migration-material-paint = { ok:false, reason:"not_installed" }
 export async function applyMaterialWeights(projectId, dryRun = true) {
   const { data, error } = await supabase.rpc("apply_material_weights", { p_token: authToken(), p_project_id: projectId, p_dry_run: !!dryRun });
   return matRes(data, error, "apply_material_weights");
 }
-// ★ 2026-12-01 Colour Code Legend ของโปรเจค (จาก take-off · ใช้ในใบ DO Post Paint) → { ok, items:[{ code, desc, mode, source }] }
-//   ยังไม่รัน migration-material-paint-2026-12-01.sql = { ok:false, reason:"not_installed" }
+// คืน { ok, items:[{ code, desc, mode, source }] } · ยังไม่รัน migration-material-paint = { ok:false, reason:"not_installed" }
 export async function getFinishes(projectId) {
   if (!projectId) return { ok: true, items: [] };
   const { data, error } = await supabase.rpc("finishes_list", { p_project_id: projectId });
@@ -2566,10 +2434,7 @@ export async function getReleaseMachineStatus(releaseIds) {
   return { ok: true, data: out };
 }
 
-// สร้าง release ทั้งใบ (หลาย Part) แบบ atomic — พังกลางคัน = rollback ทั้งใบ
-// rows: [{ code, qty, unit_weight, length_mm, material, remark, routing:[] }]
-// คืน { releasesCreated, partsCreated, unitsCreated }
-// ★ 2026-12-07 ผู้ใช้ "ให้กรอก จำไม่ได้" — หา Release Order ของ Part (ใบล่าสุดของแต่ละ Part) ให้ QR บั้งใช้ใบเดียวกับแผงในบั้ง
+// คืน Release Order ใบล่าสุดของแต่ละ Part (ให้ QR บั้งใช้ใบเดียวกับแผงในบั้ง)
 export async function releaseOrdersOfParts(ids) {
   const out = new Map(); const list = [...new Set((ids || []).filter(Boolean))];
   for (let i = 0; i < list.length; i += 200) {
@@ -2580,8 +2445,7 @@ export async function releaseOrdersOfParts(ids) {
   return out;
 }
 
-// ★ 2026-12-10 SIM6: จำนวน / ความยาว / น้ำหนัก ที่เป็นข้อความ ("1,000" / "abc") เดิมได้ error อังกฤษจากฐานข้อมูล
-//   (invalid input syntax for type numeric) → ตัดจุลภาค/ช่องว่างให้ · ยังไม่ใช่ตัวเลข = แจ้งเป็นภาษาไทยว่าเบอร์ไหน ช่องไหน
+// ค่าข้อความ ("1,000" / "abc") ทำให้ฐานตอบ error อังกฤษ → ตัดจุลภาค/ช่องว่าง · ยังไม่ใช่ตัวเลข = แจ้งภาษาไทยว่าเบอร์ไหน ช่องไหน
 const REL_NUM_FIELDS = { qty: "จำนวน", length_mm: "ความยาว", unit_weight: "น้ำหนัก" };
 export function cleanReleaseRows(rows) {
   return (rows || []).map((r) => {
@@ -2601,8 +2465,7 @@ export function cleanReleaseRows(rows) {
 
 export async function createReleaseBatch({ projectId, releaseOrder, releaseDate, releasedBy, makeQr, rows: rawRows, planRo = "", limits = null }) {
   const rows = cleanReleaseRows(rawRows);
-  // ★ 2026-11-18 ปล่อยล็อตแบบตรวจยอดในฐานข้อมูล (migration-sim-fixes-2026-11-18.sql) — ล็อกต่อใบ + ตรวจ + สร้างใน transaction เดียว
-  //   ยังไม่ได้รัน migration = ถอยไปใช้ create_release_batch เดิม (หน้าจอตรวจยอดให้ก่อนอยู่แล้ว)
+  // ตรวจยอดใน DB (migration-sim-fixes): ล็อกต่อใบ + ตรวจ + สร้างใน transaction เดียว · ยังไม่รัน = ใช้ create_release_batch
   if (planRo && Array.isArray(limits) && limits.length) {
     const r = await supabase.rpc("create_release_batch_checked", {
       p_token: authToken(), p_project_id: projectId, p_release_order: releaseOrder || null, p_release_date: releaseDate || null,
@@ -2646,12 +2509,11 @@ export async function listReleaseIdsOfOrder(projectId, releaseOrder) {
   return (data || []).map((r) => r.id);
 }
 
-// เช็คว่ามี Release ที่ (โปรเจค + เลขที่ Release Order) นี้อยู่แล้วไหม — กันสร้าง/นำเข้าซ้ำตอน retry หลังเน็ตวูบ
-// (create_release_batch ไม่ idempotent) · เลข Order ว่าง = ระบุไม่ได้ ข้ามการเช็ค (fail-open) · เช็คไม่ได้ = ไม่บล็อก
-// ★ รอบ 12 (B33): เทียบแบบ "เลขเดียวกัน" — P-9 = P-09 = P-009 (ข้อมูลเก่าอาจสะกดต่างกัน) · ส่วนท้าย "(…)" ต้องตรงกัน
+// กันสร้าง/นำเข้าซ้ำตอน retry หลังเน็ตวูบ (create_release_batch ไม่ idempotent) · เลข Order ว่าง = ข้ามการเช็ค
+// เทียบแบบเลขเดียวกัน P-9 = P-09 = P-009 (ข้อมูลเก่าสะกดต่างกัน) · ส่วนท้าย "(…)" เทียบด้วย
 export function releaseOrderKey(raw) {
   const s = String(raw || "").trim().toUpperCase();
-  // ★ 2026-10-13: ล็อต "P-142.1" (ปล่อยงานใหม่) — P-142.1 ≠ P-142 ≠ P-142.2
+  // ล็อต "P-142.1" (ปล่อยงานใหม่): P-142.1 ≠ P-142 ≠ P-142.2
   const m = s.match(/^P\s*-?\s*0*(\d+)(?:\.0*(\d+))?\s*(\(.*\))?$/);
   return m ? `P-${Number(m[1])}${m[2] ? "." + Number(m[2]) : ""}${m[3] ? m[3].replace(/\s+/g, "") : ""}` : s.replace(/\s+/g, "");
 }
@@ -2664,7 +2526,7 @@ export async function releaseOrderExists(projectId, releaseOrder) {
     .eq("part_master.project_id", projectId)
     .eq("release_order", ro)
     .limit(1);
-  // ★ 2026-10-10 ตรวจรอบ 3: เช็คไม่ได้ = โยน error (เดิมคืน false → ตัวกันใบซ้ำ "ปล่อยผ่าน" ตอนเน็ตสะดุด → สร้าง Release ซ้ำ)
+  // เช็คไม่ได้ = โยน error · คืน false จะทำให้ตัวกันใบซ้ำปล่อยผ่านตอนเน็ตสะดุด
   if (error) { console.warn("releaseOrderExists error", error); flagAuth(error); throw error; }
   if ((data || []).length > 0) return true;
   // สะกดต่าง (P-9 / P-009) → ดูเลขใบทั้งหมดของโปรเจค (คอลัมน์เดียว · แบ่งหน้า)
@@ -2678,7 +2540,7 @@ export async function releaseOrderExists(projectId, releaseOrder) {
       .not("release_order", "is", null)
       .order("id", { ascending: true })
       .range(from, from + pageSize - 1);
-    if (e2) { console.warn("releaseOrderExists error", e2); flagAuth(e2); throw e2; }   // ★ 2026-10-10 ตรวจรอบ 3: เหมือนข้างบน
+    if (e2) { console.warn("releaseOrderExists error", e2); flagAuth(e2); throw e2; }   // เช็คไม่ได้ = โยน error (กันใบซ้ำ)
     if ((d2 || []).some((r) => releaseOrderKey(r.release_order) === key)) return true;
     if (!d2 || d2.length < pageSize) return false;
   }
@@ -2725,8 +2587,7 @@ export const BACKUP_TABLES = [
   "machine_operations", "departments",
 ];
 
-// ★ รอบ 12 (B30): ตารางที่ไม่อยู่ในชุดเดิม (Modify · QR ที่ยกเลิก · Material · หยุดเครื่อง · BOM · การตั้งค่า …) — admin
-//   เก็บแยกใน dump.extra (import_backup เดิมไม่เห็น → ไม่กระทบ) · คืน null = ยังไม่ติดตั้ง/ไม่มีสิทธิ์
+// ตารางที่ import_backup ไม่รู้จัก เก็บแยกใน dump.extra (ไม่กระทบการ import) · admin · คืน null = ยังไม่ติดตั้ง/ไม่มีสิทธิ์
 export async function exportBackupExtra() {
   const { data, error } = await supabase.rpc("backup_extra_export", { p_token: authToken() });
   if (error) { if (!isMissingFnErr(error)) { console.warn("backup_extra_export error", error); throw error; } return null; }
@@ -2743,7 +2604,7 @@ export async function exportAllData(onProgress) {
   for (let i = 0; i < BACKUP_TABLES.length; i++) {
     const t = BACKUP_TABLES[i];
     if (onProgress) onProgress({ table: t, index: i, total: BACKUP_TABLES.length });
-    const rows = await listRows(t, { strict: true });   // ★ backup ต้องครบ — error กลางคันให้ล้ม ไม่ใช่คืนบางส่วนเงียบ (ป้องกัน backup ขาด)
+    const rows = await listRows(t, { strict: true });   // backup ต้องครบ: error กลางคันให้ล้ม ไม่คืนบางส่วนเงียบ
     tables[t] = rows;
     counts[t] = rows.length;
   }
@@ -2799,14 +2660,13 @@ export async function getProjectSummary() {
   if (error) { console.warn("project_summary error", error); return []; }
   return data || [];
 }
-// ★ รอบ 12 (B15): ยอดเสร็จจากงานหน้าเครื่องต่อ Part { part_master_id: { finished, done } } · ยังไม่ติดตั้ง = null
+// คืน { part_master_id: { finished, done } } จากงานหน้าเครื่อง · ยังไม่ติดตั้ง = null
 export async function getPartStationProgress() {
   const { data, error } = await supabase.rpc("part_station_progress");
   if (error) { if (!isMissingFnErr(error)) console.warn("part_station_progress error", error); return null; }
   return data || {};
 }
-// ★ 2026-10-10 ตรวจรอบ 3 (ฐานข้อมูล): part_summary คืนแบบ TABLE → API ตัดที่ 1,000 แถว (ตอนนี้ part_master ~940 เบอร์)
-//   → อ่านเป็นหน้าละ 1,000 (เรียง id ให้หน้าไม่ซ้ำ/ไม่หาย) แล้วเรียงจำนวนมาก→น้อยเหมือนเดิม
+// part_summary คืนแบบ TABLE → API ตัดที่ 1,000 แถว · อ่านทีละ 1,000 (เรียง id กันหน้าซ้ำ/หาย) แล้วเรียงจำนวนมาก→น้อย
 export async function getPartSummary() {
   const all = [];
   for (let from = 0; ; from += 1000) {
@@ -2818,17 +2678,15 @@ export async function getPartSummary() {
   return all.sort((a, b) => (Number(b.total) || 0) - (Number(a.total) || 0));
 }
 
-// scan log ทั้งหมดในช่วงเวลา สำหรับรายงาน — รวม scan_logs (สำนักงาน) +
-// machine_records (หน้าเครื่อง) ผ่าน RPC report_logs (ดู migration-station-report-merge.sql)
-// คืน array รูปทรงเดียวกับ scan_logs เดิม (machine/operation/employee/part_unit ซ้อน) → metrics.js ใช้ต่อได้เลย
-// ★ รอบ 11 (B3): โหลดพลาด = โยน error (เดิมคืน [] → หน้ารายงาน/TV โชว์ "ไม่มีงาน" + Export รายงานศูนย์ได้)
+// รวม scan_logs + machine_records ผ่าน report_logs (migration-station-report-merge.sql) รูปทรงเดียวกับ scan_logs ให้ metrics.js ใช้ได้
+// โหลดพลาด = โยน error (คืน [] จะทำให้รายงาน/TV โชว์ "ไม่มีงาน" และ Export ได้ศูนย์)
 function reportErr(name, error) {
   console.warn(name + " error", error);
   const e = new Error(isNetworkErr(error) ? "เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ / หมดเวลา" : (error?.message || "โหลดข้อมูลไม่สำเร็จ"));
   e.cause = error;
   return e;
 }
-// ★ รอบ 12 (C1): รายงานผ่านตัว _t (ต้องล็อกอิน · ช่วงไม่เกิน 400 วัน) · ยังไม่ติดตั้ง = ตัวเดิม
+// รายงานผ่านตัว _t (ต้องล็อกอิน · ช่วงไม่เกิน 400 วัน) · ยังไม่ติดตั้ง = ตัวไม่มี _t
 const _rptTMissing = {};
 async function rpcReport(name, args) {
   if (!_rptTMissing[name]) {
@@ -2860,7 +2718,7 @@ export async function getScanLogsBetween(fromIso, toIso) {
   if (error) throw reportErr("report_logs", error);
   return data || [];
 }
-// จอ TV (ไม่ล็อกอิน) — เฉพาะวันนี้ ไม่มีชื่อพนักงาน · ยังไม่ติดตั้ง = report_logs เดิม
+// จอ TV (ไม่ล็อกอิน): เฉพาะวันนี้ ไม่มีชื่อพนักงาน · ยังไม่ติดตั้ง = report_logs
 let _todayMissing = false;
 export async function getScanLogsToday(fromIso, toIso) {
   if (!_todayMissing) {
@@ -2874,9 +2732,8 @@ export async function getScanLogsToday(fromIso, toIso) {
   return data || [];
 }
 
-// ★ 2026-09-30: จอ TV ดึงเฉพาะของใหม่ — report_logs_today_since (migration-scale-prep.sql)
-//   sinceIso = null → ทั้งวัน · มีค่า → เฉพาะแถวที่ลง DB หลังเวลานั้น
-//   คืน { ok, now, full, fp: {n,q,w} ตัวเลขตรวจทั้งวัน, rows } · ยังไม่รัน SQL = { missing: true } (จอใช้วิธีเดิม)
+// report_logs_today_since (migration-scale-prep.sql): sinceIso null = ทั้งวัน · มีค่า = เฉพาะแถวที่ลง DB หลังเวลานั้น
+// คืน { ok, now, full, fp: {n,q,w} ตัวเลขตรวจทั้งวัน, rows } · ยังไม่รัน SQL = { missing: true }
 let _sinceMissing = false;
 export async function getScanLogsTodaySince(sinceIso) {
   if (_sinceMissing) return { missing: true };
@@ -2898,8 +2755,7 @@ export async function listScanSlow(fromIso, toIso) {
   return data || [];
 }
 
-// รายงานประกอบ/แพ็ก — ลูกที่ประกอบเข้าเบอร์แม่ทั้งช่วง (เบอร์แม่/ลูก + ความยาว + น้ำหนัก + ชนิด)
-// ★ 2026-12-02 Build Sheet: QR ของแถว Release (id · release_id · unit_no · status) ทีละ 150 แถว Release (กัน URL ยาวเกิน) · แบ่งหน้า 1000
+// ทีละ 150 แถว Release (กัน URL ยาวเกิน) · แบ่งหน้า 1000
 export async function unitsOfReleases(releaseIds) {
   const ids = [...new Set((releaseIds || []).filter(Boolean))]; const out = [];
   for (let i = 0; i < ids.length; i += 150) {
@@ -2913,8 +2769,7 @@ export async function unitsOfReleases(releaseIds) {
   return out;
 }
 export async function getAssemblyLogsBetween(fromIso, toIso) {
-  // ★ 2026-12-02 ทดสอบ Build Sheet บนหน้าจอ: โปรเจคที่ปล่อยใบแรกเกิน 400 วัน → "range_too_long: เลือกช่วงได้ไม่เกิน 400 วัน" (server จำกัดต่อครั้ง)
-  //   → ดึงทีละ ≤ 365 วันแล้วต่อกัน (แบบ getScanLogsBetween) · report_assembly ใช้ช่วง [from, to) ไม่มีแถวซ้ำที่ขอบ
+  // server จำกัดช่วงไม่เกิน 400 วันต่อครั้ง → ดึงทีละ ≤ 365 วันแล้วต่อกัน · report_assembly ใช้ช่วง [from, to) ไม่มีแถวซ้ำที่ขอบ
   const F = new Date(fromIso).getTime(), T = new Date(toIso).getTime(); const SPAN = 365 * 24 * 3600 * 1000;
   const wins = []; if (isFinite(F) && isFinite(T) && T - F > SPAN) { for (let to = T; to > F; ) { const from = Math.max(F, to - SPAN); wins.push([new Date(from).toISOString(), new Date(to).toISOString()]); to = from; } } else wins.push([fromIso, toIso]);
   let out = [];
@@ -2940,8 +2795,7 @@ export async function getMachineDay() {
   const { data, error } = await supabase.rpc("machine_day", { p_token: authToken() });
   if (error) {
     console.warn("machine_day error", error);
-    // เน็ตสะดุด/server พลาด → ใช้ snapshot แทนจอเปล่า
-    // ★ 2026-10-14: ติดธง stale + ข้อความ error → หน้าเครื่องขึ้นแถบเตือน (เดิมเงียบ = ดูเหมือน "ตารางหาย" โดยไม่มีใครรู้สาเหตุ)
+    // เน็ตสะดุด/server พลาด → ใช้ snapshot + ธง stale ให้หน้าเครื่องขึ้นแถบเตือน (ไม่งั้นดูเหมือนตารางหายโดยไม่รู้สาเหตุ)
     const off = await offlineMachineDay();
     return { ...off, stale: true, error: error.message || error.details || error.code || String(error) };
   }
@@ -2962,7 +2816,7 @@ export async function getMachineOps() {
     try { return JSON.parse(localStorage.getItem(MOPS_KEY)) || []; } catch { return []; }
   }
   const list = data || [];
-  // เติม op_type + is_assembly + seq (RPC machine_ops เดิมอาจยังไม่คืนคอลัมน์เหล่านี้) — อ่านตรงจากตาราง operations
+  // RPC machine_ops รุ่นเก่าอาจไม่คืน op_type / is_assembly / seq → อ่านตรงจากตาราง operations
   try {
     const ids = list.map((o) => o.id).filter(Boolean);
     const needType = !(list[0] && "op_type" in list[0]);
@@ -2972,7 +2826,7 @@ export async function getMachineOps() {
       const m = new Map((ops || []).map((o) => [o.id, o]));
       for (const o of list) {
         const e = m.get(o.id);
-        if (needSeq && e && e.seq != null) o.seq = e.seq;   // ★ เติม seq ไว้เรียงลำดับขั้นตอนหน้าเครื่อง
+        if (needSeq && e && e.seq != null) o.seq = e.seq;
         if (needType) { o.op_type = (e && e.op_type) || "machining"; o.is_assembly = e ? !!e.is_assembly : (o.op_type !== "machining"); }
       }
     }
@@ -2981,12 +2835,11 @@ export async function getMachineOps() {
   return list;
 }
 
-
 // สร้างภาพ "วันนี้" ตอนออฟไลน์ = snapshot ล่าสุด + งานที่ยังค้างคิว (ยังไม่ซิงค์)
 async function offlineMachineDay() {
   let snap = (await getDaySnapshot()) || { ok: true, daily: { quantity: 0, weight: 0, process_seconds: 0 }, records: [] };
   const today = bkkDay();
-  // ★ รอบ 11: snapshot ของ "เมื่อวาน" (ออฟไลน์ข้ามเที่ยงคืน) → ยอดวันนี้เริ่มที่ 0 (ตารางสัปดาห์คงไว้)
+  // snapshot ของเมื่อวาน (ออฟไลน์ข้ามเที่ยงคืน) → ยอดวันนี้เริ่มที่ 0 (ตารางสัปดาห์คงไว้)
   if (snap._day && snap._day !== today) snap = { ...snap, daily: { quantity: 0, weight: 0, process_seconds: 0 } };
   const me = sessionUser();
   const q = qRead().filter((it) => it.machineWork && !_syncedQids.has(it.qid) && ownedByMe(it, me));
@@ -2996,12 +2849,12 @@ async function offlineMachineDay() {
   let item = records.length;
   for (const it of q) {
     const mw = it.machineWork;
-    if (!(Number(mw.p_quantity) > 0)) continue;   // ★ ข้ามขั้นตอนที่ติ๊กร่วม (co-tick จำนวน 0) — ไม่โชว์เป็นแถวในตารางหน้าเครื่อง (ยอดรวมไม่กระทบ เพราะบวก 0)
+    if (!(Number(mw.p_quantity) > 0)) continue;   // ขั้นตอนที่ติ๊กร่วม (co-tick จำนวน 0) ไม่โชว์เป็นแถว (บวก 0 ยอดรวมไม่กระทบ)
     const isToday = !mw.p_recorded_at || bkkDay(new Date(mw.p_recorded_at)) === today;
     if (isToday) {   // ยอด "วันนี้" = เฉพาะงานค้างที่ทำวันนี้ (งานเมื่อวานที่ยังไม่ซิงค์ ยังขึ้นเป็นแถวรอซิงค์)
       daily.quantity = (Number(daily.quantity) || 0) + (Number(mw.p_quantity) || 0);
       daily.process_seconds = (Number(daily.process_seconds) || 0) + (Number(mw.p_process_seconds) || 0);
-      daily.weight = (Number(daily.weight) || 0) + (Number(it.weight) || 0);   // ★ บวกน้ำหนักงานค้างด้วย
+      daily.weight = (Number(daily.weight) || 0) + (Number(it.weight) || 0);
     }
     records.push({
       id: "q-" + (it.ts || item), item: ++item,
@@ -3009,7 +2862,7 @@ async function offlineMachineDay() {
       process_seconds: Number(mw.p_process_seconds) || 0,
       weight: Number(it.weight) || 0,
       materials_length: mw.p_material_length, pending: true,   // ธง = ยังไม่ซิงค์
-      // ★ 2026-12-03 เบอร์ / Release / INV ของงานที่รอซิงค์ (เก็บมากับคิว) · ยอดสะสม = ไม่รู้ตอนออฟไลน์ (ว่าง)
+      // ข้อมูลงานที่รอซิงค์เก็บมากับคิว · ยอดสะสมไม่รู้ตอนออฟไลน์ (ว่าง)
       ...(it.view ? { part_no: it.view.part_no, rel_no: it.view.rel_no, mdf_no: it.view.mdf_no, rev: it.view.rev, req: it.view.req,
         length_mm: it.view.length_mm, weight: it.view.unit_weight ?? (Number(it.weight) || 0), inventory_code: it.view.inventory_code } : {}),
     });
@@ -3017,11 +2870,8 @@ async function offlineMachineDay() {
   return { ok: true, daily, records, offline: true };
 }
 
-// ★ 2026-10-14 (CT-001 สแกนออฟไลน์ → ต่อเน็ตแล้วตารางหน้าเครื่องหาย แต่หลังบ้านเห็นข้อมูล):
-//   เดิมงานที่ซิงค์ขึ้นแล้วถูกลบออกจากคิว แต่ snapshot ตาราง (IndexedDB) ยังเป็นของ "ก่อนออฟไลน์"
-//   → ถ้า machine_day โหลดไม่สำเร็จหลังซิงค์ ตารางถอยไปเป็น snapshot เก่า = แถวที่ทำตอนออฟไลน์หายจากจอ
-//   ตอนนี้: ซิงค์สำเร็จ → ใส่แถวนั้นเข้า snapshot ทันที (ใช้แถวจริงจาก server ถ้ามี) → จอไม่ถอยหลังอีก
-//   machine_day สำเร็จครั้งถัดไป = แทนทั้งก้อนด้วยข้อมูล server เหมือนเดิม
+// ซิงค์สำเร็จแล้วใส่แถวเข้า snapshot ตาราง (IndexedDB) ทันที (ใช้แถวจาก server ถ้ามี)
+// ไม่งั้นถ้า machine_day โหลดพลาดหลังซิงค์ แถวที่ทำออฟไลน์หายจากจอ · machine_day สำเร็จจะแทนทั้งก้อน
 function syncedRowFor(item, data) {
   const mw = item && item.machineWork;
   if (!mw) return null;
@@ -3029,8 +2879,8 @@ function syncedRowFor(item, data) {
   if (sr && typeof sr === "object") {
     const q = Number(sr.qty ?? mw.p_quantity) || 0;
     if (!(q > 0)) return null;      // ขั้นตอนร่วม (co-tick จำนวน 0) ไม่ขึ้นเป็นแถว
-    // ★ 2026-12-03 ทดสอบใส่ทีละหลายชิ้น: แถวจาก server ช่อง weight = น้ำหนัก "ต่อชิ้น" → ยอดน้ำหนักวันนี้ต้องใช้ จำนวน × ต่อชิ้น (เดิมบวกแค่ต่อชิ้น)
-    // ★ 2026-12-15 (#5): server นับน้อยกว่าที่พิมพ์ (ปิดงาน In Process) → น้ำหนักที่คิดไว้ล่วงหน้าใช้ไม่ได้ ใช้ จำนวนที่นับ × ต่อชิ้น
+    // weight ของแถวจาก server = น้ำหนัก "ต่อชิ้น" → ยอดวันนี้ใช้ จำนวน × ต่อชิ้น
+    // server นับน้อยกว่าที่พิมพ์ (ปิดงาน In Process) → น้ำหนักที่คิดไว้ล่วงหน้าใช้ไม่ได้
     const sameQty = data.counted == null || Number(data.counted) === Number(mw.p_quantity);
     return { row: sr, at: mw.p_recorded_at, w: Number(item.weight) > 0 && sameQty ? Number(item.weight) : q * (Number(sr.weight) || 0) };
   }
@@ -3102,8 +2952,8 @@ export async function recordMachineWork(
     p_recorded_at: recordedAt || new Date().toISOString(), // เวลาจริงตอนสแกน (เครื่องนี้)
     p_operation_id: operationId || null,                   // ขั้นตอนที่เลือกบนจอ (null = ใช้ของบัญชี)
   };
-  // ★ 2026-10-10 ตรวจรอบ 3: จำเจ้าของงาน "ก่อน" ยิงคำขอ — ตอบ unauthorized แล้วแอปล้าง session ไปก่อนเข้าคิว
-  //   = owner null → งานถูกนับเป็นของใครก็ได้ (คนอื่นล็อกอินแล้วซิงค์ในชื่อตัวเอง)
+  // จำเจ้าของก่อนยิง: ตอบ unauthorized แล้ว session ถูกล้างก่อนเข้าคิว จะได้ owner null
+  // งานจะเป็นของใครก็ได้ (คนอื่นล็อกอินแล้วซิงค์ในชื่อตัวเอง)
   const owner = queueOwner();
   const { data, error } = await supabase.rpc("record_machine_work", payload);
   if (error) {
@@ -3111,18 +2961,18 @@ export async function recordMachineWork(
       // เก็บ release_id + weight ไว้นอก payload (RPC ไม่รับ) เพื่อคำนวณ running number/ยอดน้ำหนักออฟไลน์
       //   (น้ำหนักคิดฝั่งเซิร์ฟเวอร์ = จำนวน × น้ำหนักต่อชิ้น · ออฟไลน์เก็บค่าที่คำนวณไว้ล่วงหน้ามาโชว์)
       const a = qRead();
-      const { p_token: _omitToken, ...mwNoToken } = payload;   // ★ ไม่เก็บ token ลงคิว (ตอนซิงค์ใช้ token ของคนที่ล็อกอิน)
+      const { p_token: _omitToken, ...mwNoToken } = payload;   // ไม่เก็บ token ลงคิว (ซิงค์ใช้ token ของคนที่ล็อกอิน)
       a.push({ machineWork: mwNoToken, release_id: releaseId || null, weight: Number(weight) || 0, qid: payload.p_client_id, ts: Date.now(), owner: owner || queueOwner(), ...(view ? { view } : {}) });
-      // ★ ถ้าเขียนคิวไม่ได้ (ที่เก็บเต็ม/โหมดส่วนตัว) อย่าบอกว่าสำเร็จ — งานจะหายเงียบ
+      // เขียนคิวไม่ได้ (ที่เก็บเต็ม/โหมดส่วนตัว) อย่าบอกว่าสำเร็จ งานจะหายเงียบ
       if (!qWrite(a)) return { ok: false, reason: "storage_full", message: "ที่เก็บข้อมูลเต็ม — บันทึกไม่สำเร็จ" };
       return { ok: true, queued: true };
     }
     console.warn("record_machine_work error", error);
-    flagAuth(error);   // ★ token หมด/เพี้ยน → เด้ง login (path นี้เดิมตกหล่น = บันทึกหน้าเครื่องหลุดเงียบตอน token หมด ไม่เด้งออก)
+    flagAuth(error);   // token หมด/เพี้ยน → เด้ง login ไม่ให้บันทึกหลุดเงียบ
     return { ok: false, reason: "error", message: error.message };
   }
-  // ★ รอบ 11: token หมดอายุระหว่างงาน (server ตอบ unauthorized เป็นข้อมูล) → เก็บเข้าคิวในชื่อคนนี้ + เด้งให้ล็อกอินใหม่
-  //   (เดิมขึ้น "บันทึกไม่สำเร็จ" เฉยๆ งานไม่เข้าคิว) · ล็อกอินกลับด้วยบัญชีเดิม = ซิงค์เอง (client_id กันซ้ำ)
+  // token หมดระหว่างงาน (server ตอบ unauthorized เป็นข้อมูล) → เข้าคิวในชื่อคนนี้ + ให้ล็อกอินใหม่
+  // ล็อกอินบัญชีเดิม = ซิงค์เอง (client_id กันซ้ำ)
   if (allowQueue && data && data.ok === false && data.reason === "unauthorized") {
     const a = qRead();
     const { p_token: _omitToken, ...mwNoToken } = payload;
@@ -3134,16 +2984,14 @@ export async function recordMachineWork(
   }
   if (data && data.ok !== false) {
     bumpCachedProgress(releaseId, payload.p_operation_id, countedQty(data, payload.p_quantity));
-    // ★ 2026-12-03 ทดสอบ DR-001: snapshot ตารางวันนี้ (ใช้ตอนออฟไลน์) อัปเดตแค่ตอน machine_day โหลดสำเร็จ → บันทึกออนไลน์แล้วเน็ตหลุดทันที
-    //   ยอดวันนี้ตอนออฟไลน์ขาดงานที่เพิ่งบันทึก (ขึ้น 2 ชิ้น ทั้งที่ทำ 3) → ใส่แถวที่เพิ่งบันทึกเข้า snapshot ทันที (มีแล้ว = ข้าม)
+    // ใส่แถวที่เพิ่งบันทึกเข้า snapshot ทันที (มีแล้ว = ข้าม) ไม่งั้นเน็ตหลุดก่อน machine_day โหลด ยอดวันนี้ตอนออฟไลน์จะขาด
     const { p_token: _t, ...mw } = payload;
     mergeSyncedIntoSnapshot([syncedRowFor({ machineWork: mw, qid: payload.p_client_id, weight: Number(weight) || 0 }, data)]);
   }
   return data || { ok: false, reason: "error" };
 }
-// ★ 2026-12-03 ทดสอบหน้าเครื่อง: ยอด "ทำแล้ว" ที่เก็บในเครื่องอัปเดตตอนสแกนเท่านั้น (ก่อนบันทึก)
-//   → เซิร์ฟเวอร์ล่มหลังบันทึก ยอดในเครื่องยังเป็นค่าเก่า (ขึ้น 0 ทั้งที่ทำไป 1) · บันทึก / ซิงค์สำเร็จ = บวกเพิ่มในเครื่อง
-// ★ 2026-12-15 (#5): ปิดงาน In Process → Finished server นับเฉพาะส่วนที่ยังไม่นับ (data.counted) — ยอดในเครื่องต้องตาม server ไม่ใช่ตัวที่พิมพ์
+// ยอด "ทำแล้ว" ในเครื่องบวกเพิ่มตอนบันทึก / ซิงค์สำเร็จ กันค้างค่าเก่าเมื่อ server ล่ม
+// ปิดงาน In Process → Finished: server นับเฉพาะส่วนที่ยังไม่นับ (data.counted) ยอดในเครื่องตาม server ไม่ใช่ตัวที่พิมพ์
 function countedQty(data, entered) {
   const c = data && data.counted;
   return c == null || !Number.isFinite(Number(c)) ? entered : Number(c);

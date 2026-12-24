@@ -9,11 +9,8 @@ export const ROLE_LABELS = {
   supervisor: "หัวหน้างาน",
 };
 
-// ─── Role helpers (ใช้กัน UI ตามสิทธิ์ — ดู RBAC ใน App.jsx) ──────────────────
-// admin    = ทำได้ทุกอย่าง (Setup พนักงาน/เครื่อง, จัดการ Release, ลบ)
-// office   = ลงข้อมูล/สร้างโปรเจค + สร้าง & แก้ไข Release + ดูรายงาน · แต่เข้า Setup ระบบไม่ได้
-// operator = ปล่อยงาน/สแกน/พิมพ์ป้าย/ดูรายงานเท่านั้น
-// supervisor = สิทธิ์เท่า office + ล้างสแกนได้
+// admin = ทำได้ทุกอย่าง · office = สร้างโปรเจค/Release + รายงาน แต่เข้า Setup ไม่ได้
+// operator = ปล่อยงาน/สแกน/พิมพ์ป้าย/ดูรายงาน · supervisor = สิทธิ์เท่า office + ล้างสแกนได้
 export function isAdmin(user)      { return user?.role === "admin"; }
 export function canManage(user)    { return user?.role === "admin" || user?.role === "office" || user?.role === "supervisor"; }
 export function canClearScans(user) { return user?.role === "admin" || user?.role === "supervisor"; }
@@ -33,10 +30,9 @@ function mapLoginRow(row) {
 
 // ─── Login (ตรวจฝั่ง DB ผ่าน RPC — client ไม่เห็น password_hash อีกต่อไป) ──────
 
-// ─── Offline login (หน้าเครื่อง) ──────────────────────────────────────────
+// Offline login (หน้าเครื่อง)
 // เก็บ credential ที่ล็อกอินสำเร็จ "ตอนออนไลน์" ไว้ในเครื่อง เพื่อให้ล็อกอินซ้ำได้แม้ไม่มีเน็ต
-// ★ รอบ 12 (C3):
-//   • hash = PBKDF2-SHA256 150,000 รอบ + salt (เดิม SHA-256 รอบเดียว — เดาด้วยการ์ดจอได้เร็วมาก) · ของเดิมยังใช้ได้ แล้วอัปเกรดตอนล็อกอินออนไลน์ครั้งถัดไป
+//   • hash = PBKDF2-SHA256 150,000 รอบ + salt · ของเดิมยังใช้ได้ แล้วอัปเกรดตอนล็อกอินออนไลน์ครั้งถัดไป
 //   • อายุ 14 วันนับจากล็อกอินออนไลน์ครั้งล่าสุด (บัญชีที่ถูกปิด/เปลี่ยนรหัส เข้าออฟไลน์ได้ไม่เกิน 14 วัน)
 //   • ออนไลน์แล้วเซิร์ฟเวอร์ตอบ "รหัสผิด" → ลบที่จำไว้ของรหัสนั้นทันที (เปลี่ยนรหัส/ปิดบัญชี = ออฟไลน์ใช้รหัสเก่าไม่ได้)
 //   • token ที่จำไว้ = ใช้ได้เท่าที่ server ยังรับ (server ตัด 12 ชม.) — หมดแล้วหน้าเครื่องเด้งให้ล็อกอินใหม่ งานในคิวไม่หาย
@@ -81,20 +77,18 @@ async function cacheCredential(code, password, user) {
 function forgetCredential(code) {
   try { const m = readLoginCache(); const k = String(code || "").trim().toLowerCase(); if (m[k]) { delete m[k]; writeLoginCache(m); } } catch { /* ignore */ }
 }
-// เทียบรหัสกับที่จำไว้ (รองรับของเดิม SHA-256 รอบเดียว) · หมดอายุ = ไม่รับ
+// เทียบรหัสกับที่จำไว้ (รองรับ SHA-256 รอบเดียวของเก่า) · หมดอายุ = ไม่รับ
 async function matchCachedCredential(e, password) {
   if (!e || !e.hash || !e.salt) return false;
   if (!e.ts || Date.now() - Number(e.ts) > LOGIN_CACHE_TTL_MS) return false;
   const hash = e.v === 2 ? await pbkdf2Hex(password, e.salt, Number(e.iter) || PBKDF2_ITER) : await sha256Hex(e.salt + ":" + password);
   return !!hash && hash === e.hash;   // null ไม่ถือว่า match
 }
-// ★ รอบ 12: ลองรหัสผิดหลายครั้ง (server ล็อก 5 นาที)
+// ลองรหัสผิดหลายครั้ง (server ล็อก 5 นาที)
 function tooManyAttempts(error) { return /too_many_attempts/i.test(error?.message || ""); }
 
-// ★ 2026-11-19 sim-test SIM4 รอบ 2: ถามว่า "มีเครื่องอื่นใช้บัญชีนี้อยู่ไหม" พร้อมรหัสผ่าน (session_probe_auth)
-//   เดิมถามด้วยรหัสพนักงานอย่างเดียวก่อนตรวจรหัสผ่าน → คนที่ไม่รู้รหัสผ่านก็รู้ว่าบัญชีมีจริง / ออนไลน์เมื่อไร และการลองรหัสช่วงนั้นไม่ถูกนับเข้าตัวล็อก
-//   คืน { bad } = รหัสพนักงาน / รหัสผ่านไม่ถูก · { locked } · { held, lastSeen } · {} = ไปล็อกอินต่อ (รวมกรณี probe พลาด / ช้า = fail-open เหมือนเดิม)
-//   ฐานข้อมูลยังไม่ได้รัน migration-login-probe-2026-11-19.sql (ไม่มีฟังก์ชันใหม่) = ใช้ตัวเดิม
+// ถามว่าบัญชีถูกใช้อยู่ไหมพร้อมรหัสผ่าน (ไม่เผยว่าบัญชีมีจริง · นับเข้าตัวล็อก): { bad } · { locked } · { held, lastSeen } · {} = ล็อกอินต่อ (รวม probe พลาด/ช้า)
+// ฐานยังไม่รัน migration-login-probe (ไม่มีฟังก์ชันใหม่) = ใช้ตัวเดิม
 async function probeHeld(code, password, timeoutMs = 0) {
   const race = (pr) => (timeoutMs ? Promise.race([pr, new Promise((resolve) => setTimeout(() => resolve({ data: null, error: null }), timeoutMs))]) : pr);
   try {
@@ -113,9 +107,8 @@ async function probeHeld(code, password, timeoutMs = 0) {
   return {};
 }
 
-// ล็อกอินหน้าเครื่อง: ออนไลน์ = ตรวจ DB + จำ credential ไว้ · ออฟไลน์/เน็ตหลุด = เทียบกับที่จำไว้
-// คืน { user, offline } เมื่อสำเร็จ · { error:'bad' | 'offline_first' } เมื่อไม่สำเร็จ
-// ★ 2026-11-17 (SIM4 F9): takeover = ผู้ใช้กด "ใช้เครื่องนี้แทน" — ข้ามการบล็อก แล้วตัด session เครื่องเดิมหลังล็อกอินสำเร็จ
+// คืน { user, offline } เมื่อสำเร็จ · { error:'bad' | 'offline_first' } เมื่อไม่สำเร็จ · ออฟไลน์เทียบกับ credential ที่จำไว้
+// takeover = ผู้ใช้กด "ใช้เครื่องนี้แทน" — ข้ามการบล็อก แล้วตัด session เครื่องเดิมหลังล็อกอินสำเร็จ
 async function takeOverOthers(token) { try { await supabase.rpc("session_takeover", { p_token: token }); } catch { /* ไม่มี RPC (DB เก่า) = ปล่อยไป */ } }
 export async function stationLogin(code, password, { takeover = false } = {}) {
   const key = code.trim().toLowerCase();
@@ -158,8 +151,8 @@ export async function appLogin(code, password, { takeover = false } = {}) {
   const isOffline = typeof navigator !== "undefined" && navigator.onLine === false;
   let onlineFailed = false;
   if (!isOffline) {
-    // ★ กันล็อกอินซ้อน: มีเครื่องอื่นถือบัญชีนี้อยู่ (heartbeat < 3 นาที) → บล็อก ไม่ให้เข้า
-    //   เครื่องที่เข้าก่อนไม่หลุด · fail-open ถ้า probe พลาด/ช้า (timeout 6 วิ) กันล็อกตาย
+    // กันล็อกอินซ้อน: เครื่องอื่นถือบัญชีอยู่ (heartbeat < 3 นาที) → บล็อก เครื่องเดิมไม่หลุด
+    // fail-open ถ้า probe พลาด/ช้า (timeout 6 วิ) กันล็อกตาย
     if (!takeover) {
       const pr = await probeHeld(code, password, 6000);
       if (pr.locked) return { error: "locked" };
@@ -167,8 +160,7 @@ export async function appLogin(code, password, { takeover = false } = {}) {
       if (pr.held) return { error: "in_use", lastSeen: pr.lastSeen };
     }
 
-    // ★ timeout กัน "หมุนค้าง" บน iPad/หน้างานที่ wifi กระตุก (online แต่ request ค้างไม่คืนค่า)
-    //   Supabase client ไม่มี timeout ในตัว → ถ้าเน็ตค้าง await จะไม่จบ ปุ่มหมุนตลอด · เกิน 9 วิ = ถือว่าเน็ตมีปัญหา แล้วไปลอง cache
+    // Supabase client ไม่มี timeout — wifi กระตุกจะหมุนค้าง · เกิน 9 วิ = ถือว่าเน็ตมีปัญหา แล้วลอง cache
     const rpc = supabase.rpc("verify_login", { p_code: code.trim(), p_password: password });
     const timeout = new Promise((resolve) => setTimeout(() => resolve({ error: { message: "timeout", _timeout: true } }), 9000));
     const { data, error } = await Promise.race([rpc, timeout]);
@@ -176,7 +168,7 @@ export async function appLogin(code, password, { takeover = false } = {}) {
       const row = Array.isArray(data) ? data[0] : data;
       if (!row) { forgetCredential(code); return { error: "bad" }; }   // รหัสผิด → ไม่ fallback + ลืมรหัสเก่าที่จำไว้
       const user = mapLoginRow(row);
-      if (takeover && user.token) await takeOverOthers(user.token);   // ★ F9 ใช้เครื่องนี้แทน
+      if (takeover && user.token) await takeOverOthers(user.token);
       await cacheCredential(code, password, user);   // จำไว้ล็อกอินออฟไลน์รอบหน้า (สำหรับคนงานหน้างาน)
       return { user, offline: false };
     }
@@ -198,12 +190,8 @@ export async function appLogin(code, password, { takeover = false } = {}) {
 // อนึ่ง token ยังมีอายุ 12 ชม.ฝั่ง DB — ถ้าค้างข้ามวันอาจต้องล็อกอินใหม่รอบเดียว
 const SESSION_KEY = "mls-session";
 
-// ★ iPad/Safari (โหมด private, "Block All Cookies", kiosk, บาง PWA) — localStorage อาจ throw
-//   หรือเขียนแล้วอ่านไม่ติด → session หาย → ล็อกอินแล้วเด้งกลับ · จึงทำ fallback หลายชั้น:
-//   localStorage → sessionStorage (รอดข้ามการ redirect ในแท็บเดียว) → in-memory (รอดอย่างน้อยจนปิดแอป)
-// ★ cookie = ชั้นเก็บ session ที่ "รอดข้ามการรีโหลด" แม้ localStorage/sessionStorage ถูกบล็อก
-//   (kiosk/PWA/Safari private) — แก้อาการ "กดอัปเดต/รีโหลดแล้วเด้งให้ล็อกอินใหม่" (in-memory หายตอนรีโหลด)
-//   first-party + SameSite=Lax → ส่งเฉพาะ origin ตัวเอง (ไม่รั่วไป Supabase) · เท่ากับ exposure ของ localStorage เดิม
+// localStorage อาจ throw/เขียนไม่ติด (iPad Safari private, kiosk, PWA) → fallback: sessionStorage → in-memory
+// cookie รอดข้ามการรีโหลดแม้ storage ถูกบล็อก · first-party + SameSite=Lax ไม่ส่งไป Supabase
 const COOKIE_KEY = "mls_session";
 function readCookie(name) {
   try {
@@ -239,13 +227,12 @@ export function setSession(user) {
     if (stored) sessionStorage.removeItem(SESSION_KEY);
     else sessionStorage.setItem(SESSION_KEY, raw);   // localStorage ใช้ไม่ได้ → เก็บ sessionStorage แทน
   } catch { /* ignore */ }
-  writeCookie(COOKIE_KEY, raw, 12 * 60 * 60);   // ★ เขียน cookie ควบเสมอ (อายุ 12 ชม. = เท่า token DB) → กดอัปเดต/รีโหลดแล้วไม่หลุด
+  writeCookie(COOKIE_KEY, raw, 12 * 60 * 60);   // อายุ 12 ชม. = เท่า token DB
 }
 export function clearSession() {
   try { globalThis.__mlsSession = null; } catch { /* ignore */ }
   try { localStorage.removeItem(SESSION_KEY); } catch { /* ignore */ }
   try { sessionStorage.removeItem(SESSION_KEY); } catch { /* ignore */ }
-  deleteCookie(COOKIE_KEY);   // ★ ล้าง cookie ด้วย (กันล็อกอินค้างหลังกดออก)
-  // ★ 2026-12-04 ใบ Release ที่เก็บไว้ในเครื่อง (ความเร็ว รอบ 3) — ออกจากระบบ = ล้าง
+  deleteCookie(COOKIE_KEY);   // ล้าง cookie ด้วย (กันล็อกอินค้างหลังกดออก)
   try { if (typeof indexedDB !== "undefined") { indexedDB.deleteDatabase("mls-plans"); indexedDB.deleteDatabase("mls-pdfread"); } } catch { /* ignore */ }
 }

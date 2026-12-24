@@ -1,7 +1,5 @@
-// ★ 2026-11-18 ผู้ใช้: "แก้หัวตาราง ทุกตาราง ให้เข้าใจง่ายเหมือน bom" → คำอธิบายหัวคอลัมน์ (ขึ้นตอนชี้เมาส์) ของทุกตารางในฝั่งออฟฟิศ
-//   ตารางที่กำหนด title / tip เองแล้ว (BOM · ของในใบ · กล่องปล่อยล็อต · ความคืบหน้า) ไม่ถูกแตะ — ตัวนี้เติมให้หัวที่ยังไม่มีเท่านั้น
-//   หน้าเครื่อง (Station — ใช้บน iPad ชี้เมาส์ไม่ได้) ไม่ทำ · ใบพิมพ์ไม่ทำ
-//   เพิ่ม / แก้คำอธิบาย: แก้ที่ TIPS ด้านล่าง (คีย์ = ข้อความหัวคอลัมน์ ไม่สนตัวพิมพ์เล็ก-ใหญ่) · หัวที่ยังไม่มีคำอธิบายดูได้จาก window.__thMissing()
+// เติมคำอธิบายให้หัวคอลัมน์ตารางฝั่งออฟฟิศที่ยังไม่มี title / tip · หน้าเครื่อง (ชี้เมาส์ไม่ได้) และใบพิมพ์ไม่ทำ
+// แก้ที่ TIPS (คีย์ = ข้อความหัวคอลัมน์ ไม่สนตัวพิมพ์เล็ก-ใหญ่) · หัวที่ยังไม่มีคำอธิบายดูจาก window.__thMissing()
 import { getLang, translateText, registerI18n } from "./i18n-dom.js";
 import { TIPS_EN, EN_HEAD_ALIAS } from "./th-tips-en.js";
 
@@ -218,7 +216,7 @@ const TIPS = {
 const norm = (s) => String(s || "").replace(/[⠿↕▲▼↺▾▴]/g, "").replace(/\s+/g, " ").trim();
 const KEYED = new Map(Object.entries(TIPS).map(([k, v]) => [k.toUpperCase(), v]));
 const GENERIC = /^(กดเพื่อเรียง|ลากที่จับ|Click to sort|Drag ⠿)/;
-// ★ 2026-11-18 โหมด EN: ข้อความหัวตารางถูกแปลเป็นอังกฤษแล้ว → หาคำอธิบายจาก "หัวตารางฉบับแปล" ด้วย · คำอธิบายใช้ฉบับอังกฤษ (TIPS_EN)
+// โหมด EN หัวตารางถูกแปลแล้ว → หาคำอธิบายจากหัวฉบับแปลด้วย และใช้ TIPS_EN
 registerI18n({ dict: TIPS_EN });
 let keyedEn = null;
 const enKeys = () => { if (!keyedEn) { keyedEn = new Map(); for (const [k, v] of Object.entries(TIPS)) { const e = norm(translateText(k)).toUpperCase(); if (e && !keyedEn.has(e)) keyedEn.set(e, v); } for (const [e, k] of Object.entries(EN_HEAD_ALIAS)) { const v = KEYED.get(k.toUpperCase()); if (v) keyedEn.set(e, v); } } return keyedEn; };
@@ -234,7 +232,7 @@ function apply(root) {
     const tip = tipOf(t);
     if (tip) { th.setAttribute("title", tip); th.setAttribute("data-thtip", "1"); }
   }
-  // ตารางที่ลากสลับคอลัมน์ได้ (DataTable): หัวมี title ทั่วไปอยู่แล้ว ("กดเพื่อเรียง · ลากที่จับ ⠿ …") → เอาคำอธิบายขึ้นก่อน แล้วตามด้วยข้อความเดิม
+  // DataTable มี title ทั่วไปอยู่แล้ว (ลากสลับคอลัมน์) → คำอธิบายขึ้นก่อน ตามด้วยข้อความเดิม
   for (const th of (root || document).querySelectorAll("thead th[data-colkey]")) {
     if (th.closest(SKIP)) continue;
     const cur = th.getAttribute("title") || ""; if (!GENERIC.test(cur)) continue;   // มี title เฉพาะของคอลัมน์ / ใส่คำอธิบายไปแล้ว

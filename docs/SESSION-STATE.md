@@ -51,7 +51,6 @@
 - **#8/9 พ่วง** `record_machine_work` ไม่เช็กแถวหายหลัง FOR SHARE — ทำพร้อมครั้งถัดไปที่แก้ `record_machine_work`
 - **#15** ✅ ปิดด้วยแพตช์แยก `go-live-sec2.sql` (ขึ้นหลังชุด 3 · ถอย `go-live-sec2-rollback.sql` ก่อนถอยชุด 3 / sec · ตรวจ `go-live-sec2-check.sql` 41/41) · ตัวตรวจคิว `_mls_queue_employee` แยกจากออฟฟิศ · `_require` อ่าน role สด · trigger ปิดบัญชีตัด session + ตั๋ว · heartbeat ตอบ disabled · เทส `test_62` · ยังไม่ติด tag `go-live-sec-2` (รอผู้ใช้ตรวจ)
 - **#16** (เล็ก) ข้อความ EN "บันทึกแล้วบางส่วน" + Ctrl+Z ย้อน M ไม่มี EN — เก็บทีหลัง
-- ค้างเล็ก: `readContainerExcel` ไม่มีที่เรียก (จดไว้ตอน #1 ยังไม่ลบ)
 
 ## วิธีทำงานที่ใช้อยู่
 - งานใหญ่ → ร่างแผนให้ผู้ใช้ตรวจก่อน · ข้อผิดพลาดที่ต้องสั่งแก้ → `docs/correction-log.md`

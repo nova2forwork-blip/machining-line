@@ -1,5 +1,4 @@
-// ═════════════════════════════════════════════════════════════════════════════
-// ★ 2026-12-02 ผู้ใช้: "Daily Cutting & Bending" — รายงานรายวันงานตัด / งานพับ จากการสแกน QR (แทนไฟล์ทำมือบนไดร์ฟ Y:)
+// รายงานรายวันงานตัด / งานพับ จากการสแกน QR (แทนไฟล์ทำมือบนไดร์ฟ Y:)
 //   ไฟล์ต้นแบบ: Y:\A10035-US-Sample Project\Daily Cutting & Bending Report\Machining  Daily Report Tower 1 & 2.xlsx
 //     1 ชีตต่อ Release · แถว = เบอร์: Item │ Part No. │ Re'qy Q'ty │ Length │ (Weight/M) │ Weight Total
 //     │ คอลัมน์รายวัน (Pcs │ Kg.) … │ Total PCS. │ Total Kg. │ Balance Machine (= ทำแล้ว − ต้องทำ · ติดลบ = ยังขาด)
@@ -7,11 +6,9 @@
 //   ที่มาของตัวเลข: แถว Release (เบอร์ · จำนวน · ยาว · unit_weight = กก./ชิ้น) + สแกน (report_logs: op_name · qty · status · rel_id · scanned_at)
 //   สายงานของเบอร์ = แท็ก "ใบ: CUTTING / BENDING" ในหมายเหตุแถว → ไม่มีแท็ก (Release แบบเก่า) = กติกาจากรหัสเบอร์ (ruleDest)
 //   ไฟล์นี้คำนวณล้วน (ไม่เรียกฐานข้อมูล / DOM) → ทดสอบใน tests/ ได้
-// ═════════════════════════════════════════════════════════════════════════════
 import { NC, roKey, ruleCat, ruleDest, addrsFromNote, normFloor } from "./releaseCore.js";
 
-// ★ 2026-12-02 (ต่อ) SUB = Sub Ass'y Line Daily Report (Actual): แถว = ซับ · Item │ Part No. │ Length │ Qty │ วัน … │ Total │ Balance (ไม่มี กก.)
-//   ซับเสร็จ = บันทึกจบงานของขั้นประกอบ (op_type assembly · ไม่ใช่ติดกระจก) ที่หน้าเครื่องซับเขียนลง machine_records ของ QR ซับ
+// ซับเสร็จ = บันทึกจบงานขั้นประกอบ (op_type assembly · ไม่ใช่ติดกระจก) ที่หน้าเครื่องซับเขียนลง machine_records ของ QR ซับ · ไม่มีช่อง กก.
 export const CB_LINES = {
   CUTTING: { op: "ตัด", title: "Machining Line : CUTTING", summary: "Machining", file: "Machining Daily Report", kg: true },
   BENDING: { op: "พับ", title: "Machining Line : BENDING", summary: "Bending", file: "Bending Daily Report", kg: true },
@@ -37,9 +34,7 @@ export function cbLineOf(r) {
   return ruleDest(cat, code, inv);
 }
 
-// ★ 2026-12-02 ผู้ใช้ "ดูตารางนี้ด้วย" (ให้เหมือนไฟล์ Summary เดิม): LEVEL / Description ต่อเลข Release
-//   ไฟล์จริง Machining & Bending Tower 2: P-184 │ L13 - L15 │ 558 Units · P-143 │ L01 - L15 │ Anchors · P-180 │ Spare │ Care Package
-//   ใบที่มีแผง = ชั้นจากที่อยู่ของแผงในล็อต (ต่ำสุด - สูงสุด) + "<จำนวนแผง> Units" · ไม่มีแผง = โซนในใบปะหน้า (ใบหลัก) / วงเล็บในเลข Release
+// ใบที่มีแผง = ชั้นจากที่อยู่แผงในล็อต (ต่ำสุด - สูงสุด) + "<จำนวนแผง> Units" · ไม่มีแผง = โซนในใบปะหน้า (ใบหลัก) / วงเล็บในเลข Release
 const LEVEL_RE = /\bL\s*\d{1,3}\b|\bLEVEL\b|\bSPARE\b/i;
 const fl2 = (f) => String(f || "").replace(/^L(\d)$/, "L0$1");
 export function releaseMeta(releases = [], plans = []) {
@@ -93,7 +88,7 @@ export function cutBendModel({ releases = [], logs = [], line = "CUTTING", proje
     const m = done.get(rid) || done.set(rid, new Map()).get(rid); m.set(d, (m.get(d) || 0) + q);
   }
   const metaOf = releaseMeta(releases, plans);
-  // แยกตามเลข Release (ล็อตเดียวกันที่ปล่อยเพิ่มเข้าล็อตเดิม = รวมเป็นชีตเดียว · เบอร์เดียวกันรวมแถว)
+  // รวมเป็นชีตเดียวต่อเลข Release (ปล่อยเพิ่มเข้าล็อตเดิมด้วย) · เบอร์เดียวกันรวมแถว
   const groups = new Map();
   for (const r of rows) {
     const ro = String(r.release_order || "").trim() || "-";
@@ -122,7 +117,7 @@ export function cutBendModel({ releases = [], logs = [], line = "CUTTING", proje
   const summary = sheets.map((s, i) => {
     const req = s.total.req, fin = s.total.fin;
     const kgFin = r2(s.rows.reduce((a, x) => a + Math.min(x.pcs, x.req) * x.kgPc, 0));
-    // ไฟล์เดิม: Status = "DONE" เมื่อครบ · ยังไม่ครบ = ว่าง (ดูจาก % Completion)
+    // Status = "DONE" เมื่อครบ · ยังไม่ครบ = ว่าง
     return { no: i + 1, ro: s.ro, roShow: s.level ? roPlain(s.ro) : s.ro, level: s.level, desc: s.desc, rev: "", date: s.date, parts: s.rows.length, req, fin, bal: fin - req, kgReq: s.total.wTotal, kgFin, pct: req ? Math.round((fin / req) * 1000) / 10 : 0, status: req && fin >= req ? "DONE" : "", last: s.days[s.days.length - 1] || "" };
   });
   return { line, title: L.title, label: L.summary, file: L.file, kg: L.kg !== false, project: { code: project.code || "", name: project.name || "" }, updated, sheets, summary };
@@ -137,7 +132,6 @@ export const sheetNameOfRo = (ro, used = new Set()) => {
   used.add(n.toUpperCase()); return n;
 };
 
-// Excel (ExcelJS) หน้าตาเดียวกับไฟล์รายวันเดิม: 1 ชีตต่อ Release (ไม่มีชีตสรุป — สรุปอยู่ไฟล์ Summary แยก แบบเดิม)
 export function buildCutBendWorkbook(ExcelJS, model) {
   const wb = new ExcelJS.Workbook(); wb.creator = "Artclad Production";
   const thin = { style: "thin" }; const box = { top: thin, left: thin, bottom: thin, right: thin };
@@ -205,9 +199,6 @@ function subSheet(w, s, model, box, bold) {
   w.getColumn(cTot).width = 9; w.getColumn(cTot + 1).width = 9;
 }
 
-// ★ 2026-12-02 ไฟล์ Summary แบบเดิม ("Machining Sumary Report & Bending Sumary Report" / "Sub Assembly Sumary Report")
-//   ชีต "Machining & Bending": ตาราง Machining แล้วต่อด้วยตาราง Bending ในชีตเดียวกัน · ชีต "Sub Assembly"
-//   ITEM │ RELEASE │ LEVEL │ Description │ Rev. │ Q'ty Required (Pcs) │ Q'ty Finish (Pcs) │ Balance (Pcs) │ % Completion │ Status · TOTAL
 const SUM_HEAD = ["ITEM", "RELEASE", "LEVEL", "Description", "Rev.", "Q'ty Required (Pcs)", "Q'ty Finish (Pcs)", "Balance (Pcs)", "% Completion", "Status"];
 export function summaryTable(model) {
   const rows = model.summary.map((s) => [s.no, s.roShow || s.ro, s.level, s.desc, s.rev, s.req, s.fin, s.bal, s.req ? s.fin / s.req : 0, s.status]);

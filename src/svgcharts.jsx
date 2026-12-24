@@ -80,9 +80,7 @@ export function SimpleBarChart({ data = [], color = "#10b981", height = 260 }) {
   );
 }
 
-// ─── ★ 2026-11-11 กราฟเส้น (ชุดเดียว · แกนเดียว) — data: [{ name, count, tip? }] เรียงตามเวลา ───────────
-//   ผู้ใช้: "กราฟ เป็นเส้น" · เส้น 2px · ไม่มีจุดทุกค่า (รก) — จุดขึ้นเฉพาะตอนชี้ + เส้นตั้งนำสายตา + กล่องค่า · ป้ายค่าปลายเส้น
-//   ตัวหนังสือใช้สีหมึก ไม่ใช้สีเส้น · ตาราง/แกนสีจาง · สีเส้นเข้มพอบนพื้นขาว (เขียวเข้มของแอป)
+// data: [{ name, count, tip? }] เรียงตามเวลา
 export function SimpleLineChart({ data = [], color = "#0b7a55", height = 260, unit = "" }) {
   const [ref, W] = useSize();
   const [hiRaw, setHi] = useState(null);

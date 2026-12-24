@@ -1,16 +1,12 @@
-// ══════════════════════════════════════════════════════════════════════════
-// ปล่อยงานใหม่ (Release) — 4 ขั้น: ① สร้าง Release ② Address & Unit ③ อัพ PDF แผง/ซับ/พาร์ท ④ ตรวจ + บันทึก
-// แทนปุ่มเดิม "เพิ่ม Release" + "เบอร์ประกอบ / แผง" (2026-10-13)
-//   api = { projectContext, loadBomLibrary, orderExists, saveRelease } — ของจริง (releaseApi.js) หรือของตัวอย่าง (demo)
-//   ไฟล์นี้ไม่ import supabase.js โดยตรง → ใช้ทำหน้าตัวอย่างได้โดยไม่ต้องต่อฐานข้อมูล
-// ══════════════════════════════════════════════════════════════════════════
+// ปล่อยงานใหม่ 4 ขั้น: ① สร้าง Release ② Address & Unit ③ อัพ PDF ④ ตรวจ + บันทึก
+// api = { projectContext, loadBomLibrary, orderExists, saveRelease } (releaseApi.js หรือ demo) — ไม่ import supabase.js ตรง ใช้ทำหน้าตัวอย่างได้
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Icon from "../icons.jsx";
 import { askConfirm } from "../confirm.jsx";
 import { removeWithUndo, cancelUndo, insertNear, nearOf } from "../undoToast.js";
 import { drawingNoteLines, markingAsPanel, dwgRev, NC, baseOf, ncmp, nf, nlen, findKey, isStar, PART_CATS, PROCS, QR_CATS, ruleCat, ruleProc, procList, readPdfFiles, buildBom, runChecks, countUnits, coverage, unitIssues, parseUnitsPaste, normMockUnits, mockType, bomForSave, RELEASE_ORDER_RE, normalizeRO, roKey, inPlan, needOf, trimBom, lotRows, SHEETS, PART_DESTS, ruleDest, isPartSheet, TOTALS, cutMaterials, destLabel, CAT_DEST, loadPdfJs, readUnitsPdf, releasedOf, otherOf, makeCatOf, findLatest, newerRevOf, expandUnits, mockQty, explode, pickOverlap } from "./releaseCore.js";
 import { SubKids, trailTo } from "./releaseUi.jsx";
-import DwgFinder from "./DwgFinder.jsx";   // ★ 2026-11-30 หาแบบที่ขาดจากโฟลเดอร์โปรเจค (แชร์ไดร์ฟ)
+import DwgFinder from "./DwgFinder.jsx";
 import { readOrderFile, compareOrder, orderItemKind, orderKinds, subForPart } from "./orderSheet.js";
 import "./release-wizard.css";
 import "./i18n-release.js";   // คำแปลอังกฤษของหน้า Release
@@ -18,9 +14,8 @@ import "./i18n-release.js";   // คำแปลอังกฤษของห�
 const DRAFT_KEY = "mls.relwiz.draft.v1";
 const STEPS = ["สร้าง Release", "Address & Unit", "อัพ PDF แผง", "ตรวจ + บันทึก"];
 const SUB_SHORT = { "พับ": "พับ", "เชื่อม": "เชื่อม", "ยิง": "ยิง", "Site Item": "Site Item" };
-// ★ 2026-11-18 ใบปะหน้า → เบอร์ปล่อยตรง (picks): ซับก่อน แล้วพาร์ท "เฉพาะส่วนที่ยังขาด"
-//   ใบจริง (P-005) เขียนทั้งซับ ×2 และพาร์ท ×2 "part สั่งผลิต" ซึ่งพาร์ทพวกนั้นเป็นลูกของซับอยู่แล้ว → หยิบทั้งคู่ตรง ๆ = พาร์ทเบิ้ลเป็น 4
-//   base = แผนที่ไม่มี picks (แผง + BOM) · skip(code) = เบอร์ที่ไม่ต้องหยิบ (เช่น ถือเป็นอุปกรณ์แล้ว) · คืน { picks, hw }
+// ใบปะหน้า → picks: ซับก่อน แล้วพาร์ทเฉพาะส่วนที่ยังขาด (ใบเขียนทั้งซับและพาร์ทลูก หยิบทั้งคู่ตรงๆ = พาร์ทเบิ้ล)
+// base = แผนที่ไม่มี picks · skip(code) = ไม่ต้องหยิบ (เช่น เป็นอุปกรณ์) · คืน { picks, hw }
 function picksFromOrder(order, bom, base, skip = () => false) {
   const picks = []; const hw = [];
   const qOf = (need, list, code) => { let q = 0; for (const x of need[list] || []) if (!x.cancelled && (NC(x.code) === NC(code) || baseOf(x.code) === baseOf(code))) q += Number(x.qty) || 0; return q; };
@@ -73,7 +68,7 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
   // ── state ──
   const [step, setStep] = useState(0);
   const [hdr, setHdr] = useState(() => ({ projectId: initialProjectId || (projects.length === 1 ? projects[0].id : ""), ro: "", date: todayYmd(), note: "", mod: "" }));
-  // ★ 2026-11-12 (เล็กน้อย): กด + สร้างโปรเจคใหม่ → โปรเจคที่เพิ่งสร้างถูกเลือกให้เลย (เดิมยังเป็น "— เลือกโปรเจค —")
+  // กด + สร้างโปรเจคใหม่ → เลือกโปรเจคที่เพิ่งสร้างให้เลย
   const askedNew = useRef(null);
   const needProject = onNeedProject ? () => { askedNew.current = new Set(projects.map((p) => p.id)); onNeedProject(); } : null;
   useEffect(() => {
@@ -81,10 +76,10 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
     const fresh = projects.find((p) => !askedNew.current.has(p.id));
     if (fresh) { askedNew.current = null; setHdr((h) => ({ ...h, projectId: fresh.id })); }
   }, [projects]);
-  // ── โหมดของใบนี้: "panel" = ลงที่อยู่แผง + อัพ PDF แผง (เดิม) · "items" = ปล่อยเฉพาะซับ/พาร์ท เลือกจากคลังของโปรเจค (ไม่มีแผง) ──
+  // โหมด "panel" = ที่อยู่แผง + PDF แผง · "items" = ปล่อยเฉพาะซับ/พาร์ทจากคลังโปรเจค (ไม่มีแผง)
   const [mode, setMode] = useState("panel");
   const [picks, setPicks] = useState([]);                // โหมด items: [{ code, kind:"sub"|"part", qty }]
-  // ★ 2026-11-10 ใบปะหน้า Release (FM(DE)-03 · PDF/Excel) — รายการเบอร์ + จำนวนที่ "ต้องมี" ในใบนี้ · วางก่อนแล้วค่อยวางแบบ ระบบเทียบให้
+  // ใบปะหน้า Release FM(DE)-03 (PDF/Excel) — เบอร์ + จำนวนที่ต้องมีในใบ ใช้เทียบกับแบบ
   const [order, setOrder] = useState(null);              // { file, ro, projectCode, zone, note, items:[{code,d,qty,unit,remark}] } | null
   const [orderHw, setOrderHw] = useState([]);            // เบอร์ในใบปะหน้าที่ถือเป็นอุปกรณ์ (ไม่มี QR · ไปใบเบิก) — เก็บเป็น plan.extra kind "hw"
   const itemsMode = mode === "items";
@@ -92,7 +87,7 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
   const [pdfsRaw, setPdfs] = useState([]);
   const startedRef = useRef(false);   // ผู้ใช้เริ่มกรอก / วางอะไรในหน้านี้แล้วหรือยัง (ใช้ตัดสินว่าจะเสนอร่างเก่าไหม)
   startedRef.current = !!(hdr.ro || unitsRaw.length || pdfsRaw.length || picks.length || order);
-  // ★ 2026-11-03 แถว Mockup ที่ใส่จำนวน → กางเป็นแผงละแถว (1 QR ต่อแผง) ก่อนใช้คำนวณ/บันทึก · ตาราง Address & Unit ยังแสดงแถวดิบ
+  // แถว Mockup ที่ใส่จำนวน → กางเป็นแผงละแถว (1 QR ต่อแผง) ก่อนคำนวณ/บันทึก · ตารางยังแสดงแถวดิบ
   // แบบ MARKING ที่เป็นแบบของแผงในตาราง Address & Unit = แบบแผงที่มีรายการลูก (BILL OF EXTRUSION)
   const unitCodeSet = useMemo(() => new Set(unitsRaw.map((u) => NC(u.unit)).filter(Boolean)), [unitsRaw]);
   const pdfs = useMemo(() => (itemsMode ? NONE : markingAsPanel(pdfsRaw, unitCodeSet)), [itemsMode, pdfsRaw, unitCodeSet]);
@@ -111,7 +106,7 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
   const draftWorth = (d) => !!d && !!(d.units?.length || d.pdfs?.length || d.picks?.length || d.order || (d.hdr?.ro && d.hdr?.projectId));
   const [draftOffer, setDraftOffer] = useState(() => { const d = loadDraft(); return draftWorth(d) ? d : null; });
   const offerSrv = useRef(null);   // ร่างบนระบบที่ตรงกับแถบ "มีร่างค้างไว้" (ผูกตอนกด ทำต่อ · ลบตอนกด เริ่มใหม่)
-  const [draftSrv, setDraftSrv] = useState({ id: null, at: 0 });   // ★ 2026-11-10 ร่างบนเซิร์ฟเวอร์ (ทำต่อจากเครื่องอื่นได้) · id = แถว release_plans
+  const [draftSrv, setDraftSrv] = useState({ id: null, at: 0 });   // ร่างบนเซิร์ฟเวอร์ (ทำต่อจากเครื่องอื่นได้) · id = แถว release_plans
   // เปิดหน้ามา → ดูร่างบนเซิร์ฟเวอร์ของผู้ใช้คนนี้ ถ้าใหม่กว่าร่างในเครื่อง (หรือเครื่องนี้ไม่มี) → เสนออันนั้น
   useEffect(() => {
     if (!api?.listDrafts || !user?.id) return undefined;
@@ -119,9 +114,9 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
     api.listDrafts(user.id).then((list) => {
       if (!alive || !list.length) return;
       const best = list.filter(draftWorth).sort((a, b) => (b.at || 0) - (a.at || 0))[0]; if (!best) return;
-      if (startedRef.current) return;   // ★ 2026-11-18 sim-test S8: ผู้ใช้เริ่มทำงานในหน้านี้ไปแล้ว → ไม่เสนอร่างเก่า (เดิมแถบโผล่ทีหลัง กด "ทำต่อ" แล้วงานที่ทำอยู่หาย)
+      if (startedRef.current) return;   // เริ่มทำงานในหน้านี้แล้ว → ไม่เสนอร่างเก่า (กด "ทำต่อ" แล้วงานที่ทำอยู่จะหาย)
       setDraftOffer((cur) => { if (cur && (cur.at || 0) >= (best.at || 0)) return cur; return { ...best, fromServer: true }; });
-      // ★ 2026-12-08 ผู้ใช้ "Wizard บันทึกร่าง": ยังไม่ผูกร่างบนระบบจนกว่าจะกด "ทำต่อ" (เดิมผูกเลย → งานใหม่ที่ทำระหว่างแถบยังโชว์ไปเขียนทับร่างเก่า)
+      // ยังไม่ผูกร่างบนระบบจนกว่าจะกด "ทำต่อ" ไม่งั้นงานใหม่ระหว่างแถบยังโชว์จะเขียนทับร่างเก่า
       offerSrv.current = { id: best.serverId, at: best.at || 0, pid: best.projectId || "" };
     }).catch(() => { /* ยังไม่รัน SQL / ออฟไลน์ — ใช้ร่างในเครื่องอย่างเดียว */ });
     return () => { alive = false; };
@@ -155,9 +150,8 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
   const cv = useMemo(() => coverage(units, bom, pdfs, catOf), [units, bom, pdfs, catOf]);
   const roNorm0 = normalizeRO(hdr.ro);
   const orderExtra = useMemo(() => (order ? orderHw.map((c) => { const it = order.items.find((x) => NC(x.code) === NC(c)); return it ? { kind: "hw", code: it.code, qty: Number(it.qty) || 0, d: it.d || "", u: it.unit && /^m/.test(it.unit) ? "m." : "pcs.", src: order.ro || order.file, by: userName } : null; }).filter(Boolean) : []), [order, orderHw, userName]);
-  // ★ 2026-11-18 sim-test R1: ปล่อยแผงที่แบบแผงเป็น "MARKING DRAWING" (ไม่มี BILL OF MATERIALS — เช่น P-005: MTG01-5001) แผงไม่มีลูก
-  //   แต่ใบปะหน้าระบุซับ / พาร์ทของรอบนั้นไว้พร้อมจำนวน → เบอร์ในใบปะหน้าที่เป็นซับ / พาร์ท และ "ไม่ได้อยู่ในแผงใดของใบ" ให้ดึงจากคลังของโปรเจค
-  //   เป็นเบอร์ปล่อยตรง (picks) ตามจำนวนในใบ — แบบเดียวกับโหมด "ปล่อยเฉพาะซับ / พาร์ท" (เดิม: ขึ้น "ยังไม่อยู่ในใบ 7 เบอร์" + ปล่อยแล้วได้ QR แค่ตัวแผง)
+  // แบบแผงเป็น MARKING DRAWING แผงไม่มีลูก แต่ใบปะหน้าระบุซับ/พาร์ทพร้อมจำนวน → เบอร์ซับ/พาร์ทในใบที่ไม่อยู่ในแผงใด
+  // ดึงจากคลังโปรเจคเป็น picks ตามจำนวนในใบ (เหมือนโหมดปล่อยเฉพาะซับ/พาร์ท)
   const orderPicks = useMemo(() => {
     if (itemsMode || !order || !units.length) return [];
     return picksFromOrder(order, bom, { units, catOv, procOv, destOv, ...partCfg }, (c) => orderHw.some((h) => NC(h) === NC(c))).picks;
@@ -176,7 +170,7 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
   const roNorm = normalizeRO(hdr.ro);
   const roErr = !hdr.ro.trim() ? "ยังไม่ใส่เลข Release"
     : !RELEASE_ORDER_RE.test(roNorm) ? (/\.\d+$/.test(hdr.ro.trim()) ? 'ห้ามลงท้าย ".ตัวเลข" — สงวนไว้ให้ล็อต (เช่น P-142.1)' : 'ต้องเป็นรูปแบบ "P-ตัวเลข" เช่น P-142 (ต่อท้าย "(…)" ได้)')
-    : /^P-0+(\s|$|\()/i.test(roNorm) ? "เลข Release ต้องมากกว่า 0 (P-000 ใช้ไม่ได้)"   // ★ 2026-11-12 เดิมรับ "0" เป็น P-000
+    : /^P-0+(\s|$|\()/i.test(roNorm) ? "เลข Release ต้องมากกว่า 0 (P-000 ใช้ไม่ได้)"
     : ctx.orders.some((o) => roKey(o.code) === roKey(roNorm) || inPlan(o.code, roNorm)) ? `${roNorm} มีอยู่แล้วในโปรเจคนี้ — ใช้เลขอื่น หรือเปิดใบเดิมแล้วปล่อยล็อตเพิ่ม` : "";
   const hdrErr = roErr || (!hdr.projectId ? "ยังไม่เลือกโปรเจค" : !hdr.date ? "ยังไม่เลือกวันที่" : "");
   const nextRo = useMemo(() => {
@@ -184,8 +178,7 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
     return normalizeRO(String(mx + 1));
   }, [ctx.orders]);
 
-  // ── BOM เดิมในระบบ: โหลดเมื่อถึงขั้น ③ (ใช้เทียบค่า + เติมเบอร์ที่ไม่มี PDF) ──
-  // ★ 2026-10-16: รวมเบอร์ซับ/พาร์ทที่ "อยู่ใน BOM ของ PDF แผง" ด้วย — เดิมโหลดเฉพาะซับที่ไล่ได้จากแผงเดิมในระบบ แผงใหม่เลยไม่เห็นซับในคลัง
+  // BOM ในระบบ: โหลดเมื่อถึงขั้น ③ (เทียบค่า + เติมเบอร์ไม่มี PDF) · รวมซับ/พาร์ทใน BOM ของ PDF แผง ไม่งั้นแผงใหม่ไม่เห็นซับในคลัง
   const [libTick, setLibTick] = useState(0);   // กด "โหลดใหม่" หลังเพิ่มซับที่หน้า ซับ/พาร์ท ของโปรเจค
   const libCodes = [...new Set([...cnt.map((c) => c.unit), ...pdfs.filter((d) => d.kind === "sub" || d.kind === "panel").flatMap((d) => [d.code, ...(d.bom || []).map((b) => NC(b.code))])])].filter(Boolean).sort();
   const libAll = itemsMode || (!!order && order.items.some((it) => orderItemKind(it) !== "panel"));
@@ -196,7 +189,7 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
     libReq.current = libKey;
     setLibState({ s: "loading", key: libKey });
     const codes = libAll ? null : libCodes;   // โหมด items / ใบปะหน้ามีซับ-พาร์ท = โหลดทั้งคลัง
-    api.loadBomLibrary(hdr.projectId, codes, undefined, { fallback: true })   // ★ 2026-11-12 ยังไม่มีในคลังตึกนี้ = ใช้ของตึกอื่นที่รหัสเดียวกัน
+    api.loadBomLibrary(hdr.projectId, codes, undefined, { fallback: true })   // ยังไม่มีในคลังตึกนี้ = ใช้ของตึกอื่นที่รหัสเดียวกัน
       .then((l) => { if (libReq.current === libKey) {
         setLib(l); setLibState({ s: "ok", key: libKey });
         // หมวด / งานซับ / ใบงาน ที่ตั้งไว้ในคลังของโปรเจค → ใช้เป็นค่าเริ่มของใบนี้ (ที่ตั้งในใบนี้แล้วไม่ทับ)
@@ -207,19 +200,18 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
 
   // ── ร่างอัตโนมัติ ──
   useEffect(() => {
-    // ★ 2026-12-08 ผู้ใช้ "Wizard บันทึกร่าง" (จำลอง Release ครบวงจร): เดิมแถบ "มีร่างค้างไว้" ยังโชว์ = ไม่บันทึกร่างเลย
-    //   → ทำงานต่อโดยไม่กด ทำต่อ / เริ่มใหม่ แล้วหน้าโหลดใหม่ งานหายหมด · ตอนนี้เริ่มกรอกแล้ว = บันทึกร่างของงานใหม่เสมอ (ร่างเก่ายังกด ทำต่อ ได้จนปิดหน้า)
+    // เริ่มกรอกแล้ว = บันทึกร่างของงานใหม่เสมอ แม้แถบ "มีร่างค้างไว้" ยังโชว์ ไม่งั้นหน้าโหลดใหม่งานหาย (ร่างเก่ายังกด ทำต่อ ได้จนปิดหน้า)
     if (saving.done) return;
     if (!hdr.ro && !unitsRaw.length && !pdfsRaw.length && !picks.length && !order) return;
     const t = setTimeout(() => {
       try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ v: 1, at: Date.now(), step, hdr, units: unitsRaw, pdfs: pdfsRaw, ack, ackMeta, useLib, catOv, procOv, destOv, afterSave, mode, picks, order, orderHw, by: userName })); setDraftAt(new Date()); } catch { /* เต็ม/ปิดไว้ = ข้าม */ }
     }, 600);
-    // ★ 2026-11-10 ร่างบนเซิร์ฟเวอร์ (หน่วง 3 วิ · ต้องเลือกโปรเจคแล้ว) — ไม่สำเร็จ = เงียบ ยังมีร่างในเครื่อง
+    // ร่างบนเซิร์ฟเวอร์ (หน่วง 3 วิ · ต้องเลือกโปรเจคแล้ว) — ไม่สำเร็จ = เงียบ ยังมีร่างในเครื่อง
     const t2 = setTimeout(() => {
       if (!api?.saveDraft || !user?.id || !hdr.projectId) return;
-      // ★ 2026-11-18 โปรเจคที่ระบบเลือกให้จากใบปะหน้า และผู้ใช้ยังอยู่ขั้นแรก (ยังไม่ได้ยืนยัน / ไปต่อ) → ยังไม่เก็บร่างบนเซิร์ฟเวอร์ (เดิมร่างไปอยู่โปรเจคที่ระบบเดาทันที · ร่างในเครื่องยังเก็บตามปกติ)
+      // โปรเจคที่ระบบเลือกจากใบปะหน้าและยังอยู่ขั้นแรก → ยังไม่เก็บร่างบนเซิร์ฟเวอร์ (ยังเป็นการเดา) · ร่างในเครื่องเก็บตามปกติ
       if (step === 0 && autoPid.current && hdr.projectId === autoPid.current) return;
-      // เปลี่ยนโปรเจคหลังมีร่างบนเซิร์ฟเวอร์แล้ว → ลบร่างของโปรเจคเดิม แล้วเก็บใหม่ที่โปรเจคปัจจุบัน (เดิมบันทึกไม่ผ่านเงียบ ๆ ร่างค้างที่โปรเจคเดิม)
+      // เปลี่ยนโปรเจคหลังมีร่างบนเซิร์ฟเวอร์ → ลบร่างโปรเจคเดิมแล้วเก็บใหม่ ไม่งั้นบันทึกไม่ผ่านเงียบๆ ร่างค้างที่เดิม
       const moved = !!(draftSrv.id && draftSrv.pid && draftSrv.pid !== hdr.projectId);
       if (moved && api?.dropDraft) api.dropDraft(draftSrv.id).catch(() => {});
       const pidNow = hdr.projectId;
@@ -240,8 +232,7 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
   }
   // ลบร่างบนเซิร์ฟเวอร์ (บันทึกใบสำเร็จ / กดเริ่มใหม่)
   const dropSrvDraft = (id) => { const k = id || draftSrv.id; if (k && api?.dropDraft) api.dropDraft(k).catch(() => {}); setDraftSrv({ id: null, at: 0 }); };
-  // ── ★ ย้อนกลับ / ทำซ้ำ (Ctrl+Z · Ctrl+Shift+Z / Ctrl+Y) — เก็บภาพสถานะข้อมูลทั้งใบ (หัวใบ · Address · PDF · การตัดสิน · หมวด/งาน/ปลายทาง) ──
-  //   รวมการพิมพ์ติด ๆ กันเป็นก้าวเดียว (หน่วง 350ms) · เก็บย้อนหลังสูงสุด 60 ก้าว · ไม่นับการเปลี่ยนขั้น
+  // Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y — เก็บสถานะข้อมูลทั้งใบ · พิมพ์ติดกันรวมเป็นก้าวเดียว (350ms) · สูงสุด 60 ก้าว · ไม่นับการเปลี่ยนขั้น
   const HKEYS = ["hdr", "units", "pdfs", "ack", "ackMeta", "catOv", "procOv", "destOv", "afterSave", "mode", "picks"];
   const snapNow = { hdr, units: unitsRaw, pdfs: pdfsRaw, ack, ackMeta, catOv, procOv, destOv, afterSave, mode, picks };
   const latestSnap = useRef(snapNow); latestSnap.current = snapNow;
@@ -306,8 +297,7 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
       if (!o.items.length) { setOrderMsg({ bad: `อ่าน ${f.name} ไม่ได้รายการ — ${o.warn.join(" · ") || "ไม่พบตาราง Item / Part No. / Qty (ใช่ฟอร์ม Release for Production / Order ไหม)"}` }); return; }
       setOrder(o); setOrderHw([]);
       const patch = {}; let multiHit = null;
-      // ★ 2026-12-10 ทดสอบจริง (ลงใหม่ P-002 → P-005): วางใบปะหน้า P-003 (ใบสั่งวัตถุดิบ) แล้ววาง P-004 → ช่อง Release ค้าง P-003 · วันที่ไม่ตามใบ (27.10.2026 / 02.11.2026)
-      //   เลข / วันที่ที่ระบบเติมจากใบปะหน้าใบก่อน (ผู้ใช้ไม่ได้พิมพ์เอง) = ใช้ของใบใหม่ · ใบสั่งวัตถุดิบล้วน (TAKE OFF) ไม่เติมเลข (ไม่ต้องสร้าง Release)
+      // เลข/วันที่ที่เติมจากใบปะหน้าใบก่อน (ผู้ใช้ไม่ได้พิมพ์) = ใช้ของใบใหม่ · ใบสั่งวัตถุดิบล้วน (TAKE OFF) ไม่เติมเลข
       const ok0 = orderKinds(o); const takeOff = ok0.mat && !ok0.mode;
       if (o.ro && !takeOff && (!hdr.ro.trim() || (autoRo.current && roKey(hdr.ro) === roKey(autoRo.current)))) { patch.ro = o.ro; autoRo.current = o.ro; }
       if (o.date && !takeOff && /^\d{4}-\d{2}-\d{2}$/.test(o.date) && (hdr.date === todayYmd() || hdr.date === autoDate.current)) { patch.date = o.date; autoDate.current = o.date; }
@@ -321,12 +311,12 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
       if (Object.keys(patch).length) setHdr((h) => ({ ...h, ...patch }));
       const notes = [`${o.file}: ${o.roRaw || o.ro || "ไม่มีเลข Release"} · ${o.items.length} รายการ`];
       if (o.ro && !takeOff && !patch.ro && hdr.ro.trim() && roKey(hdr.ro) !== roKey(o.ro)) notes.push(`เลขในใบปะหน้าเป็น ${o.ro} แต่ช่อง Release เป็น ${normalizeRO(hdr.ro)} — ตรวจด้วย`);
-      // ★ 2026-11-12 เจอหลายโปรเจค (รหัสเดียวกันหลายตึก / ขึ้นต้นเหมือนกัน) ≠ ไม่เจอ → บอกให้ถูก ให้เลือกตึกเอง
+      // เจอหลายโปรเจค (หลายตึกรหัสเดียวกัน) ≠ ไม่เจอ → บอกให้เลือกตึกเอง
       if (o.projectCode && !patch.projectId && !hdr.projectId) notes.push(multiHit ? `⚠ ${o.projectFull || o.projectCode} ตรงกับ ${multiHit.length} โปรเจค (${multiHit.slice(0, 4).map((p) => `${p.code}${p.name ? " " + p.name : ""}`).join(" · ")}${multiHit.length > 4 ? " …" : ""}) — เลือกโปรเจค / ตึกเอง` : `⚠ หาโปรเจค ${o.projectFull || o.projectCode} ในระบบไม่เจอ — เลือกเอง`);
       if (o.warn.length) notes.push(o.warn.join(" · "));
-      // ★ 2026-11-17 เลือกโหมดปล่อยจากใบปะหน้าให้ (มีแผง = ปล่อยแผง · มีแต่ซับ / พาร์ท = ปล่อยเฉพาะซับ / พาร์ท) — ยังไม่ได้ลงอะไรเท่านั้น · กดเปลี่ยนเองได้
+      // เลือกโหมดปล่อยจากใบปะหน้า (มีแผง = ปล่อยแผง · มีแต่ซับ/พาร์ท = items) เฉพาะเมื่อยังไม่ได้ลงอะไร · กดเปลี่ยนเองได้
       const ok = orderKinds(o); let picked = null;
-      // ★ 2026-12-01 ใบสั่งวัตถุดิบล้วน (TAKE OFF / -INV-) — บอกตรง ๆ ว่าไม่ต้องสร้าง Release (เดิมเลือก "ปล่อยเฉพาะซับ / พาร์ท" แล้วทุกรายการขึ้น "ยังไม่อยู่ในใบ")
+      // ใบสั่งวัตถุดิบล้วน (TAKE OFF / -INV-) บอกว่าไม่ต้องสร้าง Release
       if (ok.mat && !ok.mode) notes.push(`⚠ ใบนี้เป็นใบสั่งวัตถุดิบ (TAKE OFF) ทั้ง ${ok.mat} รายการ — ไม่มีแผง / ซับ / พาร์ทให้ปล่อย ไม่ต้องสร้าง Release ในระบบ`);
       else if (ok.mat) notes.push(`มีรายการวัตถุดิบ (TAKE OFF) ${ok.mat} รายการ — ไม่นับเป็นของในใบนี้`);
       if (ok.mode) {
@@ -342,15 +332,14 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
   }
   const [orderDrag, setOrderDrag] = useState(false);
   const orderRef = useRef(null);
-  // ★ 2026-11-10 มาจากกล่องรับเอกสาร: ใบปะหน้า → อ่านเติมหัวใบ · แบบ PDF → ใส่ขั้นอัพ PDF ให้ (แผง/แบบ Site Item) · ซับ/พาร์ท → เก็บไว้วางที่ขั้นเลือกซับ/พาร์ท
+  // จากกล่องรับเอกสาร: ใบปะหน้า → เติมหัวใบ · แบบแผง/Site Item → ขั้นอัพ PDF · ซับ/พาร์ท → ไว้วางที่ขั้นเลือกซับ/พาร์ท
   const initRef = useRef(false);
   const moreRef = useRef(null);
-  // ★ 2026-11-17 ผู้ใช้: "ใช่ เก็บให้เอง" — ปล่อยแผง แล้ววางแบบซับ / พาร์ทมาด้วย (เช่น P-005: MARKING + PART + SUB) → เก็บเข้าคลังของโปรเจคให้เลย
-  //   (เดิม: "ไม่ได้ใส่ — ลงที่หน้า ซับ / พาร์ท ของโปรเจคก่อน") · รอคลังโหลดเสร็จก่อนเสมอ (กันบันทึกทับคลังด้วยคลังว่าง) · ต้องเลือกโปรเจคก่อน
+  // ปล่อยแผงแล้ววางแบบซับ/พาร์ทมาด้วย → เก็บเข้าคลังโปรเจคให้เลย
+  // ต้องเลือกโปรเจคก่อน และรอคลังโหลดเสร็จเสมอ (กันบันทึกทับคลังด้วยคลังว่าง)
   const [libQueue, setLibQueue] = useState([]);
-  // ★ 2026-11-18 sim-test R2: โปรเจคที่ "ระบบเลือกให้เอง" จากใบปะหน้า หรือโปรเจคที่เปลี่ยนหลังวางแบบ → ห้ามเก็บแบบเข้าคลังเองโดยไม่ถาม
-  //   (เดิม: วางแบบตอนยังไม่เลือกโปรเจค แล้ววางใบปะหน้า A10042 → ระบบเลือก A10042-US เอง แล้วเก็บแบบลงคลังของโปรเจคนั้นทันที)
-  //   libPid = โปรเจคที่ผู้ใช้อนุญาตให้เก็บเอง: (ก) โปรเจคที่ผู้ใช้เลือกเองอยู่แล้วตอนวางแบบ (ข) กดปุ่ม "เก็บเข้าคลังของโปรเจคนี้"
+  // โปรเจคที่ระบบเลือกเองจากใบปะหน้า หรือเปลี่ยนหลังวางแบบ → ไม่เก็บแบบเข้าคลังโดยไม่ถาม (กันเก็บผิดโปรเจค)
+  // libPid = โปรเจคที่ผู้ใช้อนุญาต: เลือกเองอยู่แล้วตอนวางแบบ หรือกด "เก็บเข้าคลังของโปรเจคนี้"
   const [libPid, setLibPid] = useState("");
   const autoRo = useRef(""); const autoDate = useRef("");   // เลข / วันที่ที่เติมจากใบปะหน้า (ไม่ใช่ผู้ใช้พิมพ์) → ใบปะหน้าใบใหม่ทับได้
   const autoPid = useRef("");   // โปรเจคที่ระบบเลือกให้จากใบปะหน้า (ผู้ใช้ยังไม่ได้ยืนยัน)
@@ -385,19 +374,19 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
     })();
   }, [libQueue, project, libPid]);
   const [pendingPdfs, setPendingPdfs] = useState([]);   // แบบซับ/พาร์ทจาก inbox ที่รอวางในขั้น "เลือกซับ / พาร์ท"
-  // ★ 2026-11-12 ใช้ร่วมกัน: ไฟล์จากกล่องรับเอกสาร + ไฟล์ที่วางในช่องใบปะหน้า (ผู้ใช้วางแบบพาร์ทลงช่องนี้ → เดิมขึ้น "อ่านไม่ได้รายการ")
-  //   ใบปะหน้า (Excel / PDF ที่ไม่ใช่แบบ) → อ่านเติมหัวใบ · แบบแผง / Site Item → ขั้นอัพ PDF · แบบซับ / พาร์ท → ขั้น "เลือกซับ / พาร์ท" (เก็บเข้าคลัง + เลือกให้)
+  // ใช้ร่วมกัน: ไฟล์จากกล่องรับเอกสาร + ช่องใบปะหน้า · ใบปะหน้า → เติมหัวใบ · แบบแผง/Site Item → ขั้นอัพ PDF
+  // แบบซับ/พาร์ท → ขั้น "เลือกซับ / พาร์ท" (เก็บเข้าคลัง + เลือกให้)
   async function routeFiles(list) {
     const files = [...list];
-    const sheets = files.filter((f) => /\.(xlsx?|xlsm)$/i.test(f.name)); const pdfFiles = files.filter((f) => /\.(pdf|csv)$/i.test(f.name));   // ★ 2026-12-01 BOM จาก CSV (แบบ AU) อ่านเหมือนแบบ
-    // ★ 2026-11-12 S7: ไฟล์ที่ไม่ได้ใช้ → บอกชื่อ (เดิมข้ามเงียบ ๆ)
+    const sheets = files.filter((f) => /\.(xlsx?|xlsm)$/i.test(f.name)); const pdfFiles = files.filter((f) => /\.(pdf|csv)$/i.test(f.name));   // BOM จาก CSV (แบบ AU) อ่านเหมือนแบบ
+    // ไฟล์ที่ไม่ได้ใช้ → บอกชื่อ
     const notUsed = files.filter((f) => !sheets.includes(f) && !pdfFiles.includes(f)).map((f) => `${f.name} (ไม่ใช่ PDF / Excel)`);
     const skipNote = (more = []) => { const xs = [...notUsed, ...more]; return xs.length ? `⚠ ไม่ได้ใช้ ${xs.length} ไฟล์: ${xs.slice(0, 6).join(" · ")}${xs.length > 6 ? " …" : ""}` : ""; };
     if (!sheets.length && !pdfFiles.length) { setOrderMsg({ bad: `วางไฟล์ใบปะหน้าเป็น PDF หรือ Excel (.xls/.xlsx) · แบบ PDF ก็วางได้${notUsed.length ? ` — ${skipNote()}` : ""}` }); return; }
     if (pdfFiles.length) setOrderMsg({ info: `กำลังอ่าน ${pdfFiles.length} ไฟล์…` });
     let all = []; try { all = pdfFiles.length ? await readPdfFiles(pdfFiles) : []; } catch (e) { setOrderMsg({ bad: "โหลดตัวอ่าน PDF ไม่ได้: " + (e?.message || e) }); return; }
     const drawings = []; const sheetPdfs = []; const broken = [];
-    // ★ 2026-12-01 replay A10036: แบบรูปด้าน PANEL MARKING (TG100 …) = ที่อยู่ + แบบแผงของแต่ละช่อง → เติมตาราง Address & Unit ให้ (เดิมถูกมองเป็นใบปะหน้าใบที่ 2)
+    // แบบรูปด้าน PANEL MARKING (TG100…) = ที่อยู่ + แบบแผงของแต่ละช่อง → เติมตาราง Address & Unit (ไม่ใช่ใบปะหน้า)
     const elevRows = []; const elevFiles = []; let pdfLib = null;
     for (const d of all) {
       if (d.kind === "unknown" && d._file && /\.pdf$/i.test(d._file.name)) {
@@ -420,10 +409,10 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
     const imEff = sheetMode ? sheetMode === "items" : itemsMode;
     const sheetPanel = sheetMode === "panel" || (!first && order && orderKinds(order).mode === "panel" && !itemsMode);
     if (panelish.length) setPdfs((old) => { const names = new Set(panelish.map((d) => d.file)); return [...old.filter((d) => !names.has(d.file)), ...panelish]; });
-    const toPanel = panelish.length > 0 && imEff && !subpart.length;   // ★ 2026-11-17 วางแบบแผงตอนอยู่โหมด "เฉพาะซับ / พาร์ท" → เปลี่ยนเป็นปล่อยแผงให้
+    const toPanel = panelish.length > 0 && imEff && !subpart.length;   // วางแบบแผงตอนอยู่โหมด "เฉพาะซับ / พาร์ท" → เปลี่ยนเป็นปล่อยแผง
     if (toPanel) setMode("panel");
-    const toItems = subpart.length && !panelish.length && !units.length && !pdfsRaw.length && !sheetPanel;   // 2026-11-17: panel PDFs already dropped -> stay in panel mode
-    if (subpart.length && (toItems || imEff)) { setPendingPdfs([...new Set(subpart.map((d) => d._file).filter(Boolean))]); /* ★ 2026-12-04 ไฟล์หลายหน้า = หลายแบบจากไฟล์เดียว → ส่งไฟล์ครั้งเดียว (เดิมอ่านซ้ำทุกแบบ = คลังเก็บซ้ำ) */ if (!imEff) setMode("items"); }
+    const toItems = subpart.length && !panelish.length && !units.length && !pdfsRaw.length && !sheetPanel;   // panel PDFs already dropped -> stay in panel mode
+    if (subpart.length && (toItems || imEff)) { setPendingPdfs([...new Set(subpart.map((d) => d._file).filter(Boolean))]); /* ไฟล์หลายหน้า = หลายแบบจากไฟล์เดียว → ส่งไฟล์ครั้งเดียว ไม่งั้นคลังเก็บซ้ำ */ if (!imEff) setMode("items"); }
     else if (subpart.length) { setLibSave(null); if (hdr.projectId && hdr.projectId !== autoPid.current) setLibPid(hdr.projectId); setLibQueue((q) => { const names = new Set(subpart.map((d) => d.file)); return [...q.filter((d) => !names.has(d.file)), ...subpart]; }); }
     if (drawings.length || elevFiles.length) {
       const codes = (xs) => `${xs.slice(0, 4).map((d) => d.code).join(", ")}${xs.length > 4 ? " …" : ""}`;
@@ -436,7 +425,7 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
         !first && !order && "ไม่มีใบปะหน้า — ไม่บังคับ",
       ].filter(Boolean);
       if (skipMsg) lines.push(skipMsg);
-      lines.push(...drawingNoteLines(drawings));   // ★ 2026-12-07 โน้ตในแบบ (ทำสี / ของสำรอง)
+      lines.push(...drawingNoteLines(drawings));   // โน้ตในแบบ (ทำสี / ของสำรอง)
       if (!first) setOrderMsg({ ok: lines });
       else setOrderMsg((m) => (m && m.ok ? { ok: [...m.ok, ...lines] } : m));
     } else if (!first) setOrderMsg({ bad: `${order ? "อ่านไฟล์ที่วางไม่ได้ว่าเป็นแบบหรือใบปะหน้า" : "ไม่พบใบปะหน้าในไฟล์ที่วาง"}${skipMsg ? ` · ${skipMsg}` : ""}` });
@@ -447,9 +436,7 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
     routeFiles(initialFiles);
   }, [initialFiles]);
 
-  // ── สถานะแต่ละขั้น (โชว์ในแถบขั้น) ──
-  // ★ 2026-12-10 ผู้ใช้ทดสอบจริง (โปรเจกต์จริง P-005): "ปล่อยทั้งหมดเป็น P-005" ปล่อยเบอร์ลูกที่ทำแล้วใน P-002 / P-004 ซ้ำ + ปล่อยแผง MARKING
-  //   → ใช้กติกาเดียวกับหน้าล็อต: หักที่ปล่อยไว้แล้วใน Release อื่น (ใช้เป็นลูก) · ไม่ปล่อยแผงที่แบบเป็น MARKING DRAWING
+  // "ปล่อยทั้งหมด" ใช้กติกาเดียวกับหน้าล็อต: หักที่ปล่อยไว้แล้วในใบอื่น (ใช้เป็นลูก) · ไม่ปล่อยแผง MARKING DRAWING
   const allSel = useMemo(() => {
     const rel = releasedOf(releases, draftPlan);
     const mk = new Set(pdfs.filter((d) => d && d.marking && d.code).map((d) => NC(d.code)));
@@ -465,7 +452,7 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
       { k: "hdr", label: "หัวใบ Release", v: hdrErr || `${roNorm}${hdr.note ? " · " + hdr.note : ""} · ${fmtYmd(hdr.date)} · ${project?.code || ""} · ผู้จัดทำ ${userName}`, s: hdrErr ? "block" : "ok", go: 0 },
       { k: "units", label: "Address & Unit", v: units.length ? `${nf(units.length)} แผง${units.some((r) => r.mock) ? ` (Mockup ${units.filter((r) => r.mock).length})` : ""} · ${cnt.length} แบบ${ui.block.length ? " · " + ui.block.join(" · ") : ""}${ui.warn.length ? " · " + ui.warn.join(" · ") : ""}` : "ยังไม่มีที่อยู่", s: !units.length || ui.block.length ? "block" : ui.warn.length ? "warn" : "ok", go: 1 },
       { k: "bom", label: "แบบแผงมี BOM", v: noBom.length ? `ยังไม่มี ${noBom.length} แบบ: ${noBom.slice(0, 6).map((r) => r.unit).join(", ")}${noBom.length > 6 ? " …" : ""} — ได้ QR แผงแต่ยังไม่แตกเป็นซับ/พาร์ท` : `ครบ ${cnt.length} แบบ`, s: noBom.length ? "warn" : "ok", go: 2 },
-      // ★ 2026-11-24 ผู้ใช้: "จะรู้ได้ไงว่าขาดตัวไหน" → บอกเบอร์ที่ยังไม่มี PDF ทีละเบอร์ + อยู่ในแผง / ซับไหน (เดิมบอกแค่จำนวน)
+      // บอกเบอร์ที่ยังไม่มี PDF ทีละเบอร์ + อยู่ในแผง/ซับไหน
       { k: "pdf", label: "PDF ซับ / พาร์ท", v: missSub || missPart ? `ยังขาด PDF ซับ ${missSub} · พาร์ท ${missPart} (ไม่รู้ลูกของซับ / INV วัตถุดิบ)` : "ครบ", s: missSub || missPart ? "warn" : "ok", go: 2,
         items: [...cv.subs.filter((x) => x.src === "none").map((x) => ({ kind: "ซับ", code: x.code, from: x.from })), ...cv.parts.filter((x) => x.src === "none").map((x) => ({ kind: "พาร์ท", code: x.code, from: x.from }))].sort((a, b) => ncmp(a.code, b.code)) },
       { k: "ack", label: "ค่าที่ไม่ตรงใน PDF", v: openN ? `ยังไม่ได้ตัดสิน ${openN} จุด (บันทึกเลย = ใช้ตาม PDF)` : "ไม่มี / ตัดสินครบแล้ว", s: openN ? "warn" : "ok", go: 2 },
@@ -507,8 +494,8 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
   const go = (i) => {
     const n = Math.max(0, Math.min(3, i));
     if (n > 0 && step === 0 && hdrErr) { setRoTouched(true); return; }
-    // ★ 2026-11-24 ผู้ใช้: "ข้ามแล้วพวกนี้ก็ต้องอ่านได้สิ" — ข้ามขั้น ② ทั้งที่ตารางว่าง → ใส่แผงตามใบปะหน้าให้เอง (ซับ / พาร์ทจะถูกนับทันที)
-    //   Zone เป็น Mockup = ไม่ต้องมีที่อยู่ · ไม่ใช่ Mockup = ได้แถวแผงที่ยังไม่มีที่อยู่ กลับมากรอกทีหลังได้ (ก่อนบันทึก)
+    // ข้ามขั้น ② ทั้งที่ตารางว่าง → ใส่แผงตามใบปะหน้าให้เอง (ซับ / พาร์ทจะถูกนับทันที)
+    // Zone เป็น Mockup = ไม่ต้องมีที่อยู่ · ไม่ใช่ = ได้แถวที่ยังไม่มีที่อยู่ กรอกทีหลังได้ (ก่อนบันทึก)
     if (!itemsMode && n >= 2 && !unitsRaw.some((r) => String(r.unit || "").trim() || String(r.addr || "").trim())) {
       const w = wantedPanels(order, pdfs, unitsRaw);
       if (w.length) setUnits(normMockUnits(wantedRows(w, orderIsMock(order)), ctx.usedAddr));
@@ -521,15 +508,13 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
   const visIdx = Math.max(0, VIS.indexOf(step));
   const decide = (key, v) => { setAck((a) => ({ ...a, [key]: v })); setAckMeta((m) => ({ ...m, [key]: { by: userName, at: new Date().toISOString() } })); };
 
-  // ── บันทึก ──
-  //   1) บันทึกแผน Release (ที่อยู่ + BOM + งานซับ/ใบงานพาร์ท) + ตั้ง part_master / BOM ในระบบ — ยังไม่สร้าง QR
-  //   2) "lots" → เปิดหน้า Release ให้ office เลือกปล่อยเป็นล็อต · "all" → ปล่อยทั้งหมดเป็นเลข Release หลักทันที
-  //   DB ยังไม่รัน migration-release-plans.sql → ถามแล้วปล่อยทั้งใบแบบเดิม (ไม่มีล็อต)
+  // บันทึกแผน + part_master / BOM ก่อน (ยังไม่สร้าง QR) · "lots" → เลือกปล่อยเป็นล็อต · "all" → ปล่อยเป็นเลข Release หลักทันที
+  // DB ยังไม่รัน migration-release-plans.sql → ถามแล้วปล่อยทั้งใบ (ไม่มีล็อต)
   async function doSave() {
     if (saving.busy) return;
     const blocks = saveChecks.filter((x) => x.s === "block");
     if (blocks.length) { setSaving((s) => ({ ...s, err: "บันทึกไม่ได้ — " + blocks.map((b) => `${b.label}: ${b.v}`).join(" · ") })); return; }
-    // ★ 2026-11-10 แบบยังมาไม่ครบตามใบปะหน้า → ถามยืนยันก่อน (บันทึกได้ · เพิ่มทีหลังที่หน้า Release → "เพิ่มรายการ")
+    // แบบยังมาไม่ครบตามใบปะหน้า → ถามยืนยันก่อน (บันทึกได้ · เพิ่มทีหลังที่หน้า Release → "เพิ่มรายการ")
     if (order && !saving.resume) {
       const miss = orderCmp.filter((x) => x.status === "missing" && !orderHw.some((h) => NC(h) === NC(x.code)));
       const diff = orderCmp.filter((x) => x.status === "less" || x.status === "more");
@@ -552,7 +537,7 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
       if (!ok) return;
     }
     const decisions = {}; for (const [k, v] of Object.entries(ack)) decisions[k] = { v, ...(ackMeta[k] || {}) };
-    const planObj = { ...draftPlan, ro: roNorm, createdAt: new Date().toISOString(), bom: trimBom(bom, plan), pdfs: pdfs.map((d) => ({ file: d.file, kind: d.kind, code: d.code, ...(d.marking ? { marking: true } : {}) })), decisions };   // ★ 2026-12-03 marking = แผงไม่ต้องปล่อย
+    const planObj = { ...draftPlan, ro: roNorm, createdAt: new Date().toISOString(), bom: trimBom(bom, plan), pdfs: pdfs.map((d) => ({ file: d.file, kind: d.kind, code: d.code, ...(d.marking ? { marking: true } : {}) })), decisions };   // marking = แผงไม่ต้องปล่อย
     const say = (msg) => setSaving((s) => ({ ...s, msg }));
     setSaving({ busy: true, msg: "เริ่มบันทึก…", err: "", errors: [], resume: saving.resume, done: null });
     try {
@@ -624,7 +609,7 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
       {step === 0 && (
         <div className="card rw-card">
           <SecHead title="ข้อมูล Release" sub={`หัวใบนี้ใช้กับทุกชีตและใบสั่งผลิต · ผู้จัดทำ = คนที่ล็อกอิน (${userName})`} />
-          {/* ★ 2026-11-10 ใบปะหน้า Release (FM(DE)-03) — วางก่อน: ได้เลข / โปรเจค / รายการเบอร์ + จำนวนที่ต้องมี → ขั้นถัดไปเทียบกับแบบที่วาง */}
+          {/* ใบปะหน้า Release (FM(DE)-03) วางก่อน: ได้เลข / โปรเจค / รายการเบอร์ + จำนวน → ขั้นถัดไปเทียบกับแบบที่วาง */}
           {!order ? (
             <div className={`rw-drop rw-drop-sm ${orderDrag ? "drag" : ""}`} role="button" tabIndex={0} style={{ marginBottom: 12 }}
               onClick={() => orderRef.current?.click()} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); orderRef.current?.click(); } }}
@@ -643,7 +628,7 @@ export default function ReleaseWizard({ user, projects = [], releases = [], plan
               </div>
               <div className="rw-order-items">{order.items.map((it, i) => <span key={`${it.code}|${i}`} className={`rw-pick-chip ${orderItemKind(it)}`} title={it.d}><small className="rw-muted">{{ panel: "แผง", sub: "ซับ", part: "พาร์ท", mat: "วัตถุดิบ" }[orderItemKind(it)]}</small> {it.code} <b>×{nlen(it.qty)}{it.unit ? ` ${it.unit}` : ""}</b></span>)}</div>
               {order.note ? <div className="rw-muted small">NOTE: {order.note}</div> : null}
-              {/* ★ 2026-11-17 ผู้ใช้: "ตรงนี้ วาง pdf ของแผงต่อไม่ได้" — เดิมพอมีใบปะหน้า ช่องวางหายไปเลย → มีช่องวางแบบเพิ่มใต้ใบปะหน้า */}
+              {/* มีใบปะหน้าแล้วยังต้องวาง PDF แผงเพิ่มได้ → ช่องวางแบบเพิ่มใต้ใบปะหน้า */}
               <div className={`rw-drop rw-drop-sm ${orderDrag ? "drag" : ""}`} role="button" tabIndex={0} style={{ marginTop: 10 }}
                 onClick={() => moreRef.current?.click()} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); moreRef.current?.click(); } }}
                 onDragOver={(e) => { e.preventDefault(); setOrderDrag(true); }} onDragLeave={() => setOrderDrag(false)}
@@ -768,9 +753,8 @@ export function UnitsStep({ units, total, setUnits: setUnitsRaw, usedAddr, ui, c
   const [tblId] = useState(() => Math.random().toString(36).slice(2, 8));
   const undoKey = `wiz-units:${tblId}`;
   useEffect(() => () => cancelUndo(undoKey), [undoKey]);   // ออกจากขั้นแผง / ปิดตัวช่วย / บันทึก (ขั้นนี้ปิดไปแล้ว) = ปิดข้อความ "ย้อน"
-  // ★ 2026-11-24 ผู้ใช้: "อัพแบบไปแล้วทำไมถึงยังไม่มี" — อัพแบบแผง (MTG01-5001) + ใบปะหน้าแล้ว แต่ตารางนี้ว่าง = 0 แผง → ทั้งใบยังไม่มีอะไร (ของในใบ = แผงในตารางนี้ × BOM ของแบบ)
-  //   → แผงที่ใบปะหน้าระบุ (รายการที่ตรงกับแบบแผงที่อัพ หรือเป็น MARKING DRAWING) แต่ยังไม่มีในตาราง: บอกให้เห็น + ปุ่มใส่ให้ตามจำนวนในใบปะหน้า
-  //     Zone ของใบปะหน้าเป็น Mockup (PMU / VMU / EMU) = ไม่ต้องมีที่อยู่ (ระบบตั้ง MOCK-… ให้) · ไม่ใช่ Mockup = ใส่แถวให้ แล้วกรอกที่อยู่เอง
+  // ของในใบ = แผงในตารางนี้ × BOM ของแบบ · แผงที่ใบปะหน้าระบุ (ตรงกับแบบแผงที่อัพ หรือ MARKING DRAWING) แต่ยังไม่มีในตาราง → บอก + ปุ่มใส่ให้
+  // Zone เป็น Mockup (PMU / VMU / EMU) = ไม่ต้องมีที่อยู่ (ระบบตั้ง MOCK-… ให้) · ไม่ใช่ = ใส่แถวให้แล้วกรอกที่อยู่เอง
   const want = useMemo(() => wantedPanels(order, pdfs, units), [order, pdfs, units]);
   const orderMock = orderIsMock(order);
   const addWanted = () => setUnits((u) => [...u.filter((r) => String(r.unit || "").trim() || String(r.addr || "").trim()), ...wantedRows(want, orderMock)]);
@@ -811,7 +795,7 @@ export function UnitsStep({ units, total, setUnits: setUnitsRaw, usedAddr, ui, c
       setMsg((m) => m + ` · จากชีต "${name}"`);
     } catch (e) { setMsg("อ่านไฟล์ไม่ได้: " + (e?.message || e)); }
   }
-  // ★ นำเข้า PDF (เลือกได้หลายไฟล์) → "เพิ่มต่อท้าย" ของเดิมเสมอ ไม่ทับ
+  // นำเข้าเพิ่มต่อท้ายของที่มีเสมอ ไม่ทับ
   async function importPdf(files) {
     try {
       const lib = await loadPdfJs();
@@ -828,11 +812,11 @@ export function UnitsStep({ units, total, setUnits: setUnitsRaw, usedAddr, ui, c
   const setCell = (i, k, v) => setUnits((u) => u.map((r, j) => (j === i ? { ...r, [k]: v.toUpperCase() } : r)));
   const toggleMock = (i) => setUnits((u) => u.map((r, j) => (j === i ? (r.mock ? { ...r, mock: false, qty: undefined } : { ...r, mock: true, addr: "" }) : r)));
   const setQty = (i, v) => setUnits((u) => u.map((r, j) => (j === i ? { ...r, qty: v === "" ? undefined : Math.max(1, Math.min(999, Math.round(Number(v) || 1))) } : r)));
-  // ★ 2026-12-15 #3 (ผู้ใช้อนุมัติ): × ลบแถวทันที (ยังไม่บันทึก · กดบ่อยตอนเก็บแถวหลังวางจาก Excel) + ข้อความ "ย้อน" 8 วิ
-  //   ย้อน = ใส่แถวเดิมกลับตำแหน่งเดิม (clamp ถ้าแถวอื่นถูกลบไปแล้ว) · ใส่ครั้งเดียว · ออกจากขั้นนี้ / ปิดตัวช่วย / บันทึก = ย้อนไม่ได้แล้ว
+  // × ลบแถวทันที (ยังไม่บันทึก) + ข้อความ "ย้อน" 8 วิ · ย้อน = ใส่กลับตำแหน่งเดิม (clamp ถ้าแถวอื่นถูกลบแล้ว) ครั้งเดียว
+  // ออกจากขั้นนี้ / ปิดตัวช่วย / บันทึก = ย้อนไม่ได้แล้ว
   const del = (i) => {
     const r = units[i]; if (!r) return;
-    const near = nearOf(units, i);   // แถวข้างเคียงเดิม (อ้างตามตัวแถว) — ใส่กลับต่อจากแถวก่อนหน้าเดิม / ก่อนแถวถัดไปเดิม
+    const near = nearOf(units, i);   // จำแถวข้างเคียง (อ้างตามตัวแถว) → ใส่กลับต่อจากแถวก่อนหน้า / ก่อนแถวถัดไป
     setUnits((u) => u.filter((_, j) => j !== i));
     removeWithUndo({
       text: `ลบแถว ${r.addr || r.unit || i + 1} แล้ว`, scope: undoKey,
@@ -939,8 +923,8 @@ function PdfStep({ onReloadLib, pdfs, setPdfs, checks, cv, units, useLib, setUse
   const [drag, setDrag] = useState(false);
   const fileRef = useRef(null);
   async function addFiles(list) {
-    const files = [...list].filter((f) => /\.(pdf|csv)$/i.test(f.name));   // ★ 2026-12-01 รับ BOM แผงเป็น CSV (แบบ AU ที่ตารางใน PDF เป็นเส้นวาด)
-    const nonPdf = [...list].filter((f) => !/\.(pdf|csv)$/i.test(f.name)).map((f) => f.name);   // ★ S7: บอกไฟล์ที่ไม่ใช่ PDF (เดิมข้ามเงียบ)
+    const files = [...list].filter((f) => /\.(pdf|csv)$/i.test(f.name));   // รับ BOM แผงเป็น CSV ด้วย (แบบ AU ที่ตารางใน PDF เป็นเส้นวาด)
+    const nonPdf = [...list].filter((f) => !/\.(pdf|csv)$/i.test(f.name)).map((f) => f.name);   // บอกไฟล์ที่ไม่ใช่ PDF / CSV ไม่ข้ามเงียบ
     if (!files.length) { if (nonPdf.length) setReading({ warn: `ไม่ได้ใช้ ${nonPdf.length} ไฟล์ (ไม่ใช่ PDF): ${nonPdf.slice(0, 6).join(", ")}${nonPdf.length > 6 ? " …" : ""} — ขั้นนี้รับแบบแผงเป็น PDF หรือ BOM แผงเป็น CSV` }); return; }
     setReading({ n: 0, of: files.length }); let noteL = [];
     try {
@@ -1127,21 +1111,20 @@ function SumCard({ tone, title, big, children, wide }) {
     </div>
   );
 }
-// ══ ④ ตรวจ + บันทึก ══
-// ★ 2026-11-10 เช็กลิสต์ "ตามใบปะหน้า" — ต่อรายการ: อยู่ในใบแล้วเท่าไหร่ / ยังขาด / ถือเป็นอุปกรณ์ (ไม่มี QR)
+// เช็กลิสต์ "ตามใบปะหน้า" — ต่อรายการ: อยู่ในใบแล้วเท่าไหร่ / ยังขาด / ถือเป็นอุปกรณ์ (ไม่มี QR)
 //   onApply = โหมด items: เลือกเบอร์ตามใบปะหน้าให้ (เฉพาะที่มีในคลัง) · orderHw/setOrderHw = เบอร์ที่ติ๊กว่าเป็นอุปกรณ์ → ไปใบเบิก
-// ★ 2026-12-02 ผู้ใช้ (A10042 P-005): "ลงครบแต่มันขึ้นแบบนี้" — วางแค่แบบแผง MTG01-5001 · ซับ MSAAT550-5001/5002/5004 ขึ้น "ครบ · ซับ" สีเขียว
-//   แต่ยังไม่มีแบบซับ (ไม่มี PDF / ไม่มีในคลัง) → ไม่รู้ว่าในซับมี MAT550-5001/5002/5004 → พาร์ทขึ้น "ยังไม่อยู่ในใบ" โดยไม่บอกเหตุ
+// วางแค่แบบแผง: ซับในใบปะหน้าขึ้น "ครบ · ซับ"
+//   แต่ยังไม่มีแบบซับ (ไม่มี PDF / ไม่มีในคลัง) → ไม่รู้ว่าในซับมีพาร์ทอะไร → พาร์ทขึ้น "ยังไม่อยู่ในใบ" โดยไม่บอกเหตุ
 //   noBomSubs = ซับที่ยังไม่มีแบบ → ป้ายซับเป็นสีเหลือง "ซับ · ยังไม่มีแบบ" + บอกใต้ตารางว่าพาร์ทที่ขาดน่าจะอยู่ในซับเหล่านี้
-//   ★ 2026-12-03 ทดสอบบนจอ: ขั้น ③ ข้ามแบบซับ/พาร์ท (Release ลงแค่แบบแผง) → บอกให้ลงที่หน้า "ซับ / พาร์ท ของโปรเจค" แล้วกด "โหลดใหม่" (เดิมบอกให้วางในช่องนี้ = ผิด)
+//   ขั้น ③ ข้ามแบบซับ/พาร์ท (Release ลงแค่แบบแผง) → บอกให้ลงที่หน้า "ซับ / พาร์ท ของโปรเจค" แล้วกด "โหลดใหม่"
 function OrderChecklist({ order, orderCmp, orderHw, setOrderHw, onApply, hint, noBomSubs = [] }) {
   if (!order) return null;
   const noBom = (c) => noBomSubs.some((s) => NC(s) === NC(c));
   const miss = orderCmp.filter((x) => x.status === "missing").length, bad = orderCmp.filter((x) => x.status === "more" || x.status === "less").length;
   const isHw = (c) => orderHw.some((x) => NC(x) === NC(c));
   const tog = (c, on) => setOrderHw((xs) => (on ? [...xs.filter((x) => NC(x) !== NC(c)), c] : xs.filter((x) => NC(x) !== NC(c))));
-  // ★ 2026-11-24 ผู้ใช้: "marking ทำไมไปอยู่ FASTENER & GASKET" — ใบ P-005 มีรายการ "MARKING DRAWING" ในใบปะหน้า แล้วถูกติ๊ก "ไม่มี QR" → กลายเป็นอุปกรณ์ในใบเบิก
-  //   แบบ MARKING = แผง (มีที่อยู่ · QR ต่อแผง) ต้องลงที่ "ปล่อยแผง (มีที่อยู่)" → รายการนี้ติ๊กเป็นอุปกรณ์ไม่ได้ และบอกว่าต้องลงตรงไหน (ที่ติ๊กไว้แล้วยังเอาติ๊กออกได้)
+  // แบบ MARKING = แผง (มีที่อยู่ · QR ต่อแผง) ต้องลงที่ "ปล่อยแผง (มีที่อยู่)"
+  // จึงติ๊กเป็นอุปกรณ์ไม่ได้ (ที่ติ๊กไว้แล้วยังเอาออกได้)
   const isMarking = (x) => /MARKING\s*DRAW/i.test(String(x.d || ""));
   const nMark = orderCmp.filter((x) => x.status === "missing" && isMarking(x)).length;
   const missPart = orderCmp.filter((x) => x.status === "missing" && !isHw(x.code) && !isMarking(x) && orderItemKind(x) === "part");
@@ -1154,7 +1137,7 @@ function OrderChecklist({ order, orderCmp, orderHw, setOrderHw, onApply, hint, n
       </div>
       <table className="data-table rw-table rw-order-tbl">
         <thead><tr><th className="r">#</th><th>Part No.</th><th>Description</th><th className="r">ใบปะหน้า</th><th className="r">ในใบนี้</th><th>สถานะ</th><th title="สกรู / น็อต / ยาง ที่ไม่ผลิตเอง — ไม่มี QR ไปใบเบิก ACCESSORIES">อุปกรณ์?</th></tr></thead>
-        <tbody>{orderCmp.map((x, i) => { const inSub = x.status === "missing" && !isHw(x.code) && !isMarking(x) ? subForPart(x.code, noBomSubs) : null; return (   // ★ 2026-11-17 ใบปะหน้ามีเบอร์ซ้ำได้ → key ใส่ลำดับด้วย (เดิม React เตือน key ซ้ำ)
+        <tbody>{orderCmp.map((x, i) => { const inSub = x.status === "missing" && !isHw(x.code) && !isMarking(x) ? subForPart(x.code, noBomSubs) : null; return (   // ใบปะหน้ามีเบอร์ซ้ำได้ → key ใส่ลำดับด้วย
           <tr key={`${x.code}|${i}`} className={inSub ? "rw-picked-row" : x.status === "missing" && !isHw(x.code) ? "rl-errrow" : x.status === "ok" || x.status === "mat" ? "" : "rw-picked-row"}>
             <td className="r rw-muted">{x.item ?? ""}</td>
             <td className="rw-mono"><b>{x.code}</b></td>
@@ -1186,7 +1169,7 @@ function OrderChecklist({ order, orderCmp, orderHw, setOrderHw, onApply, hint, n
 // ── ขั้น ② โหมด "เฉพาะซับ / พาร์ท": เลือกเบอร์จากคลังของโปรเจค + จำนวน (ไม่มีแผง · ไม่ต้องอัพ PDF) ──
 export function PicksStep({ project, picks, setPicks, bom, lib, libState, catOf, onReloadLib, api, userName, order = null, orderCmp = [], orderHw = [], setOrderHw = () => {}, pendingPdfs = [], onPendingDone = () => {} }) {
   const [tab, setTab] = useState("sub");
-  // ★ 2026-11-03: วาง PDF แบบซับ/พาร์ทได้ที่นี่เลย (เหมือนขั้นอัพ PDF แผง) — อ่าน → บันทึกลงคลังของโปรเจคทันที → เลือกให้ ×1
+  // วาง PDF แบบซับ/พาร์ทได้ที่นี่: อ่าน → บันทึกลงคลังของโปรเจคทันที → เลือกให้ ×1
   const [reading, setReading] = useState(null);
   const [drag, setDrag] = useState(false);
   const fileRef = useRef(null);
@@ -1206,7 +1189,7 @@ export function PicksStep({ project, picks, setPicks, bom, lib, libState, catOf,
   const nSub = picks.filter((p) => p.kind === "sub").length, nPart = picks.length - nSub;
   const overlap = useMemo(() => pickOverlap([], bom, picks), [bom, picks]);
   const dupSet = useMemo(() => new Set(overlap.map((o) => NC(o.code))), [overlap]);
-  // ★ 2026-11-10 เลือกตามใบปะหน้า: ซับ/พาร์ท (QR) ที่มีในคลัง → เลือกให้ตามจำนวน · ที่เป็นสกรู/ยางในคลัง (hw) → ติ๊กเป็นอุปกรณ์ให้ · ที่ไม่มีในคลัง → แดง รอวาง PDF หรือติ๊กอุปกรณ์เอง
+  // เลือกตามใบปะหน้า: ซับ/พาร์ทในคลัง → เลือกตามจำนวน · hw ในคลัง → ติ๊กเป็นอุปกรณ์ · ไม่มีในคลัง → แดง รอวาง PDF หรือติ๊กเอง
   const applyOrder = () => {
     if (!order) return;
     const { picks: add, hw } = picksFromOrder(order, bom, {});   // ซับก่อน · พาร์ทเฉพาะส่วนที่ยังขาด (ไม่เบิ้ลกับลูกของซับ)
@@ -1224,7 +1207,7 @@ export function PicksStep({ project, picks, setPicks, bom, lib, libState, catOf,
     try {
       const all = await readPdfFiles(files, (n, of) => setReading({ n, of }));
       const base = lib || EMPTY_LIB;
-      // ★ 2026-11-03 เบอร์เดียวกันแต่รุ่นเก่ากว่าที่มีในคลัง (เช่น วาง "X A" ทั้งที่มี "X B") → ข้าม ใช้รุ่นล่าสุดเสมอ
+      // เบอร์เดียวกันแต่รุ่นเก่ากว่าในคลัง (เช่น วาง "X A" ทั้งที่มี "X B") → ข้าม ใช้รุ่นล่าสุดเสมอ
       const older = all.filter((d) => d.kind === "part" && newerRevOf(base.parts, d.code));
       const got = all.filter((d) => (d.kind === "sub" || d.kind === "part") && !older.includes(d));
       const skip = all.filter((d) => !(d.kind === "sub" || d.kind === "part"));
@@ -1240,9 +1223,9 @@ export function PicksStep({ project, picks, setPicks, bom, lib, libState, catOf,
         setReading({ err: "ไม่มีแบบซับ/พาร์ทในไฟล์ที่วาง" + (skipTxt ? " — " + skipTxt : "") }); return;
       }
       if (!api?.saveLibrary) { setReading({ err: "ระบบนี้ยังบันทึกลงคลังจากหน้านี้ไม่ได้ — ลงที่หน้า “ซับ / พาร์ท ของโปรเจค”" }); return; }
-      // รวมกับคลังเดิม → บันทึกลงคลังของโปรเจค (เหมือนกด "บันทึก" ที่หน้า ซับ / พาร์ท ของโปรเจค) · หมวด/งานซับใช้ค่าของคลัง
+      // รวมกับคลังแล้วบันทึกลงคลังของโปรเจค · หมวด/งานซับใช้ค่าของคลัง
       const ov = base.ov || {};
-      // ★ 2026-11-12 ของตึกอื่นที่ยืมมาใช้ (from) ไม่บันทึกเป็นคลังของตึกนี้ — เก็บเฉพาะของตึกนี้ + ที่เพิ่งวาง
+      // ของตึกอื่นที่ยืมมาใช้ (from) ไม่บันทึกเป็นคลังของตึกนี้
       const ownOnly = (o) => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => !(v && v.from)));
       const merged = buildBom({ lib: { ...base, subs: ownOnly(base.subs), parts: ownOnly(base.parts) }, pdfs: got, ack: {}, useLib: true });
       const cfg = { partMode: ov.partMode || "auto", partGroups: ov.partGroups || [] };
@@ -1251,8 +1234,7 @@ export function PicksStep({ project, picks, setPicks, bom, lib, libState, catOf,
       const r = await api.saveLibrary({ projectId: project.id, projectCode: project.code, bom: { panels: {}, subs: merged.subs, parts: merged.parts },
         newCodes: new Set(got.map((d) => NC(d.code))), catOv: ov.catOv || {}, procOv: ov.procOv || {}, destOv: ov.destOv || {}, ...cfg, catOf: catOfLib,
         pdfs: got.map((d) => ({ file: d.file, kind: d.kind, code: d.code, famOf: d.famOf, page: d.page, _file: d._file, rev: dwgRev(d) })), by: userName || "" }, (m) => setReading({ msg: m }));
-      // เลือกเบอร์ที่เพิ่งวางให้เลย ×1 (แก้จำนวนได้) — เบอร์ที่เลือกอยู่แล้วคงจำนวนเดิม
-      // เลือกรุ่นล่าสุดของเบอร์นั้นให้ (ไฟล์ที่วางเป็นรุ่นใหม่กว่าอยู่แล้ว · ถ้าเคยเลือกรุ่นเก่าไว้ → เปลี่ยนเป็นรุ่นใหม่)
+      // เลือกเบอร์ที่เพิ่งวาง ×1 · เลือกอยู่แล้วคงจำนวน แต่เปลี่ยนเป็นรุ่นใหม่ถ้าเคยเลือกรุ่นเก่า
       const nextPicks = (old) => {
         const next = old.map((p) => { const d = p.kind === "part" ? got.find((g) => g.kind === "part" && NC(g.code) !== NC(p.code) && newerRevOf({ [g.code]: 1 }, p.code)) : null; return d ? { ...p, code: d.code } : p; });
         const have = new Set(next.map((p) => key(p.kind, p.code)));
@@ -1353,7 +1335,7 @@ function SaveStep({ itemsMode, releases, draftPlan, saveChecks, go, plan, units,
   }, [plan]);
   const vis = items.filter((r) => (type === "all" || r.type === type) && (!q || r.code.toUpperCase().includes(q.toUpperCase()) || String(r.d).toUpperCase().includes(q.toUpperCase()))).sort((a, b) => ncmp(a.code, b.code));
   const mats = useMemo(() => cutMaterials(plan.parts), [plan]);
-  // ★ 2026-10-16: Total Part แยกตาม "หมวด" (PART_CATS) ไม่ใช่ชีต CUTTING/BENDING/STEEL — เดิมค้นผิดชุดจนหน้าพัง (reading 'kind')
+  // Total Part แยกตาม "หมวด" (PART_CATS) ไม่ใช่ชีต CUTTING/BENDING/STEEL — ค้นผิดชุดหน้าจะพัง
   const partsIn = (k) => plan.parts.filter((p) => (PART_CATS.includes(k) ? catOf(p.code, "part") === k : p.dest === k));
   const sheetN = (k) => (k === "panel" ? units.length : PART_CATS.includes(k) || isPartSheet(k) ? partsIn(k).length : plan.subs.filter((s) => s.procs.includes(k)).length);
   const sheetQ = (k) => (k === "panel" ? units.length : PART_CATS.includes(k) || isPartSheet(k) ? sum(partsIn(k)) : sum(plan.subs.filter((s) => s.procs.includes(k))));

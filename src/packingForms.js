@@ -1,7 +1,4 @@
-// ══════════════════════════════════════════════════════════════════════════
 // ตารางแพ็กกิ้ง — อ่าน "ใบแพ็ก" (ฟอร์ม BOX NO. / BUNK NO.) จาก Excel และ PDF → กล่อง / บั้ง + รายการของข้างใน
-//   ★ 2026-11-23 ผู้ใช้: "ให้ลงข้อมูลคล้าย ๆ ปล่อยงาน แต่เป็น packing ให้ลงไฟล์ pdf หรือ excel แล้วจะได้ตารางแพ็กกิ้งมา
-//      ให้แก้ตารางได้ แล้วเลือกว่าจะแก้เป็น modify หรือแก้ธรรมดาได้"
 //   ฟอร์มที่ใช้อยู่ (ทุกชนิดหน้าตาเดียวกัน):
 //     BOX NO. / BUNK NO.  │ เลขกล่อง        LOCATION / ELEVATION │ …     LEVEL │ …     PROJECT NO. │ (ชื่องาน เช่น ANCHOR) │ ชื่อโปรเจค
 //     No. │ Part Name / Unit No. / LV Name │ Description │ Length / Width / Height (mm) │ … │ Quantity / Qty. / TOTAL │ Unit / UoM │ Weight
@@ -9,19 +6,16 @@
 //   1 ชีต / 1 หน้า มีได้หลายกล่องต่อกัน · ไฟล์ PDF คือฟอร์มเดียวกันที่พิมพ์ออกมา (อ่านตามตำแหน่งคอลัมน์ — ให้ตรวจตารางอีกครั้ง)
 //   กล่อง: { box_no, kind: "panel" | "loose", title, location, level, ship, items: [{ item, desc, pos, addr, len, w, h, unit, qty, wt }] }
 //   ฟังก์ชันในไฟล์นี้ไม่แตะ DOM / ฐานข้อมูล → ทดสอบจาก tests/ ได้
-// ══════════════════════════════════════════════════════════════════════════
 const up = (s) => String(s == null ? "" : s).trim().toUpperCase();
 const txt = (s) => String(s == null ? "" : s).trim().replace(/\s+/g, " ");
 export const boxKey = (s) => up(s).replace(/\s+/g, "");
-// ★ 2026-12-01 แผนส่งของ / แบบลงตู้จริง (A10035) เขียนเลขบั้งต่างจากใบแพ็กเล็กน้อย — เดิมไม่ตรง = สร้างกล่องเปล่าเพิ่ม
-//   BB-LOB-L02-C01 ↔ BB-L02-LOB-C01 · BP-06-W04 ↔ BP-L06-W04 · BP-08-W010 ↔ BP-L08-W10 · "BP-CPG-002ใส่ลังเดียวกัน" ↔ BP-CPG-002
-//   ชื่อเทียบ: ตัดข้อความไทยท้าย · ช่องที่ 2 เป็นเลขชั้น (06 / L6 / L06 = L6) · เลขนำหน้าศูนย์ (W010 = W10) · LOB ไว้หลังเลขชั้น
-//   ใช้เฉพาะตอนไม่ตรงตัว และชื่อเทียบตรงกับกล่องเดียวเท่านั้น
+// ชื่อเทียบเลขบั้ง (BB-LOB-L02-C01 ↔ BB-L02-LOB-C01, BP-06-W04 ↔ BP-L06-W04, W010 ↔ W10): ตัดไทยท้าย · ช่อง 2 = เลขชั้น · ตัดศูนย์นำ
+// ใช้เฉพาะตอนไม่ตรงตัว และตรงกับกล่องเดียวเท่านั้น
 export const cleanBoxNo = (s) => up(s).replace(/\s+/g, "").replace(/[^\x21-\x7E].*$/, "");
 export function boxAlias(s) {
   const seg = cleanBoxNo(s).split("-").filter(Boolean)
     .map((g, i) => { const m = /^L?0*(\d{1,3})$/.exec(g); return i === 1 && m ? "L" + Number(m[1]) : g.replace(/(\D|^)0+(\d)/g, "$1$2"); });
-  // ★ 2026-12-07 แผนส่งของจริงเขียน "BB-L15-C-10A" (ขีดเกิน) ↔ BB-L15-C10A → ตัวอักษรเดี่ยวตามด้วยช่องตัวเลข = ช่องเดียวกัน
+  // "BB-L15-C-10A" ↔ BB-L15-C10A: ตัวอักษรเดี่ยวตามด้วยช่องตัวเลข = ช่องเดียวกัน
   for (let i = seg.length - 2; i >= 1; i--) if (/^[A-Z]$/.test(seg[i]) && /^\d/.test(seg[i + 1])) seg.splice(i, 2, seg[i] + seg[i + 1]);
   const li = seg.indexOf("LOB"); const lv = seg.findIndex((g) => /^L\d+$/.test(g));
   if (li >= 0 && lv > li) { const [x] = seg.splice(lv, 1); seg.splice(li, 0, x); }
@@ -45,12 +39,12 @@ function fieldOf(h) {
   if (/^WIDTH\b.*MM\)?$/.test(t) || /^WIDTH$/.test(t)) return "w";
   if (/^HEIGHT\b.*MM\)?$/.test(t) || /^HEIGHT$/.test(t)) return "h";
   if (/^(UNIT|UOM)$/.test(t)) return "unit";
-  if (/^(QUANTITY|QTY|QUANTITY UNIT|Q'TY|TOTAL (QUANTITY|QTY))$/.test(t)) return "qty";   // ★ 2026-12-01 "Total Quantity" (ใบ Anchor A10035) — เดิมไม่รู้จัก = จำนวน 1 ทุกแถว
+  if (/^(QUANTITY|QTY|QUANTITY UNIT|Q'TY|TOTAL (QUANTITY|QTY))$/.test(t)) return "qty";   // บางใบใช้หัว "Total Quantity"
   if (/^TOTAL$/.test(t)) return "total";
   if (/^(WEIGHT.*|TOTAL KG)$/.test(t)) return "wt";
   return null;
 }
-// ★ 2026-12-08 หัวคอลัมน์ตามไฟล์ → [{ h: หัวตามไฟล์, k: ช่อง, j: คอลัมน์ }] · k: no / item / desc / len / w / h / inch / win / hin / sqm / unit / qty / wt / x (ข้อความอื่น ๆ)
+// หัวคอลัมน์ตามไฟล์ → [{ h, k, j: คอลัมน์ }] · k: no / item / desc / len / w / h / inch / win / hin / sqm / unit / qty / wt / x (ข้อความอื่น)
 const cellText = (v) => { if (v == null || v === "") return ""; if (typeof v === "number") return String(Math.round(v * 1000) / 1000); return txt(v); };
 function colsOf(hdr, lastCol) {
   const out = []; const used = new Set();
@@ -74,8 +68,7 @@ const isBoxHead = (v) => /^(BOX|BUNK)\s*(NO|ID)\b/.test(up(v));
 
 // ── Excel ── rows = แถวของ 1 ชีต ([[เซลล์…]…]) → กล่องทั้งหมดในชีต
 const levelOf = (v) => { const t = txt(v); return /^\d{1,2}$/.test(t) ? "L" + t.padStart(2, "0") : t; };   // ใบ Louver / Silicone boot เขียนแค่ "1" → L01 เหมือนใบอื่น
-// ★ 2026-12-07 ใบ Louver / Silicone boot / Door cover ไม่มีชื่องาน → ช่อง Description ใน Shipment Loading ว่าง
-//   ทุกรายการในกล่องคำอธิบายเดียวกัน = ใช้เป็นชื่องาน (SILICONE BOOT · LOUVER ASSEMBLY) · แก้เองในตารางได้
+// ใบไม่มีชื่องาน (Louver / Silicone boot / Door cover): ทุกรายการคำอธิบายเดียวกัน = ใช้เป็นชื่องาน
 export function autoTitle(box) {
   if (!box || box.kind !== "loose" || txt(box.title)) return box;
   const ds = [...new Set((box.items || []).map((i) => txt(i.desc).toUpperCase()).filter(Boolean))];
@@ -108,13 +101,10 @@ export function parseBoxRows(rows, src = "", { printCol = null } = {}) {
     for (let j = 0; j < hdr.length; j++) { const f = fieldOf(hdr[j]); if (f && col[f] == null) col[f] = j; }
     if (col.qty == null && col.total != null) col.qty = col.total;
     if (col.pos != null || col.addr != null) box.kind = "panel";
-    // ★ 2026-12-01 ใบจริง A10035 (Pack Ship Anchor): ด้านขวาของชีตมีตารางสรุป (PART No. │ DESCRIPTION │ … │ TOTAL) วางข้างกัน
-    //   เดิมเจอคำ TOTAL ของตารางข้าง ๆ = จบตาราง → ได้รายการไม่ครบ / ว่าง · ดูเฉพาะคอลัมน์ของตารางหลัก (ถึงหัวคอลัมน์สุดท้าย)
+    // บางชีตมีตารางสรุปวางข้าง ๆ ที่มีคำ TOTAL → ดูเฉพาะคอลัมน์ของตารางหลัก (ถึงหัวคอลัมน์สุดท้าย)
     let lastCol = 0; for (let j = 0; j < hdr.length; j++) if (txt(hdr[j])) lastCol = j;
-    // ★ 2026-12-08 ผู้ใช้ "ทำมัยฟอมไม่เหมือนของจริง" — ใบ ship loose แต่ละชนิดคอลัมน์ไม่เหมือนกัน (Care Package: Length (ข้อความ) / Unit / Quantity ·
-    //   Boot Gasket: Unit / Quantity · Anchor: Length (Inch) / (mm) / ช่องจำนวนต่อตำแหน่ง TG05-101B … / Quantity / UoM · Louver: LV Name / Length / Height (mm) …)
-    //   → เก็บหัวคอลัมน์ตามไฟล์ไว้ที่กล่อง (cols) แล้วฟอร์มบนจอ / Excel / PDF วาดตามนั้น · ค่าที่ไม่ใช่ช่องหลัก / ไม่ใช่ตัวเลข ("Continuous", 4" TYP) เก็บเป็นข้อความใน item.x[หัวคอลัมน์]
-    //   ช่องหัวว่างติดกัน ≥ 3 ช่อง = จบตารางที่พิมพ์ (ใบ Gasket & Tape มีช่องจดเอง "ลูกค้าต้องการ" ห่างออกไปที่ K) · Description รวมเซลล์ C:E เว้นแค่ 2
+    // ship loose แต่ละชนิดคอลัมน์ต่างกัน → เก็บหัวตามไฟล์ที่ box.cols · ค่าไม่ใช่ช่องหลัก/ตัวเลขเก็บใน item.x[หัว]
+    // ช่องหัวว่างติดกัน ≥ 3 = จบตารางที่พิมพ์ (มีช่องจดเองห่างออกไป · Description รวมเซลล์เว้นแค่ 2)
     let tblEnd = 0; for (let j = 0, gap = 0; j <= lastCol; j++) { if (txt(hdr[j])) { tblEnd = j; gap = 0; } else if (++gap >= 3 && tblEnd) break; }
     if (printCol != null && printCol >= 2) tblEnd = Math.min(tblEnd, printCol);   // นอกพื้นที่พิมพ์ = ไม่ใช่ฟอร์ม
     const cols = box.kind === "loose" ? colsOf(hdr, tblEnd) : null;
@@ -131,7 +121,7 @@ export function parseBoxRows(rows, src = "", { printCol = null } = {}) {
       const q = col.qty != null ? numOf(r[col.qty]) : null; it.qty = q != null && q > 0 ? q : 1;
       if (cols) { const x = {};
         cols.forEach((c) => { const v = r[c.j]; const t = cellText(v);
-          if (!t) { if (c.k === "inch" || c.k === "win" || c.k === "hin" || c.k === "qty") x[c.h] = ""; return; }   // ★ ช่องว่างในไฟล์ = ว่างในฟอร์ม (ไม่คิดนิ้วจาก mm / ไม่ใส่จำนวน 1)
+          if (!t) { if (c.k === "inch" || c.k === "win" || c.k === "hin" || c.k === "qty") x[c.h] = ""; return; }   // ช่องว่างในไฟล์ = ว่างในฟอร์ม (ไม่คิดนิ้วจาก mm / ไม่ใส่จำนวน 1)
           if (c.k === "x" || c.k === "inch" || c.k === "win" || c.k === "hin") x[c.h] = t;
           else if ((c.k === "len" || c.k === "w" || c.k === "h") && numOf(v) == null) x[c.h] = t; });   // "Continuous" / 4" TYP(8" AS NOTED)
         if (Object.keys(x).length) it.x = x; }
@@ -142,9 +132,8 @@ export function parseBoxRows(rows, src = "", { printCol = null } = {}) {
   }
   return out;
 }
-// ★ 2026-12-01 ผู้ใช้: "ไฟล์ใหม่กว่าชนะ" — วางหลายไฟล์พร้อมกัน กล่องเดียวกันอยู่หลายไฟล์ (ใบเดิม + REV.1 · BB-Lxx-Sx.pdf + BB-Lxx-Sx 2026.06.01.pdf)
-//   เดิมไฟล์ที่อ่านทีหลังทับ (ตามลำดับที่เลือก) → ใบเก่าทับ REV.1 ได้ · เรียงอ่านจากเก่า → ใหม่ ไฟล์ใหม่สุดเลยเป็นตัวที่ใช้
-//   ใหม่กว่า = REV สูงกว่า (REV.1 / Rev A · ไม่มี = 0) → วันที่ในชื่อไฟล์ (2026.06.01 · ไม่มี = เก่าสุด) → เวลาแก้ไขไฟล์
+// ไฟล์ใหม่กว่าชนะเมื่อกล่องเดียวกันอยู่หลายไฟล์ → อ่านเรียงเก่า → ใหม่
+// ใหม่กว่า = REV สูงกว่า (ไม่มี = 0) → วันที่ในชื่อไฟล์ (ไม่มี = เก่าสุด) → เวลาแก้ไขไฟล์
 const REV_IN_NAME = /\bREV(?:ISION)?[\s._-]*([0-9]+|[A-Z])\b/i;
 export function fileNewness(name, mtime) {
   const n = String(name || ""); const m = REV_IN_NAME.exec(n);
@@ -157,19 +146,17 @@ export function oldestFirst(files) {
     .sort((a, b) => a.k.rev - b.k.rev || a.k.date - b.k.date || a.k.mtime - b.k.mtime || a.i - b.i).map((x) => x.f);
 }
 
-// ★ 2026-12-01 รายงานสถานะบั้ง (แบบที่ส่ง ENCLOS ทุกสัปดาห์ "BUNK STORAGE LOCATION STATUS" — เดิมทำมือ)
-//   1 แถว = 1 บั้งแผง: Project │ Level │ Type │ Number │ Bunk No. │ ARTCLAD Warehouse (วันที่แพ็กเสร็จ จากสแกน QR) │ WANGNOI Warehouse (ยังไม่มีข้อมูลในแอป = ว่าง)
-//   │ Shipping Date (วันที่ของชิป เมื่อถึงวันแล้ว) │ Remark (เลขชิป) · แถวแรก TOTAL = จำนวนบั้ง / ที่มีวันที่ในแต่ละช่อง
-//   boxes = packing_list (kind · box_no · ship · packed_at) · dates = { "#BB04": "2026-11-28" } · today = "YYYY-MM-DD"
+// รายงานสถานะบั้ง "BUNK STORAGE LOCATION STATUS" 1 แถว = 1 บั้งแผง · WANGNOI ว่าง (ไม่มีข้อมูล) · แถวแรก TOTAL
+// boxes = packing_list (kind · box_no · ship · packed_at) · dates = { "#BB04": "YYYY-MM-DD" } · today = "YYYY-MM-DD"
 const bkkYmd = (t) => { if (!t) return ""; const d = new Date(t); return isNaN(d) ? "" : new Date(d.getTime() + 7 * 3600e3).toISOString().slice(0, 10); };
 export function bunkStatusRows(boxes, dates, today) {
   const rows = (boxes || []).filter((b) => b && b.kind === "panel").map((b) => {
     const no = cleanBoxNo(b.box_no); const seg = no.split("-");
-    // ★ 2026-12-08 บั้งที่ระบบตั้งชื่อให้ (แผงไม่มีบั้งในไฟล์ Build Sheet: "L25-C01") เดิมได้ Project = L25 · Level ว่าง → ส่วนแรกเป็นชั้น = ไม่มีรหัสโปรเจค
+    // บั้งที่ระบบตั้งชื่อให้ ("L25-C01") ส่วนแรกเป็นชั้น = ไม่มีรหัสโปรเจค
     const lead = seg.length > 1 && /^L\d+$/.test(seg[0]);
     const lv = seg.find((g, i) => (i > 0 || lead) && /^L\d/.test(g)) || ""; const last = seg.length > 1 ? seg[seg.length - 1] : "";
     const m = /^([A-Z]*)(\d.*)$/.exec(last) || ["", last, ""];
-    // ★ 2026-12-08 ผู้ใช้ "Only when packed": บั้งที่ยังไม่แพ็ก (ไม่มีวันที่แพ็กจากสแกน QR) ไม่ขึ้น Shipping Date แม้ชิปถึงวันโหลดแล้ว (เดิมขึ้น = ดูเหมือนส่งไปแล้ว)
+    // บั้งที่ยังไม่แพ็ก (ไม่มีวันที่จากสแกน QR) ไม่ขึ้น Shipping Date แม้ชิปถึงวันแล้ว
     const ship = b.ship || ""; const sd = (dates || {})[ship] || "";
     return { Project: seg.length > 1 && !lead ? seg[0] : "", Level: lv, Type: (seg.includes("LOB") ? "LOB " : "") + m[1], Number: m[2], "Bunk No.": no,
       "ARTCLAD Warehouse": bkkYmd(b.packed_at), "WANGNOI Warehouse": "", "Shipping Date": sd && today && sd <= today && b.packed_at ? sd : "", Remark: ship };
@@ -178,13 +165,10 @@ export function bunkStatusRows(boxes, dates, today) {
   return [{ Project: "TOTAL", Level: "", Type: "", Number: "", "Bunk No.": rows.length, "ARTCLAD Warehouse": cnt("ARTCLAD Warehouse"), "WANGNOI Warehouse": cnt("WANGNOI Warehouse"), "Shipping Date": cnt("Shipping Date"), Remark: "" }, ...rows];
 }
 
-// sheets = [{ name, rows }] → { boxes, warn, sheets: [{ name, n }] } · เลขกล่องซ้ำข้ามชีต = เก็บตัวแรก (เตือน) · ชีตชื่อ OLD ข้าม
-//   ชื่อชีตมี "Ship#BB06" = ชิปของทุกกล่องในชีตนั้น
-// ★ 2026-12-01 ชีตสรุป (Sum / SUM (2) / SUM SW L2-13 / Estimate Weight) = รวมจากชีตอื่น ไม่ใช่กล่องจริง — ใบ Anchor เขียนเลขต่างจากชีตจริง
-//   (BP-2-A1 แทน BP-L2-A1) → เดิมได้กล่องเกินมา 25 ใบ · ข้ามเมื่อชีตอื่นในไฟล์มีกล่องแล้ว (ไฟล์ที่มีแต่ชีตสรุป = ยังอ่าน)
+// sheets = [{ name, rows }] → { boxes, warn, sheets: [{ name, n }] } · เลขกล่องซ้ำเก็บตัวแรก (เตือน) · ข้ามชีต OLD · ชื่อชีต "Ship#BB06" = ชิปของทั้งชีต
+// ชีตสรุป (Sum / Estimate Weight) เขียนเลขต่างจากชีตจริง → ข้ามเมื่อชีตอื่นมีกล่องแล้ว
 const SUMMARY_SHEET = /^\s*(SUM|SUMMARY|TOTAL|ESTIMATE)\b/i;
-// ★ 2026-12-07 เลือกทั้งโฟลเดอร์ (Packing list ship Loose\Tower 2\01. Anchor, 02. Starter Sill …) → ไฟล์ที่จะอ่าน
-//   เฉพาะ Excel / PDF · ข้ามไฟล์ล็อกของ Excel (~$…) · โฟลเดอร์ย่อยที่มี Excel แล้ว ข้าม PDF (ใบพิมพ์ของ Excel เดียวกัน)
+// เลือกทั้งโฟลเดอร์: เฉพาะ Excel/PDF · ข้ามไฟล์ล็อก (~$…) · โฟลเดอร์ย่อยที่มี Excel แล้วข้าม PDF (ใบพิมพ์ของ Excel เดียวกัน)
 export function folderFiles(files = []) {
   const dirOf = (f) => String(f.webkitRelativePath || f.path || f.name || "").replace(/\\/g, "/").replace(/\/[^/]*$/, "");
   const ok = [...files].filter((f) => /\.(pdf|xlsx?|xlsm)$/i.test(f.name || "") && !/^~\$/.test(f.name || ""));
@@ -273,8 +257,7 @@ export async function readBoxPdfWith(pdfjsLib, data, src = "") {
   return { ...parseBoxPdfPages(pages, src), pages: doc.numPages, raw: pages };
 }
 
-// ── รวมกล่องที่นำเข้าเข้ากับตารางที่มี (เทียบด้วยเลขกล่อง) ──
-//   กล่องใหม่ = เพิ่ม · กล่องเดิม = แทนรายการข้างในด้วยของไฟล์ (หัวกล่องที่ไฟล์ไม่มีค่า คงของเดิม) · คืน { boxes, added, replaced, same }
+// กล่องใหม่ = เพิ่ม · กล่องเดิม = แทนรายการด้วยของไฟล์ (หัวกล่องที่ไฟล์ไม่มีค่าคงของเดิม) · คืน { boxes, added, replaced, same }
 export const itemsEqual = (a, b) => (a || []).length === (b || []).length && (a || []).every((x, i) => ITEM_FIELDS.every((f) => String(x[f] ?? "") === String(b[i][f] ?? "")) && JSON.stringify(x.x || {}) === JSON.stringify(b[i].x || {}));
 const colsEqual = (a, b) => JSON.stringify(a || []) === JSON.stringify(b || []);
 export function mergeBoxes(cur, incoming) {
@@ -286,7 +269,7 @@ export function mergeBoxes(cur, incoming) {
     if (!idx.has(k)) { idx.set(k, boxes.length); boxes.push({ ...n, items: (n.items || []).map((i) => ({ ...i })), _dirty: true, _new: true }); added++; continue; }
     const o = boxes[idx.get(k)]; let diff = false;
     for (const f of ["title", "location", "level", "ship", "cntr", "kind"]) if (n[f] && n[f] !== o[f]) { o[f] = n[f]; diff = true; }
-    if (Array.isArray(n.cols) && n.cols.length && !colsEqual(n.cols, o.cols)) { o.cols = n.cols.map((c) => ({ ...c })); diff = true; }   // ★ 2026-12-08 คอลัมน์ตามไฟล์จริง
+    if (Array.isArray(n.cols) && n.cols.length && !colsEqual(n.cols, o.cols)) { o.cols = n.cols.map((c) => ({ ...c })); diff = true; }   // คอลัมน์ตามไฟล์จริง
     if ((n.items || []).length && !itemsEqual(o.items, n.items)) { o.items = n.items.map((i) => ({ ...i })); diff = true; }
     if (diff) { o._dirty = true; replaced++; } else same++;
   }
@@ -346,7 +329,7 @@ export function validateBoxes(boxes) {
     if (k.length > 60) errs.push(`เลขกล่องยาวเกิน 60 ตัวอักษร: ${b.box_no}`);
     if (seen.has(k)) errs.push(`เลขกล่องซ้ำ: ${up(b.box_no)}`); seen.add(k);
     (b.items || []).forEach((i, n) => {
-      if (!txt(i.item) && !(b.kind === "loose" && txt(i.desc))) errs.push(`${up(b.box_no)}: แถวที่ ${n + 1} ไม่มีเบอร์`);   // ★ 2026-12-08 กล่อง loose: แถวไม่มีเบอร์แต่มีคำอธิบายได้ (PROTECTION FILM 6" / FOIL TAPE)
+      if (!txt(i.item) && !(b.kind === "loose" && txt(i.desc))) errs.push(`${up(b.box_no)}: แถวที่ ${n + 1} ไม่มีเบอร์`);   // กล่อง loose: แถวไม่มีเบอร์แต่มีคำอธิบายได้ (PROTECTION FILM 6" / FOIL TAPE)
       if (!(Number(i.qty) > 0 && Number(i.qty) <= 1000000)) errs.push(`${up(b.box_no)}: ${i.item || `แถวที่ ${n + 1}`} จำนวนต้องมากกว่า 0`);
       for (const f of ["len", "w", "h", "wt"]) if (i[f] != null && i[f] !== "" && !(Number(i[f]) >= 0 && Number(i[f]) <= 1000000)) errs.push(`${up(b.box_no)}: ${i.item} ตัวเลขไม่ถูกต้อง`);
     });
@@ -354,23 +337,20 @@ export function validateBoxes(boxes) {
   return [...new Set(errs)];
 }
 
-// ── ★ 2026-12-07 ผู้ใช้ "แพ็กกิ้ง (Packing) แอพทำให้เลย ตาม Bunk Position" → สร้างบั้งแผงจาก Build Sheet ──
-//   rows = แถว Build Sheet (buildSheetModel: addr / unit / floor / elev / bunk / pos / seq · บั้งจากใบบั้ง · ไฟล์ที่นำเข้า · หรือจัดอัตโนมัติ)
-//   1 Bunk # = 1 กล่อง kind "panel" · รายการ = แผงในบั้ง เรียงตามตำแหน่ง A B C D (ตำแหน่งเดียวกัน = ลำดับติดตั้ง)
-//   ไม่แตะของที่มีในตารางแล้ว: บั้งที่มีอยู่ (ชื่อตรง / ชื่อใกล้เคียง) และแผงที่อยู่ในกล่องไหนแล้ว (ที่อยู่ตรง) → ข้าม
-//   คืน { boxes, panels, skippedBoxes: [เลขบั้ง], skippedPanels, auto: จำนวนบั้งที่มาจากการจัดอัตโนมัติ }
+// สร้างบั้งแผงจาก Build Sheet: 1 Bunk # = 1 กล่อง "panel" เรียงตามตำแหน่ง A B C D · ข้ามบั้งที่มีแล้ว (ชื่อตรง/ใกล้เคียง) และแผงที่อยู่ในกล่องแล้ว
+// คืน { boxes, panels, skippedBoxes, skippedPanels, auto: จำนวนบั้งจากการจัดอัตโนมัติ }
 const ELEV_FULL = { N: "NORTH", S: "SOUTH", E: "EAST", W: "WEST" };
 const natCmp = (a, b) => String(a || "").localeCompare(String(b || ""), "en", { numeric: true, sensitivity: "base" });
 export function boxesFromBuild(rows, cur = []) {
   const have = new Set(), haveAlias = new Set(), packed = new Map(), emptyAlias = new Map();   // ที่อยู่แผง → เลขบั้งที่แผงอยู่ตอนนี้
   for (const b of cur || []) {
     if (!b || b._del || !b.box_no) continue;
-    // ★ 2026-12-07 ผู้ใช้ "นำเข้า Build Sheet แล้ว Packing ไม่สร้าง" — บั้งเปล่า (ลง CNTR PDF ก่อน = มีชิป / ตู้ ไม่มีแผง) ไม่นับว่ามีแล้ว → สร้างแผงให้ แล้วหน้าจอรวมเข้าบั้งเดิม (ชิป / ตู้อยู่ครบ)
+    // บั้งเปล่า (ลง CNTR PDF ก่อน มีชิป/ตู้ ไม่มีแผง) ไม่นับว่ามีแล้ว → สร้างแผงให้ แล้วหน้าจอรวมเข้าบั้งเดิม
     if ((b.items || []).length) { have.add(boxKey(b.box_no)); haveAlias.add(boxAlias(b.box_no)); }
     else { const al = boxAlias(b.box_no); emptyAlias.set(al, emptyAlias.has(al) ? null : b.box_no); }   // บั้งเปล่าชื่อใกล้เคียง (ตรงใบเดียว) = ใส่แผงในชื่อเดิม ไม่สร้างซ้ำ
     for (const i of b.items || []) if (i && i.addr) packed.set(boxKey(i.addr), b.box_no);
   }
-  // ★ 2026-12-07 ผู้ใช้ "บางทีก็มีการย้ายบั้ง … ย้ายสลับแผง ย้ายแผง" → Build Sheet Rev ใหม่ให้แผงอยู่คนละบั้งกับในตาราง = รายการย้าย (moves) ให้หน้าจอถามก่อนย้าย
+  // Build Sheet Rev ใหม่ให้แผงอยู่คนละบั้งกับตาราง = รายการย้าย (moves) ให้หน้าจอถามก่อนย้าย
   const moves = [];
   const by = new Map(); const skippedBoxes = new Set(); let skippedPanels = 0;
   for (const x of rows || []) {
@@ -394,8 +374,7 @@ export function boxesFromBuild(rows, cur = []) {
   });
   return { boxes, panels: boxes.reduce((s, b) => s + b.items.length, 0), skippedBoxes: [...skippedBoxes], skippedPanels, auto: boxes.filter((b) => b._auto).length, moves };
 }
-// ย้ายแผงตาม Build Sheet (moves จาก boxesFromBuild) → { boxes, made: บั้งใหม่ที่ต้องสร้าง }
-//   ถอดแผงออกจากบั้งเดิม → ใส่บั้งปลายทาง (มีอยู่ = ตรงตัว / ชื่อเทียบ · ไม่มี = สร้างบั้งแผงใหม่ ยังไม่มีชิป / ตู้) · ตำแหน่ง A B C D ตาม Build Sheet · เรียงตามตำแหน่ง
+// moves จาก boxesFromBuild → { boxes, made: บั้งใหม่ที่ต้องสร้าง } · บั้งปลายทางหาแบบตรงตัว/ชื่อเทียบ ไม่มี = สร้าง (ยังไม่มีชิป/ตู้)
 export function applyMoves(cur = [], moves = []) {
   if (!moves.length) return { boxes: cur, made: 0 };
   const out = (cur || []).map((b) => b);
@@ -419,8 +398,8 @@ export function applyMoves(cur = [], moves = []) {
   return { boxes: out, made };
 }
 
-// ★ 2026-12-07 ผู้ใช้ "ทำไมไม่มีขนาด" → เติมกว้าง / สูง ที่ยังว่างของแผงในตาราง จากขนาดแผงในใบหลัก (sizes = { เบอร์แผง: { w, h } })
-//   แก้เฉพาะช่องว่าง (ที่พิมพ์เองไว้ไม่ทับ) · คืน { boxes, n: จำนวนแถวที่เติม } · กล่องที่เปลี่ยน = สำเนาใหม่ (_dirty)
+// เติมกว้าง/สูงที่ว่างจากใบหลัก (sizes = { เบอร์แผง: { w, h } }) ไม่ทับที่พิมพ์เอง
+// คืน { boxes, n: แถวที่เติม } · กล่องที่เปลี่ยน = สำเนาใหม่ (_dirty)
 export function fillSizes(boxes = [], sizes = {}) {
   const idx = new Map(Object.entries(sizes || {}).map(([c, v]) => [boxKey(c), v]));
   let n = 0;

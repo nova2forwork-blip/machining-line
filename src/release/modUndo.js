@@ -1,11 +1,9 @@
-// ══ ★ 2026-11-12 ย้อน "บันทึกเป็น M" ด้วย Ctrl+Z (ผู้ใช้: ย้อน M ด้วย Ctrl+Z) ══
-//   ใช้กับ useUndoHistory().record(ใบก่อน M, ใบหลัง M, modUndoStep(...))
-//   ย้อน = ถามยืนยัน → api.undoModify (ล็อตที่ M ลด/ยกเลิก → ยกเลิก M ในล็อตด้วย · เช็คทุกล็อตก่อน) → คืนใบหลักเป็นก่อน M
-//   ทำซ้ำ (Ctrl+Y) ได้เฉพาะ M ที่ไม่ได้แก้ล็อตที่ปล่อยแล้ว (แก้แค่ใบหลัก) — M ที่แก้ล็อตแล้วถ้าจะเอากลับต้องบันทึก M ใหม่
+// ย้อน M ด้วย Ctrl+Z: useUndoHistory().record(ก่อน M, หลัง M, modUndoStep(...)) · ถามยืนยัน แล้ว api.undoModify (เช็คทุกล็อตก่อน)
+// Ctrl+Y ได้เฉพาะ M ที่ไม่ได้แก้ล็อตที่ปล่อยแล้ว — ถ้าแก้ล็อตแล้วจะเอากลับต้องบันทึก M ใหม่
 import { askConfirm } from "../confirm.jsx";
 import { lotsOfMod } from "./releaseApi.js";
 
-// getAt = _at ของใบที่หน้าแสดงอยู่ (★ R1: แก้/ย้อนอย่างอื่นหลัง M แล้ว ฐานข้อมูลเป็นรุ่นใหม่กว่า cur — ส่งรุ่นล่าสุดไปเทียบ ไม่ชนตัวเอง)
+// getAt = _at ของใบที่หน้าแสดงอยู่ · แก้/ย้อนอย่างอื่นหลัง M แล้วฐานข้อมูลใหม่กว่า cur จึงส่งรุ่นล่าสุดไปเทียบ ไม่ชนตัวเอง
 export function modUndoStep({ prev, np, mod, api, user = null, showPlan, onReload = async () => {}, toast, getAt = () => null }) {
   const lots = lotsOfMod(mod); let cur = np;
   const fresh = (p) => ({ ...p, _at: getAt() || p._at });
@@ -32,7 +30,7 @@ export function modUndoStep({ prev, np, mod, api, user = null, showPlan, onReloa
     },
     redo: lots.length ? null : async () => {
       try {
-        const p2 = fresh({ ...np, modUndone: (cur.modUndone || []).filter((x) => x.ver !== mod.ver) });   // ★ 2026-11-17 ทำซ้ำแล้ว = M นี้ใช้อยู่ → ไม่อยู่ในรายการ "ย้อนแล้ว" (เลขยังไม่ซ้ำ เพราะอยู่ใน mods)
+        const p2 = fresh({ ...np, modUndone: (cur.modUndone || []).filter((x) => x.ver !== mod.ver) });   // ทำซ้ำแล้วเอาออกจากรายการ "ย้อนแล้ว" (เลขไม่ซ้ำเพราะอยู่ใน mods)
         await api.updatePlan(p2); cur = p2; showPlan(p2);
         toast(`↷ ทำซ้ำ ${mod.ver} แล้ว`, "success");
         return true;

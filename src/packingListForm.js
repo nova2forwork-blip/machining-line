@@ -1,12 +1,10 @@
-// ══════════════════════════════════════════════════════════════════════════
-// ★ 2026-12-07 ผู้ใช้ "Packing List ใช้ฟอร์มที่ทำอยู่สิ" — Excel / พิมพ์ ของตารางแพ็กกิ้ง ตามฟอร์มจริงที่ใช้อยู่
+// Excel / พิมพ์ ของตารางแพ็กกิ้ง ตามฟอร์มจริงที่ใช้อยู่
 //   ต้นแบบ: Y:\A10035-US-Sample Project\Packing List Unit\Pack Units Tower 2\Pack Unit L9-12.xlsx ชีต "L09 Ship#BB12"
 //   1 บั้ง = 1 หน้า A4 แนวตั้ง:
 //     BUNK NO. │ ELEVATION │ LEVEL │ PROJECT.            (Arial 18 หนา · ค่าอยู่ช่อง H:J)
 //     No. · Unit No. · Bunk Position · Address Sequence · Description · Width mm · Height mm · Sqm · Quantity Unit · Weight (Lbs)
 //     แถวรายการ (อย่างน้อย 11 แถว) · TOTAL (Sqm / จำนวน / น้ำหนัก) · Total Kg. / Lbs (N.W.) · Total (G.W.) · Bunk Size
 //   packingListPages() ไม่แตะ DOM → ทดสอบใน tests/ ได้
-// ══════════════════════════════════════════════════════════════════════════
 const nat = (a, b) => String(a || "").localeCompare(String(b || ""), "en", { numeric: true, sensitivity: "base" });
 const n = (v) => (v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -15,9 +13,8 @@ export const LB_TO_KG = 0.45359237;
 export const MIN_ROWS = 11;
 const ELEV = { N: "NORTH", S: "SOUTH", E: "EAST", W: "WEST" };
 
-// ★ 2026-12-08 ผู้ใช้ "ให้กรอกเองได้ด้วย" — ท้ายฟอร์ม: กรอกเองต่อกล่อง (packing_box.foot = { nw_kg, nw_lb, gw_kg, gw_lb, size })
-//   กรอก Kg. อย่างเดียว → Lbs คิดให้ (และกลับกัน) · N.W. ไม่ได้กรอก = ผลรวมน้ำหนักในตาราง (Lbs) · G.W. ไม่ได้กรอก = ว่าง
-//   คืน { nw: [kg, lb] | null, gw: [kg, lb] | null, size, nwAuto } — ใช้ทั้งหน้าจอ / Excel / PDF ให้ตรงกัน
+// กรอกเองต่อกล่อง (packing_box.foot = { nw_kg, nw_lb, gw_kg, gw_lb, size }) · กรอก Kg คิด Lbs ให้ (และกลับกัน) · N.W. ว่าง = ผลรวมตาราง (Lbs) · G.W. ว่าง = ว่าง
+// คืน { nw: [kg, lb] | null, gw, size, nwAuto } — หน้าจอ / Excel / PDF ใช้ชุดเดียวกัน
 export function packFoot(foot, wtLbs) {
   const f = foot || {}; const num = (v) => { const t = String(v == null ? "" : v).replace(/,/g, "").trim(); return t !== "" && Number.isFinite(Number(t)) ? Number(t) : null; };
   const pair = (kg, lb) => (kg == null && lb == null ? null : [kg != null ? kg : r2(lb * LB_TO_KG), lb != null ? lb : r2(kg / LB_TO_KG)]);
@@ -26,9 +23,8 @@ export function packFoot(foot, wtLbs) {
   return { nw: nwT || (wt ? [r2(wt * LB_TO_KG), r2(wt)] : null), nwAuto: !nwT && !!wt, gw: pair(num(f.gw_kg), num(f.gw_lb)), size: String(f.size || "").trim() };
 }
 
-// ★ 2026-12-08 ผู้ใช้ "ทำมัยฟอมไม่เหมือนของจริง" — กล่อง Ship loose วาดคอลัมน์ตามไฟล์จริงของกล่องนั้น (box.cols = [{ h, k }] จากตอนนำเข้า)
-//   ไม่มี cols (กล่องเก่า / สร้างเอง) = ฟอร์มมาตรฐานเดิม · ใช้ชุดเดียวกันทั้งหน้าจอ / Excel / PDF
-//   k: no · item · desc · len / w / h (mm) · inch / win / hin (นิ้ว · คิดจาก mm ถ้าไฟล์ไม่ได้ให้มา) · sqm · unit · qty · wt · x (ข้อความตามไฟล์ใน item.x[h])
+// ship loose วาดคอลัมน์ตาม box.cols = [{ h, k }] (ไม่มี = ฟอร์มมาตรฐาน) · หน้าจอ/Excel/PDF ใช้ชุดเดียวกัน
+// k: no · item · desc · len/w/h (mm) · inch/win/hin (คิดจาก mm ถ้าไฟล์ไม่ให้) · sqm · unit · qty · wt · x (ข้อความใน item.x[h])
 export const LOOSE_COLS = [{ h: "No.", k: "no" }, { h: "Part Name", k: "item" }, { h: "Description", k: "desc" }, { h: "Length (Inch)", k: "inch" }, { h: "Length (mm)", k: "len" },
   { h: "Quantity", k: "qty" }, { h: "UoM", k: "unit" }, { h: "Weight (Lbs)", k: "wt" }];
 const COL_W = { no: 6, item: 14, desc: 30, len: 10, w: 10, h: 10, inch: 10, win: 10, hin: 10, sqm: 8, unit: 8, qty: 10, wt: 12, x: 10 };
@@ -64,8 +60,7 @@ export function looseCell(c, i, idx, { deflt = false, toLbs = 1 } = {}) {
     default: return t == null ? "" : String(t);
   }
 }
-// ★ 2026-12-08 ผู้ใช้ "แก้คอลัมเองได้ไหม" — แก้คอลัมน์ของกล่อง loose: rename / move / del / add / reset
-//   คืน { cols, items } (ของใหม่ · items ย้ายค่าข้อความ x[หัว] ตามชื่อใหม่ / ลบทิ้งตามคอลัมน์ที่ลบ) หรือ { err: "ข้อความ" } · ไม่แตะของเดิม
+// action: rename / move / del / add / reset → { cols, items } ของใหม่ (ข้อความ x[หัว] ย้าย/ลบตาม) หรือ { err } · ไม่แตะของเดิม
 export const LOOSE_ADD = [["x", "ช่องข้อความ (ตั้งชื่อเอง)", "Column"], ["inch", "Length (Inch)", "Length (Inch)"], ["len", "Length (mm)", "Length (mm)"], ["win", "Width (Inch)", "Width (Inch)"], ["w", "Width (mm)", "Width (mm)"],
   ["hin", "Height (Inch)", "Height (Inch)"], ["h", "Height (mm)", "Height (mm)"], ["sqm", "Sqm (คิดให้)", "SQM."], ["unit", "Unit / UoM", "Unit"], ["wt", "Weight (Lbs)", "Weight (Lbs)"],
   ["item", "Part Name", "Part Name"], ["desc", "Description", "Description"], ["no", "No.", "No."], ["qty", "Quantity", "Quantity"]];
@@ -120,8 +115,7 @@ export function packingListPages(boxes, { project = "", weightUnit = "lbs" } = {
     });
     const sum = (k) => r2(rows.reduce((s, r) => s + (Number(r[k]) || 0), 0));
     const wt = sum("wt");
-    // ★ 2026-12-07 กล่อง Ship loose = ฟอร์มกล่องจริง (Packing list ship Loose\…\Anchor Packing List.xlsx): BOX NO. / LOCATION: / LEVEL / PROJECT NO. (ชื่องาน · โปรเจค)
-    //   No. · Part Name · Description · Length (Inch) · Length (mm) · Quantity · UoM · Weight
+    // ship loose = ฟอร์มกล่องจริง (Anchor Packing List): BOX NO. / LOCATION / LEVEL / PROJECT NO.
     if (b.kind === "loose") {
       const cols = looseCols(b); const deflt = cols === LOOSE_COLS;
       const lr = items.map((i, k) => { const len = n(i.len) ?? n(i.w), qty = looseQty(b, i), w2 = n(i.wt);

@@ -1,10 +1,8 @@
-// ══════════════════════════════════════════════════════════════════════════
-// ★ 2026-11-10 กล่องรับเอกสาร (Inbox) ของหน้าปล่อยงาน — ลากทุกอย่างมาวางที่เดียว ระบบอ่านแล้วบอกว่าต้องไปทำอะไรที่ใบไหน
+// กล่องรับเอกสาร (Inbox) ของหน้าปล่อยงาน — ลากทุกอย่างมาวางที่เดียว ระบบอ่านแล้วบอกว่าต้องไปทำอะไรที่ใบไหน
 //   รับ: ใบ Modify (FM(DE)-00) · ใบปะหน้า Release (FM(DE)-03) · แบบ PDF (แผง / ซับ / พาร์ท / แบบ Site Item + อุปกรณ์) — Excel หรือ PDF
 //   จับคู่: ใบ Modify → Release ที่อ้างถึง (P-089) · ใบปะหน้า P-069 → ใบ P-069 ถ้ามี (เพิ่มรายการ) ไม่มี = สร้างใหม่
 //           แบบที่ไม่มีใบกำกับ → ทุก Release ที่ใช้แบบนั้น (แผง/ซับใน BOM · พาร์ทในใบ) ให้เลือก
 //   ผลลัพธ์ = ปุ่ม "เปิด Modify P-089 พร้อมไฟล์" / "เพิ่มรายการใน P-069" / "สร้าง Release P-069" → หน้าเดิมเปิดขึ้นพร้อมไฟล์ที่อ่านแล้ว
-// ══════════════════════════════════════════════════════════════════════════
 import { useEffect, useMemo, useRef, useState } from "react";
 import Icon from "../icons.jsx";
 import { dwgRev, NC, baseOf, findKey, findLatest, readPdfFiles, roKey, nf, nlen, buildBom, makeCatOf, newerRevOf, splitModify, refRoKey } from "./releaseCore.js";
@@ -28,11 +26,10 @@ function plansUsing(d, plans) {
   }
   return hits;
 }
-// ★ 2026-11-17 เทียบเบอร์ในใบ (ใบปะหน้า / ใบ Modify) กับเบอร์ของแบบ โดยไม่สน Rev — ใบเขียน "MAL132-5001" แต่แบบเป็น "MAL132-5001 A"
-//   (เดิมเทียบตรงตัว → แบบไม่เข้าใบ กลายเป็นงาน "แบบ (ไม่มีใบกำกับ)" แยกอีกงาน)
+// เทียบเบอร์ในใบกับเบอร์ของแบบโดยไม่สน Rev (ใบเขียน "MAL132-5001" แบบเป็น "MAL132-5001 A")
 const sameCode = (a, b) => NC(a) === NC(b) || baseOf(a) === baseOf(b);
 const planLabel = (p) => `${p.ro}${p.projectCode ? ` (${p.projectCode})` : ""}`;
-// ★ 2026-11-12 R6: เลข Release เดียวกันอยู่หลายโปรเจค (หลายตึก) → ให้ผู้ใช้เลือกเอง ไม่เดา
+// เลข Release เดียวกันอยู่หลายโปรเจค (หลายตึก) → ให้ผู้ใช้เลือกเอง ไม่เดา
 function ChoosePlan({ j, onPick, projects = [] }) {
   return (
     <div className="rw-inbox-job-b">
@@ -59,23 +56,18 @@ export default function ReleaseInbox({ plans = [], projects = [], api = null, us
   const ref = useRef(null);
   const [libPick, setLibPick] = useState({});   // job key → projectId ที่เลือกเก็บเข้าคลัง
   const [libMsg, setLibMsg] = useState({});     // job key → { busy | ok | err }
-  // ★ 2026-11-12 เลข Release ซ้ำกันได้ข้ามโปรเจค (P-012 ของ A กับของ B) → จับคู่ด้วยรหัสโปรเจคในใบด้วย
-  //   ในใบมีรหัสโปรเจค = ต้องตรง (ไม่ตรงเลย = ไม่จับคู่) · ไม่มีรหัส = จับได้เฉพาะเมื่อมีใบเลขนี้ใบเดียว (ซ้ำหลายโปรเจค = ไม่เดา)
-  // ★ 2026-11-12 R6 (ทดสอบจำลอง): เดิมเทียบแบบขึ้นต้น (startsWith) → ใบของ A10035-AU ไปเปิด Modify ของ A10035-US ได้ · เลขซ้ำหลายโปรเจคขึ้น "ไม่พบ"
-  //   ตอนนี้: รหัสเต็มในใบ (มี -AU/-US) = ต้องตรงเป๊ะ · มีแค่รหัสฐาน (A10035) = ตรงเป๊ะ หรือ A10035-xx · เหลือใบเดียว = จับคู่ · หลายใบ (หลายตึก / หลายโปรเจค) = ให้ผู้ใช้เลือก
-  //   คืน { plan, choices }
+  // เลข Release ซ้ำข้ามโปรเจคได้: รหัสเต็มในใบ (-AU/-US) ตรงเป๊ะ · รหัสฐาน (A10035) ตรงหรือ A10035-xx · ไม่มีรหัส = เฉพาะเมื่อเลขนี้มีใบเดียว
+  // เหลือใบเดียว = จับคู่ · หลายใบ = ให้ผู้ใช้เลือก · คืน { plan, choices }
   const byRo = (ro, prjCode = "", prjFull = "") => {
     const hit = (plans || []).filter((p) => roKey(p.ro) === roKey(ro)); const pc = NC(prjCode || ""), pf = NC(prjFull || "");
     const pcOf = (p) => NC(p.projectCode || "");
     const cand = pf ? hit.filter((p) => pcOf(p) === pf) : pc ? hit.filter((p) => pcOf(p) === pc || pcOf(p).startsWith(pc + "-")) : hit;
-    // ★ 2026-11-18 sim-test: ตั้งตัวกรองโปรเจคไว้ (เช่น ตึก B) แล้ววางใบปะหน้า → เดิมจับไปใบของโปรเจคที่รหัสตรงในใบเสมอ ไม่สนตัวกรอง (เสี่ยงเพิ่มรายการผิดโปรเจค)
-    //   มีตัวกรอง: ใบเลขเดียวกันในโปรเจคที่กรองอยู่มาก่อน · ไม่มีในโปรเจคนั้น = ไม่เลือกให้เอง ให้ผู้ใช้เลือกเองจากรายการ
+    // มีตัวกรองโปรเจค: ใบเลขเดียวกันในโปรเจคที่กรองมาก่อน · ไม่มีในนั้น = ไม่เลือกให้เอง (กันเพิ่มรายการผิดโปรเจค)
     if (filterCode) { const inF = hit.filter((p) => pcOf(p) === NC(filterCode)); if (inF.length === 1) return { plan: inF[0], choices: [] }; return { plan: null, choices: inF.length ? inF : cand }; }
     return cand.length === 1 ? { plan: cand[0], choices: [] } : { plan: null, choices: cand };
   };
   const [roPick, setRoPick] = useState({});   // job key → plan id ที่ผู้ใช้เลือก (เลข Release ซ้ำหลายโปรเจค)
-  const [relMap, setRelMap] = useState({});   // ★ 2026-12-03 ใบ Modify หลายใบ: job key → Map(เบอร์ → ใบที่ปล่อย) | "loading" | { err }
-  // ★ 2026-11-10 เก็บแบบซับ/พาร์ทเข้าคลังของโปรเจคตรงจากกล่องรับเอกสาร (เหมือนวางที่ขั้น "เลือกซับ / พาร์ท")
+  const [relMap, setRelMap] = useState({});   // ใบ Modify หลายใบ: job key → Map(เบอร์ → ใบที่ปล่อย) | "loading" | { err }
   async function saveToLibrary(j, projectId) {
     const project = projects.find((p) => p.id === projectId); if (!project || !api?.saveLibrary || !api?.loadBomLibrary) return;
     const got = j.drawings.map((d) => d.data).filter((d) => d.kind === "sub" || d.kind === "part");
@@ -109,7 +101,7 @@ export default function ReleaseInbox({ plans = [], projects = [], api = null, us
         const o = await readOrderFile(f);
         if (o.items.length) { out.push({ file: f, type: o.kind === "modify" ? "modify" : "order", data: o }); continue; }
       } catch { /* ไม่ใช่ใบปะหน้า → ลองฟอร์มบั้ง */ }
-      // ★ ฟอร์มบั้ง (Pack_Unit_*.xlsx · หัว BUNK NO. + ตาราง Unit No) — อ่านทุกชีต Ship
+      // ฟอร์มบั้ง (Pack_Unit_*.xlsx · หัว BUNK NO. + ตาราง Unit No) — อ่านทุกชีต Ship
       try {
         const mod = await import("../excelImport.js");
         const b = await mod.parseBunkExcel(f);
@@ -136,9 +128,7 @@ export default function ReleaseInbox({ plans = [], projects = [], api = null, us
     const list = [];
     for (const s of docs.filter((x) => x.type === "modify")) {
       const o = s.data;
-      // ★ 2026-12-03 ผู้ใช้: ใบ Modify อ้างถึงหลายใบ (M-005 → P-002, P-004, P-005) → แยกเบอร์ตามใบที่ปล่อยไว้ · กดยืนยันแล้วเปิด M
-      // ★ 2026-12-11 ผู้ใช้: "ใบปะ reference ใส่ไม่ครบทุก P" → หาใบจากทุกใบของโปรเจค (ใบที่อ้างถึง + ใบอื่นที่ปล่อยเบอร์นั้นจริง)
-      //   ใบปะหน้าอ้างใบเดียว แต่บางเบอร์ปล่อยอยู่ใบอื่น (M-008 อ้าง P-005 · MAL531 อยู่ P-002) → แยกเหมือนใบอ้างหลายใบ
+      // ใบอ้างอาจไม่ครบทุก P (เช่น อ้าง P-005 แต่บางเบอร์ปล่อยอยู่ P-002) → หาจากทุกใบของโปรเจค แล้วแยกเบอร์ตามใบที่ปล่อยจริง
       const k = "modify:" + s.file.name;
       const refs = o.refRos && o.refRos.length ? o.refRos : o.refRo ? [o.refRo] : [];
       const refPlans = []; const missRefs = [];
@@ -161,7 +151,7 @@ export default function ReleaseInbox({ plans = [], projects = [], api = null, us
       const k = "order:" + s.file.name; const plan = m.plan || m.choices.find((p) => p.id === roPick[k]) || null;
       const codes = { has: (c) => o.items.some((i) => sameCode(i.code, c)) };
       const mine = drawings.filter((d) => !used.has(keyOf(d)) && (codes.has(d.data.code) || (d.data.kind === "loose" && (d.data.site || []).some((r) => codes.has(r.code))))); mine.forEach((d) => used.add(keyOf(d)));
-      // ★ R6: รหัสเต็มตรงเป๊ะก่อน · แล้วรหัสฐาน · ขึ้นต้นเหมือนกันใช้ได้เฉพาะเมื่อมีโปรเจคเดียว (หลายโปรเจค = ไม่เดา ให้เลือกตอนสร้าง)
+      // รหัสเต็มตรงเป๊ะก่อน แล้วรหัสฐาน · ขึ้นต้นเหมือนกันใช้ได้เฉพาะเมื่อมีโปรเจคเดียว (ไม่เดา ให้เลือกตอนสร้าง)
       const pc = NC(o.projectCode || ""), pf = NC(o.projectFull || "");
       const pick1 = (xs) => (xs.length === 1 ? xs[0] : null);
       const exF = pf ? projects.filter((p) => NC(p.code) === pf) : [];
@@ -169,8 +159,7 @@ export default function ReleaseInbox({ plans = [], projects = [], api = null, us
       list.push({ k, sheet: s, plan, choices: m.choices, project: prj, drawings: mine, missing: o.items.filter((i) => !mine.some((d) => sameCode(d.data.code, i.code))) });
     }
     let loose = drawings.filter((d) => !used.has(keyOf(d)));
-    // ★ 2026-12-03 ผู้ใช้: "ตรงนี้ปล่อยแก้แบบธรรมดาได้ไหม" — แบบเฉย ๆ (ไม่มีใบ Modify): โปรเจคจากหัวแบบ → แบบละ 1 ใบ = ใบที่ปล่อย QR ไว้
-    //   (เดิม: 1 แบบ = งานในทุกใบที่ใช้ ทุกโปรเจคที่รหัสเดียวกัน — แบบ 3 แผ่นกลายเป็น 9 งาน · MAL132 ขึ้นทั้ง P-002 และ P-005)
+    // แบบที่ไม่มีใบ Modify: โปรเจคจากหัวแบบ → แบบละ 1 ใบ = ใบที่ปล่อย QR ไว้ (ไม่กระจายเป็นงานในทุกใบที่ใช้)
     { const byPrj = new Map(); const rest0 = [];
       for (const d of loose) {
         const pj = ["part", "sub", "panel"].includes(d.data.kind) ? projectOfDrawing(d.data, projects) : null;
@@ -199,7 +188,7 @@ export default function ReleaseInbox({ plans = [], projects = [], api = null, us
   // ใบ Modify หลายใบ: ถามฐานข้อมูลว่าแต่ละเบอร์ปล่อย QR ไว้ใบไหน (ไม่ได้ = แยกตาม BOM ของใบ)
   useEffect(() => {
     for (const j of jobs) {
-      const jc = j.multi ? j.cands : j.linkCands;   // ★ 2026-12-11 ใบอ้างใบเดียวก็ตรวจ (หาเบอร์ที่ปล่อยอยู่ใบอื่น)
+      const jc = j.multi ? j.cands : j.linkCands;   // ใบอ้างใบเดียวก็ตรวจ (หาเบอร์ที่ปล่อยอยู่ใบอื่น)
       if (!jc || !jc.length || relMap[j.k] !== undefined || !api?.releasedRosOf) continue;
       setRelMap((x) => ({ ...x, [j.k]: "loading" }));
       const codes = j.codes || j.sheet.data.items.map((i) => i.code);
@@ -247,7 +236,7 @@ export default function ReleaseInbox({ plans = [], projects = [], api = null, us
               const filesFor = (g) => [...new Set([...(j.sheet ? [j.sheet.file] : []), ...j.drawings.filter((d) => g.items.some((i) => sameCode(i.code, d.data.code))).map((d) => d.file)].filter((f) => f instanceof File))];
               const saved = (g) => !!o && (g.plan.mods || []).some((m) => m && m.sheet && (m.sheet.roRaw || m.sheet.mVer) === (o.roRaw || o.mVer));
               const hasDwg = (i) => j.drawings.some((d) => sameCode(d.data.code, i.code));
-              const dvOf = (i) => { const dw = j.drawings.find((d) => sameCode(d.data.code, i.code)); const dv = dw?.data?.title?.SHEET_VER; return dw && i.ver && dv && String(dv) !== String(i.ver) ? String(dv) : ""; };   // ★ 2026-12-11 Ver. แบบไม่ตรงใบ
+              const dvOf = (i) => { const dw = j.drawings.find((d) => sameCode(d.data.code, i.code)); const dv = dw?.data?.title?.SHEET_VER; return dw && i.ver && dv && String(dv) !== String(i.ver) ? String(dv) : ""; };   // Ver. แบบไม่ตรงใบ
               const nVb = o ? o.items.filter((i) => dvOf(i)).length : 0;
               return (
                 <div key={j.k} className={`rw-inbox-job ${G.length ? "" : "bad"}`} data-testid="mod-split">

@@ -1,8 +1,3 @@
-// ══════════════════════════════════════════════════════════════════════════
-// ★ 2026-12-01 ผู้ใช้: "ทำข้อ 1 ก่อน" — หน้า "กำลังการผลิต" ในรายงาน
-//   ต่อแผนก (ตัด · พับ · ขั้นเครื่องจักรอื่น · ซับ · ประกอบแผง · แพ็ก) ทำได้ต่อวัน / สัปดาห์ / เดือน / ปี
-//   จากการสแกน QR จริง (report_summary_t รายวัน แยกขั้นตอน) · คำนวณที่ capacity.js
-// ══════════════════════════════════════════════════════════════════════════
 import { useEffect, useMemo, useState } from "react";
 import { reportSummary, capacityBacklog, capacityArea } from "./supabase.js";
 import { useLang } from "./i18n-dom.js";
@@ -24,7 +19,7 @@ export default function CapacityView({ filters, operations, dept = null }) {
   const [months, setMonths] = useState(() => { try { return Number(localStorage.getItem("mls.cap.months")) || 12; } catch { return 12; } });
   const [metric, setMetric] = useState("qty");
   const [res, setRes] = useState(null);
-  const [area, setArea] = useState(null);   // ★ 2026-12-01 ตร.ม. แผง (ขนาดจากแบบ)
+  const [area, setArea] = useState(null);   // ตร.ม. แผง (ขนาดจากแบบ)
   const fkey = JSON.stringify(filters || {});
   const [rg, setRg] = useState(() => rangeOf(months));
   useEffect(() => {
@@ -39,7 +34,7 @@ export default function CapacityView({ filters, operations, dept = null }) {
   const stats = useMemo(() => (res && res.ok && area ? capacityStats(mergeCapRows(res.rows, area.ok ? area.rows : null, operations), operations || [], { to: rg.toYmd }) : []), [res, area, operations, rg.toYmd]);
   // แผงที่สแกนแล้วรู้ขนาด (จากแบบ) กี่ % — ต่ำ = ตร.ม. ต่ำกว่าจริง
   const areaCover = useMemo(() => { if (!area || !area.ok) return null; let n = 0, ns = 0; for (const r of area.rows) { n += Number(r.n) || 0; ns += Number(r.n_sized) || 0; } return n ? { n, ns, pct: Math.round((ns / n) * 1000) / 10 } : null; }, [area]);
-  // ★ 2026-12-01 ข้อ 2: งานค้าง (ปล่อยแล้ว − ทำแล้ว) ÷ กำลังการผลิตเฉลี่ย = เสร็จในอีกกี่วัน
+  // งานค้าง (ปล่อย − ทำแล้ว) ÷ กำลังการผลิตเฉลี่ย = เสร็จในอีกกี่วัน
   const [bl, setBl] = useState(null);
   useEffect(() => { let alive = true; setBl(null); capacityBacklog({ ...(filters || {}), dept: null }).then((x) => { if (alive) setBl(x); }); return () => { alive = false; }; }, [fkey]);
   // อัตราที่ใช้คิด "เสร็จในอีก" = กำลังการผลิตทั้งโรงงาน (ไม่กรองโปรเจค / Release / Part) — กรองแล้วจะเหลือแค่ผลงานของโปรเจคนั้น คิดวันไม่ได้
@@ -54,12 +49,11 @@ export default function CapacityView({ filters, operations, dept = null }) {
   }, [months, filtered]);
   const statsAll = useMemo(() => (filtered ? (resAll && resAll.ok && areaAll ? capacityStats(mergeCapRows(resAll.rows, areaAll.ok ? areaAll.rows : null, operations), operations || [], { to: rg.toYmd }) : []) : stats), [filtered, resAll, areaAll, stats, operations, rg.toYmd]);
   const backlogAll = useMemo(() => (bl && bl.ok ? backlogRows(statsAll, bl.rows).filter((b) => b.released > 0) : []), [bl, statsAll]);
-  // ★ 2026-12-01 แสดงเฉพาะแผนกตามแท็บด้านบน (คำนวณจากทุกแผนกเหมือนเดิม — อัตราทั้งโรงงานไม่เปลี่ยน)
+  // กรองแค่การแสดงผล — คำนวณจากทุกแผนก อัตราทั้งโรงงานไม่เปลี่ยน
   const shown = useMemo(() => stats.filter((s) => capKeyInDept(s.key, dept)), [stats, dept]);
   const backlog = useMemo(() => backlogAll.filter((b) => capKeyInDept(b.key, dept)), [backlogAll, dept]);
   const hasM2 = !dept || dept === "all" || dept === "panel" || dept === "packing";   // ตร.ม. มีเฉพาะประกอบแผง / แพ็ก
   useEffect(() => { if (!hasM2 && metric === "m2") setMetric("qty"); }, [hasM2, metric]);
-
 
   const nf = (v, d = 0) => (v == null || v === "" ? "—" : Number(v).toLocaleString(lang === "en" ? "en-US" : "th-TH", { maximumFractionDigits: d }));
   const conv = (v) => (metric === "sec" ? v / 3600 : v);
@@ -69,7 +63,6 @@ export default function CapacityView({ filters, operations, dept = null }) {
   const fmtD = (d) => { if (!d) return ""; const [y, m, dd] = d.split("-").map(Number); return dd ? `${dd}/${m}/${yy(y)}` : `${MON[m - 1]} ${yy(y)}`; };
   // ช่วงที่ทำได้สูงสุด: วันที่ · "สัปดาห์ <จันทร์>" · ชื่อเดือน
   const when = (kind, at) => (kind === "week" ? `${L("สัปดาห์", "week of")} ${fmtD(at)}` : fmtD(at));
-  // ★ 2026-12-01 ผู้ใช้: "ตัวหนังสือมันดูเยอะ" → ในตารางเหลือแค่ตัวเลข · รายละเอียด (วันที่ทำได้สูงสุด ฯลฯ) ชี้ค้างดู (title)
   const cell = (st, kind, d = 0) => (st && st.n ? <span title={`${L("สูงสุด", "best")} ${nf(conv(st.max), d)} · ${when(kind, st.maxAt)}`}><b>{nf(conv(st.avg), d)}</b><div className="small muted">{L("สูงสุด", "best")} {nf(conv(st.max), d)}</div></span> : <span className="muted">—</span>);
   const Info = ({ text }) => <span className="muted" title={text} aria-label={text} style={{ cursor: "help", fontSize: 13, marginLeft: 6, fontWeight: 400 }}>ⓘ</span>;
   // เสร็จในอีก: หน่วยเดียวที่อ่านง่าย (วัน → สัปดาห์ → เดือน → ปี)

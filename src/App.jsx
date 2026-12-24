@@ -35,19 +35,19 @@ import { useUpdateReady, applyUpdate } from "./updatePrompt.js";
 import { useLang, getLang } from "./i18n-dom.js";
 import { Toaster } from "./Toaster.jsx";
 import { useTheme } from "./theme.js";
-import "./i18n-app.js";   // ★ คำแปลอังกฤษเพิ่มของแอปสำนักงาน
+import "./i18n-app.js";
 import { realReleaseApi } from "./release/releaseApi.js";
 import { modUndoStep } from "./release/modUndo.js";
 import { lotLastMod as relLotLastMod, mToneClass as relMTone, NC as relNC, baseOf as relBaseOf, revLetter as relRev, glassOfNote, addrsFromNote, unitAddrOf, dwgAsOf as relDwgAsOf, lotDwgAsOf as relLotAsOf, sheetKeyOf as relSheetKeyOf, SHEETS as REL_SHEETS, inPlan as relInPlan } from "./release/releaseCore.js";
 import { useUndoState, useUndoHistory, pushUndoGate, planChangeLabel } from "./undo.js";
-import { buildPostPaint, postPaintTotals, buildPostPaintWorkbook, editPostPaintRow } from "./release/postPaint.js";   // ★ 2026-12-01 DO Post Paint
-// ★ 2026-10-13: ปล่อยงานแบบใหม่ 4 ขั้น (สร้าง Release → Address & Unit → อัพ PDF → บันทึก) — โหลดเฉพาะตอนเปิด
+import { buildPostPaint, postPaintTotals, buildPostPaintWorkbook, editPostPaintRow } from "./release/postPaint.js";
+// โหลดเฉพาะตอนเปิด (lazy)
 const LotSheetPreviewLazy = lazy(() => import("./release/LotSheetPreview.jsx"));
 const ReleaseWizard = lazy(() => import("./release/ReleaseWizard.jsx"));
 const ProjectLibLazy = lazy(() => import("./release/ProjectLib.jsx"));
-const CapacityViewLazy = lazy(() => import("./CapacityView.jsx"));   // ★ 2026-12-01 กำลังการผลิต
+const CapacityViewLazy = lazy(() => import("./CapacityView.jsx"));
 const ReleasePlanViewLazy = lazy(() => import("./release/ReleaseLots.jsx").then((m) => ({ default: m.ReleasePlanView })));
-const ReleaseInboxLazy = lazy(() => import("./release/ReleaseInbox.jsx"));   // ★ 2026-11-10 กล่องรับเอกสาร (ใบ Modify / ใบปะหน้า / แบบ) หน้าปล่อยงาน
+const ReleaseInboxLazy = lazy(() => import("./release/ReleaseInbox.jsx"));
 const LotSheetInlineLazy = lazy(() => import("./release/LotSheetInline.jsx"));
 
 // ── Ctrl+Z / Ctrl+Y ย้อน/ทำซ้ำ (ทั้งแอป) — ทะเบียนกลางอยู่ที่ src/undo.js ──────────────
@@ -68,7 +68,7 @@ function useTableSort(defaultKey = null, defaultDir = "asc") {
     if (!key || !accessors || !accessors[key]) return rows;
     const acc = accessors[key];
     const arr = [...(rows || [])];
-    // ★ รอบ 12 (D): ค่าว่างอยู่ท้ายเสมอ ทั้งเรียงน้อย→มาก และมาก→น้อย (เดิม reverse ทั้งชุด → ค่าว่างขึ้นก่อน)
+    // ค่าว่างอยู่ท้ายเสมอ ทั้งเรียงน้อย→มาก และมาก→น้อย (จึงไม่ reverse ทั้งชุด)
     const sign = dir === "desc" ? -1 : 1;
     const blank = (v) => v == null || v === "" || (typeof v === "number" && !isFinite(v));
     arr.sort((a, b) => {
@@ -158,7 +158,7 @@ function mergeColOrder(saved, keys) {
   if (!saved || !saved.length) return keys.slice();
   const set = new Set(keys);
   const out = saved.filter((k) => set.has(k));
-  // ★ รอบ 14: คอลัมน์ใหม่ (ไม่อยู่ในลำดับที่บันทึกไว้) → แทรกต่อจากคอลัมน์ที่อยู่ก่อนหน้าในค่าเริ่มต้น (เดิมไปต่อท้ายสุด)
+  // คอลัมน์ใหม่ (ไม่อยู่ในลำดับที่บันทึกไว้) → แทรกต่อจากคอลัมน์ที่อยู่ก่อนหน้าในค่าเริ่มต้น
   keys.forEach((k, i) => {
     if (out.includes(k)) return;
     let at = 0;
@@ -227,7 +227,7 @@ function ColumnMenu({ at, cols, hidden, canHide, onToggle, onShowAll, onReset, o
     const key = (e) => { if (e.key === "Escape") onClose(); };
     window.addEventListener("mousedown", down, true);
     window.addEventListener("keydown", key, true);
-    // ★ รอบ 12 (D): เลื่อน "ในเมนูเอง" (คอลัมน์เยอะ) ไม่ปิดเมนู — ปิดเฉพาะเลื่อนหน้า/ตารางข้างนอก
+    // เลื่อน "ในเมนูเอง" (คอลัมน์เยอะ) ไม่ปิดเมนู — ปิดเฉพาะเลื่อนหน้า/ตารางข้างนอก
     const scr = (e) => { if (ref.current && e.target instanceof Node && ref.current.contains(e.target)) return; onClose(); };
     window.addEventListener("resize", onClose);
     window.addEventListener("scroll", scr, true);
@@ -349,7 +349,7 @@ function DataTable({ id, columns, rows, rowKey, sort, sortAccessors, rowCtx, row
   const openMenuAt = (e) => { e.preventDefault(); e.stopPropagation(); setMenu({ x: e.clientX, y: e.clientY }); };
   const openMenuBtn = (e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.right - 210, y: r.bottom + 4 }); };
   const dataAll = (sort && sortAccessors) ? sort.sortRows(rows, sortAccessors) : (rows || []);
-  // ★ 2026-12-04 pageSize = วาดทีละชุด (ตารางหลายพันแถว เช่น สรุป Part 14,000 เบอร์ วาดทีเดียว = จอค้าง ~1 วิ) · กด "แสดงเพิ่ม"
+  // pageSize = วาดทีละชุด เพราะตารางหลายพันแถววาดทีเดียวแล้วจอค้าง
   const [shownN, setShownN] = useState(pageSize || Infinity);
   const data = pageSize && dataAll.length > shownN ? dataAll.slice(0, shownN) : dataAll;
   const [lang] = useLang();
@@ -367,12 +367,12 @@ function DataTable({ id, columns, rows, rowKey, sort, sortAccessors, rowCtx, row
   return (
     <div className="dt-host" style={{ position: "relative", paddingBottom: canScrollV ? 42 : undefined }}>
       <div ref={wrapRef} onScroll={onWrapScroll} className={wrapClass || "table-wrap"} style={wrapStyle}>
-      {/* ★ 2026-12-04 fit = คอลัมน์กว้างเท่าเนื้อหา · คอลัมน์ grow (เช่นชื่อ Part) รับที่ว่าง · ซ่อน grow ไว้ = ที่ว่างไปอยู่ท้ายตาราง (ไม่เป็นช่องโหว่กลางตาราง) */}
+      {/* fit = คอลัมน์กว้างเท่าเนื้อหา · คอลัมน์ grow รับที่ว่าง · ซ่อน grow ไว้ = ที่ว่างไปอยู่ท้ายตาราง (ไม่เป็นช่องโหว่กลางตาราง) */}
       <table className={(tableClass || "data-table") + (fit ? " dt-fit" + (cols.some((c) => c.grow) ? "" : " dt-fit-pad") : "")} style={tableStyle}>
         <thead>
           <tr onContextMenu={openMenuAt}>
             {cols.map((c) => <ReorderTh key={c.key} col={c} sort={sort} drag={drag} setDrag={setDrag} onMove={move} />)}
-            {/* ★ ปุ่มเลือกคอลัมน์ = คอลัมน์ของตัวเองท้ายหัวตาราง (ไม่ลอยทับหัวคอลัมน์สุดท้าย/สกอร์บาร์) · sticky ขวา = เห็นเสมอแม้ตารางเลื่อนแนวนอน */}
+            {/* ปุ่มเลือกคอลัมน์เป็นคอลัมน์ของตัวเองท้ายหัวตาราง (ไม่ทับหัวคอลัมน์สุดท้าย/สกอร์บาร์) · sticky ขวา เห็นเสมอ */}
             <th className="dt-colth">
               <button type="button" className={"dt-colbtn" + (nHidden ? " on" : "")} onClick={openMenuBtn}
                 aria-label={lang === "en" ? "Choose columns" : "เลือกคอลัมน์"}
@@ -453,7 +453,6 @@ function DataTable({ id, columns, rows, rowKey, sort, sortAccessors, rowCtx, row
 function mlsToast(text, tone = "info") {
   try { window.dispatchEvent(new CustomEvent("mls-toast", { detail: { text, tone } })); } catch { /* ignore */ }
 }
-// Toaster (ตัวแสดงข้อความแจ้ง + ปุ่ม "ย้อน") อยู่ src/Toaster.jsx — แยกออกมาให้เทสในเบราว์เซอร์ mount ได้ (2026-12-15)
 
 // ── ป้ายบอกว่ากด Ctrl+Z ย้อนได้ (โผล่ครั้งแรกที่มีการแก้ไขในเซสชัน) ──────────────
 function UndoHint() {
@@ -482,7 +481,7 @@ import Icon from "./icons.jsx";
 import { askConfirm, askChoice, ConfirmHost, NumInput, nc } from "./confirm.jsx";
 import { SimpleBarChart, SimpleLineChart } from "./svgcharts.jsx";
 import PasswordField from "./pwfield.jsx";
-import WindowGuard from "./WindowGuard.jsx";   // ★ 2026-12-10 หน้าต่างใหญ่พัง → ขังไว้ในหน้าต่าง ไม่ลามทั้งหน้า
+import WindowGuard from "./WindowGuard.jsx";
 
 // ─── Chart theme (สีกราฟ SVG — ค่าสีตรงกับ CSS variables ของแอป) ──
 const CHART = {
@@ -490,7 +489,6 @@ const CHART = {
   text: "#142420", accent: "#10b981", success: "#22c55e",
 };
 
-// ★ 2026-12-09 ปุ่มสลับธีม — soft (คราม/พาสเทล) ↔ night (โหมดมืด) · จำต่อเครื่อง (theme.js)
 function ThemeNavItem({ mini, onDone }) {
   const [theme, setTheme] = useTheme();
   const [lang] = useLang();
@@ -521,8 +519,8 @@ function LangToggle() {
 }
 
 const fmtNum = (n) => Number(n || 0).toLocaleString("th-TH", { maximumFractionDigits: 2 });
-// ★ รอบ 16: วันที่รูปแบบเดียวทั้งแอป = วัน/เดือน/ปี เติม 0 (26/09/69 14:05) · ไทย = พ.ศ. · EN = ค.ศ. (26/09/26)
-//   ปีเต็ม (26/09/2569) ใช้ในหัวรายงาน/ช่วงวันที่ · หัวข้อยาว ("วันเสาร์ที่ 26 กันยายน 2569") คงเดิม
+// วันที่รูปแบบเดียวทั้งแอป = วัน/เดือน/ปี เติม 0 · ไทย = พ.ศ. · EN = ค.ศ.
+// ปีเต็มใช้ในหัวรายงาน/ช่วงวันที่ · หัวข้อยาว ("วันเสาร์ที่ …") แยกรูปแบบ
 const _p2 = (n) => String(n).padStart(2, "0");
 const _yearOf = (d) => d.getFullYear() + (getLang() === "en" ? 0 : 543);
 const dmyOf = (d, full) => `${_p2(d.getDate())}/${_p2(d.getMonth() + 1)}/${full ? _yearOf(d) : _p2(_yearOf(d) % 100)}`;
@@ -539,9 +537,6 @@ const fmtHrs = (secs) => {
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}`;   // HH:MM:SS
 };
 
-// ─── เสียง + สั่น ตอบรับการสแกน (สำคัญบนหน้าโรงงานที่ไม่ได้จ้องจอ) ───────────────
-let _audioCtx = null;
-
 // ─── Date range presets ─────────────────────────────────────────────────────
 const PRESETS = [
   { value: "day", label: "วันนี้" },
@@ -551,14 +546,14 @@ const PRESETS = [
 ];
 function rangeFor(preset) {
   const to = new Date();
-  // ★ 2026-11-17 นับวันตามเวลาไทย (ไม่ขึ้นกับเขตเวลาของเครื่อง)
+  // นับวันตามเวลาไทย (ไม่ขึ้นกับเขตเวลาของเครื่อง)
   const today = bkkYmd(to);
   const fromYmd = preset === "day" ? today : preset === "week" ? ymdAdd(today, -6) : preset === "month" ? ymdAdd(today, -29)
     : ymdAdd(`${Number(today.slice(0, 4)) - 1}${today.slice(4)}`, 1);
   if (fromYmd) return { from: bkkStart(fromYmd).toISOString(), to: to.toISOString() };
   const from = new Date(to);
-  // ★ 2026-10-10: เริ่มที่เที่ยงคืนเสมอ (วันเต็ม) — เดิม "7 วัน" = ย้อน 7×24 ชม. จากตอนนี้ → วันแรกได้แค่ครึ่งวัน
-  //   (ตารางรายวัน/เฉลี่ยต่อวันมีวันแหว่งปน) · 7 วัน = วันนี้ + 6 วันก่อน · 30 วัน = วันนี้ + 29 วันก่อน
+  // เริ่มที่เที่ยงคืนเสมอ (วันเต็ม) ไม่ให้มีวันแหว่งในรายวัน/เฉลี่ย
+  // 7 วัน = วันนี้ + 6 วันก่อน · 30 วัน = วันนี้ + 29 วันก่อน
   from.setHours(0, 0, 0, 0);
   if (preset === "week") from.setDate(from.getDate() - 6);
   else if (preset === "month") from.setDate(from.getDate() - 29);
@@ -569,18 +564,17 @@ function rangeFor(preset) {
 function monthRangeFor(monthStr) {
   if (!monthStr) return rangeFor("month");
   const [y, m] = monthStr.split("-").map(Number);
-  const from = bkkStart(`${y}-${String(m).padStart(2, "0")}-01`);                                   // ★ เวลาไทย
+  const from = bkkStart(`${y}-${String(m).padStart(2, "0")}-01`);                                   // เวลาไทย
   const to = new Date(bkkStart(m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, "0")}-01`).getTime() - 1); // last ms of that month
   return { from: from.toISOString(), to: to.toISOString() };
 }
 function customRangeFor(fromStr, toStr) {
-  const from = fromStr ? new Date(`${fromStr}T00:00:00+07:00`) : new Date(0);   // ★ เวลาไทย
+  const from = fromStr ? new Date(`${fromStr}T00:00:00+07:00`) : new Date(0);   // เวลาไทย
   const to = toStr ? new Date(`${toStr}T23:59:59.999+07:00`) : new Date();
   return { from: from.toISOString(), to: to.toISOString() };
 }
-// ★ รอบ 11 (B16): วันที่ "ตามเวลาเครื่อง" (ไทย) — เดิม toISOString() = วันที่ UTC → ก่อน 07:00 กลายเป็นเมื่อวาน
-//   (Release ใหม่บันทึกเป็นเมื่อวาน · รายงานตัดกะดึก · วันที่ 1 เลือกเดือนก่อน)
-// ★ 2026-11-17 (SIM5): รายงานตัดวันตามเวลาไทยเสมอ — เดิมใช้เขตเวลาของเครื่องที่เปิด (เครื่องตั้งเวลาต่างประเทศ = ยอดรายวันผิด)
+// วันที่และการตัดวันใช้เวลาไทยเสมอ: toISOString() เป็น UTC (ก่อน 07:00 = เมื่อวาน)
+// และเครื่องที่ตั้งเขตเวลาต่างประเทศจะได้ยอดรายวันผิด
 const BKK_MS = 7 * 3600e3;
 function bkkYmd(d = new Date()) { const t = d instanceof Date ? d.getTime() : new Date(d).getTime(); return Number.isFinite(t) ? new Date(t + BKK_MS).toISOString().slice(0, 10) : ""; }
 const bkkStart = (ymd) => new Date(`${ymd}T00:00:00+07:00`);           // เที่ยงคืนวันนั้น (ไทย)
@@ -589,9 +583,9 @@ const ymdAdd = (ymd, n) => new Date(Date.parse(`${ymd}T00:00:00Z`) + n * 864e5).
 function localYmd(d = new Date()) { return bkkYmd(d); }
 function todayStr() { return localYmd(); }
 function daysAgoStr(n) { const d = new Date(); d.setDate(d.getDate() - n); return localYmd(d); }
-// ★ รอบ 11 (B3): แถบสถานะโหลดรายงาน — กำลังโหลด / โหลดไม่สำเร็จ (ไม่โชว์ "0" หลอกว่าไม่มีงาน)
+// โหลดไม่สำเร็จต้องบอกให้เห็น ไม่โชว์ "0" หลอกว่าไม่มีงาน
 function LoadStateBanner({ state, onRetry }) {
-  // ★ 2026-12-03 ทดสอบเน็ตหลุด: ต่อเน็ตกลับแล้วรายงานยังค้าง "โหลดไม่สำเร็จ" จนกด ลองใหม่ → ลองใหม่ให้เองเมื่อเน็ตกลับมา
+  // เน็ตกลับมาแล้วลองโหลดใหม่ให้เอง
   const hasErr = !!(state && state.error);
   const retryRef = useRef(onRetry); retryRef.current = onRetry;
   useEffect(() => {
@@ -630,8 +624,6 @@ function PresetPicker({ value, onChange }) {
   );
 }
 
-// ★ รอบ 20: เลือกช่วงเวลาแบบแถบเดียว (segmented) — ด่วน/รายเดือน/กำหนดเอง อยู่ในแถวเดียวกัน + โชว์ช่วงวันที่จริงเสมอ
-//   ใช้ในรายงานข้อมูลสแกน + รายการสแกนของเครื่อง (state เดิมของแต่ละหน้า: rangeMode/preset/monthValue/customFrom/customTo)
 function PeriodBar({ rangeMode, setRangeMode, preset, setPreset, monthValue, setMonthValue, customFrom, setCustomFrom, customTo, setCustomTo,
   range, allowMonth = true, onRefresh, loading = false }) {
   const [lang] = useLang();
@@ -665,7 +657,6 @@ function PeriodBar({ rangeMode, setRangeMode, preset, setPreset, monthValue, set
           <input type="date" className="input pb-in" value={customTo} min={customFrom || undefined} onChange={(e) => setCustomTo(e.target.value)} aria-label={L("ถึงวันที่", "To")} />
         </div>
       ) : null}
-      {/* ★ รอบ 21: ไม่แสดงช่วงวันที่ (ผู้ใช้ขอ) — เหลือปุ่มโหลดข้อมูลล่าสุดอย่างเดียว */}
       {onRefresh ? (
         <div className={"pb-range only-btn" + (loading ? " busy" : "")}>
           <button type="button" className="pb-refresh" onClick={onRefresh} disabled={loading} title={L("โหลดข้อมูลล่าสุด", "Reload latest data")} aria-label={L("โหลดข้อมูลล่าสุด", "Reload latest data")}>
@@ -690,7 +681,7 @@ const Btn = ({ children, variant = "default", size, className = "", ...rest }) =
 const Input = forwardRef(({ className = "", ...props }, ref) => (
   <input {...props} ref={ref} className={`input ${className}`} />
 ));
-// ★ รอบ 14: ช่องตัวเลขหน้าตาเหมือน Input + ใส่ "," หลักพันให้เอง (แทน type="number" ที่ใส่คอมมาไม่ได้)
+// ใช้แทน type="number" เพราะชนิดนั้นใส่ "," หลักพันไม่ได้
 const NumField = forwardRef(({ className = "", strict = true, ...props }, ref) => (
   <NumInput {...props} strict={strict} ref={ref} className={`input ${className}`} />
 ));
@@ -702,7 +693,7 @@ const Select = forwardRef(({ options, className = "", placeholder, ...props }, r
 ));
 // ── ดรอปดาวน์ค้นหาได้ (พิมพ์เพื่อกรอง) — ใช้ตอนตัวเลือกเยอะ เช่น เลือกโปรเจคหน้า "ล้างข้อมูลสแกน" ──
 function SearchSelect({ value, onChange, options: opts0, placeholder = "— เลือก / พิมพ์เพื่อค้นหา —", className = "", allLabel }) {
-  // ★ รอบ 20: allLabel = มีตัวเลือกแรก "ทั้งหมด" (value "") ไว้ล้างค่ากลับ
+  // allLabel = มีตัวเลือกแรก "ทั้งหมด" (value "") ไว้ล้างค่ากลับ
   const options = allLabel ? [{ value: "", label: allLabel }, ...opts0] : opts0;
   const [open, setOpen] = useState(false);
   const [touched, setTouched] = useState(false);   // เริ่มพิมพ์แล้วหรือยัง (พิมพ์ = โชว์คำค้น · ไม่พิมพ์ = โชว์ค่าที่เลือก)
@@ -751,9 +742,8 @@ function SearchSelect({ value, onChange, options: opts0, placeholder = "— เ�
     </div>
   );
 }
-// ── ดรอปดาวน์ "ติ๊กเลือกได้หลายรายการ" (★ 2026-10-09: เลือก Part หลายเบอร์ในหน้าพิมพ์ QR) ──
-//   value = array ของ value ที่เลือก · ว่าง = ยังไม่เลือก · มีช่องค้นหา + เลือกทั้งหมด/ล้าง
-//   คลิก = ติ๊ก/เอาติ๊กออก (ไม่ปิดเมนู) · Shift+คลิก = เลือกเป็นช่วง · คลิกนอกกรอบ/ปุ่ม "เสร็จ" = ปิด
+// value = array ของที่เลือก (ว่าง = ยังไม่เลือก)
+// คลิก = ติ๊ก/เอาติ๊กออก (ไม่ปิดเมนู) · Shift+คลิก = เลือกเป็นช่วง · คลิกนอกกรอบ/"เสร็จ" = ปิด
 function MultiCheckSelect({ value, onChange, options, placeholder = "— เลือก —", unitLabel = "รายการ" }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -835,14 +825,13 @@ function MultiCheckSelect({ value, onChange, options, placeholder = "— เล�
     </div>
   );
 }
-// err: true = ไฮไลต์แดง · ข้อความ = ไฮไลต์ + บอกเหตุผลใต้ช่อง (★ รอบ 14)
+// err: true = ไฮไลต์แดง · ข้อความ = ไฮไลต์ + บอกเหตุผลใต้ช่อง
 const Field = ({ label, children, err, className = "" }) => (
   <div className={`field${err ? " fld-err" : ""}${className ? " " + className : ""}`}>
     <div className="label-el">{label}</div>{children}
     {err && typeof err === "string" ? <div className="fld-err-msg">{err}</div> : null}
   </div>
 );
-// ★ รอบ 16: คำอธิบายยาว → บรรทัดสั้น 1 บรรทัด + ปุ่ม "วิธีใช้" กดเปิด/ปิด (จำไว้ในเครื่องต่อหัวข้อ)
 function HowTo({ id, short, children, style, label }) {
   const [lang] = useLang();
   const key = "mls-howto:" + id;
@@ -861,7 +850,7 @@ function HowTo({ id, short, children, style, label }) {
     </div>
   );
 }
-// ★ รอบ 16: มือถือ (≤ 640 px) — ใช้รวมปุ่มหัวหน้า/ย่อตัวกรอง (render แบบเดียว ไม่ซ้ำปุ่มใน DOM)
+// มือถือ (≤ 640 px): render แบบเดียว ไม่ซ้ำปุ่มใน DOM
 const PHONE_MQ = "(max-width: 640px)";
 function useIsPhone() {
   const get = () => { try { return typeof window !== "undefined" && !!window.matchMedia && window.matchMedia(PHONE_MQ).matches; } catch { return false; } };
@@ -876,8 +865,8 @@ function useIsPhone() {
   }, []);
   return phone;
 }
-// ปุ่มหัวหน้า: จอใหญ่ = ปุ่มเรียงตามเดิม · มือถือ = ปุ่มหลัก (ถ้ามี) + เมนู "▾" รวมปุ่มที่เหลือ
 // items: [{ key, label, icon, onClick, disabled, title, variant, className, primary }]
+// มือถือ = ปุ่ม primary (ถ้ามี) + เมนู "▾" รวมปุ่มที่เหลือ
 function PageActions({ items, menuLabel, style }) {
   const [lang] = useLang();
   const phone = useIsPhone();
@@ -931,7 +920,7 @@ function PageActions({ items, menuLabel, style }) {
     </div>
   );
 }
-// ตัวกรอง: จอใหญ่ = แสดงตามเดิม · มือถือ = ปุ่ม "ตัวกรอง (n) ▾" กดเปิด/ปิด (ช่องค้นหาวางไว้นอกกล่องนี้)
+// มือถือ = พับตัวกรองเป็นปุ่ม (ช่องค้นหาวางไว้นอกกล่องนี้)
 function FilterFold({ active = 0, children, className = "", style }) {
   const [lang] = useLang();
   const phone = useIsPhone();
@@ -986,14 +975,12 @@ const StatCard = ({ label, value, icon, sub, unit }) => (
 // closeOnBackdrop: false = คลิกพื้นที่ว่างรอบๆ จะไม่ปิด (ต้องกด X หรือปุ่มยกเลิกเท่านั้น)
 // locked: true = ล็อกเต็มรูปแบบชั่วคราว (ปิดไม่ได้เลยแม้กด X/Esc) — ใช้ตอนกำลังประมวลผล/นำเข้าอยู่
 // wide: true = 900px · "lg" = 1120px · "xl" = เกือบเต็มจอ (ตารางกรอกหลายคอลัมน์ เช่น เพิ่ม Release)
-// ★ 2026-11-24 ผู้ใช้: "หน้าต่าง popup ให้ย่อขยายได้ทุกอัน · ลากจากมุมก็ได้"
 //   ทุกหน้าต่างที่ใช้ Modal: ปุ่ม ⛶ ขยายเต็มจอ / กลับขนาดเดิม (ดับเบิลคลิกแถบหัวก็ได้) · ลากมุมล่างซ้าย / ขวาเพื่อย่อ-ขยาย
 //   ขนาดที่ปรับจำไว้ต่อหน้าต่าง (ตามชื่อหัว · เก็บในเบราว์เซอร์เครื่องนี้) · กด ⛶ ซ้ำตอนเต็มจอ = กลับขนาดที่ลากไว้ · ปุ่ม "ขนาดเดิม" ล้างค่าที่จำ
 //   หน้าต่างอยู่กลางจอ → ลากมุมแล้วขยายสองด้านเท่ากัน (มุมตามเมาส์) · ไม่เล็กกว่า 320×200 · ไม่เกินจอ
 const MODAL_MIN_W = 320, MODAL_MIN_H = 200;
 const modalSizeKey = (title) => (typeof title === "string" && title && title.length <= 60 ? "mls.modal." + title : null);
-// ★ 2026-12-04 หน้า Packing List: ใช้หน้าต่างเดิม (Build Sheet / แพ็กกิ้ง / แผนลงตู้) ฝังเป็นแท็บในหน้า
-//   ห่อด้วย <ModalInline.Provider value={true}> → Modal แสดงเป็นกล่องในหน้า ไม่มีฉากหลัง / ปุ่มปิด / Esc
+// <ModalInline.Provider value={true}> → Modal แสดงเป็นกล่องในหน้า ไม่มีฉากหลัง / ปุ่มปิด / Esc (ฝังเป็นแท็บ)
 const ModalInline = createContext(false);
 function Modal({ title, sub, onClose, children, closeOnBackdrop = true, locked = false, wide = false }) {
   const inline = useContext(ModalInline);
@@ -1106,7 +1093,6 @@ function Modal({ title, sub, onClose, children, closeOnBackdrop = true, locked =
   );
 }
 
-
 // ══════════════════════════════════════════════════════════════════════════
 // LOGIN
 // ══════════════════════════════════════════════════════════════════════════
@@ -1126,21 +1112,20 @@ function Login({ onLogin }) {
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
   const [err, setErr] = useState("");
-  // ★ รอบ 11: ข้อความจากหน้าเครื่อง (ถูกเตะออก / เซสชันหมดอายุ) ที่ฝากไว้ก่อนเด้งมาหน้านี้
+  // ข้อความจากหน้าเครื่อง (ถูกเตะออก / เซสชันหมดอายุ) ที่ฝากไว้ก่อนเด้งมาหน้านี้
   const [notice] = useState(() => { try { const m = sessionStorage.getItem("mls-login-notice"); if (m) sessionStorage.removeItem("mls-login-notice"); return m || ""; } catch { return ""; } });
   const [busy, setBusy] = useState(false);
-  // ★ 2026-10-10: เปิดหน้าล็อกอินตอนมีเน็ต → จำ "รูปแบบการสแกน" ของทุกเครื่องไว้ในแท็บเล็ต
-  //   (ล็อกอินออฟไลน์ทีหลัง หน้าเครื่องจะได้หน้าตาเหมือนตอนออนไลน์)
+  // จำ "รูปแบบการสแกน" ของทุกเครื่องไว้ตอนมีเน็ต → ล็อกอินออฟไลน์ทีหลัง หน้าเครื่องได้หน้าตาเหมือนออนไลน์
   useEffect(() => { prefetchAllScanModes(); }, []);
 
-  const [inUse, setInUse] = useState(false);   // ★ 2026-11-17 (SIM4 F9) บัญชีค้างที่เครื่องอื่น → ปุ่ม "ใช้เครื่องนี้แทน"
+  const [inUse, setInUse] = useState(false);
   async function submit(e, takeover = false) {
     if (e && e.preventDefault) e.preventDefault();
     setErr(""); setBusy(true); setInUse(false);
     const res = await appLogin(code, password, { takeover });   // ล็อกอินรวม (หน้าเดียวทั้งออฟฟิศ+คนงาน) — ออนไลน์เช็ค DB + จำรหัสไว้ล็อกอินออฟไลน์
     setBusy(false);
     if (!res || !res.user) {
-      // ★ กันล็อกอินซ้อน: บัญชีถูกใช้อยู่ที่เครื่องอื่น → แจ้งเตือน + บล็อก (เครื่องแรกไม่หลุด)
+      // กันล็อกอินซ้อน: บัญชีถูกใช้ที่เครื่องอื่น → แจ้งเตือน + บล็อก (เครื่องแรกไม่หลุด)
       if (res && res.error === "in_use") {
         const t = res.lastSeen ? new Date(res.lastSeen) : null;
         const hhmm = t && !isNaN(t.getTime()) ? t.toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" }) : "";
@@ -1172,7 +1157,6 @@ function Login({ onLogin }) {
   return (
     <div className="login-wrap">
       <form onSubmit={submit} className="login-card">
-        {/* ★ 2026-10-15: Artclad Production */}
         {/* โลโก้มีชื่อ ARTCLAD PRODUCTION อยู่แล้ว (แบบ C3 กระจก 2 บาน) */}
         <img src="/brand/artclad-logo.png" alt="Artclad Production" className="login-logo" />
         <div style={{ fontSize: 13, color: "var(--muted)", marginBottom: 24, marginTop: 3 }}>
@@ -1219,7 +1203,7 @@ const MENU = [
     { key: "labels", label: "พิมพ์ QR / ป้าย", icon: "qr" },
     { key: "report", label: "รายงานข้อมูลสแกน", icon: "chart" },
     { key: "verify", label: "ตรวจงานประกอบ", icon: "check" },
-    { key: "packing", label: "Packing List", icon: "pack" },   // ★ 2026-12-04 Build sheet · Packing List · Shipment Loading
+    { key: "packing", label: "Packing List", icon: "pack" },
   ] },
   { group: "สรุปภาพรวม", items: [
     { key: "daily", label: "รายงานสรุป", en: "Report", icon: "chart" },
@@ -1310,12 +1294,12 @@ const BOOT_GO = (() => {
   try { const q = new URLSearchParams(window.location.search); return { go: q.get("go") || "", forCode: q.get("for") || "", used: false }; }
   catch { return { go: "", forCode: "", used: false }; }
 })();
-// ★ 2026-11-17 กด F5 แล้วกลับมาที่เดิม (เดิมกลับหน้ารายการทุกครั้ง): จำ แท็บ · โปรเจคที่เปิด · ใบหลักที่เปิด ไว้ใน sessionStorage (ต่อแท็บเบราว์เซอร์)
-//   กดเมนูเอง = ล้างโปรเจค/ใบที่จำไว้ · เปิดใบ/โปรเจค = จำ · กลับ = ลืม
+// กด F5 แล้วกลับมาที่เดิม: จำแท็บ · โปรเจค · ใบหลักที่เปิด ใน sessionStorage (ต่อแท็บเบราว์เซอร์)
+// กดเมนูเอง = ล้างโปรเจค/ใบที่จำไว้ · เปิดใบ/โปรเจค = จำ · กลับ = ลืม
 const NAV_KEY = "mls.nav";
 function navGet() { try { return JSON.parse(sessionStorage.getItem(NAV_KEY) || "{}") || {}; } catch { return {}; } }
 function navSet(patch) { try { sessionStorage.setItem(NAV_KEY, JSON.stringify({ ...navGet(), ...patch })); } catch { /* ignore */ } }
-// field = ช่องใน nav · value/setValue = state ของหน้า · list = รายการที่ใช้หาตัวเดิม (รอโหลดเสร็จ) · toId / build = แปลงไป-กลับ
+// field = ช่องใน nav · list = รายการที่ใช้หาตัวเดิม (รอโหลดเสร็จ) · toId / build = แปลงไป-กลับ
 function useNavKeep(field, value, setValue, list, toId = (x) => x?.id, build = (x) => x) {
   const restored = useRef(false);
   useEffect(() => {
@@ -1341,15 +1325,14 @@ function Shell({ user, onLogout }) {
     }
   }, []);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  // ★ 2026-12-01 ผู้ใช้: "เมนูให้ย่อได้ อยากดูตารางเต็ม ๆ" → ย่อเมนูซ้ายเหลือแถบไอคอน (ชี้ที่ไอคอน = ชื่อเมนู) · จำไว้ในเครื่อง
   const [navMini, setNavMiniRaw] = useState(() => { try { return localStorage.getItem("mls.nav.mini") === "1"; } catch { return false; } });
   const setNavMini = (v) => { setNavMiniRaw(v); try { localStorage.setItem("mls.nav.mini", v ? "1" : "0"); } catch { /* ignore */ } };
   const [pwOpen, setPwOpen] = useState(false);   // หน้าต่างเปลี่ยนรหัสผ่านตัวเอง
   const [labelsPreselect, setLabelsPreselect] = useState(""); // release id ที่ส่งมาจากหน้ารายละเอียด Release เพื่อเปิดหน้าพิมพ์ QR แบบเลือกล็อตให้อัตโนมัติ
-  const [verifyFilter, setVerifyFilter] = useState(null);   // ★ 2026-12-01 จาก Finished Part (ซับ / แผง) → หน้าตรวจกรองเบอร์ + โปรเจคไว้ให้
+  const [verifyFilter, setVerifyFilter] = useState(null);
   const [verifyPreselect, setVerifyPreselect] = useState(""); // parent QR ส่งมาจากรายงานประกอบ/แพ็ก → เปิดหน้าตรวจเบอร์นั้นอัตโนมัติ
   const [verifyNonce, setVerifyNonce] = useState(0); // บั๊มพ์ทุกครั้งที่เข้าหน้าตรวจ → remount หน้าใหม่ (กดเมนูซ้ำ = เคลียร์ผลเดิม)
-  const [homeNonce, setHomeNonce] = useState(0);     // ★ 2026-11-09 กดเมนูที่เปิดอยู่ซ้ำ (โปรเจค / ปล่อยงาน) = กลับหน้าแรกของเมนูนั้น (เดิมค้างอยู่ในหน้าโปรเจค/ล็อต กดแล้วไม่มีอะไรเกิดขึ้น)
+  const [homeNonce, setHomeNonce] = useState(0);     // กดเมนูที่เปิดอยู่ซ้ำ (โปรเจค / ปล่อยงาน) = กลับหน้าแรกของเมนูนั้น
   useEffect(() => { loadColPrefs(); }, [user?.id]);   // โหลดลำดับคอลัมน์ (ค่ากลาง company + ของฉัน user) จาก DB ตอนเข้าระบบ
 
   const menu = menuForUser(user); // เมนูตามสิทธิ์ของ user คนนี้
@@ -1357,12 +1340,12 @@ function Shell({ user, onLogout }) {
 
   function go(key, opts) {
     if (!canOpenTab(user, key)) return; // กันเปิดแท็บที่ไม่มีสิทธิ์ (เช่น ยิงจากปุ่มลึกๆ)
-    navSet({ plan: null, project: null });   // ★ กดเมนู = เริ่มที่หน้าแรกของเมนูนั้น (ไม่เปิดใบ/โปรเจคที่จำไว้)
+    navSet({ plan: null, project: null });   // กดเมนู = เริ่มที่หน้าแรกของเมนูนั้น (ไม่เปิดใบ/โปรเจคที่จำไว้)
     if (key === tab && (key === "projects" || key === "release")) setHomeNonce((n) => n + 1);
     setTab(key);
     setDrawerOpen(false);
     if (opts?.releaseId) setLabelsPreselect(opts.releaseId);
-    if (opts?.releaseIds?.length) setLabelsPreselect(opts.releaseIds.join(","));   // ★ 2026-10-26: หลายแถว (เช่น พาร์ททั้งล็อตจากหน้า Release แผน)
+    if (opts?.releaseIds?.length) setLabelsPreselect(opts.releaseIds.join(","));
     if (opts?.qr) setVerifyPreselect(opts.qr);
     if (key === "verify") setVerifyFilter(opts?.verifyFilter || null);
     if (key === "verify") setVerifyNonce((n) => n + 1);   // เข้าหน้าตรวจทุกครั้ง → หน้าใหม่ (กดเมนูซ้ำ = เคลียร์ผลเดิม)
@@ -1407,7 +1390,7 @@ function Shell({ user, onLogout }) {
           <ThemeNavItem mini={navMini} />
           <div className="nav-item" onClick={() => setPwOpen(true)} title={navMini ? "เปลี่ยนรหัสผ่าน" : undefined}><Icon name="lock" size={17} /><span className="nav-txt">เปลี่ยนรหัสผ่าน</span></div>
           <div className="nav-item logout-item" onClick={onLogout} title={navMini ? "ออกจากระบบ" : undefined}><Icon name="logout" size={17} /><span className="nav-txt">ออกจากระบบ</span></div>
-          {/* ★ รอบ 13: รุ่นของเว็บที่เปิดอยู่ — เทียบกับหน้าเครื่อง (ตั้งค่า › หน้าเครื่อง) ก่อนรัน SQL ที่ปิดของเก่า */}
+          {/* รุ่นของเว็บที่เปิดอยู่ — เทียบกับหน้าเครื่อง (ตั้งค่า › หน้าเครื่อง) ก่อนรัน SQL ที่ปิดของเก่า */}
           <div className="app-build" title="รุ่นของเว็บที่เปิดอยู่ (เปลี่ยนทุกครั้งที่ deploy)">build {appBuildId()}</div>
         </div>
       </div>
@@ -1522,15 +1505,14 @@ function dateToIso(dateStr) {
   d.setHours(now.getHours(), now.getMinutes(), now.getSeconds());
   return d.toISOString();
 }
-// Release Order ต้องเป็นรูปแบบ P-<ตัวเลข> เช่น P-009 (ตามฟอร์มจริงของโรงงาน)
-// P-ตัวเลข + ต่อท้ายด้วยข้อความในวงเล็บได้ เช่น "P-184 (L13-L15)" (ไว้โน้ตว่าปล่อยอะไรไปบ้าง)
-// ★ 2026-10-13: ล็อตของ Release แบบใหม่ = "P-142.1" (ปล่อยงานใหม่ → ปล่อยเป็นล็อต) — รับรูปแบบนี้ด้วย
+// Release Order = P-<ตัวเลข> ตามฟอร์มโรงงาน · ล็อตเป็น "P-142.1"
+// ต่อท้ายข้อความในวงเล็บได้ เช่น "P-184 (L13-L15)"
 const RELEASE_ORDER_RE = /^P-\d+(\.\d+)?(\s*\(.*\))?$/i;
 function normalizeReleaseOrder(raw) {
   const s = String(raw || "").trim().toUpperCase();
   if (!s) return "";
   if (/^\d+$/.test(s)) return `P-${s.padStart(3, "0")}`; // พิมพ์เลขล้วน → เติม P- ให้
-  // ★ รอบ 12 (B33): "P9" / "p 9" / "P-9" / "P-09" → "P-009" (เดิม "P-9" ≠ "P-009" = คนละใบ) · ส่วนท้าย "(…)" คงไว้
+  // "P9" / "p 9" / "P-9" / "P-09" → "P-009" กันกลายเป็นคนละใบ · ส่วนท้าย "(…)" คงไว้
   const m = s.match(/^P\s*-?\s*0*(\d+)(?:\.0*(\d+))?(\s*\(.*\))?$/);
   if (m) return `P-${m[1].padStart(3, "0")}${m[2] ? "." + Number(m[2]) : ""}${m[3] ? " " + m[3].trim() : ""}`;
   return s;
@@ -1587,16 +1569,16 @@ function QuickAddProjectModal({ onClose, onCreated }) {
 //   ตอนสร้าง Release: Weight/M ที่เว้นว่าง → หา INV ของโปรเจคก่อน → ไม่มี (หรือว่าง) ค่อยใช้ Center Stock
 //   INV ใหม่ที่ไม่มีทั้ง 2 ที่ → บันทึกเข้าโปรเจคหลังสร้าง Release (materials_add_from_release)
 const matKey = (s) => String(s ?? "").trim().toUpperCase();
-// ★ OFF CUT (เศษ) = ไม่บันทึกน้ำหนัก — กรอก Weight/M เองทุกครั้ง (ตรงกับ _mat_is_scrap ใน SQL)
-//   INV ที่ขึ้นต้น OFF CUT / OFFCUT / OFF-CUT (ไม่สนช่องว่าง . - _) หรือมีคำว่า "เศษ"
+// OFF CUT (เศษ) ไม่บันทึกน้ำหนัก กรอก Weight/M เองทุกครั้ง (กติกาเดียวกับ _mat_is_scrap ใน SQL)
+// = INV ขึ้นต้น OFF CUT / OFFCUT / OFF-CUT (ไม่สนช่องว่าง . - _) หรือมีคำว่า "เศษ"
 const isScrapInv = (s) => { const t = String(s ?? ""); return t.toUpperCase().replace(/[\s._-]+/g, "").startsWith("OFFCUT") || t.includes("เศษ"); };
 const matNum = (v) => (v == null || v === "" ? null : (Number.isFinite(Number(v)) ? Number(v) : null));
 // ตัวเลขทศนิยมละเอียดกว่า fmtNum (Weight/M มักมี 3 ตำแหน่ง เช่น 1.845)
 const fmtDec = (n, d = 4) => (n == null || n === "" || !Number.isFinite(Number(n)) ? "" : Number(n).toLocaleString("en-US", { maximumFractionDigits: d }));
-// ★ 2026-12-01 วัสดุแผ่น: น้ำหนัก/แผ่น = กว้าง × ยาว ÷ 1,000,000 × กก./ตร.ม. (ไม่มี Weight/M)
+// วัสดุแผ่น: น้ำหนัก/แผ่น = กว้าง × ยาว ÷ 1,000,000 × กก./ตร.ม. (ไม่มี Weight/M)
 const matSheetKg = (m) => { const l = matNum(m.length_mm), w = matNum(m.width_mm), k = matNum(m.weight_per_m2); return l && w && k ? (l * w / 1e6) * k : null; };
 const matBarKg = (m) => { const l = matNum(m.length_mm), w = matNum(m.weight_per_m); return l && w ? (l / 1000) * w : matSheetKg(m); };
-// ★ 2026-12-01 พื้นที่พ่นสี / เส้น (ตร.ม.) = พื้นที่พ่นสีต่อเมตร × ความยาว
+// พื้นที่พ่นสี / เส้น (ตร.ม.) = พื้นที่พ่นสีต่อเมตร × ความยาว
 const matBarPaint = (m) => { const l = matNum(m.length_mm), a = matNum(m.paint_m2m); return l && a ? (l / 1000) * a : null; };
 const matTotKg = (m) => { const b = matBarKg(m), q = matNum(m.qty); return b != null && q != null ? b * q : null; };
 const matMissing = (m) => [m.weight_per_m == null && m.weight_per_m2 == null && !isScrapInv(m.inv_code) ? "wpm" : null, m.length_mm == null ? "len" : null, m.qty == null ? "qty" : null].filter(Boolean);
@@ -1666,12 +1648,12 @@ function MaterialEditModal({ row, scopeLabel, descOk = true, onClose, onSaved })
               : <NumField strict={false} value={f.wpm} onChange={set("wpm")} placeholder={L("เช่น 1.845", "e.g. 1.845")} />}
           </Field>
           <Field label={L("ความยาว/เส้น (มม.)", "Length/bar (mm)")}><NumField strict={false} value={f.len} onChange={set("len")} placeholder={L("เช่น 6,000", "e.g. 6,000")} /></Field>
-          {/* ★ 2026-11-30 วัสดุแผ่น (งานพับ): กว้าง × ยาว/เส้น = ขนาดแผ่น · ว่าง = อ่านจากรหัส INV (DA122350 = 1220 × 3500) */}
+          {/* วัสดุแผ่น (งานพับ): กว้าง × ยาว/เส้น = ขนาดแผ่น · ว่าง = อ่านจากรหัส INV (DA122350 = 1220 × 3500) */}
           <Field label={L("กว้าง/แผ่น (มม.) · วัสดุแผ่น", "Sheet width (mm) · sheet stock")}><NumField strict={false} value={f.wid} onChange={set("wid")} placeholder={L("ว่าง = อ่านจากรหัส INV", "empty = read from INV code")} /></Field>
           <Field label={L("จำนวน (เส้น)", "Qty (bars)")}><NumField strict={false} value={f.qty} onChange={set("qty")} inputMode="numeric" /></Field>
-          {/* ★ 2026-12-01 พื้นที่พ่นสีต่อเมตร (Painting Perimeter เป็นเมตร จากไฟล์ take-off) */}
+          {/* พื้นที่พ่นสีต่อเมตร = Painting Perimeter (เมตร) จากไฟล์ take-off */}
           <Field label={L("พื้นที่พ่นสี (ตร.ม./ม.)", "Paint area (m²/m)")}><NumField strict={false} value={f.paint} onChange={set("paint")} placeholder={L("เช่น 0.106 (= ขอบพ่นสี 106 มม.)", "e.g. 0.106 (= 106 mm painted perimeter)")} /></Field>
-          {/* ★ 2026-12-01 วัสดุแผ่น: น้ำหนักต่อ ตร.ม. → ชิ้นงานพับ น้ำหนัก/ชิ้น = แผ่นคลี่ × กก./ตร.ม. */}
+          {/* วัสดุแผ่น: ชิ้นงานพับ น้ำหนัก/ชิ้น = แผ่นคลี่ × กก./ตร.ม. */}
           {!isScrapInv(f.inv) && <Field label={L("น้ำหนักต่อ ตร.ม. (กก./ตร.ม.) · วัสดุแผ่น", "Weight per m² (kg/m²) · sheet stock")}><NumField strict={false} value={f.wpm2} onChange={set("wpm2")} placeholder={L("เช่น 8.13 (อลูมิเนียม 3 มม.)", "e.g. 8.13 (3 mm aluminium)")} /></Field>}
         </div>
         <Field label={L("หมายเหตุ", "Note")}><Input value={f.note} onChange={set("note")} /></Field>
@@ -1691,13 +1673,13 @@ function MaterialEditModal({ row, scopeLabel, descOk = true, onClose, onSaved })
   );
 }
 
-// ★ 2026-12-01 ตรวจก่อนนำเข้าจาก take-off: ใหม่ (ยังไม่มี INV) · เติม (ช่องที่ยังว่าง) · ต่าง (ไม่ตรงของเดิม — ไม่ติ๊กให้เอง) · เหมือนเดิม
+// สถานะ: ใหม่ (ยังไม่มี INV) · เติม (ช่องที่ยังว่าง) · ต่าง (ไม่ตรงของเดิม — ไม่ติ๊กให้เอง) · เหมือนเดิม
 function TakeOffImportModal({ to, setTo, busy, onSave, onClose, L, groups = [to], ai = 0, onPick = () => {}, onTarget = () => {}, projects = [] }) {
   const [tab, setTab] = useState("todo");
   const ST = { new: L("ใหม่", "new"), fill: L("เติมช่องว่าง", "fill blanks"), change: L("ต่างจากเดิม", "differs"), same: L("เหมือนเดิม", "same") };
   const cnt = to.rows.reduce((a, r) => ((a[r.status] = (a[r.status] || 0) + 1), a), {});
   const rows = to.rows.filter((r) => (tab === "todo" ? r.status !== "same" : tab === r.status));
-  // ★ 2026-12-01 หลายโปรเจค: ยอดที่จะบันทึกทุกกลุ่ม (กลุ่มที่ยังไม่เลือกโปรเจคปลายทาง = ไม่บันทึก)
+  // กลุ่มที่ยังไม่เลือกโปรเจคปลายทาง = ไม่บันทึก
   const onAll = groups.reduce((s, g) => s + (g.targetId === "" ? 0 : g.rows.filter((r) => r.on && r.status !== "same").length), 0);
   const legendAll = groups.some((g) => g.targetId && (g.legend || []).length);
   const tName = (g) => (g.targetId === null ? "Center Stock" : g.targetId ? ((projects.find((p) => p.id === g.targetId) || {}).code || "?") : L("ยังไม่ได้เลือก", "not chosen"));
@@ -1758,16 +1740,15 @@ function TakeOffImportModal({ to, setTo, busy, onSave, onClose, L, groups = [to]
   );
 }
 
-// ★ 2026-12-01 ผู้ใช้: "DO Post Paint ทำเลย" · "สีมาจาก take off"
-//   ใบส่งพ่นสี / ชุบ Chromate ของล็อต — แยกชีตตาม Finish · สีจาก Colour Code Legend ของ take-off (แก้ได้ · จำไว้กับโปรเจค)
-//   ระบบติ๊กให้ก่อน (เหตุผลอยู่ท้ายแถว) แก้ได้ทุกแถว → Excel ฟอร์มเดียวกับไฟล์ DO Post Paint เดิม
+// ใบส่งพ่นสี / ชุบ Chromate ของล็อต แยกชีตตาม Finish · สีจาก Colour Code Legend ของ take-off (จำกับโปรเจค)
+// ระบบติ๊กให้ก่อน แก้ได้ทุกแถว → Excel ฟอร์มเดียวกับไฟล์ DO Post Paint
 function PostPaintModal({ args, onClose }) {
   const { plan, need, lot, projectId, projectName } = args;
   const [lang] = useLang();
   const L = (th, en) => (lang === "en" ? en : th);
   const [mats, setMats] = useState(null);
   const [legend, setLegend] = useState(null);
-  const [fin, setFin] = useState(null);             // ★ FINISH: ของแบบพาร์ท (แถว LIB) — สีสุดท้าย
+  const [fin, setFin] = useState(null);             // FINISH: ของแบบพาร์ท (แถว LIB) — สีสุดท้าย
   const [finMiss, setFinMiss] = useState([]);       // เบอร์ที่ยังไม่ได้อ่าน FINISH ของแบบพาร์ท
   const [finBusy, setFinBusy] = useState("");
   const [warn, setWarn] = useState("");
@@ -1808,7 +1789,7 @@ function PostPaintModal({ args, onClose }) {
     finally { setFinBusy(""); }
   }
   const upd = (key, fn) => setGroups((gs) => gs.map((g) => (g.key === key ? fn(g) : g)));
-  // ★ 2026-12-02 แก้ทีละแถว (Dim A / Dim B / Kg/pc / Qty / Remark) — ช่องที่แก้ = สีเหลือง · ลบให้ว่าง = กลับไปใช้ค่าที่ระบบคิด · ไม่บันทึกถาวร (ใช้กับใบนี้)
+  // ช่องที่แก้ = สีเหลือง · ลบให้ว่าง = กลับไปใช้ค่าที่ระบบคิด · ไม่บันทึกถาวร (ใช้กับใบนี้)
   const editRow = (key, i, field, v) => upd(key, (x) => ({ ...x, rows: x.rows.map((y, j) => (j === i ? editPostPaintRow(y, field, v) : y)) }));
   const nEd = (groups || []).reduce((s, g) => s + g.rows.filter((r) => r.ed && Object.keys(r.ed).length).length, 0);
   const cellIn = (g, r, i, field, val, w = 76, num = true) => (
@@ -1895,14 +1876,14 @@ function PostPaintModal({ args, onClose }) {
   );
 }
 
-// ── เพิ่ม / แก้ไขหลายรายการ (ตารางกรอก · ก็อปจาก Excel มาวางได้) ─────────────────────────────
+// เพิ่ม / แก้ไขหลายรายการ (ตารางกรอก · ก็อปจาก Excel มาวางได้)
 //   mode "add"  : แถวว่าง 5 แถว · INV ที่มีอยู่แล้วติดป้าย "มีแล้ว" → ข้าม (หรือติ๊กอัปเดตทับ)
 //   mode "edit" : แสดงทุกรายการของขอบเขตนี้ให้แก้ในตาราง (+ แถวว่างท้ายตาราง) · ช่องที่แก้ = สีเหลือง
 //   วาง (Ctrl+V) ได้ทุกที่ในหน้าต่าง · ก็อปมาหลายคอลัมน์ → จับคอลัมน์จากหัวตาราง หรือเดาจากข้อมูล (INV/ความยาว/Weight/M/จำนวน/หมายเหตุ)
 //     แล้วขึ้นแถบให้เปลี่ยนได้ว่าแต่ละคอลัมน์ลงช่องไหน · คอลัมน์เดียว = ลงช่องที่คลิก ไล่ลงไป
 //   INV ที่มีในตารางอยู่ก่อนแล้ว = อัปเดตแถวนั้น (ช่องว่างที่วางมาไม่ลบค่าเดิม) · นอกนั้นลงแถวว่างถัดไป (ซ้ำกันเอง = แยกแถว ขึ้นป้าย "ซ้ำ")
-// ★ รอบ 14: + desc (Description — แสดงข้าง INV Code)
-const MAT_COLS = ["inv", "desc", "wpm", "len", "wid", "qty", "note"];   // ★ 2026-11-30 + wid (กว้าง/แผ่น · วัสดุแผ่น)
+// + desc (Description — แสดงข้าง INV Code)
+const MAT_COLS = ["inv", "desc", "wpm", "len", "wid", "qty", "note"];
 const MAT_TEXT = new Set(["inv", "desc", "note"]);
 const matRid = () => Math.random().toString(36).slice(2);
 const MAT_BLANK = () => ({ key: matRid(), id: null, inv: "", desc: "", wpm: "", len: "", wid: "", qty: "", note: "", orig: null });
@@ -1916,7 +1897,7 @@ const matNormNum = (v) => { const t = String(v ?? "").trim(); if (!t) return "";
 const matCellChanged = (r, k) => !!r.orig && (MAT_TEXT.has(k) ? String(r[k] ?? "").trim() !== String(r.orig[k] ?? "").trim() : matNormNum(r[k]) !== matNormNum(r.orig[k]));
 const matRowChanged = (r) => !!r.orig && MAT_COLS.some((k) => matCellChanged(r, k));
 const matBadNum = (v, int) => { const t = String(v ?? "").trim(); if (!t) return false; const n = gnum(t); return n == null || n < 0 || (int && !Number.isInteger(n)); };
-// ★ รอบ 13: ค่าที่ "น่าจะพิมพ์ผิด" (ไม่บล็อก แต่ถามก่อนบันทึก) — Weight/M เกิน 100 กก./ม. · ความยาวน้อยกว่า 10 มม.
+// ค่าที่น่าจะพิมพ์ผิด (ไม่บล็อก แต่ถามก่อนบันทึก): Weight/M เกิน 100 กก./ม. · ความยาวน้อยกว่า 10 มม.
 const ODD_WPM_MAX = 100, ODD_LEN_MIN = 10;
 const oddWpm = (v) => { const t = String(v ?? "").trim(); if (!t) return false; const n = gnum(t); return n != null && n > ODD_WPM_MAX; };
 const oddLen = (v) => { const t = String(v ?? "").trim(); if (!t) return false; const n = gnum(t); return n != null && n >= 0 && n < ODD_LEN_MIN; };
@@ -1927,9 +1908,9 @@ function oddMsg(list, L) {   // list = [{ name, wpm?, len? }]
 }
 // ข้อความที่ก็อปจาก Excel → ตาราง [[cell]] — รองรับเซลล์ในเครื่องหมายคำพูด (มีขึ้นบรรทัด/แท็บในเซลล์) · CRLF / CR / LF
 function matParseTsv(text) {
-  // ★ 2026-10-10 ตรวจรอบ 3: ใช้ tsvToRows ตัวเดียวกัน — ตัวแยกเดิมเจอ " ตัวเดียว (ditto / 6") แล้วกลืนหลายแถวเป็นเซลล์เดียว
+  // ใช้ tsvToRows ตัวเดียวกัน: เซลล์ที่มี " ตัวเดียว (ditto / 6") ต้องไม่กลืนหลายแถวเป็นเซลล์เดียว
   const out = tsvToRows(text);
-  // ★ รอบ 12 (B37): ตัดเฉพาะแถวว่าง "หัว/ท้าย" — แถวว่างกลางช่วงเก็บไว้ (วางตามตำแหน่งแล้วค่าไม่เลื่อนแถว)
+  // ตัดเฉพาะแถวว่างหัว/ท้าย — แถวว่างกลางช่วงเก็บไว้ (วางตามตำแหน่งแล้วค่าไม่เลื่อนแถว)
   const rows = out.map((r) => r.map((c) => c.replace(/\s+/g, " ").trim()));
   const filled = (r) => r.some((c) => c !== "");
   let a = 0, b = rows.length;
@@ -1938,7 +1919,7 @@ function matParseTsv(text) {
   return rows.slice(a, b);
 }
 const MAT_HEADER = {
-  // ★ รอบ 14: desc ตรวจก่อน inv ("Material Description" = คำอธิบาย ไม่ใช่ INV)
+  // desc ตรวจก่อน inv ("Material Description" = คำอธิบาย ไม่ใช่ INV)
   desc: [/desc/i, /รายละเอียด/i, /คำอธิบาย/i, /^ชื่อ/],
   inv: [/\binv/i, /inventory/i, /material/i, /\bcode\b/i, /item\s*no/i, /รหัส/i, /วัสดุ/i],
   wpm: [/weight\s*\/?\s*m\b/i, /\bw\s*\/\s*m\b/i, /kg\s*\/\s*m/i, /กก\.?\s*\/\s*ม/i, /น้ำหนัก.*(เมตร|ม\.)/i, /unit\s*weight/i],
@@ -1995,10 +1976,8 @@ function matParseClip(text, startCol) {
   }
   return { grid: all, headers: null, map: matGuessMap(all), how: "guess" };
 }
-// วางลงตาราง (คืน rows ใหม่) · base = ตารางก่อนวาง
-//   มีคอลัมน์ INV → INV ที่ "มีในตารางก่อนวาง" = อัปเดตแถวนั้น (ช่องว่างที่วางมาไม่ลบค่าเดิม) · นอกนั้นลงแถวว่างถัดไปทีละแถว
-//     (INV ซ้ำกันเองในสิ่งที่วาง = แยกแถว → ขึ้นป้าย "ซ้ำ" ให้เห็น ไม่รวมเงียบๆ · แถวที่ไม่มี INV ก็ลงให้เห็น)
-//   ไม่มีคอลัมน์ INV → ตามตำแหน่ง ลงไปทีละแถวจากแถวที่คลิก
+// คืน rows ใหม่ · มีคอลัมน์ INV: INV ที่มีก่อนวาง = อัปเดตแถวนั้น (ช่องว่างไม่ลบค่าเดิม) นอกนั้นลงแถวว่างถัดไป
+// INV ซ้ำกันเอง = แยกแถว ให้เห็นป้าย "ซ้ำ" ไม่รวมเงียบๆ · ไม่มีคอลัมน์ INV = ลงตามตำแหน่งจากแถวที่คลิก
 function matApplyPaste(base, clip, startRow) {
   const next = base.map((r) => ({ ...r }));
   const known = new Map();
@@ -2029,7 +2008,7 @@ function matApplyPaste(base, clip, startRow) {
   return next;
 }
 const MAT_FIELD_LABEL = (k, L) => ({ inv: "INV Code", desc: "Description", wpm: "Weight/M", len: L("ความยาว/เส้น", "Length/bar"), wid: L("กว้าง/แผ่น", "Sheet width"), qty: L("จำนวน", "Qty"), note: L("หมายเหตุ", "Note") }[k] || k);
-// ★ รอบ 14: INV ที่มีอยู่แล้ว — ค่าที่กรอกใหม่ต่างจากเดิมตรงไหน (ไว้โชว์ตอนถาม "ทับ / ข้าม")
+// ค่าที่กรอกใหม่ต่างจาก INV เดิมตรงไหน (โชว์ตอนถาม "ทับ / ข้าม")
 function matDupDiff(r, ex, L) {
   if (!ex) return "";
   const out = [];
@@ -2042,7 +2021,6 @@ function matDupDiff(r, ex, L) {
   t("note", L("หมายเหตุ", "note"), ex.note);
   return out.length ? out.join(" · ") : L("ค่าเหมือนเดิม / ไม่ได้กรอกค่าใหม่", "same values / nothing new entered");
 }
-// ★ รอบ 14: เลื่อนไปที่ช่องที่ผิด + โฟกัส + กระพริบ (ใช้ทั้งตาราง Material และ เพิ่ม Release)
 function flashFocus(el) {
   if (!el) return false;
   try { el.scrollIntoView({ block: "center", inline: "nearest", behavior: "smooth" }); } catch { /* ignore */ }
@@ -2075,7 +2053,7 @@ function MaterialGridModal({ mode = "add", projectId, scopeLabel, index, existin
   const edit = mode === "edit";
   const [rows, setRows] = useState(() => (edit ? [...existing.map(matRowFrom), ...Array.from({ length: 3 }, MAT_BLANK)] : Array.from({ length: 5 }, MAT_BLANK)));
   const [busy, setBusy] = useState(false);
-  const [tried, setTried] = useState(false);      // ★ รอบ 14: กดบันทึกแล้ว → โชว์รายการจุดที่ต้องแก้
+  const [tried, setTried] = useState(false);
   const [err, setErr] = useState("");
   const [flash, setFlash] = useState("");
   const [pinfo, setPinfo] = useState(null);      // การวางล่าสุด (ไว้เปลี่ยนคอลัมน์): { base, clip, startRow }
@@ -2140,7 +2118,6 @@ function MaterialGridModal({ mode = "add", projectId, scopeLabel, index, existin
   const dupDb = edit ? [] : newRows.filter((r) => inScope(r.inv));
   const nWork = edit ? changedRows.length + newRows.length : newRows.length;
   const clean = (x) => ({ inv: String(x.inv).trim(), desc: String(x.desc ?? "").trim(), wpm: isScrapInv(x.inv) ? "" : String(x.wpm ?? "").replace(/,/g, ""), len: String(x.len ?? "").replace(/,/g, ""), wid: String(x.wid ?? "").replace(/,/g, ""), qty: String(x.qty ?? "").replace(/,/g, ""), note: x.note });
-  // ★ รอบ 14: จุดที่ต้องแก้ (ต่อช่อง) → ไฮไลต์แดง + แถบรายการ กดแล้วไปที่ช่องนั้น
   const goCell = (i, k) => () => flashFocus(wrapRef.current && wrapRef.current.querySelector(`[data-row="${i}"][data-col="${k}"]`));
   const problems = [];
   rows.forEach((r, i) => {
@@ -2161,7 +2138,7 @@ function MaterialGridModal({ mode = "add", projectId, scopeLabel, index, existin
     if (badRows.length) { setErr(L(`ตัวเลขไม่ถูกต้อง ${nc(badRows.length)} แถว (ช่องสีแดง)`, `${nc(badRows.length)} row(s) have invalid numbers (red cells)`)); focusFirstProblem(); return; }
     if (filled.some(dupInGrid)) { setErr(L("มี INV ซ้ำกันในตาราง (ป้าย \"ซ้ำ\") — ลบหรือแก้ให้เหลือแถวเดียว", "The same INV appears twice (\"dup\" tag) — keep one row")); focusFirstProblem(); return; }
     if (!nWork) { setErr(edit ? L("ยังไม่ได้แก้อะไร", "Nothing changed") : L("กรอกอย่างน้อย 1 INV", "Enter at least one INV")); return; }
-    // ★ รอบ 14: INV ที่มีอยู่แล้ว → ถามก่อน: ทับค่าเดิม / ข้ามตัวที่ซ้ำ / กลับไปแก้
+    // INV ที่มีอยู่แล้ว → ถามก่อน: ทับค่าเดิม / ข้ามตัวที่ซ้ำ / กลับไปแก้
     let onDup = "skip";
     if (!edit && dupDb.length) {
       const list = dupDb.map((r) => ({ head: String(r.inv).trim(), text: matDupDiff(r, scopeRow(r.inv), L) }));
@@ -2197,7 +2174,7 @@ function MaterialGridModal({ mode = "add", projectId, scopeLabel, index, existin
     const skippedExisting = [];      // INV ที่มีอยู่แล้ว (ไม่ได้ติ๊กอัปเดตทับ) = ข้ามตามตั้งใจ ไม่นับว่าพลาด
     let nUpd = 0, nAdd = 0, nUpdDup = 0;
     const doneKeys = new Set();
-    // 1) แก้รายการเดิม (ทีละแถว — ล้างช่องได้)
+    // แก้รายการเดิมทีละแถว (ล้างช่องได้)
     for (const r of changedRows) {
       const res = await saveMaterial({ id: r.id, ...clean(r) });
       if (res && res.ok) { nUpd++; doneKeys.add(r.key); } else fails.push(`${r.inv || "-"}: ${matReasonText(res?.reason, L)}`);
@@ -2222,7 +2199,7 @@ function MaterialGridModal({ mode = "add", projectId, scopeLabel, index, existin
     const msg = [nUpd + nUpdDup ? L(`แก้ ${nUpd + nUpdDup}`, `updated ${nUpd + nUpdDup}`) : "", nAdd ? L(`เพิ่ม ${nAdd}`, `added ${nAdd}`) : "",
       skippedExisting.length ? L(`ข้าม ${skippedExisting.length} ที่มีแล้ว (${skippedExisting.slice(0, 4).join(", ")}${skippedExisting.length > 4 ? " …" : ""})`, `skipped ${skippedExisting.length} existing (${skippedExisting.slice(0, 4).join(", ")}${skippedExisting.length > 4 ? " …" : ""})`) : ""].filter(Boolean).join(" · ");
     if (fails.length) {
-      // เก็บแถวที่บันทึกไม่ผ่านไว้ให้แก้ต่อ · แถวที่ผ่านแล้วถือเป็นค่าเดิมใหม่ (กดบันทึกซ้ำไม่ส่งซ้ำ)
+      // เก็บแถวที่ไม่ผ่านไว้ให้แก้ต่อ · แถวที่ผ่านถือเป็นค่าเดิมใหม่ (กดบันทึกซ้ำไม่ส่งซ้ำ)
       setRows((rs) => rs.map((r) => (doneKeys.has(r.key) ? (r.id ? { ...r, orig: { inv: r.inv, desc: r.desc, wpm: r.wpm, len: r.len, wid: r.wid, qty: r.qty, note: r.note } } : MAT_BLANK()) : r)));
       setErr(L(`บันทึกไม่ผ่าน ${fails.length}: `, `${fails.length} not saved: `) + fails.slice(0, 5).join(" · ") + (fails.length > 5 ? " …" : ""));
       if (msg) mlsToast(msg, "success");
@@ -2348,19 +2325,19 @@ function MaterialsPage({ user }) {
   const [edit, setEdit] = useState(null);         // row ที่กำลังแก้
   const [grid, setGrid] = useState(null);         // null | "add" | "edit" — ตารางกรอก/วางจาก Excel
   const [bf, setBf] = useState(null);             // { count, items } จาก materials_backfill (dry run)
-  const [aw, setAw] = useState(null);             // ★ 2026-12-01 { releases, units, parts } — Release ที่ปล่อยแล้วน้ำหนัก 0 ที่ตอนนี้มี Weight/M แล้ว (dry run)
+  const [aw, setAw] = useState(null);             // { releases, units, parts } — Release ที่ปล่อยแล้วน้ำหนัก 0 ที่ตอนนี้มี Weight/M แล้ว (dry run)
   const [awBusy, setAwBusy] = useState(false);
   const [bfBusy, setBfBusy] = useState(false);
   const sort = useTableSort("inv", "asc");
   const colApi = useRef(null);
-  const [sel, setSel] = useState(() => new Set());   // ★ รอบ 13: เลือกหลายแถว → ลบทีเดียว
+  const [sel, setSel] = useState(() => new Set());
   const [bulkBusy, setBulkBusy] = useState(false);
   useEffect(() => { setSel(new Set()); }, [scope, projectId]);
   useEffect(() => { listRows("projects", { order: "code" }).then((ps) => setProjects(ps || [])); }, []);
   useEffect(() => { try { localStorage.setItem("mls.mat.scope", scope); if (projectId) localStorage.setItem("mls.mat.project", projectId); } catch { /* ignore */ } }, [scope, projectId]);
   // โปรเจคที่จำไว้ถูกลบ/ไม่มี → เลือกตัวแรก
   useEffect(() => { if (projects.length && (!projectId || !projects.some((p) => p.id === projectId))) setProjectId(projects[0].id); }, [projects, projectId]);
-  // ★ รอบ 12 (D): สลับโปรเจคเร็วๆ — ผลของคำขอเก่าที่มาทีหลังห้ามทับของใหม่ (เดิมตารางโชว์ Material ของอีกโปรเจค)
+  // สลับโปรเจคเร็วๆ: ผลของคำขอเก่าที่มาทีหลังต้องไม่ทับของใหม่
   const loadSeq = useRef(0);
   const load = useCallback(async () => {
     const my = ++loadSeq.current;
@@ -2387,7 +2364,7 @@ function MaterialsPage({ user }) {
   const incomplete = (m) => matMissing(m).length > 0;
   const fromRel = (m) => m.source === "release" || m.source === "backfill";
   const qq = q.trim().toLowerCase();
-  // ★ รอบ 14: DB ยังไม่รัน migration-round14.sql = รายการไม่มีคีย์ description → ช่อง Description ยังบันทึกไม่ได้
+  // DB ที่ยังไม่รัน migration-round14.sql = รายการไม่มีคีย์ description → ช่อง Description ยังบันทึกไม่ได้
   const descOk = !(res && res.ok) || [...(res.project || []), ...(res.center || [])].length === 0 || [...(res.project || []), ...(res.center || [])].some((m) => Object.prototype.hasOwnProperty.call(m, "description"));
   const shown = list.filter((m) => (!qq || String(m.inv_code).toLowerCase().includes(qq) || String(m.description || "").toLowerCase().includes(qq) || String(m.note || "").toLowerCase().includes(qq))
     && (chip === "all" || (chip === "incomplete" ? incomplete(m) : fromRel(m))));
@@ -2406,7 +2383,7 @@ function MaterialsPage({ user }) {
     mlsToast(L(`ลบ ${m.inv_code} แล้ว`, `Deleted ${m.inv_code}`), "success");
     load();
   }
-  // ★ รอบ 13: ลบหลายแถว (ที่ติ๊กเลือก) · ไม่กระทบ Release/Part ที่ใช้ INV นั้นอยู่
+  // ไม่กระทบ Release/Part ที่ใช้ INV นั้นอยู่
   async function delSelected() {
     const items = list.filter((m) => sel.has(m.id));
     if (!items.length || bulkBusy) return;
@@ -2426,9 +2403,8 @@ function MaterialsPage({ user }) {
       : L(`ลบแล้ว ${nc(okN)} รายการ`, `Deleted ${nc(okN)} item(s)`), failed.length ? "warn" : "success");
     load();
   }
-  // ★ รอบ 13: ดาวน์โหลด Excel (ตามตัวกรอง/การค้นหาที่แสดงอยู่)
   async function doExport() {
-    // ★ รอบ 14: เรียงตามที่เห็นบนจอ + คอลัมน์ Item (ลำดับ 1, 2, 3 …)
+    // เรียงตามที่เห็นบนจอ + คอลัมน์ Item (ลำดับ 1, 2, 3 …)
     const rows = sort.sortRows(shown, sortAccessors).map((m, i) => ({
       Item: i + 1, "INV Code": m.inv_code, Description: m.description || "", [L("Weight/M (กก./ม.)", "Weight/M (kg/m)")]: m.weight_per_m != null ? Number(m.weight_per_m) : "",
       [L("ความยาว/เส้น (มม.)", "Length/bar (mm)")]: m.length_mm != null ? Number(m.length_mm) : "", [L("กว้าง/แผ่น (มม.)", "Sheet width (mm)")]: m.width_mm != null ? Number(m.width_mm) : "", [L("จำนวน (เส้น)", "Qty (bars)")]: m.qty != null ? Number(m.qty) : "",
@@ -2444,7 +2420,7 @@ function MaterialsPage({ user }) {
     const tag = scope === "center" ? "center-stock" : (project?.code || "project");
     await exportSheetsSafe(`materials-${tag}-${todayStr()}.xlsx`, [{ name: scope === "center" ? "Center Stock" : `Material ${project?.code || ""}`.trim(), rows }]);
   }
-  // ★ 2026-12-01 ผู้ใช้: "น้ำหนักเพิ่มที่หลัง release ได้ไหม" → Weight/M ที่กรอกทีหลัง ใส่น้ำหนัก/ชิ้นให้ Release ที่ปล่อยไปแล้ว (เฉพาะที่ยังเป็น 0)
+  // Weight/M ที่กรอกทีหลัง ใส่น้ำหนัก/ชิ้นให้ Release ที่ปล่อยไปแล้ว (เฉพาะที่ยังเป็น 0)
   async function doApplyWeights() {
     if (!aw || awBusy) return;
     if (!(await askConfirm({ message: L(`ใส่น้ำหนักให้ Release ที่ปล่อยแล้วแต่น้ำหนัก/ชิ้นยังเป็น 0\n\nแถว Release ${nc(aw.releases)} · QR ${nc(aw.units)} ชิ้น · Part ${nc(aw.parts)} เบอร์\n\nน้ำหนัก/ชิ้น = Weight/M × ความยาว ÷ 1000 · ชิ้นงานพับ = แผ่นคลี่ กว้าง × ยาว × กก./ตร.ม. (ของโปรเจคก่อน ไม่มีค่อยใช้ Center Stock) · ไม่ทับน้ำหนักที่มีอยู่แล้ว · รายงานน้ำหนักของงานที่สแกนไปแล้วคิดใหม่ให้เอง`,
@@ -2471,7 +2447,7 @@ function MaterialsPage({ user }) {
     load();
   }
   const cols = [
-    // ★ รอบ 14: Item = เลขลำดับตามที่แสดง (หลังกรอง/เรียง) — ไม่ได้เก็บใน DB
+    // Item = เลขลำดับตามที่แสดง (หลังกรอง/เรียง) ไม่ได้เก็บใน DB
     { key: "item", header: "Item", align: "center", thStyle: { width: 56 }, tdStyle: { color: "var(--muted)", fontFamily: "var(--font-mono)", fontSize: 12.5, whiteSpace: "nowrap" }, cell: (m, i) => nc(i + 1) },
     ...(canEdit ? [{ key: "sel", header: L("เลือก", "Select"), lockCol: true, thStyle: { width: 40 }, tdProps: () => ({ onClick: (e) => e.stopPropagation() }),
       cell: (m) => <input type="checkbox" aria-label={L("เลือก", "Select") + " " + m.inv_code} checked={sel.has(m.id)} style={{ width: 17, height: 17, accentColor: "var(--accent)" }}
@@ -2482,7 +2458,6 @@ function MaterialsPage({ user }) {
         return (
           <span className="mat-inv">
             <b>{m.inv_code}</b>
-            {/* ★ รอบ 18: ป้ายสั้นลง (เดิม "จาก Release เดิม" / "from past releases") — ความหมายเต็มอยู่ใน tooltip */}
             {m.source === "release" && <span className="mat-src rel" title={L(`บันทึกอัตโนมัติตอนสร้าง Release ${m.source_ref || ""}`, `added automatically when release ${m.source_ref || ""} was created`)}>REL{m.source_ref ? " " + m.source_ref : ""}</span>}
             {m.source === "backfill" && <span className="mat-src rel" title={L("ดึงจาก Release เดิม", "pulled from past releases")}>REL</span>}
             {scope === "project" && e.center && <span className="mat-src ctr" title={L(`มีใน Center Stock ด้วย (W/M ${fmtDec(e.center.weight_per_m, 4) || "-"}) — ตอนสร้าง Release โปรเจคนี้ใช้ค่าของโปรเจคก่อน`, `Also in Center Stock (W/M ${fmtDec(e.center.weight_per_m, 4) || "-"}) — this project's value is used first`)}>Center</span>}
@@ -2514,7 +2489,7 @@ function MaterialsPage({ user }) {
       ) }] : []),
   ];
   const notInstalled = res && !res.ok && res.reason === "not_installed";
-  // ★ 2026-12-01 นำเข้าจากไฟล์ take-off วัตถุดิบ (…-TW-INV-Mxx.xls) — อ่าน → ตรวจ (ใหม่ / เติมช่องว่าง / ต่างจากเดิม) → บันทึก
+  // ไฟล์ take-off วัตถุดิบ (…-TW-INV-Mxx.xls): อ่าน → ตรวจ (ใหม่ / เติมช่องว่าง / ต่างจากเดิม) → บันทึก
   const toFileRef = useRef(null);
   const [to, setTo] = useState(null);          // { rows, warn, files }
   const [toBusy, setToBusy] = useState("");
@@ -2524,7 +2499,7 @@ function MaterialsPage({ user }) {
     try {
       const [ex, tk] = await Promise.all([import("./excelImport.js"), import("./invTakeOff.js")]);
       const sorted = [...files].sort((a, b) => (b.lastModified || 0) - (a.lastModified || 0));   // ไฟล์ใหม่ก่อน (ค่าแรกที่มีชนะ)
-      // ★ 2026-12-01 ผู้ใช้: "ตอนนำเข้า take off ให้แยกโปรเจคให้เองได้ไหม" — รหัสโปรเจคจากชื่อไฟล์ / หัวไฟล์ → แยกกลุ่มต่อโปรเจค (เลือกหลายโปรเจคพร้อมกันได้)
+      // รหัสโปรเจคจากชื่อไฟล์ / หัวไฟล์ → แยกกลุ่มต่อโปรเจค (หลายโปรเจคพร้อมกันได้)
       const byCode = new Map(); const bad = [];
       for (const f of sorted) {
         try { const sh = await ex.readSheetsRaw(f); const r = tk.readInvTakeOff(sh, f.name); if (!r.items.length) { bad.push(f.name); continue; }
@@ -2575,7 +2550,7 @@ function MaterialsPage({ user }) {
   async function saveTakeOffGroup(pick, legend, targetId) {
     {
       const items = pick.map((r) => ({ inv: r.inv, ...(r.set.wpm != null ? { wpm: r.set.wpm } : {}), ...(r.set.len != null ? { len: r.set.len } : {}), ...(r.set.paint != null ? { paint: r.set.paint } : {}), ...(r.set.wid != null ? { wid: r.set.wid } : {}), ...(r.set.wpm2 != null ? { wpm2: r.set.wpm2 } : {}), ...(r.set.desc ? { desc: r.set.desc } : {}), ...(r.set.fin ? { fin: r.set.fin } : {}), src: "takeoff", ref: r.src }));
-      // ★ 2026-12-01 "สีมาจาก take off": ตาราง Colour Code Legend → สีของโปรเจค (ใช้ในใบ DO Post Paint)
+      // ตาราง Colour Code Legend ของ take-off → สีของโปรเจค (ใช้ในใบ DO Post Paint)
       if (legend.length && targetId) { const f = await saveFinishes(targetId, legend.map((g) => ({ code: g.code, desc: g.desc, source: g.src }))); if (!f || !f.ok) mlsToast(L(`บันทึกสี (Colour Code Legend) ไม่สำเร็จ${f?.reason === "not_installed" ? " — ต้องรัน migration-material-paint-2026-12-01.sql ก่อน" : ""}`, "Couldn't save the colour legend"), "warn"); }
       if (!items.length) return L(`สี ${nc(legend.length)} รหัส`, `${legend.length} colour code(s)`);
       const r = await upsertMaterials(targetId || null, items, "update");
@@ -2606,7 +2581,6 @@ function MaterialsPage({ user }) {
               title: L("INV ที่ Part ในโปรเจคนี้ใช้อยู่ แต่ยังไม่มีในรายการ", "INV codes used by this project's parts that aren't listed yet") } : null,
             canEdit && scope === "project" && aw ? { key: "aw", icon: <Icon name="weight" size={14} />, label: L(`ใส่น้ำหนักให้ Release ที่ปล่อยแล้ว (${nc(aw.releases)})`, `Fill weights of released items (${aw.releases})`), onClick: doApplyWeights, disabled: awBusy,
               title: L("แถว Release ที่ปล่อยไปแล้วตอน INV ยังไม่มี Weight/M (หรือ กก./ตร.ม. ของแผ่น) — ตอนนี้มีแล้ว", "Released while the INV had no weight/m (or kg/m² for sheets) — it has one now") } : null,
-            // ★ 2026-12-01 ผู้ใช้: "บันทึก Material น้ำหนัก ความยาว พื้นที่พ่นสี ได้ที่ take off ของโปรเจค"
             canEdit && scope === "project" && projectId ? { key: "takeoff", icon: <Icon name="folder" size={14} />, label: L("นำเข้าจาก Take Off", "Import from take-off"), onClick: () => toFileRef.current && toFileRef.current.click(), disabled: !!toBusy,
               title: L("เลือกไฟล์ take-off ของโปรเจค (5.Material Take Off › Alum Extrusion …-INV-M…xls → Weight/M · ความยาว · พื้นที่พ่นสี / Alum Panel · Galvanized …-INV-D… K…xls → ขนาดแผ่น · กก./ตร.ม.)", "Pick the project's take-off files (Alum Extrusion …-INV-M…xls → weight/m · length · paint area / Alum Panel · Galvanized …-INV-D… K…xls → sheet size · kg/m²)") } : null,
             canEdit && list.length > 0 ? { key: "edit", icon: <span aria-hidden="true">✎</span>, label: L("แก้ไขทั้งตาราง", "Edit table"), onClick: () => setGrid("edit"),
@@ -2699,9 +2673,9 @@ function MaterialsPage({ user }) {
 function BunkImportModal({ user, projects, onClose, onSaved, onNeedProject, initialProjectId = "", initialFiles = null }) {
   const [releaseOrder, setReleaseOrder] = useState("");
   const [date, setDate] = useState(() => todayStr());
-  const [projectId, setProjectId] = useState(initialProjectId || (projects.length === 1 ? projects[0].id : ""));   // ★ รอบ 12: ไม่เลือกโปรเจคแรกให้เอง
-  // ★ รอบ 12 (B34): หน่วยน้ำหนักในฟอร์มบั้ง — ฟอร์มจริงเป็นปอนด์ (Lbs) · ระบบเก็บน้ำหนัก/ชิ้นเป็นกก. → แปลงตอนบันทึก
-  //   (รายการในบั้ง/ป้ายหน้าเครื่องยังโชว์ Lbs ตามฟอร์มเหมือนเดิม)
+  const [projectId, setProjectId] = useState(initialProjectId || (projects.length === 1 ? projects[0].id : ""));   // ไม่เลือกโปรเจคแรกให้เอง
+  // ฟอร์มบั้งจริงเป็น Lbs แต่ระบบเก็บน้ำหนัก/ชิ้นเป็นกก. → แปลงตอนบันทึก
+  // (รายการในบั้ง/ป้ายหน้าเครื่องโชว์ Lbs ตามฟอร์ม)
   const [wUnit, setWUnit] = useState("lbs");
   const toKg = (v) => { const n = Number(v); if (!isFinite(n) || n <= 0) return 0; return wUnit === "lbs" ? Math.round(n * 0.45359237 * 1000) / 1000 : n; };
   const [packType, setPackType] = useState("panel");   // ชนิดการแพ็กของบั้งชุดนี้: panel (แพ็กแผง) / site (แพ็กไซต์ไอเทม) → pkg_meta.pack_type
@@ -2719,15 +2693,15 @@ function BunkImportModal({ user, projects, onClose, onSaved, onNeedProject, init
   function matchProject(projectName) {
     if (!projectName) return;
     const nm = String(projectName).toLowerCase();
-    // ★ กัน code/name ว่าง: "..".includes("") = true เสมอ → เดิมเลือกโปรเจคที่ code ว่างมั่ว
+    // กัน code/name ว่าง: "..".includes("") = true เสมอ จะเลือกโปรเจคที่ code ว่างมั่ว
     const pj = projects.find((p) => {
       const code = (p.code || "").toLowerCase(), name = (p.name || "").toLowerCase();
       return (name && name === nm) || (code && code === nm) || (code && nm.includes(code)) || (name && name.includes(nm));
     });
     if (pj) setProjectId(pj.id);
   }
-  // ★ 2026-11-10 ผู้ใช้: ยูนิตในฟอร์มต้องมีอยู่ในโปรเจคที่เลือกแล้วเท่านั้น — ไม่สร้างเบอร์ใหม่ให้ · ไม่มี = แจ้งเบอร์ที่ขาดและไม่ให้บันทึก
-  //   (กันเลือกโปรเจคผิด แล้วยูนิตทั้งไฟล์ไปโผล่เป็นเบอร์ใหม่ในโปรเจคผิด) · เช็คทันทีที่เลือกโปรเจค/อ่านไฟล์ + เช็คซ้ำตอนบันทึก
+  // ยูนิตต้องมีในโปรเจคที่เลือกแล้ว ไม่สร้างเบอร์ใหม่ (กันเลือกโปรเจคผิด) · ขาด = แจ้งเบอร์และไม่ให้บันทึก
+  // เช็คตอนเลือกโปรเจค/อ่านไฟล์ + เช็คซ้ำตอนบันทึก
   const [unitChk, setUnitChk] = useState(null);   // { s: "loading"|"ok"|"err", total, missing: [เบอร์], hint: [{ code, name, n }] }
   const unitNos = useMemo(() => [...new Set(bunks.flatMap((b) => b.units.map((u) => String(u.unit_no || "").trim()).filter(Boolean)))], [bunks]);
   useEffect(() => {
@@ -2756,7 +2730,7 @@ function BunkImportModal({ user, projects, onClose, onSaved, onNeedProject, init
   function applyBunks(parsed, src) {
     const list = (parsed?.bunks || []).filter((b) => b && b.units && b.units.length);
     if (!list.length) { setErr("ไม่พบข้อมูลบั้งในไฟล์/ข้อความ — ตรวจว่ามีหัว 'BUNK NO.' + ตาราง Unit No/Weight"); return; }
-    // ★ 2026-10-16: วางเพิ่ม = "ต่อท้าย" ของเดิม (เดิมแทนที่ทั้งหมดจนบั้งเก่าหาย) · เลข BUNK NO. ซ้ำ = อัปเดตบั้งเดิมแทนการซ้อน
+    // วางเพิ่ม = ต่อท้ายของเดิม · เลข BUNK NO. ซ้ำ = อัปเดตบั้งเดิมแทนการซ้อน
     const keyOf = (b) => String(b.meta?.bunk_no || "").trim().toUpperCase();
     const prev = bunksRef.current;
     const merged = [...prev];
@@ -2774,7 +2748,7 @@ function BunkImportModal({ user, projects, onClose, onSaved, onNeedProject, init
     const nUnits = merged.reduce((s, b) => s + b.units.length, 0);
     mlsToast(`${src} ${list.length} บั้ง${replaced ? ` (ซ้ำ ${replaced} บั้ง — แทนที่ของเดิม)` : ""} · รวมทั้งหมด ${merged.length} บั้ง ${nUnits} ยูนิต — ตรวจแล้วกดบันทึก`, "success");
   }
-  // ★ 2026-11-10 อ่านได้หลายไฟล์ (จากกล่องรับเอกสาร หรือเลือกหลายไฟล์) · ไฟล์ Pack_Unit อ่านทุกชีต Ship → สรุปชีตที่ใช้/ข้าม + เลขบั้งซ้ำ
+  // อ่านได้หลายไฟล์ · ไฟล์ Pack_Unit อ่านทุกชีต Ship → สรุปชีตที่ใช้/ข้าม + เลขบั้งซ้ำ
   const [sheetNote, setSheetNote] = useState("");
   async function readFiles(files) {
     const list = [...(files || [])].filter((f) => /\.(xlsx?|xlsm)$/i.test(f.name)); if (!list.length) return; setErr("");
@@ -2812,7 +2786,7 @@ function BunkImportModal({ user, projects, onClose, onSaved, onNeedProject, init
   useEffect(() => {
     try { pasteRef.current?.focus(); } catch { /* ignore */ }
     const onDocPaste = (ev) => {
-      const tg = ev.target;   // ★ รอบ 12 (B32): วางในช่องกรอกอื่น = วางปกติ
+      const tg = ev.target;   // วางในช่องกรอกอื่น = วางปกติ
       if (tg && tg !== pasteRef.current && (tg.tagName === "INPUT" || tg.tagName === "TEXTAREA" || tg.tagName === "SELECT" || tg.isContentEditable)) return;
       const text = ev.clipboardData?.getData("text") || "";
       if (!text.includes("\t") && !text.includes("\n")) return;
@@ -2852,22 +2826,22 @@ function BunkImportModal({ user, projects, onClose, onSaved, onNeedProject, init
     const components = []; const createdUnits = []; const missing = [];
     for (const [unitNo, qty] of byNo) {
       const pm = (await findPartByNo(projectId, unitNo));
-      if (!pm?.id) { missing.push(unitNo); continue; }   // ★ 2026-11-10 ไม่สร้างยูนิตใหม่ — ต้องมีในโปรเจคอยู่แล้ว
+      if (!pm?.id) { missing.push(unitNo); continue; }   // ไม่สร้างยูนิตใหม่ — ต้องมีในโปรเจคอยู่แล้ว
       components.push({ child_pm_id: pm.id, qty });
     }
     if (missing.length) throw new Error(`ไม่มีเบอร์ ${missing.join(", ")} ในโปรเจคนี้ — ปล่อยงานแผงเหล่านี้ก่อน หรือตรวจว่าเลือกโปรเจคถูก`);
-    // ★ 2026-10-10 ตรวจรอบ 3: RPC ตอบ ok:false (ไม่ throw) → เดิมขึ้น "สำเร็จ" ทั้งที่ BOM/รายการบั้งไม่ถูกตั้ง
+    // RPC ตอบ ok:false โดยไม่ throw จึงต้องเช็คเอง ไม่งั้นขึ้น "สำเร็จ" ทั้งที่ BOM/รายการบั้งไม่ถูกตั้ง
     if (components.length) {
       const rb = await setBom(parentPm.id, components, "bunk_import");
       if (rb && rb.ok === false) throw new Error(`ตั้ง BOM ของบั้ง ${code} ไม่สำเร็จ (${rb.reason || "error"})`);
     }
-    // ★ ติดป้ายชนิดการแพ็ก (pack_type) ลง pkg_meta → สเตชันแพ็กแผง/แพ็กไซต์ไอเทมกรองบั้งของตัวเอง
+    // pack_type ใน pkg_meta → สเตชันแพ็กแผง/แพ็กไซต์ไอเทมกรองบั้งของตัวเอง
     const rm = await setPkgManifest(parentPm.id, bunk.units, { ...(bunk.meta || {}), pack_type: packType, weight_unit: wUnit });
     if (rm && rm.ok === false) throw new Error(`บันทึกรายการในบั้ง ${code} ไม่สำเร็จ (${rm.reason || "error"})`);
     return { createdUnits, existed };
   }
 
-  // ★ 2026-10-10 ตรวจรอบ 3: กันดับเบิลคลิกบันทึก (busy ตั้งหลัง await → บั้งละ 2 release)
+  // กันดับเบิลคลิกบันทึก: busy ตั้งหลัง await จึงได้บั้งละ 2 release
   const savingRef = useRef(false);
   async function doSave() {
     if (savingRef.current) return;
@@ -2884,14 +2858,14 @@ function BunkImportModal({ user, projects, onClose, onSaved, onNeedProject, init
     if (bad) { setErr("มีบั้งที่ไม่มีเลข BUNK NO. — ตรวจไฟล์อีกครั้ง"); return; }
     if (unitChk?.s === "loading") { setErr("กำลังตรวจยูนิตกับโปรเจค — รอสักครู่แล้วกดอีกครั้ง"); return; }
     if (unitChk?.missing?.length) { setErr(`บันทึกไม่ได้ — ไม่มีเบอร์ ${unitChk.missing.length} เบอร์ในโปรเจคนี้: ${unitChk.missing.slice(0, 15).join(", ")}${unitChk.missing.length > 15 ? ` … (+${unitChk.missing.length - 15})` : ""}`); return; }
-    // ★ 2026-10-10 ตรวจรอบ 3: BUNK NO. ซ้ำในการนำเข้าเดียว → บั้งหลังทับรายการบั้งแรก (ยูนิตบั้งแรกหาย)
+    // BUNK NO. ซ้ำในการนำเข้าเดียว → บั้งหลังทับรายการบั้งแรก (ยูนิตหาย)
     {
       const seen = new Set(); const dup = new Set();
       for (const b of bunks) { const k = String(b.meta.bunk_no).trim().toLowerCase(); if (seen.has(k)) dup.add(String(b.meta.bunk_no).trim()); seen.add(k); }
       if (dup.size) { setErr(`BUNK NO. ซ้ำในไฟล์: ${[...dup].slice(0, 8).join(", ")} — รวมเป็นบั้งเดียว/แก้เลขก่อนบันทึก`); return; }
     }
 
-    // ★ รอบ 12 (B31): บั้งที่มีอยู่แล้ว = อัปเดตรายการในบั้งเท่านั้น (ไม่สร้าง QR ใหม่) → ถามก่อน + บอกในผลลัพธ์
+    // บั้งที่มีอยู่แล้ว = อัปเดตรายการในบั้งเท่านั้น (ไม่สร้าง QR ใหม่) → ถามก่อน + บอกในผลลัพธ์
     let existingB = [];
     try {
       const have = new Set((await listRows("part_master", { filters: { project_id: projectId }, strict: true })).map((p) => String(p.part_no || "").trim().toLowerCase()));
@@ -3049,21 +3023,18 @@ function BunkImportModal({ user, projects, onClose, onSaved, onNeedProject, init
   );
 }
 
-// ══════════════════════════════════════════════════════════════════════════
 // แผนลงตู้ (Container loading plan) — บั้งไหนลงตู้ไหน shipment ไหน
-//   ★ 2026-11-23 ผู้ใช้: "packing ลงแบบนี้ได้ไหม" (แบบลงตู้ PDF) → "ให้ลงได้ทั้ง pdf และ excel แล้วให้แก้ได้ด้วย"
 //   นำเข้า PDF (แบบลงตู้จาก CAD) / Excel (ไฟล์ Pack Unit) → รวมเข้ากับแผนที่มีด้วยเลขบั้ง → แก้ทุกช่องได้ → กดบันทึก
-//   ตัวอ่านไฟล์ + กติการวม / ตรวจ อยู่ที่ containerPlan.js (ทดสอบใน tests/) · ตาราง container_plan (migration-container-plan-2026-11-23.sql)
-// ══════════════════════════════════════════════════════════════════════════
-// ★ 2026-11-23 ผู้ใช้: "ให้ export pdf หรือ excel ได้ด้วย" — ปุ่มคู่ใช้ทั้งหน้าแผนลงตู้และหน้าจัดบั้ง (ส่งออกเฉพาะที่กำลังแสดง)
-// ★ 2026-12-07 ผู้ใช้ "Packing List ใช้ฟอร์มที่ทำอยู่สิ" — Excel / พิมพ์ ของตารางแพ็กกิ้ง = ฟอร์ม Packing List จริง (1 บั้ง / หน้า A4) · src/packingListForm.js
+//   ตัวอ่านไฟล์ + กติการวม / ตรวจ อยู่ที่ containerPlan.js (ทดสอบใน tests/) · ตาราง container_plan (migration-container-plan)
+// ปุ่มคู่ใช้ทั้งหน้าแผนลงตู้และหน้าจัดบั้ง (ส่งออกเฉพาะที่กำลังแสดง)
+// Excel / พิมพ์ ของตารางแพ็กกิ้ง = ฟอร์ม Packing List จริง (1 บั้ง / หน้า A4) · src/packingListForm.js
 function PackFormBtns({ getBoxes, project, ship = "", disabled }) {
   const [busy, setBusy] = useState(false);
   const run = async (kind) => {
     const boxes = getBoxes(); if (!boxes.length) { mlsToast("ไม่มีบั้งให้ส่งออก", "warn"); return; }
     const tbdMsg = tbdWarnText(boxes, getLang() === "en"); if (tbdMsg) mlsToast(tbdMsg, "warn");
-    // ★ 2026-12-08 ผู้ใช้ "ตอนปริ้นทำให้โหลดเร็วกว่านี้ 3 เท่า" — PDF สร้างเองในเครื่อง (packingPdf.js) แล้วเปิดในตัวดู PDF ของเบราว์เซอร์ (ไม่ต้องรอ Chrome จัดหน้าตัวอย่างพิมพ์)
-    //   เปิดหน้าต่างทันทีตอนกด (ไม่โดนบล็อก popup) แล้วค่อยใส่ไฟล์ · ข้อความมีตัวอักษรที่ Helvetica วาดไม่ได้ (เช่น ไทย) = หน้าพิมพ์แบบเดิม
+    // PDF สร้างเองในเครื่อง (packingPdf.js) เร็วกว่าหน้าตัวอย่างพิมพ์ · เปิดหน้าต่างทันทีตอนกดกันบล็อก popup
+    // ตัวอักษรที่ Helvetica วาดไม่ได้ (เช่น ไทย) = ใช้หน้าพิมพ์ HTML
     const win = kind === "print" ? window.open("", "_blank") : null;
     if (win) { try { win.document.title = "Packing List"; win.document.body.innerHTML = '<p style="font:16px Arial,sans-serif;padding:24px">กำลังสร้าง PDF…</p>'; } catch { /* หน้าต่างใหม่ */ } }
     setBusy(true);
@@ -3080,7 +3051,7 @@ function PackFormBtns({ getBoxes, project, ship = "", disabled }) {
         mlsToast(`ส่งออก Packing List แล้ว — ${nc(pages.length)} บั้ง`, "success");
       } else {
         const pdf = await import("./packingPdf.js");
-        if (!pdf.canEncode(pages)) {   // มีภาษาไทย / ตัวอักษรพิเศษ → หน้าพิมพ์ HTML แบบเดิม
+        if (!pdf.canEncode(pages)) {   // มีภาษาไทย / ตัวอักษรพิเศษ → หน้าพิมพ์ HTML
           if (win) { win.document.open(); win.document.write(f.packingListHtml(pages, { title: name })); win.document.close(); }
           else if (!f.printPackingList(pages, { title: name })) mlsToast("เบราว์เซอร์บล็อกหน้าต่างพิมพ์ — อนุญาต popup แล้วลองใหม่", "warn");
         } else {
@@ -3102,9 +3073,8 @@ function PackFormBtns({ getBoxes, project, ship = "", disabled }) {
 }
 let _cpKey = 0;
 const cpKey = () => `n${++_cpKey}`;
-// ช่องแก้ไขในตาราง: พิมพ์ได้อิสระ แล้วส่งค่าตอนออกจากช่อง / กด Enter (ไม่งั้นแถวกระโดดย้ายกลุ่มทุกตัวอักษร)
-// ★ 2026-12-07 ผู้ใช้ "ไม่สวยเลย" (รายการเลือกกล่อง / ชิป / ตู้ เป็นกล่องดำของเบราว์เซอร์) → รายการแนะนำของแอปเอง
-//   list = id ของ <datalist> เดิม (อ่านตัวเลือกจากนั้น) · พิมพ์เพื่อกรอง · ↑ ↓ เลือก · Enter / คลิก = ใช้ · Esc = ยกเลิก
+// ส่งค่าตอนออกจากช่อง / Enter (ไม่งั้นแถวกระโดดย้ายกลุ่มทุกตัวอักษร)
+// list = id ของ <datalist> ที่อ่านตัวเลือก แต่แสดงเป็นรายการของแอปเอง
 function CpCell({ value, onCommit, width = 90, mono = true, list, placeholder, title, testid, num = false, autoFocus = false, onDone }) {
   const [v, setV] = useState(value == null ? "" : String(value));
   const [open, setOpen] = useState(false); const [hi, setHi] = useState(0); const [opts, setOpts] = useState([]);
@@ -3115,7 +3085,7 @@ function CpCell({ value, onCommit, width = 90, mono = true, list, placeholder, t
   const shown = !list ? [] : (q && q !== String(value == null ? "" : value).toUpperCase() ? opts.filter((o) => o.v.toUpperCase().includes(q) || o.t.toUpperCase().includes(q)).sort((x, y) => y.v.toUpperCase().startsWith(q) - x.v.toUpperCase().startsWith(q)) : opts).slice(0, 80);   // ขึ้นต้นตรงก่อน: พิมพ์ "#07" ต้องเห็นชิป #07 ก่อนกล่องที่แค่คำอธิบายมี #07
   const picked = useRef(false);   // เลือกจากรายการแล้ว = ส่งค่าแล้ว · ตอนออกจากช่องไม่ต้องส่งซ้ำ (กันย้ายรายการ 2 ครั้ง)
   const pick = (o) => { picked.current = true; setV(o.v); setOpen(false); commit(o.v); };
-  // ★ 2026-12-07 ผู้ใช้ "มันทับกัน" — รายการถูกกล่องถัดไป / กรอบตารางบัง → วางแบบ fixed ตามตำแหน่งช่อง · ที่ด้านล่างไม่พอ = เปิดขึ้นข้างบน
+  // วางรายการแบบ fixed กันถูกกล่องถัดไป/กรอบตารางบัง · ที่ด้านล่างไม่พอ = เปิดขึ้นบน
   const inp = useRef(null); const [pos, setPos] = useState(null);
   useEffect(() => {
     if (!open) return undefined;
@@ -3146,8 +3116,7 @@ function CpCell({ value, onCommit, width = 90, mono = true, list, placeholder, t
         </span>) : null}
     </span>);
 }
-// ★ 2026-12-07 ผู้ใช้ "ทำเป็นแบบฟอร์ม excel" (Packing List) — ช่องในฟอร์มแสดงเป็นข้อความเหมือน Excel · คลิก / Tab เข้า = แก้ (ใช้ CpCell)
-//   ไม่สร้างช่องกรอกทุกช่องพร้อมกัน (ฟอร์มหลายร้อยบั้ง) → เบา
+// ช่องแสดงเป็นข้อความ คลิก/Tab เข้าจึงเป็นช่องกรอก: ฟอร์มหลายร้อยบั้งจะได้ไม่หนัก
 const bunkLike = (b) => /-[CW]-?\d+[A-Z]?$/i.test(String((b && b.box_no) || ""));   // ชื่อแบบบั้งแผง (…-C01 / -W03) — กล่องเปล่าที่สร้างจาก CNTR PDF
 function XCell({ value, onCommit, num = false, list, testid, title, placeholder, fmt, mono = false }) {
   const [ed, setEd] = useState(false);
@@ -3156,46 +3125,41 @@ function XCell({ value, onCommit, num = false, list, testid, title, placeholder,
   return <span className="xc" tabIndex={0} role="button" title={title || "คลิกเพื่อแก้"} data-testid={testid} onClick={() => setEd(true)} onFocus={() => setEd(true)}>{t == null || t === "" ? <i>{placeholder || " "}</i> : t}</span>;
 }
 
-// ══════════════════════════════════════════════════════════════════════════
 // ลงแพ็กกิ้ง (ตารางแพ็กกิ้ง) — วางไฟล์ใบแพ็ก PDF / Excel → ได้ตาราง → แก้ได้ → บันทึกแบบปกติ หรือแบบ Modify
-//   ★ 2026-11-23 ผู้ใช้: "ให้ลงข้อมูลคล้าย ๆ ปล่อยงาน แต่เป็น packing ให้ลงไฟล์ pdf หรือ excel แล้วจะได้ตารางแพ็กกิ้งมา
-//      ให้สามารถแก้ตารางได้ แล้วเลือกว่าจะแก้เป็น modify หรือแก้ธรรมดาได้"
 //   1 การ์ด = 1 กล่อง / บั้ง (เลขกล่อง · ชิป · ตู้ · รายการข้างใน) · แก้ได้ทุกช่อง · ย้ายรายการไปกล่องอื่นได้
 //   บันทึกปกติ = บันทึกเฉย ๆ · บันทึกเป็น Modify = ต้องใส่เหตุผล แล้วระบบเก็บ "M-เลขที่ + เหตุผล + สิ่งที่เปลี่ยน" เป็นประวัติ (ลบ / แก้ไม่ได้)
-//   ตัวอ่านไฟล์ + กติกา: packingForms.js / containerPlan.js · ฐานข้อมูล: migration-packing-table-2026-11-23.sql
-// ══════════════════════════════════════════════════════════════════════════
+//   ตัวอ่านไฟล์ + กติกา: packingForms.js / containerPlan.js · ฐานข้อมูล: migration-packing-table
 function PackingTableModal({ user, projects, initialProjectId = "", pid: ctlPid, onPid, onClose }) {
   const ctl = ctlPid !== undefined;
   const [projectId, setProjectId] = useState(ctl ? ctlPid : initialProjectId || (projects.length === 1 ? projects[0].id : ""));
-  // ★ 2026-12-07 ผู้ใช้ "ใส่ ship มันหายไป" — ใส่ชิป / ตู้แล้วกล่องย้ายไปอยู่ในกลุ่มชิป / ตู้นั้น (ที่อื่นในหน้า) → เลื่อนตามไปที่กล่อง + กระพริบให้เห็น
+  // ใส่ชิป / ตู้แล้วกล่องย้ายกลุ่มไปที่อื่นในหน้า → เลื่อนตาม + กระพริบ
   const [flashK, setFlashK] = useState(null);
   const follow = (k) => { setFlashK(k); requestAnimationFrame(() => requestAnimationFrame(() => { const el = document.querySelector(`[data-k="${k}"]`); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); })); setTimeout(() => setFlashK((x) => (x === k ? null : x)), 2200); };
   const [boxes, setBoxes] = useState([]); const boxesRef = useRef([]); boxesRef.current = boxes;       // [{ _k, id?, box_no, kind, title, location, level, ship, cntr, items: [{ _k, … }], has_bunk, packed, _dirty, _new }]
   const [base, setBase] = useState([]);         // สำเนาตอนโหลด — ใช้หาสิ่งที่เปลี่ยน
   const [deleted, setDeleted] = useState([]);
   const [dates, setDates] = useState({}); const [newDates, setNewDates] = useState({});
-  // ★ 2026-12-07 ขนาดตู้ (1X45' / 1X40') — อ่านจากแบบลงตู้ PDF หรือพิมพ์ที่หัวตู้ · ไปช่อง Q'ty Container ของ Shipment Loading
+  // ขนาดตู้ (1X45' / 1X40') อ่านจากแบบลงตู้ PDF หรือพิมพ์ที่หัวตู้ → ช่อง Q'ty Container ของ Shipment Loading
   const [sizes, setSizes] = useState({}); const [newSizes, setNewSizes] = useState({});
   const [state, setState] = useState("idle");
   const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
   const [notes, setNotes] = useState([]);
   const [open, setOpen] = useState(() => new Set());
-  // ★ 2026-12-07 ผู้ใช้ "ทำเป็นตารางรวมได้ไหม" — มุมมอง ตารางรวม (1 แถว = 1 แผง แบบชีต "Data L1-L4" ใน Pack Unit L1-4.xlsx) / ฟอร์ม Excel (1 กล่อง = 1 ฟอร์ม)
-  const [view, setView] = useState("table");   // ★ 2026-12-07 ผู้ใช้ "ฟอม Packing List หายไปไหน" — เอาปุ่มสลับ ตาราง / ฟอร์ม Packing List กลับมา
+  // มุมมอง: ตารางรวม (1 แถว = 1 แผง แบบชีต "Data L1-L4" ของ Pack Unit) / ฟอร์ม Excel (1 กล่อง = 1 ฟอร์ม)
+  const [view, setView] = useState("table");
   const [formLim, setFormLim] = useState(40); const lim = view === "form" ? formLim : formLim * 4;
   const [q, setQ] = useState(""); const [ship, setShip] = useState("*"); const kind = "*";
   const [lib, setLib] = useState(null);         // { pf: packingForms, cp: containerPlan }
   const fileRef = useRef(null); const drop = useRef(null); const [over, setOver] = useState(false);
-  // ★ 2026-11-23 ผู้ใช้: "ให้เอาไฟล์มาวางเลยได้ไหม แบบที่สร้าง release" → วางไฟล์ได้ทันทีโดยยังไม่เลือกโปรเจค
-  //   ระบบเดาโปรเจคจากชื่อในใบแพ็ก (เจอโปรเจคเดียวที่เข้าได้ = เลือกให้) · ไม่เจอ = ตารางขึ้นก่อน แล้วเลือกโปรเจคตอนจะบันทึก
-  //   กล่องที่วางไว้ก่อน (pending) ถูกรวมเข้ากับข้อมูลของโปรเจคเมื่อเลือกโปรเจค
+  // วางไฟล์ได้โดยยังไม่เลือกโปรเจค: เดาจากชื่อในใบแพ็ก (เข้าได้โปรเจคเดียว = เลือกให้)
+  // กล่องที่วางไว้ก่อน (pending) รวมเข้ากับข้อมูลโปรเจคเมื่อเลือกโปรเจค
   const libRef = useRef(null); const pendingRef = useRef(null);
   useEffect(() => { libRef.current = lib; }, [lib]);
   useEffect(() => { Promise.all([import("./packingForms.js"), import("./containerPlan.js"), import("./packingListForm.js")]).then(([pf, cp, plf]) => setLib({ pf, cp, plf })).catch((e) => setErr("โหลดตัวอ่านไม่สำเร็จ: " + (e?.message || e))); }, []);
   const withKeys = (list) => list.map((b) => ({ ...b, _k: b._k || b.id || cpKey(), items: (b.items || []).map((i) => ({ ...i, _k: i._k || cpKey() })) }));
   const plain = (list) => list.filter((b) => !b._del).map((b) => ({ box_no: b.box_no, ship: b.ship || "", cntr: b.cntr || "", title: b.title || "", location: b.location || "", level: b.level || "", items: (b.items || []).map(({ _k, ...i }) => i) }));
 
-  // ★ 2026-12-07 ผู้ใช้ "ไม่เอา modify บันทึกให้เลย กด ctrl+z ย้อยได้" — บันทึกอัตโนมัติ · Ctrl+Z ย้อนทีละขั้น (เก็บสภาพก่อนแก้แต่ละครั้ง)
+  // บันทึกอัตโนมัติ · Ctrl+Z ย้อนทีละขั้น (เก็บสภาพก่อนแก้แต่ละครั้ง)
   const hist = useRef([]); const skipHist = useRef(false); const prevSnap = useRef(null);
   const load = useCallback(async (pid, opt = {}) => {
     skipHist.current = true;
@@ -3204,7 +3168,8 @@ function PackingTableModal({ user, projects, initialProjectId = "", pid: ctlPid,
     try {
       const [r, sz, st] = await Promise.all([packingList(pid), getContainerSizes(pid).catch(() => ({})), getShipmentSites(pid).catch(() => ({}))]);
       if (!r.ok) { setBoxes([]); setState("missing"); return; }
-      // ★ 2026-12-07 ที่โหลดของชิป (Artclad / Wangnoi) อยู่ใน state เดียวกับขนาดตู้ คีย์ "site:#BB04" — ได้บันทึกอัตโนมัติ / Ctrl+Z ไปด้วย · ตอนบันทึกแยกส่งคนละตาราง
+      // ที่โหลดของชิป (Artclad / Wangnoi) อยู่ใน state เดียวกับขนาดตู้ คีย์ "site:#BB04" → ได้บันทึกอัตโนมัติ/Ctrl+Z ด้วย
+      // ตอนบันทึกแยกส่งคนละตาราง
       setSizes({ ...(sz || {}), ...Object.fromEntries(Object.entries(st || {}).map(([k, v]) => ["site:" + k, v])) });
       let list = withKeys(r.boxes); const pend = pendingRef.current; pendingRef.current = null;
       setBase(plain(list)); setDeleted([]); setDates(r.dates || {});
@@ -3213,8 +3178,8 @@ function PackingTableModal({ user, projects, initialProjectId = "", pid: ctlPid,
         list = withKeys(m.boxes);
       } else if (!opt.snap) { setNewDates({}); setNewSizes({}); }
       if (opt.snap) {
-        // ★ 2026-12-08 ทดสอบหน้าจอ: หลังบันทึกอัตโนมัติ โหลดใหม่ทั้งตาราง → แถวรายการได้ key ใหม่ ช่องที่กำลังพิมพ์ปิดเอง (ตัวอักษรหาย)
-        //   และของที่แก้ระหว่างกำลังบันทึกถูกทับด้วยค่าจากฐานข้อมูล → คง key เดิม (กล่อง / แถว) + กล่องที่แก้ระหว่างบันทึก ใช้ของบนจอ (รอบันทึกรอบถัดไป)
+        // โหลดใหม่หลังบันทึกอัตโนมัติ: คง key เดิม (กล่อง/แถว) ไม่งั้นช่องที่กำลังพิมพ์ปิดเอง
+        // กล่องที่แก้ระหว่างบันทึก ใช้ของบนจอ (รอบันทึกครั้งถัดไป)
         const bk = (v) => libRef.current ? libRef.current.pf.boxKey(v) : String(v || "").trim().toUpperCase();
         const savedDel = new Set(opt.snapDel || []);
         setDeleted((d) => d.filter((x) => !savedDel.has(x)));
@@ -3242,7 +3207,7 @@ function PackingTableModal({ user, projects, initialProjectId = "", pid: ctlPid,
   const changes = useMemo(() => [...(lib ? lib.pf.diffPacking(base, plain(boxes)) : []), ...dateChanges], [lib, base, boxes, dateChanges]);
   const sizeChanged = Object.keys(newSizes).some((c) => (newSizes[c] || "") !== (sizes[c] || ""));
   const dirty = boxes.some((b) => b._dirty) || deleted.length > 0 || dateChanges.length > 0 || sizeChanged;
-  // ★ 2026-12-07 ผู้ใช้ "ลง pdf ทำมัยยังไม่มีชีป" — นำเข้าแล้วยังไม่บันทึก แท็บ Shipment Loading (อ่านจากที่บันทึกแล้ว) เลยว่าง → บอกแท็บนั้นว่ามีของค้างบันทึก
+  // แท็บ Shipment Loading อ่านจากที่บันทึกแล้ว → ต้องบอกแท็บนั้นว่ามีของค้างบันทึก
   const dirtyN = boxes.filter((b) => b._dirty).length + deleted.length + dateChanges.length;
   useEffect(() => { window.__pkState = { pid: projectId, dirty: dirtyN, busy }; window.dispatchEvent(new CustomEvent("pk-state", { detail: window.__pkState })); }, [projectId, dirtyN, busy]);
   async function changeProject(pid) {
@@ -3268,21 +3233,21 @@ function PackingTableModal({ user, projects, initialProjectId = "", pid: ctlPid,
   async function readFiles(files) {
     if (!files.length || !lib) return;
     setBusy(true); setErr("");
-    files = lib.pf.oldestFirst(files);   // ★ 2026-12-01 กล่องเดียวกันหลายไฟล์ = ไฟล์ใหม่กว่า (REV / วันที่ในชื่อ / เวลาแก้ไข) ชนะ
+    files = lib.pf.oldestFirst(files);   // กล่องเดียวกันหลายไฟล์ = ไฟล์ใหม่กว่า (REV / วันที่ในชื่อ / เวลาแก้ไข) ชนะ
     const fromFile = new Map();          // กล่อง → ไฟล์ล่าสุดในรอบนี้ที่ให้กล่องนั้น
     let cur = boxes; const out = []; const nd = {}; const nz = {}; const opened = new Set(); const projNames = [];
     const place = (rows) => {   // ชิป / ตู้ จากแผนลงตู้ → ใส่ให้กล่อง (ไม่มีกล่อง = สร้างกล่องเปล่า)
       let n = 0, made = 0, blank = 0; const idx = new Map(cur.map((b, i) => [lib.pf.boxKey(b.box_no), i])); const next = cur.slice();
-      // ★ 2026-12-07 ผู้ใช้ "บางทีก็มีการย้ายบั้งไปชิปใหม่ … แยกชิปออกเป็น 2 ชิป" (Shipment Loading.xlsx) → ไฟล์ใหม่ชนะ · บอกว่าบั้งไหนย้ายชิป / ตู้
-      //   ไฟล์ที่มีเลขตู้ = บั้งที่ไฟล์ไม่ระบุตู้ → ล้างตู้เดิม (เดิมค้างตู้เก่า เช่น ย้ายออกจาก Con No.66 แต่ยังนับอยู่ในตู้ 66)
+      // ย้ายชิป/ตู้: ไฟล์ใหม่ชนะ + บอกว่าบั้งไหนย้าย
+      // ไฟล์ที่มีเลขตู้: บั้งที่ไฟล์ไม่ระบุตู้ → ล้างตู้เดิม (ไม่งั้นยังนับอยู่ในตู้เก่า)
       const hasCntr = rows.some((r) => r.container_no); const moved = [];
-      // ★ 2026-12-01 ชื่อไม่ตรงตัว → ลองชื่อใกล้เคียง (ตรงกล่องเดียวเท่านั้น) ก่อนสร้างกล่องเปล่า
+      // ชื่อไม่ตรงตัว → ลองชื่อใกล้เคียง (ตรงกล่องเดียวเท่านั้น) ก่อนสร้างกล่องเปล่า
       const al = new Map(); cur.forEach((b, i) => { const a = lib.pf.boxAlias(b.box_no); al.set(a, al.has(a) ? -1 : i); }); const near = [];
       for (const r of rows) {
         let k = lib.pf.boxKey(r.bunk_no); if (!k) continue;
         if (!idx.has(k)) { const a = al.get(lib.pf.boxAlias(r.bunk_no)); if (a != null && a >= 0) { near.push(`${r.bunk_no} → ${next[a].box_no}`); k = lib.pf.boxKey(next[a].box_no); } }
         if (!idx.has(k)) { const nm = lib.pf.cleanBoxNo(r.bunk_no) || String(r.bunk_no).toUpperCase(); k = lib.pf.boxKey(nm); if (idx.has(k)) { near.push(`${r.bunk_no} → ${nm}`); }
-          // ★ 2026-12-01 Bunking & Container Plan จริง: แถวบั้งที่ยังไม่มีทั้งตู้และชิป + ไม่มีกล่องนี้ในตาราง → ไม่มีอะไรให้ใส่ = ข้าม (เดิมสร้างกล่องเปล่า 47 ใบจากชีตที่คัดลอกมา)
+          // แถวบั้งที่ไม่มีทั้งตู้และชิป + ไม่มีกล่องนี้ในตาราง → ข้าม (ไม่งั้นได้กล่องเปล่าจากชีตที่คัดลอกมา)
           else if (!r.shipment && !r.container_no) { blank++; continue; }
           else { idx.set(k, next.length); next.push({ _k: cpKey(), box_no: nm, kind: /-[CW]-?\d+[A-Z]?$/i.test(nm) ? "panel" : "loose", title: "", location: "", level: "", ship: r.shipment || "", cntr: r.container_no || "", items: [], _dirty: true, _new: true }); made++; continue; } }
         const o = next[idx.get(k)]; const s2 = (r.shipment ? lib.cp.keepSubShip(o.ship, r.shipment) : o.ship) || "", c2 = r.container_no || (hasCntr && r.shipment ? "" : o.cntr || "");
@@ -3331,7 +3296,7 @@ function PackingTableModal({ user, projects, initialProjectId = "", pid: ctlPid,
           let zN = 0; for (const [c, z] of Object.entries(pl.sizes || {})) if (z && (nz[c] ?? newSizes[c] ?? sizes[c]) !== z) { nz[c] = z; zN++; }
           if (zN) parts.push(`ขนาดตู้ ${nc(zN)} ตู้ (จากความยาวในตู้ในแบบ)`);
           parts.push(`ชิป / ตู้ ${nc(pl.rows.length)} บั้ง → ${r.n ? `ใส่ / เปลี่ยนให้ ${nc(r.n)} กล่อง` : "ตรงกับในตารางแล้ว ไม่มีอะไรเปลี่ยน"}${r.made ? ` · สร้างบั้งเปล่า ${nc(r.made)} (มีชิป / ตู้ แต่ยังไม่มีแผง — นำเข้าไฟล์ Build Sheet แล้วแผงจะเข้าบั้งเหล่านี้ ชิป / ตู้ยังอยู่)` : ""}${dN ? ` · วันที่ชิป ${nc(dN)}` : ""}`);
-          // ★ 2026-12-07 ผู้ใช้ "วันที่ ไม่ขึ้น" — แบบลงตู้ CNTR PDF ไม่มีวันที่โหลด (มีแค่ชิป / ตู้ / บั้ง) · วันที่อยู่ในไฟล์ Shipment Loading (Excel)
+          // แบบลงตู้ CNTR PDF ไม่มีวันที่โหลด (มีแค่ชิป / ตู้ / บั้ง) · วันที่อยู่ในไฟล์ Shipment Loading (Excel)
           const noDate = [...shipsIn].filter((sn) => sn && !(nd[sn] ?? dates[sn]) && cur.some((b) => (b.ship || "") === sn)).length;   // ชิปที่แยกเป็นชิปย่อยหมดแล้ว (#BB05 → -1 / -2) ไม่นับ
           if (noDate && !Object.keys(pl.dates || {}).length) parts.push(`⚠ ไฟล์นี้ไม่มีวันที่โหลด — ${nc(noDate)} ชิปยังไม่มีวันที่: ใส่วันที่โหลดที่หัวชิป (ช่อง "วันที่") — ไฟล์ Shipment Loading แอปสร้างให้จากข้อมูลนี้`);
         }
@@ -3347,8 +3312,8 @@ function PackingTableModal({ user, projects, initialProjectId = "", pid: ctlPid,
     setNotes((o) => [...out, ...o].slice(0, 150)); if (opened.size) setOpen((o) => new Set([...o, ...opened]));
     setBusy(false);
   }
-  // ★ 2026-12-07 ผู้ใช้ "ออกแบบให้คนทำงานเข้าใจง่าย: ลง Excel Build Sheet → ได้ตาราง Build Sheet กับ Packing list · ลง PDF CNTR → ได้ชิป / วันที่ อัปเดต Packing list"
-  //   ปุ่มเดียว "นำเข้าไฟล์": Excel Build Sheet (หัว Address # / Bunk #) = บันทึกเป็น Build Sheet ของโปรเจค แล้วใส่บั้ง / แผงในตารางให้ทันที · ไฟล์อื่น (CNTR PDF / Shipment Loading / ใบแพ็ก) = ชิป / ตู้ / วันที่
+  // ปุ่มเดียว: Excel Build Sheet (หัว Address # / Bunk #) = บันทึกเป็น Build Sheet แล้วใส่บั้ง/แผงในตาราง
+  // ไฟล์อื่น (CNTR PDF / Shipment Loading / ใบแพ็ก) = ชิป / ตู้ / วันที่
   const [queue, setQueue] = useState(null);
   useEffect(() => { if (queue && !busy && lib) { const q = queue; setQueue(null); readFiles(q); } }, [queue, busy, lib]);
   async function importAny(files) {
@@ -3378,8 +3343,7 @@ function PackingTableModal({ user, projects, initialProjectId = "", pid: ctlPid,
     else readFiles(rest);
   }
   const onPick = (e) => { const fs = [...(e.target.files || [])]; e.target.value = ""; importAny(fs); };
-  // ★ 2026-12-07 ผู้ใช้ "ทำเลย" (ลงกล่อง loose จากโฟลเดอร์ Packing list ship Loose): เลือกทั้งโฟลเดอร์ → อ่านทุกโฟลเดอร์ย่อย
-  //   ข้ามไฟล์ล็อก (~$) / Thumbs · โฟลเดอร์ย่อยที่มี Excel แล้ว ข้าม PDF (เป็นใบพิมพ์ของ Excel เดียวกัน)
+  // อ่านทุกโฟลเดอร์ย่อย · ข้ามไฟล์ล็อก (~$) / Thumbs · โฟลเดอร์ย่อยที่มี Excel แล้วข้าม PDF (ใบพิมพ์ของ Excel เดียวกัน)
   const folderRef = useRef(null);
   const onPickFolder = (e) => { const fs = [...(e.target.files || [])]; e.target.value = ""; if (lib) importAny(lib.pf.folderFiles(fs)); };
   const onDrop = (e) => { e.preventDefault(); setOver(false); importAny([...(e.dataTransfer?.files || [])]); };
@@ -3389,8 +3353,7 @@ function PackingTableModal({ user, projects, initialProjectId = "", pid: ctlPid,
 
   // ── แก้ไข ──
   const editBox = (k, patch) => setBoxes((bs) => bs.map((b) => (b._k === k ? { ...b, ...patch, _dirty: true } : b)));
-  // ★ 2026-12-08 ทดสอบหน้าจอ: เปลี่ยนเลขกล่องเป็นเลขที่มีอยู่แล้ว → เดิมหน้าจอรับไว้ แล้วบันทึกอัตโนมัติไม่ผ่าน (ข้อความอยู่บนสุด มองไม่เห็น)
-  //   → ไม่รับตั้งแต่ตอนพิมพ์ + บอกทันทีว่าซ้ำกับกล่องไหน
+  // เลขกล่องซ้ำไม่รับตั้งแต่ตอนพิมพ์ + บอกว่าซ้ำกับกล่องไหน (ไม่งั้นไปล้มตอนบันทึกอัตโนมัติ)
   const boxKey = (v) => String(v || "").trim().toUpperCase().replace(/\s+/g, " ");
   const renameBox = (k, v) => {
     const nv = String(v || "").trim().toUpperCase();
@@ -3400,7 +3363,6 @@ function PackingTableModal({ user, projects, initialProjectId = "", pid: ctlPid,
   };
   const editItem = (k, ik, patch) => setBoxes((bs) => bs.map((b) => (b._k === k ? { ...b, _dirty: true, items: b.items.map((i) => (i._k === ik ? { ...i, ...patch } : i)) } : b)));
   const addItem = (k) => { if (!lib) return; const ik = cpKey(); setBoxes((bs) => bs.map((b) => (b._k === k ? { ...b, _dirty: true, items: [...b.items, { ...lib.pf.blankItem(), _k: ik }] } : b)));
-    // ★ 2026-12-08 เปิดช่องเบอร์ของแถวใหม่ให้พิมพ์ทันที (แถวสุดท้ายของกล่องนี้)
     setTimeout(() => { const r = document.querySelector(`[data-testid="pt-box"][data-k="${k}"]`); let n = r && r.nextElementSibling; while (n && !n.querySelector('[data-testid="pt-row"]') && !n.matches('[data-testid="pt-box"]')) n = n.nextElementSibling; const rows = n ? n.querySelectorAll('[data-testid="pt-row"]') : []; const last = rows[rows.length - 1]; const el = last && (last.querySelector('[data-testid="pt-item"]') || last.querySelector('[role="button"]')); if (el) el.click(); }, 60); };
   const delItemNow = (k, ik) => setBoxes((bs) => bs.map((b) => (b._k === k ? { ...b, _dirty: true, items: b.items.filter((i) => i._k !== ik) } : b)));
   async function delItem(k, ik) {
@@ -3426,8 +3388,8 @@ function PackingTableModal({ user, projects, initialProjectId = "", pid: ctlPid,
     if (r.removed) mlsToast("บั้งพักว่างแล้ว — ลบออกจากตารางให้แล้ว", "info");
   }
 
-  // ★ 2026-12-07 ผู้ใช้ "แพ็กกิ้ง (Packing) แอพทำให้เลย ตาม Bunk Position" → บั้งแผงจาก Build Sheet (1 Bunk # = 1 บั้ง · แผงเรียงตำแหน่ง A B C D)
-  //   ใส่เป็นกล่องใหม่ในตาราง (ยังไม่บันทึก) ให้ตรวจ / แก้ก่อนกดบันทึก · บั้ง / แผงที่มีในตารางแล้วไม่แตะ
+  // บั้งแผงจาก Build Sheet (1 Bunk # = 1 บั้ง · แผงเรียงตำแหน่ง A B C D) เป็นกล่องใหม่ยังไม่บันทึก
+  // บั้ง / แผงที่มีในตารางแล้วไม่แตะ
   async function fromBuild(opts = {}) {
     const auto = !!opts.auto; const src = opts.files && opts.files.length ? (opts.files.length > 1 ? `Build Sheet ${opts.files.length} ไฟล์` : opts.files[0]) : "Build Sheet";
     const proj = projects.find((x) => x.id === projectId); if (!proj || !lib) return;
@@ -3435,11 +3397,11 @@ function PackingTableModal({ user, projects, initialProjectId = "", pid: ctlPid,
     try {
       const { model } = await loadBuildSheet(proj);
       const r = lib.pf.boxesFromBuild(model.rows, boxes);
-      // ★ 2026-12-07 ผู้ใช้ "ทำไมไม่มีขนาด" → เติมกว้าง / สูง จากขนาดแผงในใบหลัก (ช่องที่ยังว่างเท่านั้น) ให้บั้งที่มีอยู่แล้วด้วย
+      // เติมกว้าง / สูง จากขนาดแผงในใบหลักให้บั้งที่มีอยู่แล้ว (ช่องที่ยังว่างเท่านั้น)
       const fill = lib.pf.fillSizes(boxes, model.sizes || {});
       const noSize = (model.noSize || []);
       const sizeMsg = noSize.length ? `แผง ${nc(noSize.length)} แบบยังไม่มีขนาด กว้าง × สูง (${noSize.slice(0, 5).join(", ")}${noSize.length > 5 ? " …" : ""}) — Packing List จะยังไม่มีขนาดของแผงเหล่านี้ · เติมได้ที่กล่อง "ขนาดแผง" ใต้แถบค้นหา` : "";
-      // ★ 2026-12-07 ผู้ใช้ "บางทีก็มีการย้าย … ย้ายสลับแผง ย้ายแผง" → แผงที่ Build Sheet ให้อยู่คนละบั้งกับในตาราง = ถามก่อนย้าย
+      // แผงที่ Build Sheet ให้อยู่คนละบั้งกับในตาราง = ถามก่อนย้าย
       let base0 = fill.boxes, mv = null;
       if (r.moves.length) {
         const ls = r.moves.slice(0, 10).map((m) => `• ${m.addr} (${m.unit}${m.pos ? ` ตำแหน่ง ${m.pos}` : ""}): ${m.from} → ${m.to}`).join("\n");
@@ -3472,8 +3434,8 @@ ${ls}${r.moves.length > 10 ? `
       for (const { _auto, ...nb } of r.boxes) {
         const i = base0.findIndex((b) => b && b._new && lib.pf.boxKey(b.box_no) === lib.pf.boxKey(nb.box_no));
         if (i < 0) {
-          // ★ 2026-12-07 ลง CNTR PDF ก่อน ① → มีบั้งเปล่า (มีชิป / ตู้ ไม่มีแผง) ชื่อตาม PDF เช่น BB-LOB-L10-C01 แต่ Build Sheet เขียน BB-L10-LOB-C01
-          //   → ใส่แผงเข้าบั้งเปล่าชื่อใกล้เคียงนั้น (ตรงใบเดียว) ไม่สร้างบั้งซ้ำ · ชิป / ตู้เดิมอยู่ครบ
+          // ลง CNTR PDF ก่อน = มีบั้งเปล่าที่ชื่ออาจเรียงต่างจาก Build Sheet (BB-LOB-L10-C01 / BB-L10-LOB-C01)
+          // → ใส่แผงเข้าบั้งเปล่าชื่อใกล้เคียง (ตรงใบเดียว) ไม่สร้างบั้งซ้ำ
           if (!base0.some((b) => b && lib.pf.boxKey(b.box_no) === lib.pf.boxKey(nb.box_no))) {
             const al = lib.pf.boxAlias(nb.box_no); const hit = base0.filter((b) => b && !(b.items || []).length && lib.pf.boxAlias(b.box_no) === al);
             if (hit.length === 1) { fresh.push({ ...nb, box_no: hit[0].box_no }); continue; }
@@ -3490,10 +3452,10 @@ ${ls}${r.moves.length > 10 ? `
     finally { setBusy(false); }
   }
   function addBox() { const k = cpKey(); setBoxes((bs) => [{ _k: k, box_no: "", kind: "loose", title: "", location: "", level: "", ship: ship !== "*" ? ship : "", cntr: "", items: [], _dirty: true, _new: true }, ...bs]); setOpen((o) => new Set([...o, k]));
-    setTimeout(() => { const el = document.querySelector(`[data-testid="pt-box"][data-k="${k}"] [data-testid="pt-boxno"]`); if (el) { el.scrollIntoView({ block: "center" }); el.click(); } }, 60); }   // ★ 2026-12-08 เปิดช่องเลขกล่องให้พิมพ์ทันที
-  // ★ 2026-12-07 ผู้ใช้ "กดลบแล้วมันไม่เตือน" — ลบกล่อง / ลบแถว ถามก่อนทุกครั้ง (บอกว่าลบอะไร · ยังไม่หายจริงจนกดบันทึก)
-  // ★ 2026-12-08 ผู้ใช้ "แก้คอลัมเองได้ไหม" — กล่อง Ship loose: เปลี่ยนชื่อหัวคอลัมน์ / เพิ่ม / ลบ / ย้ายซ้ายขวา (บันทึกที่กล่อง · Excel / PDF ตามนี้)
-  //   กล่องที่ยังเป็นฟอร์มมาตรฐาน = แก้ครั้งแรกจะเก็บคอลัมน์มาตรฐานเป็นของกล่องก่อน · ค่าข้อความในช่อง (item.x[หัว]) ย้ายตามชื่อใหม่
+    setTimeout(() => { const el = document.querySelector(`[data-testid="pt-box"][data-k="${k}"] [data-testid="pt-boxno"]`); if (el) { el.scrollIntoView({ block: "center" }); el.click(); } }, 60); }
+  // ลบกล่อง / แถว ถามก่อนทุกครั้ง (ยังไม่หายจริงจนบันทึก)
+  // กล่อง Ship loose แก้หัวคอลัมน์ได้: ฟอร์มมาตรฐานแก้ครั้งแรกจะเก็บคอลัมน์มาตรฐานเป็นของกล่องก่อน
+  // ค่าในช่อง (item.x[หัว]) ย้ายตามชื่อใหม่ · Excel / PDF ตามนี้
   function colEdit(b, op, j, v) {
     if (!lib) return; const r = lib.plf.editLooseCols(b, op, j, v);
     if (r.err) { mlsToast(r.err, "warn"); return; }
@@ -3509,15 +3471,15 @@ ${ls}${r.moves.length > 10 ? `
 
   // วันที่ของชิป (แก้ที่หัวชิป) · ย้ายทั้งตู้ไปชิปอื่น (ทุกกล่องในตู้) — บันทึกพร้อมปุ่มบันทึก
   const setShipDate = (sn, v) => { if (!sn) return; setNewDates((o) => ({ ...o, [sn]: v || "" })); };
-  // ★ 2026-12-07 กล่อง loose จากโฟลเดอร์ ship Loose ยังไม่มีชิป (66 กล่อง) — ค้นหา (เช่น "-A1") แล้วใส่ชิปทีเดียวให้ทุกกล่องที่ค้นเจอ
+  // กล่อง loose จากโฟลเดอร์ยังไม่มีชิป — ค้นหาแล้วใส่ชิปทีเดียวให้ทุกกล่องที่ค้นเจอ
   const setShipFor = (list, v) => { const ns = lib ? lib.cp.normShipment(v) : String(v || "").trim(); if (!ns || !list.length) return; const ks = new Set(list.map((b) => b._k));
     setBoxes((bs) => bs.map((b) => (ks.has(b._k) && (b.ship || "") !== ns ? { ...b, ship: ns, _dirty: true } : b))); if (ship !== "*") setShip(ns); };
   const moveContainer = (from, cn, to) => { const t = lib ? lib.cp.normShipment(to) : to; if (!cn || t === from) return; setBoxes((bs) => bs.map((b) => ((b.ship || "") === from && (b.cntr || "") === cn ? { ...b, ship: t, _dirty: true } : b))); };
-  // ★ สร้างบั้ง + QR ให้หน้าเครื่องสแกนแพ็ก จากบั้งแผงในตารางนี้ (แทนหน้า "นำเข้าฟอร์มบั้ง" เดิม) — แผงทุกเบอร์ต้องปล่อยงานในโปรเจคแล้ว
+  // สร้างบั้ง + QR ให้หน้าเครื่องสแกนแพ็ก จากบั้งแผงในตารางนี้ — แผงทุกเบอร์ต้องปล่อยงานในโปรเจคแล้ว
   const qrList = useMemo(() => boxes.filter((b) => b.kind === "panel" && !b.has_bunk && b.id && b.items.length && !isTbdBox(b)), [boxes]);
   const boxOpts = boxes.filter((b) => b.box_no).map((b) => <option key={b._k} value={b.box_no}>{`${b.ship || "ไม่ระบุชิป"} · ${b.cntr || "ไม่ระบุตู้"} · ${b.items.length} รายการ`}</option>);
   const shipOpts = (src) => moveShipOptions(boxes, src).map((o) => <option key={"s" + o.ship} value={o.ship}>{`→ ย้ายไปชิป ${o.ship} · บั้งพัก ${o.box_no}${o.has ? "" : " (สร้างใหม่)"}`}</option>);
-  // ★ 2026-12-01 รายงานสถานะบั้ง (เดิมทำมือส่ง ENCLOS ทุกสัปดาห์) — อ่านจากที่บันทึกแล้ว (ไม่รวมที่ยังไม่บันทึก)
+  // อ่านจากที่บันทึกแล้วเท่านั้น (ไม่รวมที่ยังไม่บันทึก)
   async function exportBunkStatus() {
     if (!projectId || !lib) return;
     setBusy(true); setErr("");
@@ -3533,7 +3495,7 @@ ${ls}${r.moves.length > 10 ? `
   async function makeStationBunks() {
     if (busy || !lib || !projectId) return;
     if (dirty) { setErr("รอให้บันทึกอัตโนมัติเสร็จก่อน (ท้ายหน้าขึ้น “บันทึกอัตโนมัติแล้ว”) แล้วค่อยสร้าง QR"); return; }
-    // ★ 2026-12-07 ผู้ใช้ "ให้กรอก จำไม่ได้" — ไม่ต้องพิมพ์ Release Order: บั้งใช้ใบเดียวกับแผงส่วนใหญ่ในบั้ง
+    // ไม่ต้องพิมพ์ Release Order: บั้งใช้ใบเดียวกับแผงส่วนใหญ่ในบั้ง
     const want = new Set(shown.map((b) => b._k)); let list = qrList.filter((b) => want.has(b._k));
     if (!list.length) { setErr("ไม่มีบั้งแผงที่ต้องสร้าง QR ในรายการที่แสดงอยู่"); return; }
     setBusy(true); setErr(""); let done = 0;
@@ -3541,7 +3503,7 @@ ${ls}${r.moves.length > 10 ? `
       const pms = await listRows("part_master", { filters: { project_id: projectId }, strict: true });
       const have = new Set(pms.map((x) => String(x.part_no || "").trim().toUpperCase()));
       const missing = [...new Set(list.flatMap((b) => b.items.map((i) => String(i.item || "").trim().toUpperCase())))].filter((u) => !have.has(u));
-      // ★ 2026-12-01 ลองแพ็กจริง (A10035 · 1,405 บั้ง): แผงบางบั้งยังไม่ได้ปล่อย → เดิมสร้างไม่ได้ทั้งหมด · ตอนนี้สร้างบั้งที่พร้อม ข้ามบั้งที่ยังขาดแผง (บอกรายการ)
+      // แผงบางบั้งยังไม่ปล่อย: สร้างบั้งที่พร้อม ข้ามบั้งที่ยังขาดแผง (บอกรายการ) ไม่ล้มทั้งหมด
       const missTxt = `แผง ${nc(missing.length)} เบอร์ยังไม่มีในโปรเจคนี้ (ต้องปล่อยงานก่อน): ${missing.slice(0, 15).join(", ")}${missing.length > 15 ? ` … (+${missing.length - 15})` : ""}`;
       const lack = new Set(missing); const skip = list.filter((b) => b.items.some((i) => lack.has(String(i.item || "").trim().toUpperCase())));
       if (skip.length) list = list.filter((b) => !skip.includes(b));
@@ -3625,23 +3587,22 @@ ${ls}${r.moves.length > 10 ? `
     && (!qq || b._new && !b.box_no || `${b.box_no} ${b.title} ${b.cntr} ${b.location} ${b.items.map((i) => `${i.item} ${i.addr || ""}`).join(" ")}`.toUpperCase().includes(qq)))
     .sort((a, b) => (!!b._new && !b.box_no) - (!!a._new && !a.box_no) || String(a.ship || "").localeCompare(String(b.ship || ""), "en", { numeric: true }) || String(a.cntr || "~").localeCompare(String(b.cntr || "~"), "en", { numeric: true }) || String(a.box_no).localeCompare(String(b.box_no), "en", { numeric: true })), [boxes, ship, kind, qq]);
   const allDates = { ...dates, ...newDates }; const thD = (d) => (d ? d.split("-").reverse().join("/") : "");
-  // ★ 2026-12-07 ผู้ใช้ "ทำเป็นแบบฟอร์ม excel" + ไฟล์จริง Pack Unit L1-4.xlsx (ชีต "L1 Ship#BB04") / Packing list ship Loose (Anchor Packing List.xlsx …)
-  //   แต่ละกล่อง = ฟอร์มของมันเอง: บั้งแผง = BUNK NO. / ELEVATION / LEVEL / PROJECT. + No. · Unit No. · Bunk Position · Address Sequence · Description · Width · Height · Sqm · Quantity · Weight
-  //   Ship loose = BOX NO. / LOCATION: / LEVEL / PROJECT NO. + No. · Part Name · Description · Length (Inch) · Length (mm) · Quantity · UoM · Weight · แก้ได้ในฟอร์ม
+  // 1 กล่อง = 1 ฟอร์มตามไฟล์จริง แก้ได้ในฟอร์ม
+  // บั้งแผง = BUNK NO. … Unit No. · Bunk Position · Address Sequence … · Ship loose = BOX NO. … Part Name · Length (Inch/mm) · UoM …
   const projObj = projects.find((x) => x.id === projectId) || null; const projName = projObj ? projObj.name || projObj.code : "";
   const f2 = (v) => (v == null || v === "" || !isFinite(Number(v)) ? "" : Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
-  const fv = (v) => (v == null || v === "" || Number(v) === 0 ? "" : String(Math.round(Number(v) * 100) / 100));   // ★ 2026-12-08 ผู้ใช้ "0 ไม่ต้องแสดง"
+  const fv = (v) => (v == null || v === "" || Number(v) === 0 ? "" : String(Math.round(Number(v) * 100) / 100));   // 0 ไม่ต้องแสดง
   const numC = (b, i, f, ph) => <XCell value={i[f]} num fmt={fv} placeholder={ph} onCommit={(v) => { if (v !== "" && !isFinite(Number(v))) { mlsToast(`"${v}" ไม่ใช่ตัวเลข`, "warn"); return; } editItem(b._k, i._k, { [f]: v === "" ? null : Number(v) }); }} />;
   function sheet(b) {
     const panel = b.kind === "panel"; const its = b.items;
-    const qty = its.reduce((s2, i) => s2 + (panel || !lib ? Number(i.qty) || 0 : lib.plf.looseQty(b, i)), 0); const wt = Math.round(its.reduce((s2, i) => s2 + Math.round((Number(i.wt) || 0) * 100) / 100, 0) * 100) / 100;   // ★ 2026-12-08 รวมค่าที่ปัดทีละแถว (2 ตำแหน่ง) เหมือนช่อง SUM ใน Excel — เดิมจอ 316.06 / Excel 316.07
+    const qty = its.reduce((s2, i) => s2 + (panel || !lib ? Number(i.qty) || 0 : lib.plf.looseQty(b, i)), 0); const wt = Math.round(its.reduce((s2, i) => s2 + Math.round((Number(i.wt) || 0) * 100) / 100, 0) * 100) / 100;   // รวมค่าที่ปัดทีละแถว (2 ตำแหน่ง) เหมือนช่อง SUM ใน Excel ไม่งั้นจอกับ Excel ต่างกัน
     const sqm = its.reduce((s2, i) => { const w = Number(i.w ?? i.len), h = Number(i.h), q = Number(i.qty) || 1; return s2 + (w && h ? (w * h * q) / 1e6 : 0); }, 0);
     const act = (i) => (<>
       <td className="xs-x"><XCell value="" list={isTbdBox(b) ? "pt-mv-" + b._k : "pt-box-list"} placeholder="ย้าย →" testid="pt-moveitem" title="พิมพ์ / เลือกเลขกล่องแล้วกด Enter = ย้ายรายการนี้ไป" onCommit={(v) => moveItem(b._k, i._k, v)} /></td>
       <td className="xs-x"><button type="button" title="ลบแถวนี้" data-testid="pt-delrow" onClick={() => delItem(b._k, i._k)}>✕</button></td></>);
-    // ★ 2026-12-08 ผู้ใช้ "ทำมัยฟอมไม่เหมือนของจริง" — กล่อง loose: คอลัมน์ตามไฟล์จริงของกล่อง (b.cols) หัวตารางพื้นเหลือง · ไม่มี = ฟอร์มมาตรฐาน
+    // กล่อง loose: คอลัมน์ตามไฟล์จริงของกล่อง (b.cols) · ไม่มี = ฟอร์มมาตรฐาน
     const lcols = panel || !lib ? null : lib.plf.looseCols(b); const deflt = lcols === lib?.plf.LOOSE_COLS; const edC = !!lcols && colEd === b._k;
-    // ★ 2026-12-08 ผู้ใช้ "ทำมัยตกขอบดูยาก" — ฟอร์มคอลัมน์เยอะ (Anchor 10 ช่อง) กว้างกว่าครึ่งแถว → ใช้เต็มแถว แทนเลื่อนข้าง
+    // ฟอร์มคอลัมน์เยอะที่กว้างกว่าครึ่งแถว → ใช้เต็มแถว แทนเลื่อนข้าง
     const lw = lcols ? lcols.reduce((s2, c) => s2 + lib.plf.colWeight(c.k), 0) : 0; const wide = lw > 100;
     const nCol = panel ? 10 : lcols ? lcols.length : 8; const lh = lib && !panel ? lib.plf.looseHead(nCol) : { lab: 5, v: 3, th: 2, title: 3 };
     const head = (k, v, extra) => <tr className="xs-h"><th colSpan={panel ? 7 : lh.lab}>{k}</th><td colSpan={nCol - (panel ? 7 : lh.lab)}>{v}</td>{extra}</tr>;
@@ -3672,7 +3633,6 @@ ${ls}${r.moves.length > 10 ? `
           {isTbdBox(b) ? <span className="xs-tag tbd" data-testid="pt-tbd" title="บั้งพัก — รู้แค่ชิป ยังไม่รู้บั้ง · รู้บั้งจริงแล้วย้ายแผงออก (บั้งว่างจะลบเอง)">บั้งพัก · ยังไม่ใช่บั้งจริง</span> : null}
           {b.has_bunk ? <span className="xs-tag ok" title="กล่องนี้เป็นบั้งของหน้าเครื่อง (มี QR)">บั้งหน้าเครื่อง · แพ็กแล้ว {nc(b.packed)}</span> : null}
           {b._new ? <span className="xs-tag">ใหม่</span> : b._dirty ? <span className="xs-tag">แก้แล้ว</span> : null}
-          {/* ★ 2026-12-08 ผู้ใช้ "เพิ่มคอลัมแล้วลบยังไง" — ปุ่มแก้คอลัมน์ชัด ๆ: กดแล้วมีแถวปุ่ม ◀ ✕ ▶ เหนือหัวทุกคอลัมน์ · คลิกชื่อหัว = เปลี่ยนชื่อ · เพิ่ม / กลับฟอร์มมาตรฐาน */}
           {lcols ? <button type="button" className={`xs-coledit${edC ? " on" : ""}`} data-testid="pt-coledit" onClick={() => setColEd(edC ? null : b._k)}>{edC ? "✓ แก้คอลัมน์เสร็จ" : "✎ แก้คอลัมน์"}</button> : null}
           {edC ? <select className="select xs-coladd" value="" data-testid="pt-coladd" title="เพิ่มคอลัมน์ (ใส่หน้าช่อง Quantity)" onChange={(e) => { const v = e.target.value; if (v === "reset") colEdit(b, "reset"); else if (v) colEdit(b, "add", 0, v); }}>
             <option value="">+ เพิ่มคอลัมน์…</option>{(lib ? lib.plf.LOOSE_ADD : []).filter(([k]) => k === "x" || !lcols.some((c) => c.k === k)).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
@@ -3721,8 +3681,8 @@ ${ls}${r.moves.length > 10 ? `
                   {cs.slice(pre).map((c, k) => <td key={k}>{c.k === "qty" ? nc(qty) : c.k === "wt" && wt ? f2(wt) : ""}</td>)}<td className="xs-x" /><td className="xs-x" /></tr>; })()}
           </tbody>
         </table>
-        {/* ★ 2026-12-08 ผู้ใช้ "ฟอมทำมัยไม่ตรงกัน" — ท้ายฟอร์มให้เหมือนไฟล์ Excel / PDF: N.W. · G.W. (เว้นว่างให้กรอก) · Bunk Size / Box Size */}
-        {/* ★ 2026-12-08 ผู้ใช้ "ให้กรอกเองได้ด้วย" — ท้ายฟอร์มกรอกเองได้ (บันทึกอัตโนมัติ · ไปไฟล์ Excel / PDF ด้วย) · กรอก Kg. อย่างเดียว Lbs คิดให้ (กลับกันก็ได้) · N.W. ว่าง = ผลรวมน้ำหนักในตาราง */}
+        {/* ท้ายฟอร์มให้เหมือนไฟล์ Excel / PDF: N.W. · G.W. (เว้นว่างให้กรอก) · Bunk Size / Box Size */}
+        {/* ท้ายฟอร์มกรอกเอง (ไปไฟล์ Excel / PDF ด้วย) · กรอก Kg. หรือ Lbs อย่างเดียว อีกค่าคิดให้ · N.W. ว่าง = ผลรวมน้ำหนักในตาราง */}
         {(() => { const ft = lib ? lib.plf.packFoot(b.foot, wt) : null; const fo = b.foot || {};
           const setF = (k, other, shown) => (v) => { const t = String(v || "").replace(/,/g, "").trim();
             if (fo[k] == null && shown != null && t !== "" && Number(t) === Number(shown)) return;   // เปิดช่องแล้วไม่ได้แก้ค่าที่คิดให้ = ไม่นับว่ากรอก
@@ -3736,7 +3696,7 @@ ${ls}${r.moves.length > 10 ? `
         })()}
       </div>);
   }
-  // ★ 2026-12-07 ผู้ใช้ "ในตู้เป็นตารางเดียวกัน มีดรอปดาวน์ปกติ แค่ทำให้มันสวย" — 1 แถว = 1 บั้ง (เหมือนเดิม) อยู่ในตารางเดียวกันทั้งตู้ · ▶ = กางดูแผง / รายการในบั้ง
+  // ทั้งตู้อยู่ตารางเดียว 1 แถว = 1 บั้ง · ▶ = กางดูแผง / รายการในบั้ง
   const [colEd, setColEd] = useState(null);   // กล่องที่กำลังแก้คอลัมน์ (_k)
   const [mvCn, setMvCn] = useState(""); const [savedAt, setSavedAt] = useState(null); const [saveFail, setSaveFail] = useState(false); const [histN, setHistN] = useState(0);
   // ประวัติสำหรับ Ctrl+Z: ทุกครั้งที่ตาราง / วันที่ชิปเปลี่ยนจากการแก้ (ไม่ใช่โหลดใหม่) เก็บสภาพก่อนหน้า
@@ -3759,7 +3719,7 @@ ${ls}${r.moves.length > 10 ? `
     const nz = {}; for (const [c, z] of Object.entries(snap.newSizes || {})) if ((sizes[c] || "") !== (z || "")) nz[c] = z; setNewSizes(nz);
     setHistN(hist.current.length); setSaveFail(false); mlsToast("ย้อนกลับแล้ว (Ctrl+Z)", "info");
   }
-  // ★ 2026-12-08 ทดสอบหน้าจอ (2 แท็บแก้กล่องเดียวกัน): ขึ้น "มีคนอื่นแก้ … ปิดแล้วเปิดใหม่" แต่ท้ายบอก "แก้แล้วระบบบันทึกให้อีกครั้ง" (แก้อีกก็ไม่ผ่าน) → ปุ่มโหลดของล่าสุดแทน
+  // มีคนอื่นแก้กล่องเดียวกัน: บันทึกซ้ำก็ไม่ผ่าน จึงต้องให้โหลดของล่าสุด
   async function reloadLatest() {
     if (!(await askConfirm({ title: "โหลดของล่าสุด?", message: "ที่แก้ไว้ในหน้านี้ที่ยังไม่ได้บันทึกจะหาย — โหลดตารางล่าสุดจากฐานข้อมูล แล้วแก้ใหม่อีกครั้ง", confirmText: "โหลดของล่าสุด" }))) return;
     setSaveFail(false); await load(projectId);
@@ -3777,26 +3737,26 @@ ${ls}${r.moves.length > 10 ? `
   // บันทึกอัตโนมัติ: แก้แล้วหยุด ~1 วินาที → บันทึก (ไม่มี Modify)
   const saveRef = useRef(null); saveRef.current = save;
   useEffect(() => { setSaveFail(false); }, [dirtyN]);
-  // ★ 2026-12-08 ทดสอบหน้าจอ: แก้แล้วรีเฟรช / ปิดแท็บก่อนบันทึกอัตโนมัติเสร็จ (รอ 1 วิ · กล่องใหม่ยังไม่มีเลข · บันทึกไม่สำเร็จ) → ที่แก้หายเงียบ → เบราว์เซอร์ถามก่อน
+  // รีเฟรช / ปิดแท็บก่อนบันทึกอัตโนมัติเสร็จ (หรือบันทึกไม่สำเร็จ) ที่แก้จะหายเงียบ → ให้เบราว์เซอร์ถามก่อน
   useEffect(() => {
     if (!dirty) return undefined;
     const leave = (e) => { e.preventDefault(); e.returnValue = ""; return ""; };
     window.addEventListener("beforeunload", leave);
     return () => window.removeEventListener("beforeunload", leave);
   }, [dirty]);
-  // ★ 2026-12-08 ทดสอบหน้าจอ: กด "เพิ่มกล่องเอง" แล้วขึ้นแดง "บันทึกไม่สำเร็จ — มีกล่องที่ไม่มีเลขกล่อง" ทันทีก่อนได้พิมพ์ → รอจนใส่เลขกล่องก่อน
+  // รอจนใส่เลขกล่องก่อนค่อยบันทึก ไม่งั้นกล่องที่เพิ่งเพิ่มขึ้นแดง "บันทึกไม่สำเร็จ" ก่อนได้พิมพ์
   const noNo = boxes.some((b) => !b._del && (!String(b.box_no || "").trim() || b.items.some((i) => !String(i.item || "").trim() && !(b.kind === "loose" && String(i.desc || "").trim()))));   // loose: ไม่มีเบอร์แต่มีคำอธิบาย (PROTECTION FILM 6") = รายการ   // กล่องใหม่ยังไม่มีเลข / แถวใหม่ยังไม่มีเบอร์
   useEffect(() => {
     if (!dirty || busy || saveFail || noNo || !projectId || state !== "ready") return undefined;
     const t = setTimeout(async () => { await saveRef.current(true); }, 1000);
     return () => clearTimeout(t);
   }, [dirty, dirtyN, busy, saveFail, noNo, projectId, state, boxes, newDates, newSizes]);
-  // ★ 2026-12-07 ช่องขนาดตู้ (1X40') — ตู้ = ตามเลขตู้ · ชิปที่ไม่มีเลขตู้เลย (#BB01 Anchor / #BB02 Starter Sill) = ตามเลขชิป (ไฟล์ทำมือใส่ 1X20' / 1X40')
-  //   เก็บที่เดียวกัน (container_size) key = "CNTR-004" หรือ "#BB01"
+  // ขนาดตู้: ตามเลขตู้ · ชิปที่ไม่มีเลขตู้เลย = ตามเลขชิป
+  // เก็บที่เดียวกัน (container_size) key = "CNTR-004" หรือ "#BB01"
   const looseShip = (sn) => !!sn && !boxes.some((x) => !x._del && (x.ship || "") === sn && x.cntr);
   const sizeBox = (k, testid, title) => (<label className="pt-cnsize" title={title}>{testid === "pt-shipsize" ? "ขนาดตู้ของชิป" : "ขนาด"} <input list="pt-size-list" value={(k in newSizes ? newSizes[k] : sizes[k]) || ""} placeholder="1X40'"
     onChange={(e) => { const v = e.target.value.toUpperCase(); setNewSizes((o) => ({ ...o, [k]: v })); }} data-testid={testid} className={k in newSizes && (newSizes[k] || "") !== (sizes[k] || "") ? "chg" : ""} /></label>);
-  // ★ 2026-12-07 ที่โหลดของชิป — ไฟล์ทำมือเขียนแถวปิดชิปว่า "Total – Loading at Artclad" / "… at Wangnoi"
+  // ที่โหลดของชิป — ไฟล์ทำมือเขียนแถวปิดชิปว่า "Total – Loading at Artclad" / "… at Wangnoi"
   const siteBox = (sn) => { const k = "site:" + sn; return (<label className="pt-cnsize pt-site" title="โหลดขึ้นตู้ที่ไหน — ไปแถว TOTAL ของชิปใน Shipment Loading (Total – Loading at …)">โหลดที่ <input list="pt-site-list" value={(k in newSizes ? newSizes[k] : sizes[k]) || ""} placeholder="Artclad"
     onChange={(e) => { const v = e.target.value; setNewSizes((o) => ({ ...o, [k]: v })); }} data-testid="pt-shipsite" className={k in newSizes && (newSizes[k] || "") !== (sizes[k] || "") ? "chg" : ""} /></label>); };
   function tableView() {
@@ -3815,7 +3775,7 @@ ${ls}${r.moves.length > 10 ? `
       if (!blank && cn !== pCn) {
         const inCn = boxes.filter((x) => (x.ship || "") === sn && (x.cntr || "") === cn);
         out.push(<tr key={"c" + b._k} className="pt-cnrow" data-testid="pt-cnhead" data-cntr={cn}><td colSpan={10}><b className={cn ? "" : "no"}>{cn ? `ตู้ ${cn}` : "ยังไม่ระบุตู้"}</b>{cn ? sizeBox(cn, "pt-cnsize", "ขนาดตู้ — ไปช่อง Q'ty Container ใน Shipment Loading (อ่านจากแบบลงตู้ PDF ให้แล้ว · แก้ได้)") : looseShip(sn) ? sizeBox(sn, "pt-shipsize", "ชิปนี้ไม่มีเลขตู้ (ส่งของ loose) — ขนาดตู้ของทั้งชิป ไปช่อง Q'ty Container ใน Shipment Loading") : null}<span>{nc(inCn.length)} กล่อง · {nc(inCn.reduce((s2, x) => s2 + x.items.length, 0))} รายการ</span>
-          {/* ★ 2026-12-07 ผู้ใช้ "อันนี้งง มันอยู่ชิปนี้อยู่แล้วไม่ใช่หรอ" — เดิมช่องโชว์ชิปปัจจุบัน → เป็นปุ่ม กดแล้วค่อยพิมพ์ชิปใหม่ (ช่องว่าง) */}
+          {/* เป็นปุ่มก่อน กดแล้วค่อยพิมพ์ชิปใหม่ในช่องว่าง (ช่องที่โชว์ชิปปัจจุบันทำให้งง) */}
           {cn ? (mvCn === sn + "|" + cn
             ? <><em>ย้ายทั้งตู้ {cn} ไปชิป</em><CpCell value="" width={110} list="pt-ship-list" placeholder="เลขชิปใหม่" testid="pt-cnship" autoFocus onDone={() => setMvCn("")} title="พิมพ์ / เลือกชิปใหม่แล้วกด Enter = ย้ายทุกกล่องในตู้นี้ไปชิปนั้น · Esc / คลิกที่อื่น = ยกเลิก" onCommit={(v) => moveContainer(sn, cn, v)} /></>
             : <button type="button" className="pt-mv" onClick={() => setMvCn(sn + "|" + cn)} data-testid="pt-cnmove" title="ย้ายทุกกล่องในตู้นี้ไปชิปอื่น">⇄ ย้ายทั้งตู้ไปชิปอื่น</button>) : null}</td></tr>);
@@ -3878,12 +3838,9 @@ ${ls}${r.moves.length > 10 ? `
     <Modal title="Packing List" wide="xl"
       sub="นำเข้าไฟล์ Build Sheet (Excel) → ได้บั้ง / แผง · นำเข้า CNTR PDF / Shipment Loading → ได้ชิป / ตู้ / วันที่ · ย้ายแผง / บั้ง / ตู้ในตาราง (บันทึกให้อัตโนมัติ · Ctrl+Z ย้อนกลับ) → ดาวน์โหลด Packing List"
       onClose={tryClose} closeOnBackdrop={false} locked={busy || dirty}>
-      {/* ★ 2026-11-23 ผู้ใช้: "ออกแบบ และจัดให้สวย" — หน้าต่างกว้างขึ้น · กล่องวางไฟล์ + โปรเจคอยู่แถวบน · แถบเครื่องมือแถวเดียว · หัวกล่องเรียงเป็นคอลัมน์ · แถบบันทึกติดล่าง (สไตล์ .pk-* ใน styles.css) */}
       <div data-testid="pt-modal" className={"pk" + (busy && dirty ? " saving" : "")}>
         <input ref={fileRef} type="file" accept=".pdf,.xlsx,.xls,.xlsm" multiple style={{ display: "none" }} onChange={onPick} data-testid="pt-file" />
         <input ref={folderRef} type="file" webkitdirectory="" directory="" multiple style={{ display: "none" }} onChange={onPickFolder} data-testid="pt-folder" />
-        {/* ★ 2026-12-07 ผู้ใช้ "ตัวนี้ไม่ได้ลงข้อมูลแล้ว" (กล่องวางใบแพ็ก) → บั้งสร้างจาก Build Sheet แทน
-              ผู้ใช้ "ออกแบบใหม่" → หัวแบบเดียวกับ Build Sheet: ชื่อโปรเจคตัวใหญ่ (เป็นตัวเลือกในตัว) + บรรทัดสรุป · ปุ่มชิดขวา (ลากไฟล์มาวางที่หัวนี้ได้) */}
         <div ref={drop} className={`bs-hero pk-hero${over ? " over" : ""}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={onDrop} data-testid="pt-drop">
           <div className="bs-pick">
             {ctl ? null : <select className="bs-proj" value={projectId} onChange={(e) => changeProject(e.target.value)} data-testid="pt-project" disabled={busy} aria-label="โปรเจค" title="เปลี่ยนโปรเจค">
@@ -3901,7 +3858,6 @@ ${ls}${r.moves.length > 10 ? `
             <div className="pl-kpi"><span>ชิป</span><b>{nc(ships.filter(Boolean).length)}</b></div>
             <div className="pl-kpi"><span>ตู้</span><b>{nc(cntrs.length)}</b></div>
           </div> : null}
-          {/* ★ 2026-12-07 ผู้ใช้ "ตรงนี้เอาออก" (การ์ดขั้น ①–④) → กลับเป็นปุ่มคู่ชิดขวาเหมือนเดิม */}
           <div className="bs-actions">
             <Btn type="button" variant="accent" size="sm" onClick={() => ready && !busy && fileRef.current?.click()} disabled={busy || !ready || !lib} data-testid="pt-importfile"
               title="Excel Build Sheet (ลูกค้า) → บั้ง / แผง · CNTR PDF / Shipment Loading Excel → ชิป / ตู้ / วันที่ · เลือกหลายไฟล์พร้อมกันได้ · ลากไฟล์มาวางที่หัวนี้ก็ได้"><Icon name="folder" size={14} /> นำเข้าไฟล์</Btn>
@@ -3923,7 +3879,6 @@ ${ls}${r.moves.length > 10 ? `
         {state === "idle" && boxes.length ? <div style={{ fontSize: 12.5, color: "var(--warn-fg)", marginBottom: 8 }} data-testid="pt-noproj">ยังไม่ได้เลือกโปรเจค — ตรวจ / แก้ตารางได้เลย แล้วเลือกโปรเจคที่ช่องด้านบนก่อนบันทึก (ข้อมูลที่มีอยู่ของโปรเจคนั้นจะถูกรวมเข้ามา)</div> : null}
         {ready && boxes.length ? (
           <div className="pk-bar">
-          {/* ★ 2026-12-07 ผู้ใช้ "มันเบี้ยว" — เดิมช่องชิปมีป้ายข้างบน ช่องค้นหาไม่มี → แถวเดียวสูงเท่ากัน */}
           <select className={"rs-sel pk-shipsel" + (ship !== "*" ? " on" : "")} value={ship} onChange={(e) => setShip(e.target.value)} data-testid="pt-ship" aria-label="ชิป" title="แสดงเฉพาะชิป">
             <option value="*">ทุกชิป ({nc(boxes.length)})</option>{ships.map((s) => <option key={s || "-"} value={s}>{s || "ยังไม่ระบุชิป"}{allDates[s] ? ` · ${thD(allDates[s])}` : ""} ({nc(boxes.filter((b) => (b.ship || "") === s).length)})</option>)}</select>
             <label className="rs-search pk-search"><Icon name="search" size={15} /><input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="ค้นหา กล่อง / เบอร์ / ที่อยู่ / ตู้" aria-label="ค้นหา" data-testid="pt-search" />
@@ -3941,9 +3896,6 @@ ${ls}${r.moves.length > 10 ? `
           </div>) : null}
         {ready && boxes.length ? <div className="pk-sub" data-testid="pt-summary"><span>แสดง <b>{nc(shown.length)}</b> จาก {nc(boxes.length)} กล่อง · {nc(shown.reduce((s2, b) => s2 + b.items.length, 0))} แผง / รายการ</span>
           <span className="pk-hint">ย้ายแผง: ▸ แล้วพิมพ์เลขบั้ง (หรือ #ชิป ถ้ายังไม่รู้บั้ง) ที่ "ย้ายไปกล่อง" · ย้ายบั้ง: แก้ช่อง ชิป / ตู้ ของบั้ง · ย้ายตู้: ปุ่ม ⇄ ที่หัวตู้</span></div> : null}
-        {/* ★ 2026-12-07 ผู้ใช้ "สิ่งที่ไม่จำเป็นเอาออกให้หมด" — เครื่องมือที่ใช้ไม่บ่อย รวมไว้ใน "เพิ่มเติม" */}
-        {/* ★ 2026-12-07 ผู้ใช้ "เอาไปรวมกัน เอาเพิ่มเติมออก" — เครื่องมืออยู่ในแถบเดียวกับค้นหา · ขนาดแผงขึ้นเองเมื่อยังขาด */}
-            {/* ★ 2026-12-08 ผู้ใช้ "ไม่มีปุ่ม ให้เพิ่มมือเองเลย เกะกะ" — เอาส่วน "ขนาดแผง — ยังขาด" (ปุ่มอ่านขนาดจากโฟลเดอร์แบบ ทีละใบหลัก) ออก · ใส่กว้าง / สูงเองในแถวแผงได้เลย */}
 
         <datalist id="pt-box-list">{boxOpts}{shipOpts(null)}</datalist>
         {tbdBoxes(boxes).map((tb) => <datalist key={tb._k} id={"pt-mv-" + tb._k}>{boxOpts}{shipOpts(tb)}</datalist>)}
@@ -4008,14 +3960,12 @@ ${ls}${r.moves.length > 10 ? `
   );
 }
 
-// ══════════════════════════════════════════════════════════════════════════
-// ตรวจงานประกอบ/แพ็ก (หลังบ้าน) — เทียบ "ที่สั่งจาก release (แผน/BOM)" กับ
+// งานประกอบ/แพ็ก (หลังบ้าน) — เทียบ "ที่สั่งจาก release (แผน/BOM)" กับ
 //   "ที่หน้างานสแกนมาจริง (แต่ละชิ้น + QR)" → ดูว่าทำถูก + ครบไหม
 //   หน้างาน (สเตชัน) ไม่โชว์รายการแล้ว = สแกนอย่างเดียว · การตรวจย้ายมาทำที่นี่
-// ══════════════════════════════════════════════════════════════════════════
-// ── ★ รอบ 27–28: ของย่อยทุกชั้น (ลงไปข้างใน) + เส้นทางขึ้น (อยู่ในอะไร ของอะไร) ─────────────
+//   ของย่อยทุกชั้น (ลงไปข้างใน) + เส้นทางขึ้น (อยู่ในอะไร ของอะไร)
 //   ใช้กับทุกเบอร์แม่: บั้ง (แพ็กซ้อน) · แผง ⊃ ซับ ⊃ part · บั้ง ⊃ แผง ⊃ ซับ …
-//   ใช้ RPC เดิม (get_assembly_state / get_assembly_batches) + assembly_parents_of (รอบ 28 · ไม่มี = ใช้ assembly_child_parents เฉพาะบั้ง)
+//   ใช้ RPC เดิม (get_assembly_state / get_assembly_batches) + assembly_parents_of · ไม่มี = ใช้ assembly_child_parents เฉพาะบั้ง
 //   จำกัด 6 ชั้น · กันวน (ตามสายบรรพบุรุษ) · โหลดแต่ละเบอร์ครั้งเดียว (แคชต่อการเปิดหน้า)
 const PACK_TREE_MAX_DEPTH = 6;
 const TREE_EXPANDABLE = new Set(["subassembly", "panel", "package"]);
@@ -4026,7 +3976,7 @@ function loadAsmNode(qr, cache) {
     if (!st || !st.ok) return { noBom: st?.reason === "no_bom" };
     const map = await getUnitsByIds((st.installed || []).map((i) => i.child_unit_id));
     let made = Math.max(1, Math.floor(Number(st.made_qty) || 1));
-    if (st.parent?.kind !== "package") {   // ซับ/แผง: ยอดทำรวมทุกรอบ (รอบ 24) — ของข้างในเป็นยอดทั้งล็อต
+    if (st.parent?.kind !== "package") {   // ซับ/แผง: ยอดทำรวมทุกรอบ — ของข้างในเป็นยอดทั้งล็อต
       const h = await getAssemblyBatches(qr).catch(() => null);
       if (h && h.ok && Number(h.made_qty) > 0) made = Math.floor(Number(h.made_qty));
     }
@@ -4063,8 +4013,8 @@ async function asmTreeNodes(installed, unitMap, depth, ancestors, cache, parentI
 async function asmPathUp(qr) {
   const chain = []; const seen = new Set([qr]); let cur = qr;
   for (let i = 0; i < PACK_TREE_MAX_DEPTH; i++) {
-    let o = await assemblyParentsOf(cur).catch(() => null);                                   // รอบ 28: ทุกชนิด
-    if (o === null) o = await assemblyChildParents(cur).catch(() => null);                    // ยังไม่รัน SQL รอบ 28 = เฉพาะบั้ง
+    let o = await assemblyParentsOf(cur).catch(() => null);
+    if (o === null) o = await assemblyChildParents(cur).catch(() => null);                    // ยังไม่รัน SQL ที่มี assembly_parents_of = เฉพาะบั้ง
     if (!o || !o.length) break;
     chain.unshift(o.map((p) => ({ qr: p.qr, name: (p.kind === "package" && p.bunk_no) || p.part_no, kind: p.kind || "package" })));
     const nx = o[0].qr;
@@ -4168,7 +4118,7 @@ function AssemblyVerifyPage({ initialQr, onConsumeInitial, initialFilter = null 
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [projSel, setProjSel] = useState(() => initialFilter?.project || ""); // กรองโปรเจค (เหมือนหน้าพิมพ์ QR)
-  const partSel = "";   // ★ 2026-11-17 เลิกใช้ dropdown เบอร์ — ช่องค้นหาเดียวแทน
+  const partSel = "";
 
   useEffect(() => {
     (async () => {
@@ -4212,10 +4162,10 @@ function AssemblyVerifyPage({ initialQr, onConsumeInitial, initialFilter = null 
       }
       const bom = st.bom || [];
       const installed = st.installed || [];
-      // ★ รอบ 24: ประวัติรายรอบ/รายสเตชัน + ยอดทำรวมทุกรอบ (ยังไม่รัน SQL รอบ 24 = null → ใช้ยอดเดิม)
+      // ประวัติรายรอบ/รายสเตชัน + ยอดทำรวมทุกรอบ (ยังไม่รัน SQL = null → ใช้ยอดเดิม)
       let hist = null;
       const isPkg = (st.parent?.kind || meta?.kind) === "package";
-      try { hist = await getAssemblyBatches(qr); } catch { hist = null; }   // ★ รอบ 25: บั้งก็มีประวัติรายสเตชัน
+      try { hist = await getAssemblyBatches(qr); } catch { hist = null; }
       const madeSum = hist && hist.ok && !isPkg ? Math.floor(Number(hist.made_qty) || 0) : 0;   // บั้ง = 1 ใบเสมอ
       const madeQty = Math.max(1, madeSum > 0 ? madeSum : Math.floor(Number(st.made_qty) || 1));   // จำนวนที่ทำของเบอร์แม่ → แผน = BOM × จำนวนนี้
       const unitMap = await getUnitsByIds(installed.map((x) => x.child_unit_id));
@@ -4226,8 +4176,7 @@ function AssemblyVerifyPage({ initialQr, onConsumeInitial, initialFilter = null 
           qty: Math.max(1, Math.floor(Number(x.qty) || 1)),   // จำนวนที่ใส่จริง (นับจำนวนรวม)
           qr: unitMap[x.child_unit_id]?.qr_code || "—",
           part_no: unitMap[x.child_unit_id]?.part_no || "",
-          // ★ 2026-12-08 จำลอง Release ครบวงจร: บั้ง → แผง / ซับข้างในที่ยังไม่มีบันทึกเสร็จที่สเตชัน (สเตชันแพ็กเตือนแล้วผู้ใช้กด "ใส่ต่อ")
-          //   สเตชันบอกว่า "หลังบ้านจะเห็นเป็นรายการที่ต้องตรวจ" แต่หน้านี้เดิมขึ้น ✓ ทำถูกและครบตามแผน
+          // บั้ง: แผง / ซับข้างในที่ยังไม่มีบันทึกเสร็จที่สเตชัน (ผู้ใช้กด "ใส่ต่อ" ได้) ต้องขึ้นเป็นรายการที่ต้องตรวจ
           unbuilt: isPkg && ["panel", "subassembly"].includes(unitMap[x.child_unit_id]?.kind) && unitMap[x.child_unit_id]?.status !== "finished",
         });
       });
@@ -4256,9 +4205,7 @@ function AssemblyVerifyPage({ initialQr, onConsumeInitial, initialFilter = null 
         isPackage: isPkg,
         hist: hist && hist.ok ? hist : null, histMissing: !hist,
         shared: hist && hist.ok && Array.isArray(hist.shared) ? hist.shared : [],
-        // ★ รอบ 26: แพ็กซ้อนแพ็ก — บั้งที่อยู่ข้างใน + บั้งนี้อยู่ในบั้งไหน (กดไปดูต่อได้)
-        // ★ รอบ 27: ของทุกชั้นในบั้งซ้อน + เส้นทางขึ้นไปถึงบั้งนอกสุด
-        // ★ รอบ 28: ซับ / แผงด้วย (ของย่อยทุกชั้น + อยู่ในแผง/บั้งไหน)
+        // บั้งซ้อน / ซับ / แผง: ของย่อยทุกชั้น + เส้นทางขึ้นว่าอยู่ในแผง/บั้งไหน (กดไปดูต่อได้)
         ...(await (async () => {
           const hasInner = installed.some((x) => TREE_EXPANDABLE.has(unitMap[x.child_unit_id]?.kind || "part"));
           const pathUp = await asmPathUp(qr);
@@ -4287,11 +4234,9 @@ function AssemblyVerifyPage({ initialQr, onConsumeInitial, initialFilter = null 
   }, [initialQr]);
 
   const doing = (s) => /progress/i.test(s || "");
-  // ★ 2026-12-01 ลองแพ็กจริง: บั้ง / แผง / ซับที่ทำครบแล้ว (finished) ขึ้นว่า "ยังไม่เริ่ม" → แยกเป็น "เสร็จแล้ว"
+  // finished ต้องนับเป็น "เสร็จแล้ว" ไม่ใช่ "ยังไม่เริ่ม"
   const isDone = (s) => /finish/i.test(s || "");
   const stOf = (s) => (isDone(s) ? "done" : doing(s) ? "doing" : "todo");
-  // ★ 2026-11-17 (รอบ 2) ผู้ใช้: "ทำไมหน้าตาไม่เหมือนหน้าอื่น" → ใช้ชิ้นส่วนเดียวกับหน้าปล่อยงาน:
-  //   ช่องค้นหา rs-bar · การ์ดแผนก DeptTabs · ตาราง DataTable (เรียง / ลากคอลัมน์) · ชิป mat-chip · กดแถว = หน้ารายละเอียด + ปุ่ม "กลับ"
   const KIND_TXT = { package: "แพ็ก", panel: "แผง", subassembly: "ซับ" };
   const deptOf = (k) => (k === "package" ? "packing" : k === "panel" ? "panel" : "sub");
   const listSort = useTableSort();
@@ -4519,8 +4464,8 @@ function AssemblyVerifyPage({ initialQr, onConsumeInitial, initialFilter = null 
   );
 }
 
-// ── ★ รอบ 24: "สเตชันไหนใส่อะไร" ของเบอร์แม่ 1 ตัว — สรุปรายสเตชัน + ทุกรอบที่บันทึก (ใหม่→เก่า) ──
-//   ข้อมูลจาก get_assembly_batches (migration-round24-assembly-batch.sql) · เริ่มเก็บตั้งแต่ติดตั้งรอบ 24
+// "สเตชันไหนใส่อะไร" ของเบอร์แม่ 1 ตัว — สรุปรายสเตชัน + ทุกรอบ (ใหม่→เก่า)
+// ข้อมูลจาก get_assembly_batches (migration-round24-assembly-batch.sql) · มีเฉพาะที่บันทึกหลังติดตั้ง
 function AssemblyStationHistory({ hist, missing, isPackage = false }) {
   const batches = hist?.batches || [];
   const stations = useMemo(() => {
@@ -4614,12 +4559,8 @@ function AssemblyStationHistory({ hist, missing, isPackage = false }) {
   );
 }
 
-// จัดกลุ่ม release หลายแถวที่มาจากไฟล์ Excel เดียวกัน (release_order เดียวกัน) ให้เป็น
-// "การปล่อยงาน 1 ครั้ง" 1 แถวในตารางสรุป — ส่วน release เดี่ยวที่ไม่มี release_order
-// (ปล่อยทีละ Part ตามปกติ) ก็ยังคงแยกเป็นคนละแถวเหมือนเดิม
-// ★ 2026-12-08 ผู้ใช้ "QR บั้งไม่นับรวม" — ใบ QR บั้ง (ปุ่ม "สร้างบั้ง + QR" ที่ Packing List) ได้เลขล็อตเดียวกับแผงในบั้ง
-//   → แท็บ "ทั้งหมด" / แถวใบหลัก / หน้าล็อต เดิมนับบั้งรวมเป็น Part / ชิ้น / เสร็จแล้ว (เช่น เสร็จแล้ว 13 = แผง 11 + บั้ง 2)
-//   ตัดบั้งออกจากล็อตที่มีของอื่น · ล็อตที่มีแต่บั้ง (แพ็กแบบเดิม) ยังแสดงตามเดิม · แท็บ "แพ็ก" ยังเห็นบั้งครบ
+// ใบ QR บั้งได้เลขล็อตเดียวกับแผงในบั้ง → ตัดออกจากล็อตที่มีของอื่น ไม่ให้นับรวมเป็น Part / ชิ้น / เสร็จแล้ว
+// ล็อตที่มีแต่บั้งยังแสดง · แท็บ "แพ็ก" ยังเห็นบั้งครบ
 function groupReleasesNoBunk(list) {
   const isPkg = (r) => r.part_master?.kind === "package";
   const main = groupReleases(list.filter((r) => !isPkg(r)));
@@ -4656,8 +4597,8 @@ function groupReleases(list) {
   return Array.from(map.values()).sort((a, b) => new Date(b.date) - new Date(a.date));
 }
 
-// ── ตัวช่วยกลาง: คำนวณ "จำนวนเสร็จ" ของ Release / กลุ่ม Release ให้ทุกหน้าตรงกัน ──────────
-//   ★ กติกา (ผู้ใช้กำหนด 2026-09-23): Part ไม่ได้ตั้ง Routing แล้ว — "รูท" ของชิ้น = ขั้นตอนที่เครื่องที่สแกนเข้ามาติ๊กไว้
+// ตัวช่วยกลาง: คำนวณ "จำนวนเสร็จ" ของ Release / กลุ่ม Release ให้ทุกหน้าตรงกัน
+//   กติกา: Part ไม่ได้ตั้ง Routing แล้ว — "รูท" ของชิ้น = ขั้นตอนที่เครื่องที่สแกนเข้ามาติ๊กไว้
 //     สะสมไปเรื่อย ๆ จนกว่าหน้าเครื่องจะกด Finished → กด Finished = เสร็จ (ไม่ว่าจะผ่านกี่ขั้นตอน/กี่เครื่อง)
 //   ใช้เหมือนกันทั้ง Projects · รายการ Release · รายละเอียด Release · ป็อปอัปความคืบหน้า · Report
 //   เสร็จ = max( สแกนสำนักงานแบบเดิม (part_units.status), ชิ้นที่หน้าเครื่องกด Finished ) ไม่เกินจำนวนสั่ง (เกิน = สแปร์)
@@ -4669,12 +4610,10 @@ async function fetchReleaseFinishedPieces(ids) {
   return data || {};
 }
 let _finRpcWarned = false;
-// release_op_progress (ราย op — ใช้โชว์ชิปขั้นตอน) + release_finished_pieces (ราย release — ใช้นับเสร็จ)
-//   ผลลัพธ์รูปเดิม { <release_id>: [ops] } + แนบ __fin (non-enumerable ไม่โผล่ใน Object.keys/entries)
-// ★ 2026-10-10 ตรวจรอบ 3: แบ่งก้อนละ 400 id (เหมือน Finished Parts) — หน้ารายการ Release ส่งทุก release ในครั้งเดียว
-//   → ผลแบบแถวโดนตัดที่ 1,000 / body ใหญ่ → ใบหลังๆ ได้ 0% (แต่หน้ารายละเอียดถูก)
+// คืน { <release_id>: [ops] } + แนบ __fin (non-enumerable ไม่โผล่ใน Object.keys/entries)
+// แบ่งก้อนละ 400 id: ผลแบบแถวถูกตัดที่ 1,000 / body ใหญ่ ใบหลังๆ จะได้ 0%
 const STATS_CHUNK = 400;
-// ★ 2026-12-04 ความเร็ว รอบ 3: ก้อนละ 400 id ยังเท่าเดิม (ผลต่อคำขอถูกตัดที่ 1,000 แถว) แต่ยิงพร้อมกันทีละ 6 ก้อน (เดิมทีละก้อน · ~9,000 Release = 24 รอบต่อกัน)
+// ยิงพร้อมกันทีละ 6 ก้อน (ก้อนละ STATS_CHUNK เพราะผลต่อคำขอถูกตัดที่ 1,000 แถว)
 async function chunksPar(ids, fn, par = 6) {
   const cs = []; for (let i = 0; i < ids.length; i += STATS_CHUNK) cs.push(ids.slice(i, i + STATS_CHUNK));
   const res = new Array(cs.length); let k = 0;
@@ -4710,10 +4649,8 @@ async function getReleaseOpProgressFin(ids) {
   try { Object.defineProperty(out, "__fin", { value: fin, enumerable: false, configurable: true }); } catch { /* ignore */ }
   return out;
 }
-// ★ 2026-12-08 ความเร็ว (ผู้ใช้ "แก้เลย"): ยอดความคืบหน้าทั้งโปรเจค / ทุกโปรเจค ในคำขอเดียว — RPC release_stats_bulk
-//   เดิม: ก้อนละ 400 ใบ × 3 RPC → หน้า Release ~9,800 ใบ = 150 คำขอ (เน็ตหน่วง 150 ms ≈ 8 วินาที) · หน้าโปรเจคใหญ่ = 78 คำขอ
-//   projectIds = null → ทุกโปรเจค · คืน [unitStats, opProg(+__fin)] รูปเดียวกับ getUnitStatsChunked + getReleaseOpProgressFin
-//   ยังไม่ได้รัน migration-release-stats-bulk-2026-12-08.sql (หรือ RPC พัง) → ใช้วิธีเดิมแบ่งก้อน (ตัวเลขเท่ากัน)
+// ความคืบหน้าทั้งโปรเจค/ทุกโปรเจค (projectIds = null) ในคำขอเดียว — RPC release_stats_bulk · คืน [unitStats, opProg(+__fin)]
+// ยังไม่รัน migration-release-stats-bulk (หรือ RPC พัง) → ใช้ getUnitStatsChunked + getReleaseOpProgressFin แบ่งก้อน
 let _bulkStatsMissing = false;
 async function getReleaseStatsAll(ids, projectIds) {
   if (!_bulkStatsMissing) {
@@ -4734,9 +4671,8 @@ async function getReleaseStatsAll(ids, projectIds) {
 function stationRelProg(opProg, rid) {
   const f = opProg && opProg.__fin ? opProg.__fin[rid] : undefined;
   if (f) {
-    // ★ 2026-11-11 กติกาเดียวกันทุกหน้า (หน้าล็อต · การ์ดรวม · รายการ Release · ป็อปอัพ): "หลายเครื่อง ขั้นตอนไม่ตรงกัน = ชิ้นเดียวกัน"
-    //   ยอดจากฐานข้อมูลบวกแยกป้าย (ตัด 2 + บาก/กัด/เจาะ 2 = 4) → คิดซ้ำจากยอดต่อเครื่อง: รวมต่อขั้นตอน (เครื่องที่ติ๊กขั้นตอนเดียวกัน = คนละชิ้น บวกกัน)
-    //   แล้วเอาขั้นตอนที่มากสุด · ใช้ค่าที่น้อยกว่าเท่านั้น (ไม่เพิ่มยอดเอง) · ไม่มีข้อมูลเครื่อง/ขั้นตอน = ใช้ยอดเดิม
+    // หลายเครื่อง ขั้นตอนไม่ตรงกัน = ชิ้นเดียวกัน (กติกาเดียวกันทุกหน้า): ยอดจาก DB บวกแยกป้าย จึงคิดซ้ำจากยอดต่อเครื่อง
+    // รวมต่อขั้นตอนแล้วเอาขั้นตอนที่มากสุด · ใช้เฉพาะเมื่อน้อยกว่า (ไม่เพิ่มยอดเอง) · ไม่มีข้อมูลเครื่อง/ขั้นตอน = ยอดเดิม
     let fin = Number(f.finished) || 0;
     const byOp = new Map();
     for (const m of (Array.isArray(f.machines) ? f.machines : [])) { const fn = Number(m.finished) || 0; if (!(fn > 0)) continue; for (const o of (Array.isArray(m.ops) ? m.ops : [])) { const nm = typeof o === "string" ? o : o && o.name; if (nm) byOp.set(nm, (byOp.get(nm) || 0) + fn); } }
@@ -4777,7 +4713,7 @@ function computeGroupProgress(releases, unitStats, opProg, totalQty) {
       by.set(k, e);
     }
   }
-  // ★ 2026-11-17 ผู้ใช้: "ขั้นตอนของแต่ละพาร์ท ให้เรียงตามลำดับการสแกน" → ขั้นที่สแกนก่อนขึ้นก่อน (ไม่มีเวลา = DB เก่า → เรียงตามลำดับที่ตั้งไว้เหมือนเดิม)
+  // ขั้นที่สแกนก่อนขึ้นก่อน · ไม่มีเวลา (DB เก่า) → ตามลำดับที่ตั้งไว้
   const opAgg = Array.from(by.values()).sort((a, b) => ((a.first || "￿").localeCompare(b.first || "￿")) || (a.seq - b.seq) || a.op.localeCompare(b.op));
   const aggWithDone = opAgg.filter((o) => (Number(o.done) || 0) > 0);
   const lastOp = aggWithDone.length ? aggWithDone[aggWithDone.length - 1] : (opAgg.length ? opAgg[opAgg.length - 1] : null);   // ใช้แสดงผลเท่านั้น (ไม่ใช้นับเสร็จแล้ว)
@@ -4815,7 +4751,6 @@ function ProgressBar({ pct, finished, total, tone, size }) {
   const label = pctLabel(rawPct, complete);
   // tone = ผลรวมของหน้า (เช่น สแกนครบแต่ยังไม่ประกอบ = warn) ชนะสีตามจำนวน — เทส: test_65_asm_verify_summary
   const color = tone === "warn" ? "var(--warn-fg)" : tone === "bad" ? "var(--bad-fg)" : complete ? "var(--success)" : width > 0 ? "var(--accent-dk)" : "var(--muted-2)";
-  // ★ 2026-12-04 "ตารางออกแบบให้สวย": แถบ + % + (เสร็จ/ทั้งหมด) ชิดกันเป็นก้อนเดียว (สไตล์ .pbar ใน styles.css)
   return (
     <div className={"pbar" + (complete ? " done" : width > 0 ? " go" : " zero") + (tone === "warn" || tone === "bad" ? " t-" + tone : "") + (size === "lg" ? " lg" : "")}>
       <div className="pbar-track"><div className="pbar-fill" style={{ width: `${width}%` }} /></div>
@@ -4825,10 +4760,8 @@ function ProgressBar({ pct, finished, total, tone, size }) {
   );
 }
 
-// ── รายละเอียดความคืบหน้าของ Part เดียว (แยกตามขั้นตอน) ─────────────────────
-// กดจากแถว Part ในหน้ารายละเอียด Release — แสดงว่าเบอร์นี้ ตัดไปกี่ชิ้น เหลือเจาะ
-// เหลือบาก ฯลฯ โดยนับ "จำนวนชิ้น (distinct) ที่ผ่านแต่ละขั้นตอน" จาก scan_logs จริง
-// ★ 2026-11-18 embed = ฝังเนื้อหา (น้ำหนัก · จำนวน · งานแยกตามเครื่อง · พิมพ์ QR · ดูแบบ) ในหน้าต่างอื่น โดยไม่มีกรอบ Modal ของตัวเอง
+// ความคืบหน้า Part เดียวแยกขั้นตอน: นับชิ้น distinct ที่ผ่านแต่ละขั้นจาก scan_logs
+// embed = ฝังเนื้อหาในหน้าต่างอื่น โดยไม่มีกรอบ Modal ของตัวเอง
 const PartEmbedWrap = ({ children }) => <div className="pp-embed">{children}</div>;
 function PartProgressModal({ release, user, goTo, onClose, siblings = [], onPick = null, embed = false }) {
   const Wrap = embed ? PartEmbedWrap : Modal;
@@ -4843,7 +4776,7 @@ function PartProgressModal({ release, user, goTo, onClose, siblings = [], onPick
   const [totalUnits, setTotalUnits] = useState(release.qty || 0);
 
   const partNo = release.part_master?.part_no || "-";
-  // ★ 2026-11-12 ผู้ใช้: "เพิ่มปุ่มดูแบบด้วย" → เปิด PDF แบบของเบอร์นี้จากคลัง "ซับ / พาร์ท ของโปรเจค" (ไฟล์ที่อัพตอนลงแบบ)
+  // เปิด PDF แบบของเบอร์นี้จากคลัง "ซับ / พาร์ท ของโปรเจค"
   const [dwg, setDwg] = useState({ s: "idle", msg: "" });
   async function openDrawing() {
     const pid = release.part_master?.project_id || release.project_id || null;
@@ -4851,19 +4784,19 @@ function PartProgressModal({ release, user, goTo, onClose, siblings = [], onPick
     const w = window.open("", "_blank");   // เปิดแท็บก่อน (กันเบราว์เซอร์บล็อกป๊อปอัพ) แล้วค่อยใส่ลิงก์
     setDwg({ s: "loading", msg: "" });
     try {
-      // ★ 2026-11-12 ตึกนี้ยังไม่มีแบบ → ใช้แบบของตึกอื่นที่รหัสโปรเจคเดียวกัน (ของตึกนี้มาก่อนเสมอ)
-      // ★ 2026-11-30 เปิดไฟล์ Rev ที่ล็อตนี้ใช้ผลิต (ไฟล์ล่าสุด ณ วันที่ปล่อยล็อต) — คลังเก็บ Rev เก่าไว้ (pdfHist) ไม่ถูกทับแล้ว
+      // ตึกนี้ไม่มีแบบ → ใช้ของตึกอื่นรหัสโปรเจคเดียวกัน (ของตึกนี้มาก่อนเสมอ)
+      // เปิดไฟล์ Rev ที่ล็อตนี้ใช้ผลิต = ไฟล์ล่าสุด ณ วันปล่อยล็อต (Rev เก่าอยู่ใน pdfHist)
       const allPdfs = await realReleaseApi.libPdfsWithFallback(pid, { hist: true }); const pdfs = allPdfs.filter((x) => !x.hist);
       const lotAsOf = relLotAsOf(release.release_date);
       const byTime = relDwgAsOf(allPdfs.filter((x) => !x.from), partNo, lotAsOf) || relDwgAsOf(allPdfs.filter((x) => x.from), partNo, lotAsOf);
-      // ★ เบอร์เดียวกันหลาย Rev → เปิด Rev ล่าสุด (B ใหม่กว่า A) · ไม่มี Rev อื่น = ไฟล์ของเบอร์ตรงตัว
+      // เบอร์เดียวกันหลาย Rev → เปิด Rev ล่าสุด (B ใหม่กว่า A) · ไม่มี Rev อื่น = ไฟล์ของเบอร์ตรงตัว
       const mine = pdfs.filter((x) => !x.from); const pool = mine.some((x) => relBaseOf(x.code) === relBaseOf(partNo) || relNC(x.code) === relNC(partNo)) ? mine : pdfs;
-      // ★ 2026-11-17 ตัวอักษรท้ายเบอร์เป็นส่วนของเบอร์ → เปิดไฟล์ของเบอร์ตรงตัวก่อนเสมอ · ไม่มี = ไฟล์ของเบอร์ฐานเดียวกัน (แบบตระกูลเดียวกัน)
+      // ตัวอักษรท้ายเบอร์เป็นส่วนของเบอร์ → ไฟล์ของเบอร์ตรงตัวก่อนเสมอ · ไม่มี = ไฟล์เบอร์ฐานเดียวกัน
       const fam = pool.filter((x) => relBaseOf(x.code) === relBaseOf(partNo)).sort((a, b) => relRev(a.code).localeCompare(relRev(b.code)));
       const hit = byTime || pool.find((x) => relNC(x.code) === relNC(partNo)) || fam[0];
       const newestDwg = byTime ? relDwgAsOf(allPdfs.filter((x) => x.from === byTime.from), partNo) : null;
       if (!hit) { if (w) w.close(); setDwg({ s: "none", msg: `ยังไม่มีไฟล์แบบของ ${partNo} ในคลังโปรเจค` }); return; }
-      const url = realReleaseApi.pdfPageUrl(await realReleaseApi.getLibPdfUrl(hit.path), hit.page);   // ★ 2026-12-04 แบบจากไฟล์หลายหน้า → เปิดตรงหน้า
+      const url = realReleaseApi.pdfPageUrl(await realReleaseApi.getLibPdfUrl(hit.path), hit.page);   // แบบจากไฟล์หลายหน้า → เปิดตรงหน้า
       realReleaseApi.showPdfTab(w, url, hit.code);
       const fromTxt = hit.from ? ` · แบบจากตึกอื่นที่รหัสเดียวกัน (${hit.from}) — ตึกนี้ยังไม่มีแบบนี้ในคลัง` : "";
       const revTxt = newestDwg && newestDwg.path !== hit.path ? ` · เปิดแบบ Rev ${hit.rev || "—"} ที่ล็อตนี้ใช้ — ในคลังมีแบบใหม่กว่า (Rev ${newestDwg.rev || "—"})` : "";
@@ -4888,22 +4821,22 @@ function PartProgressModal({ release, user, goTo, onClose, siblings = [], onPick
           getUnitStatsByReleaseIds([release.id]),
           getReleaseOpProgressFin([release.id]),
           getReleaseMachineProgress(release.id),
-          getReleaseMachineStatus([release.id]).catch(() => null),   // ★ 2026-11-11 วันที่-เวลา เริ่ม/ล่าสุด ต่อเครื่อง + ขั้นตอนที่เครื่องทำจริง (ไม่มี = ไม่โชว์)
+          getReleaseMachineStatus([release.id]).catch(() => null),
         ]);
         if (!alive) return;
         const stRows = mstat && mstat.ok && mstat.data ? (mstat.data[release.id] || mstat.data[String(release.id)] || []) : [];
-        // ★ 2026-11-17 เครื่อง / ขั้นตอนเรียงตามลำดับที่สแกนจริง (เครื่องที่สแกนก่อนขึ้นก่อน — เดิมเรียงตามยอดมากสุด)
+        // เครื่อง / ขั้นตอนเรียงตามลำดับที่สแกนจริง
         const firstOf = new Map((Array.isArray(stRows) ? stRows : []).map((x) => [String(x.machine_id || x.code), String(x.first_at || "")]));
         const fk = (m) => firstOf.get(String(m.machine_id || m.code)) || "￿";
         setMachineProg((Array.isArray(mprog) ? mprog : []).slice().sort((a, b) => fk(a).localeCompare(fk(b))));
         setMachTimes(new Map((Array.isArray(stRows) ? stRows : []).map((x) => [String(x.machine_id || x.code), x])));
-        // ── นิยาม "เสร็จ / กำลังทำ" เดียวกับการ์ดรวมและตารางแต่ละ Part (relProgress) ──
-        //    เสร็จ = ชิ้นที่หน้าเครื่องกด Finished (ตามรูทของเครื่อง) หรือสแกนสำนักงานแบบเดิม — ค่าที่มากกว่า
+        // นิยาม "เสร็จ / กำลังทำ" เดียวกับการ์ดรวมและตารางแต่ละ Part (relProgress)
+        // เสร็จ = ค่าที่มากกว่าระหว่าง Finished หน้าเครื่อง กับสแกนออฟฟิศ
         const p = relProgress(release, stats, prog);
         const total = p.total;
         let fin = p.finished, overFin = p.over; const inProg = p.inProgress;
-        // ★ 2026-11-11 ผู้ใช้: "หลายเครื่อง ขั้นตอนไม่ตรงกัน = ชิ้นเดียวกัน" → ถ้ายอดเสร็จเกินจำนวนสั่ง ลองคิดแบบรวมต่อขั้นตอน (เครื่องที่ทำขั้นตอนเดียวกัน = คนละชิ้น บวกกัน)
-        //   แล้วเอาขั้นตอนที่มากสุด — ตัด 2 (เครื่อง A) + บาก/กัด/เจาะ 2 (เครื่อง B) = 2 ชิ้นเดิม ไม่ใช่ 4 · ใช้เฉพาะตอนที่ทำให้ยอดลดลง (ไม่เพิ่มยอดเอง)
+        // ยอดเสร็จเกินจำนวนสั่ง → คิดแบบรวมต่อขั้นตอน (เครื่องคนละขั้นตอน = ชิ้นเดิม) แล้วเอาขั้นมากสุด
+        // ใช้เฉพาะตอนที่ทำให้ยอดลดลง (ไม่เพิ่มยอดเอง)
         if (overFin > 0 && Array.isArray(stRows) && stRows.length) {
           const byOp = new Map();
           for (const m of stRows) { const fn = Number(m.finished) || 0; if (!(fn > 0)) continue; for (const o of (Array.isArray(m.ops) ? m.ops : [])) { const nm = o && o.name; if (nm) byOp.set(nm, (byOp.get(nm) || 0) + fn); } }
@@ -4938,7 +4871,6 @@ function PartProgressModal({ release, user, goTo, onClose, siblings = [], onPick
       sub={`${partName}${partName ? " · " : ""}ทั้งหมด ${fmtNum(totalUnits)} ชิ้น`}
       onClose={onClose}
     >
-      {/* ★ 2026-11-18 ผู้ใช้: "part ทำไมหน้าตาไม่เหมือนกัน" — เบอร์ที่ปล่อยหลายล็อตเปิดหน้าต่างนี้เหมือนเบอร์อื่นแล้ว · เลือกดูทีละล็อตได้ตรงนี้ */}
       {siblings.length > 1 && onPick ? (
         <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginBottom: 12, fontSize: 13 }} role="group" aria-label="ล็อตของเบอร์นี้">
           <span style={{ color: "var(--muted)" }}>ปล่อย {siblings.length} ล็อต · รวม {fmtNum(siblings.reduce((a, x) => a + (Number(x.qty) || 0), 0))} ชิ้น — ดูล็อต</span>
@@ -5032,7 +4964,7 @@ function PartProgressModal({ release, user, goTo, onClose, siblings = [], onPick
                       {/* สถานะเดียวต่อเครื่อง — โชว์เฉพาะที่มีจริง (ซ่อนอันที่เป็น 0) */}
                       <span style={{ display: "flex", gap: 6, flexShrink: 0 }}>
                         {fin > 0 ? <span style={finStyle(fin)}>{lang === "en" ? "finished" : "เสร็จ"} {fmtNum(fin)}</span> : null}
-                        {/* ★ 2026-11-17 พาร์ทเสร็จครบแล้ว (เครื่องอื่นกด Finished) → ไม่ขึ้น "กำลังทำ" ค้าง — ตรงกับสถานะในตารางล็อต */}
+                        {/* พาร์ทเสร็จครบแล้ว (เครื่องอื่นกด Finished) → ไม่ขึ้น "กำลังทำ" ค้าง เหมือนสถานะในตารางล็อต */}
                         {inp > 0 ? (totalUnits > 0 && finished >= totalUnits
                           ? <span style={finStyle(inp)} title={lang === "en" ? "part finished at another machine" : "พาร์ทเสร็จแล้ว (เครื่องอื่นกด Finished)"}>{lang === "en" ? `made ${fmtNum(inp)} · part finished` : `ทำไป ${fmtNum(inp)} · พาร์ทเสร็จแล้ว`}</span>
                           : <span style={inStyle(inp)}>{lang === "en" ? "in process" : "กำลังทำ"} {fmtNum(inp)}</span>) : null}
@@ -5056,7 +4988,6 @@ function PartProgressModal({ release, user, goTo, onClose, siblings = [], onPick
                       {over ? <span style={{ color: "var(--warning)" }}> · {lang === "en" ? "over (spare)" : "เกิน (สแปร์)"}</span> : null}
                     </div>
                     <ProgressBar pct={Math.min(pct, 100)} finished={done} total={totalUnits} />
-                    {/* ★ 2026-11-11 ผู้ใช้: "แต่ละเครื่อง บอกวันที่ และเวลาด้วย" */}
                     {(() => { const t = machTimes.get(String(m.machine_id || m.code)) || machTimes.get(String(m.code)); if (!t || (!t.first_at && !t.last_at)) return null; const same = t.first_at && t.last_at && fmtDT(t.first_at) === fmtDT(t.last_at); return (
                       <div style={{ display: "flex", flexWrap: "wrap", gap: "2px 14px", marginTop: 8, paddingTop: 8, borderTop: "1px dashed var(--border)", fontSize: 12, color: "var(--muted)" }}>
                         {t.first_at ? <span>{same ? (lang === "en" ? "Done" : "ทำเมื่อ") : (lang === "en" ? "Start" : "เริ่ม")} <b style={{ color: "var(--text)", fontWeight: 600 }}>{fmtDT(t.first_at)}</b></span> : null}
@@ -5086,8 +5017,8 @@ function PartProgressModal({ release, user, goTo, onClose, siblings = [], onPick
   );
 }
 
-// ─── Release Modify (M-01, M-02 …) — แก้รายการใน Release Order แบบเก็บของเดิมเป็นหลักฐาน ───────────
-//   แต่ละ Part เลือกการแก้ไขของตัวเองอิสระ · ทั้งหมดบันทึกรวมเป็น M เดียว (migration-release-modify.sql)
+// Release Modify (M-01 …): แก้รายการใน Release Order โดยเก็บของเดิมเป็นหลักฐาน
+// แต่ละ Part เลือกการแก้อิสระ · บันทึกรวมเป็น M เดียว (migration-release-modify.sql)
 const MOD_ACTS = [
   ["qty+", "เพิ่มจำนวน (+)"], ["qty-", "ลดจำนวน (−)"], ["inv", "แก้ INV Code"],
   ["cancel", "ยกเลิก Part"], ["transfer", "Transfer เป็นเบอร์อื่น"],
@@ -5119,7 +5050,7 @@ function modNoteText(note, lang) {
   note = fmtMText(note);
   if (!note || lang !== "en") return note;
   return String(note)
-    .replace(/(M-\d+) ถูกยกเลิก/g, "$1 cancelled")                       // ★ ยกเลิก M / ย้อนกลับ
+    .replace(/(M-\d+) ถูกยกเลิก/g, "$1 cancelled")
     .replace(/คืนจำนวน/g, "Qty restored")
     .replace(/ยกเลิก QR ที่เพิ่ม (\d+) ใบ/g, "cancelled $1 added QR")
     .replace(/คืน QR (\d+) ใบ/g, "$1 QR restored")
@@ -5144,7 +5075,7 @@ const MOD_TONE = {
   cancel: { c: "#dc2626", bg: "rgba(239,68,68,.11)" }, transfer: { c: "#6d4aff", bg: "rgba(109,74,255,.12)" },
 };
 const MOD_PURPLE = "#6d4aff";
-const modVer = (n) => "M-" + String(n).padStart(3, "0");   // ★ 3 หลัก: M-000 (ต้นฉบับ) · M-001 · M-002 …
+const modVer = (n) => "M-" + String(n).padStart(3, "0");   // 3 หลัก: M-000 (ต้นฉบับ) · M-001 · M-002 …
 // ── วันที่ของ M (ตามเอกสาร) แยกจากเวลาที่ลงแอป ──
 const fmtYmd = (s) => (s ? fmtD(String(s).slice(0, 10) + "T12:00:00") : "-");   // ไม่เลื่อนวันตามโซนเวลา
 const ymdOf = (iso) => { if (!iso) return ""; const d = new Date(iso); if (!Number.isFinite(d.getTime())) return ""; return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
@@ -5164,7 +5095,7 @@ function ModVerPill({ v, gray, onClick, title }) {
         background: gray ? "var(--muted-2)" : MOD_PURPLE, color: "#fff", cursor: onClick ? "pointer" : "default", flexShrink: 0 }}>{fmtM(v)}</span>
   );
 }
-// ★ 2026-10-08: ฐานข้อมูลยังไม่เปิดสิทธิ์ให้ออฟฟิศ (ยังไม่ได้รัน SQL) → บอกให้ชัด แทนคำว่า forbidden
+// DB ยังไม่เปิดสิทธิ์ให้ออฟฟิศ (ยังไม่รัน SQL) → บอกให้ชัดแทนคำว่า forbidden
 const NO_OFFICE_RIGHT_TH = "บัญชีนี้ยังไม่มีสิทธิ์ทำรายการนี้ฝั่งฐานข้อมูล — ให้แอดมินรัน migration-office-release-rights.sql (เปิดสิทธิ์ให้พนักงานออฟฟิศ)";
 const isForbiddenMsg = (m) => /forbidden|permission denied|ไม่มีสิทธิ์/i.test(String(m || ""));
 // ข้อความผิดพลาดจากเซิร์ฟเวอร์ → ภาษาคน
@@ -5172,7 +5103,7 @@ function modErrText(res, lang = "th") {
   const E = (th, en) => (lang === "en" ? en : th);
   const d = String(res?.detail || "");
   const [, a, b] = d.split(":");
-  // ★ 2026-09-30: เบอร์ปลายทางที่พิมพ์ ตัวพิมพ์เล็ก/ใหญ่ต่างจากเบอร์ที่มีในโปรเจค → DB กันซ้ำ (part_master_project_partno_uniq)
+  // เบอร์ปลายทางต่างแค่ตัวพิมพ์เล็ก/ใหญ่กับที่มีในโปรเจค → DB กันซ้ำ (part_master_project_partno_uniq)
   if (/part_master_project_partno_uniq/.test(d + " " + String(res?.message || ""))) return E("เบอร์ปลายทางนี้มีอยู่แล้วในโปรเจค (ตัวพิมพ์เล็ก/ใหญ่ต่างกัน) — พิมพ์ให้ตรงกับเบอร์เดิม", "That target part already exists in this project (different upper/lower case) — type it exactly like the existing part");
   switch (res?.reason) {
     case "not_installed": return E("ยังไม่ได้ติดตั้งฐานข้อมูลส่วน Modify — รัน migration-release-modify.sql ใน Supabase ก่อน", "Modify isn't installed yet — run migration-release-modify.sql in Supabase first");
@@ -5221,14 +5152,14 @@ function modErrText(res, lang = "th") {
 function ReleaseModifyModal({ releases, projectId, releaseOrder, info, onClose, onSaved, init = null }) {
   const [lang] = useLang();
   const L = (th, en) => (lang === "en" ? en : th);
-  const modUncertain = useRef(false);   // ★ 2026-10-10 ตรวจรอบ 3: บันทึกครั้งก่อนหมดเวลา (ผลไม่แน่ชัด)
+  const modUncertain = useRef(false);   // บันทึกครั้งก่อนหมดเวลา (ผลไม่แน่ชัด)
   const limits = info?.limits || {};
   const usedNos = useMemo(() => new Set((info?.mods || []).map((m) => Number(m.version_no))), [info]);
   const autoNo = Number(info?.next_no) || 1;
   const [verRaw, setVerRaw] = useState(String(autoNo).padStart(3, "0"));
-  const [docDate, setDocDate] = useState(todayYmd());   // ★ วันที่ของ M ตามเอกสาร (อาจไม่ใช่วันที่ลงแอป)
+  const [docDate, setDocDate] = useState(todayYmd());   // วันที่ของ M ตามเอกสาร (อาจไม่ใช่วันที่ลงแอป)
   const [q, setQ] = useState("");
-  // ★ 2026-12-01 init = รายการจากหน้าตัวอย่างใบปล่อย (แก้จำนวน / MATERIAL ในหน้ากระดาษ) → เปิดมาพร้อมบรรทัด เพิ่ม/ลดจำนวน · แก้ INV
+  // init = รายการจากหน้าตัวอย่างใบปล่อย → เปิดมาพร้อมบรรทัด เพิ่ม/ลดจำนวน · แก้ INV
   const [sel, setSel] = useState(() => [...new Set(((init && init.lines) || []).map((l) => l.rid))]);          // release id ตามลำดับที่เลือก
   const [lines, setLines] = useState(() => ((init && init.lines) || []).map((l, i) => ({ id: i + 1, rid: l.rid, key: l.key, n: l.n != null ? String(l.n) : "", inv: l.inv || "", keep: "spare", tn: "", tro: "" })));      // { id, rid, key, n, inv, keep, tn, tro }
   const [qk, setQk] = useState("");
@@ -5388,7 +5319,7 @@ function ReleaseModifyModal({ releases, projectId, releaseOrder, info, onClose, 
       tone: qrOut || moved ? "danger" : "warn", confirmText: L(`บันทึก ${chosen}`, `Save ${chosen}`), cancelText: L("กลับไปแก้", "Back to edit"),
     });
     if (!ok) return;
-    // ★ 2026-10-10 ตรวจรอบ 3: ครั้งก่อนหมดเวลา/เน็ตหลุด = ฝั่ง DB อาจบันทึกไปแล้ว → ห้ามกดซ้ำ (กัน M ซ้ำ 2 ชุด = จำนวน/QR เบิ้ล)
+    // ครั้งก่อนหมดเวลา/เน็ตหลุด DB อาจบันทึกไปแล้ว → ห้ามกดซ้ำ (กัน M ซ้ำ = จำนวน/QR เบิ้ล)
     if (modUncertain.current) { setErr(L("ครั้งก่อนไม่แน่ใจว่าบันทึกสำเร็จหรือไม่ — ปิดหน้าต่างนี้แล้วดูประวัติ M ก่อน (ถ้ายังไม่มี ค่อยทำใหม่)", "The previous save may have gone through — close this and check the M history first")); return; }
     setBusy(true); setErr("");
     const res = await applyReleaseModify({
@@ -5949,7 +5880,7 @@ function ReleaseRevertModal({ mode, version, projectId, releaseOrder, mods, curr
   const L = (th, en) => (lang === "en" ? en : th);
   const [pv, setPv] = useState(null);        // ผล dry-run
   const [reason, setReason] = useState("");
-  const [revDate, setRevDate] = useState(todayYmd());   // ★ วันที่ยกเลิกตามเอกสาร
+  const [revDate, setRevDate] = useState(todayYmd());   // วันที่ยกเลิกตามเอกสาร
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   useEffect(() => {
@@ -6046,13 +5977,10 @@ function ReleaseRevertModal({ mode, version, projectId, releaseOrder, mods, curr
   );
 }
 
-// ══ เครื่องจักรต่อเบอร์ + สถานะ (ตาราง Part ของ Release) ══════════════════════════════
-//   ข้อมูล: release_machine_status (migration-part-machine-status.sql) — ยอด/เวลา/พนักงาน ต่อ (เบอร์, เครื่อง)
-//          + "งานที่กำลังทำ" ที่หน้าเครื่องแจ้งตอนสแกนรอบแรก (ล้างเมื่อกด OK / ยกเลิก)
-//   ต่อเครื่อง: กำลังทำ (สแกนรอบแรกแล้ว ยังไม่ OK) = In Process · กด Finished หรือ ทำครบจำนวนสั่ง = Finish
-//              · นอกนั้น (ทำไปบางส่วน รอชุดถัดไป) = In Process Balance
-//   ต่อเบอร์ : ไม่มีเครื่อง = Pending · มีเครื่องกำลังทำ = In Process · ทุกเครื่อง Finish = Finish · นอกนั้น = In Process Balance
-// ★ รอบ 12 (B38): Part ที่ถูกยกเลิก/ย้ายหมดด้วย Modify = "Cancelled" (เดิมขึ้น Pending เหมือนยังไม่เริ่ม)
+// สถานะเครื่องต่อเบอร์ จาก release_machine_status + งานที่กำลังทำที่หน้าเครื่องแจ้งตอนสแกนรอบแรก (ล้างเมื่อกด OK / ยกเลิก)
+// ต่อเครื่อง: สแกนรอบแรกแล้วยังไม่ OK = In Process · กด Finished / ครบสั่ง = Finish · นอกนั้น = In Process Balance
+// ต่อเบอร์: ไม่มีเครื่อง = Pending · มีเครื่องกำลังทำ = In Process · ทุกเครื่อง Finish = Finish · นอกนั้น = In Process Balance
+// Part ที่ Modify ยกเลิก / ย้ายหมด = Cancelled
 const PM_ST = { pend: "Pending", run: "In Process", bal: "In Process Balance", fin: "Finish", cxl: "Cancelled" };
 const PM_ORDER = ["pend", "run", "bal", "fin", "cxl"];
 const PM_COLOR = { pend: "#9aa8a2", run: "#2563eb", bal: "#d97706", fin: "#10b981", cxl: "#b91c1c" };
@@ -6060,21 +5988,20 @@ function pmMachines(list, qty) {
   const q = Number(qty) || 0;
   return (Array.isArray(list) ? list : []).map((m) => {
     const done = Number(m.done) || 0;
-    // ★ 2026-11-17 (SIM4 F6): "Finish" = เครื่องนี้ทำครบจำนวนสั่งแล้ว · กด Finished แต่ยังไม่ครบ (ป้ายละชิ้น กด Finished ทุกชิ้น) = ยังค้าง (In Process Balance)
-    //   เดิม กด Finished ครั้งเดียว = Finish ทั้งเบอร์ (2/3 ขึ้น Finish · ชิปหน้าล็อตไม่ตรงกับหัวล็อต / popup) · ไม่รู้จำนวนสั่ง = เชื่อปุ่ม Finished ตามเดิม
+    // "Finish" = เครื่องนี้ทำครบจำนวนสั่ง · กด Finished แต่ยังไม่ครบ (ป้ายละชิ้นกดทุกชิ้น) = In Process Balance
+    // ไม่รู้จำนวนสั่ง = เชื่อปุ่ม Finished
     const st = m.active ? "run" : (q > 0 ? done >= q : !!m.finished) ? "fin" : "bal";
     return { ...m, done, st, bal: Math.max(0, q - done), over: Math.max(0, done - q) };
   });
 }
-// ★ 2026-11-17 ผู้ใช้: "เครื่องใดกด Finished คือพาร์ทชิ้นนั้นไม่ต้องเข้าเครื่องอื่นแล้ว พร้อมประกอบ"
-//   สถานะแถว = กติกาเดียวกับหัวล็อต: ชิ้นที่กด Finished แล้ว (เครื่องไหนก็ได้) ครบจำนวนสั่ง = Finish · มีงานแต่ยังไม่ครบ = In Process Balance
-//   (เดิมดูทีละเครื่อง "ทุกเครื่องต้องครบ" → ตัดครบ 2 + พับ 1 = ยังค้าง ทั้งที่หัวล็อตนับเสร็จ → ชิปไม่ตรงหัวล็อต)
+// Finished เครื่องไหนก็ได้ = ชิ้นนั้นพร้อมประกอบ → สถานะแถวกติกาเดียวกับหัวล็อต:
+// ชิ้น Finished ครบจำนวนสั่ง = Finish · มีงานแต่ไม่ครบ = In Process Balance
 function pmRowStatus(ms, prog) {
   if (prog && prog.total > 0 && prog.finished >= prog.total) return "fin";   // เสร็จครบ มาก่อน "กำลังทำ" (เครื่องอื่นค้างงานไว้ก็ถือว่าเสร็จ — ตรงกับหัวล็อต)
   if (ms.some((m) => m.st === "run")) return "run";
   if (ms.length) return "bal";
   if (!ms.length) {
-    // ไม่มีงานหน้าเครื่อง แต่มียอดจากการสแกนออฟฟิศแบบเดิม → ไม่ขึ้น Pending หลอก
+    // ไม่มีงานหน้าเครื่องแต่มียอดสแกนออฟฟิศ → ไม่ขึ้น Pending หลอก
     if (prog && prog.total > 0 && prog.done >= prog.total) return "fin";
     if (prog && prog.done > 0) return "bal";
     return "pend";
@@ -6136,7 +6063,7 @@ function PmChips({ ms, qty, open, onToggle, lang }) {
   const en = lang === "en";
   if (!ms.length) return <span className="pm-none">{en ? "no machine yet" : "ยังไม่มีเครื่อง"}</span>;
   const stop = (e) => { e.stopPropagation(); onToggle(); };
-  // ★ 2026-11-11 ผู้ใช้: "ถ้าแสดงเครื่องครบ ไม่ต้องมี 2 เครื่อง · ให้แสดงเครื่องที่เหลือที่ไม่ได้แสดง" → โชว์ชิปไม่เกิน 3 เครื่อง · ที่เหลือ = "+n เครื่อง"
+  // โชว์ชิปไม่เกิน 3 เครื่อง · ที่เหลือ = "+n เครื่อง"
   const PM_MAX = 3;
   const shown = ms.length > PM_MAX ? ms.slice(0, PM_MAX) : ms;
   const rest = ms.slice(shown.length);
@@ -6210,10 +6137,8 @@ function PmDetail({ r, ms, qty, lang, nowMs }) {
   );
 }
 
-// ── Export: 1 แถว = 1 เบอร์ + 1 เครื่อง (sort/filter ใน Excel ง่าย) ──
-//   rows: [{ r, ms, st, p }] ตามลำดับบนจอ (กรองแล้ว) · p = ความคืบหน้าของเบอร์ (rowProg)
-//   exceljs (มีใน package.json) → ชนิดข้อมูลจริง: ตัวเลข · วันเวลา · ระยะเวลา [h]:mm:ss · ตรึงหัว + 3 คอลัมน์ · ตัวกรองหัวคอลัมน์ · สีสถานะ
-//   ถ้าโหลด exceljs ไม่ได้ → ใช้ downloadSheets เดิม (ค่าเป็นข้อความ/ตัวเลข)
+// Export: 1 แถว = 1 เบอร์ + 1 เครื่อง · rows: [{ r, ms, st, p }] ตามลำดับบนจอ (p = rowProg)
+// โหลด exceljs ไม่ได้ → ใช้ downloadSheets (ค่าเป็นข้อความ/ตัวเลข)
 async function pmExportExcel({ rows, lang, ro, isAsm, filterKeys, fileName, itemNo, hiddenCols = null }) {
   const en = lang === "en";
   const L = (th, e) => (en ? e : th);
@@ -6225,7 +6150,7 @@ async function pmExportExcel({ rows, lang, ro, isAsm, filterKeys, fileName, item
     L("ความคืบหน้า (%)", "Progress (%)"),
     ...(!isAsm ? [L("น้ำหนัก/ชิ้น (กก.)", "Weight/pc (kg)"), L("น้ำหนักรวม (กก.)", "Total weight (kg)")] : []),
     L("ความยาว/ชิ้น (มม.)", "Length/pc (mm)"), "INV Code", L("Mat. Length (มม.)", "Mat. Length (mm)"), L("หมายเหตุ", "Remark"), "Modify"];
-  // ★ รอบ 12 (D): คอลัมน์ของเบอร์ที่ "ซ่อนอยู่บนจอ" ไม่ออกใน Excel (เดิมออกครบเสมอ) — key ตรงกับคอลัมน์ในตาราง Part
+  // คอลัมน์ที่ซ่อนบนจอไม่ออกใน Excel — key ตรงกับคอลัมน์ในตาราง Part
   const PART_META = [
     { k: "_pst" }, { k: "finished", f: "#,##0" }, { k: "finished", f: "#,##0" }, { k: "finished", f: "#,##0" }, { k: "progress", f: "#,##0" },
     ...(!isAsm ? [{ k: "uw", f: "#,##0.00" }, { k: "tw", f: "#,##0.00" }] : []),
@@ -6349,7 +6274,7 @@ async function pmExportExcel({ rows, lang, ro, isAsm, filterKeys, fileName, item
     setTimeout(() => URL.revokeObjectURL(url), 4000);
     return { rows: out.length, engine: "exceljs" };
   }
-  // ── fallback: downloadSheets เดิม (ค่าเรียงได้: วันเวลา = yyyy-mm-dd hh:mm · ระยะเวลา = hh:mm:ss) ──
+  // fallback downloadSheets: ค่าเรียงได้ (วันเวลา = yyyy-mm-dd hh:mm · ระยะเวลา = hh:mm:ss)
   const ymdhm = (d) => (d instanceof Date && !isNaN(d.getTime())) ? `${d.getFullYear()}-${pmPad(d.getMonth() + 1)}-${pmPad(d.getDate())} ${pmPad(d.getHours())}:${pmPad(d.getMinutes())}` : "";
   const flat = out.map((o) => {
     const obj = {};
@@ -6372,11 +6297,11 @@ function pmUiLoad(key) {
 function pmUiSave(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* ignore */ } }
 
 function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPlanModify = null }) {
-  // ★ 2026-10-08: พนักงานออฟฟิศ (เช่น Planning) = สร้าง + Modify + แก้หัวเอกสาร + แก้รายการ ได้ · "ลบ" (Part / ข้อมูลสแกน) = Admin เท่านั้น
-  //   (เดิม canEdit = isAdmin — office สร้างได้อย่างเดียว) · ฝั่ง DB เปิดสิทธิ์ด้วย migration-office-release-rights.sql
+  // ออฟฟิศ = สร้าง + Modify + แก้หัวเอกสาร/รายการได้ · ลบ (Part / ข้อมูลสแกน) = Admin เท่านั้น
+  // ฝั่ง DB เปิดสิทธิ์ด้วย migration-office-release-rights.sql
   const canEdit = canManage(user);
   const canDelete = isAdmin(user);          // ล้างข้อมูลสแกน = แอดมิน
-  // ★ 2026-11-12 ผู้ใช้: office ยกเลิกการปล่อย / ลบเบอร์ในล็อตได้ (= ลด) แต่ลบทั้งล็อต (ไม่เหลือเบอร์ไหนเลย) = แอดมิน
+  // office ยกเลิกการปล่อย / ลบเบอร์ในล็อตได้ แต่ลบทั้งล็อต (ไม่เหลือเบอร์) = แอดมิน
   const canUnrelease = canManage(user);
   const leavesLotEmpty = (rm) => { const ids = new Set(rm.map((r) => r.id)); return !releases.some((r) => !ids.has(r.id) && !r.mod_cancelled_at); };
   const wholeLotBlocked = async (rm) => {
@@ -6399,7 +6324,8 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
   const [exporting, setExporting] = useState(false);   // กำลังสร้างไฟล์ Excel ของตารางนี้
   const sort = useTableSort();
   const colApi = useRef(null);   // ปุ่มรีเซ็ตลำดับคอลัมน์ (DataTable ส่ง { reset } มาให้)
-  // ★ 2026-11-10 ปล่อยผิดใบ: ติ๊กแถว → "ย้ายไปใบ…" (แก้หมายเหตุ "ใบ: …" + หมวดในใบหลัก · QR เดิม) หรือ "ยกเลิกการปล่อย" (ลบแถว + QR ที่ยังไม่สแกน → กลับไปเป็น "เหลือ" ปล่อยใหม่ได้)
+  // ปล่อยผิดใบ: "ย้ายไปใบ…" (แก้หมายเหตุ "ใบ: …" + หมวดในใบหลัก · QR เดิม)
+  // หรือ "ยกเลิกการปล่อย" (ลบแถว + QR ที่ยังไม่สแกน → กลับเป็น "เหลือ")
   const [sel, setSel] = useState(() => new Set());
   const [sheetDefs, setSheetDefs] = useState([]);   // SHEETS จาก releaseCore (โหลดตอนเปิดหน้า)
   const [bulkBusy, setBulkBusy] = useState("");
@@ -6410,7 +6336,7 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
   const sheetOfNote = (note) => (/ใบ:\s*(.+?)(?:\s*·|$)/.exec(note || "") || [])[1] || "";
   async function moveSelSheet(label) {
     if (!label || !selRows.length) return;
-    const fin = selRows.filter((r) => doneOfRow(r) > 0);   // ★ 2026-11-11 เบอร์ที่มีชิ้นเสร็จแล้ว = ย้ายใบไม่ได้ (งานทำไปแล้วตามใบเดิม)
+    const fin = selRows.filter((r) => doneOfRow(r) > 0);   // เบอร์ที่มีชิ้นเสร็จแล้ว = ย้ายใบไม่ได้ (งานทำไปแล้วตามใบเดิม)
     if (fin.length) { await askConfirm({ title: "ย้ายใบไม่ได้", message: `เบอร์ที่มีชิ้นเสร็จแล้วย้ายใบไม่ได้:\n${fin.map((r) => `${r.part_master?.part_no} (เสร็จ ${nc(doneOfRow(r))})`).join("\n")}\n\nเอาติ๊กเบอร์เหล่านี้ออกแล้วย้ายเฉพาะเบอร์ที่ยังไม่ได้ทำ`, tone: "warn", confirmText: "ตกลง", cancelText: "ปิด" }); return; }
     const rows = selRows.filter((r) => sheetOfNote(r.note) !== label);
     if (!rows.length) { mlsToast("แถวที่เลือกอยู่ในใบนี้อยู่แล้ว", "info"); return; }
@@ -6444,7 +6370,7 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
     const okRows = [], blocked = [];
     try {
       for (const r of selRows) {
-        // ★ 2026-11-11 ผู้ใช้: "เบอร์ที่เสร็จแล้ว ให้ยกเลิกปล่อยไม่ได้" → มีชิ้นเสร็จแล้ว = กันไว้ก่อนเลย (ไม่ต้องรอตรวจประวัติสแกน)
+        // มีชิ้นเสร็จแล้ว = ยกเลิกปล่อยไม่ได้ (ไม่ต้องรอตรวจประวัติสแกน)
         const dn = doneOfRow(r);
         if (dn > 0) { blocked.push(`${r.part_master?.part_no} (เสร็จแล้ว ${nc(dn)} ชิ้น)`); continue; }
         const [units, recs] = await Promise.all([listRows("part_units", { filters: { release_id: r.id }, strict: true }), countReleaseStationRecords(r.id)]);
@@ -6454,7 +6380,7 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
     } catch (e) { setBulkBusy(""); mlsToast("ตรวจประวัติไม่สำเร็จ: " + (e?.message || e), "error"); return; }
     setBulkBusy("");
     if (!okRows.length) { await askConfirm({ title: "ยกเลิกการปล่อยไม่ได้", message: `ทุกแถวที่เลือกมีประวัติการทำงานแล้ว:\n${blocked.join("\n")}\n\nถ้าจะเอาออกจริง ใช้ "แก้ไข" → ลบ Release (แอดมิน) ซึ่งจะลบประวัติด้วย`, tone: "warn", confirmText: "ตกลง", cancelText: "" }); return; }
-    // ★ 2026-11-19 QR กระจกของแผงที่ยกเลิก ไปด้วยกัน (เดิมยกเลิกแผงแล้ว QR กระจกของแผงนั้นค้างอยู่ในล็อต) · กระจกแผ่นไหนถูกสแกนแล้ว = ยกเลิกแผงนั้นไม่ได้
+    // QR กระจกของแผงที่ยกเลิกไปด้วยกัน · กระจกแผ่นไหนถูกสแกนแล้ว = ยกเลิกแผงนั้นไม่ได้
     const glassGo = [];
     {
       const want = new Set();
@@ -6474,12 +6400,10 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
         if (used.length) { await askConfirm({ title: "ยกเลิกการปล่อยไม่ได้", message: `กระจกของแผงที่เลือกถูกสแกน / ใช้งานแล้ว:\n${used.slice(0, 8).join("\n")}\n\nเอาแผงนั้นออกจากที่เลือก หรือแจ้งแอดมิน`, tone: "warn", confirmText: "ตกลง", cancelText: false }); return; }
       }
     }
-    // ★ 2026-12-08 ผู้ใช้ "แก้ 1 2": ยกเลิกแผงแล้ว (1) ซับ/พาร์ทที่ล็อตนี้ดึงมาให้แผงนั้นค้างอยู่ (หน้างานทำเกิน) (2) QR บั้งที่มีแผงนั้นค้างอยู่
-    //   (1) ยอดที่แผงนั้นใช้ = explodeFrom(BOM ใบหลัก) สูตรเดียวกับตอนปล่อยล็อต ("ดึงลูกมาด้วย") · ลดเฉพาะแถวซับ/พาร์ทในล็อตนี้ ไม่เกินจำนวนแถว
-    //       ลบเฉพาะ QR ที่ยังไม่สแกน / ไม่มีบันทึกหน้าเครื่อง (ใหม่สุดก่อน) · ลดไม่ครบ = บอกไว้ · ยอดที่ลดกลับไปเป็น "เหลือ" ในใบหลัก → ปล่อยแผงใหม่ ดึงกลับมาได้
-    //       ถามก่อนว่าจะถอนด้วยไหม (บางทีตั้งใจปล่อยซับ/พาร์ทไว้ใช้ที่อื่น)
-    //   (2) บั้ง (QR บั้ง ในล็อตนี้) ที่มีที่อยู่ของแผงที่ยกเลิก: ไม่เหลือแผงอื่น = ลบ QR บั้ง · ยังมีแผงอื่น = เอาที่อยู่นั้นออกจากรายการในบั้ง (ตรวจบั้งจะไม่รอแผงที่ยกเลิก)
-    //       QR บั้งถูกสแกนแล้ว (แพ็กแล้ว) = ไม่แตะ แจ้งให้จัดการเอง
+    // ยกเลิกแผง (1) ซับ/พาร์ทที่ล็อตนี้ดึงมาให้แผงนั้น: ยอด = explodeFrom(BOM ใบหลัก) สูตรเดียวกับตอนปล่อยล็อต · ถามก่อนถอน (บางทีตั้งใจปล่อยไว้ใช้ที่อื่น)
+    //   ลบเฉพาะ QR ที่ยังไม่สแกน / ไม่มีบันทึกหน้าเครื่อง (ใหม่สุดก่อน) ลดไม่ครบ = บอก · ยอดที่ลดกลับเป็น "เหลือ" ในใบหลัก
+    // (2) QR บั้งในล็อต: ไม่เหลือแผงอื่น = ลบ · ยังมี = เอาที่อยู่นั้นออกจากรายการ (ตรวจบั้งจะไม่รอแผงที่ยกเลิก)
+    //   บั้งที่สแกนแล้ว = ไม่แตะ แจ้งให้จัดการเอง
     const panelRows = okRows.filter((r) => r.part_master?.kind === "panel");
     const childCuts = [], childShort = [], bunkDel = [], bunkEdit = [], bunkSkip = [];
     if (panelRows.length) {
@@ -6495,7 +6419,7 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
           const pq = new Map(); for (const r of panelRows) { const c = r.part_master?.part_no; if (c) pq.set(c, (pq.get(c) || 0) + (Number(r.qty) || 0)); }
           const ex = core.explodeFrom(plan.bom, pq, null);
           const want = new Map(); for (const [c, n] of [...ex.subs, ...ex.parts]) want.set(core.NC(c), (want.get(core.NC(c)) || 0) + n);
-          // เบอร์เดียวกันอาจมีหลายแถวในล็อต (ปล่อยเพิ่มเข้าล็อตเดิม = แถวใหม่) → ยอดที่ต้องถอนต่อเบอร์ใช้ร่วมกัน (หักทีละแถว · แถวใหม่สุดก่อน)
+          // เบอร์เดียวกันอาจมีหลายแถวในล็อต (ปล่อยเพิ่ม = แถวใหม่) → ยอดถอนใช้ร่วมกัน หักแถวใหม่สุดก่อน
           const cand = [];
           for (const r of rest) {
             const k = r.part_master?.kind; if (k !== "subassembly" && k !== "part" && k) continue; if (glassOfNote(r.note)) continue;
@@ -6603,17 +6527,17 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
   const projectId = releases[0]?.part_master?.project_id || null;
   const [modInfo, setModInfo] = useState(null);     // { origin, mods, limits, next_no } | { ok:false, reason }
   const [modOpen, setModOpen] = useState(false);
-  const [modInit, setModInit] = useState(null);   // ★ 2026-12-01 รายการเริ่มต้นจากหน้าตัวอย่างใบปล่อย
+  const [modInit, setModInit] = useState(null);   // รายการเริ่มต้นจากหน้าตัวอย่างใบปล่อย
   const [modView, setModView] = useState(null);     // null | M0 | "M-03"
-  // ★ 2026-11-04 ผู้ใช้: "ที่ปล่อยไปแล้ว มันคืออะไร ส่วนไหน ปล่อยมาจากแผงไหน" → โหลดแผน Release ของล็อต (P-241.1 → P-241) แล้วไล่ BOM ขึ้นไป
-  // ★ 2026-11-11 Modify มีสองชั้น: ของใบหลัก (แผน · เพิ่มเบอร์ / เปลี่ยนวัสดุ / ความยาว ไม่แตะแถวในล็อต) กับของล็อต (แก้จำนวน / ยกเลิก)
-  //   เดิมหน้าล็อตโชว์แค่ของล็อต → ใบหลักมี M-001 แต่ล็อตขึ้น "M-000 ยังไม่เคย Modify" คนอ่านเข้าใจผิด → โชว์ของใบหลักด้วย
+  // โหลดแผน Release ของล็อต (P-241.1 → P-241) แล้วไล่ BOM ขึ้นไป บอกว่าปล่อยมาจากแผงไหน
+  // โชว์ M ของใบหลัก (ไม่แตะแถวในล็อต) ด้วย ไม่งั้นล็อตขึ้น M-000 ทั้งที่ใบหลักถูกแก้แล้ว
   const [planMods, setPlanMods] = useState(null);   // { ro, mods, NC } | null
   useEffect(() => { setPlanMods(null); }, [projectId, hdr.ro]);
   const planModList = (planMods && planMods.mods) || [];
   const lotCodes = useMemo(() => new Set(releases.map((r) => (planMods ? planMods.NC(r.part_master?.part_no || "") : ""))), [releases, planMods]);
   const pmItemText = (it) => (it.type === "add" ? `เพิ่ม +${fmtNum(it.after)}` : it.type === "cancel" ? "ยกเลิกเบอร์" : it.type === "addr" ? "ยกเลิกที่อยู่" : it.type === "mat" ? `วัสดุ ${it.before || "—"} → ${it.after}` : it.type === "len" ? `ยาว ${it.before ?? "—"} → ${it.after}` : `จำนวน ${fmtNum(it.before)} → ${fmtNum(it.after)}`);
-  // ★ 2026-11-11 วัสดุ / ความยาว "ตามใบหลัก" ของแถวในล็อต: { cur, old } — old มีค่าเมื่อแถวนี้ปล่อยไปด้วยค่าเดิม (ใบปล่อย PDF/Excel ออกเป็นค่าใหม่อยู่แล้ว ตารางนี้ต้องตรงกัน)
+  // วัสดุ / ความยาวตามใบหลักของแถว: { cur, old } — old มีเมื่อแถวนี้ปล่อยด้วยค่าเดิม
+  // (ใบปล่อย PDF/Excel ออกค่าใหม่ ตารางนี้ใช้ค่าเดียวกัน)
   const eqInv = (a, b) => String(a || "").trim().toUpperCase() === String(b || "").trim().toUpperCase();
   const matOfRow = (r) => {
     const shown = r.material || r.part_master?.material || "";
@@ -6642,9 +6566,9 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
         if (!alive || !plan) return;
         const of = core.originIndex(plan.bom || {});
         const byUnit = new Map(); for (const u of plan.units || []) { const k = core.NC(u.unit); if (!byUnit.has(k)) byUnit.set(k, []); byUnit.get(k).push(u.addr); }
-        // matOv / lenOv = วัสดุ / ความยาวที่ใบหลักเปลี่ยน (Modify หรือ ✎ เปลี่ยนวัสดุ) — แถวที่ปล่อยไปก่อนหน้ายังเก็บค่าเดิม → หน้าล็อตโชว์ค่าเดิมขีดฆ่า → ค่าใหม่
+        // matOv / lenOv = ค่าที่ใบหลักเปลี่ยน (Modify / ✎) — แถวที่ปล่อยก่อนยังเก็บค่าเดิม → หน้าล็อตโชว์เดิมขีดฆ่า → ใหม่
         const ovMap = (o) => new Map(Object.entries(o || {}).map(([k, v]) => [core.NC(k), v]));
-        setPlanMods({ ro: plan.ro, mods: plan.mods || [], NC: core.NC, matOv: ovMap(core.effMatOv(plan)), lenOv: ovMap(plan.lenOv) });   // ★ 2026-11-11 Modify ของใบหลัก → โชว์ในหน้าล็อตด้วย
+        setPlanMods({ ro: plan.ro, mods: plan.mods || [], NC: core.NC, matOv: ovMap(core.effMatOv(plan)), lenOv: ovMap(plan.lenOv) });
         setOrigin({ of, addrsOf: (unit) => byUnit.get(core.NC(unit)) || [], ro: plan.ro });
       } catch { /* ไม่มีแผนแบบใหม่ / ยังไม่รัน SQL — ไม่แสดงคอลัมน์ */ }
     })();
@@ -6673,11 +6597,11 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
   useEffect(() => { loadModInfo(); }, [loadModInfo]);
   const modReady = !!(modInfo && modInfo.ok);
   const modList = modReady ? (modInfo.mods || []) : [];
-  const activeMods = modList.filter((m) => !m.reverted);   // ★ M ที่ถูกยกเลิก ไม่นับเป็นเวอร์ชันปัจจุบัน
+  const activeMods = modList.filter((m) => !m.reverted);   // M ที่ถูกยกเลิก ไม่นับเป็นเวอร์ชันปัจจุบัน
   const curVersion = (modReady && modInfo.current) || (activeMods.length ? modVer(Math.max(...activeMods.map((m) => Number(m.version_no) || 0))) : M0);
   const nCancelled = modList.length - activeMods.length;
-  // ★ 2026-12-10 ผู้ใช้ (ภาพหน้าล็อต): ใบหลักมี M-005 แก้วัสดุเบอร์ในล็อตนี้ แต่หัวกล่องขึ้น "ตอนนี้ M-000 · 0 ครั้ง" + "ยังไม่เคย Modify — ค่าปัจจุบันคือต้นฉบับ"
-  //   → นับ M ของใบหลักที่แตะเบอร์ในล็อตนี้ด้วย (เลข M ของล็อตต่อจากของใบหลักอยู่แล้ว) · curVersion เดิมไม่แตะ (ใช้คิดเลข M ถัดไปของล็อต)
+  // นับ M ของใบหลักที่แตะเบอร์ในล็อตนี้ด้วย (เลข M ของล็อตต่อจากใบหลัก)
+  // curVersion ไม่รวม เพราะใช้คิดเลข M ถัดไปของล็อต
   const pmMine = planModList.filter((m) => (m.items || []).some((it) => !it.derived && lotCodes.has(planMods.NC(it.code))) || (m.bomEdits || []).some((e) => lotCodes.has(planMods.NC(e.owner))));   // แก้ BOM ของซับ / แผงในล็อต = นับด้วย (ตรงกับหัวใบปล่อย)
   const vNum = (v) => Number(String(v || "").replace(/\D/g, "")) || 0;
   const pmLast = pmMine.length ? pmMine[pmMine.length - 1].ver : "";
@@ -6700,7 +6624,7 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
   }
   const modByVersion = (v) => modList.find((m) => m.version === v) || null;
   const prevOf = (v) => { const i = modList.findIndex((m) => m.version === v); return (i >= 0 && modList[i + 1]) ? modList[i + 1].version : M0; };
-  // ★ 2026-12-01 ผู้ใช้: รวม Modify ให้เหลือที่เดียว → ล็อตที่มาจากใบ Release แบบใหม่ = ใช้ Modify ของใบหลัก (ปล่อยแบบเก่าที่ไม่มีใบ = Modify ของล็อตเหมือนเดิม)
+  // ล็อตจากใบ Release (มีใบหลัก) → ใช้ Modify ของใบหลัก · ไม่มีใบ = Modify ของล็อต
   const planLot = !!(planMods && onPlanModify);
   function openPlanModify(items = [], reason = "") {
     const ok = onPlanModify({ lot: hdr.ro, items, reason });
@@ -6713,7 +6637,7 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
     if (!modReady) { mlsToast(lang === "en" ? "Loading Modify data… try again" : "กำลังโหลดข้อมูล Modify… ลองอีกครั้ง", "warn"); loadModInfo(); return; }
     setModOpen(true);
   }
-  // ★ 2026-12-01 ผู้ใช้: "จำนวนกับ mat ด้วย" (แก้ในหน้าตัวอย่างใบปล่อย) → Modify ของล็อตนี้พร้อมรายการ · เบอร์ → แถว Release ในล็อตนี้ (ตัวแรกที่ยังไม่ยกเลิก)
+  // แก้จำนวน / INV ในหน้าตัวอย่างใบปล่อย → Modify ของล็อต · เบอร์ → แถว Release ตัวแรกที่ยังไม่ยกเลิก
   function modifyFromSheet(items) {
     if (planLot) {   // ใบหลัก: จำนวนในล็อตที่เปลี่ยน → ยอดต้องใช้ ± · INV ใหม่ → เปลี่ยนวัสดุ
       const reqs = []; const miss0 = [];
@@ -6740,8 +6664,8 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
     setModInit({ lines, reason: lang === "en" ? "Edited on the release sheet" : "แก้จากใบปล่อย" });
     openModify();
   }
-  // ★ 2026-12-01 ทดสอบจริง: Modify ของล็อต "แก้ INV" เปลี่ยนแค่ part_master — ใบปล่อย / หน้าล็อต อ่านวัสดุจากใบหลัก (plan.matOv) → ยังขึ้น INV เดิม
-  //   → INV ที่แก้ใส่ plan.matOv[เบอร์] ด้วย (เหมือน Modify ของใบหลัก · เหตุผล = เลข M) ให้ใบปล่อย / Excel / หน้าล็อต / Total Mat. ตรงกัน
+  // Modify "แก้ INV" เปลี่ยนแค่ part_master แต่ใบปล่อย / หน้าล็อต / Total Mat. อ่านจากใบหลัก
+  // → ใส่ plan.matOv[เบอร์] ด้วย (เหตุผล = เลข M)
   async function syncPlanInv(res) {
     const its = (res && res.invItems) || []; if (!its.length || !hdr.ro) return;
     try {
@@ -6755,7 +6679,7 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
       setInlineNonce((n) => n + 1);
     } catch (e) { console.warn("sync plan INV", e); mlsToast(lang === "en" ? "INV changed, but the release plan wasn't updated — reopen the lot" : "แก้ INV แล้ว แต่ใบหลักยังไม่อัปเดต — เปิดล็อตใหม่อีกครั้ง", "warn"); }
   }
-  // ★ 2026-12-01 ยกเลิก M / ย้อนกลับ → วัสดุในใบหลักที่ M นั้นใส่ไว้ (plan.matOv · เหตุผล "Modify M-00x (ล็อต …)") คืนเป็นค่าก่อนหน้า / ลบออก
+  // ยกเลิก M / ย้อนกลับ → วัสดุใน plan.matOv ที่ M นั้นใส่ (เหตุผล "Modify M-00x (ล็อต …)") คืนค่าก่อนหน้า / ลบออก
   async function unsyncPlanInv(r) {
     const vers = new Set(((r && r.reverted) || []).map((x) => fmtM(/^M-/i.test(String(x.version)) ? x.version : `M-${x.version}`))); if (!vers.size || !hdr.ro) return;
     try {
@@ -6811,7 +6735,7 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
     return changed;
   }, [isAsmGroup]);
 
-  // ★ รับได้ทั้ง loadStats() / loadStats(list) / onClick={loadStats} (event) — เดิมปุ่มรีเฟรชส่ง event มาแทน list แล้วพัง
+  // รับได้ทั้ง loadStats() / loadStats(list) / onClick={loadStats} (event)
   const loadStats = useCallback((arg, { silent = false } = {}) => {
     const list = Array.isArray(arg) ? arg : releases;
     const ids = list.map((r) => r.id);
@@ -6836,12 +6760,12 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
   // ── ลบ Release (พร้อม QR + ประวัติสแกนของล็อตนั้น) ───────────────────────
   async function handleDelete(r) {
     if (await wholeLotBlocked([r])) return;
-    // ★ 2026-11-11 เบอร์ที่มีชิ้นเสร็จแล้ว = ลบ Release ไม่ได้ (เดิมแอดมินลบได้พร้อมประวัติ)
+    // เบอร์ที่มีชิ้นเสร็จแล้ว = ลบ Release ไม่ได้ (แม้แอดมิน)
     const dn = doneOfRow(r);
     if (dn > 0) { await askConfirm({ title: "ลบ Release ไม่ได้", message: `${r.part_master?.part_no} มีชิ้นที่เสร็จแล้ว ${nc(dn)} ชิ้น — ลบไม่ได้ เพราะจะลบประวัติการผลิตไปด้วย`, tone: "warn", confirmText: "ตกลง", cancelText: "ปิด" }); return; }
     setBusyId(r.id);
     try {
-      // ★ รอบ 11 (A8): อ่านไม่ได้ = หยุด (เดิมถือว่า 0 → "ยังไม่มีการสแกน" แล้วลบประวัติทิ้ง) · นับงานหน้าเครื่องด้วย
+      // อ่านไม่ได้ = หยุด (strict) ไม่ถือว่า 0 แล้วลบประวัติทิ้ง · นับงานหน้าเครื่องด้วย
       const [units, stationRecs] = await Promise.all([
         listRows("part_units", { filters: { release_id: r.id }, strict: true }),
         countReleaseStationRecords(r.id),
@@ -6855,7 +6779,7 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
       auditRecord("delete_release", "release", r.id, { part_no: r.part_master?.part_no, release_order: r.release_order, qty: r.qty, project: r.part_master?.projects?.code });
       const next = releases.filter((x) => x.id !== r.id);
       setReleases(next);
-      if (next.length === 0) { await offerDeleteEmptyPlan(r.part_master?.project_id, r.release_order); onChanged && onChanged(); onBack(); return; }   // ★ 2026-11-12 ถามลบใบหลักก่อน แล้วค่อยรีโหลด (รายการ / ใบหลักที่เปิดค้างจะได้ตรง)
+      if (next.length === 0) { await offerDeleteEmptyPlan(r.part_master?.project_id, r.release_order); onChanged && onChanged(); onBack(); return; }   // ถามลบใบหลักก่อน แล้วค่อยรีโหลด (รายการ / ใบหลักที่เปิดค้างจะได้ตรง)
       onChanged && onChanged();               // ให้หน้ารายการหลักรีโหลดด้วย // ลบหมดทั้งกลุ่ม → (ถามลบใบหลัก) → กลับหน้ารายการ
       loadStats(next);
     } catch (e) {
@@ -6877,8 +6801,7 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
     } catch { loadStats(); }
   }
 
-  // ★ ใช้ตัวช่วยกลาง computeGroupProgress → นิยาม "เสร็จ" เดียวกับหน้า Projects และ
-  //   รายการ Release (max ระหว่างสแกนสำนักงาน กับขั้นตอนสุดท้ายหน้าเครื่อง) — เลิกขัดกันเอง
+  // computeGroupProgress: นิยาม "เสร็จ" เดียวกับหน้า Projects และรายการ Release
   const wPer = (r) => Number(r.unit_weight ?? r.part_master?.unit_weight ?? 0);
   const { finished: totalFinished, inProgress: totalInProgress, stationDrove } =
     computeGroupProgress(releases, unitStats, opProg, totalQty);
@@ -6886,9 +6809,7 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
   // น้ำหนักที่ทำแล้ว = Σ (เสร็จของแต่ละ Part × น้ำหนัก/ชิ้นของ Part นั้น)
   const finishedWeight = releases.reduce((sum, r) => sum + relProgress(r, unitStats, opProg).finished * wPer(r), 0);
 
-  // ── ความคืบหน้าต่อ Part (แต่ละแถว) = MAX(สแกนออฟฟิศ, งานหน้าเครื่องขั้นตอนสุดท้าย) ──
-  //    ให้ตรงกับการ์ด "เสร็จแล้ว (ภาพรวม)" ด้านบน · เดิมแถวอ่านเฉพาะ unitStats (สแกนออฟฟิศ)
-  //    งานที่บันทึกจากหน้าเครื่อง (machine_records) จึงไม่ขึ้นในตาราง — โชว์ 0 ทั้งที่ยอดรวมเห็นแล้ว
+  // ต่อแถว = relProgress (นิยามเดียวกับการ์ด "เสร็จแล้ว (ภาพรวม)" รวมงานหน้าเครื่อง)
   const rowProg = (r) => relProgress(r, unitStats, opProg);   // done = จำนวนจริงที่เสร็จ (รวมสแปร์)
   const doneOfRow = (r) => { try { const p = rowProg(r); return Number(p.done ?? p.finished) || 0; } catch { return 0; } };
   const selDone = selRows.filter((r) => doneOfRow(r) > 0);   // แถวที่เลือกซึ่งมีชิ้นเสร็จแล้ว → ยกเลิกการปล่อยไม่ได้
@@ -6938,7 +6859,7 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
     return c;
   }, [pmInfo, pmReady]);
   const pmActiveFilter = pmReady && pmFilter.size > 0;
-  // ★ 2026-12-01 ผู้ใช้: "พอเข้าไปหน้า ว่าจะดูมีส่วนไหนบ้าง ก็มีตารางรวมอันเดียว" → กรองตารางตามใบงาน (จากหมายเหตุ "ใบ: …" ของแถวที่ปล่อย · แผง = ASSEMBLY)
+  // กรองตารางตามใบงาน (จากหมายเหตุ "ใบ: …" ของแถวที่ปล่อย · แผง = ASSEMBLY)
   const [sheetF, setSheetF] = useState("");
   const rowSheets = (r) => {
     if (r.part_master?.kind === "panel") return ["panel"];
@@ -6974,9 +6895,9 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
   async function doExportExcel() {
     if (exporting) return;
     setExporting(true);
-    const w2 = (n) => (Number(n) || 0).toFixed(2);   // ★ บังคับ 2 ตำแหน่งทศนิยมเสมอ (เช่น 5.00, 5.20)
+    const w2 = (n) => (Number(n) || 0).toFixed(2);
     try {
-      // ★ มีสถานะเครื่องแล้ว → 1 แถว = 1 เบอร์ + 1 เครื่อง (ตามตัวกรองสถานะ + การเรียงบนจอ)
+      // มีสถานะเครื่องแล้ว → 1 แถว = 1 เบอร์ + 1 เครื่อง (ตามตัวกรองสถานะ + การเรียงบนจอ)
       if (pmReady) {
         const roTag0 = String(hdr.ro || releases[0]?.part_master?.part_no || "export").replace(/[\\/:*?"<>|]+/g, "-").slice(0, 60);
         const list = sort.sortRows(viewRows, sortAccessors).map((r) => {
@@ -6989,7 +6910,7 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
           filterKeys: pmActiveFilter ? PM_ORDER.filter((k) => pmFilter.has(k)) : [], itemNo: (r) => itemNoMap.get(r.id) });
         return;
       }
-      // ★ รอบ 12 (D): คอลัมน์/ลำดับตามที่เห็นบนจอ (ซ่อน/ลากสลับแล้ว Export ตาม) — เดิมออกครบทุกคอลัมน์ลำดับตายตัว
+      // Export คอลัมน์/ลำดับตามที่เห็นบนจอ (ซ่อน/ลากสลับ)
       const E = lang === "en";
       const vis = colApi.current?.visibleKeys?.length ? colApi.current.visibleKeys : null;
       const rows = sort.sortRows(releases, sortAccessors).map((r, i) => {
@@ -7028,16 +6949,16 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
     }
   }
 
-  // ★ 2026-10-19: ใบปล่อยของล็อตนี้ (Excel) — หา Release แผนของล็อต (P-007.1 → P-007) แล้วสร้างจากแผน + ที่ปล่อยจริง
+  // ใบปล่อยของล็อตนี้ (Excel): หา Release แผนของล็อต (P-007.1 → P-007) แล้วสร้างจากแผน + ที่ปล่อยจริง
   const [sheetBusy, setSheetBusy] = useState(false);
   const [lotSide, setLotSideRaw] = useState(() => { try { return localStorage.getItem("lot-side") !== "0"; } catch { return true; } });
   const setLotSide = (v) => { setLotSideRaw(v); try { localStorage.setItem("lot-side", v ? "1" : "0"); } catch { /* ignore */ } };
-  // ★ 2026-12-01 ผู้ใช้: "ใบปล่อยดันไปซ่อนอยู่ตรงนั้น" (ต้องกดปุ่มในแถบขวาถึงจะเห็น) → เปิดให้เห็นเลยตั้งแต่เข้าหน้าล็อต · ซ่อนเองได้ จำไว้ในเครื่อง
+  // ใบปล่อยเปิดให้เห็นตั้งแต่เข้าหน้าล็อต · ซ่อนเองได้ จำไว้ในเครื่อง
   const [lotSheetOpen, setLotSheetOpenRaw] = useState(() => { try { return localStorage.getItem("lot-sheet-open") !== "0"; } catch { return true; } });
   const setLotSheetOpen = (v) => setLotSheetOpenRaw((o) => { const n = typeof v === "function" ? v(o) : v; try { localStorage.setItem("lot-sheet-open", n ? "1" : "0"); } catch { /* ignore */ } return n; });
   const [sheetPrev, setSheetPrev] = useState(null);   // ตัวอย่างใบปล่อย (PDF / Excel)
-  const [inlineNonce, setInlineNonce] = useState(0);  // ★ 2026-12-01 แก้ / บันทึกในหน้าตัวอย่าง → ใบปล่อยในหน้าล็อตโหลดใหม่ (ค่าเดียวกัน)
-  const [ppArgs, setPpArgs] = useState(null);         // ★ 2026-12-01 DO Post Paint ของล็อตนี้
+  const [inlineNonce, setInlineNonce] = useState(0);  // แก้ / บันทึกในหน้าตัวอย่าง → ใบปล่อยในหน้าล็อตโหลดใหม่
+  const [ppArgs, setPpArgs] = useState(null);
   async function openPostPaint() {
     if (sheetBusy || !hdr.ro) return;
     setSheetBusy(true);
@@ -7102,7 +7023,7 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
           <div className="page-title">{hdr.ro ? `Release Order: ${hdr.ro}` : `Release — ${releases[0]?.part_master?.part_no || ""}`}
             {planModList.length ? <span title={`ใบหลัก ${planMods.ro} ถูก Modify ${planModList.length} ครั้ง — ดูรายละเอียดในกล่อง Modify ด้านขวา`} style={{ marginLeft: 8, fontFamily: "var(--font-mono)", fontSize: 11.5, fontWeight: 700, padding: "2px 9px", borderRadius: 7, background: "var(--violet-bg)", color: MOD_PURPLE, border: "1px solid var(--violet-line)", verticalAlign: "middle", whiteSpace: "nowrap" }}>{lang === "en" ? "Master" : "ใบหลัก"} {planMods.ro} · {planModList[planModList.length - 1].ver}</span> : null}
             {modReady && hdr.ro && (
-              // ★ ทุกเวอร์ชัน: M-000 (ต้นฉบับ) → … → ล่าสุดอยู่ขวาสุด · กดดูรายละเอียดได้ · ตัวที่ใช้อยู่ตอนนี้ = ทึบม่วง · ที่ยกเลิก = ขีดฆ่า
+              // M-000 (ต้นฉบับ) → ล่าสุดขวาสุด · ที่ใช้อยู่ = ทึบม่วง · ที่ยกเลิก = ขีดฆ่า
               <span className="relmod-vstrip">
                 {[null, ...[...modList].sort((a, b) => (Number(a.version_no) || 0) - (Number(b.version_no) || 0))].map((m, i) => {
                   const v = m ? m.version : M0;
@@ -7125,14 +7046,13 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
           <div className="page-sub">{group.projectCode} — {group.projectName} · {fmtD(hdr.date)}</div>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          {/* ★ 2026-10-19: ใบปล่อย (PRODUCTION ORDER) ของล็อตนี้ — Excel 1 ชีตต่อใบงาน + ช่องเซ็น (ต้องมี Release แบบใหม่ของล็อต) */}
+          {/* ใบปล่อย (PRODUCTION ORDER) ของล็อต — Excel 1 ชีตต่อใบงาน + ช่องเซ็น (ต้องมี Release แบบใหม่ของล็อต) */}
           {hdr.ro ? (
             <Btn variant="accent" onClick={() => exportReleaseSheet()} disabled={sheetBusy}
               title="ดูตัวอย่างใบปล่อย (PRODUCTION ORDER) ของล็อตนี้ แล้วโหลดเป็น PDF หรือ Excel — แยกชีตตามใบงาน มีช่องเซ็นอนุมัติ">
               <Icon name="printer" size={15} /> {sheetBusy ? "กำลังเปิด…" : "ใบปล่อย (PDF / Excel)"}
             </Btn>
           ) : null}
-          {/* ★ 2026-12-01 ผู้ใช้: "DO Post Paint ทำเลย" — ใบส่งพ่นสี / ชุบ Chromate ของล็อตนี้ (สีจาก take-off) */}
           {hdr.ro && canEdit ? (
             <Btn onClick={openPostPaint} disabled={sheetBusy} data-testid="btn-post-paint"
               title="ใบส่งพ่นสี / ชุบ Chromate ไปบริษัทข้างนอก (DO Post Paint) ของล็อตนี้ — แยกชีตตาม Finish · สีจาก take-off · Excel">
@@ -7155,7 +7075,6 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
         </div>
       </div>
 
-      {/* ★ 2026-11-11 หน้าล็อตแบบ A: ความคืบหน้าอยู่บนสุด · ตารางพาร์ทซ้าย · แถบขวา (ใบปล่อย / Modify) พับได้ เหมือนหน้าใบหลัก */}
       {(() => {
         const st = { wait: [0, 0], doing: [0, 0], done: [0, 0] };
         for (const r of releases) { const q = Number(r.qty) || 0; const pg = relProgress(r, unitStats, opProg); const k = q > 0 && pg.finished >= q ? "done" : (pg.finished > 0 || pg.inProgress > 0) ? "doing" : "wait"; st[k][0]++; st[k][1] += q; }
@@ -7173,7 +7092,6 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
               </div>
             </div>
             <div className="lot-hero-r">
-              {/* ★ 2026-11-11 ผู้ใช้: "เพิ่ม รูปสอง" (การ์ด Total qty / Total weight / Part No. แบบหน้าเดิม) → เพิ่ม "น้ำหนักรวม" + หน่วย */}
               <div><span>{lang === "en" ? "Total qty" : "จำนวนรวม"}</span><b>{fmtNum(totalQty)} <small>{lang === "en" ? "pcs" : "ชิ้น"}</small></b></div>
               {!isAsmGroup ? <div><span>{lang === "en" ? "Total weight" : "น้ำหนักรวม"}</span><b>{fmtNum(totalWeight)} <small>{lang === "en" ? "kg" : "กก."}</small></b></div> : null}
               <div><span>Part No.</span><b>{nc(releases.length)} <small>Part</small></b></div>
@@ -7402,7 +7320,7 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
                   {planModList.length ? (
                     <div className="lot-pm">
                       <div className="lot-pm-h">{lang === "en" ? "Master release" : "ใบหลัก"} {planMods.ro}</div>
-                      {/* ★ 2026-12-11 ผู้ใช้: "กดดูได้ และออกแบบให้สวย" → การ์ด M สีตามเลข M · กด = เปิดใบปล่อย M นั้นของล็อตนี้ · เหตุผลยาวพับไว้ 2 บรรทัด */}
+                      {/* การ์ด M สีตามเลข M · กด = เปิดใบปล่อย M นั้นของล็อตนี้ · เหตุผลยาวพับไว้ 2 บรรทัด */}
                       {[...planModList].reverse().map((m) => { const its = (m.items || []).filter((it) => !it.derived); const mine = its.filter((it) => lotCodes.has(planMods.NC(it.code))); const rest = its.length - mine.length; return (
                         <button type="button" key={m.ver} className={`lot-pm-m ${relMTone(m.ver).split(" ").pop()} ${mine.length ? "hit" : "miss"}`} onClick={() => exportReleaseSheet(m.ver)} disabled={sheetBusy} data-testid="lot-pm-card"
                           title={lang === "en" ? `Open the ${m.ver} release sheet of this lot` : `เปิดใบปล่อย ${m.ver} ของล็อตนี้`}>
@@ -7516,42 +7434,31 @@ function ReleaseGroupDetail({ group, user, onBack, goTo, onHome, onChanged, onPl
   );
 }
 
-// ★ รอบ 17: ปุ่ม + ป็อปอัปสร้างงาน 4 แบบ — ใช้ร่วม หน้าปล่อยงาน (Release) และหน้าโปรเจค (เลือกโปรเจคไว้ให้)
+// ปุ่ม + ป็อปอัปสร้างงาน ใช้ร่วมหน้าปล่อยงาน (Release) และหน้าโปรเจค (เลือกโปรเจคไว้ให้)
 export function releaseCreateItems(pick, disabled = false) {
-  // ★ 2026-10-13: "ปล่อยงานใหม่" (4 ขั้น: ที่อยู่ + PDF แบบ → BOM) แทน "เพิ่ม Release" + "เบอร์ประกอบ / แผง" เดิม
-  //   ★ 2026-12-15 #1 ฟอร์มเดิม "เพิ่มพาร์ทเสริม" / "นำเข้า Release จาก Excel" / "เบอร์ประกอบ / แผง" (เอาออกจากเมนู 2026-10-13 / 11-10) ลบโค้ดแล้ว
   return [
     { key: "wizard", variant: "accent", primary: true, icon: <Icon name="plus" size={15} />, label: "ปล่อยงานใหม่", onClick: () => pick("wizard"), disabled },
-    // ★ 2026-11-23 ผู้ใช้: "เอาไว้เป็นอันเดียวก็พอ ทำไมต้องแยกกัน" → เรื่องแพ็กทั้งหมดเข้าทางปุ่มเดียว
-    //   หน้าเดียวทำได้ครบ: ลงใบแพ็ก · แก้ / ย้ายรายการ · จัดตามชิป → ตู้ · ย้ายทั้งตู้ · วันที่ชิป · สร้างบั้ง + QR หน้าเครื่อง
-    //   (★ 2026-12-15 #1 หน้าเดิม "แผนลงตู้" / "จัดบั้ง" ลบโค้ดแล้ว · "นำเข้าฟอร์มบั้ง" (bunk) ยังเปิดจากกล่องรับเอกสาร)
+    // เรื่องแพ็กทั้งหมดเข้าปุ่มเดียว · "นำเข้าฟอร์มบั้ง" (bunk) เปิดจากกล่องรับเอกสาร
     { key: "packing", variant: "ghost", icon: <Icon name="box" size={15} />, label: "แพ็กกิ้ง (Packing)", title: "ลงใบแพ็ก PDF / Excel → ตารางแพ็กกิ้ง · แก้ / ย้าย · ชิป / ตู้ / วันที่ · สร้างบั้ง + QR", onClick: () => pick("packing"), disabled },
   ];
 }
-// ── แผน Release (บันทึกจากหน้าปล่อยงานใหม่) → office เลือกปล่อยเป็นล็อต ──
-//   ต้องรัน migration-release-plans.sql · ยังไม่รัน = ไม่มีการ์ดนี้ (ปล่อยงานใหม่จะถามแล้วปล่อยทั้งใบแบบเดิม)
+// แผน Release → office เลือกปล่อยเป็นล็อต · ต้องรัน migration-release-plans.sql (ยังไม่รัน = ไม่มีการ์ด ปล่อยทั้งใบแทน)
 // เลข P หลักของล็อต (P-241.2 → 241) — เหมือน releaseCore.inPlan แต่ไม่ต้องโหลดโมดูล Release
 const roNumOf = (ro) => { const m = /^P\s*-?\s*0*(\d+)/i.exec(String(ro || "").trim()); return m ? Number(m[1]) : null; };
-// ★ 2026-11-09 ลบล็อตจนหมดแล้ว ใบหลัก (แผน Release) ยังค้าง → เลขเดิมลงใหม่ไม่ได้ ("P-002 มีอยู่แล้วในโปรเจคนี้")
-//   หลังลบล็อต: ถ้าเลขนี้ไม่มีล็อตเหลือในโปรเจค แต่ยังมีใบหลัก → ถามว่าจะลบใบหลักด้วยไหม
-// ★ 2026-11-09 ช่องทางเดิม (สร้าง Release ตรง / นำเข้า Excel / แก้หัวใบ) เช็คเลขซ้ำแค่ในตาราง releases
-//   ใบหลักที่บันทึกแล้วแต่ยังไม่ปล่อยล็อต (release_plans) ไม่อยู่ในนั้น → ลง P เดียวกันซ้ำได้ (P-241 สองใบ)
-//   คืนใบหลักที่ใช้เลขนี้ (เฉพาะเลขหลัก — "P-241.3" = ล็อต ไม่นับ) · เช็คไม่ได้ = โยน error (หยุด ไม่ปล่อยผ่าน)
+// ลบล็อตจนหมดแล้วใบหลักยังค้าง เลขเดิมลงใหม่ไม่ได้ → ถามลบใบหลักด้วย · ใบหลักที่ยังไม่ปล่อยล็อตไม่อยู่ในตาราง releases จึงต้องเช็คใน release_plans
+// planUsingOrder: คืนใบหลักที่ใช้เลขนี้ (เลขหลัก — "P-241.3" = ล็อต ไม่นับ) · เช็คไม่ได้ = throw (ไม่ปล่อยผ่าน)
 async function planUsingOrder(projectId, ro) {
   const n = roNumOf(ro); if (!projectId || n == null || /^P\s*-?\s*\d+\.\d+/i.test(String(ro || "").trim())) return null;
   const r = await realReleaseApi.listPlans(projectId);
   return (r.plans || []).find((p) => roNumOf(p.ro) === n) || null;
 }
-// ★ 2026-11-09 ยืนยัน + ลบใบหลัก (ใช้ทั้งหน้าใบหลัก และหน้าต่างแก้ไขโปรเจค)
-//   lots = [{ no, qty }] ล็อตของเลขนี้ที่ปล่อยแล้ว · มีล็อต = ลบเฉพาะใบหลัก (ล็อต/QR อยู่ครบ) · ไม่มี = เลขนี้ใช้ลงใหม่ได้
-//   คืน true เมื่อลบแล้ว
-// ★ 2026-11-24 ข้อความท้ายหลังลบใบ: ไฟล์ PDF ที่ลบไปด้วย / ลบไม่ได้
+// lots = [{ no, qty }] ล็อตของเลขนี้ที่ปล่อยแล้ว · มีล็อต = ลบเฉพาะใบหลัก (ล็อต/QR อยู่ครบ) · คืน true เมื่อลบแล้ว
 const pdfDelNote = (dr) => (dr && dr.pdfs ? ` · ลบไฟล์ PDF ของใบนี้ ${dr.pdfs} เบอร์` : dr && dr.pdfErr ? " · ไฟล์ PDF ยังไม่ถูกลบ (ฐานข้อมูลยังไม่เปิดสิทธิ์ลบไฟล์)" : "");
-// ★ 2026-12-08 ผู้ใช้ "ให้หายไปได้ แต่ก็สามารถกู้คืนได้" — ใบหลักที่ลบ (ถังขยะ) ของโปรเจค: กู้คืน / ลบถาวร (แอดมิน)
+// ถังขยะใบหลักของโปรเจค: กู้คืน / ลบถาวร (แอดมิน)
 function DeletedPlansModal({ project, user, onClose, onChanged }) {
   const [rows, setRows] = useState(null); const [err, setErr] = useState(""); const [busy, setBusy] = useState("");
   const admin = isAdmin(user);
-  const [lots, setLots] = useState([]);   // ★ 2026-12-10 ล็อตที่ยกเลิกการปล่อย (ยังไม่มีสแกน) อยู่ในถังด้วย
+  const [lots, setLots] = useState([]);   // ล็อตที่ยกเลิกการปล่อย (ยังไม่มีสแกน) อยู่ในถังด้วย
   const load = useCallback(async () => {
     try { setErr(""); setRows(await realReleaseApi.listDeletedPlans(project.id)); } catch (e) { setErr(String(e?.message || e)); setRows([]); }
     try { setLots(await realReleaseApi.listDeletedLots(project.id)); } catch { setLots([]); }
@@ -7638,8 +7545,8 @@ async function offerDeleteEmptyPlan(projectId, order) {
     return true;
   } catch (e) { mlsToast("ลบใบหลักไม่สำเร็จ: " + (e?.message || e), "error"); return false; }
 }
-// ★ 2026-11-04 ตาราง Release แบบ "ใบหลัก ▸ ล็อต" (หน้าโปรเจค + หน้า Release Production)
-//   groups = ล็อต (groupReleases) · plans = ใบหลัก · จับคู่ด้วยเลข P + โปรเจค · ล็อตไม่มีใบหลัก = แถวปกติ
+// ตาราง "ใบหลัก ▸ ล็อต": groups = ล็อต (groupReleases) · plans = ใบหลัก
+// จับคู่ด้วยเลข P + โปรเจค · ล็อตไม่มีใบหลัก = แถวปกติ
 function buildReleaseTree(groups, plans, { includeEmpty = false, sort, acc, open }) {
   if (!groups) return [];
   const pk = (code, n) => `${code || ""}|${n}`;
@@ -7663,19 +7570,17 @@ function buildReleaseTree(groups, plans, { includeEmpty = false, sort, acc, open
   const top = sort.sortRows([...planRows, ...loose], acc);
   const out = [];
   for (const t of top) { out.push(t); if (t.isPlan && open.has(t.openKey)) for (const x of t.children) {
-    // ★ 2026-12-10 ผู้ใช้: ป้าย M ล่าสุดของล็อต (เช่น M-008) ข้างเลขล็อต — กติกาเดียวกับหัวใบปล่อย / การ์ดล็อต
+    // ป้าย M ล่าสุดของล็อต (เช่น M-008) ข้างเลขล็อต — กติกาเดียวกับหัวใบปล่อย / การ์ดล็อต
     let lastMod = ""; try { lastMod = (t.plan?.mods || []).length ? relLotLastMod(t.plan, { no: x.releaseOrder, date: x.date, rows: (x.releases || []).map((r) => ({ code: r.part_master?.part_no || "", at: r.release_date || null })) }) : ""; } catch { lastMod = ""; }
-    // ★ 2026-12-11 วันที่ที่แก้ในใบปล่อยของล็อต (plan.lotDate) = วันที่ที่โชว์ในตาราง
+    // วันที่ที่แก้ในใบปล่อยของล็อต (plan.lotDate) = วันที่ที่โชว์ในตาราง
     out.push({ ...x, key: "lot:" + x.key, childOf: t.openKey, lastMod, date: (t.plan?.lotDate || {})[x.releaseOrder] || x.date });
   } }
   return out;
 }
-// สถานะใบหลัก (เหลือกี่รายการ) — คิดแบบเดียวกับการ์ด "Release ที่ยังปล่อยไม่ครบ" (โหลด releaseCore ตอนใช้)
-// ★ 2026-12-04 ผู้ใช้: "เวลาโหลด release มันนาน" — คิด "เหลือ x รายการ" ของทุกใบ (needOf ~200 ใบ ≈ 1 วิ) บล็อกหน้าจอจนคิดเสร็จ
-//   → โชว์ตารางก่อน แล้วคิดทีละชุดเบื้องหลัง (ไม่ค้าง) · จำยอดต้องใช้ของแต่ละใบไว้ (คีย์ = id + เวลาบันทึกใบ) → เปิดหน้าซ้ำไม่ต้องคิดใหม่
-//   · แถว Release แยกตามโปรเจคก่อน (เดิมทุกใบวนแถวทั้งหมดของทุกโปรเจค)
+// สถานะใบหลัก (เหลือกี่รายการ) คิดแบบเดียวกับการ์ด "Release ที่ยังปล่อยไม่ครบ" (โหลด releaseCore ตอนใช้)
+// needOf หลายร้อยใบบล็อกจอ → โชว์ตารางก่อน คิดทีละชุดเบื้องหลัง + แคชยอดต้องใช้ต่อใบ
 const _needCache = new Map();
-// ลายนิ้วมือของเนื้อใบ (แก้อะไรในใบ = ค่าเปลี่ยน → คิดใหม่) — ไม่ใช้แค่เวลาบันทึก เพราะใบที่แก้ในหน้านี้ยังไม่ได้บันทึกมีเวลาเดิม
+// ลายนิ้วมือเนื้อใบ ไม่ใช้แค่เวลาบันทึก เพราะใบที่แก้ในหน้านี้ยังไม่ได้บันทึกมีเวลาเดิม
 function planFp(p) {
   let s = ""; try { s = JSON.stringify(p, (k, v) => (k === "_at" || k === "_projMat" ? undefined : v)); } catch { return Math.random().toString(36); }
   let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
@@ -7709,13 +7614,12 @@ function usePlanLeft(plans, releases) {
   }, [core, plans, releases]);
   return res;
 }
-// ★ 2026-11-11 ผู้ใช้: "ล็อต เอาไปไว้หน้าสุด" → ปุ่ม ▸ n ล็อต แยกเป็นคอลัมน์แรกของแถว (เดิมอยู่ในช่อง Release Order)
 function PlanLotsBtn({ g, open, onToggle, L }) {
   return (
     <button type="button" className={`prj-chev-btn ${open ? "on" : ""}`} aria-expanded={open} title={L(open ? "พับล็อต" : "ดูล็อตในใบนี้", open ? "Hide lots" : "Show lots")}
       onClick={(e) => { e.stopPropagation(); onToggle(); }}>{open ? "▾" : "▸"} {L(`${g.children.length} ล็อต`, `${g.children.length} lot${g.children.length === 1 ? "" : "s"}`)}</button>);
 }
-// ★ 2026-11-11 ผู้ใช้: "เพิ่มปุ่มเปิด-ปิดล็อตทั้งหมด" → หัวคอลัมน์ "ล็อต" = ปุ่มกาง / พับ ทุกใบในตาราง
+// หัวคอลัมน์ "ล็อต" = ปุ่มกาง / พับ ทุกใบในตาราง
 function LotsAllBtn({ rows, openPlans, setOpenPlans, en }) {
   const keys = (rows || []).filter((r) => r.isPlan && r.children && r.children.length).map((r) => r.openKey);
   const allOpen = keys.length > 0 && keys.every((k) => openPlans.has(k));
@@ -7730,7 +7634,7 @@ function PlanOrderCell({ g, left, L }) {
   return (
     <span className="prj-plan-cell">
       <b>{g.plan.ro}</b>
-      {/* ★ 2026-12-11 ผู้ใช้: "เพิ่ม M ในนี้ด้วย อยากรู้ว่าปล่อยจริงถึง M ไหนแล้วในแต่ละ P" → M ล่าสุดของใบ (ตามวันที่ในเอกสาร) */}
+      {/* M ล่าสุดของใบ (ตามวันที่ในเอกสาร) บอกว่าปล่อยจริงถึง M ไหนแล้วในแต่ละ P */}
       {(() => { const ms = (g.plan.mods || []).filter((m) => m && m.ver); if (!ms.length) return null; const last = [...ms].sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")) || (a.no || 0) - (b.no || 0)).pop();
         return <span className={`prj-lot-m ${relMTone(last.ver)}`} data-testid="prj-plan-m" title={L(`Modify ล่าสุดของใบนี้ — ปล่อยถึง ${last.ver} แล้ว (${ms.length} ครั้ง: ${ms.map((m) => m.ver).join(", ")})`, `Latest Modify on this release — released up to ${last.ver} (${ms.length}: ${ms.map((m) => m.ver).join(", ")})`)}>{last.ver}</span>; })()}
       {st ? (st.left ? <span className="prj-st warn">{L(`เหลือ ${fmtNum(st.left)} รายการ`, `${fmtNum(st.left)} left`)}</span> : <span className="prj-st ok">{L("ปล่อยครบ", "Fully released")}</span>) : null}
@@ -7739,15 +7643,15 @@ function PlanOrderCell({ g, left, L }) {
 function useReleasePlans(projectId = null) {
   const [plans, setPlans] = useState([]);
   const loadPlans = useCallback(async () => {
-    // ★ 2026-11-12 คืนรายการที่โหลดได้ (ให้หน้าใบหลักที่เปิดค้างอัปเดตตาม) · โหลดไม่ได้ = คืน null และไม่ล้างรายการเดิม (เดิมใบหลักหายเงียบ ๆ)
+    // คืนรายการที่โหลดได้ (หน้าใบหลักที่เปิดค้างอัปเดตตาม) · โหลดไม่ได้ = คืน null และไม่ล้างรายการเดิม
     try { const r = await realReleaseApi.listPlans(projectId); const ps = r.plans || []; setPlans(ps); return ps; }
     catch (e) { mlsToast("โหลดรายการใบหลัก (Release) ไม่สำเร็จ: " + (e?.message || e), "error"); return null; }
   }, [projectId]);
   useEffect(() => { loadPlans(); }, [loadPlans]);
   return { plans, setPlans, loadPlans };
 }
-// ★ 2026-11-12 (ตรวจหน้า ปล่อยงาน/โปรเจค ข้อ 2): หน้าล็อตแก้ใบหลักในฐานข้อมูลได้ (ย้ายไปใบอื่น → catOv / ลบล็อตสุดท้าย → ลบใบหลัก)
-//   เดิมโหลดแค่ releases → กลับไปหน้าใบหลักยังถือใบเก่า แก้ต่อแล้วบันทึกทับ · ตอนนี้โหลดใบหลักใหม่ แล้วให้หน้าใบหลักที่เปิดค้างใช้ใบล่าสุด (ใบถูกลบ = ปิด)
+// หน้าล็อตแก้ใบหลักใน DB ได้ (ย้ายใบ → catOv / ลบล็อตสุดท้าย → ลบใบหลัก) → โหลดใบหลักใหม่ให้หน้าที่เปิดค้าง
+// ไม่งั้นถือใบเก่าแล้วบันทึกทับ (ใบถูกลบ = ปิด)
 function usePlanRefresh(load, loadPlans, setPlanView) {
   return useCallback(async () => {
     const [, ps] = await Promise.all([load(), loadPlans()]);
@@ -7755,21 +7659,20 @@ function usePlanRefresh(load, loadPlans, setPlanView) {
   }, [load, loadPlans, setPlanView]);
 }
 export function ReleasePlanPage({ view, setView, releases, plans = [], user, setPlans, onReload, goTo, onOpenGroup = null, onInboxDone = null }) {
-  // ★ 2026-11-17 เปิด Modify จากกล่องรับเอกสาร แล้วบันทึก M สำเร็จ → เอางานนั้นออกจากกล่อง (เดิมค้าง กดซ้ำเสี่ยงบันทึก M ซ้ำ)
+  // บันทึก M จากกล่องรับเอกสารสำเร็จ → เอางานออกจากกล่อง (ค้างไว้เสี่ยงกดซ้ำ ได้ M ซ้ำ)
   const inboxFilesRef = useRef(null);
   useEffect(() => { if (view?.inbox?.mode === "modify" && view.inbox.files?.length) inboxFilesRef.current = { plan: view.plan?.id, files: view.inbox.files }; }, [view?.inbox]);
   const timer = useRef(null);
-  // ★ 2026-11-12 (ตรวจหน้า ปล่อยงาน/โปรเจค ข้อ 1, 3): แก้ใบแล้วรอ 0.8 วิ ค่อยบันทึก — ออกจากหน้า (กลับ / เปิดล็อต / พิมพ์ QR) หรือโหลดรายการใหม่ก่อนครบเวลา
-  //   เดิม = ทิ้งที่แก้ (clearTimeout) / โหลดใบเก่าจากฐานข้อมูลมาทับ → ตอนนี้บันทึกที่ค้างทันที (flush) ก่อนออก / ก่อนโหลดใหม่
+  // แก้ใบแล้วรอ 0.8 วิ ค่อยบันทึก: ก่อนออกจากหน้าหรือโหลดรายการใหม่ ต้อง flush ที่ค้าง
+  // ไม่งั้นที่แก้ถูกทิ้ง / ใบเก่าจาก DB มาทับ
   const pending = useRef(null);
-  // ★ 2026-11-12 R1 R2 R8 (ทดสอบจำลอง):
-  //   R1 บันทึกทีละครั้งตามลำดับ (saving) · ส่ง _at ของใบล่าสุดที่บันทึกสำเร็จ → มีคนแก้ไปก่อน = ไม่ทับ บอก + โหลดใบล่าสุดมาแทน
-  //   R2 บันทึกไม่สำเร็จ (เน็ตหลุด / session หมด) = เก็บที่แก้ไว้ + แถบแดง "ยังไม่ได้บันทึก" + ลองใหม่เองเมื่อเน็ตกลับมา (เดิมทิ้งเงียบ ๆ หน้าจอดูเหมือนบันทึกแล้ว)
-  //   R8 รีเฟรช / ปิดแท็บ ระหว่างรอบันทึก = บันทึกทันที + เบราว์เซอร์ถามก่อนออก (เดิมหายเงียบ)
+  // บันทึกตามลำดับทีละครั้ง + ส่ง _at ของใบล่าสุด (มีคนแก้ก่อน = ไม่ทับ โหลดใบล่าสุด)
+  // ไม่สำเร็จ = เก็บที่แก้ไว้ + แถบแดง + ลองใหม่เมื่อเน็ตกลับ
+  // รีเฟรช/ปิดแท็บระหว่างรอ = บันทึกทันที + เบราว์เซอร์ถามก่อนออก
   const saving = useRef(Promise.resolve());
   const [saveErr, setSaveErr] = useState("");
   const planRef = useRef(view?.plan); planRef.current = view?.plan;
-  // ★ 2026-12-15 #3 ผลของการบันทึกรอบที่มีการแก้นั้น (ลบหมวด → ขึ้น "ย้อน" เฉพาะเมื่อบันทึกลงฐานแล้ว)
+  // ผลของการบันทึกรอบที่มีการแก้นั้น (ลบหมวด → ขึ้น "ย้อน" เฉพาะเมื่อลงฐานแล้ว)
   const saveWaiters = useRef([]);
   const flush = () => {
     clearTimeout(timer.current);
@@ -7805,7 +7708,7 @@ export function ReleasePlanPage({ view, setView, releases, plans = [], user, set
     });
     return saving.current;
   };
-  // ★ R1: มีคนแก้ใบไปก่อน → โหลดใบล่าสุดมาแทน (ใช้ทั้งตอนบันทึกปกติ และตอน Modify / เพิ่มเบอร์ถูกปฏิเสธ)
+  // มีคนแก้ใบไปก่อน → โหลดใบล่าสุดมาแทน (ใช้ทั้งบันทึกปกติ และ Modify / เพิ่มเบอร์ถูกปฏิเสธ)
   async function reloadLatest(p = planRef.current) {
     if (!p) return;
     hist.reset();
@@ -7825,16 +7728,15 @@ export function ReleasePlanPage({ view, setView, releases, plans = [], user, set
   }, []);
   const saveErrRef = useRef(""); saveErrRef.current = saveErr;
   const reload = async () => { await flush(); await onReload(); };
-  const [partView, setPartView] = useState(null);   // ★ 2026-11-11 กดแถวในใบหลัก → ความคืบหน้าแยกขั้นตอน (ป็อปอัพเดียวกับหน้าล็อต)
-  const [partSibs, setPartSibs] = useState([]);   // ★ 2026-11-18 แถวของเบอร์เดียวกันในล็อตอื่น (เบอร์เดียวปล่อยหลายล็อต) → สลับล็อตในหน้าต่างเดียวกัน
+  const [partView, setPartView] = useState(null);
+  const [partSibs, setPartSibs] = useState([]);   // เบอร์เดียวปล่อยหลายล็อต → แถวในล็อตอื่น ไว้สลับล็อตในหน้าต่างเดียวกัน
   const applyPlan = (p) => {
-    // ★ R1: ย้อน/ทำซ้ำ (Ctrl+Z) = ใบรุ่นเก่า แต่ฐานข้อมูลเป็นรุ่นที่หน้านี้บันทึกล่าสุด → ใช้ _at ของใบที่แสดงอยู่ (ไม่ใช่ของรุ่นเก่า)
-    // ★ 2026-12-03 ทดสอบบนจอ (P-242): ปล่อยล็อตที่มีอุปกรณ์ → หน้าต่างปล่อยล็อตบันทึกใบเอง (ได้ _at ใหม่) แล้วส่งมาที่นี่
-    //   เดิมทับด้วย _at เก่าของหน้านี้ → บันทึกซ้ำชนกันเอง ขึ้นแดง "ใบถูกแก้โดย … ไม่ได้บันทึกทับ" (ข้อมูลจริงบันทึกแล้ว) → ใช้ _at ที่ใหม่กว่า
+    // ย้อน/ทำซ้ำได้ใบรุ่นเก่า แต่ DB เป็นรุ่นที่บันทึกล่าสุด → ใช้ _at ของใบที่แสดงอยู่
+    // ถ้าใบที่ส่งเข้ามามี _at ใหม่กว่า (เช่น หน้าต่างปล่อยล็อตบันทึกเอง) ใช้ตัวใหม่กว่า กันบันทึกชนกันเอง
     if (planRef.current && planRef.current.id === p.id && planRef.current._at && !(p._at && String(p._at) > String(planRef.current._at))) p = { ...p, _at: planRef.current._at };
-    // ★ 2026-11-12 ข้อ 8: modUndone (M ที่เคยถูกย้อน) มีแต่เพิ่ม — ย้อน/ทำซ้ำไปใบรุ่นก่อน (ที่ยังไม่มีบันทึกนั้น) ต้องไม่ทำให้หาย
+    // modUndone (M ที่เคยถูกย้อน) มีแต่เพิ่ม: ย้อน/ทำซ้ำไปใบรุ่นก่อนต้องไม่ทำให้หาย
     const keep = planRef.current?.modUndone || [];
-    // ★ 2026-11-17 M ที่อยู่ใน mods ของใบนี้ (ใช้อยู่ / ทำซ้ำแล้ว) ไม่นับเป็น "ย้อนแล้ว"
+    // M ที่อยู่ใน mods ของใบนี้ (ใช้อยู่ / ทำซ้ำแล้ว) ไม่นับเป็น "ย้อนแล้ว"
     if (keep.length) { const live = new Set((p.mods || []).map((x) => x.ver)); const m = new Map(); for (const x of [...keep, ...(p.modUndone || [])].filter((y) => !live.has(y.ver))) { const o = m.get(x.ver); if (!o || String(x.at || "") > String(o.at || "")) m.set(x.ver, x); } const u = [...m.values()]; if (u.length !== (p.modUndone || []).length || keep.some((x) => !(p.modUndone || []).some((y) => y.ver === x.ver))) p = { ...p, modUndone: u }; }   // รวมตามเลข M (ไม่ซ้ำ · ไม่หาย)
     planRef.current = p;
     setView((v) => (v ? { ...v, plan: p } : v));
@@ -7842,15 +7744,15 @@ export function ReleasePlanPage({ view, setView, releases, plans = [], user, set
     pending.current = p;
     clearTimeout(timer.current);
     timer.current = setTimeout(flush, 800);
-    return new Promise((res) => { saveWaiters.current.push(res); });   // ★ #3 ผลการบันทึก { ok, error }
+    return new Promise((res) => { saveWaiters.current.push(res); });   // ผลการบันทึก { ok, error }
   };
-  // ★ 2026-11-04 Ctrl+Z / Ctrl+Y ย้อน/ทำซ้ำการแก้แผน (หมวด / ใบงาน / วัสดุ / ยอดเบิก / ใบปล่อย …) — ย้อนแล้วบันทึกให้เลย
-  //   ปล่อยล็อต = งานในฐานข้อมูล → ล้างประวัติ (ยกเลิกล็อตด้วยปุ่มของมันเอง) · Modify (บันทึกเป็น M) = ขั้นพิเศษ ย้อนได้ (2026-11-12)
+  // Ctrl+Z / Ctrl+Y ย้อน/ทำซ้ำการแก้แผน — ย้อนแล้วบันทึกให้เลย
+  // ปล่อยล็อต = งานใน DB → ล้างประวัติ (ยกเลิกล็อตด้วยปุ่มของมันเอง) · Modify (บันทึกเป็น M) = ขั้นพิเศษ ย้อนได้
   const hist = useUndoHistory(applyPlan, planChangeLabel);
   const planId = view?.plan?.id;
-  // ★ 2026-11-12 เปิดหน้าล็อตแล้วกลับ = หน้านี้ถูกปิด/เปิดใหม่ → เก็บประวัติ Ctrl+Z ไว้ แล้วใช้ต่อถ้าใบไม่เปลี่ยนระหว่างอยู่หน้าล็อต (เดิมหายหมด)
+  // หน้านี้ถูกปิด/เปิดใหม่ตอนไปหน้าล็อต → เก็บประวัติ Ctrl+Z ไว้ ใช้ต่อถ้าใบไม่เปลี่ยน
   useEffect(() => { hist.resume(planId, planRef.current); return () => hist.keep(planId, planRef.current); }, [planId]);
-  const onPlanChange = (p) => { hist.record(view.plan, p); return applyPlan(p); };   // ★ #3 คืนผลการบันทึก (Promise { ok, error })
+  const onPlanChange = (p) => { hist.record(view.plan, p); return applyPlan(p); };   // คืนผลการบันทึก (Promise { ok, error })
   // ขั้น "บันทึกเป็น M" ในประวัติ Ctrl+Z: ย้อน = ยกเลิก M (ฐานข้อมูล + ใบหลัก) · ทำซ้ำได้เฉพาะ M ที่ไม่ได้แก้ในล็อต
   const showPlan = (p) => { clearTimeout(timer.current); pending.current = null; planRef.current = p; setView((v) => (v && v.plan && v.plan.id === p.id ? { ...v, plan: p } : v)); setPlans((ps) => ps.map((x) => (x.id === p.id ? p : x))); };
   const modUndoStepOf = (prev, np, mod) => modUndoStep({ prev, np, mod, api: realReleaseApi, user, showPlan, onReload: reload, toast: mlsToast, getAt: () => planRef.current?._at });
@@ -7868,14 +7770,13 @@ export function ReleasePlanPage({ view, setView, releases, plans = [], user, set
         renderPart={(id, close) => { const r = (releases || []).find((x) => String(x.id) === String(id)); return r ? <PartProgressModal key={r.id} embed release={r} user={user} goTo={goTo} onClose={close || (() => {})} /> : null; }}
         onOpenPart={(id, sibIds) => { const find = (i) => (releases || []).find((x) => String(x.id) === String(i)); const r = find(id); if (!r) return false; setPartSibs((sibIds || []).map(find).filter(Boolean)); setPartView(r); return true; }}
         onOpenLot={onOpenGroup ? (lotNo) => {
-          // ★ 2026-11-04 เปิดหน้าล็อต (ReleaseGroupDetail) จากหน้าใบหลัก — กด "กลับ" แล้วกลับมาที่ใบหลัก
           const k = String(lotNo || "").trim().toUpperCase().replace(/\s+/g, "");
           const g = groupReleasesNoBunk(releases.filter((r) => String(r.release_order || "").trim().toUpperCase().replace(/\s+/g, "") === k && (!view.plan.projectCode || r.part_master?.projects?.code === view.plan.projectCode || !r.part_master?.projects?.code)))[0];
           if (g) onOpenGroup(g); else mlsToast("ไม่พบรายการของล็อตนี้", "error");
         } : null}
         onBack={() => setView(null)} onPlanChange={onPlanChange} onConflict={() => { clearTimeout(timer.current); pending.current = null; return reloadLatest(); }}
-        onDelete={!isAdmin(user) ? null : async (lots = []) => {   // ★ 2026-11-12 ลบทั้งใบหลัก (Release) = แอดมินเท่านั้น
-          // ★ 2026-11-09 ลบใบหลัก: ไม่มีล็อต → เลขนี้ใช้ลงใหม่ได้ · มีล็อต (เช่น สร้างใบหลักซ้ำ) → ลบเฉพาะใบหลัก ล็อต/QR อยู่ครบ
+        onDelete={!isAdmin(user) ? null : async (lots = []) => {   // ลบทั้งใบหลัก (Release) = แอดมินเท่านั้น
+          // ลบใบหลัก: ไม่มีล็อต → เลขนี้ใช้ลงใหม่ได้ · มีล็อต (เช่น สร้างใบหลักซ้ำ) → ลบเฉพาะใบหลัก ล็อต/QR อยู่ครบ
           const p = view.plan;
           if (!(await confirmDeletePlan(p, lots))) return;
           hist.reset(); clearTimeout(timer.current); pending.current = null;   // ใบถูกลบ → ไม่บันทึกที่ค้างกลับลงไป
@@ -7884,7 +7785,7 @@ export function ReleasePlanPage({ view, setView, releases, plans = [], user, set
           await reload();
         }}
         onModified={async (np, mod) => {
-          // ★ 2026-11-12 บันทึกเป็น M แล้วย้อนได้ด้วย Ctrl+Z (ถามก่อน · ล็อตที่ M ลด/ยกเลิก → ยกเลิก M ในล็อตด้วย) · ไม่ล้างประวัติที่แก้ก่อน M
+          // M ย้อนได้ด้วย Ctrl+Z (ถามก่อน · ล็อตที่ M ลด/ยกเลิก → ยกเลิก M ในล็อตด้วย) · ไม่ล้างประวัติก่อน M
           clearTimeout(timer.current); pending.current = null;   // ใบที่ค้างบันทึกรวมอยู่ใน M แล้ว (modifyRelease บันทึกใบใหม่ทั้งใบ)
           hist.record(planRef.current, np, modUndoStepOf(planRef.current, np, mod));
           // เอาออกเฉพาะเมื่อ M นี้ทำจากใบ Modify ในกล่องจริง (mod.sheet = ไฟล์ใบนั้น) — M ที่แก้เองทีหลังไม่แตะกล่อง
@@ -7960,7 +7861,7 @@ export function ReleaseCreateModals({ open, onClose, user, projects, initialProj
 
 // ── แท็บแผนก (ใช้ร่วม 3 หน้า: รายงาน · ปล่อยงาน · พิมพ์ QR) — แยก แผง / ซับ ออกจากกัน ──
 const DEPT_TABS = [
-  // ★ 2026-12-09 สีเป็นตัวแปรธีม (styles.css) — color = ตัวหนังสือ/ขอบ · solid = พื้นไอคอน/ตัวนับ · soft = พื้นการ์ดที่เลือก
+  // สีเป็นตัวแปรธีม (styles.css): color = ตัวหนังสือ/ขอบ · solid = พื้นไอคอน/ตัวนับ · soft = พื้นการ์ดที่เลือก
   { value: "machine", label: "Machine",      sub: "งานตัด / เจาะ",  color: "var(--warn-fg)",   solid: "var(--warn)",   soft: "var(--warn-bg)",   icon: "bolt" },
   { value: "sub",     label: "Sub-Assembly", sub: "ซับ",            color: "var(--violet-fg)", solid: "var(--violet)", soft: "var(--violet-bg)", icon: "check" },
   { value: "panel",   label: "Assembly",     sub: "แผง",            color: "var(--ok-fg)",     solid: "var(--ok)",     soft: "var(--ok-bg)",     icon: "grid" },
@@ -7968,10 +7869,10 @@ const DEPT_TABS = [
 ];
 // ชนิด part → แผนก: package=แพ็ก · panel=แผง · subassembly=ซับ · อื่น ๆ=เครื่องจักร
 const deptOfKind = (k) => (k === "package" ? "packing" : k === "panel" ? "panel" : k === "subassembly" ? "sub" : "machine");
-// ★ 2026-11-04 แท็บ "ทั้งหมด" (หน้าโปรเจค) — ผู้ใช้: ".2 ทำไมไม่มี" (ล็อตแผงอยู่แท็บ Assembly · ล็อตพาร์ทอยู่แท็บ Machine)
+// แท็บ "ทั้งหมด" เพราะล็อตแยกแท็บตามแผนก (แผง = Assembly · พาร์ท = Machine) หาเลขล็อตไม่เจอ
 const DEPT_ALL = { value: "all", label: "ทั้งหมด", sub: "ทุกใบ · ทุกแผนก", color: "var(--text)", solid: "var(--text)", soft: "var(--surface-3)", icon: "folder" };
 // only = เฉพาะแผนกที่ระบุ (เช่น หน้าตรวจงานประกอบ ไม่มี Machine) · allSub = คำใต้ "ทั้งหมด"
-// ★ 2026-11-19 ผู้ใช้: "แยกกระจกออกจากพาร์ท จะได้หาง่าย" — แท็บ Glass ของหน้าพิมพ์ QR (ป้าย QR กระจกของแผง · เดิมปนอยู่ในแท็บ Machine)
+// Glass = แท็บของหน้าพิมพ์ QR (ป้าย QR กระจกของแผง)
 const DEPT_GLASS = { value: "glass", label: "Glass", sub: "กระจก · QR ต่อแผ่น", color: "var(--info-fg)", solid: "var(--info)", soft: "var(--info-bg)", icon: "qr" };
 // extra = แท็บเพิ่มเฉพาะหน้า (ต่อท้าย) เช่น DEPT_GLASS ของหน้าพิมพ์ QR
 const DEPT_PRESET = { sub: "75x40", panel: "75x40", glass: "75x40", packing: "75x40" };   // ขนาดป้ายเริ่มต้นของแต่ละแท็บ (หน้าพิมพ์ QR)
@@ -8011,10 +7912,10 @@ function ReleasePage({ user, goTo }) {
   const [createOpen, setCreateOpen] = useState(null);   // "wizard" | "packing" | "bunk" (ป็อปอัปสร้างงาน)
   const [showNewProject, setShowNewProject] = useState(false);
   const [viewGroup, setViewGroup] = useState(null); // group ที่กำลังดูรายละเอียดอยู่ (null = แสดงตารางสรุป)
-  const { plans, setPlans, loadPlans } = useReleasePlans(null);   // ★ 2026-10-13: Release แบบใหม่ที่ยังปล่อยล็อตไม่ครบ
+  const { plans, setPlans, loadPlans } = useReleasePlans(null);   // Release แบบใหม่ที่ยังปล่อยล็อตไม่ครบ
   const [planView, setPlanView] = useState(null);                  // { plan, openBuilder, inbox? }
   useNavKeep("plan", planView, setPlanView, plans, (v) => v?.plan?.id, (p) => ({ plan: p }));
-  const [wizardFiles, setWizardFiles] = useState(null);             // ★ 2026-11-10 ไฟล์จากกล่องรับเอกสาร → เปิด "ปล่อยงานใหม่" พร้อมใบปะหน้า/แบบ
+  const [wizardFiles, setWizardFiles] = useState(null);             // ไฟล์จากกล่องรับเอกสาร → เปิด "ปล่อยงานใหม่" พร้อมใบปะหน้า/แบบ
   const [wizardProject, setWizardProject] = useState("");
   const [inboxDocs, setInboxDocs] = useState([]);                   // เอกสารในกล่องรับ — คงอยู่ตอนเปิดใบไปทำแล้วกลับมา
   const [bunkFiles, setBunkFiles] = useState(null);                 // ฟอร์มบั้งจากกล่องรับเอกสาร → เปิด "นำเข้าฟอร์มบั้ง" พร้อมไฟล์
@@ -8022,29 +7923,27 @@ function ReleasePage({ user, goTo }) {
   // สถิติความคืบหน้า (finished / total) ของแต่ละ release — โหลดหลังได้รายการ
   const [allUnitStats, setAllUnitStats] = useState({});
   const [allOpProg, setAllOpProg] = useState({});   // ความคืบหน้าแยกขั้นตอน (งานหน้าเครื่อง) ต่อ release — ใช้รวมกับ office
-  const [statsLoaded, setStatsLoaded] = useState(false);   // ★ โหลดสถิติเสร็จแล้ว (ใบที่ไม่มี QR ไม่ค้าง "—")
+  const [statsLoaded, setStatsLoaded] = useState(false);   // โหลดสถิติเสร็จแล้ว (ใบที่ไม่มี QR ไม่ค้าง "—")
 
   // ── ค้นหา/กรองประวัติ: วันที่ (จาก–ถึง) · โปรเจค · เลข Release Order ──
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [projectFilter, setProjectFilter] = useState("");
   const [orderSearch, setOrderSearch] = useState("");
-  const [deptFilter, setDeptFilter] = useState("all"); // ★ 2026-11-04 ค่าเริ่ม "ทั้งหมด" (ใบหลัก ▸ ล็อต) · machine / sub / panel / packing
+  const [deptFilter, setDeptFilter] = useState("all"); // ค่า: "all" (ใบหลัก ▸ ล็อต) · machine / sub / panel / packing
   const [openPlans, setOpenPlans] = useState(() => new Set());
 
   const [relLoadErr, setRelLoadErr] = useState("");
   const load = useCallback(async () => {
-    // ★ 2026-12-04 กลับมาหน้านี้ = โชว์ชุดล่าสุดทันที (ไม่ขึ้นหมุนโหลด) แล้วโหลดใหม่เบื้องหลัง (pageCache)
+    // กลับมาหน้านี้ = โชว์ชุดล่าสุดทันที (pageCache) แล้วโหลดใหม่เบื้องหลัง
     const cached = pagePeek("rel:page");
     if (cached && Array.isArray(cached.pj) && Array.isArray(cached.rl)) { setProjects(cached.pj); setRecent(cached.rl); setLoading(false); if (cached.stats && cached.stats.s) { setAllUnitStats(cached.stats.s); setAllOpProg(cached.stats.op); setStatsLoaded(true); } }
     else setLoading(true);
     setRelLoadErr("");
-    // ★ 2026-10-10 ตรวจรอบ 3: getReleasesFull โยน error เมื่อโหลดหน้าใดหน้าหนึ่งไม่ได้ (เดิมคืนรายการครึ่งๆ เงียบๆ)
-    //   → แจ้ง + ปุ่มลองใหม่ (เดิมถ้าโยน = หมุนโหลดค้าง)
+    // getReleasesFull โยน error เมื่อโหลดหน้าใดไม่ได้ → แจ้ง + ปุ่มลองใหม่ (ไม่ให้หมุนค้าง)
     let releases;
     try {
-      // ★ 2026-12-04 "เวลาโหลด release มันนาน" — โหลด 3 อย่างพร้อมกัน (เดิมต่อคิวกัน)
-      // ★ 2026-12-04 "ความเร็วขึ้น 10 เท่า": Part ทุกโปรเจค (~14,000 แถว · ~5 MB) ใช้แค่ในป็อปอัปสร้างงาน → โหลดตอนเปิดป็อปอัป (ข้างล่าง)
+      // โหลดพร้อมกัน · Part ทุกโปรเจค (ใหญ่มาก) ใช้แค่ในป็อปอัปสร้างงาน จึงโหลดตอนเปิดป็อปอัป
       const [pj, rl] = await Promise.all([listRows("projects", { order: "code" }), getReleasesFull()]);
       setProjects(pj); releases = rl; pageMerge("rel:page", { pj, rl });
     } catch (e) { setRelLoadErr(String(e?.message || e)); setLoading(false); return; }
@@ -8060,17 +7959,15 @@ function ReleasePage({ user, goTo }) {
     }
   }, []);
   useEffect(() => { load(); }, [load]);
-  // ★ 2026-12-04 Part ทั้งหมด (~5 MB) โหลดเฉพาะตอนเปิดป็อปอัปสร้างงาน (ล่าสุดทุกครั้ง) — เดิมโหลดทุกครั้งที่เข้าหน้า Release
-  //   ป็อปอัปเพิ่ม / นำเข้า ใช้ Part เดิมเติมค่า (น้ำหนัก / ขั้นตอน) → เปิดเมื่อโหลดเสร็จแล้ว (ระหว่างนั้นขึ้น "กำลังโหลดรายการ Part")
+  // Part ทั้งหมดโหลดเฉพาะตอนเปิดป็อปอัปสร้างงาน (ล่าสุดทุกครั้ง)
+  // ป็อปอัปเพิ่ม / นำเข้า ใช้ Part เดิมเติมค่า (น้ำหนัก / ขั้นตอน) → เปิดเมื่อโหลดเสร็จ
 
-  // แยกแผนกที่ระดับ release (แท็บแผนก = คนละรายการ) → จัดกลุ่ม "ทั้งใบ" → ตัวกรองอื่นใช้เลือกว่า "ใบไหนแสดง"
-  //   ★ รอบ 11 (A4): เดิมกรองทีละ release ก่อนจัดกลุ่ม → ค้น AN04-001 แล้วกดเข้า P-009 เห็นแค่ 1 เบอร์
-  //     (KPI/สถานะ/รายการ Modify ผิด · "แก้หัวเอกสาร" แก้แค่เบอร์ที่เห็น → ใบแตกเป็น 2)
-  //     ตอนนี้: ใบที่มีอย่างน้อย 1 เบอร์ตรงเงื่อนไข = แสดงทั้งใบ (ทุกเบอร์ในแผนกนั้น)
+  // แยกแผนกที่ระดับ release → จัดกลุ่มทั้งใบ → ตัวกรองอื่นเลือกว่าใบไหนแสดง (มีเบอร์ตรงอย่างน้อย 1 = ทั้งใบ)
+  // ไม่กรองทีละ release ก่อนจัดกลุ่ม: KPI ผิด และ "แก้หัวเอกสาร" จะแก้แค่เบอร์ที่เห็น ใบแตกเป็น 2
   const deptReleases = deptFilter && deptFilter !== "all" ? recent.filter((r) => deptOfKind(r.part_master?.kind) === deptFilter) : recent;
   const searchQ = orderSearch.trim().toLowerCase();
-  // ★ รอบ 13: ค้นได้ทั้ง Release Order / Part / INV (Material) / รหัส-ชื่อโปรเจค / MDF / หมายเหตุ
-  //   หลายคำ (เว้นวรรค) = ต้องเจอครบทุกคำ · ไม่สนขีด/เว้นวรรค/ตัวพิมพ์ (INV-6063 = inv 6063 = INV6063)
+  // ค้นได้ทั้ง Release Order / Part / INV / รหัส-ชื่อโปรเจค / MDF / หมายเหตุ
+  // หลายคำ = ต้องเจอครบ · ไม่สนขีด/เว้นวรรค/ตัวพิมพ์ (INV-6063 = inv 6063)
   const normQ = (v) => String(v || "").toLowerCase().replace(/[\s\-_/.]+/g, "");
   const searchTokens = searchQ.split(/\s+/).map(normQ).filter(Boolean);
   const matchRel = (r) => {
@@ -8113,7 +8010,7 @@ function ReleasePage({ user, goTo }) {
   }), [groups, plans, projectFilter, deptFilter, hasFilter, sort, openPlans, allUnitStats, allOpProg]);
 
   if (viewGroup) {
-    // ★ 2026-12-01 Modify ของล็อตที่มาจากใบหลัก → เปิดใบหลักพร้อม Modify (ที่เดียว)
+    // Modify ของล็อตที่มาจากใบหลัก → เปิดใบหลักพร้อม Modify (ที่เดียว)
     const onPlanModify = (req) => {
       const code = viewGroup?.projectCode || viewGroup?.releases?.[0]?.part_master?.projects?.code || "";
       const p = (plans || []).find((x) => relInPlan(req.lot, x.ro) && (!code || !x.projectCode || x.projectCode === code)); if (!p) return false;
@@ -8186,7 +8083,7 @@ function ReleasePage({ user, goTo }) {
             <Field label="ค้นหา Release / Part / INV / รหัสโปรเจค / หมายเหตุ">
               <Input value={orderSearch} onChange={(e) => setOrderSearch(e.target.value)} placeholder="เช่น P-009 · AN04-001 · INV 6063 · A10035" />
             </Field>);
-          // มือถือ: ช่องค้นหาอยู่บน + วันที่/โปรเจคพับไว้ใต้ปุ่ม "ตัวกรอง" (รอบ 16)
+          // มือถือ: ช่องค้นหาอยู่บน + วันที่/โปรเจคพับไว้ใต้ปุ่ม "ตัวกรอง"
           return phone ? (
             <>
               {fSearch}
@@ -8195,7 +8092,6 @@ function ReleasePage({ user, goTo }) {
               </FilterFold>
             </>
           ) : (
-            // ★ 2026-11-11 ผู้ใช้: "ออกแบบใหม่" → แถวเดียว: ช่องค้นหา (กว้างสุด) · โปรเจค · ช่วงวันที่ · ล้าง (เดิม 4 ช่องใหญ่ 2 แถว กินที่)
             <div className="rs-bar">
               <label className="rs-search">
                 <Icon name="search" size={15} />
@@ -8204,7 +8100,7 @@ function ReleasePage({ user, goTo }) {
               </label>
               <select className={"rs-sel" + (projectFilter ? " on" : "")} value={projectFilter} onChange={(e) => setProjectFilter(e.target.value)} aria-label="โปรเจค">
                 <option value="">ทุกโปรเจค</option>
-                {/* ★ 2026-11-12 รหัสเดียวกันหลายตึก → ตัวกรองตามรหัส แสดงครั้งเดียว (เดิม key ซ้ำ · React เตือน) */}
+                {/* รหัสเดียวกันหลายตึก → ตัวกรองตามรหัส แสดงครั้งเดียว (กัน key ซ้ำ) */}
                 {[...new Map(projects.map((p) => [p.code, p])).values()].map((p) => { const n = projects.filter((x) => x.code === p.code).length; return <option key={p.code} value={p.code}>{p.code} — {n > 1 ? `${n} โปรเจค (หลายตึก)` : p.name}</option>; })}
               </select>
               <span className={"rs-dates" + (fromDate || toDate ? " on" : "")}>
@@ -8275,21 +8171,14 @@ function ReleasePage({ user, goTo }) {
   );
 }
 
-// (รอบ 12: ลบหน้า ScanPage/ScanStation เดิมออก — ไม่มีเมนูไหนเปิดถึงแล้ว · สแกนจริงอยู่ที่ Station.jsx)
-
-// ══════════════════════════════════════════════════════════════════════════
-// 3) FINISHED PART
-// ══════════════════════════════════════════════════════════════════════════
-// เนื้อหา Finished Part (สถิติ + ตาราง) — ฝังในหน้า Report
-// ★ เดิมดึง part_units ที่ status = 'finished' — แต่งานจริงบันทึกที่หน้าเครื่อง (machine_records แบบจำนวน)
-//   ซึ่งไม่เคยเปลี่ยน part_units.status → รายงานนี้ขึ้น 0 ตลอด
-// ★ กติกา "ชิ้นที่เสร็จ" (ผู้ใช้กำหนด): ตามรูทของเครื่อง — หน้าเครื่องกด Finished = เสร็จ
+// "ชิ้นที่เสร็จ" นับจากหน้าเครื่อง (machine_records แบบจำนวน) ไม่ใช่ part_units.status ซึ่งหน้าเครื่องไม่ได้เปลี่ยน
+// กติกา "ชิ้นที่เสร็จ": ตามรูทของเครื่อง — หน้าเครื่องกด Finished = เสร็จ
 //   เครื่องทำ/ติ๊กขั้นตอนไหนไว้ก็ตามนั้น (ไม่ใช้ part_master.routing ซึ่งปล่อยงาน/นำเข้า Excel บันทึกว่างอยู่แล้ว)
 //   · ต่อชิ้น/QR นับ max(จำนวนที่กด Finished) กันนับซ้ำ (co-tick 0 / สแกนซ้ำ / หลายเครื่อง) — RPC release_finished_pieces
 //   · รวมชิ้นสแกนสำนักงานแบบเดิม (part_units.status) · ไม่เกินจำนวนสั่ง (ส่วนเกิน = สแปร์)
 //   · ยังไม่ได้รัน migration-finished-pieces.sql → ใช้ค่าประมาณจาก release_op_progress (ขั้นตอนที่มีชิ้นเสร็จมากสุด)
 //   ยอดสะสมทั้งหมด (ไม่ขึ้นกับช่วงเวลา) · กรองตาม โปรเจค / Part / Release Order ของหน้า Report
-const ASM_KINDS = new Set(["subassembly", "panel", "package"]);   // ★ 2026-12-01 Finished Part แถวที่ตรวจที่หน้า ตรวจงานประกอบ / แพ็ก ได้
+const ASM_KINDS = new Set(["subassembly", "panel", "package"]);   // Finished Part แถวที่ตรวจที่หน้า ตรวจงานประกอบ / แพ็ก ได้
 const FIN_CACHE = new Map();   // ids ของ Release ที่คิด → { t, v } (ยอด Finished ที่คิดแล้ว)
 function FinishedPartSection({ releases: relsIn, projectFilter = "", partFilter = "", releaseFilter = "", goTo = null, from = null, to = null, rangeLabel = "" }) {
   const [lang] = useLang();
@@ -8299,13 +8188,11 @@ function FinishedPartSection({ releases: relsIn, projectFilter = "", partFilter 
   const [prog, setProg] = useState(null);     // { fin, opProg, unitStats, needSql } · null = กำลังโหลด
   const [err, setErr] = useState("");
   const sort = useTableSort();
-  const [viewRel, setViewRel] = useState(null);   // ★ 2026-11-11 ผู้ใช้: "ให้กดดูรายละเอียดแต่ละแถวได้" → ป็อปอัพความคืบหน้าแยกขั้นตอน/เครื่อง (ตัวเดียวกับหน้าล็อต)
+  const [viewRel, setViewRel] = useState(null);
   useEffect(() => { if (relsIn) setRels(relsIn); }, [relsIn]);
-  // ★ รอบ 11 (B7): ผู้เรียกส่ง releases มา (แม้ยังเป็น null = กำลังโหลด) → รอของผู้เรียก ไม่โหลดซ้ำเอง
-  //   (เดิมหน้า Report โหลด releases ทั้งหมด 2 รอบ แล้วคิดยอด Finished ของทุก release ซ้ำ 2–3 ครั้ง)
+  // ผู้เรียกส่ง releases มา (แม้ยัง null = กำลังโหลด) → รอของผู้เรียก ไม่โหลดซ้ำเอง
   useEffect(() => { if (relsIn === undefined) getReleasesFull().then(setRels).catch(() => setRels([])); }, [relsIn]);
-  // ★ 2026-12-04 "ความเร็วขึ้น 10 เท่า": เลือกโปรเจค / เลขใบแล้ว → คิดยอดเฉพาะ Release ชุดนั้น (เดิมคิดทุก Release ทุกครั้ง ~9,000 แถว)
-  //   ยอดที่คิดแล้วเก็บไว้ 2 นาที (สลับแท็บ / สลับตัวกรองกลับมา = ไม่โหลดใหม่)
+  // เลือกโปรเจค/เลขใบแล้ว คิดยอดเฉพาะ Release ชุดนั้น · ยอดที่คิดแล้วเก็บ 2 นาที
   const relsF = useMemo(() => (rels ? rels.filter((r) => (!projectFilter || r.part_master?.project_id === projectFilter) && (!releaseFilter || String(r.release_order || "-") === releaseFilter)) : null), [rels, projectFilter, releaseFilter]);
   useEffect(() => {
     const rels = relsF;
@@ -8327,7 +8214,7 @@ function FinishedPartSection({ releases: relsIn, projectFilter = "", partFilter 
         const res = await Promise.all(chunks.map((c) => fetchReleaseFinishedPieces(c)));
         res.forEach((x) => Object.assign(fin, x || {}));
       } catch (e) {
-        // ★ 2026-10-10 ตรวจรอบ 3: เน็ตสะดุด/หมดเวลา ≠ "ยังไม่ได้รัน SQL" → แจ้งโหลดไม่สำเร็จ (เดิมขึ้นเตือน migration + ตัวเลขประมาณ)
+        // เน็ตสะดุด/หมดเวลา ≠ "ยังไม่ได้รัน SQL" → แจ้งโหลดไม่สำเร็จ
         const em = String(e?.message || e) + " " + String(e?.code || "");
         if (!/PGRST202|could not find the function|function[^\n]*release_finished_pieces[^\n]*does not exist|42883/i.test(em)) throw e;
         needSql = true;
@@ -8356,8 +8243,8 @@ function FinishedPartSection({ releases: relsIn, projectFilter = "", partFilter 
       if (f) {
         station = Number(f.finished) || 0;
         machines = Array.isArray(f.machines) ? f.machines : [];
-        // ★ 2026-11-11 ผู้ใช้: "หลายเครื่อง ขั้นตอนไม่ตรงกัน = ชิ้นเดียวกัน" → ยอดจากฐานข้อมูลบวกแยกป้าย (ตัด 2 + บาก/กัด/เจาะ 2 = 4 → ขึ้นสแปร์)
-        //   คิดซ้ำฝั่งหน้าจอ: รวมต่อขั้นตอน (เครื่องที่ติ๊กขั้นตอนเดียวกัน = คนละชิ้น บวกกัน) แล้วเอาขั้นตอนที่มากสุด · ใช้ค่าที่น้อยกว่า (ไม่เพิ่มยอดเอง)
+        // หลายเครื่อง ขั้นตอนไม่ตรงกัน = ชิ้นเดียวกัน: ยอดจาก DB บวกแยกป้าย จึงคิดซ้ำ
+        // รวมต่อขั้นตอนแล้วเอาขั้นมากสุด · ใช้ค่าที่น้อยกว่า (ไม่เพิ่มยอดเอง)
         const byOp = new Map(); let hasOps = false;
         for (const m of machines) { const fn = Number(m.finished) || 0; if (!(fn > 0)) continue; for (const o of (Array.isArray(m.ops) ? m.ops : [])) { hasOps = true; byOp.set(o, (byOp.get(o) || 0) + fn); } }
         if (hasOps && byOp.size) station = Math.min(station, Math.max(...byOp.values()));
@@ -8387,8 +8274,7 @@ function FinishedPartSection({ releases: relsIn, projectFilter = "", partFilter 
     out.sort((a, b) => String(b.lastAt || b.date || "").localeCompare(String(a.lastAt || a.date || "")));   // เสร็จล่าสุดก่อน
     return out;
   }, [relsF, prog]);
-  // ★ 2026-11-11 ช่วงเวลาด้านบนเคยไม่มีผลกับแท็บนี้เลย (ยอดสะสมทั้งหมด) ทั้งที่แถบช่วงเวลายังโชว์อยู่ → มีสวิตช์:
-  //   "ทั้งหมด (สะสม)" = เหมือนเดิม · "เสร็จในช่วงที่เลือก" = เฉพาะแถวที่เสร็จล่าสุดอยู่ในช่วงเวลาด้านบน (จำนวนชิ้นของแถวยังเป็นยอดสะสมของ Release นั้น)
+  // สวิตช์ช่วงเวลา: "ทั้งหมด (สะสม)" · "เสร็จในช่วงที่เลือก" = แถวที่เสร็จล่าสุดอยู่ในช่วง (จำนวนชิ้นยังเป็นยอดสะสม)
   const [finScope, setFinScope] = useState(() => { try { return localStorage.getItem("mls-fin-scope") === "range" ? "range" : "all"; } catch { return "all"; } });
   const pickScope = (v) => { setFinScope(v); try { localStorage.setItem("mls-fin-scope", v); } catch { /* ignore */ } };
   const fromMs = from ? new Date(from).getTime() : NaN, toMs = to ? new Date(to).getTime() : NaN;
@@ -8462,7 +8348,7 @@ function FinishedPartSection({ releases: relsIn, projectFilter = "", partFilter 
               { key: "ordered", header: L("สั่ง", "Ordered"), sortKey: "ordered", align: "right", cell: (x) => fmtNum(x.qty) },
               { key: "finished", header: L("เสร็จ (ชิ้น)", "Finished (pcs)"), sortKey: "finished", align: "right",
                 tdProps: (x) => ({ style: { fontWeight: 700, color: x.finished >= x.qty ? "var(--success)" : "var(--text)", whiteSpace: "nowrap" } }),
-                // ★ 2026-11-11 ผู้ใช้: "คอลัมน์ให้มันตรงกัน" → ป้ายสแปร์ย้ายไปอยู่หน้าตัวเลข · ตัวเลขกับ % กว้างคงที่ ชิดขวา (เดิมป้ายต่อท้ายแล้วดันตัวเลขเยื้องซ้ายเฉพาะแถวที่มีสแปร์)
+                // ป้ายสแปร์อยู่หน้าตัวเลข · ตัวเลขกับ % กว้างคงที่ ชิดขวา ให้คอลัมน์ตรงกัน
                 cell: (x) => <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "flex-end", gap: 6 }}>
                   {x.spare > 0 && <span style={{ fontSize: 10.5, fontWeight: 800, color: "var(--warn-fg)", background: "var(--warn-bg)", border: "1px solid var(--warn-line)", borderRadius: 99, padding: "1px 6px" }}>{L(`สแปร์ ${fmtNum(x.spare)}`, `spare ${fmtNum(x.spare)}`)}</span>}
                   <span style={{ fontVariantNumeric: "tabular-nums" }}>{fmtNum(x.finished)}</span>
@@ -8486,7 +8372,7 @@ function FinishedPartSection({ releases: relsIn, projectFilter = "", partFilter 
                 ) : x.officeOnly ? <span style={{ color: "var(--muted)" }}>{L("สแกนสำนักงาน", "Office scan")}</span> : "—" },
               { key: "last", header: L("เสร็จล่าสุด", "Last finished"), sortKey: "last", tdStyle: { whiteSpace: "nowrap", fontSize: 12.5 }, cell: (x) => x.lastAt ? fmtDT(x.lastAt) : "—" },
               { key: "date", header: L("วันที่ปล่อยงาน", "Released"), sortKey: "date", tdStyle: { whiteSpace: "nowrap", color: "var(--muted)", fontSize: 12.5 }, cell: (x) => fmtD(x.date) },
-              // ★ 2026-12-01 ผู้ใช้: "sub กับ assembly ตรวจจากตารางนี้ได้เลยไหม" → ปุ่มเปิดหน้า ตรวจงานประกอบ / แพ็ก กรองเบอร์ + โปรเจคนี้ไว้
+              // ปุ่มเปิดหน้า ตรวจงานประกอบ / แพ็ก กรองเบอร์ + โปรเจคนี้ไว้
               ...(canCheck && allRows.some((x) => ASM_KINDS.has(x.r.part_master?.kind)) ? [{ key: "check", header: L("ตรวจ", "Check"), align: "right", cell: (x) => (ASM_KINDS.has(x.r.part_master?.kind) ? (
                 <button type="button" className="btn btn-ghost btn-sm" data-testid="fp-check" title={L("เปิดหน้า ตรวจงานประกอบ / แพ็ก — เทียบของที่ใส่กับแผน ทีละ QR", "Open the assembly / packing check for this part")}
                   onClick={(e) => { e.stopPropagation(); goTo("verify", { verifyFilter: { part: x.partNo, project: x.r.part_master?.projects?.code || "", dept: ({ subassembly: "sub", panel: "panel", package: "packing" })[x.r.part_master?.kind] } }); }}>
@@ -8499,10 +8385,7 @@ function FinishedPartSection({ releases: relsIn, projectFilter = "", partFilter 
   );
 }
 
-// ══════════════════════════════════════════════════════════════════════════
-// 4) QR / LABELS — reprint labels for any past release lot, true-size (2×2cm default)
-// ══════════════════════════════════════════════════════════════════════════
-// ★ 2026-10-08: เรียงป้าย QR ตามตัวอักษร (เรียงแบบตัวเลข: VE01-027 ก่อน VE01-1004) — เดิมออกตามลำดับ id ของล็อต (สุ่ม)
+// เรียงป้าย QR แบบตัวเลข (VE01-027 ก่อน VE01-1004)
 const QR_COLL = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 const QR_SORTS = [
   { value: "pn", label: "Part No. A → Z" },
@@ -8513,7 +8396,7 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
   const [releases, setReleases] = useState([]);
   const [parts, setParts] = useState([]);
   const [projects, setProjects] = useState([]);
-  const [releaseIds, setReleaseIds] = useState([]);   // ★ เลือก Part ได้หลายเบอร์ (release id)
+  const [releaseIds, setReleaseIds] = useState([]);   // release id หลายเบอร์
   const [units, setUnits] = useState([]);
   const [selected, setSelected] = useState(new Set());
   const [loading, setLoading] = useState(false);
@@ -8525,16 +8408,15 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
   const [printMode, setPrintMode] = useState("roll");   // ค่าเริ่มต้น: 1 ป้าย/หน้า ขนาดเท่าจริง
   // ชนิดป้าย: 'unit' = ป้ายรายชิ้น (ติดทุกชิ้น — ชิ้นใหญ่) | 'lot' = ป้ายรวมล็อต 1 ใบ (ชิ้นเล็ก สแกนแล้วกรอกจำนวน)
   const [labelScope, setLabelScopeState] = useState("unit");
-  // ★ 2026-10-09: เลือกชนิดป้าย "แยกรายเบอร์" ได้ — release_id → 'unit' | 'lot' (ไม่มี = ใช้ค่าหลัก labelScope)
-  //   เช่น เบอร์ชิ้นใหญ่ = 1 OF N ทุกชิ้น · เบอร์ชิ้นเล็ก = ป้ายรวมล็อตใบเดียว · พิมพ์รวดเดียวกันได้
+  // ชนิดป้ายแยกรายเบอร์: release_id → 'unit' | 'lot' (ไม่มี = ใช้ labelScope)
   const [scopeOverride, setScopeOverride] = useState({});
-  // ★ 2026-10-10: scopeEpoch → กดปุ่มหลักซ้ำ (ค่าเดิม) ก็เลือกป้ายใหม่ทั้งหมดตามชนิด (เดิมล้างแยกรายเบอร์ แต่ติ๊กค้างแบบเก่า)
+  // scopeEpoch: กดปุ่มหลักซ้ำ (ค่าเดิม) ก็เลือกป้ายใหม่ทั้งหมดตามชนิด
   const [scopeEpoch, setScopeEpoch] = useState(0);
   const setLabelScope = (v) => { setLabelScopeState(v); setScopeOverride({}); setScopeEpoch((n) => n + 1); };   // ปุ่มหลัก = ตั้งทุกเบอร์
-  // ★ 2026-12-10 แผง = ป้าย 1 OF N เท่านั้น (ป้ายแต่ละใบมีที่อยู่แผงของตัวเอง) — เลือก "ทั้งล็อต" ไม่ได้
+  // แผง = ป้าย 1 OF N เท่านั้น (แต่ละใบมีที่อยู่แผงของตัวเอง) — เลือก "ทั้งล็อต" ไม่ได้
   const scopeOf = (rid) => (panelRid.has(rid) ? "unit" : scopeOverride[rid] || labelScope);
   const [lotFilter, setLotFilter] = useState("");   // ค้นหาเบอร์ในรายการเลือกชนิดป้าย
-  // ★ ติ๊กเลือกหลายเบอร์ในกล่อง 2 ฝั่ง แล้วย้ายทีเดียว (release_id ที่ติ๊กไว้ · Shift+คลิก = เลือกเป็นช่วง)
+  // release_id ที่ติ๊กไว้ย้ายชนิดป้ายทีเดียว (Shift+คลิก = เลือกเป็นช่วง)
   const [scopePick, setScopePick] = useState(() => new Set());
   const lastPickRef = useRef({});
   const [qrSort, setQrSortState] = useState(() => { try { const v = localStorage.getItem("mls-qr-sort"); return QR_SORTS.some((o) => o.value === v) ? v : "pn"; } catch { return "pn"; } });
@@ -8545,14 +8427,13 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
   const [search, setSearch] = useState("");
   const [deptFilter, setDeptFilter] = useState("machine"); // แยกแผนก (เหมือนหน้า Release/รายงาน): machine/assembly/packing
   const gridRef = useRef(null);   // กรอบเลื่อนตาราง QR (ใช้ปุ่ม "ขึ้นบนสุด")
-  const [committedKey, setCommittedKey] = useState(""); // ★ โหลด QR เฉพาะหลังกด "ค้นหา" (กันโหลดหมื่นใบทันที)
-  const [searchNonce, setSearchNonce] = useState(0);    // ★ 2026-10-10 ตรวจรอบ 2: กด "ค้นหา QR" ซ้ำ (ตัวกรองเดิม) = โหลดใหม่จริง (เดิมไม่ทำอะไร)
+  const [committedKey, setCommittedKey] = useState(""); // โหลด QR เฉพาะหลังกด "ค้นหา" (กันโหลดหมื่นใบทันที)
+  const [searchNonce, setSearchNonce] = useState(0);    // กด "ค้นหา QR" ซ้ำ (ตัวกรองเดิม) = โหลดใหม่จริง
   const [loadFailed, setLoadFailed] = useState(false);
 
   useEffect(() => {
     (async () => {
-      // ★ 2026-12-04 โหลดพร้อมกัน แล้วตั้งค่าทีเดียว (เดิมทีละอย่าง → คิดตารางซ้ำ 3 รอบ)
-      // ★ 2026-12-04 กลับมาหน้านี้ = โชว์รายการชุดล่าสุดทันที แล้วโหลดใหม่เบื้องหลัง (pageCache)
+      // โหลดพร้อมกันแล้วตั้งค่าทีเดียว (ไม่คิดตารางซ้ำ) · กลับมาหน้านี้โชว์ชุดล่าสุดจาก pageCache ก่อน
       const c = pagePeek("qr:lists"); if (c) { setReleases(c.rl); setParts(c.pm); setProjects(c.pj); }
       const [rl, pm, pj] = await Promise.all([listRows("releases", { order: "release_date", ascending: false }), listRows("part_master", { order: "part_no" }), listRows("projects", { order: "code" })]);
       pagePut("qr:lists", { rl, pm, pj });
@@ -8561,7 +8442,7 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
   }, []);
 
   // มาจากปุ่ม "พิมพ์ QR" ในหน้ารายละเอียด Release — เลือกล็อต + ค้นหาให้อัตโนมัติ
-  const initDeptRef = useRef(null);   // ★ 2026-10-10 ตรวจรอบ 2: ล็อตของแผนกอื่น (ซับ/แผง/แพ็ก) → สลับแท็บแผนกให้ตรง (เดิมค้างแท็บ Machine = "ตัวกรองเปลี่ยนแล้ว" + กดค้นหาไม่ได้)
+  const initDeptRef = useRef(null);   // ล็อตของแผนกอื่น (ซับ/แผง/แพ็ก) → สลับแท็บแผนกให้ตรง ไม่งั้นกดค้นหาไม่ได้
   useEffect(() => {
     if (initialReleaseId) {
       const ids = String(initialReleaseId).split(",").filter(Boolean);   // 1 แถว หรือหลายแถวคั่นด้วย , (แผนกเดียวกัน)
@@ -8581,8 +8462,7 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
     if (d && d !== deptFilter) setDeptFilter(d);
   }, [releases, parts]);
 
-  // ★ 2026-12-04 ผู้ใช้: "กดไปหน้า QR แล้วไปหน้าอื่นๆ ค้าง" — partOf / หาโปรเจค ใช้ .find ในรายการ 14,000 เบอร์ ต่อแถว Release 9,500 แถว
-  //   ทุกครั้งที่หน้าวาดใหม่ (หลายสิบล้านรอบ ≈ 3 วิ ค้าง) → ทำดัชนี (Map) ครั้งเดียว
+  // ทำดัชนี (Map) ครั้งเดียว: .find ในรายการเบอร์ต่อแถว Release ทุกครั้งที่วาดทำให้หน้าค้าง
   const partById = useMemo(() => new Map(parts.map((p) => [p.id, p])), [parts]);
   const projById = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
   const relById = useMemo(() => new Map(releases.map((r) => [r.id, r])), [releases]);
@@ -8608,8 +8488,8 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
   const filteredReleases = relsInProject.filter((r) => !releaseOrder || r.release_order === releaseOrder);
   const hasFilter = !!(projectFilter || releaseOrder || q || releaseIds.length);
 
-  // ★ ล็อตที่จะโชว์ QR: เลือก Part เจาะจง = ล็อตนั้น · เลือกแค่ Project/Release = "ทุกล็อต" ในตัวกรอง
-  // ★ 2026-10-10: Part ที่เลือกไว้แต่ "ถูกตัวกรอง/ช่องค้นหาซ่อนไปแล้ว" ไม่นับ (เดิมยังโหลดตัวที่มองไม่เห็น ทั้งที่ช่องขึ้น "— เลือก —")
+  // เลือก Part เจาะจง = ล็อตนั้น · เลือกแค่ Project/Release = ทุกล็อตในตัวกรอง
+  // Part ที่ถูกตัวกรอง/ช่องค้นหาซ่อนไปแล้วไม่นับ
   const filteredIdSet = new Set(filteredReleases.map((r) => r.id));
   const pickedVisible = releaseIds.filter((id) => filteredIdSet.has(id));
   const activeReleaseIds = pickedVisible.length
@@ -8642,15 +8522,15 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
           from += 1000;
         }
       }
-      // ★ 2026-10-10: โหลดบางชุดไม่สำเร็จ (เน็ตสะดุด) → เดิมหายเงียบ ป้ายไม่ครบ · ตอนนี้แจ้งให้กดค้นหาใหม่
+      // โหลดบางชุดไม่สำเร็จต้องแจ้ง ไม่งั้นป้ายไม่ครบแบบเงียบๆ
       if (alive && failed) mlsToast("โหลด QR บางส่วนไม่สำเร็จ — ป้ายอาจไม่ครบ กด “ค้นหา QR” อีกครั้ง", "warn");
       if (alive) { setUnits(out); setLoading(false); setLoadFailed(failed); }
     })();
     return () => { alive = false; };
   }, [committedKey, searchNonce]);
 
-  // ★ เรียงทีละล็อต: ล็อต (Release) เรียงตามเบอร์ Part (หรือ Release Order → เบอร์) · ในล็อตเรียงตามเลขชิ้น 1 OF N
-  //   (QR โหลดมาเรียง release_id + unit_no อยู่แล้ว → จัดกลุ่มแล้วเรียงเฉพาะกลุ่ม = เร็วแม้หมื่นใบ)
+  // ล็อตเรียงตามเบอร์ Part (หรือ Release Order → เบอร์) · ในล็อตเรียงตาม 1 OF N
+  // QR โหลดมาเรียง release_id + unit_no แล้ว → เรียงเฉพาะกลุ่ม เร็วแม้หมื่นใบ
   const sortedUnits = useMemo(() => {
     const groups = new Map();
     for (const u of units) { let g = groups.get(u.release_id); if (!g) { g = []; groups.set(u.release_id, g); } g.push(u); }
@@ -8678,9 +8558,8 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
     return reps;
   })();
   const multi = lotReps.length > 1;                  // เลือกหลายพาร์ท (ใช้ปรับข้อความอธิบาย)
-  // ป้ายที่แสดง: เบอร์ที่เป็น 'unit' = ครบทุกชิ้น · เบอร์ที่เป็น 'lot' = ใบแรกใบเดียว (คงลำดับการเรียงเดิม)
-  //   ★ 2026-10-09: ป้าย "ทั้งล็อต" (ใบเดียว) ขึ้นก่อน แล้วตามด้วย 1 OF N — ในแต่ละกลุ่มเรียงตามตัวเลือก "เรียงป้าย" เหมือนเดิม
-  //   (ลำดับนี้ใช้ทั้งพรีวิวและตอนพิมพ์)
+  // 'unit' = ครบทุกชิ้น · 'lot' = ใบแรกใบเดียว · ป้าย "ทั้งล็อต" ขึ้นก่อน 1 OF N
+  // ลำดับนี้ใช้ทั้งพรีวิวและตอนพิมพ์
   const displayed = useMemo(() => {
     const lotOut = []; const unitOut = []; const seen = new Set();
     for (const u of sortedUnits) {
@@ -8694,8 +8573,7 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
 
   // ค้นหาใหม่ → ล้างการตั้งค่าแยกรายเบอร์
   useEffect(() => { setScopeOverride({}); setLotFilter(""); setScopePick(new Set()); }, [committedKey]);
-  // ★ 2026-11-11 จำชนิดป้ายที่เคยพิมพ์ของแต่ละเบอร์: ฐานข้อมูล (releases.label_scope · ทุกเครื่องเห็นตรงกัน — ต้องรัน migration-label-scope.sql)
-  //   + สำรองในเครื่องนี้ (localStorage) · โหลดป้ายชุดใหม่ → ตั้งสวิตช์ของแต่ละเบอร์ตามที่เคยพิมพ์ (เดิมกลับเป็น 1 OF N ทุกครั้ง)
+  // จำชนิดป้ายที่เคยพิมพ์ต่อเบอร์: releases.label_scope (ต้องรัน migration-label-scope.sql) + สำรองใน localStorage
   const savedScopeOf = (rid) => { const db = relById.get(rid)?.label_scope; if (db === "unit" || db === "lot") return db; try { const m = JSON.parse(localStorage.getItem("mls-label-scope") || "{}"); return m[rid] === "unit" || m[rid] === "lot" ? m[rid] : null; } catch { return null; } };
   const [scopeRestored, setScopeRestored] = useState(0);   // จำนวนเบอร์ที่ตั้งตามที่เคยพิมพ์ (ไว้บอกผู้ใช้)
   useEffect(() => {
@@ -8709,12 +8587,12 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
   // เลือกทุกใบที่แสดงโดยอัตโนมัติ (ตอนค้นหา/เปลี่ยนชนิดป้ายหลัก)
   useEffect(() => {
     setSelected(new Set(displayed.map((u) => u.id)));
-    // ★ 2026-10-10: ผูกกับ "ชุดข้อมูล units" (ไม่ใช่แค่จำนวน) — ค้นหาใหม่ที่จำนวนเท่าเดิม เดิมติ๊กค้างของชุดเก่า → พิมพ์ไม่ครบเงียบๆ
+    // ผูกกับชุดข้อมูล units ไม่ใช่แค่จำนวน: ค้นหาใหม่ได้จำนวนเท่าเดิมจะค้างติ๊กของชุดเก่า พิมพ์ไม่ครบ
   }, [units, labelScope, scopeEpoch]);
   // จำนวนที่จะพิมพ์จริง = ใบที่ติ๊ก "และ" อยู่ในรายการที่แสดง
   const selCount = useMemo(() => displayed.reduce((a, u) => a + (selected.has(u.id) ? 1 : 0), 0), [displayed, selected]);
 
-  // เปลี่ยนชนิดป้าย "เฉพาะเบอร์นี้" — ปรับการเลือกเฉพาะใบของเบอร์นั้น (ใบอื่นที่ติ๊กออกไว้คงเดิม)
+  // เปลี่ยนชนิดป้ายเฉพาะเบอร์นี้ — ใบของเบอร์อื่นที่ติ๊กออกไว้คงเดิม
   function setLotScope(rid, scope) {
     if (scopeOf(rid) === scope || (scope === "lot" && panelRid.has(rid))) return;
     const lotUnits = sortedUnits.filter((u) => u.release_id === rid);
@@ -8743,7 +8621,7 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
     setSelected(() => (selCount === displayed.length ? new Set() : new Set(displayed.map((u) => u.id))));
   }
 
-  // ★ 2026-11-18 sim-test SIM4: ขนาดกำหนดเองเดิมรับ 1 × 1 และ 5000 × 5000 มม. โดยไม่เตือน → จำกัด 8–300 มม. ต่อด้าน (เล็กกว่า 8 มม. QR สแกนไม่ออก · ใหญ่กว่า 300 มม. เกินกระดาษ A4 / ม้วนป้าย)
+  // ขนาดกำหนดเอง 8–300 มม. ต่อด้าน: เล็กกว่า 8 มม. QR สแกนไม่ออก · ใหญ่กว่า 300 มม. เกินกระดาษ A4 / ม้วนป้าย
   const LABEL_MIN_MM = 8, LABEL_MAX_MM = 300;
   const customSizeErr = (() => {
     if (labelPreset !== "custom") return "";
@@ -8758,7 +8636,7 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
     const p = LABEL_PRESETS.find((x) => x.value === labelPreset);
     return { w: p.w, h: p.h };
   }
-  // only = undefined → พิมพ์ทุกใบที่ติ๊ก · 'lot' / 'unit' → พิมพ์เฉพาะฝั่งนั้น (★ 2026-10-09)
+  // only = undefined → พิมพ์ทุกใบที่ติ๊ก · 'lot' / 'unit' → เฉพาะฝั่งนั้น
   function doPrint(only) {
     const picked = displayed.filter((u) => selected.has(u.id) && (!only || scopeOf(u.release_id) === only));
     if (!picked.length) { mlsToast("กรุณาเลือกอย่างน้อย 1 ใบ", "warn"); return; }
@@ -8766,7 +8644,7 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
     // ใบที่เลือกแต่ไม่อยู่ในพรีวิว 600 ใบแรก ไม่มี QR ใน DOM → สร้าง SVG ทั้งชุดด้วย worker (printLabels ปกติอ่านจาก DOM)
     const first600 = new Set(displayed.slice(0, 600).map((u) => u.id));
     if (picked.some((u) => !first600.has(u.id))) {
-      // ★ 2026-12-10 เปิดหน้าต่างพิมพ์ตอนกดเลย (เปิดทีหลังตอนเตรียม QR เสร็จ = เบราว์เซอร์บล็อก popup · ป้าย > 600 ใบ)
+      // เปิดหน้าต่างพิมพ์ตอนกดเลย: เปิดหลังเตรียม QR เสร็จ เบราว์เซอร์บล็อก popup
       try { const w = window.open("", "_blank", "width=1000,height=700"); if (w) { w.document.write("<!DOCTYPE html><title>Part labels</title><p style='font:16px sans-serif;padding:24px'>กำลังเตรียมป้าย…</p>"); w.document.close(); } printWinRef.current = w; } catch { printWinRef.current = null; }
       setPreparingPrint(true);
       qrSvgMap(picked)
@@ -8786,24 +8664,24 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
       const total = rel.qty;
       const part = partById.get(u.part_master_id) || {};
       const proj = projById.get(part.project_id) || {};
-      const glassOf = glassOfNote(rel.note);   // ★ 2026-11-19 ป้ายกระจก: เบอร์กระจก · แบบแผง + ที่อยู่ · รหัส + ชื่อโปรเจค
-      // ★ 2026-11-19 ป้ายแผงรายใบ: ที่อยู่ของแผงใบนี้ (QR ใบที่ n = ที่อยู่ลำดับที่ n ของแถวปล่อย) · ป้ายรวมล็อตไม่มีที่อยู่เดียว จึงไม่ใส่
+      const glassOf = glassOfNote(rel.note);   // ป้ายกระจก: เบอร์กระจก · แบบแผง + ที่อยู่ · รหัส + ชื่อโปรเจค
+      // ป้ายแผงรายใบ: QR ใบที่ n = ที่อยู่ลำดับที่ n ของแถวปล่อย · ป้ายรวมล็อตไม่มีที่อยู่เดียวจึงไม่ใส่
       const pAddr = !glassOf && part.kind === "panel" && scopeOf(u.release_id) !== "lot" ? unitAddrOf(rel.note, u.unit_no) : "";
       const mdfTxt = releaseMdf(rel, part);
-      const bunk = bunkLabelInfo(part, proj);   // ★ 2026-12-07 ป้ายบั้ง แบบ C (ใช้เมื่อป้ายสูงพอ เช่น 9 × 4 ซม.)
+      const bunk = bunkLabelInfo(part, proj);   // ป้ายบั้ง แบบ C (ใช้เมื่อป้ายสูงพอ เช่น 9 × 4 ซม.)
       return {
         ...u,
         _label: {
           ...(bunk ? { bunk } : {}),
           ...(glassOf ? { panelNo: glassOf.unit, panelAddr: glassOf.addr } : {}),
           ...(pAddr ? { addr: pAddr } : {}),
-          ...(!glassOf && part.kind === "panel" ? { panel: true } : {}),   // ★ 2026-12-10 แผงที่ยังไม่มีที่อยู่ ก็ใช้ป้ายแบบใหม่ (ADDRESS = -) ไม่ตกไปแบบเก่า
+          ...(!glassOf && part.kind === "panel" ? { panel: true } : {}),   // แผงที่ยังไม่มีที่อยู่ก็ใช้ป้ายแบบแผง (ADDRESS = -)
           ...(!glassOf && part.kind === "subassembly" ? { sub: true } : {}),
           projCode: proj.code || "", projName: proj.name || "", mdf: mdfTxt ?? "",   // ป้ายแผงแบบบล็อกใช้ค่าดิบ (ไม่ปนกับข้อความอื่น)
           projectNumber: glassOf ? proj.code || "" : pAddr ? [proj.code, mdfTxt != null && mdfTxt !== "" && mdfTxt !== "-" ? `MDF ${mdfTxt}` : ""].filter(Boolean).join(" · ") : proj.code || "",
           projectName: proj.name || "",
           partNo: part.part_no || "",
-          mdfNo: releaseMdf(rel, part) ?? "-",   // ★ รอบ 11 (A6): MDF ของใบนี้ (ไม่ใช่ของเบอร์ที่อาจมาจากใบอื่น)
+          mdfNo: releaseMdf(rel, part) ?? "-",   // MDF ของใบนี้ (ไม่ใช่ของเบอร์ที่อาจมาจากใบอื่น)
           relNo: rel.release_order || "",
           qtyText: scopeOf(u.release_id) === "lot"
             ? (total != null ? `${total} PCS` : "")   // ป้ายรวมล็อต: โชว์จำนวนทั้งล็อต (อังกฤษ ให้ตรงกับ MDF/REL NO.)
@@ -8815,7 +8693,7 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
     });
     const win = printWinRef.current; printWinRef.current = null;
     printLabels(chosen, { widthMm: w, heightMm: h, mode: printMode, title: "Part labels", showCode, win, getSvg });
-    // ★ 2026-11-11 จำชนิดป้ายของเบอร์ที่เพิ่งพิมพ์ (ในเครื่องนี้ทันที + ฐานข้อมูลถ้าติดตั้งแล้ว — ไม่สำเร็จ = เงียบ ไม่กระทบการพิมพ์)
+    // จำชนิดป้ายของเบอร์ที่เพิ่งพิมพ์ (ในเครื่อง + DB ถ้าติดตั้งแล้ว — ไม่สำเร็จ = เงียบ ไม่กระทบการพิมพ์)
     try {
       const sc = {}; for (const u of picked) sc[u.release_id] = scopeOf(u.release_id);
       try { const m = JSON.parse(localStorage.getItem("mls-label-scope") || "{}"); const all = { ...m, ...sc }; const ks = Object.keys(all); if (ks.length > 4000) ks.slice(0, ks.length - 4000).forEach((k) => delete all[k]); localStorage.setItem("mls-label-scope", JSON.stringify(all)); } catch { /* ignore */ }
@@ -8836,11 +8714,10 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
         </div>
       </div>
 
-      {/* ★ 2026-12-10 ผู้ใช้ "packing / glass ออกแบบใหม่ไปแล้ว" → แท็บ Glass = 9 × 3 (ป้ายกระจกแบบใหม่) · Packing = 9 × 4 (ป้ายบั้ง) — เดิมค้าง 7.6 × 1.2 = ป้ายตกไปแบบเก่า */}
-      {/* ★ 2026-11-19 เข้าแท็บ Assembly = ตั้งขนาดเป็น "ป้ายแผง 9 × 3 ซม." ให้ (เปลี่ยนเองได้) · ออกจากแท็บ = กลับค่าเริ่มต้น ถ้ายังเป็นขนาดป้ายแผงอยู่ */}
+      {/* แท็บ Glass = 9 × 3 (ป้ายกระจก) · Packing = 9 × 4 (ป้ายบั้ง) · Assembly = ป้ายแผง 9 × 3 ซม. — ขนาดอื่นป้ายจะตกไปแบบเก่า */}
+      {/* เข้าแท็บ Assembly = ตั้งป้ายแผง 9 × 3 ซม. (เปลี่ยนเองได้) · ออกจากแท็บ = กลับค่าเริ่มต้นถ้ายังเป็นขนาดป้ายแผง */}
       <DeptTabs value={deptFilter} onChange={(v) => { setDeptFilter(v); setReleaseOrder(""); setReleaseIds([]); setLabelPreset((cur) => (AUTO_PRESET.has(cur) ? (DEPT_PRESET[v] || "76x12") : cur)); }} extra={[DEPT_GLASS]} />
 
-      {/* ★ 2026-11-11 ผู้ใช้: "ออกแบบใหม่" → แถวเดียว: ค้นหา · Projects · Release · Part · ปุ่มค้นหา QR / ล้าง (เดิมช่องค้นหาเต็มแถว + ดรอปดาว 3 ช่อง + ปุ่มอีกแถว) */}
       <Card title="เลือกล็อตที่ต้องการพิมพ์">
         <div className="qf-bar">
           <Field label="ค้นหา">
@@ -8867,7 +8744,7 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
                 .map((r) => ({ value: r.id, label: `${partOf(r)?.part_no || "-"}${r.release_order ? ` · ${r.release_order}` : ""} × ${nc(r.qty)} ชิ้น` }))} />
           </Field>
           <div className="qf-act">
-            {/* ★ 2026-11-19 ผู้ใช้: "ทำไมกดค้นหาไม่ได้" — เดิมปุ่มถูกปิดเงียบ ๆ จนกว่าจะเลือกตัวกรอง → กดได้เสมอ ยังไม่เลือกอะไร = บอกว่าต้องทำอะไรก่อน */}
+            {/* ปุ่มกดได้เสมอ ยังไม่เลือกตัวกรอง = บอกว่าต้องทำอะไรก่อน (ไม่ปิดปุ่มเงียบ ๆ) */}
             <Btn variant="accent" data-testid="qr-search" style={!activeIdsKey ? { opacity: 0.6 } : undefined}
               onClick={() => {
                 if (activeIdsKey) { doSearch(); return; }
@@ -8899,8 +8776,6 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
         <Card title={`ป้ายที่จะพิมพ์ (${fmtNum(displayed.length)})`} right={
           <Btn size="sm" onClick={toggleAll}>{selCount === displayed.length ? "ยกเลิกทั้งหมด" : "เลือกทั้งหมด"}</Btn>
         }>
-          {/* ★ 2026-11-11 ผู้ใช้: "ออกแบบใหม่" → เดิม: ชิป 2 ปุ่ม + รายการ 2 ฝั่งย้ายไปมา + คำอธิบายยาว
-              ใหม่: รายการเดียว — แต่ละเบอร์มีสวิตช์ [1 OF N | ทั้งล็อต] ของตัวเอง · หัวกล่อง = ตั้งทุกเบอร์ + ค้นหา + สรุป · ติ๊กหลายเบอร์แล้วตั้งทีเดียวได้ */}
           {(() => {
             const f = lotFilter.trim().toLowerCase();
             const infoOf = (r) => { const pt = partById.get(r.part_master_id); const rl = relById.get(r.release_id) || {}; return { no: pt?.part_no || "-", ro: rl.release_order || "", qty: Number(rl.qty) || 0 }; };
@@ -8920,7 +8795,7 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
             };
             const nUnitLabels = lotReps.filter((r) => scopeOf(r.release_id) === "unit").reduce((a, r) => a + infoOf(r).qty, 0);
             const allUnit = !mixed && lotCountByScope.unit > 0, allLot = !mixed && lotCountByScope.lot > 0;
-            const allPanel = lotReps.length > 0 && lotReps.every((r) => panelRid.has(r.release_id));   // ★ 2026-12-10 มีแต่แผง = ไม่มีให้เลือกชนิดป้าย (1 OF N เสมอ)
+            const allPanel = lotReps.length > 0 && lotReps.every((r) => panelRid.has(r.release_id));   // มีแต่แผง = ไม่มีให้เลือกชนิดป้าย (1 OF N เสมอ)
             return (
               <div className="qs">
                 <div className="qs-head">
@@ -9000,7 +8875,6 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
               </>
             )}
             <Field label="รูปแบบการพิมพ์">
-              {/* ★ 2026-11-11 แถบเครื่องมือเข้าชุดกับส่วนบน: สวิตช์สองฝั่ง (เดิมชิป) */}
               <span className="rp-seg qr-mode" role="group" aria-label="รูปแบบการพิมพ์">
                 <button type="button" className={printMode === "roll" ? "on" : ""} onClick={() => setPrintMode("roll")} title="เครื่องพิมพ์ป้าย (ม้วน) — 1 ป้ายต่อ 1 หน้า ขนาดเท่าจริง">1 ป้าย/หน้า · เท่าจริง</button>
                 <button type="button" className={printMode === "sheet" ? "on" : ""} onClick={() => setPrintMode("sheet")} title="เครื่องพิมพ์ทั่วไป — เรียงหลายป้ายในกระดาษ A4">หลายป้าย/แผ่น A4</button>
@@ -9009,7 +8883,6 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
             <label className={"qr-codechk" + (showCode ? " on" : "")} title="แสดงรหัสของ QR เป็นตัวอักษรใต้ป้าย — ทั้งในตัวอย่างบนจอและบนป้ายที่พิมพ์">
               <input type="checkbox" checked={showCode} onChange={(e) => setShowCode(e.target.checked)} /> พิมพ์รหัสใต้ป้าย
             </label>
-            {/* ★ แถวพิมพ์ — แบบผสม: ขึ้นแถวใหม่เต็มกว้าง · ซ้าย = จำนวนที่เลือก · ขวา = [พิมพ์เฉพาะ: ทั้งล็อต | 1 OF N] + พิมพ์ทั้งหมด */}
             {(() => {
               const nLot = mixed ? displayed.reduce((a, u) => a + (selected.has(u.id) && scopeOf(u.release_id) === "lot" ? 1 : 0), 0) : 0;
               const nUnit = mixed ? displayed.reduce((a, u) => a + (selected.has(u.id) && scopeOf(u.release_id) === "unit" ? 1 : 0), 0) : 0;
@@ -9047,7 +8920,7 @@ function QrLabelsPage({ initialReleaseId, onConsumeInitial }) {
                 const tot = relById.get(u.release_id)?.qty;
                 const tag = scopeOf(u.release_id) === "lot" ? (tot != null ? `${tot} PCS` : "") : (u.unit_no != null && tot != null ? `${u.unit_no} OF ${tot}` : "");
                 return (
-                  // ★ 2026-11-11 ผู้ใช้: "แสดงรหัสใต้ QR แล้วดูไม่รู้เรื่อง" → การ์ดป้ายจัดเป็นตาราง: QR ซ้าย · เบอร์ + เลขชิ้นขวา · รหัสเต็มอยู่บรรทัดล่างยาวทั้งการ์ด (เดิมรหัสถูกบีบเป็นแท่งแนวตั้ง ตัดทีละ 4 ตัว)
+                  // การ์ดป้าย: รหัสเต็มอยู่บรรทัดล่างยาวทั้งการ์ด กันถูกบีบเป็นแนวตั้ง
                   <label key={u.id} className={`unit-check qr-tile ${selected.has(u.id) ? "checked" : ""}${showCode ? " with-code" : ""}`}>
                     <input type="checkbox" checked={selected.has(u.id)} onChange={() => toggle(u.id)} />
                     <QRCodeSVG id={`pq-${u.id}`} value={u.qr_code} size={82} fgColor="#000000" bgColor="#ffffff" />
@@ -9106,7 +8979,7 @@ function ReleaseHeaderEditModal({ group, releases, projectId, modLocked = false,
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
 
-  // ค่า Modify ปัจจุบัน — ★ รอบ 11: ของ "ใบนี้" (releases.mdf_no) ก่อน · ข้อมูลเก่า = ของเบอร์ (part_master)
+  // Modify ปัจจุบัน: ของใบนี้ (releases.mdf_no) ก่อน · ข้อมูลเก่า = ของเบอร์ (part_master)
   useEffect(() => {
     let alive = true;
     const r0 = releases[0];
@@ -9125,11 +8998,11 @@ function ReleaseHeaderEditModal({ group, releases, projectId, modLocked = false,
     if (ro && !RELEASE_ORDER_RE.test(ro)) { setErr('เลขที่ Release Order ต้องเป็นรูปแบบ "P-ตัวเลข" เช่น P-009 (หรือเว้นว่าง)'); return; }
     if (!date) { setErr("กรุณาเลือกวันที่"); return; }
     const roChanged = (ro || "") !== (curRO || "");
-    // ★ รอบ 11 (A7): ใบที่มีประวัติ Modify เปลี่ยนเลขไม่ได้ — ประวัติ M ผูกกับเลขเดิม (เปลี่ยนแล้วประวัติหลุด)
+    // ใบที่มีประวัติ Modify เปลี่ยนเลขไม่ได้ — ประวัติ M ผูกกับเลขเดิม
     if (roChanged && modLocked) { setErr(`ใบนี้มีประวัติ Modify แล้ว — เปลี่ยนเลข Release Order ไม่ได้ (ประวัติ M ผูกกับเลข ${curRO})`); return; }
     setBusy(true); setErr("");
     try {
-      // ★ รอบ 11 (A4): แก้ "ทั้งใบ" จริง — ทุก Release ของ (โปรเจค + เลขใบ) รวมทุกแผนก (ไม่ใช่แค่ที่เห็นในหน้านี้)
+      // แก้ทั้งใบ: ทุก Release ของ (โปรเจค + เลขใบ) รวมทุกแผนก ไม่ใช่แค่ที่เห็นในหน้านี้
       let ids = releases.map((r) => r.id);
       if (curRO && projectId) {
         try { const all = await listReleaseIdsOfOrder(projectId, curRO); if (all.length) ids = [...new Set([...ids, ...all])]; }
@@ -9138,8 +9011,8 @@ function ReleaseHeaderEditModal({ group, releases, projectId, modLocked = false,
       // เปลี่ยนเป็นเลขที่ "มีอยู่แล้ว" ในโปรเจคนี้ = รวมสองใบเข้าด้วยกัน → ถามก่อน
       if (roChanged && ro && projectId) {
         let exists = false;
-        // ★ 2026-10-10 ตรวจรอบ 3: ตรวจไม่ได้ (เน็ตสะดุด) = หยุด — เดิมถือว่า "ไม่มี" แล้วรวมสองใบเข้ากันโดยไม่ถาม
-        try { exists = (await releaseOrderExists(projectId, ro)) || !!(await planUsingOrder(projectId, ro)); }   // ★ 2026-11-09 รวมใบหลักที่ยังไม่ปล่อยล็อตด้วย
+        // ตรวจไม่ได้ (เน็ตสะดุด) = หยุด ไม่ถือว่า "ไม่มี" แล้วรวมสองใบโดยไม่ถาม
+        try { exists = (await releaseOrderExists(projectId, ro)) || !!(await planUsingOrder(projectId, ro)); }   // รวมใบหลักที่ยังไม่ปล่อยล็อตด้วย
         catch (e) { setErr("ตรวจเลข Release Order ซ้ำไม่สำเร็จ (เน็ตสะดุด) — ลองบันทึกอีกครั้ง: " + (e?.message || e)); setBusy(false); return; }
         if (exists) {
           const ok = await askConfirm({
@@ -9155,13 +9028,13 @@ function ReleaseHeaderEditModal({ group, releases, projectId, modLocked = false,
       const mdfChanged = mdfTrim !== (origMdf ?? "").trim();
       const mdfVal = mdfChanged ? (mdfTrim || "0") : null;
 
-      // MDF: เก็บต่อใบ (set_release_mdf) · ยังไม่ได้รัน migration รอบ 11 → ส่งให้ RPC หัวเอกสารแบบเดิม
+      // MDF เก็บต่อใบ (set_release_mdf) · ยังไม่รัน migration → ส่งให้ RPC หัวเอกสารแบบเดิม
       let mdfForHeader = mdfVal;
       if (mdfVal != null) {
         try { const mr = await setReleaseMdf(ids, mdfVal); if (mr && mr.ok) mdfForHeader = null; }
         catch (e) { setErr("บันทึก Modify ไม่สำเร็จ: " + (e?.message || e)); setBusy(false); return; }
       }
-      // ★ 2026-10-08: แก้แค่ Modify (เก็บต่อใบไปแล้ว) → ไม่ต้องเรียก RPC หัวเอกสาร (ไม่มีอะไรเหลือให้แก้)
+      // แก้แค่ Modify (เก็บต่อใบไปแล้ว) → ไม่ต้องเรียก RPC หัวเอกสาร
       const needHeader = roChanged || dateChanged || mdfForHeader != null;
       const res = needHeader ? await updateReleaseHeader({
         releaseIds: ids,
@@ -9211,7 +9084,7 @@ function ReleaseHeaderEditModal({ group, releases, projectId, modLocked = false,
         <>
           <div className="grid-2">
             <Field label="Modify (Release)">
-              {/* ★ รอบ 12 (B35): มีประวัติ Modify แล้ว = เลข M มาจากระบบ Modify เท่านั้น (พิมพ์เองเช่น M-005 ตอนประวัติอยู่ M-002 → ครั้งหน้ากระโดดเป็น M-006) */}
+              {/* มีประวัติ Modify = เลข M มาจากระบบ Modify เท่านั้น (พิมพ์เองทำให้เลขครั้งหน้ากระโดด) */}
               <Input value={modify} onChange={(e) => setModify(e.target.value)} placeholder="เช่น M-001 (เว้นว่าง = 0)" disabled={modLocked}
                 title={modLocked ? "ใบนี้มีประวัติ Modify — เลข M เปลี่ยนตามการ Modify/ยกเลิก เท่านั้น" : undefined} />
               {modLocked && <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 4, lineHeight: 1.5 }}>เลข M ตั้งโดยระบบ Modify — แก้ไม่ได้ที่นี่</div>}
@@ -9265,7 +9138,7 @@ function ReleaseEditModal({ release, modLocked = false, onClose, onSaved, onDele
   const [units, setUnits] = useState(null); // null = ยังโหลดไม่เสร็จ
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const [recalcW, setRecalcW] = useState(true);   // ★ รอบ 11 (B2): แก้น้ำหนัก/ชิ้น → คิดน้ำหนักในประวัติสแกนของ Part นี้ใหม่ด้วย
+  const [recalcW, setRecalcW] = useState(true);   // แก้น้ำหนัก/ชิ้น → คิดน้ำหนักในประวัติสแกนของ Part นี้ใหม่ด้วย
 
   // สถานะปัจจุบันของเครื่องหนึ่ง / ของฝั่งสำนักงาน (จากยอด finished vs done)
   const machStatus = (m) => (m && Number(m.done) > 0 && Number(m.finished) >= Number(m.done)) ? "finished" : "inprocess";
@@ -9273,8 +9146,7 @@ function ReleaseEditModal({ release, modLocked = false, onClose, onSaved, onDele
 
   useEffect(() => {
     Promise.all([
-      // ★ 2026-10-10 ตรวจรอบ 3: strict — ล็อตใหญ่ (>1,000 QR) โหลดหน้า 2 ไม่ขึ้น เดิมได้รายการครึ่งเดียวเงียบๆ
-      //   → เพิ่มจำนวนแล้วเลข QR ชนของเดิม / นับชิ้นที่สแกนแล้วผิด
+      // strict: โหลดหน้า 2 ของล็อตใหญ่ (>1,000 QR) ไม่ได้แล้วได้ครึ่งเดียว จะทำให้เลข QR ชน / นับชิ้นสแกนผิด
       listRows("part_units", { filters: { release_id: release.id }, order: "unit_no", strict: true }),
       getReleaseMachineProgress(release.id),
       getReleaseMaterialLengths([release.id]),
@@ -9294,7 +9166,7 @@ function ReleaseEditModal({ release, modLocked = false, onClose, onSaved, onDele
   }, [release.id]);
 
   const selM = machines.find((m) => m.machine_id === selMachine) || null;
-  // ★ 2026-10-10 ตรวจรอบ 3: เลือกเครื่องที่ยังไม่มีงาน (ไม่อยู่ใน machines) = ยังเป็นสถานะ "ของเครื่อง" (เดิมตกไปปิดงานทั้งล็อตระดับสำนักงาน)
+  // เครื่องที่เลือกแต่ยังไม่มีงาน (ไม่อยู่ใน machines) ยังเป็นสถานะของเครื่อง ไม่ตกไปปิดงานทั้งล็อต
   const origStatus = selM ? machStatus(selM) : (selMachine ? "inprocess" : officeStatus(units));
   const selCode = selM?.code || allMachines.find((m) => m.id === selMachine)?.code || "";
   const onSelMachine = (id) => { setSelMachine(id); const m = machines.find((x) => x.machine_id === id); if (m) setProdStatus(machStatus(m)); setDoneTarget(String(m ? Number(m.done) || 0 : 0)); };
@@ -9329,12 +9201,11 @@ function ReleaseEditModal({ release, modLocked = false, onClose, onSaved, onDele
     }
     const ro = normalizeReleaseOrder(releaseOrder);
     if (ro && !RELEASE_ORDER_RE.test(ro)) { setErr('เลขที่ Release Order ต้องเป็นรูปแบบ "P-ตัวเลข" เช่น P-009 (หรือเว้นว่าง)'); return; }
-    // ★ รอบ 11 (A7): ใบที่มีประวัติ Modify ย้าย Part ไปเลขอื่นไม่ได้ (ประวัติ M ผูกกับเลขเดิม)
+    // ใบที่มีประวัติ Modify ย้าย Part ไปเลขอื่นไม่ได้ (ประวัติ M ผูกกับเลขเดิม)
     if (modLocked && (ro || "") !== (release.release_order || "")) {
       setErr(`ใบ ${release.release_order} มีประวัติ Modify แล้ว — เปลี่ยนเลข Release Order ของ Part นี้ไม่ได้`); return;
     }
-    // ★ 2026-10-10 ตรวจรอบ 3: Part No. ใหม่ชนเบอร์ที่มีอยู่ → หยุดก่อนเขียนอะไร (เดิมบันทึกยอด/น้ำหนัก/QR ไปแล้ว
-    //   ค่อยพังที่ part_master แล้วขึ้น "บันทึกไม่สำเร็จ" ทั้งที่บันทึกไปครึ่งหนึ่ง)
+    // Part No. ใหม่ชนเบอร์ที่มีอยู่ → หยุดก่อนเขียนอะไร ไม่งั้นบันทึกไปครึ่งเดียว
     {
       const pno = (partNo || "").trim();
       const pid = release.part_master?.project_id;
@@ -9344,7 +9215,7 @@ function ReleaseEditModal({ release, modLocked = false, onClose, onSaved, onDele
         if (hit && hit.id !== release.part_master_id) { setErr(`Part No. "${pno}" มีอยู่แล้วในโปรเจคนี้ — ใช้เบอร์อื่น (ยังไม่ได้บันทึกอะไร)`); return; }
       }
     }
-    // ★ รอบ 11: ถามยืนยัน "ก่อน" เขียนอะไรทั้งหมด (เดิมบันทึกช่องอื่นไปแล้วค่อยถาม → กดยกเลิกก็บันทึกไปครึ่งหนึ่ง)
+    // ถามยืนยันก่อนเขียนอะไรทั้งหมด ไม่งั้นกดยกเลิกแล้วบันทึกไปครึ่งหนึ่ง
     let doneChange = null;   // { tgt } ถ้ายืนยันเปลี่ยนยอดเสร็จของเครื่อง
     if (selMachine && doneTarget !== "") {
       const tgt = Math.max(0, Math.floor(Number(doneTarget) || 0));
@@ -9388,7 +9259,7 @@ function ReleaseEditModal({ release, modLocked = false, onClose, onSaved, onDele
       if (weightChanged || patch.length_mm !== (release.length_mm ?? null)) {
         await updateRows("part_units", { release_id: release.id }, { weight: patch.unit_weight, length_mm: patch.length_mm });
       }
-      // ★ รอบ 11 (B2): น้ำหนักในประวัติสแกนของ Part นี้ = จำนวน × น้ำหนักใหม่ (รายงาน/Dashboard ตรงทันที)
+      // น้ำหนักในประวัติสแกนของ Part นี้ = จำนวน × น้ำหนักใหม่ (รายงาน/Dashboard ตรงทันที)
       if (weightChanged && recalcW && patch.unit_weight != null && patch.unit_weight > 0) {
         try {
           const rw = await recalcRecordWeights({ releaseIds: [release.id], onlyMissing: false });
@@ -9425,9 +9296,9 @@ function ReleaseEditModal({ release, modLocked = false, onClose, onSaved, onDele
       if (pnoVal && pnoVal !== (release.part_master?.part_no ?? "")) { pmPatch.part_no = pnoVal; pmPatch.part_name = pnoVal; }
       if (Object.keys(pmPatch).length && release.part_master_id) {
         await updateRow("part_master", release.part_master_id, pmPatch);
-        // ★ 2026-12-10 แต่ละแถวที่ปล่อยเก็บวัสดุของตัวเอง (releases.material) — แก้ INV ที่นี่ = มีผลทุก Release ของเบอร์นี้ ตามเดิม
+        // releases.material เก็บต่อแถว แต่แก้ INV ที่นี่ = มีผลทุก Release ของเบอร์นี้
         if ("material" in pmPatch) { const { error: me } = await supabase.from("releases").update({ material: pmPatch.material }).eq("part_master_id", release.part_master_id); if (me && !/material/i.test(me.message || "")) throw me; }
-        // ★ รอบ 12 (B36): Part No. / INV มีผลทุก Release ของเบอร์นี้ → เก็บก่อน/หลังไว้ใน audit
+        // Part No. / INV มีผลทุก Release ของเบอร์นี้ → เก็บก่อน/หลังไว้ใน audit
         auditRecord("edit_part", "part_master", release.part_master_id, {
           part_no: release.part_master?.part_no, release_order: release.release_order,
           before: { part_no: release.part_master?.part_no ?? null, inv: release.part_master?.material ?? null },
@@ -9435,8 +9306,8 @@ function ReleaseEditModal({ release, modLocked = false, onClose, onSaved, onDele
         });
       }
 
-      // ── ความยาว material — ตั้งค่าเดียวให้ "ทุกสแกน" ของล็อตนี้ (material_length_mm รายสแกน) ──
-      //   material_length_mm เป็นข้อมูลประกอบ ไม่กระทบน้ำหนัก/จำนวน · เขียนก็ต่อเมื่อกรอกค่าใหม่ที่ต่างจากเดิม
+      // ความยาว material ตั้งค่าเดียวให้ทุกสแกนของล็อต · ไม่กระทบน้ำหนัก/จำนวน
+      // เขียนเฉพาะเมื่อกรอกค่าใหม่ที่ต่างจากเดิม
       if (matLen !== "" && Number(matLen) > 0
           && !(matLens0.length === 1 && Number(matLen) === Number(matLens0[0]))) {
         await setReleaseMaterialLength(release.id, Number(matLen));
@@ -9494,7 +9365,7 @@ function ReleaseEditModal({ release, modLocked = false, onClose, onSaved, onDele
           </Field>
           <div className="grid-2">
             <Field label="จำนวน (ชิ้น)">
-              {/* ★ แก้จำนวนย้ายไปที่ปุ่ม Modify (เก็บของเดิมเป็นหลักฐาน M-xx + QR ที่ยกเลิก) — ที่นี่ล็อกไว้ ไม่ให้ลบ QR เงียบๆ */}
+              {/* จำนวนล็อกไว้ แก้ที่ปุ่ม Modify (เก็บหลักฐาน M-xx + QR ที่ยกเลิก) ไม่ให้ลบ QR เงียบๆ */}
               <NumField value={qty} readOnly disabled title={lang === "en" ? "Change qty with ✎ Modify on the Release Order page" : "แก้จำนวนที่ปุ่ม ✎ Modify หน้า Release Order"} />
               <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 3 }}>{lang === "en" ? <>Change qty with <b style={{ color: "var(--violet)" }}>✎ Modify</b> (saved as a new M, previous values kept as evidence)</> : <>แก้จำนวนที่ปุ่ม <b style={{ color: "var(--violet)" }}>✎ Modify</b> (บันทึกเป็น M ใหม่ เก็บของเดิมเป็นหลักฐาน)</>}</div>
             </Field>
@@ -9523,7 +9394,7 @@ function ReleaseEditModal({ release, modLocked = false, onClose, onSaved, onDele
               <Input value={material} onChange={(e) => setMaterial(e.target.value)} disabled={modLocked}
                 title={modLocked ? (lang === "en" ? "This order uses Modify — change INV with ✎ Modify" : "ใบนี้ใช้ระบบ Modify — แก้ INV ที่ปุ่ม ✎ Modify") : undefined}
                 placeholder={lang === "en" ? "e.g. 23AN01600C (optional)" : "เช่น 23AN01600C (ไม่บังคับ)"} />
-              {/* ★ รอบ 12 (B36): ใบที่มีประวัติ Modify — แก้ INV ตรงนี้จะไม่มีบันทึก M (ประวัติเพี้ยน) → ให้แก้ผ่าน Modify */}
+              {/* มีประวัติ Modify: แก้ INV ตรงนี้จะไม่มีบันทึก M → ให้แก้ผ่าน Modify */}
               {modLocked && <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 3 }}>{lang === "en" ? <>Has Modify history — change INV with <b style={{ color: "var(--violet)" }}>✎ Modify</b></> : <>ใบนี้มีประวัติ Modify — แก้ INV ที่ <b style={{ color: "var(--violet)" }}>✎ Modify</b> (จะได้เก็บเป็น M ใหม่)</>}</div>}
             </Field>
             <Field label={lang === "en" ? "Material len (mm)" : "ความยาว material (มม.)"}>
@@ -9629,10 +9500,8 @@ function ReleaseEditModal({ release, modLocked = false, onClose, onSaved, onDele
   );
 }
 
-// ══════════════════════════════════════════════════════════════════════════
-// 5) REPORT
-// ══════════════════════════════════════════════════════════════════════════
-// (รอบ 20: RANGE_MODES เดิมเลิกใช้ — แทนด้วย PeriodBar แถบเดียว)
+// 5) REPORT · วิว "ประกอบ / แพ็ก" = ลูกที่ประกอบเข้าเบอร์แม่ จาก assembly_links
+// แยกตามชนิดเบอร์แม่: package = แพ็ก · อื่น ๆ (sub/แผง) = ประกอบ
 
 // ── วิวรายงาน "ประกอบ / แพ็ก" — ลูกที่ประกอบเข้าเบอร์แม่ (เบอร์ + ความยาว + จำนวน) จาก assembly_links ──
 //   แยกแพ็ก/ประกอบด้วยชนิดเบอร์แม่: package = แพ็ก · อื่น ๆ (sub/แผง) = ประกอบ
@@ -9674,7 +9543,7 @@ function AssemblyReportView({ from, to, parentKind, projectFilter, partFilter, g
     String(a.parent_no).localeCompare(String(b.parent_no), undefined, { numeric: true })
     || String(a.child_no).localeCompare(String(b.child_no), undefined, { numeric: true }));
   const fmtL = (n) => (n == null || isNaN(Number(n)) ? "—" : Number(n).toLocaleString());
-  // ★ รอบ 13: ดาวน์โหลด Excel ของแท็บประกอบ/แพ็ก (รายการ + สรุป + รายเบอร์แม่)
+  // Excel ของแท็บประกอบ/แพ็ก (รายการ + สรุป + รายเบอร์แม่)
   const [exporting, setExporting] = useState(false);
   async function doExport() {
     if (!rows.length || exporting) return;
@@ -9754,7 +9623,7 @@ function groupCoTickScans(rows) {
     machine_code: l.machine?.code || l.machine?.name || "—",
     status: l.status, part_unit_id: l.part_unit_id,
     ops: opOf(l) ? [opOf(l)] : [], qty, weight: logWeight(l), secs: Number(l.process_seconds) || 0,
-    raw: l,   // ★ 2026-10-14: แถวดิบ — ไว้โชว์รายละเอียดเมื่อกดแถวในป็อปอัป
+    raw: l,   // แถวดิบ — โชว์รายละเอียดเมื่อกดแถวในป็อปอัป
   });
   for (const l of asc) {
     const qv = Number(l.quantity) || 0;
@@ -9775,7 +9644,7 @@ function groupCoTickScans(rows) {
 function ScanDrillModal({ mode = "machine", title, subtitle, logs, opOrder, onClose, onOpenMachine }) {
   const [lang] = useLang();
   const sort = useTableSort("time", "desc");
-  const [sel, setSel] = useState(null);   // ★ 2026-10-14: แถวที่กดดูรายละเอียด (null = รายการ)
+  const [sel, setSel] = useState(null);   // แถวที่กดดูรายละเอียด (null = รายการ)
   const grouped = useMemo(() => groupCoTickScans(logs), [logs]);
   const rankOps = (ops) => ops.slice().sort((a, b) => ((opOrder?.[a] ?? 999) - (opOrder?.[b] ?? 999)) || String(a).localeCompare(String(b)));
   const acc = {
@@ -9899,9 +9768,7 @@ function ScanDrillModal({ mode = "machine", title, subtitle, logs, opOrder, onCl
   );
 }
 
-// ════════════════════════════════════════════════════════════════════════════
-// ★ รอบ 13: รายงานจากสรุปฝั่ง server (report_summary_t) — ไม่ต้องโหลดสแกนทุกแถว (ดูย้อนหลังได้ถึง ~2 ปี)
-// ════════════════════════════════════════════════════════════════════════════
+// รายงานจากสรุปฝั่ง server (report_summary_t) — ไม่โหลดสแกนทุกแถว ดูย้อนหลังได้ถึง ~2 ปี
 const SUM_REASON = { missing: "ยังไม่ได้รัน migration-round13.sql", range_too_long: "ช่วงเวลายาวเกินไป (สูงสุด 800 วัน · รายวัน 400 วัน)", forbidden: "ไม่มีสิทธิ์ดูรายงานนี้", bad_range: "ช่วงเวลาไม่ถูกต้อง" };
 const sumReason = (r) => SUM_REASON[r] || r || "โหลดไม่สำเร็จ";
 function sumFilters({ projectFilter, partFilter, releaseFilter, deptFilter }) {
@@ -9926,7 +9793,7 @@ function EmployeeReportView({ from, to, filters, rangeLabel }) {
     reportSummary({ from, to, bucket: "none", group: "employee", filters }).then((r) => { if (alive) setRes(r); });
     return () => { alive = false; };
   }, [from, to, fkey]);
-  // ★ 2026-11-11 ผู้ใช้: "เพิ่ม ชื่อ ด้วย" (= รหัสบัญชี / รหัสเครื่อง) → คอลัมน์รหัสบัญชีที่ล็อกอิน (เช่น CT-057) หน้าชื่อ — สรุปจากฐานข้อมูลให้มาแค่ชื่อ จึงโหลดรายชื่อบัญชีมาจับคู่ด้วย id
+  // สรุปจาก DB ให้แค่ชื่อ → โหลดรายชื่อบัญชีมาจับคู่ด้วย id เพื่อโชว์รหัสบัญชี (เช่น CT-057)
   const [empCode, setEmpCode] = useState(() => new Map());
   useEffect(() => { let alive = true; getEmployees().then((e) => { if (alive) setEmpCode(new Map((Array.isArray(e) ? e : []).map((x) => [String(x.id), x.code || ""]))); }).catch(() => {}); return () => { alive = false; }; }, []);
   const rows = (res && res.ok ? res.rows : []).map((r) => ({
@@ -10021,7 +9888,7 @@ function bkkBuckets(kind, n) {
     const dow = (b.getUTCDay() + 6) % 7;   // จันทร์ = 0
     for (let i = n - 1; i >= 0; i--) { const t = new Date(Date.UTC(y, m, d - dow - 7 * i)); out.push(`${t.getUTCFullYear()}-${pad2(t.getUTCMonth() + 1)}-${pad2(t.getUTCDate())}`); }
   } else if (kind === "year") {
-    // ★ 2026-12-01 รายปี: ปีนี้ + ปีก่อน (ดึงรายเดือนแล้วรวมเป็นปี · ไม่เกิน 800 วันตามฐานข้อมูล)
+    // รายปี: ดึงรายเดือนแล้วรวมเป็นปี · ไม่เกิน 800 วันตามฐานข้อมูล
     for (let i = n - 1; i >= 0; i--) out.push(`${y - i}-01-01`);
   } else {
     for (let i = n - 1; i >= 0; i--) { const t = new Date(Date.UTC(y, m - i, 1)); out.push(`${t.getUTCFullYear()}-${pad2(t.getUTCMonth() + 1)}-01`); }
@@ -10034,7 +9901,7 @@ const TREND_H = [
   { v: "w26", kind: "week", n: 26, th: "26 สัปดาห์", en: "26 weeks" },
   { v: "m12", kind: "month", n: 12, th: "12 เดือน", en: "12 months" },
   { v: "m24", kind: "month", n: 24, th: "24 เดือน", en: "24 months" },
-  { v: "y2", kind: "year", n: 2, th: "รายปี (2 ปี)", en: "Yearly (2 years)" },   // ★ 2026-12-01 ผู้ใช้: "ต่อวัน ต่อสัปดาห์ ต่อเดือน ต่อปี"
+  { v: "y2", kind: "year", n: 2, th: "รายปี (2 ปี)", en: "Yearly (2 years)" },
 ];
 function TrendView({ filters }) {
   const [lang] = useLang();
@@ -10042,13 +9909,12 @@ function TrendView({ filters }) {
   const [hz, setHz] = useState(() => { try { return localStorage.getItem("mls.trend.h") || "w12"; } catch { return "w12"; } });
   const [metric, setMetric] = useState("kg");
   const [res, setRes] = useState(null);
-  // ★ 2026-12-01 แยกขั้นงาน (ตัด / พับ / …) — ผู้ใช้อยากรู้ทั้งงานตัด งานพับ แยกกัน (เดิมรวมเป็น "เครื่องจักร")
+  // แยกขั้นงาน (ตัด / พับ / …)
   const [stepRes, setStepRes] = useState(null);
   const [step, setStep] = useState("");
   const H = TREND_H.find((x) => x.v === hz) || TREND_H[0];
   const fkey = JSON.stringify(filters);
-  // ★ 2026-10-10 ตรวจรอบ 3: คิดช่วงสัปดาห์/เดือนใหม่ทุกครั้งที่โหลด (เดิมจำ "ถึงตอนนี้" ไว้ตั้งแต่เปิดหน้า → เปลี่ยนตัวกรองตอนบ่าย
-  //   ไม่รวมงานหลังเวลาที่เปิดหน้า · เปิดข้ามสัปดาห์ = ช่วงเลื่อนไม่ทัน)
+  // คิดช่วงสัปดาห์/เดือนใหม่ทุกครั้งที่โหลด ไม่จำ "ถึงตอนนี้" ตั้งแต่เปิดหน้า
   const [bk, setBk] = useState(() => bkkBuckets(H.kind, H.n));
   useEffect(() => {
     let alive = true; setRes(null);
@@ -10118,19 +9984,17 @@ function TrendView({ filters }) {
   );
 }
 
-// ★ 2026-12-02 ผู้ใช้: "Daily Cutting & Bending" — รายงานรายวันงานตัด / งานพับ ต่อ Release จากการสแกน QR
-//   หน้าตาเดียวกับไฟล์ทำมือบน Y: (Machining / Bending Daily Report + Summary) · คำนวณที่ release/cutBendReport.js
-//   ช่วงข้อมูล = ตั้งแต่ปล่อย Release แรกของโปรเจค ถึงวันนี้ (รายงานเดิมสะสมทั้งงาน)
-// ★ 2026-12-02 Build Sheet + Production Status ของแผง (แบบไฟล์ที่ส่ง ENCLOS ทุกสัปดาห์) — คำนวณที่ release/buildSheet.js
-//   แผน (ที่อยู่ทั้งหมด) · QR แผงที่ปล่อย · บันทึกจบงานประกอบ / ติดกระจก · ลิงก์ลงบั้ง · บั้งตามแผน (manifest) · ชิป / วันโหลด
+// Daily Cutting & Bending ต่อ Release จากการสแกน QR หน้าตาเดียวกับไฟล์ทำมือ (release/cutBendReport.js)
+// ช่วงข้อมูล = ตั้งแต่ปล่อย Release แรกของโปรเจคถึงวันนี้
+// Build Sheet + Production Status ของแผง คำนวณที่ release/buildSheet.js
 const BS_PROJECT_KEY = "mls.bsProject";
-// ★ 2026-12-07 โหลดข้อมูล + สร้าง Build Sheet ของโปรเจค — ใช้ร่วม แท็บ Build sheet และปุ่ม "สร้างจาก Build Sheet" ของแท็บ Packing List
-//   ที่มา: ใบหลัก · แถว Release แผง + QR · การสแกน · บั้งหน้าเครื่อง · วันที่ชิป · ตารางแพ็กกิ้ง · ไฟล์ Build Sheet ที่นำเข้า (LIB.bsheet)
+// โหลดข้อมูล + สร้าง Build Sheet ใช้ร่วมแท็บ Build sheet และปุ่ม "สร้างจาก Build Sheet" ของ Packing List
+// ที่มา: ใบหลัก · Release แผง + QR · สแกน · บั้ง · วันที่ชิป · ตารางแพ็กกิ้ง · ไฟล์ Build Sheet (LIB.bsheet)
 async function loadBuildSheet(proj, { allRels = null, ops = null, onStep = () => {} } = {}) {
   const pid = proj.id;
   onStep("plans");
   const core = await import("./release/buildSheet.js");
-  const fresh = await getReleasesFull({ projectId: pid }).catch(() => null);   // ★ 2026-12-02 แถว Release ล่าสุด · ★ 2026-12-04 เฉพาะโปรเจคนี้
+  const fresh = await getReleasesFull({ projectId: pid }).catch(() => null);   // แถว Release ล่าสุด เฉพาะโปรเจคนี้
   const rels = (fresh || allRels || []).filter((r) => r.part_master?.project_id === pid);
   const panelRels = rels.filter((r) => r.part_master?.kind === "panel" && !r.mod_cancelled_at);
   const [pl, units, bunks, shipDates, pk, opsRows] = await Promise.all([
@@ -10152,21 +10016,20 @@ function BuildSheetModal({ projects, allRels, ops = [], pid = "", onClose }) {
   const [lang] = useLang();
   const L = (th, en) => (lang === "en" ? en : th);
   const opts = useMemo(() => [...(projects || [])].sort((a, b) => String(a.code).localeCompare(String(b.code), "en", { numeric: true })), [projects]);
-  // ★ 2026-12-04 ผู้ใช้: "สร้างให้เอง … แสดงเป็นตารางเลย" → เลือกโปรเจคแล้วสร้างทันที (จำโปรเจคล่าสุดไว้) · ตาราง 1 แถว / ที่อยู่แผง
+  // เลือกโปรเจคแล้วสร้างทันที (จำโปรเจคล่าสุด) · ตาราง 1 แถว / ที่อยู่แผง
   const [stage, setStage] = useState(null);
   const [busy, setBusy] = useState(""); const [err, setErr] = useState(""); const [res, setRes] = useState(null);
   const [floorSel, setFloorSel] = useState("*");
-  // ★ 2026-12-08 ผู้ใช้ "หน้านี้ให้โหลดเร็วขึ้น 10 เท่า" — วัดแล้ว: ข้อมูลมาเร็ว (~0.4 วิ) แต่วาดตาราง 1,995 แถว (~37,000 element) ทุกครั้งที่เปิด / เปลี่ยนชั้น / เรียง
-  //   → วาดเฉพาะแถวที่อยู่ในช่องเลื่อน (+ เผื่อบน-ล่าง) · ที่เหลือเป็นช่องว่างความสูงเท่ากัน (เลื่อนได้เหมือนเดิม)
-  const [bsQ, setBsQ] = useState("");   // ★ 2026-12-08 ผู้ใช้ "เพิ่มช่องค้นหา" (ตารางวาดเฉพาะแถวที่เห็น → Ctrl+F ของเบราว์เซอร์หาแถวนอกจอไม่เจอ)
+  // วาดเฉพาะแถวที่อยู่ในช่องเลื่อน (+ เผื่อบน-ล่าง): วาดทั้งตารางหลายพันแถวช้ามาก
+  const [bsQ, setBsQ] = useState("");   // ต้องมีช่องค้นหาเอง: ตารางวาดเฉพาะแถวที่เห็น Ctrl+F ของเบราว์เซอร์หาแถวนอกจอไม่เจอ
   const bsWrap = useRef(null); const [bsTop, setBsTop] = useState(0); const [bsRowH, setBsRowH] = useState(26.5); const [bsViewH, setBsViewH] = useState(800); const bsRaf = useRef(0);
-  const [sheetInfo, setSheetInfo] = useState(null);   // ★ 2026-12-07 ไฟล์ Build Sheet ที่นำเข้า (LIB.bsheet) — { rows, files }
-  const [sort, setSort] = useState(null);             // ★ 2026-12-07 ผู้ใช้ "คอลัมให้ sort ได้เหมือน excel" — { k, dir: 1 | -1 } · null = เรียงตาม Bunk # → Position
+  const [sheetInfo, setSheetInfo] = useState(null);   // ไฟล์ Build Sheet ที่นำเข้า (LIB.bsheet) — { rows, files }
+  const [sort, setSort] = useState(null);             // { k, dir: 1 | -1 } · null = เรียงตาม Bunk # → Position
   const fileRef = useRef(null); const [showStatus, setShowStatus] = useState(false);
   const runRef = useRef(0);
   const proj = opts.find((p) => p.id === pid) || null;
   useEffect(() => { setFloorSel("*"); setStage(null); if (proj) build(); else { runRef.current++; setRes(null); setSheetInfo(null); setErr(""); } }, [pid]);
-  // ★ 2026-12-07 นำเข้า Build Sheet ที่แท็บ Packing List → ตารางนี้โหลดใหม่ตาม
+  // นำเข้า Build Sheet ที่แท็บ Packing List → ตารางนี้โหลดใหม่ตาม
   const bRef = useRef(null); bRef.current = build;
   useEffect(() => { const on = (e) => { if (e.detail?.pid === pid && e.detail.from !== "bs-tab") bRef.current(); }; window.addEventListener("bs-saved", on); return () => window.removeEventListener("bs-saved", on); }, [pid]);
   async function build() {
@@ -10190,8 +10053,8 @@ function BuildSheetModal({ projects, allRels, ops = [], pid = "", onClose }) {
     } catch (e) { setErr(L("สร้าง Excel ไม่สำเร็จ: ", "Excel failed: ") + (e?.message || e)); }
     finally { setBusy(""); }
   }
-  // ★ 2026-12-07 นำเข้าไฟล์ Build Sheet (Excel) → บั้ง / ตำแหน่ง / ลำดับติดตั้ง / หมายเหตุ ตามไฟล์ (เก็บในแถว LIB ของโปรเจค)
-  //   ผู้ใช้ "ให้เลือกนำเข้าได้ทีละหลายไฟล์" → อ่านทุกไฟล์ → ยืนยันครั้งเดียว (สรุปทีละไฟล์) → บันทึกครั้งเดียว
+  // ไฟล์ Build Sheet → บั้ง / ตำแหน่ง / ลำดับติดตั้ง / หมายเหตุ ตามไฟล์ (เก็บในแถว LIB ของโปรเจค)
+  // หลายไฟล์ → ยืนยันครั้งเดียว → บันทึกครั้งเดียว
   async function importSheets(fileList) {
     const files = [...(fileList || [])]; if (!proj || !files.length) return; setErr("");
     try {
@@ -10216,7 +10079,7 @@ function BuildSheetModal({ projects, allRels, ops = [], pid = "", onClose }) {
       setBusy(L("บันทึก…", "Saving…"));
       await realReleaseApi.saveBuildSheet(pid, got, { by: getSession()?.name || "", projectCode: proj.code || "" });
       mlsToast(L(`นำเข้า Build Sheet ${got.length} ไฟล์ — ${nc(total)} แผง`, `Imported ${got.length} file(s) — ${total} panels`), "success");
-      window.dispatchEvent(new CustomEvent("bs-saved", { detail: { pid, from: "bs-tab" } }));   // ★ 2026-12-07 แท็บ Packing List ใส่บั้ง / แผงตามให้ (ยังไม่บันทึก)
+      window.dispatchEvent(new CustomEvent("bs-saved", { detail: { pid, from: "bs-tab" } }));   // แท็บ Packing List ใส่บั้ง / แผงตามให้ (ยังไม่บันทึก)
       setBusy(""); await build();
     } catch (e) { setErr(L("นำเข้าไม่สำเร็จ: ", "Import failed: ") + (e?.message || e)); setBusy(""); }
   }
@@ -10254,7 +10117,7 @@ function BuildSheetModal({ projects, allRels, ops = [], pid = "", onClose }) {
   const shown0 = res ? res.rows.filter((x) => floorSel === "*" || (x.floor || "-") === floorSel) : [];
   const shownF = bsStageRows(shown0, stage);
   const sc = sort && COLS.find((c) => c.k === sort.k);
-  // ว่างไปท้ายเสมอ (ทั้ง A→Z และ Z→A แบบ Excel) · ค่าเท่ากัน = คงลำดับเดิม (Bunk # → Position)
+  // ว่างไปท้ายเสมอ (ทั้ง A→Z และ Z→A แบบ Excel) · ค่าเท่ากัน = คงลำดับเดิม
   const shownS = !sc ? shownF : shownF.map((x, i) => [x, i]).sort(([a, ia], [b, ib]) => {
     const va = sc.v(a), vb = sc.v(b); const ea = va == null || va === "", eb = vb == null || vb === "";
     if (ea || eb) return ea === eb ? ia - ib : ea ? 1 : -1;
@@ -10270,7 +10133,7 @@ function BuildSheetModal({ projects, allRels, ops = [], pid = "", onClose }) {
   const bsTopPad = Math.round(bsA * bsRowH), bsBotPad = Math.round((bsN - bsB) * bsRowH);
   useLayoutEffect(() => { const el = bsWrap.current; if (!el) return; const r = el.querySelector("tr[data-bsr]");
     if (r && r.offsetHeight && Math.abs(r.offsetHeight - bsRowH) > 0.5) setBsRowH(r.offsetHeight); if (el.clientHeight && el.clientHeight !== bsViewH) setBsViewH(el.clientHeight); });
-  // ★ 2026-12-08 ผู้ใช้ "ลงมาให้ชิดขอบล่าง" — กล่องตารางสูงเต็มจอ: จอ − แถบบน − ช่องค้นหา − ของที่อยู่ใต้ตาราง
+  // กล่องตารางสูงเต็มจอ: จอ − แถบบน − ช่องค้นหา − ของใต้ตาราง
   const [bsMaxH, setBsMaxH] = useState(0);
   useLayoutEffect(() => { const fit = () => { const el = bsWrap.current; if (!el) return;
       const below = document.documentElement.scrollHeight - (el.getBoundingClientRect().bottom + window.scrollY);
@@ -10370,7 +10233,7 @@ function BuildSheetModal({ projects, allRels, ops = [], pid = "", onClose }) {
   );
 }
 
-const CB_LINE_KEYS = ["CUTTING", "BENDING", "SUB"];   // ★ 2026-12-02 + Sub Ass'y Line Daily Report
+const CB_LINE_KEYS = ["CUTTING", "BENDING", "SUB"];
 function CutBendModal({ projects, allRels, ops = [], initialProject = "", onClose }) {
   const [lang] = useLang();
   const L = (th, en) => (lang === "en" ? en : th);
@@ -10384,8 +10247,8 @@ function CutBendModal({ projects, allRels, ops = [], initialProject = "", onClos
     if (!proj) return; setBusy(L("กำลังโหลดการสแกน…", "Loading scans…")); setErr(""); setRes(null);
     try {
       const core = await import("./release/cutBendReport.js");
-      // ★ 2026-12-02 ทดสอบใส่ข้อมูลแล้ว export: หน้ารายงานโหลด Release ครั้งเดียวตอนเปิด → แก้จำนวน / น้ำหนัก (Modify · เติมน้ำหนัก) หลังจากนั้นไม่ขึ้นในรายงาน
-      //   → โหลดแถว Release ล่าสุดทุกครั้งที่กดสร้างรายงาน (โหลดไม่ได้ = ใช้ชุดที่โหลดไว้ตอนเปิดหน้า)
+      // หน้ารายงานโหลด Release ครั้งเดียวตอนเปิด → โหลดใหม่ทุกครั้งที่สร้างรายงาน ให้เห็น Modify / เติมน้ำหนัก
+      // โหลดไม่ได้ = ใช้ชุดตอนเปิดหน้า
       const fresh = await getReleasesFull({ projectId: pid }).catch(() => null);
       const rels = (fresh || allRels || []).filter((r) => r.part_master?.project_id === pid);
       const first = rels.reduce((m, r) => (r.release_date && (!m || r.release_date < m) ? r.release_date : m), "");
@@ -10393,7 +10256,7 @@ function CutBendModal({ projects, allRels, ops = [], initialProject = "", onClos
       const ids = new Set(rels.map((r) => r.id));
       const [allLogs, pl] = await Promise.all([getScanLogsBetween(fromIso, new Date().toISOString()), realReleaseApi.listPlans(pid).catch(() => ({ plans: [] }))]);
       const logs = allLogs.filter((l) => ids.has(l.release_id ?? l.rel_id));
-      const updated = todayStr(); const plans = (pl && pl.plans) || [];   // ใบหลัก → LEVEL / Description (โซนในใบปะหน้า) แบบไฟล์ Summary เดิม
+      const updated = todayStr(); const plans = (pl && pl.plans) || [];   // ใบหลัก → LEVEL / Description (โซนในใบปะหน้า) แบบไฟล์ Summary
       const models = Object.fromEntries(CB_LINE_KEYS.map((line) => [line, core.cutBendModel({ releases: rels, logs, line, project: proj, updated, ops, plans })]));
       setRes({ proj, models, logsN: logs.length });
     } catch (e) { setErr(L("สร้างรายงานไม่สำเร็จ: ", "Couldn't build the report: ") + (e?.message || e)); }
@@ -10412,7 +10275,7 @@ function CutBendModal({ projects, allRels, ops = [], initialProject = "", onClos
     } catch (e) { setErr(L("สร้าง Excel ไม่สำเร็จ: ", "Excel failed: ") + (e?.message || e)); }
     finally { setBusy(""); }
   }
-  // ★ 2026-12-02 ไฟล์ Summary แยก (แบบเดิม): ชีต "Machining & Bending" (2 ตารางในชีตเดียว) + ชีต "Sub Assembly"
+  // ไฟล์ Summary แยก: ชีต "Machining & Bending" (2 ตารางในชีตเดียว) + ชีต "Sub Assembly"
   async function downloadSummary() {
     if (!res) return; setBusy(L("กำลังสร้าง Excel…", "Building Excel…")); setErr("");
     try {
@@ -10430,7 +10293,7 @@ function CutBendModal({ projects, allRels, ops = [], initialProject = "", onClos
   const tot = (m) => m.summary.reduce((a, s) => ({ req: a.req + s.req, fin: a.fin + s.fin, done: a.done + (s.status === "DONE" ? 1 : 0) }), { req: 0, fin: 0, done: 0 });
   return (
     <Modal title="Daily Cutting & Bending · Sub Ass'y" sub={L("รายงานรายวันงานตัด / งานพับ / ซับ ต่อ Release จากการสแกน QR — หน้าตาเดียวกับไฟล์ Machining / Bending / Sub Ass'y Line Daily Report + Summary Report เดิม", "Daily cutting / bending / sub-assembly per release from QR scans — same layout as the manual daily + summary reports")} onClose={onClose} locked={!!busy} wide>
-      {/* ★ 2026-12-02 ผู้ใช้: "ตำแหน่งปุ่มเบี้ยว" — Field มีระยะล่าง 12px ปุ่มเลยลอยสูงกว่าช่องเลือก → ป้าย + แถวเดียวกัน (ช่องเลือกกับปุ่มสูงเท่ากัน) */}
+      {/* ป้าย + แถวเดียวกัน ไม่ใช้ Field: ระยะล่างของ Field ทำให้ปุ่มลอยสูงกว่าช่องเลือก */}
       <div className="label-el">{L("โปรเจค", "Project")}</div>
       <div style={{ display: "flex", gap: 8, alignItems: "stretch", flexWrap: "wrap" }}>
         <select className="input" value={pid} onChange={(e) => { setPid(e.target.value); setRes(null); }} data-testid="cb-project" style={{ flex: "1 1 260px", width: "auto", minWidth: 220 }} aria-label={L("โปรเจค", "Project")}>
@@ -10459,7 +10322,7 @@ function CutBendModal({ projects, allRels, ops = [], initialProject = "", onClos
                 {m.sheets.length ? (
                   <div className="table-wrap" style={{ marginTop: 6, maxHeight: 220, overflow: "auto" }}>
                     <table className="data-table">
-                      {/* ★ 2026-12-02 คอลัมน์เดียวกับไฟล์ Summary เดิม: ITEM │ RELEASE │ LEVEL │ Description │ Rev. │ Required │ Finish │ Balance │ % │ Status */}
+                      {/* คอลัมน์เดียวกับไฟล์ Summary: ITEM │ RELEASE │ LEVEL │ Description │ Rev. │ Required │ Finish │ Balance │ % │ Status */}
                       <thead><tr><th>Item</th><th>Release</th><th>Level</th><th>Description</th><th>Rev.</th><th style={{ textAlign: "right" }}>Q&apos;ty Required (Pcs)</th><th style={{ textAlign: "right" }}>Q&apos;ty Finish (Pcs)</th><th style={{ textAlign: "right" }}>Balance (Pcs)</th><th style={{ textAlign: "right" }}>% Completion</th><th>Status</th></tr></thead>
                       <tbody>{m.summary.map((s) => (
                         <tr key={s.ro}><td>{s.no}</td><td><b>{s.roShow || s.ro}</b></td><td>{s.level || ""}</td><td className="mat-sub">{s.desc || ""}</td><td>{s.rev || ""}</td>
@@ -10476,8 +10339,8 @@ function CutBendModal({ projects, allRels, ops = [], initialProject = "", onClos
   );
 }
 
-// ★ 2026-12-07 ผู้ใช้ "Shipment Loading … เอาตาม excel" · "ฟอม excel" — แท็บ Shipment Loading = ฟอร์มแผนส่งของแบบไฟล์ Excel จริง (Shipment Tower 2)
-//   อ่านอย่างเดียวจากตารางแพ็กกิ้ง (ชิป / ตู้ ของแต่ละบั้ง + วันที่ชิป) · แก้ชิป / ตู้ / วันที่ ที่แท็บ Packing List · ส่งออก Excel / พิมพ์ ฟอร์มเดียวกัน
+// แท็บ Shipment Loading = ฟอร์มแผนส่งของแบบไฟล์ Excel จริง · อ่านอย่างเดียวจากตารางแพ็กกิ้ง
+// แก้ชิป / ตู้ / วันที่ ที่แท็บ Packing List
 function ShipmentLoadingTab({ projects, pid = "", active = true, onGoPacking }) {
   const [lang] = useLang();
   const proj = (projects || []).find((p) => p.id === pid) || null;
@@ -10556,10 +10419,8 @@ function ShipmentLoadingTab({ projects, pid = "", active = true, onGoPacking }) 
   );
 }
 
-// ★ 2026-12-04 หน้า Packing List (เมนู ขั้นตอนงาน) — 3 แท็บ:
-//   Build sheet = สถานะแผงต่อที่อยู่ / ชั้น (BuildSheetModal) · Packing List = ตารางแพ็กกิ้ง กล่อง/บั้ง (PackingTableModal)
-//   · Shipment Loading = แผนลงตู้ บั้ง → ตู้ → Shipment (ShipmentLoadingTab)
-//   ใช้หน้าต่างเดิมทั้ง 3 ตัว ฝังในหน้าผ่าน ModalInline · แท็บที่เปิดแล้วค้างไว้ (สลับแท็บไม่เสียของที่กำลังแก้)
+// หน้า Packing List 3 แท็บ: BuildSheetModal · PackingTableModal · ShipmentLoadingTab (ฝังผ่าน ModalInline)
+// แท็บที่เปิดแล้วค้างไว้ (สลับแท็บไม่เสียของที่กำลังแก้)
 function PlEmpty({ title, sub }) {
   return (
     <div className="pk-empty pl-empty" data-testid="pl-empty">
@@ -10571,9 +10432,8 @@ function PlEmpty({ title, sub }) {
 }
 const PL_TABS = ["build", "packing", "ship"];
 const PL_TAB_KEY = "mls.packingTab";
-// ★ 2026-12-14 (#4 แพ็กตาม qty): แถบนับชิ้นที่ชนกับอีกเครื่องตอนซิงค์ (หน้าเครื่องเอาออกจากคิวแล้ว · ยังไม่ได้ลงบั้งที่สแกน)
-//   ออฟฟิศตรวจของจริงในบั้ง · Admin กด "จัดการแล้ว" ได้ที่แถบนี้ (หรือการ์ดงานค้างซิงค์เดิม)
-// ★ 2026-12-15 (#5): type = "scan_conflict" → งานสแกนจบที่ไม่ถูกนับตอนซิงค์ (ป้ายซ้ำ 2 เครื่อง / เกินล็อต) · แสดงในหน้ารายงานข้อมูลสแกน
+// งานที่ชนกับอีกเครื่องตอนซิงค์ (หน้าเครื่องเอาออกจากคิวแล้ว ยังไม่ลงบั้ง) → ออฟฟิศตรวจของจริง แล้ว Admin กด "จัดการแล้ว"
+// type "scan_conflict" = งานสแกนจบที่ไม่ถูกนับ (ป้ายซ้ำ 2 เครื่อง / เกินล็อต) อยู่ในหน้ารายงานข้อมูลสแกน
 function PackConflictBar({ L, type = "pack_conflict" }) {
   const scan = type === "scan_conflict";
   const [rows, setRows] = useState([]);
@@ -10712,29 +10572,29 @@ function ReportPage({ goTo }) {
   const [allRels, setAllRels] = useState(null);             // releases ทั้งหมด (ส่งให้ Finished Part)
 
   const [rawLogs, setLogs] = useState([]);
-  // ★ 2026-12-02 สแกนแบบล็อต (ไม่มี QR รายชิ้น) → แนบ Part + น้ำหนัก/ชิ้นจากแถว Release (เดิมขึ้น "ไม่ระบุ" · 0 กก.)
+  // สแกนแบบล็อต (ไม่มี QR รายชิ้น) → แนบ Part + น้ำหนัก/ชิ้นจากแถว Release
   const logs = useMemo(() => withRelPart(rawLogs, allRels), [rawLogs, allRels]);
   const [deptFilter, setDeptFilter] = useState("machine");   // "machine"/"assembly"/"packing" — แต่ละแผนกดูคนละแบบ
-  // ★ 2026-12-01 ผู้ใช้: "ตอนเปลี่ยนหัวข้อใหญ่ หัวข้อเล็กไม่ตามด้วยบางอัน" → Finished Part เฉพาะ Release ของแผนกที่เลือก (เดิมโชว์ทุกแผนก)
+  // Finished Part เฉพาะ Release ของแผนกที่เลือก
   const deptRels = useMemo(() => (allRels ? allRels.filter((r) => deptOfKind(r.part_master?.kind) === deptFilter) : allRels), [allRels, deptFilter]);
-  // ★ รอบ 13: มุมมอง — ภาพรวม (เดิม) · รายพนักงาน (admin/office/supervisor) · แนวโน้มรายสัปดาห์/เดือน (สรุปฝั่ง server)
+  // มุมมอง: ภาพรวม · รายพนักงาน (admin/office/supervisor) · แนวโน้มรายสัปดาห์/เดือน (สรุปฝั่ง server)
   const [view, setView] = useState("overview");
-  const [dayGran, setDayGran] = useState("day");   // ★ 2026-11-11 ผู้ใช้: "กราฟให้เลือกรายวัน สัปดาห์ เดือน ปี ได้ด้วย"
-  const [dayMetric, setDayMetric] = useState("count");   // ★ 2026-11-11 กราฟเส้นรายวัน: ชิ้น | กก. (แกนเดียว สลับดูทีละค่า)
+  const [dayGran, setDayGran] = useState("day");
+  const [dayMetric, setDayMetric] = useState("count");
   const canSeeEmp = canManage(getSession());
   const [operations, setOperations] = useState([]);   // ไว้แม็ป operation → แผนก (op_type)
   const [drill, setDrill] = useState(null);   // ป็อปอัปดูรายละเอียดการสแกน (เปิดจากแถวตาราง) — {mode,title,subtitle,logs}
-  const [scanMachine, setScanMachine] = useState(null);   // ★ 2026-10-14: เปิดหน้ารายการสแกนของเครื่อง (จากป็อปอัป) — {machine, from, to}
+  const [scanMachine, setScanMachine] = useState(null);   // {machine, from, to}
 
   // ── เลือกตารางก่อน export + สถานะระหว่างสร้างไฟล์ ──
   const [exportOpen, setExportOpen] = useState(false);
   const [clearOpen, setClearOpen] = useState(false);
-  const [cutBendOpen, setCutBendOpen] = useState(false);   // ★ 2026-12-02 Daily Cutting & Bending
+  const [cutBendOpen, setCutBendOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportErr, setExportErr] = useState("");
   const [pick, setPick] = useState({ op: true, machine: true, cycle: true, part: true, daily: true });
 
-  // ★ 2026-12-04 "ความเร็วขึ้น 10 เท่า": ตัวกรอง Part = เบอร์ที่มี Release (จากรายการ Release ที่โหลดอยู่แล้ว) — ไม่โหลด Part ทุกเบอร์ (~14,000 แถว · ~5 MB) แยกอีกรอบ
+  // ตัวกรอง Part = เบอร์ที่มี Release จากรายการที่โหลดแล้ว — ไม่โหลด Part ทุกเบอร์ (หมื่นกว่าแถว) อีกรอบ
   useEffect(() => { if (!allRels) return; const m = new Map(); for (const r of allRels) { const pm = r.part_master; if (!pm || !pm.part_no) continue; const k = pm.project_id + "|" + pm.part_no; if (!m.has(k)) m.set(k, { project_id: pm.project_id, part_no: pm.part_no, part_name: pm.part_name || "" }); }
     setParts([...m.values()].sort((a, b) => String(a.part_no).localeCompare(String(b.part_no)))); }, [allRels]);
   useEffect(() => { listRows("operations").then(setOperations).catch(() => setOperations([])); }, []);
@@ -10742,8 +10602,7 @@ function ReportPage({ goTo }) {
   // โหลด releases ครั้งเดียว → map release→โปรเจค (สำหรับกรอง log) + รายชื่อโปรเจค (สำหรับ dropdown)
   // ใช้ release_id เพราะ 1 release ผูกโปรเจคเดียวชัดเจน — เลี่ยงปัญหา part_no ซ้ำข้ามโปรเจค (K)
   useEffect(() => {
-    // ★ 2026-10-10 ตรวจรอบ 3: โหลดไม่สำเร็จ = แจ้ง (เดิม unhandled → dropdown โปรเจคว่างเงียบๆ)
-    // ★ 2026-12-04 กลับมาหน้านี้ = ใช้รายการ Release ชุดล่าสุด (ชุดเดียวกับหน้า Release) ทันที แล้วโหลดใหม่เบื้องหลัง
+    // ใช้รายการ Release ชุดล่าสุด (ชุดเดียวกับหน้า Release) ทันทีแล้วโหลดใหม่เบื้องหลัง · โหลดไม่สำเร็จต้องแจ้ง
     const apply = (rels) => {
       setAllRels(rels || []);   // ใช้ซ้ำใน Finished Part (ไม่ต้องโหลด releases ซ้ำ)
       const rp = {};
@@ -10764,15 +10623,14 @@ function ReportPage({ goTo }) {
       .catch((e) => { mlsToast("โหลดรายการ Release ไม่สำเร็จ — กดรีเฟรชหน้าอีกครั้ง: " + (e?.message || e), "error"); return c && c.rl ? c.rl : []; }).then(apply);
   }, []);
 
-  // ★ รอบ 11: ช่วงเวลาคิดครั้งเดียวต่อการเปลี่ยนตัวเลือก (เดิมคิดใหม่ทุก render → "to = ตอนนี้" เปลี่ยนตลอด
-  //   → แท็บประกอบ/แพ็กโหลดซ้ำทุก render) · โหลดใหม่ = กดรีเฟรช / เปลี่ยนช่วง
+  // ช่วงเวลาคิดครั้งเดียวต่อการเปลี่ยนตัวเลือก — ถ้าคิดทุก render "to = ตอนนี้" เปลี่ยนตลอด แท็บประกอบ/แพ็กโหลดซ้ำ
   const [reloadTick, setReloadTick] = useState(0);
   const curRange = useMemo(() => (
     rangeMode === "month" ? monthRangeFor(monthValue) :
     rangeMode === "custom" ? customRangeFor(customFrom, customTo) :
     rangeFor(preset)
   ), [rangeMode, preset, monthValue, customFrom, customTo, reloadTick]);
-  // ★ รอบ 11 (B3/B4): โหลดพลาด = แจ้ง (ไม่โชว์ 0 หลอก) · เปลี่ยนช่วงเร็วๆ ผลเก่าที่มาช้าไม่ทับผลใหม่
+  // โหลดพลาด = แจ้ง (ไม่โชว์ 0 หลอก) · เปลี่ยนช่วงเร็วๆ ผลเก่าที่มาช้าไม่ทับผลใหม่
   const [logsState, setLogsState] = useState({ loading: true, error: null });
   useEffect(() => {
     let alive = true;
@@ -10790,7 +10648,6 @@ function ReportPage({ goTo }) {
   };
   // แม็ป operation → แผนก (จาก op_type: assembly/packing · อื่น ๆ = เครื่องจักร)
   const deptOfOpType = (ty) => (ty === "assembly" ? "sub" : ty === "panel" ? "panel" : (ty === "packing" || ty === "pack_panel" || ty === "pack_site") ? "packing" : "machine");
-  // ★ รอบ 11 (B7): กรอง + คิดตาราง "ครั้งเดียวต่อข้อมูลที่เปลี่ยน" (เดิมคิดใหม่ทุก render — ทุกคลิกเรียง/เปิดป็อปอัป/ติ๊ก export)
   const filteredLogs = useMemo(() => {
     const opTypeById = {}, opTypeByName = {};
     operations.forEach((o) => { if (o.id != null) opTypeById[o.id] = o.op_type; if (o.name) opTypeByName[o.name] = o.op_type; });
@@ -10808,7 +10665,7 @@ function ReportPage({ goTo }) {
 
   // Part ที่โชว์ในตัวกรอง — เลือกโปรเจคแล้วโชว์เฉพาะ Part ของโปรเจคนั้น
   const visibleParts = projectFilter ? parts.filter((p) => p.project_id === projectFilter) : parts;
-  // ★ รอบ 12 (D): ไม่ได้เลือกโปรเจค + เบอร์เดียวกันอยู่หลายโปรเจค → ตัวเลือกเดียว บอกชัดว่ารวมกี่โปรเจค (เดิมโชว์ซ้ำหลายบรรทัดแต่กรองรวมกันเงียบๆ)
+  // ไม่ได้เลือกโปรเจค + เบอร์เดียวกันอยู่หลายโปรเจค → ตัวเลือกเดียว บอกว่ารวมกี่โปรเจค (การกรองรวมกันอยู่แล้ว)
   const partOptions = useMemo(() => {
     if (projectFilter) return visibleParts.map((p) => ({ value: p.part_no, label: `${p.part_no} — ${p.part_name}` }));
     const m = new Map();
@@ -10821,7 +10678,6 @@ function ReportPage({ goTo }) {
         .map((l) => l.release_order).filter(Boolean)
   )).sort((a, b) => String(a).localeCompare(String(b), undefined, { numeric: true })),
   [logs, projectFilter, relProj]);
-  // ★ 2026-10-10 ตรวจรอบ 3: เลข Release เดียวกันอยู่กี่โปรเจค (ในช่วงนี้) — ไว้บอกในตัวเลือกว่ารวมหลายโปรเจค
   const roProjCount = useMemo(() => {
     const m = new Map();
     for (const l of logs) { if (!l.release_order) continue; const pid = logProjectId(l); if (!pid) continue; const st = m.get(l.release_order) || new Set(); st.add(pid); m.set(l.release_order, st); }
@@ -10868,7 +10724,7 @@ function ReportPage({ goTo }) {
   // ── เรียงลำดับตารางรายงาน (กดหัวคอลัมน์) ──────────────────────────────────
   const sortM = useTableSort();   // ตารางเครื่องจักร × ขั้นตอน (ปริมาณงาน + เฉลี่ย/วัน)
   const sortP = useTableSort();   // ตาราง Release × Part × ขั้นตอน
-  // ★ รอบ 11: จับคู่ค่าเฉลี่ย/วัน ด้วยรหัสเครื่อง (เครื่องชื่อซ้ำไม่ปนกัน) · ไม่มีรหัส = ใช้ชื่อ
+  // จับคู่ค่าเฉลี่ย/วันด้วยรหัสเครื่อง (เครื่องชื่อซ้ำไม่ปนกัน) · ไม่มีรหัส = ใช้ชื่อ
   const dmByName = (name, code) => dailyMatrix.machines.find((x) => (code ? x.code === code : x.name === name));
   const machineAcc = {
     code: (m) => m.code || "", name: (m) => m.name, total: (m) => m.total.count, weight: (m) => m.total.weight,
@@ -10883,7 +10739,7 @@ function ReportPage({ goTo }) {
   };
   partMatrix.opNames.forEach((op) => { partAcc[`op:${op}`] = (p) => p.ops[op]?.count || 0; });
 
-  // ★ รอบ 11 (B2): เติมน้ำหนักย้อนหลังลงฐานข้อมูล (สแกนที่บันทึก 0 ตอนยังไม่ได้ตั้งน้ำหนัก)
+  // เติมน้ำหนักย้อนหลังลงฐานข้อมูล: สแกนที่บันทึก 0 ตอนยังไม่ได้ตั้งน้ำหนัก
   const me = getSession();
   const canBackfill = !!me && (me.role === "admin" || me.role === "office");
   const [bfBusy, setBfBusy] = useState(false);
@@ -10926,8 +10782,8 @@ function ReportPage({ goTo }) {
       row["เฉลี่ย ชิ้น/วัน"] = dm ? round2(dm.avg.count) : "";
       return row;
     });
-    // ★ รอบ 11 (B9): cycle time แยก "ทำขั้นตอนเดียว" กับ "ทำหลายขั้นตอนพร้อมกันในสแกนเดียว"
-    //   (เดิมขั้นตอนที่ติ๊กร่วมได้ 0 วินาที/ชิ้น เพราะเวลาทั้งหมดไปอยู่ที่ขั้นตอนหลัก)
+    // cycle time แยก "ทำขั้นตอนเดียว" กับ "หลายขั้นตอนในสแกนเดียว"
+    // (เวลาทั้งหมดอยู่ที่ขั้นตอนหลัก ขั้นตอนที่ติ๊กร่วมจะได้ 0 วินาที/ชิ้น)
     const cycleRows = [];
     matrix.machines.forEach((m) => {
       mOps.forEach((op) => {
@@ -10974,7 +10830,7 @@ function ReportPage({ goTo }) {
       { key: "daily", name: "รายวันต่อเครื่อง", rows: dailyRows },
     ];
   }
-  // ★ รอบ 11 (B7): สร้างข้อมูลชีตเฉพาะตอนเปิดหน้าต่างดาวน์โหลด (เดิมสร้างทั้ง 5 ชีตทุก render)
+  // สร้างข้อมูลชีตเฉพาะตอนเปิดหน้าต่างดาวน์โหลด (หนัก — 5 ชีต)
   const allSheets = useMemo(() => (exportOpen ? buildAllSheets() : []),
     [exportOpen, calc]);
   const pickedCount = allSheets.filter((s) => pick[s.key]).length;
@@ -10999,7 +10855,6 @@ function ReportPage({ goTo }) {
     }
   }
 
-  // ★ 2026-10-14: กดจากป็อปอัปสแกน → หน้ารายการสแกนของเครื่องนั้น (ช่วงเวลาเดียวกับรายงาน) · กลับมาแล้วรายงานคงตัวกรองเดิม
   if (scanMachine) {
     return <MachineScanDetail machine={scanMachine.machine} initialRange={{ from: scanMachine.from, to: scanMachine.to }}
       backLabel={lang === "en" ? "Back to report" : "กลับหน้ารายงาน"} onBack={() => setScanMachine(null)} />;
@@ -11012,7 +10867,6 @@ function ReportPage({ goTo }) {
           <div className="page-sub">สรุปผลการสแกนตามช่วงเวลาและ Part ที่เลือก</div>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          {/* ★ 2026-12-04 ผู้ใช้: เอาปุ่ม "Build Sheet · Status" ออก — ย้ายไปแท็บ Build sheet ในหน้า Packing List แล้ว */}
           <Btn variant="ghost" onClick={() => setCutBendOpen(true)} disabled={!allRels} data-testid="cb-open"
             title="รายงานรายวันงานตัด / งานพับ ต่อ Release (แบบไฟล์ Machining / Bending Daily Report)">
             <Icon name="grid" size={15} /> Daily Cutting &amp; Bending
@@ -11030,7 +10884,7 @@ function ReportPage({ goTo }) {
           )}
         </div>
       </div>
-      {/* ★ 2026-12-15 (#5): งานสแกนจบที่ไม่ถูกนับตอนซิงค์ (ป้ายซ้ำ 2 เครื่อง / เกินล็อต) — ไม่มีรายการ = ไม่แสดง */}
+      {/* งานสแกนจบที่ไม่ถูกนับตอนซิงค์ (ป้ายซ้ำ 2 เครื่อง / เกินล็อต) — ไม่มีรายการ = ไม่แสดง */}
       <PackConflictBar type="scan_conflict" L={(th, en) => (lang === "en" ? en : th)} />
 
       {clearOpen && <ScanClearModal onClose={() => setClearOpen(false)} onCleared={() => setReloadTick((t) => t + 1)} />}
@@ -11074,7 +10928,6 @@ function ReportPage({ goTo }) {
         </Modal>
       )}
 
-      {/* ★ รอบ 20: แผงเลือกช่วงเวลา + ตัวกรอง — แถบเดียวเลือกช่วง (โชว์วันที่จริง) · ตัวกรอง 3 ช่องเรียงแถวเดียว · ช่องที่ใช้อยู่ขอบเขียว */}
       <div className="card rf-card">
         <div className="rf-row">
           <div className="rf-lbl">{lang === "en" ? "Period" : "ช่วงเวลา"}</div>
@@ -11102,8 +10955,8 @@ function ReportPage({ goTo }) {
               {/* Release: เฉพาะที่มีงานในช่วงเวลานี้ (ตามโปรเจคที่เลือก) */}
               <label className={"rf-f" + (releaseFilter ? " on" : "")}>
                 <span className="rf-fl">Release{releaseOrders.length ? <em> · {nc(releaseOrders.length)}</em> : null}</span>
-                {/* ★ 2026-10-10 ตรวจรอบ 3: แท็บซับ/แผง/แพ็ก (ภาพรวม) ไม่ได้กรองตาม Release → ปิดช่องไว้ (เดิมเลือกได้แต่ตัวเลขไม่เปลี่ยน)
-                    · เลข Release ซ้ำข้ามโปรเจค (ไม่ได้เลือกโปรเจค) = บอกในตัวเลือกว่ารวมหลายโปรเจค */}
+                {/* แท็บซับ/แผง/แพ็ก (ภาพรวม) ไม่ได้กรองตาม Release → ปิดช่องไว้
+                    เลข Release ซ้ำข้ามโปรเจค (ไม่ได้เลือกโปรเจค) = บอกในตัวเลือกว่ารวมหลายโปรเจค */}
                 {(() => { const relOff = view === "overview" && deptFilter !== "machine"; return (
                 <Select value={relOff ? "" : releaseFilter} onChange={(e) => setReleaseFilter(e.target.value)} disabled={relOff || (!releaseOrders.length && !releaseFilter)}
                   placeholder={relOff ? (lang === "en" ? "Machine tab only" : "ใช้ได้เฉพาะแท็บเครื่องจักร") : releaseOrders.length ? (lang === "en" ? "All releases" : "ทุก Release") : (lang === "en" ? "No scans in this period" : "ช่วงนี้ยังไม่มีการสแกน")}
@@ -11144,10 +10997,9 @@ function ReportPage({ goTo }) {
       ) : view === "trend" ? (
         <TrendView filters={sumFilters({ projectFilter, partFilter, releaseFilter, deptFilter })} />
       ) : view === "capacity" ? (
-        // ★ 2026-12-01 ผู้ใช้: "อยากรู้ว่าทำได้แค่ไหน ต่อวัน สัปดาห์ เดือน ปี … จะได้รู้ว่ารับงานได้แค่ไหน" — ทุกแผนกในตารางเดียว (ไม่กรองแผนก)
+        // กำลังการผลิตต่อวัน/สัปดาห์/เดือน/ปี — ทุกแผนกในตารางเดียว (ไม่กรองแผนก)
         <Suspense fallback={<div className="muted" style={{ padding: 16 }}>…</div>}><CapacityViewLazy filters={sumFilters({ projectFilter, partFilter, releaseFilter, deptFilter: null })} operations={operations} dept={deptFilter} /></Suspense>
       ) : view === "finished" ? (
-        // ★ 2026-11-11 ผู้ใช้: "แยกตัวนี้ไปเป็นหัวข้อใหม่" → Finished Part เป็นแท็บของตัวเอง (เดิมต่อท้ายหน้าภาพรวม ต้องเลื่อนลงไปไกล)
         <FinishedPartSection releases={deptRels} projectFilter={projectFilter} partFilter={partFilter} releaseFilter={releaseFilter} goTo={goTo} from={curRange.from} to={curRange.to} rangeLabel={`${fmtDFull(curRange.from)} – ${fmtDFull(curRange.to)}`} />
       ) : (<>
       <LoadStateBanner state={logsState} onRetry={() => setReloadTick((t) => t + 1)} />
@@ -11155,7 +11007,6 @@ function ReportPage({ goTo }) {
       {deptFilter === "machine" ? (
       <>
       <div className="stat-row" style={logsState.loading ? { opacity: .45 } : undefined}>
-        {/* ★ 2026-11-11 ผู้ใช้: "ออกแบบหน้านี้ใหม่ให้ดูง่าย" → ชื่อการ์ดสั้น + หน่วยข้างตัวเลข + คำอธิบายเล็กใต้ตัวเลข */}
         <StatCard label={lang === "en" ? "Recorded" : "จำนวนที่บันทึก"} value={totalPieces(filteredLogs).toLocaleString()} unit={lang === "en" ? "pcs" : "ชิ้น"} sub={lang === "en" ? "counted per operation" : "นับต่อขั้นตอน"} icon="scan" />
         <StatCard label={lang === "en" ? "Active jobs / lots" : "งาน / ล็อตที่เคลื่อนไหว"} value={distinctUnits.toLocaleString()} sub={lang === "en" ? `${nc(activeDays)} active day(s)` : `มีงาน ${nc(activeDays)} วัน`} icon="box" />
         <StatCard label={lang === "en" ? "Workload" : "ปริมาณงาน"} value={fmtNum(processed)} unit={lang === "en" ? "kg" : "กก."} sub={lang === "en" ? "all operations" : "รวมทุกขั้นตอน"} icon="weight" />
@@ -11186,7 +11037,7 @@ function ReportPage({ goTo }) {
           : <><b>น้ำหนักเฉลี่ย/วัน</b> = ปริมาณงานที่ประมวลผล ÷ จำนวนวันที่มีงานจริง · ชิ้นที่ทำหลายขั้นตอนในเครื่องเดียว (สแกนครั้งเดียว) นับครั้งเดียว ·{" "}
               <b>ปริมาณงานที่ประมวลผล</b> = รวมทุกครั้งที่สแกน ชิ้นที่ผ่านหลายขั้นตอน (คนละครั้ง) นับต่อขั้นตอน (วัดภาระงานรวมของสาย)</>}
       </HowTo>
-      {/* ★ 2026-11-11 ผู้ใช้: "กราฟ เป็นเส้น" → กราฟเส้นปริมาณงานรายวัน (เดิมกราฟแท่งแยกขั้นตอน) · แยกขั้นตอน = แถวตัวเลขใต้กราฟ (ขั้นตอนไม่ใช่ลำดับเวลา ลากเส้นแล้วอ่านผิด) */}
+      {/* แยกขั้นตอนเป็นแถวตัวเลขใต้กราฟ — ขั้นตอนไม่ใช่ลำดับเวลา ลากเส้นแล้วอ่านผิด */}
       <Card title={lang === "en" ? "Workload over time" : "ปริมาณงานตามเวลา"}
         right={<span style={{ display: "inline-flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
           <span className="rp-seg" role="group" aria-label={lang === "en" ? "Group by" : "รวมเป็นช่วง"}>
@@ -11241,7 +11092,7 @@ function ReportPage({ goTo }) {
         ) : (
           <DataTable id="report-machine-op" wrapClass="table-wrap tall-scroll" tableClass="data-table"
             rows={matrix.machines} rowKey={(m) => m.code || m.name} sort={sortM} sortAccessors={machineAcc}
-            rowCtx={(m) => ({ dm: dmByName(m.name, m.code) })}   // ★ 2026-10-10 ตรวจรอบ 3: จับคู่ด้วยรหัสเครื่อง (ชื่อซ้ำได้) — ตรงกับ Excel/การเรียง
+            rowCtx={(m) => ({ dm: dmByName(m.name, m.code) })}   // จับคู่ด้วยรหัสเครื่อง (ชื่อซ้ำได้) — แบบเดียวกับ Excel/การเรียง
             rowProps={(m) => ({
               className: "release-row", style: { cursor: "pointer" },
               onClick: () => setDrill({
@@ -11253,7 +11104,6 @@ function ReportPage({ goTo }) {
               title: lang === "en" ? "Click to see the scans behind these numbers" : "แตะเพื่อดูการสแกนที่เป็นที่มาของตัวเลขนี้",
             })}
             columns={[
-              // ★ 2026-11-11 จัดช่องแบบเดียวกับตาราง Release × Part: รหัสกว้างเท่าเนื้อหา · ชื่อเครื่องรับที่ว่าง · ขั้นตอนกว้างเท่ากันชิดกลาง · สรุปกว้างคงที่ชิดขวา · หน่วยอยู่ที่หัวคอลัมน์
               { key: "code", header: lang === "en" ? "Code" : "รหัส", sortKey: "code", thStyle: { width: "1%" },
                 tdStyle: { width: "1%", fontFamily: "var(--font-mono)", fontWeight: 700, fontSize: 12.5, whiteSpace: "nowrap", paddingRight: 22 }, cell: (m) => m.code || "—" },
               { key: "name", header: lang === "en" ? "Machine" : "เครื่องจักร", sortKey: "name", tdStyle: { fontWeight: 600 }, cell: (m) => m.name },
@@ -11294,8 +11144,6 @@ function ReportPage({ goTo }) {
               title: lang === "en" ? "Click to see the scans behind these numbers" : "แตะเพื่อดูการสแกนที่เป็นที่มาของตัวเลขนี้",
             })}
             columns={[
-              // ★ 2026-11-11 ผู้ใช้: "ช่องว่างไม่สวย จัดตารางใหม่" → Release / Part No. กว้างเท่าเนื้อหา · ชื่อ Part รับที่ว่างที่เหลือ · คอลัมน์ขั้นตอนกว้างเท่ากัน ชิดกลาง ·
-              //   (Part No. / ชื่อ Part รับที่ว่าง — ซ่อนชื่อ Part ไว้ก็ยังเหลือช่องว่างก้อนเดียวหลัง Part No.) · คอลัมน์สรุปกว้างคงที่ชิดขวา · หน่วยอยู่ที่หัวคอลัมน์ ไม่ซ้ำในทุกช่อง (เดิมทุกคอลัมน์ยืดเท่า ๆ กัน ช่องว่างกระจายไม่เป็นระเบียบ)
               { key: "release", header: "Release", sortKey: "release", thStyle: { width: "1%" }, tdStyle: { width: "1%", fontFamily: "var(--font-mono)", fontWeight: 600, fontSize: 12.5, whiteSpace: "nowrap", paddingRight: 22 }, cell: (p) => p.releaseOrder },
               { key: "part_no", header: "Part No.", sortKey: "part_no", tdStyle: { fontFamily: "var(--font-mono)", fontWeight: 600, fontSize: 12.5, whiteSpace: "nowrap", paddingRight: 22 }, cell: (p) => p.partNo },
               { key: "part_name", header: "ชื่อ Part", sortKey: "part_name", grow: true, tdStyle: { color: "var(--muted)", fontSize: 12.5, whiteSpace: "nowrap" }, cell: (p) => p.partName },
@@ -11337,16 +11185,16 @@ const SCAN_SLOW_REASONS = ["ปั้มลมมีปัญหา", "เคร
 //    เปิดจากแถวเครื่องในหน้าสรุปเครื่องจักร · เลือกช่วงเวลาเองได้ (ด่วน/รายเดือน/กำหนดเอง) · ล่าสุดอยู่บนสุด
 function MachineScanDetail({ machine, onBack, initialRange, backLabel }) {
   const [lang] = useLang();
-  // ★ 2026-10-14: เปิดจากป็อปอัปในหน้ารายงาน → เริ่มที่ช่วงเวลาเดียวกับรายงาน (initialRange = { from, to } ISO)
+  // initialRange = { from, to } ISO — เปิดจากหน้ารายงานให้เริ่มช่วงเวลาเดียวกัน
   const initFrom = initialRange?.from ? localYmd(new Date(initialRange.from)) : null;
   const initTo = initialRange?.to ? localYmd(new Date(initialRange.to)) : null;
   const [rangeMode, setRangeMode] = useState(initFrom ? "custom" : "preset");
-  const [preset, setPreset] = useState("month");          // ★ รอบ 11 (B6): เริ่มต้น 30 วัน (เดิม 12 เดือน ทุกเครื่อง = หน้าค้าง)
+  const [preset, setPreset] = useState("month");          // ค่าเริ่มช่วงสั้น — โหลด 12 เดือนทุกเครื่องทำให้หน้าค้าง
   const [monthValue, setMonthValue] = useState(todayStr().slice(0, 7));
   const [customFrom, setCustomFrom] = useState(initFrom || daysAgoStr(30));
   const [customTo, setCustomTo] = useState(initTo || todayStr());
   const [logs, setLogs] = useState(null);                 // null = กำลังโหลด
-  const [loadErr, setLoadErr] = useState(null);           // ★ รอบ 11 (B3): โหลดพลาด ≠ ไม่มีงาน
+  const [loadErr, setLoadErr] = useState(null);           // โหลดพลาด ≠ ไม่มีงาน
   const [machDone, setMachDone] = useState({});           // release_id → ทำแล้ว "ทั้งหมด" ของเครื่องนี้ (กติกาเดียวกับหน้า Release)
   const sort = useTableSort("time", "desc");               // ค่าเริ่มต้น: วัน-เวลา ล่าสุดอยู่บนสุด
   const admin = isAdmin(getSession());                     // เฉพาะแอดมินถึงจะลบสแกนได้
@@ -11366,8 +11214,8 @@ function MachineScanDetail({ machine, onBack, initialRange, backLabel }) {
   const colApi = useRef(null);                          // ปุ่มรีเซ็ตลำดับคอลัมน์ (DataTable ส่ง { reset } มา)
 
   useEffect(() => { listRows("operations", { order: "seq" }).then((r) => setAllOps(Array.isArray(r) ? r : [])).catch(() => {}); }, []);
-  // ★ 2026-10-10 ตรวจรอบ 3: id เครื่อง — ส่งให้ edit_scan แก้/ลบเฉพาะแถวของเครื่องนี้
-  //   (เดิมหาแถวด้วยป้าย + เวลา ±3 วิ ไม่ดูเครื่อง → ป้ายล็อตที่ 2 เครื่องสแกนใกล้กัน อาจแก้/ลบโดนแถวของอีกเครื่อง)
+  // id เครื่อง — ส่งให้ edit_scan แก้/ลบเฉพาะแถวของเครื่องนี้
+  // (หาด้วยป้าย + เวลาอย่างเดียว อาจโดนแถวของอีกเครื่องที่สแกนใกล้กัน)
   const [machineId, setMachineId] = useState(machine.id || null);
   useEffect(() => {
     if (machine.id) { setMachineId(machine.id); return; }
@@ -11379,7 +11227,7 @@ function MachineScanDetail({ machine, onBack, initialRange, backLabel }) {
     }).catch(() => {});
     return () => { alive = false; };
   }, [machine.id, machine.code, machine.name]);
-  // ช่วงวันที่ที่แสดงบนแถบเลือกช่วงเวลา (รอบ 20) — สูตรเดียวกับที่ใช้โหลดข้อมูลด้านล่าง
+  // สูตรช่วงวันที่เดียวกับที่ใช้โหลดข้อมูลด้านล่าง
   const shownRange = useMemo(() => (
     rangeMode === "month" ? monthRangeFor(monthValue) : rangeMode === "custom" ? customRangeFor(customFrom, customTo) : rangeFor(preset)
   ), [rangeMode, preset, monthValue, customFrom, customTo, reloadTick]);
@@ -11405,8 +11253,7 @@ function MachineScanDetail({ machine, onBack, initialRange, backLabel }) {
     const ids = [...new Set((logs || []).map((l) => l.release_id).filter(Boolean))];
     if (!ids.length) { setOrderQty({}); setRelInfo({}); setMatLenMap({}); return; }
     let alive = true;
-    // ★ 2026-10-10 ตรวจรอบ 3: แบ่งก้อนละ 150 id (เหมือนรายงานประจำวัน) — เครื่องงานเยอะ 30 วัน/12 เดือน = หลายพัน id
-    //   ใน URL เดียว → โดนตัด/พัง แล้วคอลัมน์ สั่ง/INV/ความยาว ว่างเงียบๆ (+ แก้ Part No./INV ถูกข้าม)
+    // แบ่งก้อนละ 150 id — หลายพัน id ใน URL เดียวโดนตัด/พัง แล้วคอลัมน์ สั่ง/INV/ความยาว ว่างเงียบๆ (การแก้ Part No./INV ถูกข้าม)
     (async () => {
       const oq = {}, ri = {};
       for (let i = 0; i < ids.length; i += 150) {
@@ -11421,8 +11268,8 @@ function MachineScanDetail({ machine, onBack, initialRange, backLabel }) {
       if (alive) { setOrderQty(oq); setRelInfo(ri); }
     })().catch((e) => { if (alive) mlsToast("โหลดข้อมูลล็อต (จำนวนสั่ง/INV/ความยาว) ไม่สำเร็จ: " + (e?.message || e), "error"); });
     getReleaseMaterialLengths(ids).then((m) => { if (alive) setMatLenMap(m || {}); }).catch(() => {});
-    // ★ รอบ 11 (B8): "ทำแล้ว" ของเครื่องนี้ต่อ release แบบทั้งหมด (ไม่ขึ้นกับช่วงวันที่) + กติกาเดียวกับหน้า Release
-    //   (ต่อป้าย max ข้ามขั้นตอน) — เดิมบวกทุกสแกนในช่วง → ตัด 16 + เจาะ 16 แยกสแกน = "สแปร์ 16" หลอก
+    // "ทำแล้ว" ต่อ release ของเครื่องนี้ไม่ขึ้นกับช่วงวันที่ และใช้กติกาเดียวกับหน้า Release (ต่อป้าย max ข้ามขั้นตอน)
+    // บวกทุกสแกนจะได้ "สแปร์" หลอกเมื่อตัด/เจาะแยกสแกน
     getReleaseMachineStatus(ids).then((r) => {
       if (!alive || !r || !r.ok) return;
       const out = {};
@@ -11444,7 +11291,6 @@ function MachineScanDetail({ machine, onBack, initialRange, backLabel }) {
   //    จึงยุบ record จำนวน 0 (ขั้นตอนที่ติ๊กเพิ่ม) เข้ากับ record หลักของสแกนเดียวกัน แล้วโชว์ครบทุกขั้นตอน
   //    (ตัวหลักถูกบันทึกก่อนเสมอ → เรียงตามเวลา asc แล้วตัว 0 ที่ตามมา = ขั้นตอนเสริมของสแกนนั้น)
   const opOf = (l) => l.operation?.name || null;
-  // ★ รอบ 11 (B6): จับกลุ่ม + จับคู่เหตุผลช้า "ครั้งเดียวต่อข้อมูลที่เปลี่ยน" (เดิมทำใหม่ทุกครั้งที่พิมพ์ในหน้าต่างแก้)
   const grouped = useMemo(() => {
     const asc = [...mine].sort((a, b) => String(a.scanned_at || "").localeCompare(String(b.scanned_at || "")));
     const out = [];
@@ -11482,7 +11328,7 @@ function MachineScanDetail({ machine, onBack, initialRange, backLabel }) {
     // จับคู่เหตุผล "รอบช้า" (รายงานการทำงาน) เข้าแต่ละสแกน — ตรง part_unit + เวลาใกล้กัน (±3 วิ)
     if (slowRows && slowRows.length) {
       const usedSlow = new Set();   // กันเหตุผลเดียวถูกจับไปหลายแถว (rescan ชิ้นเดิมเร็วๆ)
-      const byUnit = new Map();     // part_unit_id → [index ใน slowRows] (เดิมวนทุกแถว × ทุกเหตุผล)
+      const byUnit = new Map();     // part_unit_id → [index ใน slowRows]
       slowRows.forEach((sr, si) => { const a = byUnit.get(sr.part_unit_id) || []; a.push(si); byUnit.set(sr.part_unit_id, a); });
       for (const g of out) {
         const cand = byUnit.get(g.part_unit_id);
@@ -11533,9 +11379,8 @@ function MachineScanDetail({ machine, onBack, initialRange, backLabel }) {
     );
   };
 
-  // ── จำนวนสั่ง/สแปร์ + เลือกหลายแถวเพื่อลบ (admin) ──
-  // ทำแล้วต่อ release (เครื่องนี้) → เทียบจำนวนสั่งดูสแปร์ · ★ รอบ 11 (B8): ใช้ยอดทั้งหมดจาก server (กติกาเดียวกับหน้า Release)
-  //   ยังไม่มี RPC → คิดจากข้อมูลในช่วงนี้แบบเดียวกัน (ต่อป้าย: รวมต่อขั้นตอน แล้วเอาขั้นตอนที่มากสุด)
+  // ยอดทำแล้วต่อ release (เครื่องนี้) ใช้ค่าจาก server · ยังไม่มี RPC → คิดจากข้อมูลในช่วงนี้
+  // กติกา: ต่อป้าย รวมต่อขั้นตอน แล้วเอาขั้นตอนที่มากสุด
   const scannedByRel = useMemo(() => {
     const perUnit = new Map();   // `${rid}|${unit}` → Map(op → qty)
     for (const l of mine) {
@@ -11560,13 +11405,12 @@ function MachineScanDetail({ machine, onBack, initialRange, backLabel }) {
   // ขั้นตอน (STEP) ปัจจุบันของสแกน → operation_id ตามลำดับ (ตัวหลักก่อน) อิงชื่อจาก allOps
   const opIdsOf = (g) => { const byName = {}; allOps.forEach((o) => { if (o && o.name != null) byName[o.name] = o.id; }); return (g.ops || []).map((n) => byName[n]).filter(Boolean); };
 
-  // ── เปิดฟอร์มแก้ทั้งแถว — เติมค่าเดิมทุกฟิลด์ (รายสแกน + ระดับล็อต) ──
   const openEdit = (g) => {
-    // ★ 2026-10-10 ตรวจรอบ 3: ข้อมูลล็อตยังไม่มา → ไม่เปิดฟอร์ม (เดิมช่อง INV/ความยาวว่าง แล้วพอข้อมูลมา
-    //   กดบันทึก = ถือว่า "แก้เป็นว่าง" → ล้าง INV ของพาร์ท + ความยาวทุก QR ในล็อต)
+    // ข้อมูลล็อตยังไม่มา → ไม่เปิดฟอร์ม: ช่อง INV/ความยาวจะว่าง
+    // กดบันทึกจะถือว่าแก้เป็นว่าง → ล้าง INV ของพาร์ท + ความยาวทุก QR ในล็อต
     const ri0 = g.release_id ? relInfo[g.release_id] : null;
     if (g.release_id && !ri0) { mlsToast("กำลังโหลดข้อมูลล็อต — รอสักครู่แล้วกดอีกครั้ง", "info"); return; }
-    // เก็บค่าเดิม ณ ตอนเปิดฟอร์ม ไว้เทียบตอนบันทึก (ไม่อ่าน relInfo ใหม่ตอนบันทึก)
+    // เก็บค่าเดิม ณ ตอนเปิดฟอร์มไว้เทียบตอนบันทึก (ไม่อ่าน relInfo ใหม่)
     setEditRow({ ...g, _ri: { ...(ri0 || {}) }, _ml: [...(matLenMap[g.release_id] || [])], _oq: orderQty[g.release_id] });
     setNewQty(Math.max(0, Number(g.qty) || 0));
     setClr({ reason: "", note: "" });
@@ -11594,9 +11438,8 @@ function MachineScanDetail({ machine, onBack, initialRange, backLabel }) {
     const g = editRow;
     const cur = Number(g.qty) || 0;
     const nq = Math.max(0, Math.floor(Number(newQty) || 0));
-    const ri = g._ri || {};          // ★ ตรวจรอบ 3: ค่าเดิม ณ ตอนเปิดฟอร์ม
+    const ri = g._ri || {};          // ค่าเดิม ณ ตอนเปิดฟอร์ม
     const ml0 = g._ml || [];
-    // ── ค่าเดิม (เทียบว่าฟิลด์ไหนถูกแก้จริง) ──
     const origDT = toDTLocal(g.time);
     const origWeight = g.weight != null ? Number(g.weight) : 0;
     const origRunMin = g.secs ? Math.round((Number(g.secs) || 0) / 60) : 0;
@@ -11644,8 +11487,8 @@ function MachineScanDetail({ machine, onBack, initialRange, backLabel }) {
     const lotChanged = partNoChanged || roChanged || orderedChanged || matChanged || plChanged;
 
     if (!isDelete && !scanChanged && !lotChanged) { setEditRow(null); return; }
-    // ★ 2026-10-10 ตรวจรอบ 3: กติกาเดียวกับหน้าแก้ Release — จำนวนสั่งเปลี่ยนผ่าน ✎ Modify เท่านั้น (เดิมแก้ตรงนี้ได้
-    //   แต่ไม่มี QR เพิ่ม/ไม่มีประวัติ M → ป้าย "21 OF 25" ที่ไม่มีจริง) · เลข Release ต้องเป็น P-ตัวเลข · ใบที่มีประวัติ Modify เปลี่ยนเลขไม่ได้
+    // จำนวนสั่งเปลี่ยนผ่าน ✎ Modify เท่านั้น (แก้ตรงนี้ไม่มี QR เพิ่ม/ประวัติ M)
+    // เลข Release ต้องเป็น P-ตัวเลข · ใบที่มีประวัติ Modify เปลี่ยนเลขไม่ได้
     if (orderedChanged) { mlsToast("เปลี่ยนจำนวนสั่งใช้ปุ่ม ✎ Modify ที่หน้า Release (สร้าง/ยกเลิก QR + เก็บประวัติให้)", "error"); return; }
     if (roChanged) {
       if (nRO && !RELEASE_ORDER_RE.test(nRO)) { mlsToast('เลข Release ต้องเป็นรูปแบบ "P-ตัวเลข" เช่น P-009', "error"); return; }
@@ -11688,7 +11531,7 @@ function MachineScanDetail({ machine, onBack, initialRange, backLabel }) {
     });
     if (!ok) return;
     setBusy(true);
-    const doneSteps = [];   // ★ 2026-10-10 ตรวจรอบ 3: ทำทีละขั้น (ไม่มี transaction) → พลาดกลางทาง = บอกว่าอะไรบันทึกไปแล้ว
+    const doneSteps = [];   // ไม่มี transaction → พลาดกลางทาง = บอกว่าอะไรบันทึกไปแล้ว
     try {
       // ระดับพาร์ท/ล็อต "ก่อน" รายสแกน — ที่พลาดบ่อยสุดคือ Part No. ชนเบอร์เดิม (unique) → พลาดก่อนแตะสแกน
       // ── ระดับพาร์ท (part_master: Part No. + INV) — มีผลทุก Release ของพาร์ทนี้ ──
@@ -12048,8 +11891,8 @@ function MachineReportsPage() {
 
   const fmtMin = (m) => { m = Math.round(Number(m) || 0); if (m < 60) return m + " " + t("น.", "min"); const h = Math.floor(m / 60), mm = m % 60; return h + " " + t("ชม.", "h") + (mm ? " " + mm + " " + t("น.", "m") : ""); };
   const sinceMs = range === "today" ? new Date().setHours(0, 0, 0, 0) : (range === "week" ? Date.now() - 7 * 864e5 : Date.now() - 30 * 864e5);
-  // ★ รอบ 11 (B12): นาทีหยุด "ตัดตามช่วงที่เลือก" — หยุดค้างข้ามวันหยุด (ศุกร์→จันทร์ 64 ชม.) ไม่ถูกนับเต็มในช่วง "วันนี้"
-  //   หยุดที่เริ่มก่อนช่วงแต่ยังคาบเกี่ยว = นับเฉพาะส่วนที่อยู่ในช่วง (เดิมหายไปเลย)
+  // นาทีหยุดตัดตามช่วงที่เลือก (หยุดค้างข้ามวันหยุดไม่นับเต็มใน "วันนี้")
+  // หยุดที่เริ่มก่อนช่วงแต่ยังคาบเกี่ยว = นับเฉพาะส่วนในช่วง
   const nowMs = Date.now();
   const clipMin = (d) => {
     const st = new Date(d.started_at).getTime();
@@ -12062,7 +11905,7 @@ function MachineReportsPage() {
   const slow = (data.slow || []).filter((s) => new Date(s.recorded_at).getTime() >= sinceMs && (!mFilter || s.machine === mFilter));
 
   const totalMin = down.reduce((a, d) => a + (Number(d.minutes) || 0), 0);
-  // ★ รอบ 12 (D): เหตุผลที่เคยบันทึกเป็นภาษาอังกฤษ (หน้าเครื่องเวอร์ชันเก่า) รวมกลุ่มกับภาษาไทย ไม่แยกเป็น 2 แถว
+  // เหตุผลภาษาอังกฤษ (หน้าเครื่องรุ่นเก่า) รวมกลุ่มกับภาษาไทย ไม่แยกเป็น 2 แถว
   const byReason = {}; down.forEach((d) => { const k = normReason(d.reason) || "-"; byReason[k] = (byReason[k] || 0) + (Number(d.minutes) || 0); });
   const byMachine = {}; down.forEach((d) => { const k = d.machine || "-"; byMachine[k] = (byMachine[k] || 0) + (Number(d.minutes) || 0); });
   const worst = Object.entries(byMachine).sort((a, b) => b[1] - a[1])[0];
@@ -12083,7 +11926,6 @@ function MachineReportsPage() {
           <div className="page-sub">{t("สรุปเวลาเครื่องหยุด & ปัญหาระหว่างทำงาน — ทุกเครื่องในไลน์", "Downtime & in-process issues — all machines")}</div>
         </div>
       </div>
-      {/* ★ รอบ 13: สถานะหน้าเครื่องตอนนี้ (เฉพาะที่มีปัญหา — ติ๊กออกเพื่อดูทุกเครื่อง) */}
       <StationHealthCard compact />
 
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 16, alignItems: "center" }}>
@@ -12155,9 +11997,9 @@ function MachineReportsPage() {
 //           · app_settings 'daily_report' (เวลากะ + เป้าต่อเครื่อง — migration-daily-report-settings.sql)
 // ══════════════════════════════════════════════════════════════════════════
 // วันที่ "ตามเวลาเครื่อง" (ไม่ใช่ UTC) — กันช่วงเช้ามืด (00:00–07:00 ไทย) กลายเป็นเมื่อวาน
-const localDayStr = (d = new Date()) => bkkYmd(d);   // ★ 2026-11-17 วันตามเวลาไทย
+const localDayStr = (d = new Date()) => bkkYmd(d);   // วันตามเวลาไทย
 const shiftDayStr = (ds, n) => { const d = new Date(`${ds}T12:00:00`); d.setDate(d.getDate() + n); return localDayStr(d); };
-// ★ 2026-10-15: Report — ช่วงรายงาน วัน / สัปดาห์ (จันทร์–อาทิตย์) / เดือน / ปี · anchor = วันที่ใดก็ได้ในช่วง
+// สัปดาห์ = จันทร์–อาทิตย์ · anchor = วันใดก็ได้ในช่วง
 const DR_MODES = ["day", "week", "month", "year"];
 function drPeriod(mode, anchor) {
   const d = new Date(`${anchor}T12:00:00`);
@@ -12207,7 +12049,7 @@ function drStopMin(s, cfg, dayStr, nowMs = Date.now()) {
 function fmtDur(min, lang) {
   const m = Math.max(0, Math.round(Number(min) || 0));
   const h = Math.floor(m / 60), r = m % 60;
-  const hs = h.toLocaleString("en-US");   // ★ 2026-10-15: รายปีชั่วโมงหลักพัน → ใส่ ,
+  const hs = h.toLocaleString("en-US");
   if (lang === "en") return h ? `${hs}h ${r}m` : `${r}m`;
   return h ? `${hs} ชม. ${r} น.` : `${r} น.`;
 }
@@ -12250,8 +12092,7 @@ function DrKpi({ label, value, unit, sub, goal, deltas = [], alert, info }) {
   );
 }
 
-// ── กราฟแท่งรายชั่วโมง + เส้นเป้า/ชม. + แถบพัก · hover = tooltip ──
-// ★ 2026-10-15: ใช้กับรายวัน/รายเดือนด้วย — แท่งมี lbl (ป้ายแกน) / tip (หัว tooltip) · targetText = ป้ายเส้นเป้า
+// กราฟแท่งรายชั่วโมง/วัน/เดือน: data มี lbl (ป้ายแกน) / tip (หัว tooltip) · targetText = ป้ายเส้นเป้า
 function DrHourlyChart({ data, targetPerHour, breakHours = [], lang, height = 230, targetText, ariaLabel }) {
   const ref = useRef(null);
   const [w, setW] = useState(0);
@@ -12265,7 +12106,7 @@ function DrHourlyChart({ data, targetPerHour, breakHours = [], lang, height = 23
   }, []);
   const L = (th, en) => (lang === "en" ? en : th);
   const maxV = Math.max(1, ...data.map((d) => d.pcs), targetPerHour || 0);
-  const padL = maxV >= 9000 ? 46 : maxV >= 900 ? 40 : 34, padR = 12, padT = 16, padB = 26;   // ★ รอบ 14: ป้าย 1,000 / 10,000 กว้างขึ้น
+  const padL = maxV >= 9000 ? 46 : maxV >= 900 ? 40 : 34, padR = 12, padT = 16, padB = 26;   // ป้ายแกนหลักพัน/หมื่นกว้างขึ้น
   const iw = Math.max(0, w - padL - padR), ih = height - padT - padB;
   const mag = Math.pow(10, Math.floor(Math.log10(maxV)));
   const stepN = [1, 2, 5, 10].map((k) => k * mag).find((s) => maxV / s <= 5) || mag * 10;
@@ -12408,7 +12249,6 @@ function DailyReportPage() {
   const admin = isAdmin(sess);
   const today = localDayStr();
   const [day, setDay] = useState(today);   // anchor — วันที่ใดก็ได้ในช่วงที่เลือก
-  // ★ 2026-10-15: ช่วงรายงาน วัน / สัปดาห์ / เดือน / ปี (จำไว้ในเครื่อง)
   const [mode, setModeRaw] = useState(() => { try { const m = localStorage.getItem("mls.dr-mode"); return DR_MODES.includes(m) ? m : "day"; } catch { return "day"; } });
   const setMode = (m) => { setModeRaw(m); try { localStorage.setItem("mls.dr-mode", m); } catch { /* ignore */ } };
   const period = useMemo(() => drPeriod(mode, day), [mode, day]);
@@ -12422,7 +12262,7 @@ function DailyReportPage() {
   const [q, setQ] = useState("");
   const [logs, setLogs] = useState(null);          // null = กำลังโหลด
   const [hist, setHist] = useState(null);          // สแกน 7 วันก่อนหน้า (ไว้เทียบ)
-  const [loadErr, setLoadErr] = useState(null);    // ★ รอบ 11 (B3): โหลดพลาด ≠ ไม่มีงาน
+  const [loadErr, setLoadErr] = useState(null);    // โหลดพลาด ≠ ไม่มีงาน
   const [slowRows, setSlowRows] = useState([]);
   const [stopsAll, setStopsAll] = useState(null);  // เครื่องหยุด 8 วัน (null = ไม่มีสิทธิ์ดู/โหลดไม่ได้)
   const [relInfo, setRelInfo] = useState({});
@@ -12483,8 +12323,8 @@ function DailyReportPage() {
 
   const opType = useMemo(() => { const m = {}; ops.forEach((o) => { if (o && o.name) m[o.name] = o.op_type; }); return m; }, [ops]);
   const machineName = useMemo(() => { const m = {}; machinesAll.forEach((x) => { if (x.code) m[x.code] = x.name || ""; }); return m; }, [machinesAll]);
-  // ★ 2026-10-10: เครื่องโหมด "สแกนครั้งเดียว" (ไม่จับเวลา เช่น DR-001) — ไม่นับในเวลาเดินเครื่อง %/นาทีต่อชิ้น
-  //   (เดิมชิ้นของเครื่องพวกนี้ (0 วินาที) ไปหารรวม → นาที/ชิ้นต่ำเกินจริง · เวลาตามแผนของมันทำให้ % ต่ำเกินจริง)
+  // เครื่องโหมด "สแกนครั้งเดียว" (ไม่จับเวลา เช่น DR-001) ไม่นับใน %เดินเครื่อง/นาทีต่อชิ้น
+  // ชิ้น 0 วินาทีทำให้นาที/ชิ้นต่ำเกินจริง · เวลาตามแผนของมันทำให้ % ต่ำเกินจริง
   const untimedM = useMemo(() => new Set(machinesAll.filter((x) => x.code && x.scan_mode === "count").map((x) => x.code)), [machinesAll]);
 
   // ── 1 สแกน = 1 แถว: ยุบแถว co-tick (จำนวน 0) เข้ากับแถวหลักของเครื่องเดียวกัน ──
@@ -12513,8 +12353,7 @@ function DailyReportPage() {
       const mkey = l.machine?.code || l.machine?.name || "—";
       const qv = Number(l.quantity) || 0;
       const op = l.operation?.name || null;
-      // ★ 2026-10-10: จับคู่ co-tick ด้วย เครื่อง+ป้าย+สถานะ (เดิมแค่เครื่อง → บัญชีที่ล็อกอินหลายแท็บเล็ตสแกนสลับกัน
-      //   ตัวติ๊กร่วมของแท็บเล็ต A ไปเจอแถวหลักของแท็บเล็ต B → หลุดเป็นแถวกำพร้า)
+      // จับคู่ co-tick ด้วย เครื่อง+ป้าย+สถานะ — บัญชีเดียวล็อกอินหลายแท็บเล็ตสแกนสลับกัน ใช้แค่เครื่องจะหลุดเป็นแถวกำพร้า
       const gk = `${mkey}|${l.part_unit_id || ""}|${String(l.status).toLowerCase()}`;
       const c = cur.get(gk);
       if (qv > 0) { const g = mk(l, qv); cur.set(gk, g); out.push(g); }
@@ -12598,7 +12437,7 @@ function DailyReportPage() {
   const plannedFull = drPlannedMin(cfg, "0000-00-00");                 // ทั้งกะ
   const plannedOf = (d) => drPlannedMin(cfg, d, nowMs);                // ต่อเครื่องต่อวัน · วันนี้ = ถึงตอนนี้
   const paceRatio = plannedFull > 0 ? plannedOf(today) / plannedFull : 1;
-  // ★ 2026-10-15: วันทำงานของช่วง = วันที่มีสแกนในโรงงานอย่างน้อย 1 ครั้ง (ไม่สนตัวกรอง) · รายวัน = วันที่เลือกเสมอ (เหมือนเดิม)
+  // หลายวัน: วันทำงาน = วันที่มีสแกนในโรงงานอย่างน้อย 1 ครั้ง (ไม่สนตัวกรอง) · รายวัน = วันที่เลือกเสมอ
   const workSet = new Set(rowsAll.map((g) => g.day));
   const wdays = multi ? drDays(period.from, clipTo).filter((d) => workSet.has(d)) : [day];
   const plannedNow = sum(wdays, plannedOf);                            // เวลาตามแผนต่อเครื่อง รวมทุกวันทำงานในช่วง
@@ -12615,14 +12454,13 @@ function DailyReportPage() {
   const tKgDay = targetOK ? sum(plannedMachines, (k) => tgts[k]?.kg) : 0;
   const tPcs = multi ? tPcsDay * dayEq : tPcsDay;                       // หลายวัน = เป้าต่อวัน × วันทำงานถึงตอนนี้
   const tKg = multi ? tKgDay * dayEq : tKgDay;
-  // ★ 2026-10-10 ตรวจรอบ 2: "ไม่จับเวลา" ดูจากข้อมูลของวันนั้นจริง (มีงานแต่ไม่มีเวลาเลย) — ไม่ใช้โหมดปัจจุบันกับทุกวัน
-  //   (เดิมเปลี่ยนเครื่องเป็นสแกนครั้งเดียววันนี้ → วันก่อนๆ ที่เคยจับเวลาถูกตัดออก → % ย้อนหลังเพี้ยน · เทียบ ▼▲ ผิดทั้งสัปดาห์)
-  //   ไม่มีงานวันนั้น = ใช้โหมดปัจจุบัน
+  // "ไม่จับเวลา" ดูจากข้อมูลของวันนั้น (มีงานแต่ไม่มีเวลา) ไม่ใช้โหมดปัจจุบันกับทุกวัน — เปลี่ยนโหมดแล้ว % ย้อนหลังจะเพี้ยน
+  // ไม่มีงานวันนั้น = ใช้โหมดปัจจุบัน
   const untimedOn = (k, has, timed) => (has.has(k) ? !timed.has(k) : untimedM.has(k));
   const hasToday = new Set(rows.map((g) => g.mkey));
   const timedToday = new Set(rows.filter((g) => g.secs > 0).map((g) => g.mkey));
   const nPlanned = plannedMachines.filter((k) => !untimedOn(k, hasToday, timedToday)).length;   // เครื่องไม่จับเวลา = ไม่มีเวลาตามแผนให้เทียบ
-  // เวลาตามแผนรวม = Σ วันทำงาน (เวลาตามแผนของวัน × เครื่องตามแผนของวันนั้น) · รายวัน = เท่าเดิม
+  // เวลาตามแผนรวม = Σ วันทำงาน (เวลาตามแผนของวัน × เครื่องตามแผนของวันนั้น)
   const plannedMinTotal = multi
     ? sum(wdays, (d) => plannedOf(d) * planSet([...(activeByDay[d] || [])]).filter((k) => !untimedOn(k, hasToday, timedToday)).length)
     : plannedNow * nPlanned;
@@ -12641,7 +12479,7 @@ function DailyReportPage() {
     return { ...s, day: dd, planned: pl };
   }).filter((s) => s.day > 0 || (s.started_at && (() => { const sd = localDayStr(new Date(s.started_at)); return sd >= period.from && sd <= clipTo; })()));
   const stopsF = stops.filter((s) => !machineF || s.machine === machineF);
-  // ★ 2026-11-17 (SIM5): เวลาหยุด = เฉพาะในเวลากะ (เดิมนับเวลานาฬิกา รวมกลางคืน / วันหยุด → เดิน+หยุด+ว่าง ไม่เท่าเวลาตามแผน)
+  // เวลาหยุดนับเฉพาะในเวลากะ ให้ เดิน+หยุด+ว่าง เท่าเวลาตามแผน
   const stopMin = sum(stopsF, (s) => s.planned);
   const stopClockMin = sum(stopsF, (s) => s.day);
   const openStops = stopsF.filter((s) => s.open);
@@ -12652,7 +12490,6 @@ function DailyReportPage() {
   histRows.forEach((g) => { const e = byDay[g.day] || (byDay[g.day] = { pcs: 0, tpcs: 0, kg: 0, secs: 0, ms: new Set(), tms: new Set() }); e.pcs += Number(g.qty) || 0; if (g.secs > 0) { e.tpcs += Number(g.qty) || 0; e.tms.add(g.mkey); } e.kg += Number(g.weight) || 0; e.secs += Number(g.secs) || 0; e.ms.add(g.mkey); });
   const workDays = Object.keys(byDay).filter((d) => byDay[d].pcs > 0).sort();
   workDays.forEach((d) => { const n = planSet([...byDay[d].ms]).filter((k) => !untimedOn(k, byDay[d].ms, byDay[d].tms)).length; byDay[d].plan = plannedFull * n; byDay[d].util = plannedFull > 0 && n > 0 ? (byDay[d].secs / 60) / (plannedFull * n) : null; });
-  // ★ 2026-10-15: เทียบ "ช่วงก่อนหน้า" ตามโหมด — รวมรายวันเป็นช่วง (วัน / สัปดาห์ / เดือน / ปี)
   const bucketOf = (d) => (multi ? drPeriod(mode, d).from : d);
   const byB = {};
   workDays.forEach((d) => {
@@ -12735,7 +12572,7 @@ function DailyReportPage() {
     return out;
   })();
   const targetPerHour = tPcs > 0 && plannedFull > 0 ? tPcs / (plannedFull / 60) : 0;
-  // ★ 2026-10-15: สัปดาห์/เดือน = แท่งรายวัน · ปี = แท่งรายเดือน
+  // สัปดาห์/เดือน = แท่งรายวัน · ปี = แท่งรายเดือน
   const periodBars = (() => {
     if (!multi) return hourly;
     const by = {};
@@ -12822,7 +12659,7 @@ function DailyReportPage() {
   // Pareto: เวลาหยุดตามสาเหตุ (นาที) · รายงานการทำงานตามเหตุผล (ครั้ง)
   const stopPareto = (() => {
     const m = {};
-    stopsF.forEach((s) => { const k = s.reason || L("ไม่ระบุ", "unspecified"); const e = m[k] || (m[k] = { v: 0, n: 0 }); e.v += Number(s.planned) || 0; e.n += 1; });   // ★ 2026-11-17 ในเวลากะ (ตรงกับการ์ด "เวลาหยุดเครื่อง")
+    stopsF.forEach((s) => { const k = s.reason || L("ไม่ระบุ", "unspecified"); const e = m[k] || (m[k] = { v: 0, n: 0 }); e.v += Number(s.planned) || 0; e.n += 1; });   // ในเวลากะ (ตรงกับการ์ด "เวลาหยุดเครื่อง")
     return Object.entries(m).map(([k, e]) => ({ k, v: Math.round(e.v), n: e.n })).sort((a, b) => b.v - a.v);
   })();
   const slowPareto = (() => {
@@ -13045,7 +12882,6 @@ function DailyReportPage() {
           </select>
           </>
         );
-        // มือถือ: ช่องค้นหา + ปุ่ม "ตัวกรอง (n)" แถบเดียว → ตัวเลขขึ้นมาเห็นเร็วขึ้น (รอบ 16)
         return phone ? (
           <div className="dr-filters">
             {drSearch}
@@ -13242,7 +13078,7 @@ function MachinesSummaryPage() {
   const [viewMachine, setViewMachine] = useState(null);   // เจาะดูสแกนทั้งหมดของเครื่องที่เลือก
   const [st, setSt] = useState({ loading: true, error: null });
   const [tick, setTick] = useState(0);
-  // ★ รอบ 11 (B3/B4): ผลของช่วงเก่าที่มาช้า ไม่ทับช่วงใหม่ · โหลดพลาด = แจ้ง (ไม่โชว์ 0)
+  // ผลของช่วงเก่าที่มาช้าไม่ทับช่วงใหม่ · โหลดพลาด = แจ้ง (ไม่โชว์ 0)
   useEffect(() => {
     let alive = true;
     const { from, to } = rangeFor(preset);
@@ -13257,7 +13093,7 @@ function MachinesSummaryPage() {
   const matrix = useMemo(() => machineOpMatrix(logs), [logs]);
   const rows = matrix.machines.map((m) => ({ name: m.code || m.name, count: m.total.count, weight: m.total.weight }));
 
-  // เรียงลำดับตาราง (กดหัวคอลัมน์) — ต้องมี sort + accessor ของหน้านี้เอง (เดิมอ้างของ ReportPage → จอขาว)
+  // ต้องมี sort + accessor ของหน้านี้เอง (อ้างของ ReportPage จะจอขาว)
   const sortW = useTableSort();
   const machineAcc = {
     code: (m) => m.code || "", name: (m) => m.name, total: (m) => m.total.count,
@@ -13318,31 +13154,29 @@ function ProjectReleasesView({ project, user, goTo, onBack }) {
   const [viewGroup, setViewGroup] = useState(null);
   const sort = useTableSort();
 
-  // ★ รอบ 17: สร้างงานในโปรเจคนี้ได้เลย (Release / ประกอบ-แผง / ฟอร์มบั้งแพ็ก) + แท็บแผนกเหมือนหน้าปล่อยงาน
   const [dept, setDept] = useState(null);        // null = ยังไม่เลือก → เลือกแผนกแรกที่มีงานให้เอง
   const [createOpen, setCreateOpen] = useState(null);
   const [lists, setLists] = useState(null);      // { projects } สำหรับป็อปอัปสร้างงาน (โหลดเบื้องหลัง)
   const { plans, setPlans, loadPlans } = useReleasePlans(project.id);
   const [planView, setPlanView] = useState(null);
-  useNavKeep("plan", planView, setPlanView, plans, (v) => v?.plan?.id, (p) => ({ plan: p }));   // ★ F5 = กลับมาที่ใบเดิม
-  const [openPlans, setOpenPlans] = useState(() => new Set());   // ★ 2026-11-04 ใบหลักที่กางดูล็อต
-  const [libOpen, setLibOpen] = useState(false);   // ★ ซับ / พาร์ท ของโปรเจค (คลัง — Release ลงแค่แผง)
-  const [trashOpen, setTrashOpen] = useState(false);   // ★ 2026-12-08 ใบที่ลบ (กู้คืน)
+  useNavKeep("plan", planView, setPlanView, plans, (v) => v?.plan?.id, (p) => ({ plan: p }));   // F5 = กลับมาที่ใบเดิม
+  const [openPlans, setOpenPlans] = useState(() => new Set());
+  const [libOpen, setLibOpen] = useState(false);   // คลังซับ/พาร์ทของโปรเจค — Release ลงแค่แผง
+  const [trashOpen, setTrashOpen] = useState(false);
   const [showNewProject, setShowNewProject] = useState(false);
   const loadLists = useCallback(async () => {
     try {
-      // ★ 2026-12-15 #1 ไม่โหลด part_master แล้ว (ใช้แค่ฟอร์ม "เพิ่มพาร์ทเสริม" / "นำเข้า Excel" ที่ลบไป)
       const projects = await listRows("projects", { order: "code" });
       setLists({ projects: projects || [] });
     } catch (e) { setLists({ projects: [project] }); mlsToast("โหลดรายการโปรเจคสำหรับสร้างงานไม่สำเร็จ: " + (e?.message || e), "warning"); }
   }, [project]);
   useEffect(() => { loadLists(); }, [loadLists]);
 
-  const [loadErr, setLoadErr] = useState("");   // ★ 2026-11-12 โหลดไม่สำเร็จ → ขึ้นบนหน้า + ลองใหม่
+  const [loadErr, setLoadErr] = useState("");
   const load = useCallback(async () => {
     let all;
     try { all = await getReleasesFull({ projectId: project.id }); }
-    catch (e) { const m = String(e?.message || e); setLoadErr(m); mlsToast("โหลดรายการ Release ไม่สำเร็จ: " + m, "error"); return; }   // ★ ตรวจรอบ 3
+    catch (e) { const m = String(e?.message || e); setLoadErr(m); mlsToast("โหลดรายการ Release ไม่สำเร็จ: " + m, "error"); return; }
     setLoadErr("");
     const mine = all.filter((r) => r.part_master?.project_id === project.id);
     setRels(mine);
@@ -13365,13 +13199,13 @@ function ProjectReleasesView({ project, user, goTo, onBack }) {
     return c;
   }, [rels]);
   const curDept = dept || "all";
-  // ★ 2026-11-11 ช่องค้นหาในตาราง Release ของโปรเจค (แบบเดียวกับหน้า Release): Release Order / Part / INV / หมายเหตุ · หลายคำ = ต้องเจอครบ · ไม่สนขีด/เว้นวรรค
+  // ค้นหาแบบเดียวกับหน้า Release: หลายคำต้องเจอครบ · ไม่สนขีด/เว้นวรรค
   const [relQ, setRelQ] = useState("");
   const relNorm = (v) => String(v || "").toLowerCase().replace(/[\s\-_/.]+/g, "");
   const relTokens = useMemo(() => relQ.trim().toLowerCase().split(/\s+/).map(relNorm).filter(Boolean), [relQ]);
   const relHit = (r) => { if (!relTokens.length) return true; const hay = [r.release_order, r.part_master?.part_no, r.part_master?.part_name, r.part_master?.material, r.part_master?.inventory_code, r.material, r.mdf_no, r.part_master?.mdf_no, r.note].map(relNorm).join("|"); return relTokens.every((tk) => hay.includes(tk)); };
-  // ★ 2026-11-12 (ตรวจหน้าโปรเจค ข้อ 7): จัดกลุ่มก่อน แล้วค่อยเลือกใบที่มีเบอร์ตรงคำค้น (ทั้งใบ) — แบบเดียวกับหน้า Release (รอบ 11 A4)
-  //   เดิมกรองทีละเบอร์ก่อนจัดกลุ่ม → ค้น AN04-001 แล้วเข้าล็อตเห็นแค่ 1 เบอร์ (ยอด/สถานะผิด · "แก้หัวเอกสาร" แก้แค่เบอร์ที่เห็น → ใบแตกเป็น 2)
+  // จัดกลุ่มก่อนแล้วเลือกใบที่มีเบอร์ตรงคำค้น (ทั้งใบ) แบบเดียวกับหน้า Release
+  // กรองทีละเบอร์ก่อน ยอด/สถานะจะผิด และ "แก้หัวเอกสาร" แก้แค่เบอร์ที่เห็น → ใบแตกเป็น 2
   const groups = useMemo(() => {
     if (!rels) return null;
     const all = curDept === "all" ? groupReleasesNoBunk(rels) : groupReleases(rels.filter((r) => deptOfKind(r.part_master?.kind) === curDept));
@@ -13381,8 +13215,8 @@ function ProjectReleasesView({ project, user, goTo, onBack }) {
   // ค้นอยู่: ใบหลักที่โชว์ = ใบที่มีล็อตตรงคำค้น หรือเลขใบตรงคำค้นเอง (ใบที่ยังไม่ปล่อยล็อต)
   const plansShown = useMemo(() => { if (!relTokens.length) return plans; const nums = new Set((groups || []).map((g) => roNumOf(g.releaseOrder))); return plans.filter((p) => nums.has(roNumOf(p.ro)) || relTokens.every((tk) => relNorm(p.ro).includes(tk))); }, [plans, groups, relTokens]);
   const curTab = curDept === "all" ? { ...DEPT_ALL, label: "" } : (DEPT_TABS.find((d) => d.value === curDept) || DEPT_TABS[0]);
-  // ★ 2026-11-04 ผู้ใช้: "เอาเป็นตารางเดียวกัน ที่เป็นดรอปลงมา เพราะอยู่ใน P หลัก" — ใบหลัก (P-241) 1 แถว กาง ▸ ดูล็อต (P-241.1 / .2) ใต้แถว
-  //   ล็อตที่ไม่มีใบหลัก (ปล่อยแบบเดิม) = แถวปกติ · เรียงที่ชั้นบนสุด แล้วล็อตเรียงตามเลขใต้ใบหลัก
+  // ใบหลัก (P-241) 1 แถว กาง ▸ ดูล็อต (P-241.1 / .2) · ล็อตที่ไม่มีใบหลัก = แถวปกติ
+  // เรียงที่ชั้นบนสุด แล้วล็อตเรียงตามเลขใต้ใบหลัก
   const togglePlan = (g) => setOpenPlans((o) => { const n = new Set(o); n.has(g.openKey) ? n.delete(g.openKey) : n.add(g.openKey); return n; });
   const planLeft = usePlanLeft(plans, rels);
   const refreshAfterLot = usePlanRefresh(load, loadPlans, setPlanView);
@@ -13472,7 +13306,6 @@ function ProjectReleasesView({ project, user, goTo, onBack }) {
           { k: "qty", label: "จำนวน" }, { k: "finished", label: "เสร็จแล้ว" }, { k: "progress", label: "ความคืบหน้า" }, { k: "weight", label: "น้ำหนักรวม" },
         ]} />
         {groups === null && loadErr ? (
-          // ★ 2026-11-12 โหลดไม่สำเร็จ = บอกบนหน้า + ปุ่มลองใหม่ (เดิมขึ้น "กำลังโหลด..." ค้างตลอด มีแค่ toast แวบเดียว)
           <div className="empty-state">
             <Icon name="warn" size={28} />
             <div className="empty-state-title">{L("โหลดรายการ Release ไม่สำเร็จ", "Couldn't load releases")}</div>
@@ -13487,7 +13320,7 @@ function ProjectReleasesView({ project, user, goTo, onBack }) {
             <div className="empty-state-title">{L(`ไม่พบ Release ที่ตรงกับ “${relQ.trim()}”`, `No releases match “${relQ.trim()}”`)}</div>
             <div className="empty-state-sub"><button type="button" className="rs-clear" onClick={() => setRelQ("")}>{L("ล้างคำค้น", "Clear search")}</button></div>
           </div>
-        ) : treeRows.length === 0 ? (   // ★ 2026-11-12 ข้อ 6: ใบหลักที่ยังไม่ปล่อยล็อตก็เป็นแถว (เดิมนับแค่ล็อต → ขึ้น "ยังไม่มี Release" ทั้งที่มีใบ)
+        ) : treeRows.length === 0 ? (   // ใบหลักที่ยังไม่ปล่อยล็อตก็นับเป็นแถว
           <div className="empty-state">
             <Icon name="box" size={32} />
             <div className="empty-state-title">{rels && rels.length
@@ -13563,9 +13396,8 @@ function ProjectsPage({ user, goTo }) {
     ]);
     const m = {};
     (summary || []).forEach((s) => { m[s.id] = { ...s }; });
-    // merge: "จำนวนเสร็จ" ใช้ค่าที่มากกว่า (สแกนสำนักงาน part_units.status vs งานหน้าเครื่อง)
-    // ★ แต่ "น้ำหนักวัสดุ" คงเป็นน้ำหนักรวมทั้งโปรเจค (project_summary) เสมอ — เดิมเอาน้ำหนักงานที่เสร็จหน้าเครื่องมาทับ
-    //   ทำให้โปรเจคที่มีงานหน้าเครื่องโชว์น้ำหนักน้อยผิด (เช่น 18,769 ชิ้น แต่ขึ้น 7.89 กก.)
+    // "จำนวนเสร็จ" ใช้ค่าที่มากกว่า (สแกนสำนักงาน part_units.status vs งานหน้าเครื่อง)
+    // น้ำหนักวัสดุคงเป็นน้ำหนักรวมทั้งโปรเจค (project_summary) เสมอ ไม่เอาน้ำหนักงานที่เสร็จมาทับ
     Object.entries(station || {}).forEach(([pid, st]) => {
       const base = m[pid] || { id: pid, total: 0, finished: 0, weight: 0 };
       const stFin = Number(st?.finished) || 0;
@@ -13578,7 +13410,7 @@ function ProjectsPage({ user, goTo }) {
 
   async function openEdit(p) {
     if (!canEdit) return;
-    // ★ รอบ 11 (A8): อ่านจำนวนข้อมูลไม่ได้ → impact = null (ไม่ทราบ) → ลบต้องพิมพ์รหัสเสมอ (แก้ชื่อ/สถานะได้ตามปกติ)
+    // อ่านจำนวนข้อมูลไม่ได้ → impact = null (ไม่ทราบ) → ลบต้องพิมพ์รหัสเสมอ (แก้ชื่อ/สถานะได้ตามปกติ)
     let impact = null;
     try { impact = await getProjectImpact(p.id); } catch (e) { mlsToast("อ่านจำนวนข้อมูลของโปรเจคไม่ได้ — การลบจะต้องพิมพ์รหัสยืนยัน", "warn"); }
     setEditing({ project: p, impact });
@@ -13668,7 +13500,7 @@ function ProjectsPage({ user, goTo }) {
       )}
       {editing && (
         <ProjectEditModal
-          project={editing.project} impact={editing.impact} admin={isAdmin(getSession())} canDelRelease={isAdmin(getSession())} canEdit={canManage(getSession())}   /* ★ รอบ 12 (D): ลบ Release = admin เท่านั้น (ฝั่ง DB บล็อก office อยู่แล้ว — เดิมโชว์ปุ่มที่กดแล้วพัง) */
+          project={editing.project} impact={editing.impact} admin={isAdmin(getSession())} canDelRelease={isAdmin(getSession())} canEdit={canManage(getSession())}   /* ลบ Release = admin เท่านั้น (ฝั่ง DB บล็อก office) */
           onClose={() => setEditing(null)}
           onSaved={() => { setEditing(null); reload(); }}
           onDeleted={() => { setEditing(null); reload(); }}
@@ -13684,13 +13516,13 @@ function ProjectsPage({ user, goTo }) {
 function PartsSummaryPage() {
   // รวมยอดฝั่ง DB ผ่าน RPC (เรียงตามจำนวนมาก→น้อยมาจาก DB แล้ว) — แก้ H6
   const [rows, setRows] = useState([]);
-  const [loaded, setLoaded] = useState(false);   // ★ 2026-10-10 ตรวจรอบ 3: ระหว่างโหลดอย่าขึ้น "ยังไม่มีข้อมูล"
+  const [loaded, setLoaded] = useState(false);   // ระหว่างโหลดอย่าขึ้น "ยังไม่มีข้อมูล"
   const sort = useTableSort();
-  // ★ 2026-12-04 14,000 เบอร์ → วาดทีละ 300 แถว + ช่องค้นหา (เดิมวาดทั้งหมด จอค้าง ~1 วิ)
+  // เบอร์มีเป็นหมื่น → วาดทีละ 300 แถว + ช่องค้นหา (วาดทั้งหมดจอค้าง)
   const [q, setQ] = useState("");
   const qn = q.trim().toLowerCase();
   const shown = useMemo(() => (qn ? rows.filter((r) => String(r.part_no || "").toLowerCase().includes(qn) || String(r.part_name || "").toLowerCase().includes(qn)) : rows), [rows, qn]);
-  // ★ รอบ 12 (B15): "เสร็จแล้ว" รวมงานหน้าเครื่อง (เดิมนับเฉพาะสแกนออฟฟิศ → Part ที่ทำหน้าเครื่องขึ้น 0) — ใช้ค่าที่มากกว่า เหมือนหน้า Projects
+  // "เสร็จแล้ว" ใช้ค่าที่มากกว่าระหว่างสแกนออฟฟิศกับงานหน้าเครื่อง เหมือนหน้า Projects
   useEffect(() => {
     let alive = true;
     Promise.all([getPartSummary(), getPartStationProgress()]).then(([base, st]) => {
@@ -13738,11 +13570,7 @@ function PartsSummaryPage() {
   );
 }
 
-// ══════════════════════════════════════════════════════════════════════════
-// 9) SETUP
-// ══════════════════════════════════════════════════════════════════════════
-// ─── Projects: เพิ่ม/แก้ไข/ลบ พร้อมเช็คผลกระทบก่อนลบ (มี Part/Release/QR อยู่ใต้โปรเจคไหม) ──
-// ★ 2026-11-12 ผู้ใช้: office แก้ / เพิ่ม / ลด ได้ทุกอย่าง แต่ห้ามลบทั้ง Release กับโปรเจค → canEdit (แก้รหัส/ชื่อ · ปิด-เปิดโปรเจค) = office ขึ้นไป · ลบโปรเจค / ลบ Release = admin
+// สิทธิ์: canEdit (แก้รหัส/ชื่อ · ปิด-เปิดโปรเจค) = office ขึ้นไป · ลบโปรเจค / ลบ Release = admin
 function ProjectEditModal({ project, impact, onClose, onSaved, onDeleted, admin, canDelRelease, canEdit = admin }) {
   const [code, setCode] = useState(project.code);
   const [name, setName] = useState(project.name);
@@ -13752,11 +13580,10 @@ function ProjectEditModal({ project, impact, onClose, onSaved, onDeleted, admin,
   const [delKey, setDelKey] = useState(null);   // Release Order ที่กำลังลบ (โชว์ progress)
   const [delProg, setDelProg] = useState(0);
   useEffect(() => {
-    // ★ ตรวจรอบ 3: โหลดไม่ได้ = แจ้ง (เดิมค้าง "กำลังโหลด" ตลอด)
     getReleasesFull({ projectId: project.id }).then((all) => setRels(all.filter((r) => r.part_master?.project_id === project.id)))
       .catch((e) => { setErr("โหลดรายการ Release ไม่สำเร็จ: " + (e?.message || e)); setRels([]); });
   }, [project.id]);
-  // ★ 2026-11-09 ใบหลัก (Release แบบใหม่ · release_plans) — ไม่อยู่ในตาราง releases ถ้ายังไม่ปล่อยล็อต จึงต้องโหลดแยก
+  // ใบหลัก (release_plans) ไม่อยู่ในตาราง releases ถ้ายังไม่ปล่อยล็อต จึงต้องโหลดแยก
   const [projPlans, setProjPlans] = useState(null);
   const loadProjPlans = useCallback(() => realReleaseApi.listPlans(project.id).then((r) => setProjPlans(r.plans || [])).catch(() => setProjPlans([])), [project.id]);
   useEffect(() => { loadProjPlans(); }, [loadProjPlans]);
@@ -13769,7 +13596,7 @@ function ProjectEditModal({ project, impact, onClose, onSaved, onDeleted, admin,
     if (delKey) return;
     if (await confirmDeletePlan(p, planLots(p))) setProjPlans((ps) => (ps || []).filter((x) => x.id !== p.id));
   }
-  // ลบแถวในตาราง: แถวที่ไม่มี QR (ใบจาก "ปล่อยงานใหม่") → ลบเฉพาะข้อมูลใบ · แถวที่มี QR → ลบงานที่ปล่อย + QR (เดิม)
+  // แถวไม่มี QR → ลบเฉพาะข้อมูลใบ · แถวมี QR → ลบงานที่ปล่อย + QR
   async function deleteRow(g) {
     if (delKey) return;
     if (g.planOnly) return deleteProjPlan(g.plan);
@@ -13843,14 +13670,14 @@ function ProjectEditModal({ project, impact, onClose, onSaved, onDeleted, admin,
   }
 
   async function remove() {
-    // ★ รอบ 11 (A8): impact ไม่ทราบ (อ่านพลาด) หรือมีงานหน้าเครื่อง → ต้องพิมพ์รหัสเสมอ
+    // impact ไม่ทราบ (อ่านพลาด) หรือมีงานหน้าเครื่อง → ต้องพิมพ์รหัสเสมอ
     const unknown = !impact || impact.stationRecords == null;
     const im = impact || { partCount: 0, releaseCount: 0, unitCount: 0, scannedCount: 0, stationRecords: null };
     const hasData = im.partCount > 0;
     const hasWork = im.scannedCount > 0 || (im.stationRecords || 0) > 0;
     const strict = hasWork || (unknown && (hasData || !impact));
     const workTxt = [im.scannedCount > 0 ? `สแกนแล้ว ${nc(im.scannedCount)} ชิ้น` : "", (im.stationRecords || 0) > 0 ? `บันทึกงานหน้าเครื่อง ${fmtNum(im.stationRecords)} รายการ` : ""].filter(Boolean).join(" · ");
-    // ★ 2026-11-30 ผู้ใช้: "เพิ่ม" คำเตือนว่าไฟล์แบบ PDF ของโปรเจคจะถูกลบด้วย (เหมือนหน้าต่างลบใบ) → อ่านรายชื่อไฟล์ก่อนถาม · ใช้ชุดเดียวกันตอนลบ
+    // อ่านรายชื่อไฟล์ PDF ก่อนถาม เพื่อเตือนว่าจะถูกลบ · ใช้ชุดเดียวกันตอนลบ
     let pdfPaths = null; try { pdfPaths = await realReleaseApi.projectPdfPaths(project.id, project.code); } catch { pdfPaths = null; }
     const pdfNote = pdfPaths == null ? "ไฟล์แบบ PDF ของโปรเจคนี้ (ถ้ามี) จะถูกลบด้วย" : pdfPaths.length ? `ไฟล์แบบ PDF ของโปรเจคนี้ ${nc(pdfPaths.length)} ไฟล์ จะถูกลบด้วย` : "";
     const withPdf = (m) => { if (!pdfNote) return m; const re = /\n\n(?=พิมพ์รหัสโปรเจค|การลบกู้คืนไม่ได้ — พิมพ์)/; return re.test(m) ? m.replace(re, `\n\n${pdfNote}\n\n`) : `${m}\n\n${pdfNote}`; };
@@ -13873,7 +13700,7 @@ function ProjectEditModal({ project, impact, onClose, onSaved, onDeleted, admin,
 
     setBusy(true); setErr("");
     try {
-      // ★ 2026-11-24 เก็บรายชื่อไฟล์ PDF ของโปรเจคก่อนลบ (ลบแล้วอ่านคลังไม่ได้) → ลบโปรเจคสำเร็จแล้วจึงลบไฟล์
+      // เก็บรายชื่อ PDF ก่อนลบ (ลบแล้วอ่านคลังไม่ได้) → ลบโปรเจคสำเร็จแล้วจึงลบไฟล์
       if (pdfPaths == null) { try { pdfPaths = await realReleaseApi.projectPdfPaths(project.id, project.code); } catch { pdfPaths = []; } }
       await deleteProjectCascade(project.id);
       let pdfGone = 0; if (pdfPaths.length) { try { pdfGone = (await realReleaseApi.removePdfFiles(pdfPaths)).removed; } catch { pdfGone = 0; } if (pdfGone < pdfPaths.length) mlsToast(`ลบโปรเจคแล้ว แต่ไฟล์ PDF ยังค้าง ${pdfPaths.length - pdfGone} ไฟล์ (ฐานข้อมูลยังไม่เปิดสิทธิ์ลบไฟล์)`, "warn"); }
@@ -13931,8 +13758,8 @@ function ProjectEditModal({ project, impact, onClose, onSaved, onDeleted, admin,
             map.set(key, g);
           }
           orders = Array.from(map.values());
-          // ★ 2026-11-09 ตารางเดียว: ใบที่บันทึกจาก "ปล่อยงานใหม่" (release_plans) เป็นแถวของตัวเองเสมอ — แถวที่ไม่มี QR
-          //   (ผู้ใช้: เลขเดียวกันแต่คนละใบ ต้องขึ้นสองแถว · ลบแถวนี้ = ลบเฉพาะข้อมูลใบ ล็อต/QR ไม่ถูกลบ)
+          // ใบจาก release_plans เป็นแถวของตัวเองเสมอ (เลขเดียวกันคนละใบต้องขึ้นสองแถว)
+          // แถวที่ไม่มี QR ลบ = ลบเฉพาะข้อมูลใบ ล็อต/QR ไม่ถูกลบ
           if (projPlans) for (const pl of projPlans) orders.push({ order: pl.ro, date: pl.date || pl.createdAt, parts: 0, qty: 0, ids: [], key: "plan:" + pl.id, plan: pl, planOnly: true });
           const lotN = (o) => { const m = /\.0*(\d+)/.exec(String(o || "")); return m ? +m[1] : 0; };
           orders.sort((a, b) => ((roNumOf(b.order) ?? -1) - (roNumOf(a.order) ?? -1)) || (lotN(a.order) - lotN(b.order)) || ((b.planOnly ? 1 : 0) - (a.planOnly ? 1 : 0)) || (new Date(b.date) - new Date(a.date)));
@@ -13981,10 +13808,7 @@ function ProjectEditModal({ project, impact, onClose, onSaved, onDeleted, admin,
 
 // (ProjectCrud ถูกลบ — เป็นโค้ดตาย: SetupPage ไม่มีแท็บ "projects" · การจัดการโปรเจคอยู่ที่หน้า "โปรเจค" (ProjectsPage) แล้ว)
 
-// ─── ล้างข้อมูลสแกน (admin): ทั้ง Release / ราย Part / รายชิ้น — ลบบันทึกงาน + รีเซ็ตสถานะ ───
-// ─── ผู้ใช้ที่กำลังล็อกอินอยู่ + บังคับออกจากระบบ (เฉพาะ Admin) ───────────────────
-// ─── ★ รอบ 13: สถานะหน้าเครื่องทุกเครื่อง — ใครซิงค์ไม่ขึ้น / ไม่มีสัญญาณ / แอปรุ่นเก่า / นาฬิกาเพี้ยน ───
-//   ข้อมูลจาก station_ping (หน้าเครื่องส่งทุก 1 นาที + ทันทีที่สถานะเปลี่ยน) · admin / office / supervisor
+// ข้อมูลจาก station_ping (หน้าเครื่องส่งทุก 1 นาที + ทันทีที่สถานะเปลี่ยน) · admin / office / supervisor
 function StationHealthCard({ compact = false }) {
   const [lang] = useLang();
   const L = (th, en) => (lang === "en" ? en : th);
@@ -14328,13 +14152,13 @@ const DL_REASONS = {
   not_found: "QR/ล็อตถูกลบหรือแก้",
   project_closed: "โปรเจคถูกปิด",
   retry_exhausted: "ลองซิงค์หลายครั้งไม่สำเร็จ",
-  child_in_other_box: "ชิ้นอยู่บั้งอื่นแล้ว",   // ★ 2026-12-14 (#4) แพ็กชนกับอีกเครื่องตอนซิงค์
+  child_in_other_box: "ชิ้นอยู่บั้งอื่นแล้ว",   // แพ็กชนกับอีกเครื่องตอนซิงค์
   child_over_qty: "เกินจำนวนป้าย / ล็อต",
-  already_recorded: "ป้ายนี้บันทึกขั้นตอนนี้แล้ว",   // ★ 2026-12-15 (#5) สแกนจบงานซ้ำ / เกินล็อต ตอนซิงค์
+  already_recorded: "ป้ายนี้บันทึกขั้นตอนนี้แล้ว",   // สแกนจบงานซ้ำ / เกินล็อต ตอนซิงค์
   unit_qty: "ป้ายใบละชิ้นใส่เกิน 1",
   over_lot: "เกินจำนวนของล็อต",
 };
-// ★ 2026-12-15 (#5): รายละเอียดงานสแกนจบที่ไม่ถูกนับ (detail.type = scan_conflict) — การ์ด Admin + แถบหน้ารายงานข้อมูลสแกน
+// detail.type = scan_conflict — ใช้ทั้งการ์ด Admin และแถบหน้ารายงานข้อมูลสแกน
 function scanConflictLine(d, L = (th) => th) {
   const h = (d.holders || [])[0];
   const step = d.op_name ? ` · ${d.op_name}` : "";
@@ -14345,7 +14169,7 @@ function scanConflictLine(d, L = (th) => th) {
     : L(`ทำแล้ว ${fmtNum(d.done ?? 0)} / ${fmtNum(d.total ?? 0)}`, `done ${fmtNum(d.done ?? 0)} / ${fmtNum(d.total ?? 0)}`);
   return `${what} · ${why}`;
 }
-// ★ 2026-12-14 (#4): รายละเอียดชิ้นที่ชนตอนแพ็ก (detail.type = pack_conflict) — ใช้ทั้งการ์ด Admin และแถบหน้า Packing
+// detail.type = pack_conflict — ใช้ทั้งการ์ด Admin และแถบหน้า Packing
 function packConflictLine(d, L = (th) => th) {
   const h = (d.holders || [])[0];
   const where = d.reason === "child_in_other_box" && h
@@ -14414,7 +14238,6 @@ function DeadLetterCard() {
 
 // ─── ประวัติการแก้ไข (audit log) — ใครทำอะไรที่สำคัญ/ลบข้อมูลได้ (เฉพาะ Admin) ───
 const AUDIT_ACTIONS = {
-  // ★ รอบ 12 (B14): ทุก action ที่แอปบันทึก มีชื่ออ่านรู้เรื่อง (เดิมหลายตัวโชว์รหัสดิบ)
   edit_scan:           { label: "แก้สแกน", tone: "warning" },
   delete_scan:         { label: "ลบสแกน", tone: "danger" },
   clear_scan_step:     { label: "ล้างสแกนเฉพาะขั้นตอน", tone: "danger" },
@@ -14550,7 +14373,7 @@ function ClearScansCard() {
   const [progress, setProgress] = useState("");
   const [msg, setMsg] = useState(null);
   const [scanned, setScanned] = useState(null);   // Set ของ release_id ที่มีข้อมูลสแกน (null=ยังไม่โหลด)
-  useEffect(() => { getReleasesFull().then(setReleases).catch((e) => setMsg({ ok: false, text: "โหลดรายการ Release ไม่สำเร็จ: " + (e?.message || e) })); }, []);   // ★ ตรวจรอบ 3
+  useEffect(() => { getReleasesFull().then(setReleases).catch((e) => setMsg({ ok: false, text: "โหลดรายการ Release ไม่สำเร็จ: " + (e?.message || e) })); }, []);
 
   // โปรเจค (dedupe จาก releases) — ที่ยังทำอยู่ขึ้นก่อน · ปิดแล้วไว้ท้าย (ลิสต์สั้น เลือกง่าย)
   const projects = useMemo(() => {
@@ -14628,7 +14451,7 @@ function ClearScansCard() {
         setProgress("");
         setPreview({ machine_records: mr, scan_logs: sl, units: un, releases: rp, whole: true });
       } else if (scope === "group") {
-        const g = grpKey === "" ? null : groups[Number(grpKey)];   // ★ Number("")===0 → กันเผลอมองว่าเป็นชุดแรก
+        const g = grpKey === "" ? null : groups[Number(grpKey)];   // Number("")===0 → กันเผลอมองว่าเป็นชุดแรก
         if (!g) { mlsToast("เลือกชุด Release ก่อน", "warn"); return; }
         setPreview({ ...(await clearScansReleaseGroup(projId, g.releaseOrder, { preview: true })), grp: g });
       } else if (scope === "part") {
@@ -14636,7 +14459,7 @@ function ClearScansCard() {
         setPreview(await clearScansRelease(relId, { preview: true }));
       } else {
         if (!qr.trim()) { mlsToast("พิมพ์/สแกน QR ก่อน", "warn"); return; }
-        const u0 = await findUnitByQr(qr.trim()); const u = u0 && !u0._fromTemplate ? u0 : null;   // ★ 2026-12-03 แม่แบบ (ออฟไลน์) ไม่มี id ของชิ้น
+        const u0 = await findUnitByQr(qr.trim()); const u = u0 && !u0._fromTemplate ? u0 : null;   // แม่แบบ (ออฟไลน์) ไม่มี id ของชิ้น
         if (!u) { setMsg({ ok: false, text: "ไม่พบ QR นี้ในระบบ" }); return; }
         setPreview({ ...(await clearScansUnit(u.id, { preview: true })), unit: u });
       }
@@ -14672,7 +14495,7 @@ function ClearScansCard() {
       setMsg({ ok: true, text: `ลบแล้ว — บันทึกงานหน้าเครื่อง ${fmtNum(mr)} · สแกนสำนักงาน ${fmtNum(sl)} รายการ · รีเซ็ตสถานะชิ้นงานแล้ว` });
       setPreview(null); setGrpKey(""); setRelId(""); setQr(""); setProgress("");
     } catch (e) {
-      // ★ whole-project วนลบทีละชุด (ไม่ atomic) — ถ้าพังกลางคัน บอกว่าลบไปแล้วกี่ชุด กด "ลบ" ซ้ำลบต่อได้
+      // ลบทั้งโปรเจควนทีละชุด (ไม่ atomic) — พังกลางคันให้บอกว่าลบไปกี่ชุด กด "ลบ" ซ้ำลบต่อได้
       const partial = (scope === "project" && doneGroups > 0)
         ? ` (ลบไปแล้ว ${nc(doneGroups)}/${nc(groups.length)} ชุด — กด “ลบข้อมูลสแกน” ซ้ำเพื่อลบส่วนที่เหลือ)` : "";
       setMsg({ ok: false, text: "ลบไม่สำเร็จ: " + (e?.message || e) + partial });
@@ -14773,7 +14596,6 @@ function SetupPage() {
   });
   const [lang] = useLang();
   const L = (th, en) => (lang === "en" ? en : th);
-  // ★ 2026-10-26: 9 แท็บ → 4 (ผู้ใช้: "ไม่ซับซ้อน ใช้งานง่าย") · ขั้นตอน → ระบบ · แผนก → พนักงาน
   const TABS = [
     { key: "machines", label: L("สถานีงาน", "Stations") },
     { key: "employees", label: L("พนักงาน", "Employees") },
@@ -14927,6 +14749,7 @@ function RestoreModal({ backup, onClose, onDone }) {
               <div style={{ fontWeight: 700, color: "var(--accent-dk)", marginBottom: 4 }}>กู้เฉพาะที่หายไป (แนะนำ)</div>
               <div style={{ fontSize: 12.5, color: "var(--muted)", lineHeight: 1.6 }}>
                 คืนเฉพาะ Part / Release / QR / ใบ Release / BOM / วัสดุ / Packing ที่ถูกลบไป — <b>ข้อมูลเดิมและงานที่สแกนใหม่ทั้งหมดยังอยู่ครบ</b> ไม่ทับข้อมูลปัจจุบัน
+                <div>สแกนที่ล้างทีละขั้นตอน / ทีละชิ้น ไม่กลับมา · ที่ล้างทั้ง Release / ทั้งโปรเจค จะกลับมา</div>
               </div>
             </button>
             <button onClick={() => setMode("replace")}
@@ -14934,6 +14757,7 @@ function RestoreModal({ backup, onClose, onDone }) {
               <div style={{ fontWeight: 700, color: "var(--danger-hi)", marginBottom: 4 }}>ย้อนทั้งโปรเจคกลับวันนั้น</div>
               <div style={{ fontSize: 12.5, color: "var(--muted)", lineHeight: 1.6 }}>
                 โครงโปรเจคกลับเป็นสภาพวันนั้นเป๊ะ — <b style={{ color: "var(--danger-hi)" }}>การสแกนที่เกิดหลังวันนั้นบนโปรเจคนี้จะหายไป</b> (ต้องพิมพ์รหัสยืนยัน)
+                <div>และสแกนที่เคยล้าง / ลบไปหลังวันนั้น จะกลับมาด้วย</div>
               </div>
             </button>
           </div>
@@ -14955,8 +14779,9 @@ function RestoreModal({ backup, onClose, onDone }) {
         </>
       ) : (
         <>
-          <div style={{ fontSize: 13.5, lineHeight: 1.7, marginBottom: 8, color: "var(--danger-hi)", fontWeight: 600 }}>
+          <div style={{ fontSize: 13.5, lineHeight: 1.7, marginBottom: 8, color: "var(--bad-fg)", fontWeight: 600 }}>
             ⚠ ย้อนทั้งโปรเจคกลับไปวันนั้น — การสแกนที่เกิดหลัง {fmtDT(backup.taken_at)} บนโปรเจคนี้จะหายไปถาวร
+            <div>⚠ สแกนที่เคยล้าง / ลบไปหลังวันนั้น จะกลับมาด้วย — ถ้าแค่ต้องการของที่หาย ให้ใช้ "กู้เฉพาะที่หายไป"</div>
           </div>
           <div style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.6, marginBottom: 12 }}>
             พิมพ์รหัสโปรเจค <b style={{ fontFamily: "var(--font-mono)", color: "var(--text)" }}>{code}</b> เพื่อยืนยัน
@@ -15110,7 +14935,7 @@ function BackupCard() {
       setImpErr("รูปแบบไฟล์ไม่ถูกต้อง (ไม่พบส่วน tables) — ใช้ไฟล์ที่ดาวน์โหลดจากแอปนี้");
       return;
     }
-    const extra = dump?.extra && typeof dump.extra === "object" ? dump.extra : null;   // ★ รอบ 12 (B30): ตารางเสริม (Modify · Material · …)
+    const extra = dump?.extra && typeof dump.extra === "object" ? dump.extra : null;   // ตารางเสริม (Modify · Material · …)
     const rows = Object.values(tables).reduce((s, arr) => s + (Array.isArray(arr) ? arr.length : 0), 0)
       + (extra ? Object.values(extra).reduce((s, arr) => s + (Array.isArray(arr) ? arr.length : 0), 0) : 0);
     if (!(await askConfirm({ message: `นำเข้าไฟล์ "${file.name}" (${fmtNum(rows)} แถว)?\n\nระบบจะ "เติมเฉพาะข้อมูลที่หายไป" กลับเข้าระบบ — ของเดิมและงานที่ทำใหม่ทั้งหมดจะไม่ถูกทับ`, tone: "warn", confirmText: "นำเข้า", cancelText: "ยกเลิก" }))) return;
@@ -15134,7 +14959,7 @@ function BackupCard() {
       }
       const inserted = Object.values(byTable).reduce((s, n) => s + (Number(n) || 0), 0);
       setImpResult({ inserted, byTable, name: file.name, note: extraNote });
-      auditRecord("import_backup", "backup", null, { name: file.name, mode: "merge", records: inserted });   // ★ รอบ 12 (B14)
+      auditRecord("import_backup", "backup", null, { name: file.name, mode: "merge", records: inserted });
     } catch (e2) {
       setImpErr("นำเข้าไม่สำเร็จ: " + (e2?.message || e2) + " — ตรวจว่ารัน migration-backup-import.sql ใน Supabase แล้วหรือยัง");
     }
@@ -15225,11 +15050,8 @@ function BackupCard() {
   );
 }
 
-// ── ซิงค์ "ขั้นตอนที่เครื่องทำได้" (machine_operations) ให้ตรงกับที่เลือก ──────────
-// ความสามารถผูกกับ "เครื่องจักร" (ไม่ใช่พนักงาน) — หน้าเครื่องอ่านตารางนี้ไปทำปุ่มเลือกขั้นตอน
-// ตั้งได้ทั้งจากแท็บเครื่องจักร (ความสามารถ) และจากฟอร์มพนักงาน (ขั้นตอนประจำ) — แหล่งข้อมูลเดียวกัน
-// ★ 2026-11-17 (SIM4 F5): ขั้นตอนเป็นของ "เครื่อง" (ทุกคนที่ใช้เครื่องนี้) — ฟอร์มพนักงานจะเปลี่ยนของเครื่องต้องถามก่อน
-//   เดิมเพิ่มพนักงานแล้วแตะชิป (คิดว่าเลือก) = เอาขั้นตอนออกจากเครื่องของทุกคนเงียบ ๆ · ไม่ต่างจากเดิม = ไม่ถาม · ยกเลิก = บันทึกพนักงานอย่างเดียว
+// ความสามารถผูกกับ "เครื่องจักร" (ไม่ใช่พนักงาน) หน้าเครื่องอ่านไปทำปุ่มเลือกขั้นตอน · แก้ได้ทั้งแท็บเครื่องและฟอร์มพนักงาน
+// ฟอร์มพนักงานจะเปลี่ยนของเครื่องต้องถามก่อน (มีผลกับทุกคน) · ไม่ต่างจากเดิม = ไม่ถาม · ยกเลิก = บันทึกพนักงานอย่างเดียว
 async function confirmMachineOpsChange({ machineId, newIds, caps = [], machines = [], operations = [] }) {
   const before = [...new Set(caps.filter((c) => c.machine_id === machineId).map((c) => c.operation_id))];
   const after = [...new Set(newIds || [])];
@@ -15250,11 +15072,8 @@ async function syncMachineOps(machineId, selectedIds, _caps) {
   await setMachineOps(machineId, [...new Set(selectedIds)]);
 }
 
-// ปุ่มแตะเลือกขั้นตอนได้หลายอัน (chip) — ใช้ทั้งฟอร์มเพิ่ม/แก้ไขพนักงาน
-// ─── op_type → "หน้าปลายทาง" (terminal/แผนก) ที่ขั้นตอนนี้ขับ ───────────────────
-// ★ ต้องตรงกับ Station.jsx: opDept() + DEPT_META (แผนก/URL) — ใช้ให้หน้า Setup อธิบายตัวเองว่า
-//   "ขั้นตอนนี้/สถานีนี้จะเข้าหน้าไหน" เพื่อกันตั้งค่าผิด (เช่น 2 สเตชันแพ็กใช้ 'แพ็ก' ตัวเดียวกัน = ไม่แยก)
-// เทส: test_63_src_sync (ข้อ 2)
+// op_type → หน้าปลายทาง (แผนก) ต้องตรงกับ Station.jsx: opDept() + DEPT_META
+// ใช้อธิบายในหน้า Setup ว่าขั้นตอน/สถานีเข้าหน้าไหน · เทส: test_63_src_sync (ข้อ 2)
 const OP_TYPE_DEST = {
   machining:  { th: "หน้าเครื่อง (ตัด/เจาะ/บาก…)", path: "/station" },
   assembly:   { th: "หน้าประกอบ · ซับ",            path: "/assembly" },
@@ -15313,23 +15132,17 @@ function OpMultiPick({ operations, selected, onToggle, machineChosen }) {
   );
 }
 
-
-// แก้ไขเครื่องจักร — ชื่อ / ประเภท / ขั้นตอนที่ทำได้ (ความสามารถ) + ลบ · ในที่เดียว
-// (ต้องกด "แก้ไข" ก่อนถึงจะลบหรือแก้ความสามารถได้ · รหัสเครื่องแก้ไม่ได้ — เป็นตัวระบุตัวตน)
-// ปุ่มลัด "เพิ่มขั้นตอนที่ยังไม่มี" — ติ๊กแล้วสร้างขั้นตอนให้อัตโนมัติตอนบันทึก
-// match = วิธีเช็กว่ามีขั้นตอนนี้อยู่แล้วไหม · แพ็กแยกด้วย op_type (คนละหน้า) · MILLING เป็นงานเครื่อง (เหมือน ตัด/เจาะ) จึงเช็กด้วยชื่อ
-// ★ 2026-10-26: เหตุผลจาก create_operation/set_operation_type → ข้อความที่แอดมินแก้เองได้
+// รหัสเครื่องแก้ไม่ได้ (ตัวระบุตัวตน) · match = วิธีเช็กว่ามีขั้นตอนแล้ว: แพ็กแยกด้วย op_type (คนละหน้า)
+// MILLING เป็นงานเครื่อง (เหมือน ตัด/เจาะ) จึงเช็กด้วยชื่อ
 const opReasonTh = (r) => (r === "bad_type" ? "ฐานข้อมูลยังไม่รู้จักประเภทงานนี้ (เช่น ติดกระจก) — รัน migration-glazing-optype.sql ใน Supabase › SQL Editor ก่อน แล้วกดบันทึกใหม่" : (r || "unknown"));
 const QUICK_ADD_CHIPS = [
   { key: "pack_panel", name: "แพ็กแผง",       op_type: "pack_panel", match: (o) => o.op_type === "pack_panel" },
   { key: "pack_site",  name: "แพ็กไซต์ไอเทม", op_type: "pack_site",  match: (o) => o.op_type === "pack_site" },
   { key: "milling",    name: "กัด",           op_type: "machining",  match: (o) => { const n = String(o.name || "").trim(); return n === "กัด" || n.toUpperCase() === "MILLING"; } },
-  { key: "glazing",    name: "ติดกระจก",      op_type: "glazing",    match: (o) => o.op_type === "glazing" },   // ★ รอบ 22
+  { key: "glazing",    name: "ติดกระจก",      op_type: "glazing",    match: (o) => o.op_type === "glazing" },
 ];
-// ═══ ★ 2026-10-26: ตั้งค่า › สถานีงาน (แบบใหม่ — ผู้ใช้: "ไม่ซับซ้อน ใช้งานง่าย") ═══════════════
-//   จัดกลุ่มตาม "หน้าที่แท็บเล็ตจะเปิด" · แตะการ์ด = แก้ไข · เพิ่ม/แก้ใช้หน้าต่างเดียวกัน
-//   เลือก "สถานีนี้ทำงานอะไร" 1 อย่าง (แทนการติ๊กขั้นตอนเอง ซึ่งเคยทำให้ตั้งผิดหน้า เช่น Glazing ไปขึ้นหน้าซับ)
-//   งานเครื่อง → ติ๊ก ตัด/บาก/กัด/เจาะ… + รูปแบบการสแกน · งานอื่น → ระบบหา/สร้างขั้นตอนประเภทนั้นให้เอง
+// จัดกลุ่มตามหน้าที่แท็บเล็ตจะเปิด · เลือกงานของสถานีอย่างเดียว (ติ๊กขั้นตอนเองทำให้ตั้งผิดหน้าได้)
+// งานเครื่อง → ติ๊กขั้นตอน + รูปแบบสแกน · งานอื่น → ระบบหา/สร้างขั้นตอนประเภทนั้นให้
 const STATION_TYPES = [
   { key: "machine",    th: "งานเครื่อง",      en: "Machining",      subTh: "ตัด · บาก · กัด · เจาะ", subEn: "cut · notch · mill · drill", path: "/station", color: "var(--ok-fg)" },
   { key: "assembly",   th: "ประกอบซับ (Sub-Assembly)", en: "Sub-assembly",   path: "/assembly",      op_type: "assembly",   def: "ประกอบ",        color: "var(--violet)" },
@@ -15370,7 +15183,7 @@ function StationsPage() {
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState(null);
   const [openNone, setOpenNone] = useState(false);
-  const [emps, setEmps] = useState([]);   // ★ 2026-11-04 สถานี = บัญชีล็อกอิน (รหัสเดียวกัน เช่น CT-065)
+  const [emps, setEmps] = useState([]);   // สถานี = บัญชีล็อกอิน (รหัสเดียวกัน เช่น CT-065)
   const [bulkBusy, setBulkBusy] = useState(false);
   const [lang] = useLang();
   const L = (th, en) => (lang === "en" ? en : th);
@@ -15517,7 +15330,7 @@ function StationModal({ machine, operations, caps, emps = [], onClose, onSaved }
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const T = STYPE[stype];
-  // ★ 2026-11-04 ผู้ใช้: "สถานีกับคนงานเป็นอันเดียวกัน — รหัสล็อกอิน CT-065 ก็เป็นของเครื่อง CT-065"
+  // สถานีกับคนงานเป็นอันเดียวกัน — รหัสล็อกอิน CT-065 เป็นของเครื่อง CT-065
   const accCode = String(form.code || "").trim();   // แสดงตามที่พิมพ์ (บัญชีที่สร้างใช้รหัสนี้ตรง ๆ) · เทียบแบบไม่สนตัวพิมพ์
   const acc = accCode ? emps.find((e) => String(e.code || "").trim().toUpperCase() === accCode.toUpperCase()) || null : null;
   const accBound = !!(acc && !isNew && acc.machine_id === machine.id);
@@ -15528,7 +15341,6 @@ function StationModal({ machine, operations, caps, emps = [], onClose, onSaved }
   function toggleM(id) { setMSel((s0) => { const n = new Set(s0); n.has(id) ? n.delete(id) : n.add(id); return n; }); }
 
   async function opIdFor(t) {
-    // ขั้นตอนประเภทนี้ที่สถานีมีอยู่แล้ว → ใช้ตัวเดิม · ไม่มี → ตัวแรกในระบบ · ไม่มีเลย → สร้างให้
     const mine = info.ops.filter((o) => o.op_type === t.op_type).map((o) => o.id);
     if (mine.length) return mine;
     let ops = await listRows("operations", { order: "seq" });
@@ -15751,7 +15563,7 @@ const OP_TYPES = [
   { value: "pack_panel", label: "แพ็กแผง (pack panel)" },
   { value: "pack_site", label: "แพ็กไซต์ไอเทม (pack site item)" },
   { value: "packing", label: "แพ็ก · รวมทุกบั้ง (packing)" },
-  { value: "glazing", label: "ติดกระจก (glazing)" },   // ★ รอบ 22: หน้าต่าง/แผงที่ประกอบเสร็จ → ติดกระจก → นับยอดแยก
+  { value: "glazing", label: "ติดกระจก (glazing)" },   // หน้าต่าง/แผงที่ประกอบเสร็จ → ติดกระจก → นับยอดแยก
 ];
 function OperationsCrud() {
   const [rows, setRows] = useState([]);
@@ -15772,7 +15584,7 @@ function OperationsCrud() {
       setForm({ op_type: "machining" }); load();
     } catch (e) { mlsToast("เพิ่มขั้นตอนไม่สำเร็จ: " + (e?.message || e), "error"); }
   }
-  // ★ รอบ 12 (B13): เปลี่ยนประเภทงาน = ย้าย "ประวัติสแกนทั้งหมด" ของขั้นตอนนี้ไปแผนกใหม่ + สเตชันที่ใช้ขั้นตอนนี้เปลี่ยนหน้า → ถามก่อน + บันทึก audit
+  // เปลี่ยนประเภทงาน = ประวัติสแกนทั้งหมดของขั้นตอนย้ายแผนก + สเตชันที่ใช้เปลี่ยนหน้า → ถามก่อน + บันทึก audit
   async function changeType(id, op_type) {
     const row = rows.find((r) => r.id === id);
     const from = row?.op_type || "machining";
@@ -15793,7 +15605,6 @@ function OperationsCrud() {
     } catch (e) { mlsToast("เปลี่ยนประเภทไม่สำเร็จ: " + (e?.message || e), "error"); }
   }
   async function remove(id) {
-    // ★ 2026-12-14 บอกชื่อขั้นตอนที่จะลบ (เดิม "ลบขั้นตอนนี้?" เฉยๆ — กดผิดแถวแล้วไม่รู้ตัว)
     const row = rows.find((r) => r.id === id);
     const nm = row ? opLabel(row.name, lang) : "";
     const en = lang === "en";
@@ -15853,7 +15664,6 @@ function SimpleCrud({ table, fields }) {
 
   async function add() {
     if (!form[fields[0].key]) return;
-    // ★ 2026-10-10 ตรวจรอบ 3: เดิมไม่มี try → ชื่อซ้ำ/ไม่มีสิทธิ์ = กดแล้วเงียบ
     try { await insertRow(table, form); }
     catch (e) {
       const m = String(e?.message || e);
@@ -15863,7 +15673,6 @@ function SimpleCrud({ table, fields }) {
     setForm({}); load();
   }
   async function remove(id) {
-    // ★ 2026-12-14 บอกชื่อรายการที่จะลบ (ค่าในช่องแรก เช่น ชื่อแผนก) — เดิม "ลบรายการนี้?" เฉยๆ
     const row = rows.find((r) => r.id === id);
     const nm = row ? String(row[fields[0].key] ?? "") : "";
     const en = lang === "en";
@@ -15898,7 +15707,7 @@ function SimpleCrud({ table, fields }) {
   );
 }
 
-// ★ 2026-10-08: บัญชีเครื่องมักตั้งรหัสพนักงาน = รหัสเครื่อง (เช่น CT-068) → หาเครื่องที่รหัสตรงกันให้เอง
+// บัญชีเครื่องมักตั้งรหัสพนักงาน = รหัสเครื่อง (เช่น CT-068) → หาเครื่องที่รหัสตรงกันให้เอง
 const codeKey = (s) => String(s ?? "").trim().toUpperCase();
 function machineByCode(machines, code) {
   const k = codeKey(code);
@@ -15914,8 +15723,8 @@ const multiOpNeedsMachine = (lang) => (lang === "en"
   ? "Choose a machine/station first — multiple operations are stored on the machine (without a machine only one operation can be kept)"
   : "เลือกเครื่อง/สถานีก่อน — ขั้นตอนหลายอันเก็บไว้กับเครื่อง (ถ้าไม่ผูกเครื่อง จะเก็บได้ขั้นตอนเดียว)");
 
-// ★ 2026-10-10: ช่องติ๊ก "ล็อกอินได้หลายเครื่องพร้อมกัน" (เฉพาะบัญชีที่ผูกเครื่อง · ต้องรัน migration-multi-session.sql)
-function MultiSessionToggle({ checked, onChange, missing, disabled, failed = false }) {   // ★ 2026-10-10 ตรวจรอบ 2: failed = โหลดรายชื่อไม่สำเร็จ → ล็อกช่อง (ไม่โชว์ค่าผิด)
+// เฉพาะบัญชีที่ผูกเครื่อง · ต้องรัน migration-multi-session.sql
+function MultiSessionToggle({ checked, onChange, missing, disabled, failed = false }) {   // failed = โหลดรายชื่อไม่สำเร็จ → ล็อกช่อง (ไม่โชว์ค่าผิด)
   return (
     <div style={{ margin: "4px 0 10px", padding: "10px 12px", borderRadius: 10, border: "1px solid var(--border)", background: "var(--surface-2, #f6f8f7)" }}>
       <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: disabled || missing ? "default" : "pointer", fontSize: 13.5, fontWeight: 600 }}>
@@ -15935,7 +15744,6 @@ function MultiSessionToggle({ checked, onChange, missing, disabled, failed = fal
 }
 
 function EmployeeEditModal({ employee, departments, machines, operations, caps = [], onClose, onSaved, multiSession = null }) {
-  // ★ 2026-10-08: ยังไม่ผูกเครื่อง แต่มีเครื่องรหัสเดียวกับพนักงาน → เลือกให้เลย (โชว์บอก · กดเปลี่ยนได้ก่อนบันทึก)
   const [lang] = useLang();
   const L = (th, en) => (lang === "en" ? en : th);
   const codeMatch = !employee.machine_id ? machineByCode(machines, employee.code) : null;
@@ -15947,9 +15755,8 @@ function EmployeeEditModal({ employee, departments, machines, operations, caps =
     machine_id: initMachine,
     password: "", // เว้นว่าง = ไม่เปลี่ยนรหัสผ่าน
   });
-  // ขั้นตอนประจำ = เลือกได้หลายอัน · ค่าเริ่ม = "ความสามารถของเครื่อง" ที่ผูกอยู่
-  // ★ 2026-10-08 (แก้ "แก้ไขแล้วค่าเดิมหาย"): เครื่องยังไม่มีความสามารถ / ยังไม่ผูกเครื่อง → โชว์ขั้นตอนเดิมของพนักงาน (operation_id)
-  //   และจะ "ไม่เขียนความสามารถของเครื่อง" ถ้าไม่ได้แตะชิปขั้นตอน (opsDirty) → ไม่เผลอล็อกเครื่อง "ไม่จำกัด" เหลือขั้นตอนเดียว
+  // ขั้นตอนประจำเลือกได้หลายอัน ค่าเริ่ม = ความสามารถของเครื่อง · ไม่มี/ยังไม่ผูก → โชว์ operation_id เดิมของพนักงาน
+  // ไม่ได้แตะชิป (opsDirty) = ไม่เขียนความสามารถเครื่อง กันล็อกเครื่อง "ไม่จำกัด" เหลือขั้นตอนเดียว
   const capsForMachine = (mid) => new Set(caps.filter((c) => c.machine_id === mid).map((c) => c.operation_id));
   const initOps = (mid) => {
     const s = mid ? capsForMachine(mid) : new Set();
@@ -15961,8 +15768,7 @@ function EmployeeEditModal({ employee, departments, machines, operations, caps =
   const [autoPicked, setAutoPicked] = useState(!!codeMatch);
   // multiSession = { ok, missing, ids:Set } จาก EmployeeCrud · null = ยังโหลดไม่เสร็จ
   const multiInit = !!(multiSession && multiSession.ids && multiSession.ids.has(employee.id));
-  // ★ 2026-10-10: เขียนเฉพาะเมื่อ "ติ๊กเปลี่ยนเอง" (multiDirty) — เดิมเปิดหน้าต่างก่อนรายชื่อโหลดเสร็จ = ค่าเริ่ม false
-  //   แล้วกดบันทึกเรื่องอื่น (เช่นชื่อ) → ปิด "ล็อกอินหลายเครื่อง" ไปเงียบๆ
+  // เขียนเฉพาะเมื่อติ๊กเปลี่ยนเอง — รายชื่อยังโหลดไม่เสร็จค่าเริ่มเป็น false บันทึกเรื่องอื่นจะปิดหลายเครื่องเงียบๆ
   const [multiDirty, setMultiDirty] = useState(false);
   const [multiPick, setMultiPick] = useState(false);
   const multi = multiDirty ? multiPick : multiInit;
@@ -15984,10 +15790,10 @@ function EmployeeEditModal({ employee, departments, machines, operations, caps =
     if (!form.name.trim()) { setErr("กรอกชื่อให้ครบ"); return; }
     if (!form.machine_id && opSel.size > 1) { setErr(multiOpNeedsMachine(lang)); return; }
     setBusy(true); setErr("");
-    let empSaved = false;   // ★ 2026-10-10 ตรวจรอบ 3: ข้อมูลหลักบันทึกแล้ว แต่ขั้นตอน/หลายเครื่องพลาด → บอกให้ชัด (เดิม "บันทึกไม่สำเร็จ" ทั้งก้อน)
+    let empSaved = false;   // ข้อมูลหลักบันทึกแล้วแต่ขั้นตอน/หลายเครื่องพลาด → ต้องบอกให้ชัด
     try {
       const opIds = orderedOpIds(operations, opSel);
-      // ขั้นตอนตั้งต้น: ยังอยู่ในชุดที่เลือก → คงของเดิม · ไม่อยู่แล้ว → ตัวแรกตามลำดับ
+      // ขั้นตอนตั้งต้น: ยังอยู่ในชุดที่เลือก → คงเดิม · ไม่อยู่แล้ว → ตัวแรกตามลำดับ
       const defOp = employee.operation_id && opSel.has(employee.operation_id) ? employee.operation_id : (opIds[0] || null);
       // บันทึกผ่าน RPC — DB จัดการ bcrypt เอง client ไม่แตะ hash (แก้ C2/H1)
       await upsertEmployee({
@@ -16002,7 +15808,7 @@ function EmployeeEditModal({ employee, departments, machines, operations, caps =
         active: employee.active,
       });
       empSaved = true;
-      // ★ รอบ 12 (B14): บันทึกการแก้พนักงาน (สิทธิ์/รหัสผ่าน/เครื่อง) — ไม่เก็บรหัสผ่านจริง บอกแค่ว่าเปลี่ยน
+      // ไม่เก็บรหัสผ่านจริงใน audit บอกแค่ว่าเปลี่ยน
       auditRecord("employee_update", "employee", employee.id, {
         code: employee.code, name: form.name.trim(),
         before: { role: employee.role, machine: employee.machine_id || null, name: employee.name },
@@ -16081,7 +15887,7 @@ function EmployeeEditModal({ employee, departments, machines, operations, caps =
         </div>
       )}
       <Field label={employee?.id ? "ตั้งรหัสผ่านใหม่ (เว้นว่าง = ไม่เปลี่ยน)" : "รหัสผ่าน"}>
-        {/* ★ 2026-10-15: เดิม placeholder เป็นจุด •••• → กดตาแล้วนึกว่าเห็นรหัสเดิมไม่ได้ · ช่องนี้ว่างเสมอ (ระบบเก็บรหัสแบบเข้ารหัส ดูรหัสเดิมไม่ได้) */}
+        {/* ช่องนี้ว่างเสมอ — ระบบเก็บรหัสแบบเข้ารหัส ดูรหัสเดิมไม่ได้ */}
         <PasswordField className="input" value={form.password} autoComplete="new-password"
           onChange={(e) => setForm({ ...form, password: e.target.value })}
           placeholder={employee?.id ? "พิมพ์รหัสใหม่ — ไม่ใส่ = ใช้รหัสเดิม" : "ตั้งรหัสผ่าน"} />
@@ -16144,8 +15950,8 @@ function EmployeeCrud() {
   }, []);
   useEffect(() => { load(); }, [load]);
 
-  // เลือกเครื่อง → ดึงความสามารถเดิมของเครื่องนั้นมาแสดง (กันเผลอลบทิ้งตอนบันทึก)
-  //   keepOps = เลือกให้อัตโนมัติจากรหัส แต่ผู้ใช้ติ๊กขั้นตอนไว้แล้ว → คงที่ติ๊กไว้ (จะเขียนลงเครื่องตอนบันทึก)
+  // ดึงความสามารถของเครื่องมาแสดง (กันเผลอลบทิ้งตอนบันทึก)
+  // auto (เลือกให้จากรหัส) แต่ผู้ใช้ติ๊กขั้นตอนไว้แล้ว → คงที่ติ๊ก (เขียนลงเครื่องตอนบันทึก)
   function chooseMachine(mid, { auto = false } = {}) {
     setForm((f) => ({ ...f, machine_id: mid }));
     if (!auto) setMachineTouched(true);
@@ -16165,7 +15971,7 @@ function EmployeeCrud() {
     if (m && m.id !== form.machine_id) chooseMachine(m.id, { auto: true });
     else if (!m && form.machine_id && !opsDirty) { setForm((f) => ({ ...f, code: v, machine_id: "" })); setOpSel(new Set()); }
   }
-  // ★ 2026-10-08: พนักงานที่ยังไม่ผูกเครื่อง แต่มีเครื่องรหัสเดียวกัน → ผูกให้ทีเดียว (คงขั้นตอนตั้งต้นเดิมไว้)
+  // ยังไม่ผูกเครื่องแต่มีเครื่องรหัสเดียวกัน → ผูกให้ทีเดียว (คงขั้นตอนตั้งต้นเดิม)
   const unboundMatches = rows
     .filter((r) => !r.machine_id && r.role === "operator")
     .map((r) => ({ r, m: machineByCode(machines, r.code) }))
@@ -16208,7 +16014,7 @@ function EmployeeCrud() {
         department_id: form.department_id || null,
         machine_id: form.machine_id || null, operation_id: opIds[0] || null,
       });
-      auditRecord("employee_create", "employee", null, { code: form.code, name: form.name, after: { role: form.role }, before: { role: null } });   // ★ รอบ 12 (B14)
+      auditRecord("employee_create", "employee", null, { code: form.code, name: form.name, after: { role: form.role }, before: { role: null } });
     } catch (e) {
       // แสดง error จริงให้ครบ (เช่น RPC signature ไม่ตรง / unauthorized / รหัสซ้ำ)
       const text = isDuplicateError(e)
@@ -16230,13 +16036,12 @@ function EmployeeCrud() {
     setForm({ role: "operator" }); setOpSel(new Set()); setOpsDirty(false); setMachineTouched(false); setBusy(false); load();
   }
   async function toggle(r) {
-    // ★ 2026-10-10 ตรวจรอบ 3: แตะป้ายครั้งเดียว = ปิดบัญชีทันที (พนักงานล็อกอินไม่ได้) → ถามก่อนเฉพาะตอน "ปิด"
+    // ปิดบัญชี = ล็อกอินไม่ได้ → ถามก่อนเฉพาะตอนปิด
     if (r.active && !(await askConfirm({ message: `ปิดใช้งานบัญชี ${r.code || ""} ${r.name || ""}?\nปิดแล้วล็อกอินไม่ได้ (ประวัติงานยังอยู่ · เปิดคืนได้)`, tone: "warn", confirmText: "ปิดใช้งาน", cancelText: "ยกเลิก" }))) return;
     try { await setEmployeeActive(r.id, !r.active); load(); }
     catch (e) { mlsToast("เปลี่ยนสถานะไม่สำเร็จ: " + e.message, "error"); }
   }
 
-  // ★ 2026-10-26: ตั้งค่าแบบใหม่ — ค้นหา + ปุ่ม "+ เพิ่มพนักงาน" (ฟอร์มพับไว้ ไม่กินที่บนสุด)
   const eq = empQ.trim().toLowerCase();
   const empRows = eq ? rows.filter((r) => `${r.code} ${r.name}`.toLowerCase().includes(eq)) : rows;
   return (
@@ -16357,7 +16162,7 @@ const kindLabel = (k) => (PM_KINDS.find((x) => x.value === (k || "part"))?.label
 // ลายเซ็น BOM (ลูก:จำนวน เรียงตาม id) — เทียบว่าแก้ไปจากตอนโหลดหรือยัง
 const bomSig = (list) => list.map((r) => `${r.child_pm_id}:${Number(r.qty) || 0}`).sort().join(",");
 
-// ★ 2026-12-15 #2: ประวัติแก้ BOM (ก่อน → หลัง) — 1 กลุ่ม = กดบันทึก 1 ครั้ง · ใหม่อยู่บน · แสดงเฉพาะลูกที่เปลี่ยน
+// 1 กลุ่ม = กดบันทึก 1 ครั้ง · ใหม่อยู่บน · แสดงเฉพาะลูกที่เปลี่ยน
 const BOM_SRC_LABEL = { part_master: "Part Master", bunk_import: "นำเข้าบั้ง", release: "ปล่อยงาน", plan: "แผนปล่อยงาน", library: "คลังแบบ", unknown: "ไม่ระบุที่มา" };
 const BOM_CHANGE_LABEL = { add: "เพิ่ม", remove: "เอาออก", qty: "แก้จำนวน" };
 function BomHistoryPanel({ parentId }) {
@@ -16425,9 +16230,9 @@ function BomEditorModal({ parent, allParts, onClose, onSaved }) {
   const [pickQty, setPickQty] = useState(1);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const [loadErr, setLoadErr] = useState("");   // ★ 2026-10-10 ตรวจรอบ 3: โหลด BOM เดิมไม่ได้ → ห้ามบันทึก (กันทับ BOM จริงเป็นว่าง)
+  const [loadErr, setLoadErr] = useState("");   // โหลด BOM เดิมไม่ได้ → บันทึกไม่ได้ (กันทับ BOM จริงเป็นว่าง)
   const [loadTick, setLoadTick] = useState(0);
-  const [showHist, setShowHist] = useState(false);   // ★ 2026-12-15 #2 ประวัติแก้ BOM
+  const [showHist, setShowHist] = useState(false);
 
   const candidates = useMemo(
     () => allParts.filter((p) => p.project_id === parent.project_id && p.id !== parent.id),
@@ -16453,7 +16258,7 @@ function BomEditorModal({ parent, allParts, onClose, onSaved }) {
     setRows([...rows, { child_pm_id: pick, qty: Math.max(1, Number(pickQty) || 1), part_no: c?.part_no, part_name: c?.part_name, kind: c?.kind }]);
     setPick(""); setPickQty(1); setErr("");
   }
-  // ★ 2026-12-14 กด "ลบ" = ขีดฆ่าแถว (ยังไม่ลบ) · ปุ่มกลายเป็น "คืน" · ลบจริงตอนกด "บันทึก BOM" เท่านั้น
+  // "ลบ" แค่ขีดฆ่าแถว (กดคืนได้) · ลบจริงตอนกด "บันทึก BOM"
   const toggleRemove = (id) => setRows(rows.map((r) => (r.child_pm_id === id ? { ...r, removed: !r.removed } : r)));
   const setQty = (id, q) => setRows(rows.map((r) => (r.child_pm_id === id ? { ...r, qty: Math.max(1, Number(q) || 1) } : r)));
   const kept = rows ? rows.filter((r) => !r.removed) : [];
@@ -16477,7 +16282,7 @@ function BomEditorModal({ parent, allParts, onClose, onSaved }) {
     try {
       const res = await setBom(parent.id, kept.map((r) => ({ child_pm_id: r.child_pm_id, qty: r.qty })), "part_master");
       if (res?.ok) {
-        auditRecord("set_bom", "part_master", parent.id, { part_no: parent.part_no, parts: kept.length, qty: kept.reduce((a, r) => a + (Number(r.qty) || 0), 0) });   // ★ รอบ 12 (B14)
+        auditRecord("set_bom", "part_master", parent.id, { part_no: parent.part_no, parts: kept.length, qty: kept.reduce((a, r) => a + (Number(r.qty) || 0), 0) });
         mlsToast("บันทึก BOM แล้ว", "success"); onSaved && onSaved(); onClose();
       }
       else setErr("บันทึกไม่สำเร็จ" + (res?.reason ? ` (${res.reason})` : ""));
@@ -16545,7 +16350,6 @@ function BomEditorModal({ parent, allParts, onClose, onSaved }) {
   );
 }
 
-// ★ รอบ 11 (B2): แก้ข้อมูลเบอร์ (ชื่อ · INV · น้ำหนัก/ชิ้น · ความยาว/ชิ้น) + เติมน้ำหนักให้สแกนที่บันทึก 0 กก.
 function PartMasterEditModal({ part, projectCode, onClose, onSaved }) {
   const [f, setF] = useState({
     part_name: part.part_name || "", material: part.material || "",
@@ -16617,11 +16421,10 @@ function PartMasterCrud() {
   const [projects, setProjects] = useState([]);
   const [bomParent, setBomParent] = useState(null);   // เบอร์ที่กำลังกำหนด BOM
   const [form, setForm] = useUndoable({ routing: [] });
-  // ★ รอบ 11 (B2/B18): กรองโปรเจค + ค้นหา + แก้น้ำหนัก/ความยาว/ชื่อ/INV ของเบอร์ได้ (เดิมแก้ไม่ได้เลย แต่หน้ารายงานบอกให้มาแก้ที่นี่)
   const [pmProj, setPmProj] = useState("");
   const [pmQ, setPmQ] = useState("");
   const [pmEdit, setPmEdit] = useState(null);         // เบอร์ที่กำลังแก้
-  const [pmPage, setPmPage] = useState(0);            // ★ รอบ 12 (D): แบ่งหน้า (หน้าละ 500) — เดิมเห็นได้แค่ 500 แถวแรก
+  const [pmPage, setPmPage] = useState(0);            // แบ่งหน้า หน้าละ 500
   useEffect(() => { setPmPage(0); }, [pmProj, pmQ]);
   const projCode = useMemo(() => { const m = {}; projects.forEach((p) => { m[p.id] = p.code; }); return m; }, [projects]);
   const shown = useMemo(() => {
@@ -16668,7 +16471,7 @@ function PartMasterCrud() {
         listRows("part_units", { filters: { part_master_id: id }, strict: true }),
       ]);
     } catch {
-      // ★ รอบ 11 (A8): เช็คไม่ได้ = ไม่ลบ (เดิมเงียบแล้วไปขั้นยืนยันแบบ "ยังไม่มีอะไรผูก")
+      // เช็คข้อมูลที่ผูกไม่ได้ = ไม่ลบ
       mlsToast("ตรวจข้อมูลที่ผูกกับ Part นี้ไม่ได้ — ลองใหม่อีกครั้ง (ยังไม่ได้ลบ)", "error");
       return;
     }
@@ -16786,10 +16589,10 @@ function UpdateBanner() {
 // กู้อัตโนมัติจาก chunk ที่ค้างไม่ตรงเวอร์ชัน: ล้างแคช SW + ถอน SW แล้วโหลดใหม่
 function mlsHardReload(auto = false) {
   const reload = () => { try { location.reload(); } catch { /* ignore */ } };
-  // ★ ออฟไลน์: ห้ามล้างแคช/ถอน SW (จะเปิดแอปไม่ได้จนกว่าจะออนไลน์) — โหลดใหม่จาก shell ที่แคชไว้เฉยๆ
+  // ออฟไลน์: ห้ามล้างแคช/ถอน SW (จะเปิดแอปไม่ได้จนกว่าจะออนไลน์) — โหลดใหม่จาก shell ที่แคชไว้
   // เทส: test_63_src_sync (ข้อ 4)
   if (typeof navigator !== "undefined" && navigator.onLine === false) { reload(); return; }
-  // ★ 2026-10-10 ตรวจรอบ 2: กู้อัตโนมัติ + มีชุดแอปครบในแคช (sw รุ่นใหม่) → แค่โหลดใหม่ (ไม่ล้าง · กันแอปออฟไลน์หายตอนเน็ตกระตุก)
+  // กู้อัตโนมัติ + มีชุดแอปครบในแคช → แค่โหลดใหม่ ไม่ล้าง (กันแอปออฟไลน์หายตอนเน็ตกระตุก)
   if (auto && window.caches && caches.match) {
     caches.match("/__mls-shell-meta").then((m) => { if (m) reload(); else mlsHardReload(false); }, () => mlsHardReload(false));
     return;
@@ -16815,7 +16618,7 @@ class ErrorBoundary extends Component {
     if (/#130|Loading chunk|ChunkLoadError|Importing a module script failed|Unable to preload CSS|dynamically imported/i.test(msg)) {
       let healed = false;
       try { healed = sessionStorage.getItem("mls-healed") === "1"; } catch { /* ignore */ }
-      // ★ ออฟไลน์: ไม่ auto-heal (โหลดใหม่ตอนออฟไลน์ไม่ช่วย + เสี่ยงวน) → โชว์การ์ด crash ให้เลือกเอง
+      // ออฟไลน์: ไม่ auto-heal (โหลดใหม่ไม่ช่วย + เสี่ยงวน) → โชว์การ์ด crash ให้เลือกเอง
       if (!healed && !(typeof navigator !== "undefined" && navigator.onLine === false)) { try { sessionStorage.setItem("mls-healed", "1"); } catch { /* ignore */ } mlsHardReload(true); }
     }
   }
@@ -16845,8 +16648,7 @@ class ErrorBoundary extends Component {
 export default function App() {
   const [user, setUser] = useState(getSession());
 
-  // ฝ่ายผลิต / พนักงานหน้าเครื่อง (role = operator) → เด้งไปหน้าเครื่องใหม่ /station อัตโนมัติ
-  // (admin / supervisor ใช้หน้าปกติเหมือนเดิม) — session แชร์กันทั้งสองส่วนอยู่แล้ว
+  // operator เด้งไป /station · admin / supervisor ใช้หน้าปกติ (session แชร์กัน)
   const goStation = !!user && user.role === "operator";
   useEffect(() => {
     if (goStation) window.location.replace("/station");
@@ -16858,9 +16660,8 @@ export default function App() {
     setUser(null);
   }
 
-  // ★ session หมดอายุ/ถูกตัดจากเครื่องอื่น → เด้งออกจากระบบทันที ไม่ค้างในระบบแบบใช้งานไม่ได้
-  //   (1) ฟัง event จาก supabase.js เมื่อ action ใดๆ เจอ 'invalid session' → ออกทันที
-  //   (2) เช็คเป็นระยะ (heartbeat) เผื่อถูกตัด/หมดอายุขณะไม่ได้กดอะไร
+  // session หมดอายุ/ถูกตัดจากเครื่องอื่น → ออกทันที: ฟัง event 'invalid session' จาก supabase.js
+  // + heartbeat เผื่อถูกตัดขณะไม่ได้กดอะไร
   useEffect(() => {
     if (!user) return;
     let done = false;

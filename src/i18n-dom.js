@@ -10,22 +10,22 @@ const THAI = /[฀-๿]/;
 const DICT = {
   // ทั่วไป / ปุ่ม
   "ยกเลิก": "Cancel", "บันทึก": "Save", "ลบ": "Delete", "แก้ไข": "Edit", "เพิ่ม": "Add",
-  "ปิด": "Close", "รีเฟรช": "Refresh", "ค้นหา": "Search", "ล้าง": "Clear", "รวม": "Total",
-  "จำนวน": "Qty", "จำนวนรวม": "Total qty", "จำนวนทั้งหมด": "Total qty", "จำนวนชิ้น": "Pieces",
+  "รีเฟรช": "Refresh", "ค้นหา": "Search", "ล้าง": "Clear", "รวม": "Total",
+  "จำนวน": "Qty", "จำนวนรวม": "Total qty", "จำนวนชิ้น": "Pieces",
   "ชื่อ": "Name", "รหัส": "Code", "วันที่": "Date", "สถานะ": "Status", "หมายเหตุ": "Remark",
   "ประเภท": "Type", "ลำดับ": "Order", "สิทธิ์": "Role", "สิทธิ์การใช้งาน": "Role",
   "แผนก": "Department", "ชื่อแผนก": "Department name", "ความสามารถ": "Capabilities",
-  "กำลังโหลด...": "Loading…", "กำลังบันทึก...": "Saving…", "กำลังสร้าง...": "Creating…",
-  "กำลังลบ...": "Deleting…", "กำลังนำเข้า...": "Importing…", "กำลังอัปเดต…": "Updating…",
-  "กำลังเข้าสู่ระบบ...": "Signing in…", "กำลังบันทึกทั้งใบ...": "Saving all…", "กำลังนำเข้าทั้งใบ...": "Importing all…",
+  "กำลังโหลด...": "Loading…", "กำลังบันทึก...": "Saving…",
+  "กำลังลบ...": "Deleting…", "กำลังอัปเดต…": "Updating…",
+  "กำลังเข้าสู่ระบบ...": "Signing in…",
   "— เลือก —": "— Select —", "ยกเลิกทั้งหมด": "Deselect all", "เลือกทั้งหมด": "Select all",
-  "เพิ่มเติม": "More", "จัดการ": "Manage", "รายงาน": "Reports", "ขั้นตอนงาน": "Workflow",
+  "เพิ่มเติม": "More", "จัดการ": "Manage", "ขั้นตอนงาน": "Workflow",
   "เพิ่มแถว": "Add row", "ลบแถว": "Delete row", "เพิ่มรายการใหม่": "Add new item",
   "หน้าแรก": "Home", "กลับหน้าแรก": "Back to home", "ดูขั้นตอน": "View steps",
 
   // เมนู / หัวข้อหลัก
   "โปรเจค": "Projects", "เครื่องจักร": "Machine", "เครื่อง/สถานี": "Machine/Station", "หน้าเครื่อง": "Machine terminal", "มือถือ": "Mobile",
-  "พิมพ์ QR": "Print QR", "พิมพ์ QR / ป้าย": "Print QR / Labels", "รายงาน": "Reports",
+  "พิมพ์ QR": "Print QR", "รายงาน": "Reports",
   "Report (ข้อมูลสแกน)": "Report (scans)", "ระบบบันทึกการทำงานเครื่องจักร": "Machine production logging", "ระบบบันทึกการผลิต": "Production tracking",
   "ออกจากระบบ": "Log out", "เข้าสู่ระบบ": "Sign in", "รหัสผ่าน": "Password",
   "พนักงาน": "Employees", "พนักงานหน้าเครื่อง": "Machine operator", "หัวหน้างาน": "Supervisor",
@@ -35,7 +35,7 @@ const DICT = {
   "น้ำหนัก/ชิ้น": "Weight/pc", "น้ำหนักรวม": "Total weight", "ความยาว/ชิ้น": "Length/pc",
   "น้ำหนัก/ชิ้น (กก.)": "Weight/pc (kg)", "ความยาว/ชิ้น (มม.)": "Length/pc (mm)",
   "น้ำหนักวัสดุ (กก.)": "Material weight (kg)", "น้ำหนักวัสดุ": "Material weight",
-  "เวลาเดินเครื่อง": "Machine time", "เฉลี่ย/วัน": "Avg/day",
+  "เวลาเดินเครื่อง": "Machine time",
   "ชิ้น": "pcs", "กก.": "kg", "มม.": "mm", "ใบ": "labels", "พาร์ท": "parts", "Part": "parts",
   "ยาว (มม.)": "Length (mm)", "Length (มม.)": "Length (mm)", "กว้าง (มม.)": "Width (mm)", "สูง (มม.)": "Height (mm)",
 
@@ -50,7 +50,6 @@ const DICT = {
   "ลบ Part นี้": "Delete this Part", "ลบ Release นี้": "Delete this Release", "ลบพนักงานนี้": "Delete this employee",
   "สำรองข้อมูล": "Backup", "สำรองข้อมูล (ดาวน์โหลดเก็บเอง)": "Backup (download your own copy)",
   "ดาวน์โหลดไฟล์สำรองข้อมูล (JSON)": "Download backup file (JSON)",
-  "ตารางที่รวมอยู่ในไฟล์สำรอง": "Tables included in the backup",
   "กำลังเตรียมข้อมูล...": "Preparing data…",
   "จุดกู้คืนในแอป (ย้อนหลัง 7 วัน)": "In-app restore points (last 7 days)",
   "สร้างจุดกู้คืนตอนนี้": "Create restore point now", "กำลังสร้าง...": "Creating…",
@@ -65,7 +64,7 @@ const DICT = {
   "นำเข้าไฟล์สำรอง (กู้คืนจากไฟล์ JSON)": "Import backup (restore from JSON file)",
   "เลือกไฟล์สำรอง แล้วนำเข้า": "Choose backup file & import", "กำลังนำเข้า...": "Importing…",
   "เลขที่ Release Order": "Release Order no.", "เลขที่ Release Order *": "Release Order no. *",
-  "จำนวน (ชิ้น)": "Qty (pcs)", "% เสร็จ": "% done", "เสร็จแล้ว": "Finished", "เสร็จ": "Finished", "ทำแล้ว": "Done",
+  "จำนวน (ชิ้น)": "Qty (pcs)", "% เสร็จ": "% done", "เสร็จแล้ว": "Finished", "ทำแล้ว": "Done",
   "กำลังทำ": "In Progress", "ยังไม่เริ่ม": "Not started", "ความคืบหน้า": "Progress",
   "เสร็จแล้ว (ภาพรวม)": "Done (overall)", "ยังไม่มี Release": "No releases yet", "ยังไม่มีโปรเจค": "No projects yet",
 
@@ -97,7 +96,6 @@ const DICT = {
   "ลบเครื่องนี้": "Delete this machine", "กดเพื่อเรียงลำดับ": "Click to sort",
   "เรียงโดย": "Sort by", "— ค่าเริ่มต้น —": "— Default —",
   "▲ น้อย→มาก": "▲ Low→High", "▼ มาก→น้อย": "▼ High→Low", "สลับ น้อย↔มาก": "Toggle low↔high",
-  "↶ กด Ctrl+Z เพื่อย้อนการแก้ไข": "↶ Press Ctrl+Z to undo edits",
   "เครื่อง/สถานีหนึ่งทำได้หลายขั้นตอน · งานประกอบ/แพ็กสร้างเป็น \"สถานี\" ที่นี่ (เช่น ประกอบ-01, แพ็ก-01) — กด \"แก้ไข\" เพื่อตั้งชื่อ/ประเภท เลือกขั้นตอนที่ทำได้ หรือลบเครื่อง": "A machine/station can do several operations · create assembly/packing stations here (e.g. ประกอบ-01, แพ็ก-01) — press \"Edit\" to set name/type, choose operations, or delete",
   "ประเภทงาน (คำอธิบาย · ไม่บังคับ)": "Work type (description · optional)",
   "เช่น CUTTING / NOTCHING": "e.g. CUTTING / NOTCHING",
@@ -109,10 +107,9 @@ const DICT = {
   "ตั้งรหัสผ่าน": "Set password",
 
   // Report
-  "สรุปผลการสแกนตามช่วงเวลาและ Part ที่เลือก": "Scan summary by period and selected Part",
-  "ช่วงเวลาที่ต้องการดู": "Period to view", "ช่วงเวลาด่วน": "Quick range", "รายเดือน": "Monthly",
+  "รายเดือน": "Monthly",
   "กำหนดเอง (จาก–ถึง)": "Custom (from–to)", "วันนี้": "Today", "7 วันล่าสุด": "Last 7 days",
-  "30 วันล่าสุด": "Last 30 days", "12 เดือนล่าสุด": "Last 12 months", "จากวันที่": "From", "ถึงวันที่": "To",
+  "30 วันล่าสุด": "Last 30 days", "12 เดือนล่าสุด": "Last 12 months",
   "จำนวนชิ้นที่ทำ · รวมทุกขั้นตอน": "Pieces done · all operations", "งาน/ล็อตที่มีความเคลื่อนไหว": "Active lots",
   "น้ำหนักวัสดุ · นับต่อชิ้น (กก.)": "Material weight · per piece (kg)",
   "ปริมาณงานที่ประมวลผล · ทุกขั้นตอน (กก.)": "Processed workload · all ops (kg)",
@@ -121,7 +118,6 @@ const DICT = {
   "ปริมาณงานที่แต่ละเครื่องประมวลผล": "Workload processed by each machine",
   "รวมทุกขั้นตอน": "All operations", "ปริมาณงานที่ประมวลผล": "Processed workload",
   "สรุปแยกตามชนิด Part (สะสมทั้งหมด)": "Summary by Part (cumulative)",
-  "Finished Part — ชิ้นงานที่เสร็จสมบูรณ์": "Finished Parts — completed pieces",
 
   // Machines/Parts summary + Projects page
   "เพิ่ม / แก้ไข / ลบ โปรเจค + ดูความคืบหน้าแยกตามโปรเจค": "Add / edit / delete projects + progress by project",
@@ -130,30 +126,29 @@ const DICT = {
   "คิดจากเฉพาะวันที่มีงานจริง": "based on days with activity only", "หมายเหตุ:": "Note:",
 
   // QR labels
-  "พิมพ์ QR / ป้าย": "Print QR / Labels", "เลือกล็อตที่ต้องการพิมพ์": "Select lot to print",
+  "เลือกล็อตที่ต้องการพิมพ์": "Select lot to print",
   "ค้นหา QR": "Search QR", "ป้ายที่จะพิมพ์": "Labels to print", "ชนิดป้าย": "Label type",
   "ขนาดป้าย": "Label size", "รูปแบบการพิมพ์": "Print mode", "แสดงรหัสใต้ QR": "Show code under QR",
   "ป้ายรายชิ้น · รันเบอร์ 1 OF N (ชิ้นใหญ่)": "Per-piece · running 1 OF N (large)",
   "ป้ายรวมล็อต · 1 ใบต่อพาร์ท (ชิ้นเล็ก)": "Lot label · 1 per part (small)",
   "1 ป้าย/หน้า · เท่าจริง": "1 label/page · actual size", "หลายป้าย/แผ่น A4": "Many/sheet A4",
-  // ── 2026-10-09: เลือกชนิดป้ายแยกรายเบอร์ แบบ 2 ฝั่ง ──
   "แยกรายเบอร์ — แตะเบอร์เพื่อติ๊กเลือก (หลายเบอร์ได้) แล้วกด \"ย้ายที่เลือก\" · ลูกศร = ย้ายทันที": "Per part — tap parts to tick them (several at once), then press \"Move selected\" · arrow = move now",
-  "ย้ายเบอร์นี้ไปฝั่ง ทั้งล็อต": "Move this part to Whole lot", "ย้ายเบอร์นี้ไปฝั่ง 1 OF N": "Move this part to 1 OF N",
+  "ย้ายเบอร์นี้ไปฝั่ง ทั้งล็อต": "Move this part to Whole lot",
   "ค้นหาเบอร์ (ทั้ง 2 ฝั่ง)...": "Search part (both sides)…",
   "1 OF N · รายชิ้น": "1 OF N · per piece", "ทั้งล็อต · ใบเดียว": "Whole lot · one label",
   "ได้ป้ายครบทุกชิ้น (ชิ้นใหญ่)": "A label for every piece (large parts)",
   "1 ใบต่อเบอร์ โชว์จำนวนทั้งล็อต (ชิ้นเล็ก)": "1 label per part, shows the lot quantity (small parts)",
-  "ย้ายทั้งหมด →": "Move all →", "← ย้ายทั้งหมด": "← Move all",
-  "ย้ายที่ค้นเจอ →": "Move matches →", "← ย้ายที่ค้นเจอ": "← Move matches",
-  "ไม่พบเบอร์ที่ค้นหา": "No matching part", "— ยังไม่มีเบอร์ฝั่งนี้ —": "— No parts on this side —",
-  "แตะเพื่อย้ายไปฝั่ง ทั้งล็อต": "Tap to move to Whole lot", "แตะเพื่อย้ายไปฝั่ง 1 OF N": "Tap to move to 1 OF N",
+  "ย้ายทั้งหมด →": "Move all →",
+  "ย้ายที่ค้นเจอ →": "Move matches →",
+  "ไม่พบเบอร์ที่ค้นหา": "No matching part",
+  "แตะเพื่อย้ายไปฝั่ง ทั้งล็อต": "Tap to move to Whole lot",
   "ชนิดป้าย (ตั้งทุกเบอร์)": "Label type (all parts)",
   "พิมพ์เฉพาะป้ายฝั่ง ทั้งล็อต · ใบเดียว": "Print only the Whole lot labels", "พิมพ์เฉพาะป้ายฝั่ง 1 OF N · รายชิ้น": "Print only the 1 OF N labels",
   "พิมพ์เฉพาะ": "Print only", "ล็อกอินได้หลายเครื่องพร้อมกัน": "Allow login on several devices at once",
   "⧉ ล็อกอินได้หลายเครื่อง": "⧉ Multi-device login",
   "⚠️ ต้องรัน migration-multi-session.sql ใน Supabase ก่อน ถึงจะเปิดตัวเลือกนี้ได้": "⚠️ Run migration-multi-session.sql in Supabase first to enable this option",
   "ปกติ 1 บัญชีหน้าเครื่องใช้ได้ทีละเครื่อง (ล็อกอินเครื่องใหม่ = เครื่องเก่าหลุด) · ติ๊ก = ใช้บัญชีนี้หลายแท็บเล็ตพร้อมกันได้ ไม่เตะกัน · ยอดทุกเครื่องรวมเป็นเครื่อง/สถานีเดียวกัน": "Normally one station account works on one device at a time (a new login kicks the old one) · ticked = this account can be used on several tablets at once · all their totals count toward the same machine/station", "▸ ย่อทั้งหมด": "▸ Collapse all", "▾ ขยายทั้งหมด": "▾ Expand all",
-  "แตะเพื่อขยาย": "Tap to expand", "แตะเพื่อปิด": "Tap to close", "ย่อ": "Collapse", "ไม่มีลูก": "no children", "(ยังไม่กรอกเบอร์)": "(no code yet)",
+  "แตะเพื่อปิด": "Tap to close", "ย่อ": "Collapse", "ไม่มีลูก": "no children",
   "รูปแบบการสแกนหน้าเครื่อง": "Station scan mode", "ข้าม — ตั้งทีหลัง": "Skip — set later",
   "เพิ่มเครื่องแล้ว ✓ — ตั้งรูปแบบการสแกน + ขั้นตอนที่ทำได้ต่อเลย หรือกด \"ข้าม\" ไว้ตั้งทีหลังด้วยปุ่ม แก้ไข": "Machine added ✓ — set the scan mode + operations now, or press \"Skip\" and use Edit later", "สแกน 2 ครั้ง · จับเวลา (ปกติ)": "Scan twice · timed (normal)",
   "สแกนครั้งเดียวตอนเสร็จ · ไม่จับเวลา": "Scan once when done · no timer", "⚡ สแกนครั้งเดียว · ไม่จับเวลา": "⚡ Scan once · no timer",
@@ -192,11 +187,10 @@ const DICT = {
   "ปล่อยงานที่หน้า Release Production เพื่อสร้าง Release แรก": "Create the first release on the Release Production page",
   "ยังไม่มี Part — เพิ่มที่ Setup › Part Master": "No parts yet — add them in Setup › Part Master",
   "ยังไม่มีข้อมูลการปล่อยงาน": "No release data yet",
-  "จำนวนทั้งหมด": "Total qty", "ทำแต่ละขั้นตอนไปแล้วกี่ชิ้น": "Pieces done per operation",
+  "จำนวนทั้งหมด": "Total qty",
   "ยังไม่มีการบันทึกงานหน้าเครื่องสำหรับ Part นี้": "No terminal work recorded for this part",
   "กดเพื่อดูความคืบหน้าแยกขั้นตอน": "Tap to view per-operation progress",
-  "ชิ้นที่เสร็จทั้งหมด": "Total finished", "รายการชิ้นงานที่เสร็จสมบูรณ์": "Completed pieces list",
-  "ยังไม่มีชิ้นงานที่เสร็จสมบูรณ์": "No completed pieces yet",
+  "ชิ้นที่เสร็จทั้งหมด": "Total finished",
 
   // Setup
   "ชื่อขั้นตอน (เช่น ตัด/เจาะ/บาก)": "Operation name (e.g. cut/drill/notch)",
@@ -210,7 +204,6 @@ const DICT = {
   "ความคืบหน้าตามขั้นตอน (งานหน้าเครื่อง)": "Progress by operation (terminal)",
   "นำเข้า Release จาก Excel": "Import Release from Excel",
   "รายวัน × เครื่องจักร (กก. / จำนวน / เวลา ต่อวัน)": "Daily × Machine (kg / qty / time per day)",
-  "แยกตามขั้นตอนการทำงาน": "By operation",
   "Part No. × ขั้นตอน (จำนวนชิ้น)": "Part No. × Operation (pieces)",
   "Release × Part × ขั้นตอน": "Release × Part × Operation",
   "เครื่องจักร × ขั้นตอน (ปริมาณงาน + เฉลี่ย/วัน)": "Machine × Operation (workload + avg/day)",
@@ -218,8 +211,7 @@ const DICT = {
   "ใช้เครื่องนี้แทน (เครื่องเดิมจะออกจากระบบ)": "Use this device instead (signs out the other one)",
   "ใช้เครื่องนี้แทน (เครื่องเดิมจะถูกออกจากระบบ)": "Use this device instead (signs out the other one)",
   "รวม (ชิ้น)": "Total (pcs)", "น้ำหนัก (กก.)": "Weight (kg)", "เสร็จ (ชิ้น)": "Finished (pcs)",
-  "สถานีของคุณ": "Your station", "เลือกโหมดสแกน": "Select scan mode",
-  "สแกนที่ยังไม่ได้ส่งขึ้นเซิร์ฟเวอร์ (จะซิงค์อัตโนมัติเมื่อเน็ตกลับ)": "Scans not yet uploaded (auto-sync when back online)",
+  "สถานีของคุณ": "Your station",
   "ค้นหา Release Order / Part / หมายเหตุ": "Search Release Order / Part / Remark",
   "เช่น P-009": "e.g. P-009", "เช่น P-009 (ไม่บังคับ)": "e.g. P-009 (optional)",
   "เช่น admin": "e.g. admin", "เช่น M-001": "e.g. M-001", "เช่น PRJ001": "e.g. PRJ001",
@@ -248,7 +240,6 @@ const DICT = {
   "ไปหน้าสำนักงาน (ล็อกอินใหม่ด้วยบัญชี Admin) →": "Go to the office page (sign in again as Admin) →",
   // — ปุ่มเลือกขั้นตอน —
   "ขั้นตอน:": "Operation:",
-  "← แตะเลือกก่อนสแกน": "← tap to select before scanning",
   // — มุมบน / รหัสเครื่อง —
   "⏻ ออก": "⏻ Exit", "⛶ เต็มจอ": "⛶ Fullscreen", "เต็มจอ": "Fullscreen",
   "— ไม่มีเครื่อง —": "— No machine —",
@@ -267,8 +258,7 @@ const DICT = {
   // — พื้นที่ทำงาน (WorkArea) —
   "พร้อมเริ่มงาน — กรอก": "Ready — enter",
   "แล้วกด": "then press", "เพื่อเริ่มจับเวลา": "to start the timer",
-  "● กำลังบันทึกเวลา": "● Recording time",
-  "กด": "Press", "เพื่อสแกนชิ้นงาน": "to scan a part",
+  "กด": "Press",
   "ยกเลิกการบันทึก?": "Cancel this recording?",
   "เวลาที่จับไว้ (": "The elapsed time (",
   ") จะถูกล้างและเริ่มใหม่": ") will be cleared and the timer restarts",
@@ -281,7 +271,6 @@ const DICT = {
   "● มีเวอร์ชันใหม่ · ออฟไลน์อยู่ ต่อเน็ตแล้วลองใหม่": "● New version available · you're offline, reconnect and retry",
   "อัปเดต": "Update",
   // — ข้อความแจ้งเตือน (toast/flash) —
-  "กด START ก่อนเริ่มสแกน": "Press START before scanning",
   "เลือกขั้นตอน (ตัด/เจาะ/บาก) ก่อนสแกน": "Select an operation (cut/drill/notch) before scanning",
   "ไม่พบ QR นี้ในระบบ — สแกนใหม่ หรือพิมพ์รหัสด้านล่าง": "This QR isn't in the system — scan again or type the code below",
   "เลือกสถานะ In Process หรือ Finished": "Select status: In Process or Finished",
@@ -320,7 +309,6 @@ const DICT = {
   "ไม่พบ QR นี้ในระบบ": "This QR isn't in the system",
 
   "รุ่นของเว็บที่เปิดอยู่ (เปลี่ยนทุกครั้งที่ deploy)": "Web build in use (changes on every deploy)", "รุ่นของเว็บ": "Web build",
-  // ── รอบ 13 (2026-09-25): คำที่ยังตกหล่น — เก็บจากการไล่ทุกหน้า/ป็อปอัปในโหมด EN (บอทไล่หน้าจอ) ──
   "สลับภาษา / Switch language": "Switch language",
   "ตรวจงานประกอบ": "Assembly check",
   "เปลี่ยนรหัสผ่าน": "Change password",
@@ -377,20 +365,16 @@ const DICT = {
   "รายการซับ — เบอร์ลูกที่ใส่เข้าแต่ละเบอร์แม่": "Sub list — children fitted to each parent",
   "แต่ละเบอร์แม่มีเบอร์ลูกอะไร ยาวเท่าไร กี่ชิ้น — ใช้เช็คว่าประกอบถูกไหม": "What children each parent has, their length and count — to check the assembly",
   "ตรวจงานประกอบ / แพ็ก": "Assembly / packing check",
-  // ── รอบ 24: ใครใส่อะไร · แยกสเตชัน ──
   "ใครใส่อะไร · แยกสเตชัน": "Who put in what · by station",
   "สรุปรายสเตชัน (ใส่ − เอาออก)": "Summary by station (added − removed)",
   "สเตชัน": "Station", "ทำเบอร์แม่": "Parents made", "ลูกที่ใส่ (รวม)": "Children put in (total)", "บันทึก (ครั้ง)": "Saves",
   "ล่าสุด": "Latest", "เวลา": "Time", "คนบันทึก": "Recorded by", "เบอร์แม่": "Parent", "ลูกที่ใส่": "Children put in",
   "เอาออก": "Removed", "ใส่เพิ่มในชิ้นเดิม": "Added to existing pieces",
-  // ── รอบ 25: บั้ง ──
   "ของที่แพ็ก (รวม)": "Packed items (total)", "ของที่แพ็ก": "Packed items", "แพ็กเข้า": "Packed in", "ทำอะไร": "Action",
   "แผง/ชิ้นประกอบ 1 ชิ้นควรอยู่บั้งเดียว — ตรวจว่าสแกนผิดบั้งหรือป้ายซ้ำ": "A panel/assembled piece should be in one bunk only — check for a wrong bunk or a duplicate label",
   "อยู่ในบั้งอื่น": "Also in bunk",
   "เบอร์ชิ้น": "Part No.",
-  // ── รอบ 26: บั้งซ้อน ──
   "บั้งซ้อน": "Nested bunks", "บั้งนี้อยู่ในบั้ง": "This bunk is inside", "บั้งที่อยู่ข้างใน": "Bunks inside",
-  // ── รอบ 27: ของทุกชั้น ──
   "บั้งซ้อน · ของทุกชั้น": "Nested bunks · all levels", "อยู่ใน": "Inside", "บั้ง": "Bunk", "เปิด ›": "Open ›",
   "ของย่อยทุกชั้น": "Sub-items · all levels", "✓ ครบตามแผน": "✓ Matches plan", "⚠ มีของเกิน/ไม่อยู่ในแผน": "⚠ Extra / not in plan",
   "เปิดดูไม่ได้ (ไม่มี BOM)": "can't open (no BOM)",
@@ -410,7 +394,6 @@ const DICT = {
   "เครื่อง/สถานีหนึ่งทำได้หลายขั้นตอน · งานประกอบ/แพ็กสร้างเป็น \"สถานี\" ที่นี่ (เช่น ประกอบ-01, แพ็ก-01) — กด \"แก้ไข\" เพื่อตั้งชื่อ/ประเภท เลือกขั้นตอนที่ทำได้ หรือลบเครื่อง ·": "A machine/station can do several operations · assembly/packing are set up as \"stations\" here (e.g. ASM-01, PACK-01) — press \"Edit\" to set the name/type, pick the operations it can do, or delete it ·",
   "ปุ่มลัด:": "Shortcut:",
   "กด \"แก้ไข\" ที่สเตชันแล้วติ๊กปุ่ม": "Press \"Edit\" on the station and tick the button",
-  "(ถ้ายังไม่มีขั้นตอน ระบบสร้างให้ตอนบันทึก)": "(if the operation doesn't exist yet it's created on save)",
   "ชื่อขั้นตอน": "Operation name",
   "หน้าเครื่อง (ตัด/เจาะ/บาก…)": "Machine station (cut/drill/notch…)",
   "ลืมรหัสผ่าน? ติดต่อผู้ดูแลระบบ": "Forgot your password? Contact the administrator",
@@ -425,7 +408,6 @@ const DICT = {
   "แผง (Panel)": "Panel",
   "แพ็ก (Pack)": "Pack",
   "L (มม.)": "L (mm)",
-  "จำนวนแม่ *": "Parent qty *",
   "เพิ่มเบอร์แม่": "Add parent",
   "เช่น P-076": "e.g. P-076",
   "ลบเบอร์แม่นี้": "Remove this parent",
@@ -550,10 +532,8 @@ const DICT = {
   "แบบ/ดรออิงไม่ชัด": "Drawing unclear",
   "งานยาก/ซับซ้อนกว่าปกติ": "Harder job than usual",
   "พักงาน": "Break",
-  // รอบ 16: ปุ่มรวมบนมือถือ / ตัวกรอง / ปุ่มในแถว
   "+ เพิ่ม / นำเข้า": "+ Add / Import", "+ เพิ่ม": "+ Add", "ตัวกรอง": "Filters",
   "ลบ Release Order นี้ทั้งชุด": "Delete this whole Release Order",
-  // รอบ 22: ติดกระจก
   "ติดกระจก (glazing)": "Glazing", "ติดกระจก": "Glazing", "หน้าติดกระจก (Glazing)": "Glazing page",
   "หน้าแผง": "Panel page", "หน้าประกอบ · ซับ": "Sub-assembly page", "หน้าแพ็กแผง": "Pack-panel page",
   "หน้าแพ็กไซต์ไอเทม": "Pack-site-item page", "หน้าแพ็ก · รวมทุกบั้ง": "Packing page (all bunks)",
@@ -565,17 +545,14 @@ const DICT = {
     "Part weight/length = the default · a release with its own weight uses that first (change it with ✎ Edit on the Release page)",
   "ตั้งเครื่อง/สถานี/ขั้นตอนประจำที่นี่ — หน้าสแกนจะใช้ค่านี้แทนการเลือกเอง": "Set the home machine/station/operation here — the scan screen uses it instead of asking",
   "* ถ้าไม่ตั้งเครื่อง/สถานี/ขั้นตอนประจำ พนักงานคนนี้จะสแกนงานไม่ได้": "* without a home machine/station/operation this employee can't scan work",
-  // ── 2026-10-09: ฟอร์มเบอร์ประกอบ + แผง — ตารางลูก ──
   "ลูก (Code)": "Child (Code)", "ต่อชุด *": "Per set *", "รวมทุกแม่": "Total (all parents)", "เพิ่มลูก": "Add child", "ลบลูก": "Remove child",
 };
 
 // ── กฎ regex สำหรับข้อความที่มีตัวเลข/ตัวแปรแทรก (node เดียว) ─────────────────
 const RULES = [
-  // ── 2026-10-09: ฟอร์มเบอร์ประกอบ — ชนิด #N (เดิมแปลแค่ #1) · ผลอ่านฟอร์ม BOM แผง ──
   [/^ชนิด #(\d+)$/, (m) => `Type #${m[1]}`],
   [/^วางข้อมูลได้: ฟอร์ม BOM แผง (\d+) แผง · ซับ (\d+) เบอร์ — ตรวจแล้วกดบันทึก$/, (m) => `Pasted: panel BOM — ${m[1]} panel(s) · ${m[2]} sub-assemblies — check, then save`],
   [/^อ่านไฟล์ได้: ฟอร์ม BOM แผง (\d+) แผง · ซับ (\d+) เบอร์ — ตรวจแล้วกดบันทึก$/, (m) => `File read: panel BOM — ${m[1]} panel(s) · ${m[2]} sub-assemblies — check, then save`],
-  // ── 2026-10-08: หน้าพิมพ์ QR ──
   [/^\(([\d,]+) เบอร์\)$/, (m) => `(${m[1]} parts)`],
   [/^เลือกแล้ว ([\d,]+) เบอร์$/, (m) => `${m[1]} selected`],
   [/^เลือกแล้ว ([\d,]+)$/, (m) => `${m[1]} selected`],
@@ -593,12 +570,9 @@ const RULES = [
   [/^([\d.]+ × [\d.]+) ซม\.(.*)$/, (m) => `${m[1]} cm${m[2]}`],
   [/^ป้ายรายชิ้น \(รันเบอร์\) — ทุกพาร์ทที่เลือก \(([\d,]+) พาร์ท\) จะได้ป้ายครบทุกชิ้น เลขวิ่ง 1 OF N แยกตามแต่ละพาร์ท$/, (m) => `Per-piece labels — every selected part (${m[1]} parts) gets one label per piece, numbered 1 OF N per part`],
   [/^ป้ายรวมล็อต — ([\d,]+) พาร์ท ได้ 1 ใบต่อพาร์ท \(สแกน 1 ครั้งแล้วกรอกจำนวน\)$/, (m) => `Lot labels — ${m[1]} parts, 1 label per part (scan once, then enter the quantity)`],
-  // ── 2026-10-08: บันทึกหัวเอกสารไม่ผ่าน แต่ Modify (ต่อใบ) บันทึกแล้ว ──
   [/^(.+) · \(Modify บันทึกแล้ว\)$/, (m) => `${DICT[m[1]] ?? m[1]} · (Modify saved)`],
-  // ── รอบ 22: "หน้าปลายทาง (URL)" ของสเตชัน · ผลเทียบงานประกอบ ──
   [/^(หน้า.+?) \((\/[\w-]+)\)$/, (m) => (DICT[m[1]] ? `${DICT[m[1]]} (${m[2]})` : null)],
   [/^ผลเทียบ — (.+)$/, (m) => `Comparison — ${m[1]}`],
-  // ── รอบ 24 ──
   [/^ทำ ([\d,]+) ชิ้น$/, (m) => `made ${m[1]}`],
   [/^\(บั้งนี้\) · ([\d,]+) รายการ$/, (m) => `(this bunk) · ${m[1]} items`],
   [/^([\d,]+) รายการ$/, (m) => `${m[1]} items`],
@@ -610,10 +584,8 @@ const RULES = [
   [/^ทุกครั้งที่บันทึก \(ใหม่ → เก่า\) · ([\d,]+) ครั้ง$/, (m) => `Every save (newest → oldest) · ${m[1]}`],
   [/^⚠ ชิ้นที่สแกนมาแต่ไม่อยู่ในแผน \(([\d,]+)\) — ตรวจว่าใส่ผิดเบอร์ไหม$/, (m) => `⚠ Scanned pieces not in the plan (${m[1]}) — check for wrong numbers`],
   [/^(.*?)(?: · )?ทั้งหมด ([\d,]+) (?:ชิ้น|pcs)$/, (m) => `${m[1] ? m[1] + " · " : ""}${m[2]} pcs in total`],
-  // ── รอบ 16 (หน้าต่างแก้ไขที่เปิดจากปุ่มในแถว) ──
   [/^แก้ไข Part (.+)$/, (m) => `Edit Part ${m[1]}`],
   [/^โปรเจค ([A-Za-z0-9][\w.\-/]*)$/, (m) => `Project ${m[1]}`],
-  // ── รอบ 13 ──
   [/^([\d.,]+)\s*วิ$/, (m) => `${m[1]} s`],
   [/^([\d,]+)\s*แถว$/, (m) => `${m[1]} rows`],
   [/^Release ทั้งหมด\s*\((.+)\)$/, (m) => `All releases (${m[1]})`],
@@ -653,8 +625,7 @@ const RULES = [
   [/^กำลังลบ\s+(\d+\/\d+)$/, (m) => `Deleting ${m[1]}`],
 ];
 
-// ★ 2026-10-26 พจนานุกรมเพิ่มจากโมดูลอื่น (เช่นหน้า Release โหลดตอนเปิดหน้า) — registerI18n({ dict, tpls })
-//   tpls = [[แม่แบบไทย, แม่แบบอังกฤษ]] ที่มี {1},{2}… = ค่าที่ใส่ตอนรัน (ตัวเลข/เบอร์/ข้อความ) → ค่าที่เป็นไทยแปลต่อให้
+// พจนานุกรมจากโมดูลอื่น: registerI18n({ dict, tpls }) · tpls = [[แม่แบบไทย, อังกฤษ]] มี {1}, {2}… = ค่าตอนรัน (ค่าที่เป็นไทยแปลต่อ)
 const EXTRA = {};       // ไทย → อังกฤษ (ไม่ทับ DICT เดิม)
 const XRULES = [];      // [regex, enTemplate] — ลองก่อนกฎทั่วไปของ RULES (เฉพาะเจาะจงกว่า)
 const escRe = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -716,7 +687,7 @@ function toEN1(trimmed, depth) {
   if (DICT[flat] != null) return DICT[flat];
   if (depth < 4) { const r = xrule(flat, depth, false); if (r != null) return r; }
   for (const [re, fn] of RULES) { const m = trimmed.match(re); if (m) return fn(m); }
-  // ★ ข้อความหลายท่อน "ก · ข — ค" → แปลทีละท่อน (ได้ครบทุกท่อนที่มีไทยเท่านั้น)
+  // ข้อความหลายท่อน "ก · ข — ค" → แปลทีละท่อน (ใช้ผลเมื่อท่อนที่มีไทยแปลได้ครบ)
   if (depth < 3 && /\s[·—|]\s/.test(flat)) {
     const bits = flat.split(/(\s[·—|]\s)/); let ok = true;
     const outB = bits.map((b, i) => { if (i % 2 || !THAI.test(b)) return b; const e = toEN(b.trim(), depth + 1); if (e == null) ok = false; return e ?? b; });
@@ -735,14 +706,13 @@ const origAttr = new Map();   // el -> { placeholder?, title? }
 const touched = new Set();    // node/el ที่แปลไปแล้ว (ไว้ restore ตอนกลับเป็นไทย)
 let observer = null;
 let busy = false;             // กัน observer วนซ้ำระหว่างที่เราแก้เอง
-// ★ 2026-10-10 ตรวจรอบ 3: ค่าที่ "เราเขียนลงไปเอง" ต่อ node/attr — ถ้าค่าปัจจุบันไม่ตรง = React เขียนข้อความใหม่ทับแล้ว
-//   → ต้นฉบับเดิมเก่าไปแล้ว (เดิม EN→TH เขียนต้นฉบับเก่าทับข้อความใหม่ของ React)
+// จำค่าที่เราเขียนลง node/attr: ค่าปัจจุบันไม่ตรง = React เขียนใหม่แล้ว ต้นฉบับเก่าใช้ไม่ได้ (ไม่งั้น EN→TH เขียนทับข้อความใหม่)
 const writtenText = new WeakMap();   // textNode -> ค่าที่เราเขียน
 const writtenAttr = new WeakMap();   // el -> { attr: ค่าที่เราเขียน }
-const ATTRS = ["placeholder", "title", "aria-label"];   // ★ รอบ 13: + aria-label (โปรแกรมอ่านหน้าจอ)
+const ATTRS = ["placeholder", "title", "aria-label"];   // aria-label สำหรับโปรแกรมอ่านหน้าจอ
 
 function translateTextNode(n) {
-  // ★ 2026-10-10 ตรวจรอบ 3: React เปลี่ยนข้อความหลังเราแปล → ทิ้งต้นฉบับเก่า (ค่าปัจจุบันคือของใหม่)
+  // React เปลี่ยนข้อความหลังเราแปล → ทิ้งต้นฉบับเก่า
   if (writtenText.has(n) && n.nodeValue !== writtenText.get(n)) {
     origText.delete(n); touched.delete(n); writtenText.delete(n);
   }
@@ -761,7 +731,7 @@ function translateAttrs(el) {
     const v = el.getAttribute(a);
     const cur = origAttr.get(el) || {};
     const wr = writtenAttr.get(el);
-    // ★ 2026-10-10 ตรวจรอบ 3: attr ถูกเขียนใหม่ (ไม่ใช่ค่าที่เราเขียน) → ต้นฉบับเดิมใช้ไม่ได้แล้ว
+    // attr ถูกเขียนใหม่ (ไม่ใช่ค่าที่เราเขียน) → ต้นฉบับเดิมใช้ไม่ได้แล้ว
     if (cur[a] != null && (!wr || v !== wr[a])) {
       delete cur[a]; if (wr) delete wr[a];
       if (!Object.keys(cur).length) { origAttr.delete(el); touched.delete(el); }
@@ -773,8 +743,8 @@ function translateAttrs(el) {
     const w2 = writtenAttr.get(el) || {}; w2[a] = en; writtenAttr.set(el, w2);
   }
 }
-// ★ 2026-10-10 ตรวจรอบ 3: ตัด node ที่หลุดจาก DOM แล้วออกจาก origText/origAttr/touched (เดิมค้างตลอด = หน่วยความจำรั่ว)
-//   เรียกทุกชุดของ observer แต่จำกัดไม่เกิน 1 ครั้ง/5 วิ (จอ TV นาฬิกาเดินทุกวินาที)
+// ตัด node ที่หลุด DOM ออกจาก origText/origAttr/touched (กันหน่วยความจำรั่ว)
+// จำกัดไม่เกิน 1 ครั้ง/5 วิ (จอ TV นาฬิกาเดินทุกวินาที)
 let lastPrune = 0;
 function pruneDetached(force) {
   const now = Date.now();
@@ -796,7 +766,7 @@ function walk(root) {
 }
 function restoreAll() {
   for (const node of touched) {
-    // ★ 2026-10-10 ตรวจรอบ 3: คืนต้นฉบับเฉพาะเมื่อค่าปัจจุบันยังเป็นค่าที่เราเขียน (React เขียนใหม่แล้ว = คงของ React)
+    // คืนต้นฉบับเฉพาะเมื่อค่าปัจจุบันยังเป็นค่าที่เราเขียน (React เขียนใหม่แล้ว = คงของ React)
     if (node.nodeType === 3) {
       if (origText.has(node) && node.nodeValue === writtenText.get(node)) node.nodeValue = origText.get(node);
       writtenText.delete(node);
@@ -823,7 +793,7 @@ function ensureObserver() {
     try {
       for (const m of muts) {
         if (m.type === "characterData") translateTextNode(m.target);
-        else if (m.type === "attributes") translateAttrs(m.target);   // ★ 2026-10-10 ตรวจรอบ 3: React เปลี่ยน title/placeholder ภายหลัง
+        else if (m.type === "attributes") translateAttrs(m.target);   // React เปลี่ยน title/placeholder ภายหลัง
         else m.addedNodes && m.addedNodes.forEach((nd) => walk(nd));
       }
       pruneDetached(false);
@@ -853,8 +823,7 @@ export function useLang() {
   useEffect(() => { listeners.add(setL); return () => listeners.delete(setL); }, []);
   return [l, setLang];
 }
-// ทดสอบใน node (ไม่มี DOM): แปลข้อความเดียว
-// ★ 2026-10-26 แปลข้อความเดี่ยวตามภาษาปัจจุบัน (ใช้กับไฟล์ Excel/สิ่งที่ไม่ได้อยู่บนจอ) — ไม่มีคำแปล = คืนของเดิม
+// แปลข้อความเดี่ยวตามภาษาปัจจุบัน (Excel/สิ่งที่ไม่อยู่บนจอ · ทดสอบใน node ได้) — ไม่มีคำแปล = คืนของเดิม
 export function translateText(t) {
   if (LANG !== "en" || t == null) return t;
   const s = String(t); if (!THAI.test(s)) return t;

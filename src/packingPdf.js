@@ -1,11 +1,8 @@
-// ══════════════════════════════════════════════════════════════════════════
-// ★ 2026-12-08 ผู้ใช้ "ตอนปริ้นทำให้โหลดเร็วกว่านี้ 3 เท่า" — ปุ่ม PDF ของ Packing List
-//   เดิม: เปิดหน้า HTML (1 บั้ง / หน้า) แล้วสั่งพิมพ์ → Chrome ต้องจัดหน้า ~180 element ต่อหน้า (1,695 หน้า ≈ 305,000 element) ก่อนขึ้นตัวอย่าง = รอนาน
-//   ใหม่: สร้างไฟล์ PDF เองในเครื่อง (เส้น + ตัวอักษร Helvetica — ความกว้างเท่า Arial) หน้าตาเดียวกับหน้าพิมพ์เดิม → เปิดในตัวดู PDF ของเบราว์เซอร์ พิมพ์ / บันทึกได้ทันที
+// ปุ่ม PDF ของ Packing List
+//   สร้างไฟล์ PDF เองในเครื่อง (เส้น + ตัวอักษร Helvetica — ความกว้างเท่า Arial): หน้าพิมพ์ HTML หลักพันหน้า Chrome จัดหน้านานมาก
 //   ไม่ใช้ไลบรารีเพิ่ม · ข้อความที่มีตัวอักษรนอก Latin (เช่น ภาษาไทย) Helvetica วาดไม่ได้ → canEncode() = false ให้ผู้เรียกใช้หน้าพิมพ์ HTML แบบเดิมแทน
 //   ขนาด / ตำแหน่งตามหน้าพิมพ์เดิม (packingListHtml): A4 ขอบ 12 / 9 มม. · หัว 15 + 9 + 9 + 9 มม. · หัวตาราง 15 มม. · แถว 9.3 มม. (อย่างน้อย 11 แถว) · TOTAL 10.5 มม.
 //   รายการเยอะเกินหน้า: แถวเตี้ยลงได้ถึง 5.5 มม. · ยังไม่พอ = ต่อหน้าถัดไป (หัวซ้ำ · TOTAL / น้ำหนักอยู่หน้าสุดท้ายของบั้ง)
-// ══════════════════════════════════════════════════════════════════════════
 import { MIN_ROWS, packFoot, LOOSE_COLS, colWeight, DEC2 } from "./packingListForm.js";
 
 const MM = 72 / 25.4, PX = 0.75;                 // 1 มม. / 1 px (CSS) เป็นพอยต์
@@ -57,7 +54,7 @@ function Canvas() {
       const ty = y + h / 2 + sz * 0.35;
       out.push(`BT /${bold ? "F2" : "F1"} ${n2(sz)} Tf ${n2(tx)} ${Y(ty)} Td ${pdfStr(t)} Tj ET`);
     },
-    // ★ 2026-12-08 ผู้ใช้ "เล็กจนมองไม่เห็น" — Description ยาว: ขึ้นบรรทัดใหม่ในช่อง (2–3 บรรทัด) ก่อน · ยังไม่พอค่อยย่อ (ไม่ต่ำกว่า minSize) · สุดท้ายตัดท้าย …
+    // Description ยาว: ขึ้นบรรทัดในช่อง (2–3) ก่อน แล้วค่อยย่อ (ไม่ต่ำกว่า minSize) สุดท้ายตัดท้าย …
     fit(s, x, y, w, h, { size = 9.75, minSize = 7, bold = false } = {}) {
       const t = String(s == null ? "" : s).trim(); if (!t) return;
       const room = w - 4 * PX;
@@ -92,7 +89,7 @@ const span = (c0, n) => ({ x: ML + COLS[c0].x, w: COLS.slice(c0, c0 + n).reduce(
 
 function drawBox(p) {
   const L = !!p.loose; const ft = p.foot || packFoot(null, p.wt);
-  // ★ 2026-12-08 กล่อง loose: คอลัมน์ตามไฟล์จริงของกล่อง (p.cols) · กว้างตามชนิดช่อง · หัวตารางพื้นเหลืองเหมือนไฟล์จริง
+  // กล่อง loose: คอลัมน์ตามไฟล์จริง (p.cols) · กว้างตามชนิดช่อง · หัวตารางพื้นเหลือง
   const lcols = L ? p.cols || LOOSE_COLS : null;
   const lx = L ? (() => { const ws = lcols.map((c) => colWeight(c.k)); const sw = ws.reduce((a, b) => a + b, 0); let x = ML; return ws.map((w) => { const o = { x, w: (w / sw) * CW }; x += o.w; return o; }); })() : null;
   const cfmt = (c, v) => (v == null || v === "" ? "" : typeof v === "number" ? (DEC2.has(c.k) ? f2(v) : fv(v)) : String(v));
@@ -114,7 +111,7 @@ function drawBox(p) {
       const s1 = span(0, 2), s2 = span(2, 5), s3 = span(7, 3);
       [s1, s2, s3].forEach((s) => c.rect(s.x, y, s.w, HR));
       c.text("PROJECT NO.", s1.x, y, s1.w, HR, { size: 17 * PX, bold: true, align: "left", pad: 6 * PX });
-      // ★ 2026-12-08 จำลอง Release ครบวงจร: ชื่องาน / ชื่อโปรเจคยาว (เช่น "Sample Plaza Building 2") เดิมย่อแล้วยังโดนตัดท้ายเงียบ ๆ → ขึ้น 2 บรรทัดในช่องก่อน แล้วค่อยย่อ
+      // ชื่องาน/โปรเจคยาว → 2 บรรทัดในช่องก่อนค่อยย่อ (ไม่โดนตัดท้ายเงียบ ๆ)
       c.fit(p.title, s2.x, y, s2.w, HR, { size: 17 * PX, minSize: 7, bold: true }); c.fit(p.project, s3.x, y, s3.w, HR, { size: 17 * PX, minSize: 7, bold: true }); y += HR;
     } else {
       hdr("BUNK NO.", p.bunk, H1); hdr("ELEVATION", p.elev, HR); hdr("LEVEL", p.level, HR);
@@ -147,7 +144,7 @@ function drawBox(p) {
         col = 0; for (const [v, n] of tc) { const s = span(col, n); c.rect(s.x, y, s.w, TOT); c.text(v, s.x, y, s.w, TOT, { size: 16 * PX }); col += n; } }
       y += TOT;
       // Total Kg. / Lbs (N.W.) · (G.W.) · Bunk Size — grid 22% 18% 9% 18% 9% 14% (ช่องว่าง 6px)
-      const gap = 6 * PX; const grid = (pcts) => { let x = ML; return pcts.map((pc) => { const g = { x, w: (CW * pc) / 100 }; x += g.w + gap; return g; }); };   // คอลัมน์ % ของความกว้าง + ช่องว่าง 6px (เหมือน CSS grid เดิม)
+      const gap = 6 * PX; const grid = (pcts) => { let x = ML; return pcts.map((pc) => { const g = { x, w: (CW * pc) / 100 }; x += g.w + gap; return g; }); };   // คอลัมน์ % ของความกว้าง + ช่องว่าง 6px (เหมือน CSS grid ของหน้าพิมพ์)
       const g6 = grid([22, 18, 9, 18, 9, 14]); const fz = 16 * PX;
       const wl = (vals, cols, wide) => { y += 7 * MM; const h = 7 * MM;
         vals.forEach(([v, kind], i) => { const g = cols[i]; if (kind === "b") { c.line(g.x, y + h, g.x + g.w, y + h); c.text(v, g.x, y, g.w, h, { size: fz }); }

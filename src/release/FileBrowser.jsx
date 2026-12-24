@@ -1,6 +1,4 @@
-// ★ 2026-10-16: ดูไฟล์เป็น "โฟลเดอร์" — เข้า/ออกโฟลเดอร์ได้ · ไฟล์ PDF กดเปิด · รูปโชว์ภาพย่อ
-//   ใช้ได้กับทุก bucket ของ Storage: roots = [{ key, name, bucket, prefix, note }] (โฟลเดอร์ระดับบนสุดเรียงข้างกัน)
-//   api = { listStorage(bucket, prefix), signedUrls(bucket, paths) }
+// roots = [{ key, name, bucket, prefix, note }] (โฟลเดอร์ระดับบนสุด) · api = { listStorage(bucket, prefix), signedUrls(bucket, paths) }
 import { useEffect, useState } from "react";
 
 const isImg = (n) => /\.(jpe?g|png|webp|gif)$/i.test(n);

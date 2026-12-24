@@ -28,6 +28,13 @@ export function batch4Replaced(root) {
   return [...fs.readFileSync(f, "utf8").matchAll(/\('fn',\s*'([^']+)'/g)].map((m) => m[1]);
 }
 
+// ฟังก์ชันที่ go-live-4.sql สร้างใหม่ (ไฟล์ถอยลบทิ้ง) — ฐานก่อนชุด 4 ยังไม่มี · ไม่รวมตัวเดิมที่ชุด 4 แค่แทน
+export function batch4Created(root) {
+  const f = path.join(root, "go-live-4-rollback.sql");
+  if (!fs.existsSync(f)) return [];
+  return [...fs.readFileSync(f, "utf8").matchAll(/^drop function if exists public\.(\w+)\(/gm)].map((m) => m[1]);
+}
+
 // rows = แถวผลของไฟล์ตรวจ (แถวแรก = สรุป "✓ ครบ N/N" / "✗ ได้ x/N") → ตัดแถว ✗ ที่ชุดหลังแทนแล้วออก
 export function checkAfterReplaced(rows, replaced, label) {
   const head = rows[0] || "";

@@ -1,6 +1,5 @@
-// ★ 2026-10-26 คำแปลอังกฤษของแอปสำนักงาน (ส่วนที่ยังไม่มีใน DICT ของ i18n-dom) — หัวหน้าเป็นชาวต่างชาติ
-//   ดึงข้อความไทยจาก App.jsx / Dashboard.jsx / confirm / labels ฯลฯ · dict = ข้อความคงที่ · tpls = แม่แบบ {1},{2}…
-//   (หน้าเครื่อง/แท็บเล็ตคนงาน Station.jsx คงเป็นไทย) · เพิ่ม/แก้คำได้ที่นี่
+// คำแปลอังกฤษของแอปสำนักงาน (ส่วนที่ไม่มีใน DICT ของ i18n-dom) · dict = ข้อความคงที่ · tpls = แม่แบบ {1}, {2}…
+// หน้าเครื่องคนงาน (Station.jsx) คงเป็นไทย
 import { registerI18n } from "./i18n-dom.js";
 
 const DICT = {
@@ -15,20 +14,13 @@ const DICT = {
  "เพิ่มกล่อง": "Add box",
  "บันทึกปกติ": "Save",
  "บันทึกเป็น Modify": "Save as Modify",
- "เหตุผลของการแก้ (ต้องใส่ถ้าบันทึกเป็น Modify)": "Reason for the change (required when saving as Modify)",
  "ค้นหา กล่อง / เบอร์ / ที่อยู่ / ตู้": "Search box / part / address / container",
  "+ เพิ่มแถว": "+ Add row",
  "ย้ายไปกล่อง": "Move to box",
  "บั้งแผง": "Panel bunk",
  "จัดบั้ง (ย้ายแผง / ชิป)": "Arrange bunks (move panels / shipment)",
- "ย้ายทั้งบั้ง →": "Move whole bunk →",
- "วันที่": "Date",
  "ชิป (Shipment)": "Shipment",
  "พิมพ์ / PDF": "Print / PDF",
- "ยกเลิกที่เลือก": "Clear selection",
- "เพิ่มบั้งเอง": "Add bunk manually",
- "ยาว (มม.)": "Length (mm)",
- "กว้าง (มม.)": "Width (mm)",
  "ย้ายไปตู้": "Move to container",
  "สถานะบั้ง": "Bunk status",
  "กดเพื่อเรียง · ลากที่จับ ⠿ เพื่อย้ายคอลัมน์": "Click to sort · drag the ⠿ handle to move the column",
@@ -60,14 +52,12 @@ const DICT = {
  "โปรเจคนี้": "this project",
  "มีแล้ว": "Exists",
  "ซ้ำ": "Duplicate",
- "\nบันทึกต่อหรือไม่?": "\nContinue saving?",
  "บันทึกต่อ": "Save anyway",
  "· ยังไม่มี W/M": "· No W/M yet",
  "บันทึกไว้": "Saved",
  "เครื่อง": "Machine",
  "อ่านไฟล์ไม่สำเร็จ": "Failed to read file",
  "ไม่ทราบสาเหตุ": "Unknown cause",
- "อ่านไฟล์ได้": "File read",
  "อ่านไฟล์ไม่สำเร็จ:": "Failed to read file:",
  "แทนที่": "Replace",
  "วางข้อมูลได้": "Data pasted",
@@ -141,12 +131,10 @@ const DICT = {
  "ปล่อยงานใหม่": "New release",
  "เพิ่มพาร์ทเสริม": "Add extra part",
  "เพิ่ม Release แบบเดิม — พาร์ทเสริม/ซ่อมที่ไม่อยู่ใน BOM": "Add Release (classic) — extra/repair parts not in BOM",
- "บันทึกการเปลี่ยนใบงานไม่สำเร็จ:": "Failed to save work sheet change:",
  "ไม่พบ Release ตามเงื่อนไขที่ค้นหา": "No Release matches your search",
  "ยังไม่มี Release — กด \"ปล่อยงานใหม่\" เพื่อเริ่ม": "No Releases yet — click \"New release\" to start",
  "release_finished_pieces ยังไม่มีใน DB — ใช้ค่าประมาณจาก release_op_progress": "release_finished_pieces not in DB yet — using estimate from release_op_progress",
  "ที่ค้นเจอ": "Found",
- "ย้ายที่เลือก": "Move selected",
  "กำลังเตรียมป้าย...": "Preparing labels...",
  "เตรียมป้ายไม่สำเร็จ — กรุณากดพิมพ์อีกครั้ง": "Could not prepare labels — please press Print again",
  "พิมพ์ทั้งหมด": "Print all",
@@ -188,7 +176,6 @@ const DICT = {
  "26 สัปดาห์": "26 weeks",
  "12 เดือน": "12 months",
  "24 เดือน": "24 months",
- "ธ.ค.": "Dec",
  "โหลดรายการ Release ไม่สำเร็จ — กดรีเฟรชหน้าอีกครั้ง:": "Failed to load Release list — refresh the page:",
  "(ปิดแล้ว)": "(closed)",
  "ตรวจไม่สำเร็จ": "Check failed",
@@ -304,19 +291,15 @@ const DICT = {
  "เซาะร่อง": "Grooving",
  "ผ่า": "Slitting",
  "โหลดขั้นตอนที่เครื่องทำได้ไม่สำเร็จ — กดรีเฟรชหน้า:": "Failed to load the machine's steps — refresh the page:",
- "กรอกรหัสและชื่อเครื่องให้ครบ": "Enter both machine code and name",
  "สถานี": "Station",
- "กรอกชื่อเครื่องให้ครบ": "Enter the machine name",
  "สร้างขั้นตอนไม่สำเร็จ": "Failed to create step",
  "ยังไม่ได้รัน migration-scan-mode.sql ใน Supabase — รันก่อนแล้วตั้งรูปแบบการสแกนใหม่": "migration-scan-mode.sql has not been run in Supabase — run it first, then set the scan mode again",
- "เฉพาะแอดมินตั้งรูปแบบการสแกนได้": "Only admins can set the scan mode",
  "ตั้งรูปแบบการสแกนไม่สำเร็จ": "Failed to set scan mode",
  "ลบเครื่อง": "Delete machine",
  "⚠️ ถ้าลบ ตัวเลขการผลิตของเครื่องนี้จะหายจากรายงานถาวร (กู้คืนไม่ได้)\n": "⚠️ If deleted, this machine's production figures will be permanently removed from reports (cannot be undone)\n",
  "ถ้าเครื่องแค่เลิกใช้ แนะนำให้เก็บไว้เฉยๆ จะดีกว่า\n\nยืนยันลบเครื่องพร้อมประวัติทั้งหมด?": "If the machine is just retired, it's better to simply keep it\n\nDelete the machine with all its history?",
  "ลบพร้อมประวัติ": "Delete with history",
  "ลบไม่สำเร็จ": "Delete failed",
- "เพิ่มเครื่องแล้ว ✓ — ตั้งรูปแบบการสแกน + ขั้นตอนที่ทำได้ต่อเลย หรือกด \"ข้าม\" ไว้ตั้งทีหลังด้วยปุ่ม แก้ไข": "Machine added ✓ — set the scan mode + steps now, or press \"Skip\" to set them later with the Edit button",
  "เพิ่มขั้นตอนไม่สำเร็จ:": "Failed to add step:",
  "• ประวัติสแกนเดิมของขั้นตอนนี้จะไปนับในรายงานแผนกใหม่ทั้งหมด\n\nยืนยันหรือไม่?": "• All past scan history of this step will count in the new department's report\n\nConfirm?",
  "เปลี่ยนประเภท": "Change type",
@@ -365,9 +348,7 @@ const DICT = {
  "✓ เปลี่ยนรหัสผ่านเรียบร้อยแล้ว — ครั้งต่อไปให้ใช้รหัสผ่านใหม่ในการเข้าสู่ระบบ": "✓ Password changed — use your new password next time you sign in",
  "เสร็จสิ้น": "Done",
  "ใหม่)": "new)",
- "· จำนวนว่าง = 1": "· blank qty = 1",
  "↩ ย้อนกลับแล้ว": "↩ Reverted",
- "ในไฟล์เขียน “": "File says “",
  "ไม่พบโปรเจค \"": "Project \"",
  "พบ": "Found",
  "⚠ ไฟล์": "⚠ File",
@@ -487,6 +468,9 @@ const DICT = {
  "⚠ ย้อนทั้งโปรเจคกลับไปวันนั้น — การสแกนที่เกิดหลัง": "⚠ Revert the whole project to that day — scans made after",
  "บนโปรเจคนี้จะหายไปถาวร": "on this project will be permanently lost",
  "พิมพ์รหัสโปรเจค": "Type project code",
+ "⚠ สแกนที่เคยล้าง / ลบไปหลังวันนั้น จะกลับมาด้วย — ถ้าแค่ต้องการของที่หาย ให้ใช้ \"กู้เฉพาะที่หายไป\"": "⚠ Scans cleared / deleted after that day will come back too — to recover only what is missing, use \"Restore missing only\"",
+ "และสแกนที่เคยล้าง / ลบไปหลังวันนั้น จะกลับมาด้วย": "Scans cleared / deleted after that day will also come back",
+ "สแกนที่ล้างทีละขั้นตอน / ทีละชิ้น ไม่กลับมา · ที่ล้างทั้ง Release / ทั้งโปรเจค จะกลับมา": "Scans cleared by step / by piece do not come back · those cleared for a whole release / project do",
  "เพื่อยืนยัน": "to confirm",
  "✓ สำรองข้อมูลล่าสุดสำเร็จ —": "✓ Latest backup succeeded —",
  "ไฟล์:": "File:",
@@ -545,7 +529,6 @@ const DICT = {
  "กดเพื่อเปิด/ปิดเส้น": "Click to show/hide line",
  "ซ่อนรหัสผ่าน": "Hide password",
  "แสดงรหัสผ่าน": "Show password",
- // ★ 2026-12-15 #2 ประวัติแก้ BOM
  "ประวัติแก้ BOM": "BOM change history",
  "ใหม่อยู่บน · แสดงเฉพาะลูกที่เปลี่ยน": "Newest first · only changed children shown",
  "ฐานข้อมูลยังไม่รองรับประวัติ BOM": "The database does not support BOM history yet",
@@ -559,8 +542,7 @@ const DICT = {
 };
 
 const TPLS = [
-  ["โหลดรายการโปรเจคสำหรับสร้างงานไม่สำเร็จ: {1}", "Failed to load the project list for creating jobs: {1}"],   // ★ 2026-12-15 #1
-// ★ 2026-12-14 หน้าต่าง BOM: ขีดฆ่า + คืน
+  ["โหลดรายการโปรเจคสำหรับสร้างงานไม่สำเร็จ: {1}", "Failed to load the project list for creating jobs: {1}"],
 ["ขีดฆ่าไว้ {1} รายการ — จะลบตอนกด “บันทึก BOM” · กด “คืน” เพื่อเอากลับ", "{1} item(s) struck out — deleted when you click “Save BOM” · click “Restore” to bring back"],
 ["คืน {1} (ยังไม่ลบ)", "Restore {1} (not deleted)"],
 ["โหลดประวัติไม่สำเร็จ: {1}", "Failed to load history: {1}"],
@@ -2036,7 +2018,6 @@ const FIX_TPLS = [
   ["ไฟล์ {1} ชิ้น ÷ {2} ชุด = {3}/ชุด", "File {1} pcs ÷ {2} sets = {3}/set"],
   ["{1} › {2}: ไฟล์ {3} ชิ้น = {4}/ชุด → BOM {5}/ชุด (= {6} ชิ้น)", "{1} › {2}: file {3} pcs = {4}/set → BOM {5}/set (= {6} pcs)"],
 ];
-// รอบ 2 (2026-10-26 "ทั้งแอพ"): หน้าเครื่อง/แท็บเล็ต (Station) · ข้อความที่ยังขาดใน App · นำเข้า Excel · ข้อความจากฐานข้อมูล
 const DICT2 = {
  "หน้าประกอบ (ซับ)": "Assembly page (sub)",
  "หน้าแพ็ก": "Packing page",
@@ -2136,7 +2117,6 @@ const DICT2 = {
  "ไม่พบรายการ Part ในไฟล์ — ตรวจสอบว่ากรอกจำนวน (Qty) ไว้ครบ": "No Part items found in file — check that all quantities (Qty) are filled in",
  "หาหัวตาราง (Code / Quantity) ไม่เจอ — ก็อป/เลือกไฟล์ให้มีแถวหัวตาราง (Code, Quantity/Sum) มาด้วย": "Table header (Code / Quantity) not found — copy/select the file including the header row (Code, Quantity/Sum)",
  "ไม่พบกลุ่มเบอร์แม่–ลูก — ตรวจว่าแถวแม่มีเลข Item/จำนวน และแถวลูกมีจำนวน": "No parent–child code groups found — check that parent rows have Item no./qty and child rows have qty",
- "อ่านฟอร์มแผงไม่พบรายการ — ตรวจว่ามีคอลัมน์ Code/Sum และกรอกจำนวนใน Sum": "No items found in panel form — check that Code/Sum columns exist and quantities are filled in Sum",
  "หาหัวตาราง (Panel No / Qty) ไม่เจอ — ก็อปให้มีแถวหัว (Panel No + Qty) มาด้วย": "Table header (Panel No / Qty) not found — copy including the header row (Panel No + Qty)",
  "ไม่พบรายชื่อแผง — ตรวจว่ากรอก Panel No + Qty ครบ": "No panel list found — check that Panel No + Qty are all filled in",
  "ไม่พบข้อมูลบั้ง — ตรวจว่ามีหัว 'BUNK NO.' + ตาราง Unit No/Weight": "No bundle data found — check for the 'BUNK NO.' header + Unit No/Weight table",
@@ -2206,13 +2186,6 @@ const DICT2 = {
  "ไม่มีการสแกน": "No scans",
  "วันทำงาน": "Work days",
  "คน": "People",
- "มี.ค.": "Mar",
- "เม.ย.": "Apr",
- "พ.ค.": "May",
- "มิ.ย.": "Jun",
- "ก.ค.": "Jul",
- "ส.ค.": "Aug",
- "ก.ย.": "Sep",
  "รายสัปดาห์": "Weekly",
  "ไม่ขึ้นกับช่วงเวลาด้านบน (ใช้ตัวกรองโปรเจค/Part/Release/แผนก เดียวกัน) · สัปดาห์เริ่มวันจันทร์ · ช่วงล่าสุดยังไม่จบ": "Independent of the period above (uses the same Project/Part/Release/Department filters) · Weeks start Monday · Latest period not yet complete",
  "เดือนก่อน": "Previous month",
@@ -2553,7 +2526,6 @@ const TPLS2 = [
 ]
 ];
 
-// รอบ 3: ข้อความที่ยังเป็นไทยล้วน (flash/toast บนแท็บเล็ต · หัวคอลัมน์ · เดือนย่อ)
 const DICT3 = {
  "บั้งพัก · ยังไม่ใช่บั้งจริง": "Holding bunk · not a real bunk yet",
  "บั้งพัก — รู้แค่ชิป ยังไม่รู้บั้ง · รู้บั้งจริงแล้วย้ายแผงออก (บั้งว่างจะลบเอง)": "Holding bunk — shipment known, bunk not yet · move panels out once the real bunk is known (an empty holding bunk is removed automatically)",
@@ -2783,7 +2755,6 @@ const TPLS3 = [
 registerI18n({ dict: { ...DICT, ...DICT2, ...DICT3 }, tpls: [...FIX_TPLS, ...TPLS3, ...TPLS, ...TPLS2] });
 export default true;
 
-// ★ 2026-11-10 หน้าล็อต: เลือกแถว → ย้ายใบ / ยกเลิกการปล่อย
 registerI18n({
   dict: {
     "เลือกทุกแถว": "Select all rows",
@@ -2798,9 +2769,7 @@ registerI18n({
     "กำลังตรวจประวัติสแกน…": "Checking scan history…",
     "แถวที่เลือกอยู่ในใบนี้อยู่แล้ว": "The selected rows are already on this sheet",
     "ยกเลิกการปล่อยไม่ได้": "Cannot undo release",
-    "เลือก": "Selected",
     "ล้างที่เลือก": "Clear selection",
-    "แถว": "rows",
   },
   tpls: [
     ["ใบ: {1}", "Sheet: {1}"],
@@ -2814,11 +2783,9 @@ registerI18n({
   ],
 });
 
-// ★ 2026-11-11 ข้อความที่เพิ่มวันนี้ (ตาราง Release / หน้าล็อต / ประวัติ Modify / แถบค้นหา)
 registerI18n({
   dict: {
     "ประวัติทั้งหมด": "Full history",
-    "กดที่แถวเพื่อดูความคืบหน้า": "Click the row to see progress",
     "แถวที่มีสี = เบอร์ที่ Modify แก้ · ค่าเดิมขีดฆ่า → ค่าใหม่": "Coloured rows = parts changed by the Modify · old value struck through → new value",
     "✎ แก้": "✎ Edit",
     "ทุกเบอร์": "All parts",
@@ -2828,13 +2795,10 @@ registerI18n({
     "Site Item+อุปกรณ์": "Site item + hardware",
     "ขึ้นบนสุดของตาราง": "Back to top of the table",
     "ปล่อยแล้ว": "Released",
-    "ทุกโปรเจค": "All projects",
     "ค้นหา Release / Part / INV / รหัสโปรเจค / หมายเหตุ — เช่น P-009 · AN04-001": "Search release / part / INV / project code / remark — e.g. P-009 · AN04-001",
-    "ค้นหา Release / Part / INV / รหัสโปรเจค / หมายเหตุ": "Search release / part / INV / project code / remark",
     "แก้ BOM / ที่อยู่แผง / อุปกรณ์": "BOM / panel address / hardware changes",
     "ย้ายใบไม่ได้": "Can't move to another sheet",
     "ลบ Release ไม่ได้": "Can't delete this release",
-    "ตกลง": "OK",
     "เปลี่ยนวัสดุจากแบบ": "Material changed from the drawing",
     "ดูก่อน / หลัง · แก้ได้": "See before / after · editable",
   },
@@ -2859,7 +2823,6 @@ registerI18n({
   ],
 });
 
-// ★ 2026-11-11 หน้าพิมพ์ QR / ป้าย (ส่วนเลือกชนิดป้ายแบบใหม่ + แถบเครื่องมือ)
 registerI18n({
   dict: {
     "ล้างตัวกรองทั้งหมด": "Clear all filters",
@@ -2867,8 +2830,6 @@ registerI18n({
     "เบอร์ ·": "part(s) ·",
     "ทั้งล็อต": "Whole lot",
     "ชนิดป้าย · ทุกเบอร์": "Label type · all parts",
-    "1 OF N · รายชิ้น": "1 OF N · per piece",
-    "ทั้งล็อต · ใบเดียว": "Whole lot · one label",
     "กดสวิตช์ท้ายแถวเพื่อเปลี่ยนทีละเบอร์ · ติ๊กหลายเบอร์ (Shift = ทั้งช่วง) เพื่อตั้งพร้อมกัน": "Use the switch on a row to change one part · tick several (Shift = range) to set them together",
     "พิมพ์รหัสใต้ป้าย": "Print code under label",
     "ป้าย 1 ใบต่อ 1 ชิ้น เลขวิ่ง 1 OF N (ชิ้นใหญ่)": "One label per piece, numbered 1 OF N (large pieces)",
@@ -2880,17 +2841,13 @@ registerI18n({
     "เครื่องพิมพ์ทั่วไป — เรียงหลายป้ายในกระดาษ A4": "Office printer — several labels on an A4 sheet",
     "แสดงรหัสของ QR เป็นตัวอักษรใต้ป้าย — ทั้งในตัวอย่างบนจอและบนป้ายที่พิมพ์": "Show the QR code as text under the label — in the on-screen preview and on the printed label",
     "ตั้งที่เลือกเป็น": "Set selected to",
-    "ไม่พบเบอร์ที่ค้นหา": "No matching parts",
-    "ค้นหาเบอร์...": "Search parts…",
     "ค้นหาเบอร์": "Search parts",
-    "ล้างที่เลือก": "Clear selection",
     "ชนิดป้ายของเบอร์เหล่านี้ตั้งตามที่เคยพิมพ์ครั้งก่อน — เปลี่ยนได้ที่สวิตช์": "These parts use the label type from the last print — change it with the switch",
   },
   tpls: [
     ["{1} ป้ายรายชิ้น 1 OF N", "{1} per-piece label, 1 OF N"],
     ["{1} ป้ายรวมทั้งล็อต", "{1} whole-lot label"],
     ["เลือก {1} เบอร์", "{1} selected"],
-    ["เลือกทั้งหมดที่ค้นเจอ", "Select all found"],
     ["{1} ใบ", "{1} label(s)"],
     ["↻ ตามที่เคยพิมพ์ {1} เบอร์", "↻ {1} as last printed"],
     ["กราฟเส้น {1} จุด", "Line chart, {1} points"],
@@ -2898,7 +2855,6 @@ registerI18n({
   ],
 });
 
-// ★ 2026-11-18 หน้าตรวจงานประกอบ — คำที่ยังเป็นไทยในโหมด EN (เก็บจากการไล่เปิดทุกเมนูฝั่งออฟฟิศ)
 registerI18n({
   dict: {
     "สแกน QR หรือค้นหา": "Scan a QR or search",
@@ -2910,7 +2866,6 @@ registerI18n({
   },
 });
 
-// ★ 2026-11-18 ข้อความใหม่ของหน้าพิมพ์ QR / กล่องแก้ไข Release (จากรอบทดสอบหน้าเครื่อง)
 registerI18n({
   dict: {
     "ใส่กว้างและสูงของป้าย (มม.)": "Enter the label width and height (mm)",
@@ -2926,10 +2881,8 @@ registerI18n({
   ],
 });
 
-// ★ 2026-11-19 แท็บ Glass ของหน้าพิมพ์ QR
 registerI18n({ dict: { "กระจก · QR ต่อแผ่น": "Glass · one QR per pane" } });
 
-// ★ 2026-11-19 หน้าพิมพ์ QR: ปุ่มค้นหากดได้เสมอ + คำแนะนำ
 registerI18n({
   dict: {
     "ไม่พบล็อตในแท็บนี้ตามตัวกรองที่เลือก — ลองเปลี่ยนแท็บ / ตัวกรอง หรือกด “ล้าง”": "No lots in this tab for the chosen filters — try another tab / filter, or press “Clear”",
@@ -2937,25 +2890,23 @@ registerI18n({
   },
 });
 
-// ★ หน้าแพ็กกิ้ง (ตารางแพ็กกิ้ง) 23/11/2026 — ข้อความที่ยังเป็นไทยตอนสลับเป็นอังกฤษ (เจอจากการทดสอบละเอียด)
 registerI18n({
   dict: {
-    "ชิป": "Shipment", "ตู้": "Container", "กล่อง": "boxes", "ชนิด": "Type", "วันที่": "Date", "ตำแหน่ง": "Position", "ที่อยู่": "Address",
-    "ยังไม่ระบุชิป": "No shipment yet", "(ยังไม่ระบุชิป)": "(no shipment yet)", "ยังไม่ระบุตู้": "No container yet", "ทั้งหมด": "All",
-    "กล่อง Ship loose": "Ship-loose box", "ย่อทั้งหมด": "Collapse all", "กางทั้งหมด": "Expand all", "ใหม่": "New", "แก้แล้ว": "Edited",
+    "ชิป": "Shipment", "ตู้": "Container", "กล่อง": "boxes", "ที่อยู่": "Address",
+    "ยังไม่ระบุชิป": "No shipment yet", "(ยังไม่ระบุชิป)": "(no shipment yet)", "ยังไม่ระบุตู้": "No container yet",
+    "กล่อง Ship loose": "Ship-loose box", "ย่อทั้งหมด": "Collapse all", "กางทั้งหมด": "Expand all", "แก้แล้ว": "Edited",
     "วางใบแพ็ก / แผนส่งของ / แบบลงตู้ — PDF หรือ Excel": "Drop packing lists / shipment plan / container drawing — PDF or Excel",
-    "กำลังอ่านไฟล์…": "Reading files…", "หลายไฟล์พร้อมกันได้": "several files at once", "· ยังไม่ต้องเลือกโปรเจค": "· no project needed yet",
+    "กำลังอ่านไฟล์…": "Reading files…", "หลายไฟล์พร้อมกันได้": "several files at once",
     "ระบบอ่านเลขกล่อง / บั้ง · รายการข้างใน + จำนวน · ชิป · ตู้ · วันที่ → ได้ตารางแพ็กกิ้งให้ตรวจและแก้ แล้วค่อยกดบันทึก": "Reads box / bunk numbers · contents + quantities · shipment · container · date → gives you the packing table to check and edit, then save",
-    "· โปรเจคระบบจะหาจากชื่อในใบแพ็กให้": "· the project is found from the name in the packing list",
     "ยังไม่ได้เลือกโปรเจค — ตรวจ / แก้ตารางได้เลย แล้วเลือกโปรเจคที่ช่องด้านบนก่อนบันทึก (ข้อมูลที่มีอยู่ของโปรเจคนั้นจะถูกรวมเข้ามา)": "No project chosen yet — check / edit the table now, then choose the project above before saving (that project's existing data will be merged in)",
     "ยังไม่มีข้อมูลแพ็กกิ้งของโปรเจคนี้ — วางไฟล์ใบแพ็กด้านบน หรือกด “เพิ่มกล่อง”": "No packing data for this project yet — drop packing-list files above or press “Add box”",
-    "ยังไม่บันทึก:": "Not saved:", "ดูสิ่งที่เปลี่ยน": "Show changes", "ซ่อน": "Hide",
-    "ยังไม่มีการบันทึกแบบ Modify": "No Modify saves yet", "กำลังบันทึก...": "Saving...", "บั้งแผงยังไม่มี QR หน้าเครื่อง": "Panel bunks without a station QR",
-    "เบอร์ *": "Code *", "รายละเอียด": "Details", "จำนวน *": "Qty *", "หน่วย": "Unit", "น้ำหนัก": "Weight", "สูง (มม.)": "Height (mm)",
+    "ยังไม่บันทึก:": "Not saved:", "ดูสิ่งที่เปลี่ยน": "Show changes",
+    "บั้งแผงยังไม่มี QR หน้าเครื่อง": "Panel bunks without a station QR",
+    "เบอร์ *": "Code *", "จำนวน *": "Qty *", "หน่วย": "Unit",
     "เลขกล่อง *": "Box no. *", "เลขกล่อง": "Box no.", "ชื่องาน (เช่น ANCHOR)": "Job name (e.g. ANCHOR)", "ตำแหน่ง / ด้าน": "Location / side", "ชั้น": "Level",
     "Release Order เช่น P-100": "Release Order e.g. P-100", "ลบกล่องนี้ออกจากตาราง": "Remove this box from the table", "ลบแถวนี้": "Delete this row",
-    "ปิดโดยไม่บันทึก": "Close without saving", "อยู่ต่อ": "Stay", "คืน": "Restore", "ลูกตัวนี้ขีดฆ่าไว้ — กด “คืน” ที่แถวนั้นแทน": "This child is struck out — click “Restore” on that row instead", "เลือกโปรเจคที่ช่องด้านบนก่อนบันทึก": "Choose the project above before saving",
-    "บันทึกเป็น Modify ต้องใส่เหตุผลก่อน": "Enter a reason before saving as Modify", "ไม่มีสิ่งที่เปลี่ยนให้บันทึกเป็น Modify": "Nothing changed to save as a Modify",
+    "ปิดโดยไม่บันทึก": "Close without saving", "คืน": "Restore", "ลูกตัวนี้ขีดฆ่าไว้ — กด “คืน” ที่แถวนั้นแทน": "This child is struck out — click “Restore” on that row instead", "เลือกโปรเจคที่ช่องด้านบนก่อนบันทึก": "Choose the project above before saving",
+    "บันทึกเป็น Modify ต้องใส่เหตุผลก่อน": "Enter a reason before saving as Modify",
     "มีรายการที่แก้ไว้ยังไม่ได้บันทึก — ปิดแล้วที่แก้ไว้จะหาย": "You have unsaved changes — closing will discard them",
   },
   tpls: [
@@ -2971,7 +2922,6 @@ registerI18n({
   ],
 });
 
-// ★ 2026-12-10 ถังขยะล็อต (ล็อตที่ยังไม่มีสแกน ยกเลิกการปล่อยแล้วลงถัง) · ลบใบ / ล็อตเลขเดิม
 registerI18n({
   dict: {
     "ล็อตที่ยกเลิกการปล่อย": "Unreleased lots",
@@ -3017,7 +2967,7 @@ registerI18n({
   ],
 });
 
-// ★ 2026-12-15 ไฟล์ 44: ข้อความเหตุผลของแก้ / ลบสแกน (src/reasonText.js editScanText) · toast "ไม่สำเร็จ: …"
+// เหตุผลของแก้/ลบสแกน (src/reasonText.js editScanText) · toast "ไม่สำเร็จ: …"
 registerI18n({
   dict: {
     "จำนวนต้องเป็น 0 ขึ้นไป": "Quantity must be 0 or more",

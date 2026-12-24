@@ -1,6 +1,5 @@
-// ★ 2026-11-04 ใบปล่อยของล็อต "ดูในหน้าล็อตเลย + แก้ได้" (ผู้ใช้: "ตารางนี้ให้ดูอยู่ข้างนอกได้ไหม และแก้ด้วย")
-//   ตารางเดียวกับใบที่พิมพ์ (buildLotModel) · แก้ได้เฉพาะช่อง REMARK / สั่งตัดเพิ่ม / REV. / ADDRESS
-//   ที่แก้เก็บใน plan.sheetEdit[ล็อต][ใบ][rowId][คอลัมน์] → ใบพิมพ์ / Excel ใช้ค่าที่แก้ทันที (ไม่แตะจำนวน/QR)
+// ใบปล่อยของล็อตในหน้าล็อต (buildLotModel เดียวกับใบพิมพ์) · แก้ได้เฉพาะ REMARK / สั่งตัดเพิ่ม / REV. / ADDRESS
+// เก็บใน plan.sheetEdit[ล็อต][ใบ][rowId][คอลัมน์] → ใบพิมพ์ / Excel ใช้ทันที
 import { useEffect, useMemo, useState } from "react";
 import { getLang } from "../i18n-dom.js";
 import { needOf, releasedOf, roKey, inPlan } from "./releaseCore.js";
@@ -66,7 +65,7 @@ export default function LotSheetInline({ api, projectId, ro, releases, userName,
     const s = { ...(d[sh.key] || {}) }; const r = { ...(s[rowId] || {}) };
     r[ci] = v; s[rowId] = r; return { ...d, [sh.key]: s };
   });
-  // ★ ใบปะหน้า (Instruction) ของใบนี้ — เก็บใน draft.__cover[ใบ]
+  // ใบปะหน้าของใบนี้ เก็บใน draft.__cover[ใบ]
   const setCover = (k, v) => setDraft((d) => { const all = { ...(d.__cover || {}) }; const c = { ...(all[sh.key] || {}) }; if (v === "") delete c[k]; else c[k] = v; all[sh.key] = c; return { ...d, __cover: all }; });
   const cv = ((draft.__cover || {})[sh.key]) || {};
   const resetRow = (rowId) => setDraft((d) => { const s = { ...(d[sh.key] || {}) }; delete s[rowId]; return { ...d, [sh.key]: s }; });
@@ -94,7 +93,6 @@ export default function LotSheetInline({ api, projectId, ro, releases, userName,
         </div>
       </div>
       {msg ? <div className={`rw-msg ${msg.startsWith("✓") ? "ok" : "bad"}`} style={{ marginTop: 0, marginBottom: 8 }}>{msg}</div> : null}
-      {/* ★ 2026-12-01 ผู้ใช้: "เวลาปล่อย ใบปล่อยต้องกดพิมพ์ถึงจะรู้ว่ามีอะไรบ้าง" → บอกชัดว่าล็อตนี้มีใบอะไร กี่รายการ · แยก ใบงาน (มี QR) กับ ใบเบิกวัสดุ */}
       {[["work", L("ใบงานในล็อตนี้", "Work sheets in this lot"), sheets.filter((x) => x.kind !== "mat")], ["mat", L("ใบเบิกวัสดุ", "Material issue sheets"), sheets.filter((x) => x.kind === "mat")]].filter(([, , xs]) => xs.length).map(([k, lab, xs]) => (
         <div key={k} className="rl-inl-tabs" data-testid={`lot-sheets-${k}`}>
           <span className="rl-inl-tabs-lab">{lab} <small>({xs.length} {L("ใบ", "sheets")})</small></span>
@@ -143,7 +141,6 @@ export default function LotSheetInline({ api, projectId, ro, releases, userName,
           </tbody>
         </table>
       </div>
-      {/* ★ 2026-11-04 วัสดุของล็อต (เบิกจริง / เศษ) ย้ายมาอยู่หน้าล็อต — หน้าใบหลักกดแถวล็อตแล้วเข้าหน้านี้เลย */}
       <div style={{ marginTop: 14 }}>
         <LotMats plan={plan} need={ctx.need} lot={ctx.lot} sheetsOf={(r) => lotRowSheets(r, ctx.need)} onPlanChange={(np) => { matHist.record(plan, np); applyMatPlan(np); }} />
       </div>

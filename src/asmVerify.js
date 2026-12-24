@@ -17,8 +17,6 @@ export function rowMatches(r, f) {
   return true;
 }
 
-export const ROW_FILTERS = ["all", "issue", "complete", "partial", "missing", "over", "unbuilt"];
-
 const TONE_RANK = { ok: 0, warn: 1, bad: 2 };
 const worse = (a, b) => (TONE_RANK[b] > TONE_RANK[a] ? b : a);
 

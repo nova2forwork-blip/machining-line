@@ -17,14 +17,13 @@ import { useBomEdit } from "./bomEdit.jsx";
 import { XTable } from "./xtable.jsx";
 import { useRowMenu } from "./RowMenu.jsx";
 import { libPdfsWithFallback, getLibPdfUrl, pdfPageUrl, showPdfTab, storeLibPdfs, listPlans } from "./releaseApi.js";
-// ★ 2026-11-17 ผู้ใช้: "แบบไม่มี rev ทำไมถึงเป็น A" → REV. = ค่าช่อง REV. ที่อ่านจากแบบ (ช่อง "-" = ยังไม่มี Rev → โชว์ —)
-//   ไม่ใช้ตัวอักษรท้ายเบอร์ ("MFA183-5001 A" — A เป็นส่วนของ PART NO. ในแบบ ไม่ใช่ Rev)
+// REV. = ค่าช่อง REV. ในแบบ ("-" = ยังไม่มี → —) ไม่ใช้ตัวอักษรท้ายเบอร์ ("MFA183-5001 A" — A เป็นส่วนของ PART NO.)
 const cleanRev = (v) => { const t = String(v ?? "").trim().toUpperCase(); return t && t !== "-" && t !== "—" ? t : ""; };
 const planRev = (r, plan) => { if (cleanRev(r.rev)) return cleanRev(r.rev); const b = (plan && plan.bom) || {}; const e = (b.parts || {})[findKey(b.parts || {}, r.code)] || (b.subs || {})[findKey(b.subs || {}, r.code)]; return cleanRev(e && e.rev); };
-// ★ 2026-11-17 ผู้ใช้: "กดดูแบบได้" — กดช่อง REV. = เปิดไฟล์แบบ (PDF) ของเบอร์นั้นจากคลัง "ซับ / พาร์ท ของโปรเจค" ในแท็บใหม่
-//   เปิดไฟล์ของเบอร์ + Rev ตรงตัวก่อน · ไม่มี → Rev ล่าสุดของเบอร์เดียวกัน (บอกว่าเปิด Rev ไหน) · ตึกนี้ไม่มี → ของตึกอื่นที่รหัสโปรเจคเดียวกัน
+// กดช่อง REV. = เปิดแบบจากคลังซับ/พาร์ท: เบอร์ + Rev ตรงตัวก่อน → Rev ล่าสุดของเบอร์เดียวกัน (บอกว่าเปิด Rev ไหน)
+// ตึกนี้ไม่มี → ของตึกอื่นที่รหัสโปรเจคเดียวกัน
 const dwgToast = (text, tone = "info") => { try { window.dispatchEvent(new CustomEvent("mls-toast", { detail: { text, tone } })); } catch { /* ignore */ } };
-// ★ 2026-11-30 เปิดไฟล์ Rev ที่ "ใบนี้" ใช้ (ณ เวลาสร้างใบ / Modify ล่าสุด + ไฟล์ที่ใบนี้เก็บเอง) — คลังมี Rev ใหม่กว่า = บอกในแจ้งเตือน
+// เปิดไฟล์ Rev ที่ใบนี้ใช้ (ณ เวลาสร้างใบ / Modify ล่าสุด + ไฟล์ที่ใบนี้เก็บ) · คลังมี Rev ใหม่กว่า = แจ้งเตือน
 async function openDrawingOf(projectId, code, plan = null) {
   if (!projectId) { dwgToast("ไม่รู้โปรเจคของใบนี้ — เปิดแบบไม่ได้", "error"); return; }
   const w = window.open("", "mls-dwg-" + NC(code).replace(/[^A-Z0-9]+/g, "_"));   // เปิดแท็บก่อน (กันป๊อปอัพถูกบล็อก) · ตั้งชื่อหน้าต่างตามเบอร์ → กดซ้ำ = แท็บเดิม
@@ -38,15 +37,14 @@ async function openDrawingOf(projectId, code, plan = null) {
     const hit = byTime || pick(pdfs.filter((x) => !x.from)) || pick(pdfs);
     const newest = byTime ? dwgAsOf(all.filter((x) => x.from === byTime.from), code) : null;
     if (!hit) { if (w) w.close(); dwgToast(`ยังไม่มีไฟล์แบบของ ${code} ในคลังโปรเจค — วางแบบ PDF ที่หน้า “ซับ / พาร์ท ของโปรเจค” หรือตอน Modify`, "error"); return; }
-    const url = pdfPageUrl(await getLibPdfUrl(hit.path), hit.page);   // ★ 2026-12-04 แบบจากไฟล์หลายหน้า → เปิดตรงหน้า
-    showPdfTab(w, url, hit.code);   // ชื่อแท็บ = เบอร์ (เดิมเป็นชื่อในไฟล์ PDF เช่น "Fab" ทุกแท็บ)
+    const url = pdfPageUrl(await getLibPdfUrl(hit.path), hit.page);   // แบบจากไฟล์หลายหน้า → เปิดตรงหน้า
+    showPdfTab(w, url, hit.code);   // ชื่อแท็บ = เบอร์ (ไม่ใช่ชื่อในไฟล์ PDF)
     const notes = [NC(hit.code) !== NC(code) ? `เปิดแบบ ${hit.code} — ไม่มีไฟล์ของ ${code} ตรงตัว` : "", hit.from ? `แบบจากตึกอื่นที่รหัสเดียวกัน (${hit.from})` : "",
       newest && newest.path !== hit.path ? `เปิดแบบ Rev ${hit.rev || "—"} ที่ใบนี้ใช้ — ในคลังมีแบบใหม่กว่า (Rev ${newest.rev || "—"})` : ""].filter(Boolean);
     if (notes.length) dwgToast(notes.join(" · "));
   } catch (e) { if (w) w.close(); dwgToast("เปิดแบบไม่ได้: " + (e?.message || e), "error"); }
 }
-// ★ 2026-12-08 ผู้ใช้: "กดดูแบบเดิมได้ไหม" (ประวัติอัปเดต MTG01-5001) — เปิดแบบของเบอร์ ณ เวลาหนึ่ง
-//   ref = { path, page } ตรงตัว (จดไว้ในประวัติ) · ไม่มี → ไฟล์ล่าสุดในคลัง (รวมประวัติ) ที่เก็บก่อน / หลังเวลานั้น
+// เปิดแบบของเบอร์ ณ เวลาหนึ่ง: ref={path,page} ตรงตัว · ไม่มี → ไฟล์ล่าสุดในคลัง (รวมประวัติ) ที่เก็บก่อน/หลังเวลานั้น
 export async function openDrawingAt(projectId, code, at, when = "before", ref = null) {
   const w = window.open("", "mls-dwg-" + when + "-" + NC(code).replace(/[^A-Z0-9]+/g, "_"));
   try { if (w) w.focus(); } catch { /* ignore */ }
@@ -68,10 +66,8 @@ const RevBtn = ({ projectId, code, rev, plan = null, note = "" }) => (
   <button type="button" className={`rt-revbtn${note ? " rt-revbtn-warn" : ""}`} title={`ดูแบบ ${code} · ${rev ? `Rev ${rev}` : "ยังไม่มี Rev (ช่อง REV. ในแบบเป็น -)"}${note ? `
 ⚠ ${note}` : ""} — กดเพื่อเปิด PDF ในแท็บใหม่`} aria-label={`ดูแบบ ${code}`} onClick={(e) => { e.stopPropagation(); openDrawingOf(projectId, code, plan); }}>{rev || "—"}{note ? " ⚠" : ""}</button>);
 
-// ★ 2026-12-03 ผู้ใช้: "ให้เพิ่มแบบ หรือแทนที่แบบที่ตกหล่นได้" → "เอาเป็นปุ่มด้านข้าง ดีกว่าในตาราง ให้เป็นปุ่มเดียวแล้วระบบเปลี่ยนหรือเพิ่มให้เองเลย"
-//   ★ ผู้ใช้: "แทนที่ แผง ซับ หรือเพิ่ม ก็ได้ด้วย" — พาร์ท / ซับ / แผง ใช้ปุ่มเดียวกัน
-//   เลือกไฟล์ PDF (หลายไฟล์ได้) → อ่านเบอร์ในแบบ → เบอร์ของใบนี้: ยังไม่มีแบบ = เพิ่ม · Rev ใหม่กว่า = แทนที่ (ไฟล์เดิมเก็บในประวัติ) · Rev เดียวกัน / เก่ากว่า = ข้าม
-//   ไม่ใช่เบอร์ของใบนี้ = ข้าม · พาร์ทที่ INV.CODE ในแบบต่างจากใบ = เปลี่ยนวัสดุตามแบบ (Ctrl+Z ย้อนได้) · จบแล้วสรุปให้ดู
+// ปุ่มเดียวเพิ่ม/แทนที่แบบ (พาร์ท/ซับ/แผง): ไม่มีแบบ = เพิ่ม · Rev ใหม่กว่า = แทนที่ (เก็บตัวเดิมในประวัติ) · Rev เดียวกัน/เก่ากว่า = ข้าม
+// ไม่ใช่เบอร์ของใบ = ข้าม · INV.CODE ในแบบต่างจากใบ = เปลี่ยนวัสดุตามแบบ (Ctrl+Z ได้)
 export function DwgPutButton({ plan, onPlanChange = null }) {
   const [busy, setBusy] = useState("");
   const run = async (files) => {
@@ -95,7 +91,7 @@ export function DwgPutButton({ plan, onPlanChange = null }) {
         else if (nRev === oRev) sameDocs.push({ ...doc, _old: oRev, _same: true });
         else older.push(`${w.key} Rev ${nRev || "—"} (มี Rev ${oRev})`);
       }
-      // ★ 2026-12-04 ผู้ใช้: ไฟล์เดิมทำ PDF ผิด จะเอาตัวใหม่ (Rev เดียวกัน) มาแทน — เดิมข้ามเงียบ → ถามก่อน: แทนที่ไฟล์เดิม / ข้าม
+      // Rev เดียวกันอาจเป็นไฟล์แก้ PDF ที่ทำผิด → ถามก่อน: แทนที่ / ข้าม
       if (sameDocs.length) {
         setBusy("");
         const ok = await askChoice({ title: `มีแบบ Rev เดียวกันอยู่แล้ว ${sameDocs.length} ไฟล์`, tone: "warn",
@@ -106,8 +102,8 @@ export function DwgPutButton({ plan, onPlanChange = null }) {
       }
       const store = [...add, ...rep];
       if (store.length) await storeLibPdfs({ projectId: plan.projectId, projectCode: plan.projectCode, pdfs: store.map(({ _w, _rev, _old, ...x }) => x), ro: plan.ro }, (m) => setBusy(String(m || "")));
-      // ★ 2026-12-10 ทดสอบจริง M-008: เบอร์ใหม่จาก BOM ซับ (MAL119-5001 A) ยังไม่มีความยาว / วัสดุ / สี → วางแบบแล้วได้แค่วัสดุ (เป็น "เปลี่ยนวัสดุ")
-      //   ความยาวยังว่าง ปล่อยไม่ได้ → ช่องที่ยังว่างในใบ เติมจากแบบเลย (ความยาว · วัสดุ · สี · ชื่อ) — ไม่ใช่การแก้ ไม่เป็น M · ช่องที่มีค่าแล้วไม่แตะ
+      // ช่องที่ยังว่างในใบ (ความยาว/วัสดุ/สี/ชื่อ) เติมจากแบบ ไม่งั้นเบอร์ใหม่จาก BOM ซับปล่อยไม่ได้
+      // ไม่ใช่การแก้ ไม่เป็น M · ช่องที่มีค่าแล้วไม่แตะ
       let partsFill = null; const fills = [];
       for (const d of store) {
         if (!d._w.part) continue;
@@ -160,26 +156,26 @@ const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
 const has = (q, ...xs) => !q || xs.some((x) => String(x || "").toUpperCase().includes(q));
 const hwQty = (p) => (p.u === "m." && p.mm ? p.qty / 1000 : p.qty);
 
-// ★ 2026-11-12 ผู้ใช้: "ตัวนี้ให้เป็นข้อความเหมือนช่องอื่น ตอนกดค่อยเป็นดรอปดาวน์" — โชว์เป็นข้อความ · กด = เปิดรายการให้เลือก
+// โชว์เป็นข้อความ กดแล้วเป็นดรอปดาวน์
 function ClickSelect({ value, options, onChange, label, title = "" }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   useEffect(() => { if (open && ref.current) { ref.current.focus(); try { ref.current.showPicker && ref.current.showPicker(); } catch { /* เบราว์เซอร์ที่ไม่รองรับ = แค่โฟกัส */ } } }, [open]);
   const txt = (options.find(([v]) => v === value) || [value, value])[1];
   if (!open) return <button type="button" className="bm-qbtn rt-csel" onClick={() => setOpen(true)} aria-label={label} title={title}>{txt}<span className="rt-csel-ar" aria-hidden="true">▾</span></button>;
-  // ดรอปดาวน์ลอยทับข้อความเดิมพอดีช่อง — ช่องไม่ขยายตอนเลือก
+  // ดรอปดาวน์ลอยทับข้อความเดิม ช่องไม่ขยายตอนเลือก
   return <span className="rt-cselhold"><span className="bm-qbtn rt-csel bm-ghost" aria-hidden="true">{txt}<span className="rt-csel-ar">▾</span></span>
     <select ref={ref} className="rt-cselin" value={value} aria-label={label} onChange={(e) => { setOpen(false); if (e.target.value !== value) onChange(e.target.value); }} onBlur={() => setOpen(false)} onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}>{options.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></span>;
 }
 
 export function TotalsSection({ plan, need, rel, doneOf, leftOf, onPlanChange, onRelease, onMoveReleased = null, onTab = null, madeOf = null, onRowProgress = null, onInlineModify = null }) {
-  // ★ 2026-11-17 ผู้ใช้: "สองอันนี้ แบบเป็น rev. A แล้ว" — REV. = Rev ของ "ไฟล์แบบที่เก็บอยู่ในคลังตอนนี้" (ตัวเดียวกับที่กดดูแบบแล้วเปิด)
-  //   คลังเก็บ rev ไว้กับไฟล์ (ตั้งแต่ 2026-11-17) · ไฟล์ที่เก็บก่อนหน้านั้นยังไม่มี → อ่านจากไฟล์ทีละใบเบื้องหลัง แล้วจำไว้ในเครื่อง (localStorage) · ไม่มีไฟล์ = ใช้ Rev ที่จำไว้ในใบ
+  // REV. = Rev ของไฟล์แบบในคลังตอนนี้ (ตัวเดียวกับที่กดดูแบบ) · ไฟล์เก่าไม่มี rev เก็บไว้ → อ่านเบื้องหลังแล้วจำใน localStorage
+  // ไม่มีไฟล์ = ใช้ Rev ที่จำไว้ในใบ
   const [dwgLib, setDwgLib] = useState(() => new Map());
-  const [dwgOk, setDwgOk] = useState(false);   // ★ 2026-12-03 โหลดรายการแบบในคลังเสร็จแล้ว (ใช้บอก "ขาด PDF" ที่ช่อง MATERIAL ว่าง)
+  const [dwgOk, setDwgOk] = useState(false);   // โหลดรายการแบบในคลังเสร็จแล้ว (ใช้บอก "ขาด PDF" ที่ช่อง MATERIAL ว่าง)
   const dwgKeys = useMemo(() => new Set([...dwgLib.keys()].map(dwgKey)), [dwgLib]);
   const nMods = (plan.mods || []).length;
-  const [dwgVer, setDwgVer] = useState(0);   // ★ 2026-12-03 เพิ่ม / แทนที่แบบแล้ว → โหลดรายการแบบใหม่
+  const [dwgVer, setDwgVer] = useState(0);   // เพิ่ม/แทนที่แบบแล้ว → โหลดรายการแบบใหม่
   useEffect(() => {
     let off = false;
     (async () => {
@@ -187,7 +183,7 @@ export function TotalsSection({ plan, need, rel, doneOf, leftOf, onPlanChange, o
         const all = await libPdfsWithFallback(plan.projectId, { hist: true });
         const asOf = planDwgAsOf(plan); const mine = all.filter((x) => !x.from), theirs = all.filter((x) => x.from);
         const m = new Map(); for (const c of new Set(all.map((x) => NC(x.code)))) { const x = dwgAsOf(mine, c, asOf, plan.ro) || dwgAsOf(theirs, c, asOf, plan.ro); if (x) m.set(c, { path: x.path, file: x.file, code: x.code, rev: x.rev, ...(x.page > 1 ? { page: x.page } : {}) }); }
-        const ck = (x) => "mls.dwgrev|" + x.path + (x.page > 1 ? "#" + x.page : "");   // ★ 2026-12-04 ไฟล์หลายหน้า = จำ Rev แยกหน้า
+        const ck = (x) => "mls.dwgrev|" + x.path + (x.page > 1 ? "#" + x.page : "");   // ไฟล์หลายหน้า = จำ Rev แยกหน้า
         for (const x of m.values()) if (x.rev == null) { try { const v = localStorage.getItem(ck(x)); if (v != null) x.rev = v; } catch { /* ignore */ } }
         if (off) return; setDwgLib(new Map(m)); setDwgOk(true);
         const inPlan = new Set([...Object.keys((plan.bom && plan.bom.parts) || {}), ...Object.keys((plan.bom && plan.bom.subs) || {}), ...((need && need.parts) || []).map((r) => r.code), ...((need && need.subs) || []).map((r) => r.code)].map((c) => NC(c)));
@@ -197,7 +193,7 @@ export function TotalsSection({ plan, need, rel, doneOf, leftOf, onPlanChange, o
           if (off) return;
           try {
             if (!byPath.has(x.path)) { const blob = await (await fetch(await getLibPdfUrl(x.path))).blob(); byPath.set(x.path, await readPdfFiles([new File([blob], String(x.file || "drawing.pdf").split(" › ")[0], { type: "application/pdf" })])); }
-            const docs = byPath.get(x.path) || []; const d = docOfFile(docs, k, x.page);   // ★ 2026-12-04 ไฟล์หลายหน้า → แบบที่หน้าเดียวกัน (ไม่ใช่แบบแรกของไฟล์)
+            const docs = byPath.get(x.path) || []; const d = docOfFile(docs, k, x.page);   // ไฟล์หลายหน้า → เอาแบบของหน้าเดียวกัน ไม่ใช่แบบแรกของไฟล์
             const rv = d && d.kind !== "unknown" ? dwgRev(d) : null; if (rv == null) continue;
             try { localStorage.setItem(ck(x), rv); } catch { /* ignore */ }
             if (off) return; setDwgLib((old) => { const n = new Map(old); n.set(k, { ...x, rev: rv }); return n; });
@@ -207,8 +203,7 @@ export function TotalsSection({ plan, need, rel, doneOf, leftOf, onPlanChange, o
     })();
     return () => { off = true; };
   }, [plan.projectId, nMods, dwgVer]);
-  // ★ 2026-12-04 ผู้ใช้: "ลงแบบ แล้ว rev ไม่เปลี่ยนเป็นแบบใหม่" — Rev ตามใบ Modify (ทุกใบในโปรเจค) ใหม่กว่าแบบในคลัง
-  //   (แบบเป็นสแกน อ่านไม่ได้ / เบอร์ของใบอื่นที่ยังไม่ได้ Modify ตาม) → โชว์ Rev ตามใบ Modify + ⚠ บอกเหตุ
+  // Rev ตามใบ Modify (ทุกใบในโปรเจค) ใหม่กว่าแบบในคลัง (แบบสแกน / เบอร์ของใบอื่นยังไม่ Modify ตาม) → โชว์ Rev ตามใบ Modify + ⚠
   const [sheetRevs, setSheetRevs] = useState(() => new Map());
   useEffect(() => { let off = false; if (!plan.projectId) return undefined;
     listPlans(plan.projectId).then((r) => { if (off) return; const ps = ((r && r.plans) || []).filter((p) => p.id !== plan.id); setSheetRevs(modSheetRevs([...ps, plan])); }).catch(() => {});
@@ -218,10 +213,9 @@ export function TotalsSection({ plan, need, rel, doneOf, leftOf, onPlanChange, o
   const revOf = (r) => { const s = sheetNew(r); return s ? s.rev : dwgRevOf(r); };
   const revNote = (r) => { const s = sheetNew(r); if (!s) return ""; const d = dwgRevOf(r);
     return `ใบ Modify ${s.ver}${s.ro ? ` (${s.ro})` : ""} ระบุ Rev ${s.rev} · แบบในคลังเป็น ${d ? `Rev ${d}` : "ยังไม่มี Rev"}${s.other ? ` · เบอร์นี้เป็นของใบ ${s.ro || "อื่น"} — ยังไม่ได้ Modify ที่ใบ ${s.ro || "นั้น"}` : ""} · วางแบบ Rev ${s.rev} (PDF จาก CAD ไม่ใช่สแกน) เพื่อเก็บเข้าคลัง`; };
-  // ★ 2026-12-03 เพิ่ม / แทนที่แบบจากปุ่มด้านข้าง (DwgPutButton) → โหลดรายการแบบใหม่
+  // DwgPutButton เพิ่ม/แทนที่แบบ (event mls-dwglib) → โหลดรายการแบบใหม่
   useEffect(() => { const on = () => setDwgVer((v) => v + 1); window.addEventListener("mls-dwglib", on); return () => window.removeEventListener("mls-dwglib", on); }, []);
-  // ★ 2026-11-11 ผู้ใช้: "ให้กดตรงแถวเพื่อดูความคืบหน้าได้เหมือนใบปล่อย" → กดที่แถว (ไม่ใช่ปุ่ม / ช่องติ๊ก / ดรอปดาวน์) = เปิดความคืบหน้าของเบอร์นั้น
-  // ★ 2026-11-12 ผู้ใช้: "เอาความคืบหน้าออก · ให้กดได้ที่ช่อง ปล่อยแล้ว / ทำแล้วที่ ที่อื่นไม่ต้อง" → กดเปิดความคืบหน้าได้เฉพาะช่องนี้
+  // กดเปิดความคืบหน้าของเบอร์ได้เฉพาะช่อง ปล่อยแล้ว / ทำแล้ว
   const rowClick = (code, kind) => (onRowProgress ? { onClick: (e) => { if (e.target.closest("button, input, select, a, label, textarea")) return; onRowProgress(code, kind); }, title: "กดเพื่อดูความคืบหน้า", style: { cursor: "pointer" }, className: "rl-donecell rt-progcell" } : { className: "rl-donecell" });
   const [grp, setGrp] = useState("part");
   const [sub, setSub] = useState({ part: "ALL", sub: "ALL", mat: "MAT", panel: "ALL", bom: "" });
@@ -243,10 +237,10 @@ export function TotalsSection({ plan, need, rel, doneOf, leftOf, onPlanChange, o
     const on = keys.length > 0 && keys.every((k) => set.has(k)); const some = !on && keys.some((k) => set.has(k));
     return <input type="checkbox" checked={on} ref={(el) => { if (el) el.indeterminate = some; }} disabled={!keys.length} onChange={(e) => tog(keys, e.target.checked)} aria-label={label} />;
   };
-  // ★ เปลี่ยนวัสดุ — matOv (พาร์ทงานตัด → INV ใหม่) · matSwap (กระจก / อุปกรณ์ / อื่นๆ → เบอร์อื่นแทน)
+  // matOv (พาร์ทงานตัด → INV ใหม่) · matSwap (กระจก/อุปกรณ์/อื่นๆ → เบอร์อื่นแทน)
   const who = () => { try { const u = getSession() || {}; return u.name || u.full_name || u.code || ""; } catch { return ""; } };
   const stamp = (v) => ({ to: String(v.to || "").trim().toUpperCase(), ...(v.d ? { d: v.d } : {}), ...(Number(v.ml) > 0 ? { ml: Number(v.ml) } : {}), r: v.r || "", at: new Date().toISOString(), by: who() });
-  // ★ 2026-11-12 (เล็กน้อย): ช่องวัสดุ Enter = บันทึกทันที (ต่างจากช่องอื่นที่รอแถบบันทึก) → เบอร์ที่ไม่รู้จัก / สั้นผิดปกติ = ถามก่อน · บันทึกแล้วบอก
+  // ช่องวัสดุ Enter = บันทึกทันที (ช่องอื่นรอแถบบันทึก) → เบอร์ไม่รู้จัก/สั้นผิดปกติ ถามก่อน
   const toastMat = (t) => { try { window.dispatchEvent(new CustomEvent("mls-toast", { detail: { text: t, tone: "success" } })); } catch { /* ignore */ } };
   const matOk = async (codes, v, list, what) => {
     const to = String(v.to || "").trim().toUpperCase(); if (!to) return false;
@@ -260,7 +254,7 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
     onPlanChange({ ...plan, matOv: { ...(plan.matOv || {}), ...Object.fromEntries(codes.map((c) => [c, stamp(v)])) } });
     toastMat(`เปลี่ยนวัสดุ ${codes.slice(0, 3).join(", ")}${codes.length > 3 ? " …" : ""} → ${String(v.to).trim().toUpperCase()} (Ctrl+Z ย้อนได้)`);
   } : null;
-  // ★ 2026-11-17 ผู้ใช้: "กดกลับไปใช้ตามเดิม แล้วไม่มีการแจ้งเตือน แล้วก็ย้อนกลับไปใช้แบบใหม่ไม่ได้" → ถามก่อน (บอกว่ามาจาก Modify ไหน) + แจ้งหลังทำว่า Ctrl+Z ย้อนได้
+  // กลับไปใช้ตามเดิม: ถามก่อน (บอกว่ามาจาก Modify ไหน) + แจ้งว่า Ctrl+Z ย้อนได้
   const resetMatOv = onPlanChange ? async (codes) => {
     const cur = plan.matOv || {}; const hit = codes.filter((c) => cur[c]); if (!hit.length) return;
     const mods = [...new Set(hit.map((c) => (/^Modify\s+(M-\d+)/.exec(String(cur[c].r || "")) || [])[1]).filter(Boolean))];
@@ -279,7 +273,7 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
   const swapCell = (x, list) => { const f = fromsOf(x); return <MatEdit cur={x.code} orig={f.join(", ")} note={x.matNote} desc={x.d} withDesc list={list} label={x.code} placeholder="เบอร์ที่ใช้แทน"
     onSave={setSwap ? (v) => setSwap(f.length ? f : [x.code], v) : null} onReset={resetSwap ? () => resetSwap(f) : null} />; };
   const cur = sub[grp];
-  // ★ 2026-11-11 ผลิตไปแล้วกี่ชิ้นของที่ปล่อย (จากหน้าเครื่อง · รวมทุกล็อต) — แถบเล็กใต้ช่อง "ปล่อยแล้ว"
+  // ผลิตแล้วของที่ปล่อย (จากหน้าเครื่อง รวมทุกล็อต) — แถบเล็กใต้ช่อง "ปล่อยแล้ว"
   const madeEl = (code, done) => { if (!madeOf || !(done > 0)) return null; const m = madeOf(code); if (m == null) return null; const pc = Math.min(100, Math.round((m / done) * 100));
     return <div className={`rt-made ${m >= done ? "full" : m > 0 ? "part" : "zero"}`} title={`ผลิตแล้ว ${nf(m)} จากที่ปล่อย ${nf(done)} ชิ้น (ทุกล็อต)`}><i><b style={{ width: `${pc}%` }} /></i><span>{m >= done ? "✓ " : ""}{nf(m)}/{nf(done)}</span></div>; };
   const pick = (g, s) => { setGrp(g); if (onTab) onTab(g); if (s) setSub((x) => ({ ...x, [g]: s })); setLimit(PAGE); setOpenMat(null); };
@@ -287,12 +281,12 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
   const parts = useMemo(() => [...need.parts].sort((a, b) => ncmp(a.code, b.code)), [need]);
   const subs = useMemo(() => [...need.subs].sort((a, b) => ncmp(a.code, b.code)), [need]);
   const mats = useMemo(() => cutMaterials(need.parts), [need]);
-  // ★ 2026-11-30 วัตถุดิบงานพับ (แผ่น): พาร์ทที่มี DEVELOP SIZE → จัดแผ่นคลี่ลงแผ่นตาม INV · ขนาดแผ่นจากหน้า บันทึก Material (โหลดเสร็จ → คิดใหม่) หรือรหัส INV
+  // ขนาดแผ่นจากหน้า บันทึก Material (โหลดเสร็จ → คิดใหม่ ตาม matVer) หรือรหัส INV
   const matVer = useMatLens(plan.projectId);
   const sheetMats = useMemo(() => sheetMaterials(need.parts, plan.projectId), [need, plan.projectId, matVer]);
   const [openSheet, setOpenSheet] = useState(null);
   const glass = need.glass || [], hw = need.hw || [], other = need.other || [];
-  // ★ 2026-11-09 อุปกรณ์ (ไม่มี QR) ที่เบิกไปแล้ว: ติดแผง/ซับที่ปล่อย + ที่เลือกเบิกเองในล็อต (plan.lotHw)
+  // อุปกรณ์ที่เบิกแล้ว: ติดแผง/ซับที่ปล่อย + ที่เลือกเบิกเองในล็อต (plan.lotHw)
   const hwDone = useMemo(() => hwIssuedOf(plan, need, rel), [plan, need, rel]);
   const inSheet = (g, k) => (x) => k === "ALL" || (g === "part" ? x.cat === k : (x.procs || []).includes(k));
   const stat = (list) => {
@@ -304,8 +298,7 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
   const units = plan.units || [];
   const liveUnits = units.filter((u) => !need.cancelledAddr[addrKey(u.addr)]);
   const panelDone = liveUnits.filter((u) => rel.addrLot.has(addrKey(u.addr))).length;
-  // ★ 2026-11-11 ผู้ใช้: "ตารางแยกตามชั้นด้วยได้ไหม" (แท็บ L13 / L14 / LOB แบบ Excel) — ชั้นเก็บที่ plan.units[].floor
-  //   แท็บชั้น: โชว์เฉพาะเบอร์ที่ใช้ในแผงของชั้นนั้น · จำนวน = BOM × จำนวนแผงของชั้น (ยอดปล่อย/เหลือ ยังเป็นของทั้งใบ)
+  // แท็บชั้น (plan.units[].floor): โชว์เฉพาะเบอร์ที่ใช้ในแผงของชั้น · จำนวน = BOM × จำนวนแผงของชั้น · ยอดปล่อย/เหลือ ยังเป็นของทั้งใบ
   const floors = useMemo(() => floorsOf(liveUnits), [units, need]);
   const hasFloors = floors.some((x) => x.f);
   const [floorSel, setFloorSel] = useState(null);   // null = รวมทุกชั้น · "" = ยังไม่ระบุชั้น
@@ -325,12 +318,7 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
   const setMarking = (unit, on) => onPlanChange && onPlanChange({ ...plan, markOv: { ...(plan.markOv || {}), [NC(unit)]: !!on } });
   const setFloor = (keys, v) => { if (!onPlanChange) return; const ks = new Set(keys); const f = String(v || "").trim().toUpperCase();
     onPlanChange({ ...plan, units: units.map((u) => { if (!ks.has(addrKey(u.addr))) return u; const { floor: _f, ...rest } = u; return f ? { ...rest, floor: f } : rest; }) }); };
-  // ★ 2026-11-11 แบบ B "ตารางเดียว แก้ในช่อง": เปิดโหมดแก้ → พิมพ์จำนวน / ความยาวในช่องได้เลย (เหมือน Excel)
-  //   ที่แก้ค้างไว้นับรวมที่แถบล่าง → "บันทึกเป็น M-00x" เปิดหน้า Modify เดิมพร้อมรายการที่แก้ (ใส่เหตุผล · ตรวจยอดที่ทำไปแล้ว · ยืนยัน)
-  // ★ 2026-11-11 มุมมอง: แบบเดิม (ค่าเริ่ม) / แบบใหม่ (ตารางเดียว แก้ในช่อง · ทดลอง) — จำไว้ในเครื่อง
-  // ★ 2026-11-12 ผู้ใช้: "เอาแบบเดิม แบบใหม่ออก ใช้ตารางที่เลือก" → ใช้ตารางแบบเดิมเสมอ (ไม่มีปุ่มสลับ)
-  const viewB = false;
-  // ★ 2026-11-12 ผู้ใช้: "ทุกตารางให้แก้ได้เหมือนตารางเต็ม · เลือก save เป็น M หรือไม่ก็ได้ · Ctrl+Z ได้" → ตัวแก้กลาง (bomEdit.jsx) ใช้ทุกแท็บ
+  // ตัวแก้กลาง (bomEdit.jsx) ใช้ทุกแท็บ: แก้ได้ · เลือกบันทึกเป็น M หรือไม่ก็ได้ · Ctrl+Z
   const ed = useBomEdit({ plan, rel, onSaveDirect: onPlanChange ? async (np) => { await onPlanChange(np); } : null, onModify: onInlineModify });
   const E = ed.eCell;
   const head = {
@@ -338,15 +326,15 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
     mat: { MAT: mats.length, SHEET: sheetMats.length, GLASS: glass.length, FIXING: hw.length, OTHER: other.length },
     panel: { tot: liveUnits.length, done: panelDone },
   };
-  // ย้ายพาร์ทไปหมวดอื่น (catOv ของแผน) — หมวดผลิตเอง (QR) ใบงานตามหมวด · ที่ปล่อยแล้วย้ายไม่ได้
-  //   ★ 2026-11-10 ที่ปล่อยแล้ว: ย้ายได้ถ้าหน้าใบหลักให้ onMoveReleased มา (แก้หมายเหตุ "ใบ: …" ของแถวที่ปล่อย + หมวดในแผน) — ถามยืนยันก่อน
+  // ย้ายพาร์ทข้ามหมวด (catOv) — หมวดผลิตเอง (QR) ใบงานตามหมวด
+  // ที่ปล่อยแล้วย้ายได้เมื่อมี onMoveReleased (แก้หมายเหตุ "ใบ: …" + หมวดในแผน · ถามยืนยันก่อน)
   const setCats = (codes, cat) => {
     const ok = codes.filter((c) => !doneOf(c)); const done = codes.filter((c) => doneOf(c));
     if (done.length && onMoveReleased) onMoveReleased(done, cat);
     if (!ok.length || !onPlanChange) return;
     const destOv = { ...(plan.destOv || {}) }; for (const c of ok) delete destOv[c];
     const catOv = { ...(plan.catOv || {}) }; for (const c of ok) { if (cat === UNCAT || !cat) delete catOv[c]; else catOv[c] = cat; }
-    // ★ 2026-12-10 อุปกรณ์ (hw) → หมวดพาร์ทผลิตเอง: เปลี่ยนชนิดใน BOM เป็นพาร์ทด้วย (ไม่งั้นยังอยู่ใบเบิก) · พาร์ท → FASTENER ใช้หมวดอย่างเดียวเหมือนเดิม
+    // อุปกรณ์ (hw) → หมวดพาร์ทผลิตเอง ต้องเปลี่ยนชนิดใน BOM เป็นพาร์ทด้วย ไม่งั้นยังอยู่ใบเบิก · พาร์ท → FASTENER ใช้หมวดอย่างเดียว
     const toPart = cat && cat !== UNCAT && cat !== "FASTENER & GASKET" && cat !== "GLASS" ? ok.filter((c) => (need.hw || []).some((x) => x.code === c && x.k === "hw")) : [];
     const bom = toPart.length ? setPartKind(plan.bom, toPart, "part") : plan.bom;
     onPlanChange({ ...plan, catOv, destOv, ...(bom !== plan.bom ? { bom } : {}) });
@@ -357,7 +345,7 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
     return [...parts.map((x) => mk(x, true)), ...glass.map((x) => mk({ ...x, cat: x.cat || "GLASS" }, false)), ...hw.map((x) => mk({ ...x, cat: x.cat || "FASTENER & GASKET" }, false)), ...other.map((x) => mk(x, false))];
   }, [parts, glass, hw, other]);
   const catCount = useMemo(() => { const m = new Map(); for (const r of allParts) if (!r.cancelled) m.set(r.cat, (m.get(r.cat) || 0) + 1); return m; }, [allParts]);
-  // ★ พาร์ทนี้ใช้ในแผงไหน: เบอร์ → { แบบแผง → { ชิ้น, เส้นทางซับ } } (นับตามจำนวนแผงของแบบนั้น · ไม่รวมแถวที่ Modify ยกเลิก)
+  // เบอร์ → { แบบแผง → { ชิ้น, เส้นทางซับ } } นับตามจำนวนแผงของแบบ · ไม่รวมแถวที่ Modify ยกเลิก
   const usedIn = useMemo(() => {
     const cnt = new Map();
     for (const u of units) { if (need.cancelledAddr[addrKey(u.addr)]) continue; const k = String(u.unit || "").trim(); if (k) cnt.set(k, (cnt.get(k) || 0) + 1); }
@@ -423,19 +411,18 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
   };
   const kidRows = (code, mult) => {
     const sk = findKey(plan.bom.subs, code); if (!sk) return [];
-    // ★ 2026-12-03 ผู้ใช้: "ตัว SUB มันไม่แสดงพวกสกรูกับยางเหมือน SUB ตัวล่าง" → ลูก = BOM ระบบ + สกรู / ยาง / กระจกจากแบบซับในคลัง (explodeLines เหมือนตาราง BOM / Total Mat.)
-    //   บรรทัดจากแบบ (oi ≥ จำนวน items) แก้ได้ — bomEdit ย้ายเข้า BOM ระบบตอนบันทึก
+    // ลูก = BOM ระบบ + สกรู/ยาง/กระจกจากแบบซับในคลัง (explodeLines เหมือนตาราง BOM / Total Mat.)
+    // บรรทัดจากแบบ (oi ≥ จำนวน items) แก้ได้ — bomEdit ย้ายเข้า BOM ระบบตอนบันทึก
     const nIt = (plan.bom.subs[sk].items || []).length;
     return explodeLines(plan.bom.subs[sk]).map((it, oi) => ({ it, oi })).filter(({ it }) => (it[4] || "") !== "ยกเลิก").map(({ it: [t, c, qq], oi }) => {
       const pd = t === "sub" ? plan.bom.subs[findKey(plan.bom.subs, c)] || {} : plan.bom.parts[findKey(plan.bom.parts, c)] || {};
       const uom = t === "sub" ? "SET" : pd.k === "hw" ? pd.u || "pcs." : "pcs.";
-      // ★ 2026-11-12 own = บรรทัดนี้ในรายการของซับ (แก้จำนวนต่อชุด / เบอร์ได้)
+      // own = บรรทัดนี้ในรายการของซับ (แก้จำนวนต่อชุด / เบอร์ได้)
       return { t, c, qq, d: pd.d || "", l: pd.l ?? null, uom, tot: mult * qq, own: { scope: "sub", owner: sk, oi, ...(oi >= nIt ? { fx: true } : {}) }, kind: t === "sub" ? "sub" : pd.k === "hw" ? "hw" : "part", code: c, q: qq, f: pd.f || "" };
     });
   };
 
-  // ★ 2026-12-04 ผู้ใช้: "ตารางซับ กับพาร์ท ด้วย" (คลิกขวา เพิ่มแถว แบบ Excel — เหมือนตาราง BOM)
-  //   Total Part: เพิ่มพาร์ท / อุปกรณ์ใหม่ของใบ · Total Sub: เพิ่มซับใหม่ของใบ + เพิ่มลูกในซับ · แถวใหม่พิมพ์ในตารางได้เลย → บันทึกที่แถบล่าง (ไม่นับ M / เป็น M)
+  // คลิกขวาเพิ่มแถว: Total Part เพิ่มพาร์ท/อุปกรณ์ · Total Sub เพิ่มซับ + ลูกในซับ → บันทึกที่แถบล่าง (ไม่นับ M / เป็น M)
   const menu = useRowMenu();
   const canAdd = !!(ed.canEdit && ed.addDraft);
   const drafts = ed.drafts || [];
@@ -507,17 +494,15 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
     all.sort((a, b) => ((order.has(a.cat) ? order.get(a.cat) : 999) - (order.has(b.cat) ? order.get(b.cat) : 999)) || ncmp(a.code, b.code));
     total = all.length; const vis = all.slice(0, Math.max(limit, 1200)); shown = vis.length;   // โชว์ทุกหมวดในหน้าเดียว (หัวหมวดเป็นแถวในตาราง)
     const live = all.filter((r) => !r.cancelled);
-    // ★ 2026-12-02 ผู้ใช้ (P-242): "ลองปล่อยแล้ว รายการที่ 5 สกรูไม่ถูกปล่อยไปด้วย" — แถวอุปกรณ์ (ใบเบิก · ไม่มี QR) ไม่มีช่องติ๊ก
-    //   ปล่อยพาร์ทตรง (ไม่ได้ปล่อยแผง) สกรูของแผงเลยไม่เข้าล็อต → ติ๊กอุปกรณ์ได้ · "ปล่อยที่เลือก" ส่งไปเบิกในล็อต (ยอดที่เหลือ)
+    // อุปกรณ์ติ๊กได้: ปล่อยพาร์ทตรงโดยไม่ปล่อยแผง สกรูของแผงจะไม่เข้าล็อต · "ปล่อยที่เลือก" ส่งไปเบิกในล็อต (ยอดที่เหลือ)
     const pickable = (r) => !r.cancelled && (r.qr ? leftOf(r.code, r.qty) > 0 : r.k === "hw" && ((inf.get(r) || {}).left || 0) > 0);
     const catOpts = [...new Set([...groups, ...(setting ? [] : PART_CATS)])].filter((k) => k !== "SUB-ASSEMBLY PART" && k !== UNCAT);
     const byCat = new Map(); for (const r of all) byCat.set(r.cat, (byCat.get(r.cat) || 0) + 1);
-    // ★ 2026-11-12 ผู้ใช้: "ทุกตารางให้ย้ายตำแหน่งได้ และเรียงได้" → XTable (ลาก ⠿ ย้ายคอลัมน์ · กดหัวเรียง)
     const idxP = new Map(all.map((r, k) => [r, k])); const inf = new Map(); for (const r of all) { const hd = !r.qr ? hwDone.get(NC(r.code)) : null; const hdQ = hd ? (r.u === "m." && r.mm ? hd.qty / 1000 : hd.qty) : 0;
       inf.set(r, { hd, left: r.qr ? leftOf(r.code, r.qty) : Math.max(0, Math.round((r.qty - hdQ) * 100) / 100), done: r.qr ? doneOf(r.code) : hdQ, o: otherOf(rel, r.code) }); }
     const K = (r) => ({ ...r, kind: r.k === "hw" ? "hw" : "part" });
-    // ★ 2026-11-12 (เล็กน้อย): "ปล่อยแล้ว" กับ "เหลือ" (ที่ office ดูบ่อยสุด) มาต่อจาก TOTAL QTY — เดิมอยู่ขวาสุด ต้องเลื่อนแนวนอน · ลากจัดเองได้เหมือนเดิม (↺ = กลับลำดับนี้)
-    // ★ 2026-11-30 HEIGHT / DEVELOP SIZE (แผ่นคลี่จากแบบ) — โชว์เมื่อมีเบอร์ที่มีค่า
+    // ลำดับคอลัมน์: "ปล่อยแล้ว"/"เหลือ" ต่อจาก TOTAL QTY (ดูบ่อย ไม่ต้องเลื่อน) · ลากจัดเองได้ (↺ = กลับลำดับนี้)
+    // HEIGHT / DEVELOP SIZE โชว์เมื่อมีเบอร์ที่มีค่า
     const hasH = all.some((r) => Number(r.h) > 0), hasDev = all.some((r) => Number(r.bw) > 0);
     const P_ORDER = ["chk", "no", "code", "rev", "d", "l", ...(hasH ? ["h"] : []), ...(hasDev ? ["dev"] : []), "qty", "left", "done", "inv", "used", "cat", "rem"];
     const pCols = [
@@ -534,7 +519,7 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
         foot: () => <td className="r"><b>{nf(live.filter((r) => r.qr).reduce((a, p) => a + qOf(p), 0))}</b></td> },
       { k: "inv", h: "MATERIAL", tip: "รหัสวัตถุดิบ (INV) ที่ใช้ตัด — กดที่ช่องเพื่อเปลี่ยนวัสดุ · ตัวม่วง = เปลี่ยนจากแบบแล้ว", sort: (r) => r.inv, td: (r) => <td className="rt-inv">{r.qr ? <MatEdit cur={r.inv} orig={r.invOrig != null ? r.invOrig || "—" : ""} note={r.matNote} list={invList} withLen len={r.invOrig != null ? r.ml : ""} label={r.code}
           onSave={setMatOv && !r.cancelled ? (v) => setMatOv([r.code], v) : null} onReset={resetMatOv ? () => resetMatOv([r.code]) : null} /> : <span className="rw-mono">{r.inv || <span className="rw-muted">—</span>}</span>}
-        {/* ★ 2026-12-03 ผู้ใช้: "ทำไมไม่มี material" (MAL531-5001 A) — วัสดุอ่านจากแบบ PDF ของเบอร์นั้น · ไม่มีแบบในคลัง = ไม่รู้วัสดุ → บอกเหตุผลที่ช่อง */}
+        {/* วัสดุอ่านจากแบบ PDF ของเบอร์ · ไม่มีแบบในคลัง = ไม่รู้วัสดุ → บอกเหตุผลที่ช่อง */}
         {!r.inv && r.qr && r.kind !== "subassembly" && dwgOk && !dwgKeys.has(dwgKey(r.code)) ? <> <Pill tone="warn" title="ยังไม่มีแบบ PDF ของเบอร์นี้ในคลังโปรเจค — ระบบอ่านวัสดุจากแบบ จึงยังไม่รู้วัสดุ · กด “เพิ่ม / แทนที่แบบ” ด้านข้างเพื่อเพิ่มแบบ หรือกดช่องนี้เพื่อพิมพ์วัสดุเอง">ขาด PDF</Pill></> : null}</td> },
       { k: "used", h: "ใช้ในแผง", tip: "เบอร์นี้ใช้ในแบบแผงไหน กี่ชิ้นต่อแผง (— = ปล่อยตรง ไม่ได้อยู่ในแผง)", th: { title: "พาร์ทนี้อยู่ในแผงแบบไหน (ชิ้นรวมทุกแผงของแบบนั้น) — เอาเมาส์ชี้ดูซับที่อยู่" }, sort: (r) => { const e = usedIn.get(NC(r.code)); return e ? [...e.keys()].sort(ncmp)[0] : ""; }, td: (r) => <td className="rt-usedcell">{usedCell(r.code)}</td> },
       { k: "cat", h: "หมวด / ส่งไปใบ", tip: "หมวดงานของพาร์ท = ใบงานที่จะส่งไปทำ (MACHINING / BENDING / STEEL …) เปลี่ยนได้", th: { title: "เลือกหมวด = ส่งไปใบงานของหมวดนั้นเลย (MACHINING→CUTTING · BENDING · STEEL)" }, sort: (r) => r.cat, td: (r) => { const { done } = inf.get(r); return <td>{onPlanChange && !r.cancelled && (!done || (onMoveReleased && r.qr)) ? <ClickSelect value={r.cat} onChange={(v) => setCats([r.code], v)} label={`หมวด ${r.code}`} title={done ? "ปล่อยไปแล้ว — เปลี่ยนหมวดจะย้ายใบงานของที่ปล่อยแล้วด้วย (ถามยืนยัน)" : "กดเพื่อเปลี่ยนหมวด"} options={[...new Set([r.cat, ...catOpts])].map((k) => [k, k])} /> : <Pill tone="muted" title={done ? "ปล่อยไปแล้ว — ย้ายหมวดไม่ได้" : ""}>{r.cat}</Pill>}
@@ -651,7 +636,7 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
           <div className="rw-muted small">จัดลงเส้น {nf(m.stock)} มม. ได้ {nf(m.bars)} เส้น · เศษรวม {nf(m.waste / 1000, 1)} ม. · เศษ ≥ 500 มม. {nf(m.off)} ชิ้น (เก็บใช้ต่อได้)</div>
         </td></tr> : null)} />);
   } else if (grp === "mat" && cur === "SHEET") {
-    // ★ 2026-11-30 วัตถุดิบงานพับ (แผ่น) — แผ่นคลี่ (DEVELOP SIZE) จัดลงแผ่นวัตถุดิบ (หมุนได้ · เว้นรอยตัด) · ขนาดแผ่น: หน้า บันทึก Material > รหัส INV
+    // แผ่นคลี่ (DEVELOP SIZE) จัดลงแผ่นวัตถุดิบ (หมุนได้ · เว้นรอยตัด) · ขนาดแผ่น: หน้า บันทึก Material > รหัส INV
     const rows = sheetMats.filter((m) => has(Q, m.inv, m.d, ...m.parts.map((p) => p.code)));
     total = rows.length; const vis = rows.slice(0, limit); shown = vis.length;
     const skey = (m) => m.inv || "—";
@@ -764,10 +749,9 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
       </button>);
   };
 
-  // ★ 2026-11-11 ปุ่ม "ขึ้นบนสุด" ของตาราง (เลื่อนกล่องตารางในแท็บที่เปิดอยู่กลับไปแถวแรก)
   const rootRef = useRef(null);
   const toTop = () => { const r = rootRef.current; if (!r) return; r.querySelectorAll(".rt-tw, .bm-tree").forEach((el) => el.scrollTo({ top: 0, behavior: "smooth" })); };
-  // ★ 2026-11-11 ผู้ใช้: "ไม่แสดง จนกว่าจะมีช่องว่างข้างบน" → ปุ่มขึ้นเฉพาะตอนเลื่อนตารางลงมาแล้ว
+  // ปุ่ม "ขึ้นบนสุด" ขึ้นเฉพาะตอนเลื่อนตารางลงมาแล้ว
   const [scrolled, setScrolled] = useState(false);
   const checkTop = () => { const r = rootRef.current; if (!r) return; let y = 0; r.querySelectorAll(".rt-tw, .bm-tree").forEach((el) => { y = Math.max(y, el.scrollTop || 0); }); const on = y > 60; setScrolled((v) => (v === on ? v : on)); };
   useEffect(() => { checkTop(); });   // เปลี่ยนแท็บ / ข้อมูลเปลี่ยน = ตารางใหม่อยู่บนสุด → ซ่อนปุ่ม
@@ -792,7 +776,6 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
         {TOTALS.filter((g) => g.k === "mat").map(headBtn)}
       </div>
 
-      {viewB ? null : (<>
       {grp === "part" && onPlanChange ? (
         <PartGroupBar mode={plan.partMode} groups={plan.partGroups} catOv={plan.catOv} bom={plan.bom} counts={catCount} filter={partGrp}
           onFilter={(g) => { setPartGrp(g); setLimit(PAGE); }}
@@ -833,7 +816,7 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
       {grp === "mat" && cur !== "MAT" && cur !== "SHEET" ? <div className="rt-note"><b>✎ ที่เบอร์ = ใช้เบอร์อื่นแทน</b> (ของตามแบบไม่มี / หมด) · ใบเบิกของทุกล็อตใช้เบอร์ใหม่ + หมายเหตุ "ใช้แทน …" · ↺ = กลับไปตามแบบ</div> : null}
       {grp === "mat" && cur === "MAT" ? <div className="rt-note">คำนวณจากความยาวพาร์ท MACHINING PART ตามรหัส INV ในแบบ · รอยตัด {KERF} มม. · ช่อง ACTUAL ISSUE ใส่ยอดเบิกจริงได้ (เช่นใช้เส้นยาวอื่น / ใช้เศษ) — บันทึกไว้กับ Release นี้ · <b>กดที่ช่องรหัส = เปลี่ยนวัสดุ</b> (ของตามแบบไม่มี / หมด → ใช้ INV อื่น ทุกพาร์ทในแถว · เปลี่ยนทีละเบอร์ได้ที่ Total Part)</div> : null}
       <div className="table-wrap rw-tw rt-tw" onClickCapture={(e) => {
-        // ★ 2026-11-12 คลิกที่ไหนในช่องที่แก้ได้ = เปิดแก้ช่องนั้น (ก่อนที่แถวจะเปิดความคืบหน้า)
+        // คลิกที่ไหนในช่องที่แก้ได้ = เปิดแก้ช่องนั้น (ก่อนที่แถวจะเปิดความคืบหน้า)
         if (e.target.closest("button, [role=button], input, a, select, label, textarea, .rt-usedpop")) return; const td = e.target.closest("td"); const btn = td && (td.querySelector(".bm-qbtn") || td.querySelector(".rt-matbtn")); if (btn) { e.stopPropagation(); btn.click(); } }}>
         {total ? table : <div className="rw-muted small rt-empty">{q ? "ไม่พบรายการที่ค้นหา" : "ไม่มีในใบนี้"}</div>}
       </div>
@@ -851,7 +834,6 @@ ${codes.slice(0, 6).join(", ")}${codes.length > 6 ? " …" : ""} จะใช้
       {total > shown ? <div className="rt-more"><button type="button" className="btn btn-ghost btn-sm" onClick={() => setLimit((n) => n + PAGE)}>แสดงเพิ่ม ({nf(Math.min(PAGE, total - shown))})</button></div> : null}
         </>
       )}
-      </>)}
       {ed.barEl}
       {menu.el}
     </div>

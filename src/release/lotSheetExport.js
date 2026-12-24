@@ -1,14 +1,11 @@
-// ใบปล่อย (PRODUCTION ORDER) ของ 1 ล็อต → Excel · 1 ชีต ต่อ 1 ใบงาน — หน้าตาตามใบ Excel เดิมของออฟฟิศ
-//   หัวใบ: โลโก้ · PRODUCTION ORDER · RPT/REV · Release Order / Project / Date (วันที่ปล่อยล็อต) / Prepared by · ตาราง (ไม่มีช่องเซ็น)
-//   ชีต: MACHINING PART → วัตถุดิบงานตัด · BENDING → วัตถุดิบงานพับ · STEEL → วัตถุดิบงานเหล็ก (วัตถุดิบต่อท้ายใบงานของตัวเอง) · SUB-ASSEMBLY (พับ/เชื่อม/ยิง/Site Item) · ASSEMBLY (แผง) · GLASS · ACCESSORIES (ของล็อตนี้)
-//   ใช้ ExcelJS (โหลดตอนกดปุ่มเท่านั้น) · buildLotWorkbook รับ ExcelJS เข้ามา → ทดสอบใน node ได้
+// ใบปล่อย (PRODUCTION ORDER) ของ 1 ล็อต → Excel · 1 ชีตต่อ 1 ใบงาน · วัตถุดิบต่อท้ายใบงานของตัวเอง
+// buildLotWorkbook รับ ExcelJS เข้ามา → ทดสอบใน node ได้
 import { NC, SHEETS, isStar, addrsFromNote, findKey, lotMaterials, subLines, lineUom, sheetKeyOf, lotOf, ncmp, roKey, needOf, replayMods, addrKey, ADDR_TAG, planDwgRev, markingCodesOf, bomBefore, applyBomEdits, lotModsAfter, touchesM, lotLastMod } from "./releaseCore.js";
 
-// หัวกลางของแต่ละใบ: [บรรทัดอังกฤษ, บรรทัดไทย]
-// ★ 2026-10-26 ภาษาใบพิมพ์ = ภาษาที่เลือกในแอป (args.lang "th" | "en") — หัวคอลัมน์ 2 ภาษาอยู่แล้ว · EN = ข้อความไทยล้วนเป็นอังกฤษ + ไม่มีแถวหัวภาษาไทย
+// ภาษาใบพิมพ์ = ภาษาที่เลือกในแอป (args.lang) · หัวคอลัมน์ 2 ภาษาอยู่แล้ว · EN = ข้อความไทยล้วนเป็นอังกฤษ + ไม่มีแถวหัวภาษาไทย
 let LANG = "th";
 const T = (th, en) => (LANG === "en" ? en : th);
-// หัวใบที่พิมพ์ = ชื่อใบเดียวกับในแอป (SHEETS: label + ชื่อไทย) · ใบเบิกวัสดุใช้ชื่อตามใบเดิม
+// หัวใบที่พิมพ์ = ชื่อใบเดียวกับในแอป (SHEETS) · ใบเบิกวัสดุใช้ชื่อตามใบของออฟฟิศ
 const titleOf = (k) => {
   const s = SHEETS.find((x) => x.k === k);
   if (s) return LANG === "en" ? [s.en || s.label, s.thEn || ""] : [s.label, s.th];
@@ -21,7 +18,6 @@ const titleOf = (k) => {
   }[k];
 };
 const BLACK = { argb: "FF000000" }, GREY = { argb: "FF8C8C8C" }, RED = { argb: "FFC00000" };
-// ตาราง (2026-10-26 จัดใหม่): เส้นในสีเทา · กรอบนอก/ใต้หัวตารางเส้นดำหนา · หัวพื้นเทา · แถวสลับสีอ่อน · แถวซับ (SET) พื้นเทาอ่อน · แถวรวมพื้นเทา
 const LINE = { style: "thin", color: { argb: "FFB4B9C0" } }, EDGE = { style: "medium", color: BLACK };
 const FILL = (argb) => ({ type: "pattern", pattern: "solid", fgColor: { argb } });
 const HEAD_BG = "FFE6E9ED", HEAD2_BG = "FFF2F4F6", ZEBRA_BG = "FFF8F9FB", SET_BG = "FFECEFF3", TOTAL_BG = "FFE6E9ED", INK2 = { argb: "FF4B5563" };
@@ -31,7 +27,7 @@ const CODE_COLS = new Set(["CODE", "MATERIAL CODE", "UNIT"]);
 const KID_GREY = new Set(["SUB QTY.", "QTY OF PART/SUB"]);   // ช่องของแถวลูกที่เป็นตัวคูณ → สีเทา
 const isRm = (h) => /remark/i.test(h || "");
 const WRAP = (h) => h === "DESCRIPTION" || h === "MATERIAL DESCRIPTION" || isRm(h);
-const hasSet = (kind) => kind === "sub";   // ใบที่มีแถวหัว (SET) + ลูก (ASSEMBLY คงแบบเดิม: 1 แถวต่อที่อยู่ — user สั่ง)
+const hasSet = (kind) => kind === "sub";   // ASSEMBLY คง 1 แถวต่อที่อยู่ ไม่มีแถวหัว (SET)
 const FONT = "Tahoma";
 
 const fmtDate = (d) => { try { return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`; } catch { return ""; } };
@@ -45,8 +41,7 @@ export function lotRowSheets(r, need) {
   return r.kind === "subassembly" ? (need.subs.find((s) => NC(s.code) === NC(r.code))?.procs || []) : [need.parts.find((p) => NC(p.code) === NC(r.code))?.dest || "CUTTING"];
 }
 
-// ลูกทุกชั้นตาม BOM (2026-10-26 user: "แสดงลูกทุกเบอร์"): พาร์ท / สกรู-ยาง / ซับย่อย + ลูกของซับย่อยต่อลงไป
-//   q = จำนวนต่อ 1 ชุดของแถวบนสุด (คูณสะสมตามชั้น) · lvl 1 = ลูกตรง · กันวน (seen) · ไม่เกิน 8 ชั้น
+// แสดงลูกทุกชั้นทุกเบอร์ · q = จำนวนต่อ 1 ชุดของแถวบนสุด (คูณสะสม) · lvl 1 = ลูกตรง · กันวน (seen) · ไม่เกิน 8 ชั้น
 function bomTree(plan, items, mult = 1, lvl = 1, seen = new Set(), out = []) {
   const bom = plan.bom || {};
   for (const it of items || []) {
@@ -63,8 +58,7 @@ function bomTree(plan, items, mult = 1, lvl = 1, seen = new Set(), out = []) {
 // ลูกของซับ = BOM ระบบ + บรรทัดจาก PDF ที่ไม่มี QR (สกรู/ยาง) — ดู subLines
 const subTree = (plan, code) => { const bom = plan.bom || {}; const sk = findKey(bom.subs, code); return sk ? bomTree(plan, subLines(bom.subs[sk]), 1, 1, new Set([sk])) : []; };
 
-// คอลัมน์: { en, th, w, key? }  ·  groups = หัวรวมเหนือหลายคอลัมน์ [ก, ข, ชื่อ] (ตอนนี้ไม่มีชีตไหนใช้)
-//   2026-10-26: เอาคอลัมน์ว่าง PRODUCTION QTY ×3 / DATE ×3 ออก (user สั่ง)
+// คอลัมน์: { en, th, w, key? } · groups = หัวรวมเหนือหลายคอลัมน์ [ก, ข, ชื่อ]
 function columnsFor(sheet) {
   if (sheet.k === "panel") return { cols: [{ en: "NO.", th: "ลำดับ", w: 7 }, { en: "UNIT", th: "แผง", w: 22 }, { en: "ADDRESS", th: "ที่อยู่", w: 26 }, { en: "QTY", th: "จำนวน", w: 9 }, { en: "REMARK", th: "หมายเหตุ", w: 46 }] };
   if (sheet.kind === "sub") return { cols: [{ en: "ITEM", th: "", w: 7 }, { en: "CODE", th: "", w: 18 }, { en: "DESCRIPTION", th: "", w: 46 }, { en: "LENGTH (mm.)", th: "", w: 12 }, { en: "SUB QTY.", th: "", w: 9 }, { en: "QTY OF PART/SUB", th: "", w: 12, grey: true }, { en: "PART QTY.", th: "", w: 10 }, { en: "UOM", th: "", w: 8 }, { en: "Remark", th: "", w: 26 }] };
@@ -111,9 +105,8 @@ function rowsFor(sheet, lotRows, { plan, need }) {
   for (const r of sorted) {
     const q = Number(r.qty) || 0;
     const p = need.parts.find((x) => NC(x.code) === NC(r.code)) || {};
-    // ★ 2026-12-10 ทดสอบจริง (ลงใหม่ P-002 → P-005): ล็อตที่ปล่อยก่อน M → แถวในล็อตไม่มี Rev (ช่อง REV ว่างทั้งใบ ทั้งที่ M-005 ทำ MAT550 เป็น Rev A) → ใช้ Rev ล่าสุดของแบบในใบ
-    // ★ 2026-12-02 ผู้ใช้ (P-241.1): MMT004-002 A / 003 A ช่อง MATERIAL ว่าง — เพิ่มทีหลังจากแบบ MTG01-001 (ตาราง Site Item ไม่มี INV)
-    //   ใบเบิกวัตถุดิบ / ตารางล่างใช้วัสดุของ Part ในระบบ (MT004480D) แต่ใบงานอ่านแค่ BOM ของใบ → ใช้วัสดุของแถว Release เมื่อ BOM ไม่มี
+    // ล็อตที่ปล่อยก่อน M แถวไม่มี Rev → ใช้ Rev ล่าสุดของแบบในใบ
+    // พาร์ทจาก Site Item อาจไม่มี INV ใน BOM → ใช้วัสดุของแถว Release
     out.push({ qOld: r.qOld, tag: r.tag, chg: !!r.mnote, id: r.code, vals: [++n, r.code, q, "", r.rev || p.rev || planDwgRev(plan, r.code) || "", p.inv || r.material || "", [isStar(r.code) ? "LOOSE PARTS" : "", p.f || "", p.invOrig && !drawingMat(p) ? T(`เปลี่ยนวัสดุ (แบบ: ${p.invOrig})`, `Material changed (drawing: ${p.invOrig})`) : "", modNote(r)].filter(Boolean).join(" · ")], cancelled: !!r.mod_cancelled_at });
     total += q;
   }
@@ -133,10 +126,7 @@ export function cutRemarks(lm, iss) {
 
 // เศษ ≥ 500 มม.: ความยาวซ้ำรวมกัน → "1230 x2, 640"
 const offTxt = (lens) => { const m = new Map(); for (const x of lens || []) m.set(x, (m.get(x) || 0) + 1); return [...m].map(([l, n]) => `${l}${n > 1 ? ` x${n}` : ""}`).join(", "); };
-// วัตถุดิบงานตัด / GLASS / ACCESSORIES = ใบเบิกวัสดุของล็อตนี้ (ไม่มี QR) — คิดจาก lotMaterials (2026-10-26: เดิมเป็นยอดทั้ง Release)
-//   ACTUAL ISSUE เว้นว่างให้กรอกตอนเบิกจริง
-//   iss = ยอดเบิกจริงที่กรอกในแอปของล็อตนี้ (plan.lotIssue[ล็อต][INV] = { n, r }) → ช่อง ACTUAL ISSUE + หมายเหตุ
-// พาร์ทของใบงาน (พับ / เหล็ก) รวมตามรหัสวัตถุดิบ (INV) → [{ inv, pcs, codes: [เบอร์], stock, orig }] — ใช้ทั้งใบปะหน้าและใบวัตถุดิบท้ายใบงาน
+// พาร์ทของใบงานรวมตามรหัสวัตถุดิบ (INV) → [{ inv, pcs, codes: [เบอร์], stock, orig }] · ใช้ทั้งใบปะหน้าและใบวัตถุดิบท้ายใบงาน
 export function jobMatGroups(rows, need) {
   const by = new Map();
   for (const r of rows || []) {
@@ -153,15 +143,15 @@ function matRows(sheet, lm, iss = {}) {
     for (const g of sheet.groups || []) out.push({ id: g.inv || "—", vals: [++n, g.inv || T("(ไม่มี INV)", "(no INV)"), `${g.codes.length} / ${g.pcs}`, g.codes.slice(0, 12).join(", ") + (g.codes.length > 12 ? T(` … (+${g.codes.length - 12})`, ` … (+${g.codes.length - 12})`) : ""), "", g.orig != null ? T(`เปลี่ยนจาก ${g.orig || "-"}`, `instead of ${g.orig || "-"}`) : ""] });
     return { out, total: null };
   }
-  if (sheet.k === "MAT") { for (const m of lm.mat) { const mi = iss[m.inv || "—"] || {}; const act = mi.n === "" || mi.n == null ? "" : Number(mi.n); out.push({ id: m.inv || "—", vals: [++n, m.inv || T("(ไม่มี INV)", "(no INV)"), m.d || "", num(m.stock), `${m.parts.length} / ${m.pcs}`, num(m.req), act === "" ? num(m.bars) : act, m.off || "", [mi.r || "", m.off ? T(`เศษ (มม.) ${offTxt(m.offLens)}`, `Offcuts (mm) ${offTxt(m.offLens)}`) : "", m.noLen ? T(`ไม่มีความยาว ${m.noLen} ชิ้น`, `No length: ${m.noLen} pcs`) : "", m.over ? T(`ยาวกว่าเส้น ${m.over} ชิ้น`, `Longer than bar: ${m.over} pcs`) : ""].filter(Boolean).join(" · ")] }); } return { out, total: Math.round(lm.mat.reduce((a, m) => a + (Number(m.req) || 0), 0) * 100) / 100, totalAt: 6, total2: lm.mat.reduce((a, m) => { const v = (iss[m.inv || "—"] || {}).n; return a + (v === "" || v == null ? Number(m.bars) || 0 : Number(v) || 0); }, 0) }; }   // ★ 2026-11-24 รวม REQUIRED (ทศนิยม) + รวม ACTUAL ISSUE (เส้น) เหมือนในแอป
+  if (sheet.k === "MAT") { for (const m of lm.mat) { const mi = iss[m.inv || "—"] || {}; const act = mi.n === "" || mi.n == null ? "" : Number(mi.n); out.push({ id: m.inv || "—", vals: [++n, m.inv || T("(ไม่มี INV)", "(no INV)"), m.d || "", num(m.stock), `${m.parts.length} / ${m.pcs}`, num(m.req), act === "" ? num(m.bars) : act, m.off || "", [mi.r || "", m.off ? T(`เศษ (มม.) ${offTxt(m.offLens)}`, `Offcuts (mm) ${offTxt(m.offLens)}`) : "", m.noLen ? T(`ไม่มีความยาว ${m.noLen} ชิ้น`, `No length: ${m.noLen} pcs`) : "", m.over ? T(`ยาวกว่าเส้น ${m.over} ชิ้น`, `Longer than bar: ${m.over} pcs`) : ""].filter(Boolean).join(" · ")] }); } return { out, total: Math.round(lm.mat.reduce((a, m) => a + (Number(m.req) || 0), 0) * 100) / 100, totalAt: 6, total2: lm.mat.reduce((a, m) => { const v = (iss[m.inv || "—"] || {}).n; return a + (v === "" || v == null ? Number(m.bars) || 0 : Number(v) || 0); }, 0) }; }   // รวม REQUIRED (ทศนิยม) + รวม ACTUAL ISSUE (เส้น) เหมือนในแอป
   const insteadOf = (p) => { const f = [...new Set([p.from, ...(p.froms || [])].filter((x) => x && x !== p.code))]; return f.length ? T(`ใช้แทน ${f.join(", ")}`, `Instead of ${f.join(", ")}`) : ""; };
   if (sheet.k === "GLASS") for (const p of lm.glass) out.push({ id: p.code, vals: [++n, p.code, p.d || "", num(p.l), num(p.h), num(p.qty), [p.f || "", insteadOf(p)].filter(Boolean).join(" · ")] });
   else for (const p of lm.hw) out.push({ id: p.ret ? `${p.code}#ret` : p.code, vals: [++n, p.code, p.d || "", num(p.u === "m." && p.mm ? p.qty / 1000 : p.qty), p.u || (p.mm ? "mm." : "pcs."), [isStar(p.code) ? "LOOSE PARTS" : "", insteadOf(p), p.rm || ""].filter(Boolean).join(" · ")], cancelled: !!p.ret, chg: !!p.chg, qOld: p.qOld, tag: p.tag });
   return { out, total: null };
 }
 
-// ══ ★ 2026-11-04 ใบปะหน้า (INSTRUCTION FORM · ตามฟอร์ม FM(PL)-01/02/03 ของออฟฟิศ · A4 ตั้ง) ══
-//   ใส่หน้าแรกของใบ MACHINING / BENDING / STEEL · แก้ได้ที่หน้าล็อต: plan.sheetEdit[ล็อต].__cover[ใบ] = { no, of, remark, approved, name }
+// ใบปะหน้า (ฟอร์ม FM(PL)-01/02/03 · A4 ตั้ง) หน้าแรกของใบ MACHINING / BENDING / STEEL
+// ค่าที่แก้: plan.sheetEdit[ล็อต].__cover[ใบ] = { no, of, remark, approved, name }
 export const COVER_FORMS = {
   CUTTING: { form: "FM(PL)-01 REV.00 DATE :20/02/2017", th: "ใบเบิกอลูมิเนียม Extrusion ( ใบสั่งงาน )", en: "CUTTING / MACHINING INSTRUCTION", toEn: "Cutting Section", toTh: "แผนกตัด,สโตร์" },
   BENDING: { form: "FM(PL)-02 REV.00 DATE :20/02/2017", th: "ใบเบิกอลูมิเนียมชีท,สังกะสี ( ใบสั่งงาน )", en: "SHEARING / BENDING  INSTRUCTION", toEn: "Bending Section", toTh: "แผนกพับ,สโตร์" },
@@ -202,7 +192,7 @@ function coverOf(key, { plan, need, lot, lm, rows, nRows, meta, projectName, cov
     // งานพับ / เหล็ก: รวมพาร์ทในใบตามรหัสวัตถุดิบ (INV) → จำนวนชิ้น
     for (const g of jobMatGroups(rows, need)) items.push({ inv: g.inv || T("(ไม่มี INV)", "(no INV)"), stock: g.stock || "", req: g.pcs, rm: [T(`ชิ้น · ${g.codes.length} เบอร์`, `pcs · ${g.codes.length} codes`), g.orig != null ? T(`เปลี่ยนจาก ${g.orig || "-"}`, `instead of ${g.orig || "-"}`) : ""].filter(Boolean).join(" · ") });
   }
-  // แถวรายการ 15 แถว: เกิน = 14 แถว + "SEE ATTACHED FILE" · ไม่มี/ครบ = แถวถัดไปเขียน SEE ATTACHED FILE (เหมือนฟอร์มเดิม)
+  // ฟอร์มมี 15 แถว: เกิน = 14 แถว + "SEE ATTACHED FILE" · ไม่เกิน = แถวถัดไปเขียน SEE ATTACHED FILE
   let list = items.slice(0, COVER_ROWS);
   if (items.length >= COVER_ROWS) list = [...items.slice(0, COVER_ROWS - 1), { inv: "SEE ATTACHED FILE", rm: T(`+ อีก ${items.length - (COVER_ROWS - 1)} รายการ`, `+ ${items.length - (COVER_ROWS - 1)} more`), see: true }];
   else list = [...items, { inv: "SEE ATTACHED FILE", see: true }];
@@ -219,13 +209,11 @@ function coverOf(key, { plan, need, lot, lm, rows, nRows, meta, projectName, cov
   };
 }
 
-// ★ 2026-11-11 ใบปะหน้า 2 แบบ: "full" = มีรายการวัตถุดิบ (แบบเดิม) · "see" = แถวเดียว SEE ATTACHED FILE (ไม่มีรายการ)
-export const coverFor = (c, mode) => (!c ? null : mode === "see" ? { ...c, items: [{}, {}, {}, { inv: "SEE ATTACHED FILE", see: true }] } : c);   // แถวที่ 4 (ตามฟอร์มเดิม)
+// "full" = มีรายการวัตถุดิบ · "see" = แถวเดียว SEE ATTACHED FILE
+export const coverFor = (c, mode) => (!c ? null : mode === "see" ? { ...c, items: [{}, {}, {}, { inv: "SEE ATTACHED FILE", see: true }] } : c);   // แถวที่ 4 (ตามฟอร์ม)
 
-// ══ ★ 2026-12-10 ผู้ใช้ "ใบปล่อยเฉพาะ M" (ใบจริง: ชีต "Cutting M-007" หัวใบ "P-002 (M-007)" มีแค่เบอร์ที่แก้) ══
-//   modLotOf(plan, ver) → { lot, need, extraHw } ส่งต่อให้ buildLotModel ได้เลย (หน้าตัวอย่าง / Excel / PDF ตัวเดียวกับใบของล็อต)
-//   QTY = จำนวนที่ต้องทำตาม M นี้: เพิ่มใหม่ = ทั้งหมด · ต้องใช้เพิ่ม = ส่วนที่เพิ่ม · ความยาว / วัสดุ / สี เปลี่ยน = ทำใหม่ทั้งจำนวนที่ต้องใช้
-//   ลดจำนวน / ยกเลิก = แถวแดงขีดฆ่า (ไม่ต้องทำ) · อุปกรณ์: เพิ่ม = เบิกเพิ่ม · ลด / ยกเลิก = แถวแดง "คืนสโตร์"
+// ใบเฉพาะ M · modLotOf(plan, ver) → { lot, need, extraHw } ส่งเข้า buildLotModel ได้เลย
+// QTY: เพิ่มใหม่ = ทั้งหมด · ต้องใช้เพิ่ม = ส่วนต่าง · ยาว/วัสดุ/สีเปลี่ยน = ทำใหม่ทั้งจำนวน · ลด/ยกเลิก = แถวแดงขีดฆ่า (อุปกรณ์ = "คืนสโตร์")
 export function mergeHw(base, extra) {
   const out = (base || []).map((x) => ({ ...x }));
   for (const e of extra || []) {
@@ -238,10 +226,8 @@ export function mergeHw(base, extra) {
   }
   return out.sort((a, b) => ncmp(a.code, b.code) || (a.ret ? 1 : 0) - (b.ret ? 1 : 0));
 }
-// ★ 2026-12-10 ผู้ใช้: "ถ้ามี M มา ใบปล่อยจะมี Rev ใหม่ เรียง A B C ไปเรื่อยๆ แล้วแสดงแดง M บนหน้ากระดาษ"
-//   REV ของแต่ละใบ (MACHINING / ซับ / ACCESSORIES …) = ลำดับของ M ที่มีงานในใบนั้น (M แรกที่แตะใบนั้น = A, ถัดไป = B …)
-// ★ 2026-12-10 ทดสอบจริง M-005 (MAT550 วัสดุ AL01500A → AL01500F1B ตามแบบ Rev A): หมายเหตุขึ้น "เปลี่ยนวัสดุ (แบบ: AL01500A)" ซึ่งผิด — แบบใหม่เป็น F1B แล้ว
-//   "เปลี่ยนวัสดุ (แบบ: …)" ใช้กับวัสดุที่เปลี่ยนต่างจากแบบเท่านั้น · เปลี่ยนเพราะแบบเปลี่ยน (Modify / ตามแบบ Rev ใหม่) → ไม่ขึ้น (ประวัติ M บอกไว้แล้ว)
+// REV ของแต่ละใบ = ลำดับ M ที่มีงานในใบนั้น (M แรกที่แตะ = A, ถัดไป = B …)
+// "เปลี่ยนวัสดุ (แบบ: …)" ขึ้นเฉพาะวัสดุที่ต่างจากแบบ · เปลี่ยนเพราะแบบเปลี่ยน (Modify / ตามแบบ Rev ใหม่) ไม่ขึ้น
 const drawingMat = (p) => /^(Modify |ตามแบบ )/.test(String(p.matNote || ""));
 const revLetter = (n) => { let s = ""; let k = n; while (k > 0) { k -= 1; s = String.fromCharCode(65 + (k % 26)) + s; k = Math.floor(k / 26); } return s; };
 export function modLotOf(plan, ver, { noRev = false } = {}) {
@@ -268,8 +254,7 @@ export function modLotOf(plan, ver, { noRev = false } = {}) {
       const r = row("panel", it.unit || it.code); r.cx = true; r.cxQty += 1; r.addrs = [...(r.addrs || []), String(it.addr || it.code || "").toUpperCase()]; r.notes.push(T(`${tag} ยกเลิกที่อยู่`, `${tag} address cancelled`)); continue;
     }
     const kind = it.kind === "sub" ? "subassembly" : it.kind === "panel" ? "panel" : "part";
-    // ★ 2026-12-10 ทดสอบจริง M-008: MAL531-5001 A เปลี่ยนความยาว / สี แต่ใบนี้ไม่ใช้แล้ว (M-007 / M-008 เอาออกจาก BOM) → เดิมเอา "ความยาวใหม่" มาเป็น QTY (304.80 ชิ้น)
-    //   ความยาว / วัสดุ / สี เปลี่ยน = ทำใหม่เท่าที่ใบนี้ยังต้องใช้ · ไม่ใช้แล้ว = ไม่ต้องทำ ไม่ขึ้นแถว
+    // ยาว/วัสดุ/สีเปลี่ยน = ทำใหม่เท่าที่ใบนี้ยังต้องใช้ · ไม่ใช้แล้วไม่ขึ้นแถว (ไม่งั้นค่าความยาวใหม่จะกลายเป็น QTY)
     if (!["add", "cancel", "qty"].includes(it.type) && !(needQty(kind, it.code) > 0)) continue;
     const r = row(kind, it.code); const b = Number(it.before) || 0, a = Number(it.after) || 0;
     if (it.type === "add") { r.qty = Math.max(r.qty, a); r.notes.push(T(`${tag} เพิ่มใหม่`, `${tag} new`)); }
@@ -330,14 +315,12 @@ export function modLotOf(plan, ver, { noRev = false } = {}) {
   return { lot, need, extraHw };
 }
 
-// ══ ★ 2026-12-10 ผู้ใช้: "ใบ Rev ล่าสุดที่แสดงทุกอย่าง — เบอร์ไหน Rev ไหน แก้แบบ แก้จำนวน ยกเลิก" ══
-//   ทั้งใบ ณ ตอนนี้ (หลังทุก M): ทุกเบอร์ + จำนวนที่ต้องใช้ล่าสุด + REV ของแบบล่าสุด · หมายเหตุแดง = ประวัติ M ของเบอร์นั้น · ยกเลิก = แถวแดงขีดฆ่า
+// ทั้งใบ ณ ตอนนี้ (หลังทุก M): ทุกเบอร์ + จำนวนที่ต้องใช้ล่าสุด + REV ของแบบล่าสุด · หมายเหตุแดง = ประวัติ M ของเบอร์นั้น · ยกเลิก = แถวแดงขีดฆ่า
 //   หัวใบ "P-005 (M-008)" (M ล่าสุด สีแดง) · REV ของแต่ละใบ = จำนวน M ที่แตะใบนั้น (ตัวเดียวกับใบเฉพาะ M ล่าสุด)
-// ══ ★ 2026-12-10 ผู้ใช้ (ภาพใบปล่อยของล็อต P-005): "ใบปล่อยไม่ขึ้น M-005" ══
 //   ล็อตปล่อยไปแล้ว แล้วใบหลักมี M มาแก้เบอร์ในล็อต → ใบปล่อยของล็อตต้องขึ้นตามหลักเดียวกับใบ Rev:
 //   หัวใบ "P-005 (M-005)" (M แดง) · REV ของใบที่ M แตะ = A, B, C … · หมายเหตุแดง = M ไหนแก้อะไร
 //   นับเฉพาะ M ที่บันทึก "หลังปล่อยล็อต" (M ก่อนหน้านั้นอยู่ในค่าที่ปล่อยไปแล้ว)
-// lotModsAfter / touchesM / lotLastMod ย้ายไป releaseCore.js (2026-12-10 — ตาราง Release ใน App.jsx ใช้ด้วย) · re-export lotLastMod
+// lotModsAfter / touchesM / lotLastMod อยู่ใน releaseCore.js (ตาราง Release ใน App.jsx ใช้ด้วย) · re-export lotLastMod
 export { lotLastMod };
 // วันที่ออกใบ: ใบ M = วันที่ของ M · ใบล็อต = วันที่ที่แก้ไว้ (plan.lotDate[ล็อต]) หรือวันที่ปล่อยล็อต
 export function issueDateOf(plan, lot) {
@@ -356,7 +339,7 @@ export function withIssueDates(plan, dates) {
   }
   return next;
 }
-// "11/11/2026" · "11/11/26" · "2026-11-11" → "2026-11-11" (ไม่ใช่วันที่ = null)
+// รับ "11/11/2026" · "11/11/26" · แบบ ISO → คืน ปปปป-ดด-วว (ไม่ใช่วันที่ = null)
 export function parseIssueDate(t) {
   const v = String(t || "").trim(); let y, m, d, x;
   if ((x = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(v))) [, y, m, d] = x;
@@ -366,7 +349,7 @@ export function parseIssueDate(t) {
   if (dt.getFullYear() !== Number(y) || dt.getMonth() !== Number(m) - 1 || dt.getDate() !== Number(d)) return null;
   return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 }
-// ★ 2026-12-11 ผู้ใช้: "ใบปล่อย ถ้าไม่มีการแก้ rev จะไม่มี (M)" — ใบที่ช่อง REV ว่าง หัวใบ = เลขล็อตเฉยๆ · มี REV = (M ล่าสุดที่แก้ใบนั้น)
+// ใบที่ช่อง REV ว่าง หัวใบ = เลขล็อตเฉยๆ ไม่มี (M) · มี REV = (M ล่าสุดที่แก้ใบนั้น)
 function sheetRo(meta, sh) {
   const base = meta.mod && String(meta.ro).endsWith(` (${meta.mod})`) ? String(meta.ro).slice(0, -(meta.mod.length + 3)) : String(meta.ro);
   const m = sh.rev ? (sh.mod != null ? sh.mod : meta.mod || "") : "";
@@ -388,7 +371,7 @@ function applyLotMods(plan, lot, sheets, meta) {
   for (const sh of sheets) {
     const tm = mine.filter((m) => touchesM(m, sets.get(sh.key) || new Set(), own)); const n = tm.length;
     if (n && !sh.rev) sh.rev = revLetter(n);
-    sh.mod = n ? tm[n - 1].ver : "";   // ★ 2026-12-11 หัวใบ = M ล่าสุดที่แก้ใบนี้ (ใบไม่ถูกแก้ = ไม่มี M)
+    sh.mod = n ? tm[n - 1].ver : "";   // หัวใบ = M ล่าสุดที่แก้ใบนี้ (ใบไม่ถูกแก้ = ไม่มี M)
     const rmAt = sh.cols.findIndex((c) => isRm(c.en)); if (rmAt < 0) continue;
     for (const r of sh.rows) {
       if (r.kid || r.id == null || r.edited) continue;
@@ -432,9 +415,8 @@ export function modHistoryOf(plan) {
   for (const [k, list] of h) h.set(k, [...new Set(list)]);
   return h;
 }
-// ★ 2026-12-11 ผู้ใช้: "ใบปล่อยงาน Modify จะมีเฉพาะใบที่แก้ — คนงานเอาใบเก่าออก เอาใบใหม่ที่ rev แทนที่" (ใบจริง P-002 / P-005)
-//   → ใบปล่อย M-xxx = เฉพาะชนิดใบที่ M นั้นแตะ (ตัด / ซับ / อุปกรณ์ …) แต่ละใบ "ทั้งใบ" ตามสถานะหลัง M นั้น
-//     (จำนวนเดิมขีดฆ่า · หมายเหตุแดงว่าแก้ใน M ไหน) · REV ต่อชนิดใบ = ครั้งที่ใบนั้นถูกออกใหม่ · ใบเบิกวัสดุ = เฉพาะของที่ M ทำเพิ่ม
+// ใบปล่อย M = เฉพาะชนิดใบที่ M แตะ แต่ออก "ทั้งใบ" ตามสถานะหลัง M (คนงานเอาใบใหม่แทนใบเก่า)
+// REV ต่อชนิดใบ = ครั้งที่ออกใหม่ · ใบเบิกวัสดุ = เฉพาะของที่ M ทำเพิ่ม
 export function modFullOf(plan, ver) {
   const ms = plan.mods || []; const i = ms.findIndex((x) => x.ver === ver); if (i < 0) return null;
   const x = modLotOf(plan, ver); if (!x) return null;
@@ -450,8 +432,8 @@ export function modFullOf(plan, ver) {
   const lot = { ...full.lot, latest: false, no: `${ro} (${ver})`, date: ms[i].date || full.lot.date, by: ms[i].by || full.lot.by, mod: ver, revOf: x.lot.revOf || {}, onlyKeys: keys, matRows: x.lot.rows };
   return { plan: pi, need: full.need, lot, hwOverride: full.hwOverride };   // hwOverride = อุปกรณ์ทั้งใบหลัง M (ไม่บวก extraHw ซ้ำ)
 }
-// ★ 2026-12-10 ผู้ใช้: "ทำปุ่มพิมพ์ใบ M-000 ด้วย" — ใบปล่อยทั้งใบตอนปล่อยครั้งแรก (ก่อนทุก M · ย้อนการแก้ BOM ลูก · สี / ความยาว / วัสดุจาก M ไม่นับ)
-//   คืน plan ของสถานะต้นฉบับด้วย (mods ว่าง) → หัวใบ / REV / หมายเหตุไม่มี M · ใช้แสดง / พิมพ์อย่างเดียว ไม่บันทึกกลับ
+// ใบตอนปล่อยครั้งแรก (ก่อนทุก M · ย้อนการแก้ BOM ลูก · ไม่นับสี/ยาว/วัสดุจาก M)
+// คืน plan สถานะต้นฉบับด้วย (mods ว่าง) · ใช้แสดง/พิมพ์เท่านั้น ไม่บันทึกกลับ
 export function origLotOf(plan) {
   if (!(plan.mods || []).length) return null;
   const bp = { ...replayMods(plan, []), bom: bomBefore(plan.bom || {}), bomEdits: [], mods: [] };
@@ -471,12 +453,11 @@ export function origLotOf(plan) {
 export function latestLotOf(plan) {
   const ms = plan.mods || []; if (!ms.length) return null;
   const need = needOf(plan); const hist = modHistoryOf(plan);
-  // ยอดตอนปล่อยครั้งแรก (ก่อนทุก M · ย้อนการแก้ BOM ลูกด้วย) → จำนวนเดิมขีดฆ่า + ป้าย ลด / เพิ่ม / SITE
+  // ยอดตอนปล่อยครั้งแรก (ก่อนทุก M · ย้อนการแก้ BOM ลูกด้วย)
   const base = needOf({ ...replayMods(plan, []), bom: bomBefore(plan.bom || {}), bomEdits: [] });
   const baseQ = new Map(); for (const k of ["parts", "subs", "hw"]) for (const x of base[k] || []) baseQ.set(NC(x.code), Number(x.qty) || 0);
   const lastVer = new Map(); for (const m of ms) { for (const it of m.items || []) lastVer.set(NC(it.code), m.ver); for (const e of m.bomEdits || []) { lastVer.set(NC(e.code), m.ver); if (e.newCode) lastVer.set(NC(e.newCode), m.ver); } }
-  // ★ 2026-12-10 ทดสอบจริง M-005..M-008: 250SD ทั้งใบ 56 → 68 ขึ้นป้าย "M-008 เพิ่ม" แต่ M-008 ลด (8 → 4/ชุด) — ที่เพิ่มมาจาก M-006
-  //   → ป้ายใช้ M ล่าสุดที่ "ทิศเดียวกับยอดสุทธิ" (เพิ่ม / ลด / เพิ่มใหม่ / ยกเลิก) จากประวัติของเบอร์นั้น · หาไม่เจอ = M ล่าสุดที่แตะเบอร์นั้น (เหมือนเดิม)
+  // ป้ายใช้ M ล่าสุดที่ "ทิศเดียวกับยอดสุทธิ" (เพิ่ม/ลด/เพิ่มใหม่/ยกเลิก) เพราะ M ล่าสุดอาจสวนทาง · หาไม่เจอ = M ล่าสุดที่แตะเบอร์
   const dirOf = (h) => { const t = String(h); if (/ยาว|length|วัสดุ|material|สี |finish/i.test(t)) return 0; const m = t.match(/(-?\d+(?:\.\d+)?)\s*→\s*(-?\d+(?:\.\d+)?)/); if (m) return Math.sign(Number(m[2]) - Number(m[1])); if (/เพิ่มใหม่|\bnew\b/i.test(t)) return 1; if (/ยกเลิก|cancel/i.test(t)) return -1; return 0; };
   const verFor = (k, dir) => { let v = ""; for (const h of hist.get(k) || []) { const mv = (String(h).match(/^(M-\d+)/) || [])[1]; if (mv && dirOf(h) === dir) v = mv; } return v; };
   const qchg = (code, now, { site = false, cx = false } = {}) => {
@@ -512,7 +493,7 @@ export function latestLotOf(plan) {
     hw.push({ code: e.code, d: b.d || "", qty: 0, u: b.u || "pcs.", rm: note(e.code), ret: true, ...qchg(e.code, 0, { cx: true }) });
   }
   hw.sort((a, b) => ncmp(a.code, b.code));
-  // ★ 2026-12-10 หมายเหตุซ้ำกับป้าย ("M-008 เพิ่มใหม่ · F51 · M-008 เพิ่มใหม่ 2") → ตัดประวัติที่ซ้ำป้าย (เหลือตัวเลขอย่างเดียว) ออก
+  // ตัดประวัติที่ซ้ำกับป้าย เหลือตัวเลขอย่างเดียว
   const dedupe = (txt, tg) => (!tg || !txt ? txt : String(txt).split(" · ").filter((h) => !(h.startsWith(tg.t) && /^[\s\d.,]*$/.test(h.slice(tg.t.length)))).join(" · "));
   for (const r of rows) if (r.tag) r.mnote = dedupe(r.mnote, r.tag);
   for (const h of hw) if (h.tag) h.rm = dedupe(h.rm, h.tag);
@@ -524,8 +505,7 @@ export function latestLotOf(plan) {
 
 // ข้อมูลใบปล่อยของล็อต (ใช้ร่วมกันทั้ง Excel และหน้าตัวอย่าง PDF) — 1 รายการ = 1 ชีต
 // only = [key ของใบ] ที่จะเอา (ไม่ส่ง = ทุกใบ) · key = sheet.k (CUTTING / BENDING / … / panel / MAT / GLASS / FIXING / OTHER)
-// ★ 2026-12-10 ผู้ใช้ (ใบล็อต P-005 มี MAL119 / MAL132 ที่ปล่อยทีหลังตาม M): "ทำไมปล่อยมาเต็ม"
-//   ใบจริง: ของที่ปล่อยเพิ่มตาม Modify ใช้เลขล็อตเดิมแต่ออกเป็นใบ P-005 (M-00x) ของมันเอง (ปุ่ม "ใบปล่อย M-00x")
+// ของที่ปล่อยเพิ่มตาม Modify ใช้เลขล็อตเดิมแต่ออกเป็นใบ P-005 (M-00x) ของมันเอง (ปุ่ม "ใบปล่อย M-00x")
 //   → ใบของล็อต = ของที่ปล่อยครั้งแรก + ที่เพิ่มเข้าล็อตทีหลังโดยไม่มี M คั่น (ยังรวมใบเดียวเหมือนเดิม)
 //   แถวที่ปล่อยหลังมี M (M ลงวันที่ระหว่างปล่อยครั้งแรกกับวันที่ปล่อยแถวนั้น) ไม่อยู่ในใบนี้
 //   เทียบเป็น "วัน": M ใช้วันที่ในใบ M (m.date — ไม่ใช่เวลาที่กรอก m.at) · แถวใช้วันที่ปล่อย
@@ -551,11 +531,8 @@ export function buildLotModel({ plan, need, lot, userName, printDate, only = nul
     ...known.map((s) => ({ sheet: s, rows: by.get(s.k) })),
     ...(unknown.length ? [{ sheet: { k: "OTHER", kind: "part", label: "OTHER", tab: T("อื่นๆ", "OTHER"), th: T("ใบงานอื่น", "Other sheets") }, rows: unknown.flatMap((k) => by.get(k)) }] : []),
   ];
-  // ใบเบิกวัสดุของล็อตนี้
-  // ★ 2026-11-24 ผู้ใช้: "mat ต้องมาต่อแต่ละงานเลย ไม่ว่าจะเป็น MACHINING PART หรือ Bending"
-  //   → ใบวัตถุดิบของแต่ละใบงานอยู่ "ถัดจากใบงานนั้นทันที": MACHINING PART → วัตถุดิบงานตัด · BENDING → วัตถุดิบงานพับ · STEEL → วัตถุดิบงานเหล็ก
-  //   (เดิม: วัตถุดิบงานตัดไปอยู่ท้ายสุดหลังทุกใบ · งานพับ / เหล็กไม่มีใบวัตถุดิบ มีแต่ในใบปะหน้า) · GLASS / ACCESSORIES เป็นของงานประกอบ จึงอยู่ท้ายเหมือนเดิม
-  // ★ 2026-12-11 ใบ M แทนใบเดิม: ใบงานทั้งใบ แต่ใบเบิกวัสดุ = เฉพาะของที่ M นั้นทำเพิ่ม (lot.matRows) — ตามใบจริง P-002 (M-001) เบิกแค่วัสดุของ MAL531
+  // ใบวัตถุดิบอยู่ถัดจากใบงานของตัวเองทันที · GLASS / ACCESSORIES เป็นของงานประกอบ อยู่ท้าย
+  // ใบ M: ใบงานทั้งใบ แต่เบิกวัสดุเฉพาะของที่ M ทำเพิ่ม (lot.matRows)
   const mRows = lot.matRows || lot.rows;
   const byM = new Map(); if (lot.matRows) for (const r of mRows) for (const k of lotRowSheets(r, need)) (byM.get(k) || byM.set(k, []).get(k)).push(r);
   const jobRows = (job) => (lot.matRows ? byM.get(job) : by.get(job));
@@ -571,9 +548,8 @@ export function buildLotModel({ plan, need, lot, userName, printDate, only = nul
   }
   if (lm.glass.length) list.push({ sheet: { k: "GLASS", kind: "mat", tab: "GLASS" }, mat: true });
   if (lm.hw.length) list.push({ sheet: { k: "FIXING", kind: "mat", tab: "ACCESSORIES" }, mat: true });
-  // ★ 2026-11-24 ผู้ใช้: "วันที่ต้องตรงกัน" — ใบปะหน้าใช้วันที่ปล่อยล็อต แต่หัวใบงานเคยใช้วันที่พิมพ์ (เปิดดูวันไหนก็เป็นวันนั้น) → สองใบคนละวัน
-  //   ตอนนี้หัวใบงานใช้ "วันที่ปล่อยล็อต" เหมือนใบปะหน้า (ไม่มีวันที่ของล็อต = วันที่พิมพ์) · ป้ายเปลี่ยนจาก Print date เป็น Date
-  // ★ 2026-12-11 ผู้ใช้: "ให้แก้วันที่ในใบปล่อยได้ แล้วก็ให้ลิงก์ในแอปด้วย" → ใบล็อต: plan.lotDate[ล็อต] · ใบ M: วันที่ของ M (plan.mods[].date)
+  // หัวใบงานและใบปะหน้าใช้วันที่ปล่อยล็อตเดียวกัน (ไม่มี = วันที่พิมพ์)
+  // แก้วันที่ได้: ใบล็อต = plan.lotDate[ล็อต] · ใบ M = plan.mods[].date
   const dOv = issueDateOf(plan, lot);
   const meta = { ro: lot.no, mod: lot.mod || "", dateKey: lot.mod ? `M:${lot.mod}` : `L:${lot.no}`, dateEd: !lot.latest, project: plan.projectCode || "", by: lot.by || plan.by || userName || "", date: fmtDate(ymdDate(dOv) || printDate || new Date()), lang: LANG, laterRows: lot.laterRows || 0 };
   const used = new Set();
@@ -583,7 +559,7 @@ export function buildLotModel({ plan, need, lot, userName, printDate, only = nul
     const { cols: cols0, groups } = columnsFor(sheet);
     const [t1, t2] = titleOf(sheet.k) || [`${sheet.label || sheet.k}`, sheet.th || ""];
     const { out, total, totalAt, total2 = null } = mat ? matRows(sheet, lm, (plan.lotIssue || {})[lot.no] || {}) : rowsFor(sheet, rows, { plan, need });
-    // ★ 2026-11-04 แก้ใบปล่อยในหน้าล็อต: plan.sheetEdit[ล็อต][ใบ][rowId][คอลัมน์] = ข้อความ · แก้ได้เฉพาะ REMARK / สั่งตัดเพิ่ม / REV. / ADDRESS (ไม่แตะจำนวน/เบอร์ที่ผูก QR)
+    // plan.sheetEdit[ล็อต][ใบ][rowId][คอลัมน์] = ข้อความ · แก้ได้เฉพาะ REMARK / สั่งตัดเพิ่ม / REV. / ADDRESS (ไม่แตะจำนวน/เบอร์ที่ผูก QR)
     const edits = ((plan.sheetEdit || {})[lot.no] || {})[sheet.k] || {};
     cols0.forEach((c, i) => { if (isRm(c.en) || c.th === "สั่งตัดเพิ่ม" || c.en === "REV." || c.en === "ADDRESS") { cols0[i] = { ...c, edit: true }; } });
     // ช่องที่ผู้ใช้พิมพ์ทับหรือลบเอง (มี key ใน sheetEdit แม้เป็น "") ไม่ถูกทับด้วยหมายเหตุจากหน้า Mat · เทส: test_73_cut_remark
@@ -594,18 +570,17 @@ export function buildLotModel({ plan, need, lot, userName, printDate, only = nul
     }
     for (const r of out) { const e = r.id != null ? edits[r.id] : null; if (e) for (const [ci, v] of Object.entries(e)) if (cols0[ci] && cols0[ci].edit && !r.kid) { r.vals[ci] = v; r.edited = true; } }
     const cols = LANG === "en" ? cols0.map((c) => ({ ...c, en: c.th === "สั่งตัดเพิ่ม" ? "EXTRA CUT" : c.en, th: "" })) : cols0;   // EN = ไม่มีแถวหัวภาษาไทย
-    // ★ 2026-12-11 ผู้ใช้: "ปล่อยงานแบบ M จะไม่มีใบปะใหม่ มีแค่งานเอาไปแทน" → ใบของ M (lot.mod) ไม่มีใบปะหน้า
+    // ใบของ M (lot.mod) ไม่มีใบปะหน้า แค่เอาใบงานไปแทน
     const cover = !mat && !lot.mod && COVER_FORMS[sheet.k] ? coverOf(sheet.k, { plan, need, lot, lm, rows, nRows: out.length, meta, projectName, coverSeq }) : null;
     return { cover, rev: (lot.revOf || {})[sheet.k] || "", key: sheet.k, kind: sheet.kind, name, tab: String(tabName || name), cols, groups, two: cols.some((c) => c.th), t1, t2, line2: sheet.kind === "mat" ? "(ISSUE MATERIAL)" : sheet.kind === "sub" ? "" : "(CONFIRMATION)", rows: out, total, totalAt, total2, note: mat ? T(`${lot.latest ? `ใบเบิกวัสดุทั้งใบ Rev ล่าสุด (หลัง ${lot.mod}) — ยอดทั้งใบ ไม่ใช่ของล็อตเดียว · หมายเหตุแดง = แก้ใน M ไหน · แถวแดงขีดฆ่า = ยกเลิกแล้ว` : lot.mod ? `ใบเบิกวัสดุตาม ${lot.mod} — เฉพาะของที่ ${lot.mod} ทำเพิ่ม / ทำใหม่ · แถวแดงขีดฆ่า = ไม่ต้องใช้แล้ว (คืนสโตร์)` : `ใบเบิกวัสดุของล็อต ${lot.no} — คิดเฉพาะของที่ปล่อยในล็อตนี้`}${sheet.k === "MAT" ? " · REQUIRED QTY = ความยาวที่ต้องใช้คิดเป็นเส้น (ทศนิยม) · ACTUAL ISSUE = จำนวนเส้นที่เบิก (จัดชิ้นลงเส้น · เส้นใหม่ทุกล็อต · หรือยอดที่กรอก) · OFFCUT = เศษที่เหลือ ≥ 500 มม. (เก็บใช้ต่อได้)" : sheet.groups ? " · PARTS / PCS = จำนวนเบอร์ / จำนวนชิ้นที่ใช้วัตถุดิบนี้ · ACTUAL ISSUE = จำนวนที่เบิกจริง (สโตร์กรอก)" : ""}`, `${lot.latest ? `Whole-release material at the latest Rev (after ${lot.mod}) — whole release, not one lot · red remark = changed in which M · red struck row = cancelled` : lot.mod ? `Material issue for ${lot.mod} — only what ${lot.mod} adds / remakes · red struck rows = no longer needed (return to store)` : `Material issue for lot ${lot.no} — this lot only`}${sheet.k === "MAT" ? " · REQUIRED QTY = length needed in bars (decimal) · ACTUAL ISSUE = bars to issue (pieces packed onto bars · new bars per lot · or the entered figure) · OFFCUT = leftover ≥ 500 mm (keep for reuse)" : sheet.groups ? " · PARTS / PCS = part codes / pieces using this material · ACTUAL ISSUE = quantity actually issued (filled in by the store)" : ""}`) : "" };
   });
-  if (!lot.mod && !lot.latest) applyLotMods(plan, lot, sheets, meta);   // ★ ล็อตที่มี M ของใบหลักมาแก้หลังปล่อย
-  // ★ 2026-12-11 lot.onlyKeys = ออกเฉพาะชนิดใบที่ M แตะ (ใบที่ไม่แก้ไม่ต้องออกใหม่)
+  if (!lot.mod && !lot.latest) applyLotMods(plan, lot, sheets, meta);   // ล็อตที่มี M ของใบหลักมาแก้หลังปล่อย
+  // lot.onlyKeys = ออกเฉพาะชนิดใบที่ M แตะ
   if (lot.onlyKeys) sheets = sheets.filter((sh) => lot.onlyKeys.includes(sh.key));
   const pick = only && only.length ? sheets.filter((sh) => only.includes(sh.key)) : sheets;
   return { meta, sheets: pick, all: sheets.map((sh) => ({ key: sh.key, name: sh.tab || sh.name, kind: sh.kind, t1: sh.t1, rows: sh.rows.filter((r) => !r.kid).length })), file: `${T("ใบปล่อย", "Release sheet")} ${plan.projectCode ? plan.projectCode + " " : ""}${lot.no}`.replace(/[\\/:*?"<>|]/g, "-") };
 }
 
-// ใบปะหน้าใน Excel — ชีตแยก "ปะหน้า …" วางก่อนชีตใบงาน · ขนาดคอลัมน์/แถวตามฟอร์มเดิม
 function addCoverSheet(wb, sh, logoId, usedNames) {
   const c = sh.cover;
   let nm = `ปะหน้า ${sh.name}`.slice(0, 31); while (usedNames.has(nm)) nm = nm.slice(0, 28) + "_2"; usedNames.add(nm);
@@ -677,7 +652,7 @@ export function buildLotWorkbook(ExcelJS, args) {
     if (bStart <= aEnd + 1) { aEnd = Math.max(1, Math.min(aEnd, W - 3)); bStart = Math.min(W, aEnd + 2); }
     const sr = sheetRo(meta, sh); const roText = `Release Order : ${sr.text}`;
     ws.getRow(5).height = 20; ws.getRow(6).height = 20;
-    put(5, 1, aEnd, sr.mod ? { richText: [{ text: `Release Order : ${sr.base} `, font: { name: FONT, size: 12, bold: true } }, { text: `(${sr.mod})`, font: { name: FONT, size: 12, bold: true, color: RED } }] } : roText, { bold: true, size: 12 }, { horizontal: "left" });   // ★ M สีแดง
+    put(5, 1, aEnd, sr.mod ? { richText: [{ text: `Release Order : ${sr.base} `, font: { name: FONT, size: 12, bold: true } }, { text: `(${sr.mod})`, font: { name: FONT, size: 12, bold: true, color: RED } }] } : roText, { bold: true, size: 12 }, { horizontal: "left" });   // M สีแดง
     put(5, aEnd + 1, bStart - 1, t1, { bold: true, size: 12 }, { horizontal: "center" });
     put(5, bStart, W, `Date : ${today}`, { bold: true, size: 12 }, { horizontal: "right" });
     put(6, 1, aEnd, `Project : ${plan.projectCode}`, { bold: true, size: 12 }, { horizontal: "left" });
@@ -717,13 +692,13 @@ export function buildLotWorkbook(ExcelJS, args) {
         if (numeric) x.numFmt = Number.isInteger(v) ? "#,##0" : "#,##0.00";
         if (row.cancelled && head !== "NO." && head !== "ITEM") x.font = { ...x.font, strike: !isRm(head), color: RED };
         else if (row.chg && isRm(head)) x.font = { ...x.font, color: RED };
-        if (row.qOld != null && isOldQCol(c) && numeric && !row.kid) {   // ★ จำนวนเดิมขีดฆ่า → จำนวนใหม่
+        if (row.qOld != null && isOldQCol(c) && numeric && !row.kid) {   // จำนวนเดิมขีดฆ่า → จำนวนใหม่
           const f = { name: FONT, size: 10.5 }; x.value = { richText: [{ text: fmtN(row.qOld), font: { ...f, strike: true, color: GREY } }, { text: "  " }, { text: fmtN(v), font: { ...f, bold: true, color: row.cancelled ? RED : BLACK, strike: !!row.cancelled } }] };
         }
-        if (row.tag && rm && !row.kid) {   // ★ ป้าย ลด / เพิ่ม / SITE หน้าหมายเหตุ
+        if (row.tag && rm && !row.kid) {   // ป้าย ลด / เพิ่ม / SITE หน้าหมายเหตุ
           const tc = { argb: "FF" + TAG_COL[row.tag.tone].slice(1).toUpperCase() }; const rest = v == null || v === "" ? "" : String(v);
           x.value = { richText: [{ text: row.tag.t, font: { name: FONT, size: 10, bold: true, color: tc } }, ...(rest ? [{ text: " · " + rest, font: { name: FONT, size: 10, color: x.font.color } }] : [])] };
-        }   // ★ ใบ Rev ล่าสุด / ใบเฉพาะ M: ประวัติ M สีแดง   // หมายเหตุไม่ขีดฆ่า (อ่านเหตุผล / คืนสโตร์ได้)
+        }   // ประวัติ M สีแดง · หมายเหตุไม่ขีดฆ่า (อ่านเหตุผล / คืนสโตร์ได้)
       }
     });
     let last = hr2 + out.length;
@@ -746,7 +721,7 @@ export function buildLotWorkbook(ExcelJS, args) {
 const esc = (v) => String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const fmtN = (v) => (typeof v === "number" ? (Number.isInteger(v) ? v.toLocaleString("en-US") : v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })) : esc(v));
 // ใบปะหน้า 1 หน้า (A4 ตั้ง) — ตำแหน่ง/ขนาดตามฟอร์ม Excel เดิม (คอลัมน์ A–E กว้าง 12.7 / 24.9 / 13.1 / 16.7 / 25.3)
-// ★ 2026-12-01 ผู้ใช้: "ให้แก้เนื้อหาในนี้ได้ด้วย แล้วลิงก์ไปข้างนอกได้ด้วย" (หน้าตัวอย่างใบปล่อย) → ช่องที่แก้ได้ (เหมือนหน้าล็อต) ติด data-ed
+// หน้าตัวอย่างใบปล่อย: ช่องที่แก้ได้ (เหมือนหน้าล็อต) ติด data-ed
 //   ใบปะหน้า: data-ed="cover" data-sheet=<ใบ> data-k=no|of|name|remark|approved · ตาราง: data-ed="cell" data-sheet data-row=<rowId> data-col=<ลำดับคอลัมน์>
 //   หน้าตัวอย่างทำให้แก้ในหน้ากระดาษได้ แล้วบันทึกลง plan.sheetEdit[ล็อต] ที่เดียวกับหน้าล็อต → หน้าล็อต / Excel / พิมพ์ ใช้ค่าเดียวกัน
 // ที่แก้ค้าง (draft) ทับลงของเดิม (plan.sheetEdit[ล็อต]) · ใบปะหน้า: "" = ลบ (กลับไปใช้ค่าที่ระบบคิด) · ช่องในตาราง: "" = ว่างจริง
@@ -763,10 +738,9 @@ export function mergeSheetEdit(base, draft) {
 
 let EDIT = false; let EDIT_QM = false;
 const edA = (attrs) => (EDIT ? ` data-ed="${attrs.ed}" data-sheet="${esc(attrs.sheet)}"${attrs.k ? ` data-k="${attrs.k}"` : ""}${attrs.row != null ? ` data-row="${esc(attrs.row)}" data-col="${attrs.col}"` : ""}${attrs.orig != null ? ` data-orig="${esc(attrs.orig)}"` : ""} contenteditable="plaintext-only" spellcheck="false"` : "");
-// ★ 2026-12-01 ผู้ใช้: "จำนวนกับ mat ด้วย" → ช่อง QTY (จำนวน) / MATERIAL ของแถวหลักในใบงาน (ไม่ใช่ใบเบิก) แก้ได้ — แต่ผูกกับ QR / ยอดที่ปล่อย
-//   จึงไม่เก็บเป็นข้อความในใบ: หน้าตัวอย่างส่งต่อไปเปิด Modify (M) พร้อมรายการ เพิ่ม/ลดจำนวน · แก้ INV ให้ยืนยัน
+// QTY / MATERIAL ของแถวหลักผูกกับ QR / ยอดที่ปล่อย จึงไม่เก็บเป็นข้อความในใบ
 const isQtyCol = (c) => c && c.en === "QTY" && c.th !== "สั่งตัดเพิ่ม" && !c.edit;
-// ★ ข้อ 4 (ใบจริง: จำนวนเดิมขีดฆ่า แล้วเขียนจำนวนใหม่ · ป้าย "M-007 ลด" แดง / "เพิ่ม" เขียว / SITE) — ช่องจำนวนหลักของแต่ละใบ
+// ช่องจำนวนหลักของแต่ละใบ (ใช้ขีดฆ่าจำนวนเดิม)
 const OLDQ_COLS = new Set(["QTY", "SUB QTY.", "REQUIRED QTY"]);
 const isOldQCol = (c) => c && OLDQ_COLS.has(c.en) && c.th !== "สั่งตัดเพิ่ม" && !c.edit;
 const TAG_COL = { red: "#c00000", green: "#15803d", site: "#1d4ed8" };
@@ -824,8 +798,7 @@ export function lotSheetsHtml(model, { logoUrl = "", covers = true, editable = f
       const okRow = !r.kid && r.id != null && !r.cancelled && sh.kind !== "mat";
       const ea = sh.cols[i].edit && !r.kid && r.id != null ? edA({ ed: "cell", sheet: sh.key, row: r.id, col: i })
         : EDIT_QM && okRow && isQtyCol(sh.cols[i]) && typeof v === "number" ? edA({ ed: "qty", sheet: sh.key, row: r.id, col: i, orig: v })
-        // ★ 2026-12-02 ผู้ใช้: "ในแบบดีไซน์เป็น MT003480A แต่แพลนนิ่งปล่อยของจริง MT003480D … ให้แก้ในใบปล่อยได้เลย"
-        //   MATERIAL = ช่องสีเหลือง แก้แล้วบันทึกเลย (plan.matOv แบบเดียวกับช่อง MATERIAL หน้า Total · ไม่ต้องผ่าน Modify) · จำนวนยังไป Modify
+        // MATERIAL แก้แล้วบันทึกเลยเป็น plan.matOv (แบบช่อง MATERIAL หน้า Total · ไม่ผ่าน Modify) · จำนวนยังไป Modify
         : EDIT && okRow && isMatCol(sh.cols[i]) && v !== "SUB" ? edA({ ed: "mat", sheet: sh.key, row: r.id, col: i, orig: v ?? "" }) : "";
       return `<td class="${cls}"${r.kid && h === "CODE" ? ` style="padding-left:${6 + 12 * (r.lvl || 1)}px"` : ""}${ea}>${r.qOld != null && isOldQCol(sh.cols[i]) && typeof v === "number" && !r.kid ? `<s class="qo">${fmtN(r.qOld)}</s> ` : ""}${r.tag && isRm(h) && !r.kid ? `<b class="tg" style="color:${TAG_COL[r.tag.tone]}">${esc(r.tag.t)}</b>${v === "" || v == null ? "" : " · "}` : ""}${v === "" || v == null ? "" : fmtN(v)}</td>`;
     }).join("")}${"<td></td>".repeat(Math.max(0, W - r.vals.length))}</tr>`; }).join("");

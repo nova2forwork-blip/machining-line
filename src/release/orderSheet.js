@@ -1,10 +1,8 @@
-// ══════════════════════════════════════════════════════════════════════════
-// ★ 2026-11-10 ใบปะหน้า Release "Release for Production / Order" (ฟอร์ม FM(DE)-03) — อ่านจาก Excel (.xls/.xlsx) หรือ PDF
+// ใบปะหน้า Release "Release for Production / Order" (ฟอร์ม FM(DE)-03) — อ่านจาก Excel (.xls/.xlsx) หรือ PDF
 //   หัวใบ: ชื่อโปรเจค + รหัส (A10035-US) · RELEASE : A10035- P-069 · Location / Zone · NOTE · Issued By · Date
 //   ตาราง: Item | Part No. | Description | Qty | Remarks  (Qty อาจเป็น "1 set")
 //   ใช้ในหน้า "ปล่อยงานใหม่": วางใบนี้ก่อน → ได้เลข Release / โปรเจค / รายการเบอร์ + จำนวนที่ต้องมีในใบ
 //   แล้วค่อยวางแบบ PDF ตามเดิม → ระบบเทียบว่าเบอร์ไหนมีแบบ/อยู่ในคลังแล้ว เบอร์ไหนยังขาด จำนวนตรงไหม
-// ══════════════════════════════════════════════════════════════════════════
 import { NC, baseOf, normalizeRO, loadPdfJs, modRefsOf } from "./releaseCore.js";
 
 const S = (v) => String(v ?? "").replace(/\s+/g, " ").trim();
@@ -17,7 +15,7 @@ export function splitRelease(raw) {
   const t = S(raw).toUpperCase();
   const m = /^(?:([A-Z0-9]+(?:-[A-Z]{2})?)\s*-\s*)?([PM])\s*-?\s*0*(\d+)(.*)$/i.exec(t);
   if (!m) return { project: "", ro: "" };
-  const full = (m[1] || "").trim();   // ★ 2026-11-12 R6: เก็บรหัสเต็ม (A10035-AU) ไว้ด้วย — เดิมตัด -AU/-US ทิ้ง แล้วจับคู่ไปตึก/ประเทศอื่นได้
+  const full = (m[1] || "").trim();   // เก็บรหัสเต็ม (A10035-AU) ไว้ด้วย ไม่งั้นตัด -AU/-US แล้วจับคู่ข้ามตึก/ประเทศ
   const project = full.replace(/-[A-Z]{2}$/, "").trim();
   if (m[2].toUpperCase() === "M") return { project, full, ro: "", mNo: +m[3], mVer: `M-${String(m[3]).padStart(3, "0")}` };
   return { project, full, ro: normalizeRO(`P-${m[3]}${m[4] || ""}`) };
@@ -32,9 +30,8 @@ const dateOf = (v) => {
   if (m) { let y = +m[3]; if (y < 100) y += 2000; if (y > 2400) y -= 543; return `${y}-${String(+m[2]).padStart(2, "0")}-${String(+m[1]).padStart(2, "0")}`; }
   return "";
 };
-// ★ 2026-12-01 replay A10038: หัวคอลัมน์จำนวนเขียน "Qty/Sets" (ใบ Modify M-048 …) / "Sets" (M-070 … M-082) — เดิมรับแค่ "Qty" → ใบนั้นอ่านได้ 0 รายการ
-// ★ 2026-12-10 ทดสอบจริง: ใบ Modify พิมพ์วันที่แบบ วัน/เดือน (9/11/26 = 9 พ.ย.) แต่ Excel เก็บเป็น เดือน/วัน (11 ก.ย.) → วันที่มาก่อนใบที่อ้างถึง
-//   ถ้าวันที่ < วันที่ขั้นต่ำ (วัน Release / M ก่อนหน้า) และสลับวัน-เดือนแล้วไม่ก่อนขั้นต่ำ + ไม่เกินวันนี้ → ใช้ค่าที่สลับ
+// หัวคอลัมน์จำนวนมีทั้ง "Qty" / "Qty/Sets" / "Sets"
+// ใบ Modify พิมพ์วัน/เดือน แต่ Excel เก็บเป็นเดือน/วัน: วันที่ < floor และสลับแล้วไม่ก่อน floor + ไม่เกินวันนี้ → ใช้ค่าที่สลับ
 export function fixSwappedDate(ymd, floor, today = "") {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd || ""); if (!m || !floor || ymd >= floor) return ymd;
   if (+m[3] > 12 || m[2] === m[3]) return ymd;
@@ -55,9 +52,9 @@ export function fromGrid(grid, fileName) {   // export ไว้ให้เท�
   let roRaw = "";
   if (rel) { const cell = S(rel.r[rel.i]); const m = /RELEASE\s*:\s*(\S.*)$/i.exec(cell); roRaw = m ? m[1] : ""; if (!roRaw) for (let j = rel.i + 1; j < rel.r.length; j++) { const v = S(rel.r[j]); if (v) { roRaw = v; break; } } }
   if (roRaw) { const sp = splitRelease(roRaw); out.roRaw = roRaw; out.ro = sp.ro; out.projectCode = sp.project; if (sp.full && sp.full !== sp.project) out.projectFull = sp.full; if (sp.mNo) { out.kind = "modify"; out.mNo = sp.mNo; out.mVer = sp.mVer; } }
-  // ใบ Modify (FM(DE)-00 "Release for Modification"): อ้างถึงใบปล่อยเดิม "In Reference to the Production Release No. | P-089"
+  // ใบ Modify (FM(DE)-00) อ้างใบเดิมที่ช่อง "In Reference to the Production Release No."
   if (rows.some((r) => r.some((c) => /Release for Modification/i.test(S(c))))) out.kind = "modify";
-  // ★ 2026-12-01 replay A10038: ช่องอ้างถึงว่าง = "REF." / "REF.-" → ไม่ใช่เลขใบ (ต้องมีตัวเลข)
+  // ช่องอ้างถึงว่างอาจเป็น "REF." / "REF.-" → เลขใบต้องมีตัวเลข
   { const f = findLabel(/In Reference to the Production Release/i); if (f) { for (let j = f.i + 1; j < f.r.length; j++) { const v = S(f.r[j]); if (v && /\d/.test(v)) { out.refRo = normalizeRO(v) || v; break; } } if (!out.refRo) { const m = /Release No\.?\s*:?\s*(P\s*-?\s*\d+)/i.exec(S(f.r[f.i])); if (m) out.refRo = normalizeRO(m[1]); } } }
   for (const r of rows.slice(0, 12)) { const t = r.map(S).filter(Boolean).join(" "); const m = splitTitle(t); if (m.code && /^[A-Z]\d{4,}/.test(m.code)) { out.title = t; out.projectName = m.name; if (!out.projectCode) out.projectCode = m.code.replace(/-[A-Z]{2}$/, ""); out.projectFull = m.code; break; } }
   out.zone = valueAfter(/^Location\s*\/?\s*Zone\s*:?$/i);
@@ -70,8 +67,7 @@ export function fromGrid(grid, fileName) {   // export ไว้ให้เท�
   const hdr = rows[hi].map((c) => S(c).toLowerCase());
   const col = (re) => hdr.findIndex((x) => re.test(x));
   const cItem = col(/^item$/), cCode = col(/^part\s*no\.?$/), cDesc = col(/^description$/), cQty = col(QTY_HDR), cRem = col(/^remarks?$/);
-  // ★ 2026-12-02 A10036 P-095 / A10037 M-013: หัว "Part No." อยู่คอลัมน์ B แต่เบอร์อยู่ C (หัวกว้าง 2 ช่อง · ไฟล์ .xls ไม่เก็บการรวมเซลล์) → อ่านว่าง "ไม่มี Part No." ทั้งใบ
-  //   → ค่าของคอลัมน์ = ช่องแรกที่มีค่า ตั้งแต่ใต้หัวจนถึงก่อนหัวคอลัมน์ถัดไป
+  // หัวคอลัมน์กว้าง 2 ช่องได้ (.xls ไม่เก็บการรวมเซลล์) → ค่า = ช่องแรกที่มีค่า ตั้งแต่ใต้หัวจนถึงก่อนหัวถัดไป
   const at = (r, c) => { if (c < 0) return ""; if (S(r[c])) return r[c]; for (let j = c + 1; j < hdr.length && !hdr[j]; j++) if (S(r[j])) return r[j]; return r[c]; };
   for (let i = hi + 1; i < rows.length; i++) {
     const r = rows[i]; const cells = r.map(S);
@@ -80,16 +76,16 @@ export function fromGrid(grid, fileName) {   // export ไว้ให้เท�
     const code = S(at(r, cCode)); const item = num(at(r, cItem));
     if (!code) { if (item == null) continue; out.warn.push(`แถว Item ${item}: ไม่มี Part No.`); continue; }
     const q = qtyOf(at(r, cQty)); const desc = cDesc >= 0 ? S(at(r, cDesc)) : "";
-    const remark = cRem >= 0 ? S(at(r, cRem)) : ""; const rv = /REV\.?\s*([A-Z0-9]+)/i.exec(remark); const vr = /VER\.?\s*(\d{1,2})\b/i.exec(remark);   // ★ 2026-12-11 "Rev.A,Ver.1" → ver 1 (เทียบกับ Ver. ในแบบที่วาง)
+    const remark = cRem >= 0 ? S(at(r, cRem)) : ""; const rv = /REV\.?\s*([A-Z0-9]+)/i.exec(remark); const vr = /VER\.?\s*(\d{1,2})\b/i.exec(remark);   // "Rev.A,Ver.1" → ver 1 (เทียบกับ Ver. ในแบบที่วาง)
     out.items.push({ item, code: code.toUpperCase(), d: desc, qty: q.qty, unit: q.unit, remark, ...(rv ? { rev: rv[1].toUpperCase() } : {}), ...(vr ? { ver: String(Number(vr[1])) } : {}) });
     if (q.qty == null && out.kind !== "modify" && !isTakeOff({ code, d: desc }) && !/MARKING/i.test(desc)) out.warn.push(`${code}: ไม่มีจำนวน`);   // แบบ MARKING ไม่มีจำนวนในใบ (แผงอยู่ในแบบ) = ปกติ   // ใบวัตถุดิบไม่มีจำนวน = ปกติ
   }
-  // ★ 2026-12-01 replay A10038 M-009: ช่องอ้างถึงว่าง แต่เขียนไว้ในรายการ "30 mm THK DGU GLASS (Ref.P-003)" → ใช้เลขใบจากรายการ
+  // ช่องอ้างถึงว่างแต่อาจเขียนไว้ในรายการ "… (Ref.P-003)" → ใช้เลขใบจากรายการ
   if (out.kind === "modify" && !out.refRo) {
     const refs = [...new Set(out.items.flatMap((it) => [...`${it.d} ${it.remark}`.matchAll(/REF\.?\s*:?\s*(P\s*-\s*\d+)/gi)].map((m) => normalizeRO(m[1].replace(/\s+/g, "")))).filter(Boolean))];
     if (refs.length) out.refRo = refs.join(", ");
   }
-  // ★ 2026-12-03 อ้างถึงหลายใบ ("P-002,P-004,P-005 ,M-001") → refRos = ใบปล่อยงานทุกใบ · refMods = ใบ Modify เดิม
+  // อ้างถึงหลายใบได้ ("P-002,P-004 ,M-001") → refRos = ใบปล่อยงานทุกใบ · refMods = ใบ Modify เดิม
   if (out.kind === "modify" && out.refRo) { const r = modRefsOf(out.refRo); if (r.ps.length > 1 || r.ms.length) { out.refRos = r.ps; out.refMods = r.ms; } }
   return out;
 }
@@ -97,9 +93,7 @@ export function fromGrid(grid, fileName) {   // export ไว้ให้เท�
 export async function readOrderXlsx(file) {
   const XLSX = await import("xlsx");
   const wb = XLSX.read(await file.arrayBuffer(), { type: "array", cellDates: false });
-  // ชีตที่มีหัวตาราง (ปกติ "form-01") — ไม่มี = ชีตแรก
-  // ★ 2026-12-02 เล่นซ้ำ Release จริงทุกโปรเจค: 51 / 1,347 ไฟล์มีหลายชีต (SH-1 / SH-2 … ต่อกัน) — เดิมอ่านแค่ชีตแรก → รายการหายเงียบ ๆ
-  //   (A10035 P-184 5 ชีต ~200 รายการ อ่านได้ 40 · P-142 8 ชีต · A10036 P-095 CARE PACKET ชีต 2) → อ่านทุกชีตที่มีหัวตารางแล้วรวมกัน (mergeOrderSheets)
+  // ไฟล์จริงมีหลายชีตต่อกันได้ (SH-1 / SH-2 …) → อ่านทุกชีตที่มีหัวตารางแล้วรวม (mergeOrderSheets) · ไม่มีเลย = ชีตแรก
   const grids = []; let first = null;
   for (const n of wb.SheetNames) { const g = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, blankrows: false, defval: "" }); if (!first) first = g; if (g.some(isHdr)) grids.push({ n, g }); }
   if (!grids.length) return fromGrid(first || [], file.name);
@@ -167,19 +161,18 @@ export function compareOrder(order, plan) {
   const refKey = (r) => `${r.item ?? ""}|${NC(r.code)}`; const refIdx = new Map();
   for (const [list, kind] of [[plan.panels, "panel"], [plan.subs, "sub"], [plan.parts, "part"], [plan.hw, "hw"], [plan.glass, "glass"], [plan.other, "other"]]) for (const x of list || []) if (x.oref) { const k = refKey(x.oref); const e = refIdx.get(k) || { qty: 0, kind }; e.qty += Number(x.qty) || 0; refIdx.set(k, e); }
   return order.items.map((it) => {
-    // ★ 2026-11-17 ใบเขียนเบอร์ไม่มี Rev ("MAL132-5001") แต่ในใบเป็น "MAL132-5001 A" → เทียบโดยไม่สน Rev (รวมทุก Rev ของเบอร์นั้น)
+    // ใบเขียนเบอร์ไม่มี Rev ("MAL132-5001") แต่ในใบมี Rev → เทียบโดยไม่สน Rev (รวมทุก Rev)
     let e = refIdx.get(refKey(it)) || idx.get(NC(it.code));
     if (!e) { const b = baseOf(it.code); let q = 0, kind = null; for (const [k, v] of idx) if (baseOf(k) === b) { q += v.qty; kind = kind || v.kind; } if (kind) e = { qty: q, kind }; }
-    if (!e && isTakeOff(it)) return { ...it, status: "mat", have: 0 };   // ★ 2026-12-01 ใบสั่งวัตถุดิบ — ไม่อยู่ใน Release
+    if (!e && isTakeOff(it)) return { ...it, status: "mat", have: 0 };   // ใบสั่งวัตถุดิบ — ไม่อยู่ใน Release
     if (!e) return { ...it, status: "missing", have: 0 };
     const ok = it.qty == null || Math.abs(e.qty - it.qty) < 1e-9;
     return { ...it, status: ok ? "ok" : e.qty > it.qty ? "more" : "less", have: e.qty, kind: e.kind };
   });
 }
 
-// ★ 2026-12-02 ผู้ใช้ (A10042 P-005): "ทำไมไม่บอก ขาด pdf แบบ" — พาร์ทในใบปะหน้าที่ยังไม่อยู่ในใบ เพราะซับยังไม่มีแบบ → บอกว่าขาดแบบซับเบอร์ไหน
-//   ชื่อเบอร์จริง: ซับ = "MSA" + ตัวพาร์ทหลักไม่มี M (MSAAT550-5001 ⊃ MAT550-5001 · SAHZ06-001 ⊃ HZ06-001) → ซับที่ลงท้ายด้วยเบอร์พาร์ท (ตัด M หน้า / Rev)
-//   ไม่เจอซับที่ชื่อตรง = null (ไม่เดา)
+// บอกว่าพาร์ทยังขาดเพราะซับไหนไม่มีแบบ · ซับ = ชื่อที่ลงท้ายด้วยเบอร์พาร์ท ตัด M หน้า / Rev (MSAAT550-5001 ⊃ MAT550-5001 · SAHZ06-001 ⊃ HZ06-001)
+// ไม่เจอซับที่ชื่อตรง = null (ไม่เดา)
 export function subForPart(code, subs) {
   const p = baseOf(code).replace(/^M(?=[A-Z])/, "");
   if (!p || p.length < 4) return null;
@@ -187,16 +180,12 @@ export function subForPart(code, subs) {
   return null;
 }
 
-// ★ 2026-11-17 ผู้ใช้: "ดูจากใบปะหน้าได้ไหม ว่ารอบไหนแผง รอบไหน sub รอบไหน part ให้เลือกให้เอง"
-//   ใบจริง: แผง = Description "MARKING DRAWING …" · ซับ = Description "ASSEMBLY" (เบอร์ MSA… / SA…) · ที่เหลือ = พาร์ท
-// ★ 2026-12-01 replay ใบจริง: ใบ Release ส่วนใหญ่เป็นใบสั่งวัตถุดิบ (A10035 120 / 202 ใบ) — "TAKE OFF EXTRUSION" · "GLASS TAKE OFF" · เบอร์ A10035-TW-INV-M05
-//   ไม่มีแผง / ซับ / พาร์ทให้ปล่อย → ชนิด "mat" (ไม่นับเป็นพาร์ทที่ขาด · ไม่เลือกโหมดให้)
+// ใบ Release ส่วนใหญ่เป็นใบสั่งวัตถุดิบ ("TAKE OFF" · เบอร์ มี -INV-) ไม่มีอะไรให้ปล่อย → ชนิด "mat" (ไม่นับเป็นพาร์ทที่ขาด · ไม่เลือกโหมดให้)
 export const isTakeOff = (it) => /-INV-|^A1\d{4}-?'?(TW|US|VMU|EMU)?-?INV/i.test(String((it && it.code) || "").replace(/\s+/g, "")) || /TAKE\s*-?\s*OFF/i.test(String((it && it.d) || ""));
 export function orderItemKind(it) {
   const d = String((it && it.d) || ""); const c = String((it && it.code) || "").toUpperCase();
   if (isTakeOff(it)) return "mat";
-  // ★ 2026-12-01 replay ใบจริง 9 โปรเจค: แผงเขียน "UNIT ASSEMBLY" (US: UA0901 · MUA-601 · EMU-E-3036-A) / "PANEL ASSEMBLY ( EAST )" (AU: FT01-2-23F · CW-VMU-001)
-  //   เดิมรู้จักแค่ "MARKING" → ใบแผงถูกมองเป็นพาร์ททั้งใบ แล้วเลือกโหมด "ปล่อยเฉพาะซับ / พาร์ท" ให้ (A10035 197/202 ใบ)
+  // ใบจริงเขียนแผงได้ทั้ง "MARKING DRAWING" · "UNIT ASSEMBLY" · "PANEL ASSEMBLY"
   if (/MARKING/i.test(d) || /\b(UNIT|PANEL)\s+ASSEMBL/i.test(d)) return "panel";
   if (/^\s*(SUB[\s-]*)?ASSEMBLY/i.test(d) || /^M?SA/.test(c)) return "sub";
   return "part";

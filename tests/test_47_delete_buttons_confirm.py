@@ -37,6 +37,7 @@ ALLOW = {
     ("src/App.jsx", "onDelete"): ("ลบ Part นี้", "ReleaseEditModal ส่งต่อให้ handleDelete — ถามยืนยันพร้อมเลข Part (คุมใน test_delete_props_confirm)"),
     ("src/App.jsx", "doPreview"): ("ตรวจจำนวนก่อนลบ", "แค่นับจำนวนให้ดูก่อน ยังไม่ลบ"),
     ("src/App.jsx", '()=>setMode("merge")'): ("กู้เฉพาะที่หายไป", "เลือกโหมดกู้สำรอง — คำว่าลบอยู่ในคำอธิบาย"),
+    ("src/App.jsx", '()=>setMode("replace")'): ("ย้อนทั้งโปรเจคกลับวันนั้น", "เปิดหน้ายืนยันที่ต้องพิมพ์รหัสโปรเจค (คุมใน test_restore_replace_needs_code)"),
     ("src/release/ReleaseLots.jsx", "()=>onDelete(rel.lots.length?rel.lots:[])"): ("ลบ",
         "หน้าใบหลักส่งต่อให้ confirmDeletePlan — ถามยืนยันพร้อมเลขใบ (คุมใน test_delete_props_confirm)"),
     ("src/release/ReleaseWizard.jsx", "onRemove"): ("เอาไฟล์นี้ออก", "เอาไฟล์ที่เพิ่งวางออกจากตัวช่วย — ยังไม่บันทึกอะไร วางใหม่ได้"),
@@ -232,6 +233,15 @@ def test_delete_props_confirm():
         body = _fn_body(app, name, len(app))
         assert body, f"หา {name} ไม่เจอ"
         assert _confirm_ok(body), f"{name} ไม่ถามยืนยันพร้อมชื่อรายการแล้ว"
+
+
+@R
+def test_restore_replace_needs_code():
+    """TC-DEL-011 ย้อนทั้งโปรเจค: ปุ่มยืนยันกดไม่ได้จนกว่าจะพิมพ์รหัสโปรเจคตรง"""
+    app = (ROOT / "src" / "App.jsx").read_text(encoding="utf-8")
+    heads = [h for _, h, b in _tags(app) if "ยืนยันย้อนทั้งโปรเจค" in b]
+    assert len(heads) == 1
+    assert "disabled={busy || confirmText.trim() !== code}" in heads[0]
 
 
 @R
